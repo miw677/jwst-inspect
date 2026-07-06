@@ -61,11 +61,18 @@ access without a GitLab account, through a per-person SSH deploy key.
   project (can open and merge merge requests; cannot push its default branch),
   Maintainer on the own team's fork (moves the fork's `main`, reviews member
   branches, syncs from the main project). The representative is the only
-  team-side person with the GitLab web UI.
+  team-side person with the GitLab web UI. Representatives authenticate over
+  SSH with a personal key added to the own gitlab.com account (section 5
+  one-time setup), not with a deploy key - the account is what carries the
+  Developer/Maintainer permissions.
 - Member (everyone else). A dedicated SSH key in `~/.ssh/id_ed25519_gitlab`
   on the workstation is registered as a write deploy key on the own team's
   fork - push and pull over git work exactly as with an account. Members do
   not see the GitLab web UI; review requests go to the representative.
+  Note: `ssh -T git@gitlab.com` greets a deploy key with the admin's account
+  name (the admin registered the key). That is how GitLab labels deploy keys;
+  it does not affect you - your commits carry your own `git config`
+  name/email, and the key reaches only your team's fork.
 
 Access boundaries: members push only to their own team's fork, and only to
 topic branches. The fork's `main` moves only by the representative or the
@@ -96,6 +103,10 @@ cd ~/jwst_inspect && git lfs install --local --skip-smudge
 git ls-remote origin > /dev/null && echo "fork access ok"
 ```
 
+`ssh -T git@gitlab.com` greeting you with the admin's account name is normal
+(deploy keys are labeled by whoever registered them); the `git ls-remote`
+line above is the real access check.
+
 Daily flow:
 
 ```bash
@@ -118,6 +129,17 @@ other teams' trees, or changes to the shared root (`README.md`, `data/`,
 `docs/`, `assets/`, `bin/`) - those go through the representative or admin.
 
 ## 5. Representative workflow
+
+One-time setup: your seat's permissions travel with your gitlab.com account,
+so SSH must use a key registered on that account (not the pre-provisioned
+deploy key, which only reaches the fork and greets you as the admin):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519      # skip if the key already exists
+cat ~/.ssh/id_ed25519.pub                       # add at gitlab.com: avatar > Edit profile > SSH Keys
+# then tell the admin; the admin points your ~/.ssh/config at this key and retires the deploy key
+ssh -T git@gitlab.com                           # must answer: Welcome to GitLab, @<your-username>!
+```
 
 Review and merge a member branch (in the shared clone or your own):
 

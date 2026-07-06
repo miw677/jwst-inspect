@@ -424,8 +424,13 @@ There are three ways to see things, in order of preference.
    (The first two wrap `jwst-stream isaac|composer`, which you can also call
    directly.) Wait for the loaded line (`Isaac Sim Full Streaming App is
    loaded.` for Isaac and the pilot; the RTX-ready lines for Composer).
-3. In the client: Server = `jwst-ws`, Connect (signaling TCP `49100`, media UDP
-   `47998`, both open on the tailnet). Open a stage with File > Open from
+3. In the client: Server = the workstation's tailnet IP, then Connect
+   (signaling TCP `49100`, media UDP `47998`, both open on the tailnet). Get
+   the IP with `tailscale ip -4 jwst-ws` on your laptop; `jwst-gui` also
+   prints it. Use the IP, not the name `jwst-ws`: the client resolves names
+   with its own built-in resolver, which on Windows does not see Tailscale
+   MagicDNS names - the name connects to nothing and the window stays black
+   even though `ssh jwst-ws` works. Open a stage with File > Open from
    `/data/shared/assets/` or `/data/shared/raw/jwst_geometry/`. Drive the
    viewport, move the camera, run the simulation, switch RTX Real-Time vs Path
    Tracing. One client per session; File > Exit ends it and frees the GPU.
@@ -442,7 +447,8 @@ the top of this README is that mode's output:
 
 You still need Tailscale and the WebRTC viewer, but not an SSH client: open
 JupyterHub (http://jwst-ws:8000) in your browser, choose New > Terminal, and run
-`jwst-gui isaac` there. Then connect the WebRTC client to `jwst-ws` as above.
+`jwst-gui isaac` there. Then connect the WebRTC client to the tailnet IP as
+above.
 
 ### 9.3 No viewer at all: render to an image (browser only)
 
@@ -737,16 +743,18 @@ on. Generation runs as a `long` Slurm job and writes to `/data/shared/datasets/`
 ## 14. Ask Jensen: a real-time NVIDIA insider you can talk to
 
 Ask Jensen puts a photorealistic, low-latency conversational avatar on your
-screen - a quick-witted NVIDIA-insider character called Jensen who knows this
+screen - a funny, quick-witted NVIDIA-insider character who insists his name
+is Temu Jensen (call him Jensen and he will correct you) and who knows this
 project (the project brief and docs are part of his context), NVIDIA products,
 and the NASA/JWST side. Talk to him like a person: he listens, watches,
-interrupts naturally, and answers in speech with full facial animation. Use
-him to sanity-check a plan, prep for a review, or as an extra voice in a team
-meeting. Measured on this box: he starts answering about half a second after
-you stop talking (439-530 ms across the validation calls).
+interrupts naturally, explains things with analogies, and answers in speech
+with full facial animation. Use him to sanity-check a plan, prep for a
+review, or as an extra voice in a team meeting. Measured on this box: he
+starts answering about half a second after you stop talking (439-530 ms
+across the validation calls).
 
 Honesty note: he is an AI character with a synthetic face and voice - not the
-real Jensen Huang - and he will say so if you ask.
+real Jensen Huang (hence the name) - and he will say so if you ask.
 
 ### Run it on your laptop (best: floating torso over your desktop)
 
@@ -818,7 +826,9 @@ fix. Following them avoids the same dead ends.
   training asserts immediately. The task defaults are safe.
 - Streaming: connect the client to signaling TCP `49100` and media UDP `47998`,
   and wait for the "loaded" line before you click Connect. A black client
-  usually means you connected too early.
+  usually means you connected too early, or (on Windows) that you typed
+  `jwst-ws` as the server: the client app does not resolve MagicDNS names, so
+  use the tailnet IP from `tailscale ip -4 jwst-ws`.
 - Rendering a converted GLB/USDZ that has no lights gives a black frame. Author
   a sun/dome light (and keep textures next to the converted USD) before you
   render or capture. For Replicator, let the scene warm up a few hundred updates
@@ -858,7 +868,13 @@ How it works (full guide with every command:
 - Seats are scarce (free-tier cap of five accounts): the admin plus one
   representative per team hold GitLab logins. You do not need one - your
   personal SSH deploy key (`~/.ssh/id_ed25519_gitlab`, pre-provisioned) gives
-  you full push/pull on your team's fork.
+  you full push/pull on your team's fork. Do not be surprised that
+  `ssh -T git@gitlab.com` greets you with the admin's account name: GitLab
+  labels a deploy key with whoever registered it, your commits still carry
+  your own git name/email. Representatives are the exception - their seat's
+  permissions travel with their account, so they SSH with their own key added
+  to their own gitlab.com account (one-time setup in
+  `docs/gitlab_workflow.md` section 5).
 - You develop in your own clone: `git clone
   git@gitlab.com:nvidia-harvard/jwst_inspect-<team>.git ~/jwst_inspect` (with
   `GIT_LFS_SKIP_SMUDGE=1`; the big data files stay pointers because the real
