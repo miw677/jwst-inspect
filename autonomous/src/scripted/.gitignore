@@ -1,0 +1,34 @@
+# Local Python environment
+.venv/
+
+# Python caches and test/tool state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Isaac Sim WebRTC streamer traces
+NvStreamer*.etli
+
+# Generated benchmark artifacts
+out/**
+!out/**/
+!out/**/README.md
+!out/metrics/20260730T011947Z_numpy_10ep_seed20260904_episodes.csv
+!out/metrics/20260730T011947Z_numpy_10ep_seed20260904_gate.json
+!out/metrics/20260730T012653Z_numpy_100ep_seed20260904_episodes.csv
+!out/metrics/20260730T012653Z_numpy_100ep_seed20260904_gate.json
+
+# Local editor and environment files
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini
