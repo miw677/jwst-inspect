@@ -1,4 +1,4 @@
-"""Bridge native Pilot state, the shared policy, and mission telemetry.
+"""Reusable native-Pilot bridge for observation-based control policies.
 
 This module deliberately has no Isaac Sim dependency.  The native Pilot
 runtime owns USD and PhysX; this adapter owns only controller-facing state:
@@ -9,10 +9,15 @@ rules, and backend-independent telemetry.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from typing import Any
 
 import numpy as np
 
+from benchmark.benchmark_common import (
+    PilotBenchmarkRecorder,
+    PilotBenchmarkSettings,
+)
 from environment.mission_common import (
     ACTION_SIZE,
     FreeFlyerConfig,
@@ -25,6 +30,7 @@ from environment.mission_common import (
     termination_codes,
     update_mission_progress,
 )
+from policy.scripted_policy import ScriptedPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +41,32 @@ class PilotKinematicState:
     quaternion_xyzw: np.ndarray
     linear_velocity_mps: np.ndarray
     angular_velocity_radps: np.ndarray
+
+    @classmethod
+    def from_pilot(cls, state: dict[str, Any]) -> "PilotKinematicState":
+        """Convert Pilot's public state dictionary to the adapter contract."""
+
+        required = (
+            "position_m",
+            "quaternion_xyzw",
+            "linear_velocity_mps",
+            "angular_velocity_radps",
+        )
+        missing = [name for name in required if name not in state]
+        if missing:
+            raise KeyError(f"Pilot state missing: {', '.join(missing)}")
+        return cls(
+            position_m=np.asarray(state["position_m"], dtype=np.float64),
+            quaternion_xyzw=np.asarray(
+                state["quaternion_xyzw"], dtype=np.float64
+            ),
+            linear_velocity_mps=np.asarray(
+                state["linear_velocity_mps"], dtype=np.float64
+            ),
+            angular_velocity_radps=np.asarray(
+                state["angular_velocity_radps"], dtype=np.float64
+            ),
+        )
 
     def batched(self) -> "PilotKinematicState":
         """Return the state with a leading environment dimension."""
@@ -60,6 +92,53 @@ class PilotAdapterStep:
     terminated: np.ndarray
     truncated: np.ndarray
     telemetry: dict[str, Any]
+
+
+def pilot_mission_config(
+    knobs: dict[str, Any], *, episode_length_steps: int
+) -> FreeFlyerConfig:
+    """Build mission dynamics from the values used by native Pilot."""
+
+    def setting(name: str, default: Any, cast: Any) -> Any:
+        value = knobs.get(name, os.environ.get(name))
+        return default if value in (None, "") else cast(value)
+
+    default = FreeFlyerConfig()
+    mass_kg = setting("FF_MASS_KG", default.mass_kg, float)
+    bus_x = setting("INSP_BUS_X", 0.5, float)
+    bus_y = setting("INSP_BUS_Y", 0.5, float)
+    bus_z = setting("INSP_BUS_Z", 0.6, float)
+    inertia = np.asarray(
+        (
+            mass_kg / 12.0 * (bus_y**2 + bus_z**2),
+            mass_kg / 12.0 * (bus_x**2 + bus_z**2),
+            mass_kg / 12.0 * (bus_x**2 + bus_y**2),
+        )
+    )
+    start = np.asarray(
+        [
+            float(value)
+            for value in str(
+                setting("PILOT_START", "27.6,-3.2,25.2", str)
+            ).split(",")
+        ],
+        dtype=np.float64,
+    )
+    if start.shape != (3,) or np.linalg.norm(start) < 1e-9:
+        raise ValueError("PILOT_START must contain three non-zero values")
+
+    return FreeFlyerConfig(
+        dt_s=setting("PILOT_CONTROL_DT", default.dt_s, float),
+        mass_kg=mass_kg,
+        inertia_kgm2=float(inertia.mean()),
+        max_thrust_n=setting("PILOT_THRUST_N", default.max_thrust_n, float),
+        max_torque_nm=setting(
+            "PILOT_TORQUE_NM", default.max_torque_nm, float
+        ),
+        keepout_m=setting("JWST_KEEPOUT_M", default.keepout_m, float),
+        approach_axis_xyz=tuple(start / np.linalg.norm(start)),
+        episode_length_steps=episode_length_steps,
+    )
 
 
 class PilotPolicyAdapter:
@@ -288,3 +367,84 @@ class PilotPolicyAdapter:
         for name, shape in shapes.items():
             if getattr(state, name).shape != shape:
                 raise ValueError(f"{name} must have shape {shape}")
+
+
+class PilotPolicySession:
+    """Connect native Pilot to any policy using the shared observation contract."""
+
+    def __init__(
+        self,
+        knobs: dict[str, Any],
+        policy_factory: Any = ScriptedPolicy,
+    ) -> None:
+        self.settings = PilotBenchmarkSettings.from_pilot(knobs)
+        self.cfg = pilot_mission_config(
+            knobs, episode_length_steps=self.settings.max_steps
+        )
+        self.adapter = PilotPolicyAdapter(self.cfg)
+        self.policy = policy_factory(self.cfg)
+        self.benchmark = PilotBenchmarkRecorder(self.settings, self.cfg)
+        self.observation: np.ndarray | None = None
+        self.action_issued = False
+        print(
+            "SCRIPTED Pilot hook ready: "
+            f"mode={self.settings.mode} control_dt={self.cfg.dt_s:.3f}s "
+            f"episodes={self.settings.episodes} "
+            f"max_steps={self.settings.max_steps} "
+            f"standoff={self.cfg.standoff_m:.1f}m "
+            f"keepout={self.cfg.keepout_m:.1f}m",
+            flush=True,
+        )
+
+    @property
+    def benchmark_result(self) -> dict[str, Any] | None:
+        return self.benchmark.result
+
+    def reset(self, state: dict[str, Any]) -> None:
+        """Reset policy memory after native Pilot resets the rigid body."""
+
+        seed, abort_step = self.benchmark.begin_episode()
+        self.observation = self.adapter.reset(
+            PilotKinematicState.from_pilot(state),
+            seed=seed,
+            abort_trigger_step=abort_step,
+        )
+        self.policy.reset()
+        self.action_issued = False
+
+    def act(self, state: dict[str, Any]) -> tuple[np.ndarray, dict[str, Any]]:
+        """Return one normalized world-frame force/torque command."""
+
+        if self.observation is None:
+            self.reset(state)
+
+        if self.action_issued:
+            step = self.adapter.advance(PilotKinematicState.from_pilot(state))
+            self.observation = step.observation
+            row = self.benchmark.record_step(step.telemetry)
+            terminated = bool(step.terminated[0])
+            truncated = bool(step.truncated[0])
+            if terminated or truncated:
+                self.benchmark.finish_episode()
+                return np.zeros(6, dtype=np.float64), {
+                    "terminated": terminated,
+                    "truncated": truncated,
+                    "reward": float(step.reward[0]),
+                    "coverage_fraction": float(row["coverage_fraction"]),
+                    "termination_reason": row["termination_reason"],
+                }
+
+        assert self.observation is not None
+        commanded = self.policy.act(self.observation)
+        applied = self.adapter.queue_action(commanded)[0]
+        self.action_issued = True
+        return np.asarray(applied, dtype=np.float64), {
+            "terminated": False,
+            "truncated": False,
+        }
+
+
+def create(knobs: dict[str, Any]) -> PilotPolicySession:
+    """Create the scripted controller for the native Pilot policy hook."""
+
+    return PilotPolicySession(knobs, ScriptedPolicy)

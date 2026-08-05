@@ -1,7 +1,7 @@
 import numpy as np
 
 from environment.mission_common import FreeFlyerConfig, TerminationCode
-from policy.pilot_policy_adapter import PilotKinematicState, PilotPolicyAdapter
+from policy.pilot_policy import PilotKinematicState, PilotPolicyAdapter
 from policy.scripted_policy import ScriptedPolicy
 
 

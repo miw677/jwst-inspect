@@ -1,9 +1,12 @@
+from pathlib import Path
+
 import numpy as np
 
 from environment.mission_common import FreeFlyerConfig
-from policy.pilot_policy_adapter import (
+from policy.pilot_policy import (
     PilotKinematicState,
     PilotPolicyAdapter,
+    create,
 )
 
 
@@ -55,3 +58,53 @@ def test_adapter_makes_native_initial_attitude_the_policy_reference():
     )
 
     np.testing.assert_allclose(observation[0, 3:7], (0.0, 0.0, 0.0, 1.0))
+
+
+def _native_state(position=(37.5, 0.0, 0.0)) -> dict:
+    return {
+        "t_s": 0.0,
+        "dt": 0.1,
+        "position_m": np.asarray(position, dtype=np.float64),
+        "quaternion_xyzw": np.asarray((0.0, 0.0, 0.0, 1.0)),
+        "linear_velocity_mps": np.zeros(3, dtype=np.float64),
+        "angular_velocity_radps": np.zeros(3, dtype=np.float64),
+        "sensors": {},
+    }
+
+
+def test_native_hook_contract_and_artifact_output(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("PILOT_SCRIPTED_MODE", "headless")
+    monkeypatch.setenv("PILOT_SCRIPTED_MAX_STEPS", "2")
+    monkeypatch.setenv("PILOT_SCRIPTED_GATE_MIN_EPISODES", "1")
+    monkeypatch.setenv("PILOT_SCRIPTED_OUT_DIR", str(tmp_path))
+    session = create(
+        {
+            "SEED": 17,
+            "PILOT_OUT": str(tmp_path / "pilot_native"),
+            "PILOT_THRUST_N": 6.0,
+            "PILOT_TORQUE_NM": 0.6,
+            "FF_MASS_KG": 12.0,
+            "JWST_KEEPOUT_M": 20.0,
+            "PILOT_CONTROL_DT": 0.1,
+            "PILOT_POLICY_EPISODES": 1,
+            "PILOT_START": "37.5,0,0",
+        }
+    )
+    state = _native_state()
+    session.reset(state)
+
+    first_action, first_info = session.act(state)
+    assert first_action.shape == (6,)
+    assert np.all(np.abs(first_action) <= 1.0)
+    assert not first_info["terminated"]
+    assert not first_info["truncated"]
+
+    session.act(state)
+    final_action, final_info = session.act(state)
+    np.testing.assert_allclose(final_action, 0.0)
+    assert not final_info["terminated"]
+    assert final_info["truncated"]
+    assert session.benchmark_result is not None
+    assert list((tmp_path / "telemetry").glob("*.csv"))
+    assert list((tmp_path / "metrics").glob("*_episodes.csv"))
+    assert list((tmp_path / "metrics").glob("*_gate.json"))

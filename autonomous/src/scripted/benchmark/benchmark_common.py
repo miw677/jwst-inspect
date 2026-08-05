@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
 from environment.mission_common import (
+    FreeFlyerConfig,
     PHASE_NAMES,
     TERMINATION_NAMES,
     TerminationCode,
 )
-from metrics.trajectory_metrics import compute_gate_summary
+from metrics.trajectory_metrics import (
+    compute_episode_metrics,
+    compute_gate_summary,
+)
 
 
 SCALAR_TELEMETRY_FIELDS = (
@@ -180,6 +186,66 @@ def json_safe(value: Any) -> Any:
     return value
 
 
+@dataclass(frozen=True, slots=True)
+class PilotBenchmarkSettings:
+    """Episode and artifact settings supplied to the native Pilot hook."""
+
+    seed: int
+    episodes: int
+    max_steps: int
+    abort_every: int
+    abort_trigger_step: int
+    gate_min_episodes: int
+    mode: str
+    backend: str
+    out_dir: str
+
+    @classmethod
+    def from_pilot(cls, knobs: dict[str, Any]) -> "PilotBenchmarkSettings":
+        def setting(name: str, default: Any, cast: Any) -> Any:
+            value = knobs.get(name, os.environ.get(name))
+            return default if value in (None, "") else cast(value)
+
+        episodes = setting("PILOT_POLICY_EPISODES", 1, int)
+        max_steps = setting("PILOT_SCRIPTED_MAX_STEPS", 2400, int)
+        mode = setting("PILOT_SCRIPTED_MODE", "webrtc", str).lower()
+        if episodes < 1 or max_steps < 1:
+            raise ValueError("episodes and max_steps must be positive")
+        if mode not in {"headless", "webrtc"}:
+            raise ValueError("PILOT_SCRIPTED_MODE must be headless or webrtc")
+        return cls(
+            seed=setting("SEED", 20260904, int),
+            episodes=episodes,
+            max_steps=max_steps,
+            abort_every=setting("PILOT_SCRIPTED_ABORT_EVERY", 0, int),
+            abort_trigger_step=setting(
+                "PILOT_SCRIPTED_ABORT_TRIGGER_STEP", 600, int
+            ),
+            gate_min_episodes=setting(
+                "PILOT_SCRIPTED_GATE_MIN_EPISODES", episodes, int
+            ),
+            mode=mode,
+            backend=f"pilot_{mode}",
+            out_dir=str(
+                Path(
+                    setting(
+                        "PILOT_SCRIPTED_OUT_DIR",
+                        knobs.get("PILOT_OUT", "out"),
+                        str,
+                    )
+                ).resolve()
+            ),
+        )
+
+    def episode_seed(self, episode_number: int) -> int:
+        return self.seed + episode_number - 1
+
+    def abort_step(self, episode_number: int) -> int:
+        if self.abort_every > 0 and episode_number % self.abort_every == 0:
+            return self.abort_trigger_step
+        return -1
+
+
 def finalize_benchmark(
     args: Any,
     telemetry: list[dict[str, Any]],
@@ -221,3 +287,57 @@ def finalize_benchmark(
     }
     print(json.dumps(json_safe(result), indent=2, sort_keys=True), flush=True)
     return result
+
+
+class PilotBenchmarkRecorder:
+    """Own native-Pilot episode rows, metrics, and final artifact output."""
+
+    def __init__(
+        self, settings: PilotBenchmarkSettings, cfg: FreeFlyerConfig
+    ) -> None:
+        self.settings = settings
+        self.cfg = cfg
+        self.episode_number = 0
+        self.episode_rows: list[dict[str, Any]] = []
+        self.telemetry_rows: list[dict[str, Any]] = []
+        self.episode_metrics: list[dict[str, Any]] = []
+        self.result: dict[str, Any] | None = None
+
+    def begin_episode(self) -> tuple[int, int]:
+        self.episode_number += 1
+        self.episode_rows = []
+        seed = self.settings.episode_seed(self.episode_number)
+        abort_step = self.settings.abort_step(self.episode_number)
+        print(
+            f"SCRIPTED reset episode={self.episode_number}/"
+            f"{self.settings.episodes} seed={seed} abort_step={abort_step}",
+            flush=True,
+        )
+        return seed, abort_step
+
+    def record_step(self, telemetry: dict[str, Any]) -> dict[str, Any]:
+        row = telemetry_row(telemetry, backend=self.settings.backend)
+        self.telemetry_rows.append(row)
+        self.episode_rows.append(row)
+        return row
+
+    def finish_episode(self) -> None:
+        metric = compute_episode_metrics(
+            self.episode_rows,
+            standoff_target_m=self.cfg.standoff_m,
+            velocity_limit_mps=self.cfg.velocity_limit_mps,
+        )
+        self.episode_metrics.append(metric)
+        print(
+            f"SCRIPTED episode {self.episode_number}/"
+            f"{self.settings.episodes} finished at control step "
+            f"{metric['steps']} reason={metric['termination_reason']}",
+            flush=True,
+        )
+        if self.episode_number >= self.settings.episodes:
+            self.result = finalize_benchmark(
+                self.settings,
+                self.telemetry_rows,
+                self.episode_metrics,
+                self.cfg,
+            )

@@ -10,7 +10,7 @@ from environment.mission_common import (
     FreeFlyerConfig,
     build_observation,
 )
-from policy.pilot_policy_adapter import PilotKinematicState, PilotPolicyAdapter
+from policy.pilot_policy import PilotKinematicState, PilotPolicyAdapter
 
 
 def test_shared_observation_builder_preserves_layout_and_scales():

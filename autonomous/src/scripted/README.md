@@ -6,8 +6,7 @@ It uses the detailed Model A JWST asset and the Pilot Inspector; it does not
 contain a second NumPy spacecraft simulator or a separate Isaac Lab scene.
 
 Headless and WebRTC runs execute the same scene, physics, policy, mission
-rules, telemetry, and benchmark code. WebRTC only enables streaming and can
-hold the final rendered frame for inspection.
+rules, telemetry, and benchmark code. WebRTC only adds the streamed UI.
 
 ## 1. Python module call flow
 
@@ -15,20 +14,19 @@ hold the final rendered frame for inspection.
 run_headless.sbatch / run_webrtc.sh
                   |
                   v
-       benchmark/run_scripted.py
+ canonical jwst-gui Pilot / _pilot_microsat.py
+ (shared JWST scene, PhysX, sensors, WebRTC)
                   |
                   v
-      environment/pilot_runtime.py
-      (native Pilot scene + PhysX)
+          pilot_policy.py
+   (create/reset/act + adapter)
                   |
                   v
-Pilot state -> pilot_policy_adapter.py -> scripted_policy.py
-     ^                    |                     |
-     |                    v                     |
-     |             mission_common.py            |
-     |          (mission rules/telemetry)        |
-     |                                          |
-     +--------- PhysX force/torque <-------------+
+          scripted_policy.py
+       (controller force/torque)
+                  |
+                  v
+        native Pilot PhysX
                   |
                   v
       trajectory_metrics.py -> benchmark_common.py
@@ -95,55 +93,35 @@ The small `_norm`, `_clip`, `_where`, `_stack`, and `_zeros` helpers only keep
 the same policy math compatible with NumPy and future PyTorch tensors. They are
 not separate control algorithms.
 
-### `policy/pilot_policy_adapter.py`
+### `policy/pilot_policy.py`
 
-Purpose: the boundary between native Pilot/PhysX and simulator-independent
-mission logic. This file deliberately has no Isaac Sim imports.
+Purpose: the reusable boundary between native Pilot/PhysX and any controller
+that follows the shared observation/action contract. This is the module loaded
+by `PILOT_POLICY=policy.pilot_policy:create` and it deliberately has no Isaac
+Sim imports.
 
 Important definitions and functions:
 
 - `PilotKinematicState`: target-relative position, XYZW quaternion, linear
   velocity, and angular velocity read from the native rigid body.
+- `PilotKinematicState.from_pilot(...)` and `pilot_mission_config(...)`:
+  convert Pilot's public state/knobs and synchronize the mission dynamics with
+  Pilot's control period, mass, inertia, thrust, torque, keep-out, and start.
 - `reset(...)` and `observation(...)`: establish the initial attitude reference
   and convert native state into the shared policy input.
 - `queue_action(...)`: clips actions and applies configured command latency.
 - `advance(...)`: the main adapter function. It reads the new state, updates
   coverage and phase, evaluates safety/success, computes reward/termination,
   creates telemetry, and returns the next observation.
+- `PilotPolicySession`: implements Pilot's `reset(state)` and `act(state)`
+  contract, calls the selected controller, and connects benchmark recording.
+- `create(knobs)`: currently creates the scripted controller session. A future
+  PPO/BC factory can reuse the same session and adapter.
 
-This adapter should not own USD, PhysX, rendering, or controller gains.
-
-### `environment/pilot_runtime.py`
-
-Purpose: the native workstation runtime. This is the only large integration
-file and is adapted from
-`/data/shared/project/bin/_pilot_microsat.py`. It preserves native Pilot's
-Model A JWST composition, Inspector rigid body, PhysX scene, lighting,
-cameras, HUD, keyboard controls, range/clearance sensors, photometer,
-radiation proxy, CW dynamics, MMOD event, captures, and inspection report.
-It also inserts the adapter/policy/benchmark cycle into Pilot's main loop.
-
-Unlike the other modules, this file executes its scene setup and main loop at
-module entry rather than exposing a conventional environment class.
-
-Important functions and locations:
-
-- `knob(...)`: reads an environment variable with a typed default. Most Pilot
-  runtime parameters are exposed through these knobs.
-- `read_policy_state()`: converts the native USD/PhysX state into the policy's
-  target-relative XYZW/radian contract.
-- The main `while sim.is_running()` loop: calls the policy, applies forces and
-  torques, advances PhysX, samples sensors, writes native logs, advances the
-  adapter, and detects episode completion.
-- The shutdown block: writes final benchmark artifacts before Isaac closes.
-
-Prefer mission-rule changes in `mission_common.py` and controller changes in
-`scripted_policy.py`. Keep direct edits here limited to Pilot scene, physics,
-sensor, rendering, and integration behavior so future platform Pilot changes
-remain easier to compare and rebase.
-
-The companion platform module `_pilot_event_mmod.py` remains a runtime
-dependency under `/data/shared/project/bin`; it is not copied into this package.
+This module does not own USD, PhysX, rendering, sensors, or controller gains.
+Those remain owned by the canonical Pilot runtime and the selected controller.
+The native runtime is
+`/data/shared/project/bin/_pilot_microsat.py`.
 
 ### `metrics/trajectory_metrics.py`
 
@@ -198,6 +176,8 @@ writes final files before Isaac Sim shuts down.
 Important definitions and functions:
 
 - `telemetry_row(...)` and the field lists: define the flattened telemetry CSV.
+- `PilotBenchmarkSettings` and `PilotBenchmarkRecorder`: manage native-Pilot
+  episode numbering, abort scheduling, telemetry rows, and episode summaries.
 - `finalize_benchmark(...)`: calls `compute_gate_summary(...)`, constructs the
   run ID, and writes telemetry CSV, episode CSV, and gate JSON.
 
@@ -231,17 +211,12 @@ mission and outcome:
    task_success, outside_range, time_out]
 ```
 
-### `benchmark/run_scripted.py`
+### Launchers under `sbatch/scripted/`
 
-Purpose: the common command-line entry point for both Headless and WebRTC.
-It validates arguments, translates them into `SCRIPTED_*`/`PILOT_*` knobs, and
-starts `environment.pilot_runtime` with `runpy`.
-
-Important functions:
-
-- `build_parser()`: defines supported command-line arguments.
-- `run(...)`: validates values, prepares output paths/environment variables,
-  and launches the native runtime.
+`run_headless.sbatch` submits the canonical Pilot script directly inside the
+shared Isaac Sim container. `run_webrtc.sh` calls `jwst-gui pilot`, which owns
+Slurm allocation and WebRTC port selection. Both set the same policy factory,
+controller/mission knobs, output layout, and optional gate exit check.
 
 ### Package `__init__.py` files
 
@@ -251,8 +226,9 @@ runtime behavior and normally require no tuning.
 
 ### Test modules
 
-- `tests/test_pilot_policy_adapter.py`: protects action latency, native-state
-  observation construction, and initial-attitude reference behavior.
+- `tests/test_pilot_policy.py`: protects state conversion, action latency,
+  initial-attitude behavior, the native `create/reset/act` contract, and
+  benchmark finalization at episode end.
 - `tests/test_scripted_mission.py`: protects approach/abort direction,
   mission/abort success rules, attitude stabilization, and smooth braking.
 - `tests/test_shared_contracts.py`: protects the 18-value observation layout,
@@ -308,9 +284,8 @@ Controller defaults:
 
 Native Pilot currently authors the fixed start
 `PILOT_START=27.6,-3.2,25.2`, uses 60 Hz PhysX, and uses 6 N per-axis RCS
-authority for the 12 kg Inspector. WebRTC disables the continuously rendered
-photometer by default and creates the 1920x1080 Replicator sweep product only
-when a sweep is requested.
+authority for the 12 kg Inspector. The launchers use a 64-pixel photometer to
+reduce render cost; Pilot also authors its 1920x1080 Replicator sweep product.
 
 ## Workstation commands
 
@@ -336,14 +311,14 @@ bash sbatch/scripted/run_webrtc.sh
 Example one-episode WebRTC smoke run:
 
 ```bash
-EPISODES=1 GATE_MIN_EPISODES=1 REQUIRE_GREEN=0 LINGER_SECONDS=300 \
+EPISODES=1 MAX_STEPS=20 GATE_MIN_EPISODES=1 REQUIRE_GREEN=0 \
   bash sbatch/scripted/run_webrtc.sh
 ```
 
-Both launchers enter the writable Isaac Sim 6.0.1 container used by Pilot and
-invoke the same Python entry point. Do not launch `pilot_runtime.py` directly
-from the host Isaac Lab virtual environment; the launchers provide the native
-Pilot streaming experience, mounts, and writable Kit cache.
+Both launchers use the workstation's canonical Pilot runtime and load
+`policy.pilot_policy:create` through its public Python policy hook. Use the
+launchers rather than starting the module directly; Pilot supplies the
+scene, PhysX loop, sensors, streaming ports, container mounts, and Kit cache.
 
 ## Validation boundary
 

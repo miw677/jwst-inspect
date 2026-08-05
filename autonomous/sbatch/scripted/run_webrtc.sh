@@ -3,139 +3,74 @@
 set -euo pipefail
 umask 077
 
-SLOT_BASE_TCP="${JWST_STREAM_TCP_BASE:-49100}"
-SLOT_BASE_UDP="${JWST_STREAM_UDP_BASE:-47998}"
-SLOT_MAX="${JWST_STREAM_SLOTS:-10}"
-
-if [[ -z "${JWST_STREAM_PUBLIC_IP:-}" ]]; then
-    TS_IFACE="${JWST_TS_IFACE:-tailscale0}"
-    JWST_STREAM_PUBLIC_IP="$(
-        ip -4 -o addr show "${TS_IFACE}" 2>/dev/null \
-            | awk '{print $4}' \
-            | cut -d/ -f1 \
-            | head -n 1
-    )"
-fi
-if [[ -z "${JWST_STREAM_PUBLIC_IP}" ]]; then
-    echo "Could not determine the WebRTC IP from ${TS_IFACE:-tailscale0}" >&2
-    exit 1
-fi
-
-if [[ -z "${JWST_STREAM_SIGNAL_PORT:-}" ]]; then
-    start_slot=$(( $(id -u) % SLOT_MAX ))
-    for ((offset = 0; offset < SLOT_MAX; offset++)); do
-        slot=$(( (start_slot + offset) % SLOT_MAX ))
-        candidate=$(( SLOT_BASE_TCP + slot ))
-        if ! ss -tln "( sport = :${candidate} )" | grep -q ":${candidate}"; then
-            JWST_STREAM_SIGNAL_PORT="${candidate}"
-            JWST_STREAM_UDP_PORT=$(( SLOT_BASE_UDP + slot ))
-            break
-        fi
-    done
-fi
-
-if [[ -z "${JWST_STREAM_SIGNAL_PORT:-}" ]]; then
-    echo "No free WebRTC signaling port was found" >&2
-    exit 1
-fi
-if [[ -z "${JWST_STREAM_UDP_PORT:-}" ]]; then
-    JWST_STREAM_UDP_PORT=$((
-        SLOT_BASE_UDP + JWST_STREAM_SIGNAL_PORT - SLOT_BASE_TCP
-    ))
-fi
-
-export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
-export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-Y}"
-export ACCEPT_EULA="${ACCEPT_EULA:-Y}"
-export PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
-
 SCRIPTED_ROOT="${SCRIPTED_ROOT:-/home/${USER}/jwst_inspect/autonomous/src/scripted}"
-ISAAC_IMAGE="${ISAAC_IMAGE:-/data/shared/containers/isaac-sim-6.0.1.sqsh}"
-PILOT_CACHE="${PILOT_CACHE:-/data/shared/ov-cache/kit-6.0/${USER}}"
 EPISODES="${EPISODES:-3}"
 SEED="${SEED:-20260904}"
 ABORT_EVERY="${ABORT_EVERY:-3}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
 MAX_STEPS="${MAX_STEPS:-2400}"
-CONTROLLER="${CONTROLLER:-scripted}"
-LINGER_SECONDS="${LINGER_SECONDS:-300}"
+CONTROL_DT="${CONTROL_DT:-0.1}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-1}"
-PILOT_PHYS_HZ="${PILOT_PHYS_HZ:-60}"
-PILOT_ENABLE_PHOTOMETER="${PILOT_ENABLE_PHOTOMETER:-0}"
-GPU_SHARDS="${GPU_SHARDS:-4}"
-CPUS_PER_TASK="${CPUS_PER_TASK:-8}"
-MEMORY="${MEMORY:-48G}"
-TIME_LIMIT="${TIME_LIMIT:-00:30:00}"
-STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT_DIR="${OUT_DIR:-/data/scratch/${USER}/scripted_webrtc_${run_stamp}}"
 
-export SCRIPTED_ROOT EPISODES SEED ABORT_EVERY ABORT_TRIGGER_STEP
-export GATE_MIN_EPISODES MAX_STEPS CONTROLLER LINGER_SECONDS
-export REQUIRE_GREEN OUT_DIR PILOT_PHYS_HZ PILOT_ENABLE_PHOTOMETER
-export TARGET_USD="${TARGET_USD:-}" INSPECTOR_USD="${INSPECTOR_USD:-}"
+export SEED
+export PILOT_POLICY_PATH="${SCRIPTED_ROOT}"
+export PILOT_POLICY="policy.pilot_policy:create"
+export PILOT_POLICY_EPISODES="${EPISODES}"
+# The Group 3 adapter owns timeout so it can persist the final state first.
+export PILOT_POLICY_MAX_STEPS=0
+export PILOT_CONTROL_DT="${CONTROL_DT}"
+export PILOT_HIDE_UI=0
+export PILOT_OUT="${OUT_DIR}/pilot_native"
+export PILOT_SCRIPTED_OUT_DIR="${OUT_DIR}"
+export PILOT_SCRIPTED_MODE=webrtc
+export PILOT_SCRIPTED_MAX_STEPS="${MAX_STEPS}"
+export PILOT_SCRIPTED_ABORT_EVERY="${ABORT_EVERY}"
+export PILOT_SCRIPTED_ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP}"
+export PILOT_SCRIPTED_GATE_MIN_EPISODES="${GATE_MIN_EPISODES}"
+export PILOT_START="${PILOT_START:-27.6,-3.2,25.2}"
+export JWST_KEEPOUT_M="${JWST_KEEPOUT_M:-20.0}"
+# The native Pilot computes and prints 2*pi/N_CW, so zero is invalid.
+# A warp of 1 keeps the real L2 CW term effectively negligible for this demo.
+export PILOT_TIME_WARP="${PILOT_TIME_WARP:-1.0}"
+export PILOT_PHYS_HZ="${PILOT_PHYS_HZ:-60}"
+export PILOT_THRUST_N="${PILOT_THRUST_N:-6.0}"
+export PILOT_TORQUE_NM="${PILOT_TORQUE_NM:-0.6}"
+export PILOT_PHOTOMETER_RES="${PILOT_PHOTOMETER_RES:-64}"
+export PILOT_W="${PILOT_W:-1280}"
+export PILOT_H="${PILOT_H:-720}"
+export PILOT_MAX_SESSION_S="${PILOT_MAX_SESSION_S:-3600}"
+export PILOT_JWST="${TARGET_USD:-}"
+export PILOT_CRAFT_USD="${INSPECTOR_USD:-}"
+export STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
+export GPU_SHARDS="${GPU_SHARDS:-4}"
 
 mkdir -p "${OUT_DIR}"
-
 cat <<EOF
 ------------------------------------------------------------------
-Scripted WebRTC
-  Server:      ${JWST_STREAM_PUBLIC_IP}
-  Signal port: ${JWST_STREAM_SIGNAL_PORT}
-  Stream port: ${JWST_STREAM_UDP_PORT}
-  Output:      ${OUT_DIR}
-  Physics:     ${PILOT_PHYS_HZ} Hz
-  Photometer:  ${PILOT_ENABLE_PHOTOMETER} (set 1 for live luminance)
+Scripted WebRTC through canonical jwst-gui Pilot
+  Policy:       ${PILOT_POLICY}
+  Episodes:     ${EPISODES}
+  Output:       ${OUT_DIR}
+  Physics:      ${PILOT_PHYS_HZ} Hz
+  Control:      ${PILOT_CONTROL_DT} s
 
-Open Isaac Sim WebRTC Streaming Client 2.0 and connect after the
-terminal prints PILOT ready. Press Ctrl-C here to stop.
+Connect with the Server and Signal port printed by jwst-gui.
+Press Ctrl-C here to stop.
 ------------------------------------------------------------------
 EOF
 
-srun \
-    -p "${STREAM_PARTITION}" \
-    --job-name=hzhang-scripted-webrtc \
-    --gres=shard:"${GPU_SHARDS}" \
-    --cpus-per-task="${CPUS_PER_TASK}" \
-    --mem="${MEMORY}" \
-    --time="${TIME_LIMIT}" \
-    --container-image="${ISAAC_IMAGE}" \
-    --no-container-entrypoint \
-    --container-writable \
-    --container-mounts="/data:/data,/home/${USER}:/home/${USER},${PILOT_CACHE}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin" \
-    --container-env="OMNI_KIT_ACCEPT_EULA,ACCEPT_EULA,PRIVACY_CONSENT,JWST_STREAM_PUBLIC_IP,JWST_STREAM_SIGNAL_PORT,JWST_STREAM_UDP_PORT,SCRIPTED_ROOT,EPISODES,SEED,ABORT_EVERY,ABORT_TRIGGER_STEP,GATE_MIN_EPISODES,MAX_STEPS,CONTROLLER,LINGER_SECONDS,REQUIRE_GREEN,OUT_DIR,TARGET_USD,INSPECTOR_USD,PILOT_PHYS_HZ,PILOT_ENABLE_PHOTOMETER" \
-    bash -lc '
-        set -euo pipefail
-        unset CONDA_PREFIX PYTHONPATH
-        cd "${SCRIPTED_ROOT}"
+jwst-gui pilot
 
-        command=(
-            /isaac-sim/python.sh -u -B benchmark/run_scripted.py
-            --mode webrtc
-            --episodes "${EPISODES}"
-            --seed "${SEED}"
-            --abort-every "${ABORT_EVERY}"
-            --abort-trigger-step "${ABORT_TRIGGER_STEP}"
-            --gate-min-episodes "${GATE_MIN_EPISODES}"
-            --max-steps "${MAX_STEPS}"
-            --out-dir "${OUT_DIR}"
-            --controller "${CONTROLLER}"
-            --linger-seconds "${LINGER_SECONDS}"
-        )
-
-        if [[ -n "${TARGET_USD}" ]]; then
-            command+=(--target-usd "${TARGET_USD}")
-        fi
-        if [[ -n "${INSPECTOR_USD}" ]]; then
-            command+=(--inspector-usd "${INSPECTOR_USD}")
-        fi
-        if [[ "${REQUIRE_GREEN}" == "1" ]]; then
-            command+=(--require-green)
-        fi
-
-        printf "Running:"
-        printf " %q" "${command[@]}"
-        printf "\n"
-        "${command[@]}"
-    '
+gate_path="$(find "${OUT_DIR}/metrics" -maxdepth 1 -name '*_gate.json' -type f | sort | tail -n 1)"
+if [[ -z "${gate_path}" ]]; then
+    echo "No scripted gate JSON was produced" >&2
+    exit 1
+fi
+echo "Scripted gate: ${gate_path}"
+if [[ "${REQUIRE_GREEN}" == "1" ]] && ! grep -q '"gate_green": true' "${gate_path}"; then
+    echo "Scripted gate is not green" >&2
+    exit 2
+fi
