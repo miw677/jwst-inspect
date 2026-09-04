@@ -1,7 +1,8 @@
-"""Coverage, standoff, path-quality, and safety metrics.
+"""Compute inspection metrics and evaluate the shared mission gate.
 
-The functions operate on plain dictionaries so the same analysis works for
-telemetry produced by the shared Pilot/Isaac mission contract.
+This module owns only post-episode metrics and gate aggregation. It operates
+on plain telemetry dictionaries and does not control the spacecraft, advance
+mission state, or write artifacts.
 """
 
 from __future__ import annotations
@@ -13,6 +14,9 @@ from typing import Any
 import numpy as np
 
 
+# =============================================================================
+# TELEMETRY VALUE HELPERS
+# =============================================================================
 def _number(record: dict[str, Any], key: str, default: float = 0.0) -> float:
     value = record.get(key, default)
     if isinstance(value, (list, tuple, np.ndarray)):
@@ -47,17 +51,96 @@ def _position(record: dict[str, Any]) -> np.ndarray:
     )
 
 
+def _series(
+    records: Sequence[dict[str, Any]],
+    key: str,
+    default: float = 0.0,
+) -> np.ndarray:
+    """Return one scalar telemetry field as a float array."""
+
+    return np.asarray([_number(record, key, default) for record in records])
+
+
+def _finite_total(records: Sequence[dict[str, Any]], key: str) -> float:
+    """Sum finite per-step effort samples."""
+
+    values = _series(records, key, math.nan)
+    return float(values[np.isfinite(values)].sum())
+
+
+def _camera_summary(
+    records: Sequence[dict[str, Any]], inspection_mask: np.ndarray
+) -> dict[str, float]:
+    """Summarize target pointing during nominal hold and inspection."""
+
+    errors = _series(records, "camera_pointing_error_deg", math.nan)
+    valid = inspection_mask & np.isfinite(errors)
+    if not valid.any():
+        return {
+            "p95_pointing_error_deg": math.nan,
+            "camera_aligned_fraction": math.nan,
+        }
+    aligned = np.asarray(
+        [_flag(record, "camera_aligned") for record in records]
+    )
+    return {
+        "p95_pointing_error_deg": float(np.percentile(errors[valid], 95)),
+        "camera_aligned_fraction": float(aligned[valid].mean()),
+    }
+
+
+def _abort_summary(
+    records: Sequence[dict[str, Any]], elapsed_time: np.ndarray
+) -> dict[str, Any]:
+    """Summarize an injected abort and its time to safe completion."""
+
+    abort_requested = np.asarray(
+        [_flag(record, "abort_requested") for record in records]
+    )
+    trigger_indices = [
+        index
+        for index, record in enumerate(records)
+        if _flag(record, "abort_trigger_event")
+    ]
+    if not trigger_indices:
+        trigger_indices = list(np.flatnonzero(abort_requested)[:1])
+
+    response_time = math.nan
+    if trigger_indices:
+        trigger_index = trigger_indices[0]
+        success_indices = [
+            index
+            for index in range(trigger_index, len(records))
+            if _flag(records[index], "abort_success")
+        ]
+        if success_indices:
+            response_time = float(
+                elapsed_time[success_indices[0]] - elapsed_time[trigger_index]
+            )
+
+    return {
+        "abort_injected": bool(trigger_indices) or bool(abort_requested.any()),
+        "abort_success": any(
+            _flag(record, "abort_success") for record in records
+        ),
+        "abort_response_time_s": response_time,
+    }
+
+
+# =============================================================================
+# EPISODE METRICS
+# =============================================================================
 def compute_episode_metrics(
     records: Sequence[dict[str, Any]],
     *,
-    standoff_target_m: float = 15.0,
-    velocity_limit_mps: float = 0.5,
+    standoff_target_m: float,
+    coverage_target: float,
 ) -> dict[str, Any]:
-    """Calculate metrics for one completed episode.
+    """Calculate one compact, nonredundant episode summary.
 
     Standoff stability is evaluated only after the spacecraft first enters a
-    hold/inspect phase.  Approach distance is therefore not incorrectly counted
-    as standoff error.
+    hold/inspect phase. Camera alignment uses the same nominal inspection
+    window, so approach and abort maneuvers do not distort inspection quality.
     """
 
     if not records:
@@ -72,12 +155,9 @@ def compute_episode_metrics(
             for record, position in zip(records, positions, strict=True)
         ]
     )
-    speeds = np.asarray(
-        [_number(record, "speed_mps") for record in records]
-    )
-    coverage = np.asarray(
-        [_number(record, "coverage_fraction") for record in records]
-    )
+    speeds = _series(records, "speed_mps")
+    angular_speeds = _series(records, "angular_speed_radps")
+    coverage = _series(records, "coverage_fraction")
     phases = [str(record.get("phase", "")) for record in records]
     abort_requested = np.asarray(
         [_flag(record, "abort_requested") for record in records]
@@ -92,56 +172,57 @@ def compute_episode_metrics(
         if len(positions) > 1
         else np.zeros(0)
     )
-    direct_displacement = float(np.linalg.norm(positions[-1] - positions[0]))
     path_length = float(segment_lengths.sum())
-    dt_values = [_number(record, "dt_s", 0.0) for record in records]
-    fuel_samples = [
-        _number(record, "fuel_proxy_ns", math.nan) for record in records
-    ]
-    fuel_proxy = float(sum(value for value in fuel_samples if math.isfinite(value)))
-
-    abort_injected = any(
-        _flag(record, "abort_trigger_event") for record in records
-    ) or bool(abort_requested.any())
-    abort_success = any(_flag(record, "abort_success") for record in records)
+    dt_values = _series(records, "dt_s")
+    elapsed_time = np.cumsum(dt_values)
+    coverage_hits = np.flatnonzero(coverage >= coverage_target)
+    time_to_coverage = (
+        float(elapsed_time[coverage_hits[0]])
+        if coverage_hits.size
+        else math.nan
+    )
     task_success = any(_flag(record, "task_success") for record in records)
     reason = str(last.get("termination_reason", ""))
     if not reason:
         reason = "running"
 
     return {
+        # Basic result
         "episode_id": int(_number(first, "episode_id", 0)),
         "seed": int(_number(first, "seed", 0)),
-        "steps": int(_number(last, "step", len(records))),
-        "duration_s": float(sum(dt_values)),
+        "duration_s": float(elapsed_time[-1]),
         "termination_reason": reason,
         "task_success": task_success,
-        "abort_injected": abort_injected,
-        "abort_success": abort_success,
+        # Inspection result
         "final_coverage": float(coverage[-1]),
-        "max_coverage": float(coverage.max()),
-        "coverage_gain": float(coverage[-1] - coverage[0]),
-        "standoff_sample_count": int(standoff_mask.sum()),
+        "time_to_coverage_target_s": time_to_coverage,
+        "nbv_goals_reached": _count_flags(
+            records, "nbv_goal_reached_event"
+        ),
+        # Distance control
+        "min_range_m": float(ranges.min()),
         "standoff_mae_m": (
             float(standoff_errors.mean()) if standoff_errors.size else math.nan
-        ),
-        "standoff_rmse_m": (
-            float(np.sqrt(np.mean(standoff_errors**2)))
-            if standoff_errors.size
-            else math.nan
         ),
         "standoff_max_error_m": (
             float(standoff_errors.max()) if standoff_errors.size else math.nan
         ),
-        "mean_speed_mps": float(speeds.mean()),
+        # Camera control
+        **_camera_summary(records, standoff_mask),
+        # Motion
         "max_speed_mps": float(speeds.max()),
-        "velocity_margin_mps": float(velocity_limit_mps - speeds.max()),
+        "max_angular_speed_radps": float(angular_speeds.max()),
         "path_length_m": path_length,
-        "direct_displacement_m": direct_displacement,
-        "path_efficiency": (
-            direct_displacement / path_length if path_length > 0 else 1.0
+        # Control effort
+        "translation_effort_ns": _finite_total(
+            records, "translation_effort_ns"
         ),
-        "fuel_proxy_ns": fuel_proxy,
+        "attitude_effort_nms": _finite_total(
+            records, "attitude_effort_nms"
+        ),
+        # Abort
+        **_abort_summary(records, elapsed_time),
+        # Safety violations
         "keepout_violation_count": _count_flags(
             records, "keepout_violation"
         ),
@@ -151,14 +232,20 @@ def compute_episode_metrics(
         "velocity_violation_count": _count_flags(
             records, "velocity_violation"
         ),
+        "angular_velocity_violation_count": _count_flags(
+            records, "angular_velocity_violation"
+        ),
     }
 
 
+# =============================================================================
+# MISSION GATE AGGREGATION
+# =============================================================================
 def compute_gate_summary(
     episodes: Sequence[dict[str, Any]],
     *,
+    standoff_target_m: float,
     min_episodes: int = 100,
-    standoff_target_m: float = 15.0,
     standoff_fraction_limit: float = 0.05,
     coverage_target: float = 0.35,
     require_abort_episode: bool = True,
@@ -195,8 +282,18 @@ def compute_gate_summary(
     )
     violation_counts = {
         name: sum(episode[f"{name}_violation_count"] for episode in episodes)
-        for name in ("keepout", "corridor", "velocity")
+        for name in ("keepout", "corridor", "velocity", "angular_velocity")
     }
+    aligned_fractions = [
+        float(episode["camera_aligned_fraction"])
+        for episode in nominal
+        if math.isfinite(float(episode["camera_aligned_fraction"]))
+    ]
+    pointing_p95_values = [
+        float(episode["p95_pointing_error_deg"])
+        for episode in nominal
+        if math.isfinite(float(episode["p95_pointing_error_deg"]))
+    ]
 
     checks = {
         "episode_count": len(episodes) >= min_episodes,
@@ -205,6 +302,9 @@ def compute_gate_summary(
         "zero_keepout_violations": violation_counts["keepout"] == 0,
         "zero_corridor_violations": violation_counts["corridor"] == 0,
         "zero_velocity_violations": violation_counts["velocity"] == 0,
+        "zero_angular_velocity_violations": (
+            violation_counts["angular_velocity"] == 0
+        ),
         "abort_success_100_percent": (
             bool(abort)
             and abort_success_rate == 1.0
@@ -238,4 +338,15 @@ def compute_gate_summary(
         "keepout_violation_count": violation_counts["keepout"],
         "corridor_violation_count": violation_counts["corridor"],
         "velocity_violation_count": violation_counts["velocity"],
+        "angular_velocity_violation_count": violation_counts[
+            "angular_velocity"
+        ],
+        "mean_camera_aligned_fraction": (
+            float(np.mean(aligned_fractions))
+            if aligned_fractions
+            else math.nan
+        ),
+        "worst_episode_p95_pointing_error_deg": (
+            max(pointing_p95_values) if pointing_p95_values else math.nan
+        ),
     }
