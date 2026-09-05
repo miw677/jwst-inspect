@@ -297,6 +297,10 @@ def test_launchers_keep_scene_observation_and_controller_independent():
     ) in webrtc_launcher
     assert "\n            --enable_cameras" not in webrtc_launcher
     assert "primaryStream/allowDynamicResize=true" in webrtc_launcher
+    assert 'KIT_PORTABLE_ROOT="${KIT_PORTABLE_ROOT:-' in webrtc_launcher
+    assert 'mkdir -p "${KIT_PORTABLE_ROOT}"' in webrtc_launcher
+    assert "--portable-root ${KIT_PORTABLE_ROOT}" in webrtc_launcher
+    assert 'Do not click Connect until "VIEWPORT READY"' in webrtc_launcher
     assert 'VALIDATION_FRAME="${VALIDATION_FRAME:-}"' in webrtc_launcher
     assert '--capture-frame "${VALIDATION_FRAME}"' in webrtc_launcher
     assert '[[ -n "${VALIDATION_FRAME}" && ! -s ' in webrtc_launcher

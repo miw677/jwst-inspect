@@ -32,6 +32,7 @@ JWST_STREAM_UDP_PORT="${JWST_STREAM_UDP_PORT:-47998}"
 STREAM_WIDTH="${STREAM_WIDTH:-1920}"
 STREAM_HEIGHT="${STREAM_HEIGHT:-1080}"
 VALIDATION_FRAME="${VALIDATION_FRAME:-}"
+KIT_PORTABLE_ROOT="${KIT_PORTABLE_ROOT:-/data/shared/ov-cache/kit-6.0/${USER}/isaaclab-portable}"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT_DIR="${OUT_DIR:-/data/scratch/${USER}/autonomous_webrtc_${run_stamp}}"
 
@@ -114,6 +115,14 @@ if [[ -n "${TARGET_USD}" && ! -r "${TARGET_USD}" ]]; then
     echo "Target-only USD is not readable: ${TARGET_USD}" >&2
     exit 66
 fi
+if [[ "${KIT_PORTABLE_ROOT}" != /* || "${KIT_PORTABLE_ROOT}" =~ [[:space:]] ]]; then
+    echo "KIT_PORTABLE_ROOT must be an absolute path without whitespace" >&2
+    exit 64
+fi
+if ! mkdir -p "${KIT_PORTABLE_ROOT}" || [[ ! -w "${KIT_PORTABLE_ROOT}" ]]; then
+    echo "Kit cache is not writable: ${KIT_PORTABLE_ROOT}" >&2
+    exit 73
+fi
 
 if [[ -z "${JWST_STREAM_PUBLIC_IP}" ]] && command -v ip >/dev/null 2>&1; then
     JWST_STREAM_PUBLIC_IP="$(
@@ -135,6 +144,7 @@ export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN OUT_DIR
 export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
 export STREAM_WIDTH STREAM_HEIGHT
 export VALIDATION_FRAME
+export KIT_PORTABLE_ROOT
 mkdir -p "${OUT_DIR}"
 
 cat <<EOF
@@ -154,10 +164,13 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Stream port:  ${JWST_STREAM_UDP_PORT}
   Resolution:   ${STREAM_WIDTH}x${STREAM_HEIGHT}
   Dynamic resize: enabled
+  Per-user Kit cache: ${KIT_PORTABLE_ROOT}
   Validation frame: ${VALIDATION_FRAME:-disabled}
 
-The ports open before the scene finishes loading. Connect at any time, but
-wait for "VIEWPORT READY" before expecting a rendered image.
+Do not click Connect until "VIEWPORT READY" appears below. A first launch
+populates the per-user shader cache and can take several minutes. Connecting
+earlier can exhaust the client's retries and leave a permanent blank window;
+disconnect and reconnect after "VIEWPORT READY" if that already happened.
 Press Ctrl-C here to stop this run.
 ------------------------------------------------------------------
 EOF
@@ -172,7 +185,7 @@ srun \
         set -euo pipefail
         source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
         cd "${INSPECTION_ROOT}"
-        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
+        kit_args="--portable-root ${KIT_PORTABLE_ROOT} --/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
         run_args=(
             python -u -B -m autonomous.run_autonomous
             # Livestream opens the WebRTC service; the Kit visualizer keeps

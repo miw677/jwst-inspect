@@ -158,11 +158,15 @@ sensor-camera experience. Both launchers use the same configuration inputs,
 PhysX environment, controller, recorder, and metrics. Each gate JSON records
 the selected scene, observation source, and controller.
 
+Use `bash sbatch/run_webrtc.sh` for remote WebRTC instead of invoking the Python module directly. The launcher supplies the workstation IP and ports, creates a writable per-user Kit cache, and prints the only safe connection point.
+
+Do not click Connect until the terminal prints `VIEWPORT READY`. Connecting during first-run shader compilation can exhaust the client's retries and leave a blank window; disconnect and reconnect after the ready line if that occurs.
+
 Both launchers write telemetry CSV, episode metrics CSV, and gate JSON. A
 WebRTC run does not need a second batch run merely to calculate metrics. Use
 the batch launcher for unattended multi-seed benchmark runs; use interactive
 WebRTC when a person needs to watch the same controlled flight. The WebRTC
-launcher requests two GPU slices for the simple scene and four for the larger
+launcher requests two GPU slices for the simple scene and eight for the larger
 Group 1 scene; the latter is an elastic burst and can wait for free capacity.
 It also defaults to `DISPLAY_SPEED=4`, which renders once every four control
 steps. This accelerates the interactive view without changing the physics time

@@ -74,6 +74,8 @@ simulation time.
 | `TIME_LIMIT`       | Interactive Slurm time limit                | `HH:MM:SS`     |    `01:00:00` |
 | `VALIDATION_FRAME` | Optional rendered PNG used to verify the viewport | Absolute scratch path | Empty |
 
+- **Kit Cache:** `KIT_PORTABLE_ROOT` is the writable per-user Kit data, log, and shader-cache root; its default is `/data/shared/ov-cache/kit-6.0/$USER/isaaclab-portable`.
+
 `DISPLAY_SPEED=1` renders every control step. `DISPLAY_SPEED=4` renders every
 four control steps and usually makes the demonstration finish sooner. It does
 not change physics, control timing, actions, episode length, or telemetry.
@@ -153,12 +155,11 @@ DISPLAY_SPEED=4 \
 bash sbatch/run_webrtc.sh
 ```
 
-The launcher prints the Server IP, Signal port, and Stream port immediately,
-but the ports become available before the USD scene finishes loading. Enter
-those values in the Isaac Sim WebRTC Streaming Client, then wait for
-`VIEWPORT READY camera=/World/envs/env_0/OverviewCamera` before expecting the
-image. On the current workstation the full viewport can take several minutes
-to initialize. Press `Ctrl+C` in the launcher terminal to stop the run.
+The launcher prints the Server IP, Signal port, and Stream port immediately, but do not click Connect until the terminal prints `VIEWPORT READY camera=/World/envs/env_0/OverviewCamera`.
+
+The first launch populates the writable per-user Kit shader cache and can take several minutes; later launches reuse it. If the client was connected early and remains blank, disconnect and reconnect after `VIEWPORT READY`.
+
+Press `Ctrl+C` in the launcher terminal to stop the run.
 
 The launcher supplies both `--livestream 2` and `--viz kit`. Livestream opens
 the WebRTC connection, while the Kit visualizer keeps the viewport render loop
