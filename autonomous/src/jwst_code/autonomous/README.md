@@ -9,7 +9,7 @@ environment, runs the controller, and sends each flight to evaluation.
 - `simulator/isaac_environment.py`: PhysX lifecycle, state, mission evaluation,
   force/torque application, reset, and telemetry.
 - `simulator/isaac_visualization.py`: display-only trajectory and camera ray.
-- `controllers/`: scripted now; PPO and BC later.
+- `controllers/`: scripted control and PPO checkpoint inference; training and BC are separate future work. PPO ignores explicit NBV/pointing hints.
 - `evaluation/`: full telemetry, compact 25-column episode metrics, and gate.
 
 The only launch path is `python -m autonomous.run_autonomous`, normally called

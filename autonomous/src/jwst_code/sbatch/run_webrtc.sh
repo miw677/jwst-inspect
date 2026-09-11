@@ -14,7 +14,24 @@ SCENE_SOURCE="${SCENE_SOURCE:-simple}"
 GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
+PPO_CHECKPOINT="${PPO_CHECKPOINT:-}"
+RUN_CONFIG="${RUN_CONFIG:-}"
+RUN_ID="${RUN_ID:-}"
+if [[ -n "${RUN_CONFIG}" ]]; then
+    RUN_CONFIG="$(realpath -- "${RUN_CONFIG}")"
+    [[ -r "${RUN_CONFIG}" ]] || exit 66
+fi
+export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
+GROUP2_FACTORY_ROOT="${GROUP2_FACTORY_ROOT:-}"
+GROUP2_CAPTURE_EVERY="${GROUP2_CAPTURE_EVERY:-1}"
+GROUP2_PT_SPP="${GROUP2_PT_SPP:-128}"
+GROUP2_WIDTH="${GROUP2_WIDTH:-1920}"
+GROUP2_HEIGHT="${GROUP2_HEIGHT:-1080}"
+GROUP2_SAVE_MODE="${GROUP2_SAVE_MODE:-0}"
+GROUP2_KEEP_EPISODES="${GROUP2_KEEP_EPISODES:-3}"
+GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
+GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
 EPISODES="${EPISODES:-3}"
 SEED="${SEED:-20260904}"
 ABORT_EVERY="${ABORT_EVERY:-3}"
@@ -34,7 +51,15 @@ STREAM_HEIGHT="${STREAM_HEIGHT:-1080}"
 VALIDATION_FRAME="${VALIDATION_FRAME:-}"
 KIT_PORTABLE_ROOT="${KIT_PORTABLE_ROOT:-/data/shared/ov-cache/kit-6.0/${USER}/isaaclab-portable}"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT_DIR="${OUT_DIR:-/data/scratch/${USER}/autonomous_webrtc_${run_stamp}}"
+RUN_ID="${RUN_ID:-${run_stamp}_$$}"
+if [[ -z "${OUT_DIR:-}" ]]; then
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_webrtc}"
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/${SCENE_SOURCE}"
+    if [[ -z "${GROUP2_STORAGE_ROOT}" ]]; then
+        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
+        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
+    fi
+fi
 
 case "${SCENE_SOURCE}" in
     simple|group1) ;;
@@ -51,12 +76,27 @@ if [[ -z "${GPU_SHARDS}" ]]; then
     fi
 fi
 case "${CONTROLLER}" in
-    scripted) ;;
+    scripted|ppo) ;;
     *)
-        echo "CONTROLLER=${CONTROLLER} is not implemented; use scripted" >&2
+        echo "CONTROLLER must be scripted or ppo" >&2
         exit 64
         ;;
 esac
+if [[ "${CONTROLLER}" == "ppo" ]]; then
+    if [[ -z "${PPO_CHECKPOINT}" || ! -f "${PPO_CHECKPOINT}" || ! -r "${PPO_CHECKPOINT}" ]]; then
+        echo "CONTROLLER=ppo requires a readable PPO_CHECKPOINT file" >&2
+        exit 66
+    fi
+    # Resolve before the inner shell changes into INSPECTION_ROOT.
+    PPO_CHECKPOINT="$(realpath -- "${PPO_CHECKPOINT}")"
+    if [[ ! -r "$(dirname -- "${PPO_CHECKPOINT}")/params/agent.yaml" ]]; then
+        echo "PPO_CHECKPOINT requires sibling params/agent.yaml" >&2
+        exit 66
+    fi
+elif [[ -n "${PPO_CHECKPOINT}" ]]; then
+    echo "PPO_CHECKPOINT requires CONTROLLER=ppo" >&2
+    exit 64
+fi
 case "${OBSERVATION_SOURCE}" in
     truth) ;;
     group2_rt|group2_pt)
@@ -79,6 +119,12 @@ fi
 if ! [[ "${GPU_SHARDS}" =~ ^[1-9][0-9]*$ ]]; then
     echo "GPU_SHARDS must be a positive integer" >&2
     exit 64
+fi
+if [[ -n "${GROUP2_FACTORY_ROOT}" ]]; then
+    if ! [[ "${GROUP2_SAVE_MODE}" =~ ^[0-3]$ && "${GROUP2_KEEP_EPISODES}" =~ ^[1-5]$ ]]; then
+        echo "GROUP2_SAVE_MODE must be 0/1/2/3; GROUP2_KEEP_EPISODES must be 1/2/3/4/5" >&2
+        exit 64
+    fi
 fi
 for value_name in JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT STREAM_WIDTH STREAM_HEIGHT; do
     value="${!value_name}"
@@ -115,6 +161,7 @@ if [[ -n "${TARGET_USD}" && ! -r "${TARGET_USD}" ]]; then
     echo "Target-only USD is not readable: ${TARGET_USD}" >&2
     exit 66
 fi
+
 if [[ "${KIT_PORTABLE_ROOT}" != /* || "${KIT_PORTABLE_ROOT}" =~ [[:space:]] ]]; then
     echo "KIT_PORTABLE_ROOT must be an absolute path without whitespace" >&2
     exit 64
@@ -138,7 +185,9 @@ fi
 
 export INSPECTION_ROOT ISAACLAB_ROOT SCENE_USD SCENE_SOURCE
 export GROUP1_SCENE_USD TARGET_USD
-export CONTROLLER OBSERVATION_SOURCE
+export CONTROLLER OBSERVATION_SOURCE PPO_CHECKPOINT
+export GROUP2_FACTORY_ROOT GROUP2_CAPTURE_EVERY GROUP2_PT_SPP GROUP2_WIDTH GROUP2_HEIGHT
+export GROUP2_SAVE_MODE GROUP2_KEEP_EPISODES GROUP2_STORAGE_ROOT GROUP2_RETENTION_ROOT
 export EPISODES SEED ABORT_EVERY ABORT_TRIGGER_STEP GATE_MIN_EPISODES
 export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN OUT_DIR
 export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
@@ -153,6 +202,7 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Scene source: ${SCENE_SOURCE}
   Observation:  ${OBSERVATION_SOURCE}
   Controller:   ${CONTROLLER}
+  PPO checkpoint: ${PPO_CHECKPOINT:-none}
   Local scene:  ${SCENE_USD}
   Group 1 USD:  ${GROUP1_SCENE_USD}
   Target-only:  ${TARGET_USD:-none}
@@ -164,13 +214,13 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Stream port:  ${JWST_STREAM_UDP_PORT}
   Resolution:   ${STREAM_WIDTH}x${STREAM_HEIGHT}
   Dynamic resize: enabled
-  Per-user Kit cache: ${KIT_PORTABLE_ROOT}
   Validation frame: ${VALIDATION_FRAME:-disabled}
+  Group 2 capture root: ${GROUP2_FACTORY_ROOT:-disabled}
+  Group 2 image cache: ${GROUP2_STORAGE_ROOT}
+  Group 2 save mode / episodes per mode: ${GROUP2_SAVE_MODE} / ${GROUP2_KEEP_EPISODES}
 
-Do not click Connect until "VIEWPORT READY" appears below. A first launch
-populates the per-user shader cache and can take several minutes. Connecting
-earlier can exhaust the client's retries and leave a permanent blank window;
-disconnect and reconnect after "VIEWPORT READY" if that already happened.
+Do not click Connect until "VIEWPORT READY" appears below. First-launch
+shader compilation can take several minutes. Reconnect after readiness if needed.
 Press Ctrl-C here to stop this run.
 ------------------------------------------------------------------
 EOF
@@ -209,9 +259,28 @@ srun \
             --scene-source "${SCENE_SOURCE}"
             --scene-usd "${SCENE_USD}"
             --group1-scene-usd "${GROUP1_SCENE_USD}"
+            --group2-storage-root "${GROUP2_STORAGE_ROOT}"
+            --group2-retention-root "${GROUP2_RETENTION_ROOT}"
         )
+        if [[ -n "${RUN_CONFIG}" ]]; then
+            run_args+=(--run-config "${RUN_CONFIG}")
+        fi
+        if [[ -n "${RUN_ID}" ]]; then
+            run_args+=(--run-id "${RUN_ID}")
+        fi
         if [[ -n "${TARGET_USD}" ]]; then
             run_args+=(--target-usd "${TARGET_USD}")
+        fi
+        if [[ "${CONTROLLER}" == "ppo" ]]; then
+            run_args+=(--checkpoint "${PPO_CHECKPOINT}")
+        fi
+        if [[ -n "${GROUP2_FACTORY_ROOT}" ]]; then
+            run_args+=(--group2-factory-root "${GROUP2_FACTORY_ROOT}"
+                       --group2-capture-every "${GROUP2_CAPTURE_EVERY}"
+                       --group2-resolution "${GROUP2_WIDTH}" "${GROUP2_HEIGHT}"
+                       --group2-pt-spp "${GROUP2_PT_SPP}"
+                       --group2-save-mode "${GROUP2_SAVE_MODE}"
+                       --group2-keep-episodes "${GROUP2_KEEP_EPISODES}")
         fi
         if [[ "${REQUIRE_GREEN}" == "1" ]]; then
             run_args+=(--require-green)

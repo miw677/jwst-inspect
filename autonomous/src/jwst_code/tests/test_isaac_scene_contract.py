@@ -149,9 +149,10 @@ def test_primary_runner_exposes_simple_target_selection():
     runner_source = (
         ROOT / "autonomous" / "run_autonomous.py"
     ).read_text(encoding="utf-8")
-    assert "environment.get_navigation_goal()" in runner_source
-    assert "environment.get_inspection_enabled()" in runner_source
-    assert "environment.get_camera_pointing_direction()" in runner_source
+    assert "environment.get_controller_inputs(" in runner_source
+    assert '"navigation_goal": self.get_navigation_goal()' in environment_source
+    assert '"inspection_enabled": self.get_inspection_enabled()' in environment_source
+    assert '"pointing_direction": self.get_camera_pointing_direction()' in environment_source
     assert "VIEWPORT READY camera=" in runner_source
     assert "capture_viewport_to_file" in runner_source
 
@@ -297,10 +298,6 @@ def test_launchers_keep_scene_observation_and_controller_independent():
     ) in webrtc_launcher
     assert "\n            --enable_cameras" not in webrtc_launcher
     assert "primaryStream/allowDynamicResize=true" in webrtc_launcher
-    assert 'KIT_PORTABLE_ROOT="${KIT_PORTABLE_ROOT:-' in webrtc_launcher
-    assert 'mkdir -p "${KIT_PORTABLE_ROOT}"' in webrtc_launcher
-    assert "--portable-root ${KIT_PORTABLE_ROOT}" in webrtc_launcher
-    assert 'Do not click Connect until "VIEWPORT READY"' in webrtc_launcher
     assert 'VALIDATION_FRAME="${VALIDATION_FRAME:-}"' in webrtc_launcher
     assert '--capture-frame "${VALIDATION_FRAME}"' in webrtc_launcher
     assert '[[ -n "${VALIDATION_FRAME}" && ! -s ' in webrtc_launcher

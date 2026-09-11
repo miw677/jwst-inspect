@@ -1,0 +1,17 @@
+// Keep renderer warm-up distinct from an established video connection.
+export function overviewState(child, enabled) {
+  if(!child)return {key:'',message:'Start a run to view the overview'};
+  if(!enabled)return {key:'',message:'Live WebRTC is disabled for this run'};
+  const state=child.status?.state||child.state, runtime=child.manifest?.runtime||{};
+  if(['completed','stopped','failed','interrupted','cancelled'].includes(state))
+    return {key:'',message:'Run ended · recorded results and images remain available'};
+  if(runtime.viewport_state==='error')return {key:'',message:'Renderer unavailable · '+(runtime.viewport_error||'See worker log')};
+  if(runtime.viewport_ready&&['running','paused'].includes(state)) {
+    const query=new URLSearchParams({host:child.stream_host,signal:child.signal_port,media:child.media_port});
+    return {key:child.id+':'+query.toString(),url:'viewer.html?'+query,message:''};
+  }
+  if(runtime.viewport_state==='unavailable')return {key:'',message:'This worker has no overview viewport'};
+  if(runtime.viewport_state==='warming_up'||state==='starting'||state==='running'||state==='paused')
+    return {key:'',message:'Preparing renderer · first-time shader compilation can take several minutes. Video connects when frames are ready.'};
+  return {key:'',message:'Waiting for the Slurm worker to start'};
+}

@@ -12,11 +12,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from autonomous.evaluation.metrics import compute_episode_metrics
 from autonomous.evaluation.recorder import (
-    finalize_flight_run,
     telemetry_row,
+    FlightRunRecorder,
 )
+from autonomous.run_control import RunControl
 from autonomous.simulator.isaac_scene_loader import (
     DEFAULT_GROUP1_SCENE_USD,
     DEFAULT_SIMPLE_SCENE_USD,
@@ -32,7 +32,7 @@ from autonomous.simulator.isaac_visualization import configure_overview_camera
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SCENE_USD = DEFAULT_SIMPLE_SCENE_USD
 DEFAULT_OUT_DIR = PROJECT_ROOT / "out"
-CONTROLLERS = ("scripted",)
+CONTROLLERS = ("scripted", "ppo")
 OBSERVATION_SOURCES = ("truth",)
 
 
@@ -80,12 +80,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
+    parser.add_argument("--run-config", default="", help="Validated dashboard JSON; overrides overlapping CLI options.")
+    parser.add_argument("--run-id", default="", help="Manager-assigned identity; use a fresh output directory.")
     parser.add_argument(
         "--controller",
         choices=CONTROLLERS,
         default="scripted",
-        help="Policy controller. Only the scripted baseline is implemented.",
+        help="Scripted baseline or a canonical PPO checkpoint.",
     )
+    parser.add_argument("--checkpoint", default="",
+                        help="PPO checkpoint with sibling params/agent.yaml; requires --controller=ppo.")
     parser.add_argument(
         "--observation-source",
         choices=OBSERVATION_SOURCES,
@@ -132,7 +136,55 @@ def build_parser() -> argparse.ArgumentParser:
             "display diagnostic and does not affect physics or evaluation."
         ),
     )
+    parser.add_argument("--group2-factory-root", default="",
+                        help="Opt in to live RT/PT RGB capture using this external Factory root.")
+    parser.add_argument("--group2-capture-every", type=_positive_int, default=1,
+                        help="Capture pre-action state every N control steps; default: every step.")
+    parser.add_argument("--group2-resolution", type=_positive_int, nargs=2,
+                        default=(1920, 1080), metavar=("WIDTH", "HEIGHT"))
+    parser.add_argument("--group2-pt-spp", type=_positive_int, default=128)
+    parser.add_argument("--group2-save-mode", type=int, choices=(0, 1, 2, 3), default=0,
+                        help="Archive no RGB / every step / every 10 / every 100 control steps.")
+    parser.add_argument("--group2-keep-episodes", type=int, choices=(1, 2, 3, 4, 5), default=3,
+                        help="Episodes retained independently per save mode, including the active one.")
+    parser.add_argument("--group2-storage-root", default="",
+                        help="Image directory; default: group2_capture inside this run's output directory.")
+    parser.add_argument("--group2-retention-root", default="",
+                        help="Parent of run directories for independent cross-run image retention. "
+                             "An explicit storage root without this option keeps the legacy layout.")
     return parser
+
+
+def _configure_output_paths(args):
+    if not getattr(args, "run_id", ""):
+        from datetime import datetime, timezone
+        import uuid
+        args.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"_"+uuid.uuid4().hex[:8]
+        args.out_dir = str(Path(args.out_dir)/"runs"/args.run_id)
+    if not args.group2_storage_root:
+        output = Path(args.out_dir).expanduser().resolve()
+        args.group2_storage_root = str(output / "group2_capture")
+        args.group2_retention_root = args.group2_retention_root or str(output.parent)
+
+
+def _validate_controller_args(args) -> None:
+    if args.controller == "ppo":
+        from autonomous.controllers.ppo_controller import checkpoint_files
+        args.checkpoint = str(checkpoint_files(args.checkpoint)[0])
+    elif args.checkpoint:
+        raise ValueError("--checkpoint requires --controller=ppo")
+
+
+def _create_controller(environment, args):
+    if args.controller == "ppo":
+        from autonomous.controllers.ppo_controller import PPOFlightController
+        return PPOFlightController(environment, args.checkpoint)
+    from autonomous.controllers.scripted_controller import ScriptedFlightController
+    from autonomous.mission.definitions import ScriptedControllerConfig
+    config = getattr(args, "resolved_run_config", None)
+    if config:
+        return ScriptedFlightController(environment.mission_cfg, ScriptedControllerConfig(**config["scripted"]))
+    return ScriptedFlightController(environment.mission_cfg)
 
 
 # =============================================================================
@@ -162,7 +214,7 @@ def _select_overview_camera(scene_metadata: dict[str, Any]) -> Any | None:
             )
             viewport.set_active_camera(camera_prim)
             print(
-                f"VIEWPORT READY camera={camera_prim} eye={eye} target={target}",
+                f"VIEWPORT SELECTED camera={camera_prim} eye={eye} target={target}",
                 flush=True,
             )
             return viewport
@@ -170,6 +222,35 @@ def _select_overview_camera(scene_metadata: dict[str, Any]) -> Any | None:
     except Exception as exc:  # Viewport setup must not invalidate physics runs.
         print(f"Viewport camera selection skipped: {exc}", flush=True)
     return None
+
+
+def _warmup_overview(viewport, environment, recorder, control):
+    """Publish readiness only after real frames arrive, with PhysX frozen."""
+    if viewport is None:
+        return True
+    import carb
+    import omni.kit.app
+    import omni.timeline
+    from autonomous.simulator.render_session import frozen_capture, wait_for_viewport_frames
+
+    recorder.update_runtime(viewport_ready=False, viewport_state="warming_up")
+    app = omni.kit.app.get_app()
+    try:
+        with frozen_capture(timeline=omni.timeline.get_timeline_interface(),
+                            viewport=viewport, settings=carb.settings.get_settings(),
+                            snapshot=environment.get_capture_snapshot, render_update=app.update,
+                            hold_overview=False):
+            ready = wait_for_viewport_frames(viewport, app.update,
+                                             keep_waiting=lambda: control.command() != "stop")
+        if not ready:
+            recorder.update_runtime(viewport_ready=False, viewport_state="stopped")
+            return False
+        recorder.update_runtime(viewport_ready=True, viewport_state="ready")
+        print(f"VIEWPORT READY camera={viewport.camera_path} rendered_frames=2", flush=True)
+        return True
+    except Exception as exc:
+        recorder.update_runtime(viewport_ready=False, viewport_state="error", viewport_error=str(exc))
+        raise
 
 
 def _capture_viewport_frame(viewport: Any, output_path: str) -> None:
@@ -190,7 +271,9 @@ def _capture_viewport_frame(viewport: Any, output_path: str) -> None:
 def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
     """Execute episodes after AppLauncher has initialized Isaac Sim."""
 
-    from autonomous.controllers.scripted_controller import ScriptedFlightController
+    from interface_web.schemas import apply_to_args, mission_config
+    web_config = apply_to_args(args)
+    _validate_controller_args(args)
     from autonomous.simulator.isaac_environment import (
         IsaacInspectionEnv,
         IsaacInspectionEnvCfg,
@@ -206,6 +289,8 @@ def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
         cfg.mission,
         episode_length_steps=args.max_steps,
     )
+    if web_config:
+        cfg.mission = mission_config(cfg.mission, web_config)
     cfg.episode_length_s = args.max_steps * cfg.mission.dt_s
     cfg.scene_usd_path = str(Path(args.scene_usd).expanduser().resolve())
     cfg.group1_scene_usd_path = str(
@@ -237,20 +322,77 @@ def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
             environment.mission_cfg.camera_alignment_tolerance_deg
         ),
     }
-    controller = ScriptedFlightController(environment.mission_cfg)
-    viewport = _select_overview_camera(args.scene_metadata)
-    frame_capture_requested = False
-
-    all_rows: list[dict[str, Any]] = []
-    episode_summaries: list[dict[str, Any]] = []
+    _configure_output_paths(args)
+    group2_capture = None
+    recorder = None
+    control = RunControl(args.out_dir)
+    stopped = False
     try:
+        # Initialization failures (including incompatible weights) still close PhysX.
+        controller = _create_controller(environment, args)
+        if args.controller == "ppo":
+            args.runtime_metadata.update(controller.metadata)
+        viewport = _select_overview_camera(args.scene_metadata)
+        if viewport is not None:
+            from autonomous.simulator.render_session import live_pause
+            control.pause_context = lambda: live_pause(viewport, environment.get_capture_snapshot)
+        args.runtime_metadata.update(viewport_ready=False,
+                                     viewport_state="warming_up" if viewport is not None else "unavailable")
+        frame_capture_requested = False
+        if args.group2_factory_root:
+            from interface_group2.group2_capture import Group2Capture
+            from interface_group2.group2_state import DecisionStateTracker
+
+            storage_options = {}
+            if web_config:
+                storage_options = {"cadence_steps": args.group2_capture_every,
+                                   "archive_enabled": web_config["capture"]["archive"]}
+            group2_capture = Group2Capture(
+                factory_root=args.group2_factory_root, out_dir=args.out_dir,
+                scene_metadata=args.scene_metadata,
+                snapshot=environment.get_capture_snapshot,
+                resolution=args.group2_resolution, pt_spp=args.group2_pt_spp,
+                storage_root=args.group2_storage_root, save_mode=args.group2_save_mode,
+                retention_root=args.group2_retention_root,
+                keep_episodes=args.group2_keep_episodes,
+                **storage_options,
+            )
+            args.runtime_metadata["group2_capture"] = {
+                "output": str(group2_capture.output), "every_steps": args.group2_capture_every,
+                "resolution": list(args.group2_resolution), "pt_spp_requested": args.group2_pt_spp,
+                "state_source": "truth", "model_inference": False,
+                "backend": "independent_viewport_capture",
+                "camera_pose_source": "physx_world_pose_with_fixed_camera_extrinsics",
+                "flight_guides_in_rgb": False,
+                "image_storage_root": str(group2_capture.storage.root),
+                "image_retention_root": args.group2_retention_root or None,
+                "save_mode": args.group2_save_mode,
+                "keep_episodes_per_mode": args.group2_keep_episodes,
+            }
+        recorder = FlightRunRecorder(args, environment.mission_cfg)
         for episode_number in range(1, args.episodes + 1):
+            # Complete the first renderer warm-up before honoring an early
+            # pause, so the browser can connect to a stationary live scene.
+            if control.command() == "stop" or (episode_number > 1 and not control.checkpoint(recorder)):
+                stopped = True
+                break
             episode_seed = args.seed + episode_number - 1
             observation, _ = environment.reset(seed=episode_seed)
+            if episode_number == 1 and not _warmup_overview(viewport, environment, recorder, control):
+                stopped = True
+                break
             abort_step = _episode_abort_step(args, episode_number)
             environment.set_abort_trigger_step(abort_step)
             controller.reset()
-            episode_rows: list[dict[str, Any]] = []
+            if group2_capture is not None:
+                group2_capture.begin_episode(episode=episode_number, seed=episode_seed)
+                decision_tracker = DecisionStateTracker(
+                    environment.mission_cfg,
+                    visual_target_relative_m=[v - o for v, o in zip(
+                        args.scene_metadata["visual_target_center_m"],
+                        args.scene_metadata["mission_origin_m"])],
+                )
+            recorder.begin_episode()
             print(
                 f"ISAAC reset episode={episode_number}/{args.episodes} "
                 f"seed={episode_seed} abort_step={abort_step}",
@@ -259,14 +401,25 @@ def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
             episode_control_step = 0
 
             while True:
-                action = controller.act(
-                    observation["policy"],
-                    navigation_goal=environment.get_navigation_goal(),
-                    pointing_direction=(
-                        environment.get_camera_pointing_direction()
-                    ),
-                    inspection_enabled=environment.get_inspection_enabled(),
-                )
+                if not control.checkpoint(recorder):
+                    stopped = True
+                    break
+                decision_inputs = None
+                frame = None
+                if group2_capture is not None:
+                    # Truth placeholder today. A future perception/filter
+                    # adapter replaces this state, never the PhysX body pose.
+                    decision_state = environment.get_true_state()
+                    if episode_control_step % args.group2_capture_every == 0:
+                        frame = group2_capture.capture(
+                            episode=episode_number, seed=episode_seed,
+                            step=episode_control_step, dt_s=environment.step_dt,
+                            true_state=decision_state,
+                        )
+                    decision_inputs = decision_tracker.update(
+                        decision_state, step=episode_control_step, abort_step=abort_step)
+                inputs = environment.get_controller_inputs(observation, decision_inputs=decision_inputs)
+                action = controller.act(**inputs)
                 observation, _, terminated, truncated, _ = environment.step(action)
                 episode_control_step += 1
                 if (
@@ -284,17 +437,22 @@ def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
                 # keep public artifact IDs aligned with this outer run loop.
                 row["episode_id"] = episode_number
                 row["seed"] = episode_seed
-                all_rows.append(row)
-                episode_rows.append(row)
+                if frame is not None:
+                    group2_capture.record_transition(
+                        frame, action=action.detach().cpu().tolist(), telemetry=row)
+                recorder.append(row)
                 if bool(terminated[0].item()) or bool(truncated[0].item()):
                     break
 
-            summary = compute_episode_metrics(
-                episode_rows,
-                standoff_target_m=environment.mission_cfg.standoff_m,
-                coverage_target=environment.mission_cfg.coverage_target,
-            )
-            episode_summaries.append(summary)
+            if group2_capture is not None:
+                if stopped:
+                    group2_capture.end_episode(completed=False)
+                else:
+                    group2_capture.end_episode()
+            recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else None)
+            if stopped:
+                break
+            summary = recorder.summaries[-1]
             print(
                 f"ISAAC episode {episode_number}/{args.episodes} finished "
                 f"after {summary['duration_s']:.1f}s "
@@ -303,14 +461,21 @@ def _run_isaac(args: argparse.Namespace) -> dict[str, Any]:
             )
 
         # Isaac shutdown may terminate Python quickly, so persist first.
-        return finalize_flight_run(
-            args,
-            all_rows,
-            episode_summaries,
-            environment.mission_cfg,
-        )
+        result = recorder.finish(state="stopped" if stopped else "completed")
+        import json
+        print(json.dumps(result, default=str), flush=True)
+        return result
+    except BaseException as exc:
+        if recorder is not None and not recorder.closed:
+            recorder.finish(state="failed", error=str(exc))
+        raise
     finally:
-        environment.close()
+        control.close()
+        try:
+            if group2_capture is not None:
+                group2_capture.close()
+        finally:
+            environment.close()
 
 
 # =============================================================================
@@ -325,6 +490,12 @@ def main() -> int:
 
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
+    try:
+        from interface_web.schemas import apply_to_args
+        apply_to_args(args)
+        _validate_controller_args(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     args.backend = "isaac_physx"
     app_launcher = AppLauncher(args)
     simulation_app = app_launcher.app

@@ -1,13 +1,10 @@
-"""Generate deterministic 6-DoF force/torque commands for Isaac/PhysX.
+"""Batched PyTorch guidance for approach, inspection, abort and camera pointing.
 
-This module owns one controller and one runtime contract: batched PyTorch
-tensors in, normalized PyTorch actions out. Mission state, safety evaluation,
-scene integration, recording, and cross-group data conversion live elsewhere.
+The controller converts the 18-value observation and optional guidance into
+six normalized world-frame force and torque commands.
 """
 
 from __future__ import annotations
-
-from dataclasses import dataclass
 
 import torch
 
@@ -20,26 +17,9 @@ from autonomous.mission.definitions import (
     OBS_POSITION,
     OBS_QUATERNION,
     FreeFlyerConfig,
+    ScriptedControllerConfig,
     rotate_vectors_xyzw,
 )
-
-
-# =============================================================================
-# CONTROLLER CONFIGURATION
-# =============================================================================
-@dataclass(slots=True)
-class ScriptedControllerConfig:
-    """Controller gains and conservative speed commands."""
-
-    approach_speed_mps: float = 0.60
-    orbit_speed_mps: float = 0.50
-    abort_speed_mps: float = 0.80
-    braking_distance_m: float = 5.0
-    radial_gain_per_s: float = 0.35
-    velocity_gain_per_s: float = 0.80
-    safety_speed_fraction: float = 0.90
-    attitude_gain_per_s2: float = 0.80
-    angular_velocity_gain_per_s: float = 1.20
 
 
 # =============================================================================
@@ -55,6 +35,10 @@ class ScriptedFlightController:
     ) -> None:
         self.mission_cfg = mission_cfg or FreeFlyerConfig()
         self.cfg = policy_cfg or ScriptedControllerConfig()
+        if self.cfg.angular_velocity_gain_per_s <= 0:
+            raise ValueError("angular velocity damping gain must be positive")
+        if self.mission_cfg.max_torque_nm <= 0 or self.mission_cfg.angular_velocity_limit_radps <= 0:
+            raise ValueError("torque and angular speed limits must be positive")
         self._camera_up: torch.Tensor | None = None
 
     # -------------------------------------------------------------------------
@@ -175,7 +159,7 @@ class ScriptedFlightController:
         braking = torch.abs(error) <= self.cfg.braking_distance_m
         desired[braking] = radial[braking] * braking_command[braking].unsqueeze(1)
 
-        radial_command = (-self.cfg.radial_gain_per_s * error).clamp(-0.20, 0.20)
+        radial_command = -self.cfg.radial_gain_per_s * error
         tangent = self._inspection_tangent(radial, navigation_goal)
         desired[inspect] = (
             radial[inspect] * radial_command[inspect].unsqueeze(1)
@@ -503,9 +487,17 @@ class ScriptedFlightController:
             -torch.ones_like(error_scalar),
         )
         orientation_error = 2.0 * sign * error_vector
-        angular_acceleration = (
-            self.cfg.attitude_gain_per_s2 * orientation_error
-            - self.cfg.angular_velocity_gain_per_s * angular_velocity
+        # True shortest rotation angle (0..pi), while retaining the original
+        # quaternion error vector for the unsaturated PD response.
+        remaining_angle = 2.0 * torch.atan2(
+            torch.linalg.norm(error_vector, dim=1, keepdim=True),
+            torch.abs(error_scalar),
+        )
+        desired_angular_velocity = self._desired_angular_velocity(
+            orientation_error, remaining_angle
+        )
+        angular_acceleration = self.cfg.angular_velocity_gain_per_s * (
+            desired_angular_velocity - angular_velocity
         )
         normalized_torque = (
             mission.inertia_kgm2
@@ -513,3 +505,22 @@ class ScriptedFlightController:
             / mission.max_torque_nm
         )
         return normalized_torque.clamp(-1.0, 1.0)
+
+    def _desired_angular_velocity(
+        self, orientation_error: torch.Tensor, remaining_angle: torch.Tensor
+    ) -> torch.Tensor:
+        """Cap a turn-rate request, then taper it through the braking angle.
+
+        Like approach translation, this bounds a target velocity, not PhysX
+        state. Where neither cap binds, kd * (target - omega) is exactly the
+        original kp * quaternion_error - kd * omega. Gains still set response;
+        torque saturation and latency can produce actual-speed overshoot.
+        """
+        mission = self.mission_cfg
+        desired = (self.cfg.attitude_gain_per_s2
+                   / self.cfg.angular_velocity_gain_per_s) * orientation_error
+        allowed_speed = mission.angular_velocity_limit_radps * (
+            remaining_angle / mission.angular_braking_angle_rad
+        ).clamp(0.0, 1.0).sqrt()
+        desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
+        return desired * (allowed_speed / desired_norm.clamp_min(1e-12)).clamp(max=1.0)

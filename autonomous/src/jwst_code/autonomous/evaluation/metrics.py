@@ -1,9 +1,4 @@
-"""Compute inspection metrics and evaluate the shared mission gate.
-
-This module owns only post-episode metrics and gate aggregation. It operates
-on plain telemetry dictionaries and does not control the spacecraft, advance
-mission state, or write artifacts.
-"""
+"""Batch and incremental episode metrics, plus mission gate aggregation."""
 
 from __future__ import annotations
 
@@ -236,6 +231,93 @@ def compute_episode_metrics(
             records, "angular_velocity_violation"
         ),
     }
+
+
+# =============================================================================
+# INCREMENTAL EPISODE METRICS
+# =============================================================================
+class OnlineEpisodeMetrics:
+    """Constant-memory counterpart of compute_episode_metrics; quantiles live on disk."""
+
+    def __init__(self, *, standoff_target_m, coverage_target):
+        self.standoff = standoff_target_m
+        self.target = coverage_target
+        self.count = self.error_count = self.camera_count = self.aligned_count = 0
+        self.error_sum = self.error_max = 0.0
+        self.previous_position = None
+        self.abort_time = None
+        self.values = dict(episode_id=0, seed=0, duration_s=0., termination_reason="running",
+                           task_success=False, final_coverage=0., time_to_coverage_target_s=math.nan,
+                           nbv_goals_reached=0, min_range_m=math.inf, max_speed_mps=0.,
+                           max_angular_speed_radps=0., path_length_m=0., translation_effort_ns=0.,
+                           attitude_effort_nms=0., abort_injected=False, abort_success=False,
+                           abort_response_time_s=math.nan, episode_return=0., completed_cycles=0,
+                           unique_coverage_fraction=0.)
+        for name in ("keepout", "corridor", "velocity", "angular_velocity"):
+            self.values[name+"_violation_count"] = 0
+
+    def append(self, row):
+        v = self.values
+        self.count += 1
+        if self.count == 1:
+            v.update(episode_id=int(row["episode_id"]), seed=int(row["seed"]))
+        v["duration_s"] += float(row["dt_s"])
+        v["termination_reason"] = row.get("termination_reason") or "running"
+        v["task_success"] |= bool(row["task_success"])
+        v["final_coverage"] = float(row["coverage_fraction"])
+        v["unique_coverage_fraction"] = max(v["unique_coverage_fraction"], float(row.get("unique_coverage_fraction", row["coverage_fraction"])))
+        v["completed_cycles"] = int(row.get("completed_cycles", 0))
+        v["episode_return"] += float(row["reward"])
+        if v["final_coverage"] >= self.target and not math.isfinite(v["time_to_coverage_target_s"]):
+            v["time_to_coverage_target_s"] = v["duration_s"]
+        distance = float(row["range_m"])
+        v["min_range_m"] = min(v["min_range_m"], distance)
+        v["max_speed_mps"] = max(v["max_speed_mps"], float(row["speed_mps"]))
+        v["max_angular_speed_radps"] = max(v["max_angular_speed_radps"], float(row["angular_speed_radps"]))
+        position = _position(row)
+        if self.previous_position is not None:
+            v["path_length_m"] += float(np.linalg.norm(position-self.previous_position))
+        self.previous_position = position
+        nominal = row.get("phase") in {"hold", "inspect", "complete"} and not row["abort_requested"]
+        pointing = float(row.get("camera_pointing_error_deg", math.nan))
+        if nominal:
+            error = abs(distance-self.standoff)
+            self.error_sum += error
+            self.error_max = max(self.error_max, error)
+            self.error_count += 1
+            if math.isfinite(pointing):
+                self.camera_count += 1
+                self.aligned_count += int(bool(row["camera_aligned"]))
+        for name in ("translation_effort_ns", "attitude_effort_nms"):
+            value = float(row[name])
+            if math.isfinite(value):
+                v[name] += value
+        v["nbv_goals_reached"] += int(bool(row["nbv_goal_reached_event"]))
+        for name in ("keepout", "corridor", "velocity", "angular_velocity"):
+            v[name+"_violation_count"] += int(bool(row[name+"_violation"]))
+        if row["abort_trigger_event"] or row["abort_requested"]:
+            v["abort_injected"] = True
+            if self.abort_time is None:
+                self.abort_time = v["duration_s"]
+        if row["abort_success"]:
+            v["abort_success"] = True
+            if self.abort_time is not None and not math.isfinite(v["abort_response_time_s"]):
+                v["abort_response_time_s"] = v["duration_s"]-self.abort_time
+        return pointing if nominal and math.isfinite(pointing) else None
+
+    def summary(self, *, pointing_p95=math.nan, partial=False, reason=None):
+        if not self.count:
+            return None
+        result = dict(self.values, standoff_mae_m=self.error_sum/self.error_count if self.error_count else math.nan,
+                      standoff_max_error_m=self.error_max if self.error_count else math.nan,
+                      p95_pointing_error_deg=pointing_p95,
+                      camera_aligned_fraction=self.aligned_count/self.camera_count if self.camera_count else math.nan,
+                      partial=bool(partial), steps=self.count)
+        if reason:
+            result["termination_reason"] = reason
+        if partial:
+            result["task_success"] = False
+        return result
 
 
 # =============================================================================

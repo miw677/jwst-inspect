@@ -1,13 +1,7 @@
-"""Compose one supported USD source into Isaac Lab's existing environment.
+"""Load Simple or Group 1 into Isaac Lab and return the shared scene contract.
 
-The simple scene is Group 3's native USD. Group 1's complete published scene
-is adapted by ``interface_group1``. Both paths return the same ``LoadedScene``
-contract to the Isaac environment.
-
-Isaac Lab creates ``/World/envs/env_0`` before ``_setup_scene`` runs.  This
-module therefore adds a USD reference to that existing prim instead of trying
-to spawn or replace the environment root.  The rule is shared by both launch
-paths and prevents the earlier duplicate-``env_0`` mount failure.
+Isaac Lab creates ``/World/envs/env_0`` before ``_setup_scene`` runs, so scene
+references attach to that existing prim rather than spawning another root.
 """
 
 from __future__ import annotations

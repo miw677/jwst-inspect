@@ -4,7 +4,48 @@ This directory owns the boundary between Group 2 sensor/perception outputs and
 the Group 3 mission observation. It does not own the perception model,
 controller, mission rules, coverage state, abort state, or simulator dynamics.
 
-## Current workstation output
+## Per-episode flight data
+
+New archived episodes automatically contain `flight_data.csv`, written by
+`group2_export_dataset.py` through `Group2Storage`. The header is created with
+the episode; each committed RGB pair adds and flushes one row. No image archive
+means no CSV. Existing retention rules remove each CSV with its episode.
+
+```text
+episode_.../
+|-- episode.json
+|-- flight_data.csv
+|-- step_00000000/
+|   |-- rgb_rt.png
+|   |-- rgb_pt.png
+|   `-- frame.json
+`-- step_00000100/
+    |-- rgb_rt.png
+    |-- rgb_pt.png
+    `-- frame.json
+```
+
+The 17 columns are
+`step,time_s,rt_path,pt_path,x,y,z,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz`.
+Paths are relative to the episode, and each row describes both renderers at
+the same pre-action state. Positions use the mission target frame in metres;
+attitude uses xyzw; linear and angular velocities use m/s and rad/s. Full camera
+calibration, coordinate conventions and provenance remain in each `frame.json`.
+
+To rebuild one episode after its writer has stopped, run from `jwst_code`:
+
+```bash
+python -m interface_group2.group2_export_dataset /path/to/episode_directory
+```
+
+This standard-library exporter checks image presence, episode identity, state
+dimensions, finite values, quaternion normalization, time and capture markers.
+It writes a temporary CSV and replaces the previous table only on success.
+Legacy fixed-camera captures lack the required PhysX camera-follow marker and
+are rejected; CSV export does not repair them or certify visual training quality.
+Select and publish a stable dataset before using rolling archives for training.
+
+## Historical workstation snapshot (2026-09-03)
 
 Read-only inspection on 2026-09-03 found a small release at
 `/data/shared/datasets/jwst_synth_v0.1`:

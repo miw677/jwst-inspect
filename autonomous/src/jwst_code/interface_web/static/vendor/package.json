@@ -1,0 +1,112 @@
+{
+    "name": "@nvidia/ov-web-rtc",
+    "private": false,
+    "version": "6.7.0",
+    "description": "WebRTC streaming library for omniverse cloud streaming use cases",
+    "author": "Nvidia",
+    "license": "SEE LICENSE IN LICENSE.txt",
+    "keywords": [
+        "omniverse",
+        "webrtc",
+        "streaming",
+        "cloud"
+    ],
+    "type": "module",
+    "repository": {
+        "type": "git",
+        "url": "https://gitlab-master.nvidia.com/omniverse/web-sdk/core/web-streaming-library"
+    },
+    "publishConfig": {
+        "@nvidia:registry": "https://artifactory.nvidia.com/artifactory/api/npm/sw-pandora-npm-local/",
+        "access": "public",
+        "main": "./dist/index.js"
+    },
+    "exports": {
+        ".": {
+            "import": "./dist/ov-web-rtc.js",
+            "require": "./dist/ov-web-rtc.umd.cjs"
+        }
+    },
+    "main": "./dist/ov-web-rtc.umd.cjs",
+    "module": "./dist/ov-web-rtc.js",
+    "types": "./dist/ov-web-rtc.d.ts",
+    "files": [
+        "dist",
+        "docs",
+        "README.md",
+        "LICENSE.txt"
+    ],
+    "engines": {
+        "node": ">=20.0.0",
+        "npm": ">=10.0.0"
+    },
+    "scripts": {
+        "minify": "uglifyjs-folder dist -e -x .js -o dist",
+        "dev": "vite",
+        "interface2type": "npx rexreplace 'export interface ([a-zA-Z10-9]+) {' 'export type $1 = {' 'src/resources/types/**/*.ts'",
+        "clean:json2ts": "rimraf src/resources/types/*",
+        "rename:json2ts": "cd src/resources/types && renamer --find .schema.d.ts --replace .ts *",
+        "build:json2ts": "npm run clean:json2ts && npx json2ts -i src/resources/schema/**/*.schema.json -o src/resources/types/ --style.singleQuote --inferStringEnumKeysFromValues=true && npm run rename:json2ts && npm run interface2type",
+        "build": "tsc -b && vite build && npm run minify",
+        "build:dev": "tsc -b && vite build --mode='dev'",
+        "build:docs": "cross-env RELEASE_NOTES_MIN_VERSION=5 ovwebsdk-build-docs",
+        "build:docs-md": "cross-env RELEASE_NOTES_MIN_VERSION=5 ovwebsdk-build-docs-md",
+        "build:repo-docs": "cross-env RELEASE_NOTES_MIN_VERSION=5 REPO_DOCS_LINK_ROOT=/web-streaming-library ovwebsdk-build-repo-docs",
+        "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+        "preview": "vite preview",
+        "test": "cross-env BUILD_ENV=test vitest",
+        "test:playwright": "playwright test",
+        "prettify": "npx prettier --write .",
+        "prepare": "husky",
+        "test:published-types": "ovwebsdk-check-published-types"
+    },
+    "dependencies": {
+        "is-plain-object": "^5.0.0"
+    },
+    "devDependencies": {
+        "@aws-sdk/client-cognito-identity": "3.2.0",
+        "@aws-sdk/client-s3": "3.2.0",
+        "@aws-sdk/credential-provider-cognito-identity": "3.2.0",
+        "@aws-sdk/types": "3.0.0",
+        "@commitlint/cli": "^19.8.1",
+        "@gamestream/ragnarok": "1.86.44",
+        "@nvidia/ov-web-sdk-templates": "^1.1.0",
+        "@playwright/test": "1.61.1",
+        "@testing-library/jest-dom": "^6.6.3",
+        "@types/chai": "^5.2.2",
+        "@types/jsonschema": "^1.1.1",
+        "@types/mocha": "^10.0.10",
+        "@types/node": "^20.14.11",
+        "@types/offscreencanvas": "2019.7.0",
+        "@typescript-eslint/eslint-plugin": "^7.15.0",
+        "@typescript-eslint/parser": "^7.15.0",
+        "chai": "^4.3.7",
+        "cross-env": "^7.0.3",
+        "esbuild": "0.21.5",
+        "eslint": "^8.57.0",
+        "husky": "^9.1.7",
+        "jsdom": "^26.0.0",
+        "json-schema-to-typescript": "^15.0.4",
+        "jsonschema": "^1.5.0",
+        "lightstep-tracer": "0.28.0",
+        "mocha": "^10.2.0",
+        "opentracing": "0.14.5",
+        "path": "^0.12.7",
+        "prettier-plugin-brace-style": "^0.8.1",
+        "renamer": "^5.0.2",
+        "rexreplace": "^7.1.13",
+        "rimraff": "^0.0.1-security",
+        "ts-node": "^10.9.2",
+        "typedoc": "^0.26.4",
+        "typedoc-plugin-markdown": "^4.2.0",
+        "typescript": "^5.2.2",
+        "uglifyjs-folder": "^3.3.0",
+        "url": "^0.11.3",
+        "vite": "^5.3.4",
+        "vite-plugin-dts": "^4.2.1",
+        "vitest": "^3.1.1"
+    },
+    "directories": {
+        "doc": "docs"
+    }
+}

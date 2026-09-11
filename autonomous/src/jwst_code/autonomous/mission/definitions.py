@@ -1,15 +1,10 @@
-"""Define simulator-independent inspection settings and data layouts.
-
-This module owns observation/action layout, configuration, enums, structured
-mission results, and telemetry field names. It describes data; phase updates,
-safety decisions, reward, controllers, simulator integration, and file output
-live in separate modules.
-"""
+"""Shared mission settings, state types, observation layout and telemetry fields."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+from math import radians
 from typing import Any
 
 import numpy as np
@@ -76,6 +71,33 @@ TERMINATION_NAMES = {
 # MISSION CONFIGURATION
 # =============================================================================
 @dataclass(frozen=True, slots=True)
+class RewardWeights:
+    coverage: float = 10.0
+    standoff: float = 0.5
+    effort: float = 0.05
+    safety: float = 50.0
+    speed: float = 0.5
+    # Points per N·m·s. Ten times the translation weight matches relative
+    # actuator use at the default 0.5 N / 0.05 N·m per-axis limits.
+    attitude_effort: float = 0.5
+
+
+@dataclass(slots=True)
+class ScriptedControllerConfig:
+    """Controller settings shared with configuration clients without importing Torch."""
+
+    approach_speed_mps: float = 0.60
+    orbit_speed_mps: float = 0.50
+    abort_speed_mps: float = 0.80
+    braking_distance_m: float = 5.0
+    radial_gain_per_s: float = 0.35
+    velocity_gain_per_s: float = 0.80
+    safety_speed_fraction: float = 0.90
+    attitude_gain_per_s2: float = 0.80
+    angular_velocity_gain_per_s: float = 1.20
+
+
+@dataclass(frozen=True, slots=True)
 class FreeFlyerConfig:
     """Simulator-independent mission, controller, and dynamics settings."""
 
@@ -101,6 +123,8 @@ class FreeFlyerConfig:
     coverage_patches: int = 256
     coverage_half_angle_deg: float = 40.0
     coverage_target: float = 0.35
+    continuous_inspection: bool = False
+    reward_weights: RewardWeights = RewardWeights()
     view_candidates: int = 256
     nbv_travel_weight: float = 0.05
     nbv_goal_tolerance_deg: float = 5.0
@@ -135,6 +159,20 @@ class FreeFlyerConfig:
             raise ValueError(
                 "camera_alignment_tolerance_deg must be between 0 and 180"
             )
+
+
+    @property
+    def angular_braking_angle_rad(self) -> float:
+        """Ideal single-axis full-torque stop angle plus a fixed two degrees.
+
+        Used as a progressive Scripted slowdown region, not a hard stop guarantee.
+        The current Inspector has scalar inertia and per-axis torque limits.
+        The allowance covers 0.1 s at the dashboard's 20 deg/s upper limit;
+        it stays fixed when speed or configured latency changes.
+        """
+        omega = self.angular_velocity_limit_radps
+        return (self.inertia_kgm2 * omega**2 / (2 * self.max_torque_nm)
+                + radians(2.0))
 
 
 DEFAULT_MISSION_CONFIG = FreeFlyerConfig()

@@ -21,6 +21,14 @@ SCENE_SOURCE="${SCENE_SOURCE:-simple}"
 GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
+PPO_CHECKPOINT="${PPO_CHECKPOINT:-}"
+RUN_CONFIG="${RUN_CONFIG:-}"
+RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)_${SLURM_JOB_ID}}"
+if [[ -n "${RUN_CONFIG}" ]]; then
+    RUN_CONFIG="$(realpath -- "${RUN_CONFIG}")"
+    [[ -r "${RUN_CONFIG}" ]] || exit 66
+fi
+export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
 EPISODES="${EPISODES:-2}"
 SEED="${SEED:-20260904}"
@@ -28,7 +36,16 @@ ABORT_EVERY="${ABORT_EVERY:-2}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
 MAX_STEPS="${MAX_STEPS:-2400}"
-OUT_DIR="${OUT_DIR:-/data/scratch/${USER}/autonomous_batch_${SLURM_JOB_ID}}"
+if [[ -z "${OUT_DIR:-}" ]]; then
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_batch}"
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/${SCENE_SOURCE}"
+    if [[ -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
+        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
+        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
+    fi
+fi
+GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
+GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-1}"
 
 case "${SCENE_SOURCE}" in
@@ -39,12 +56,26 @@ case "${SCENE_SOURCE}" in
         ;;
 esac
 case "${CONTROLLER}" in
-    scripted) ;;
+    scripted|ppo) ;;
     *)
-        echo "CONTROLLER=${CONTROLLER} is not implemented; use scripted" >&2
+        echo "CONTROLLER must be scripted or ppo" >&2
         exit 64
         ;;
 esac
+if [[ "${CONTROLLER}" == "ppo" ]]; then
+    if [[ -z "${PPO_CHECKPOINT}" || ! -f "${PPO_CHECKPOINT}" || ! -r "${PPO_CHECKPOINT}" ]]; then
+        echo "CONTROLLER=ppo requires a readable PPO_CHECKPOINT file" >&2
+        exit 66
+    fi
+    PPO_CHECKPOINT="$(realpath -- "${PPO_CHECKPOINT}")"
+    if [[ ! -r "$(dirname -- "${PPO_CHECKPOINT}")/params/agent.yaml" ]]; then
+        echo "PPO_CHECKPOINT requires sibling params/agent.yaml" >&2
+        exit 66
+    fi
+elif [[ -n "${PPO_CHECKPOINT}" ]]; then
+    echo "PPO_CHECKPOINT requires CONTROLLER=ppo" >&2
+    exit 64
+fi
 case "${OBSERVATION_SOURCE}" in
     truth) ;;
     group2_rt|group2_pt)
@@ -99,14 +130,25 @@ run_args=(
     --gate-min-episodes "${GATE_MIN_EPISODES}"
     --max-steps "${MAX_STEPS}"
     --out-dir "${OUT_DIR}"
+    --group2-storage-root "${GROUP2_STORAGE_ROOT}"
+    --group2-retention-root "${GROUP2_RETENTION_ROOT}"
     --controller "${CONTROLLER}"
     --observation-source "${OBSERVATION_SOURCE}"
     --scene-source "${SCENE_SOURCE}"
     --scene-usd "${SCENE_USD}"
     --group1-scene-usd "${GROUP1_SCENE_USD}"
 )
+if [[ -n "${RUN_CONFIG}" ]]; then
+    run_args+=(--run-config "${RUN_CONFIG}")
+fi
+if [[ -n "${RUN_ID}" ]]; then
+    run_args+=(--run-id "${RUN_ID}")
+fi
 if [[ -n "${TARGET_USD}" ]]; then
     run_args+=(--target-usd "${TARGET_USD}")
+fi
+if [[ "${CONTROLLER}" == "ppo" ]]; then
+    run_args+=(--checkpoint "${PPO_CHECKPOINT}")
 fi
 if [[ "${REQUIRE_GREEN}" == "1" ]]; then
     run_args+=(--require-green)
@@ -116,6 +158,7 @@ echo "Autonomous Isaac/PhysX output: ${OUT_DIR}"
 echo "Scene source: ${SCENE_SOURCE}"
 echo "Observation source: ${OBSERVATION_SOURCE}"
 echo "Controller: ${CONTROLLER}"
+echo "PPO checkpoint: ${PPO_CHECKPOINT:-none}"
 echo "Local inspector template: ${SCENE_USD}"
 echo "Group 1 scene: ${GROUP1_SCENE_USD}"
 echo "Target-only override: ${TARGET_USD:-none}"

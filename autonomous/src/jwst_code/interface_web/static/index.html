@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>JWST Autonomous</title><link rel="stylesheet" href="style.css"/></head><body><div id="jwst-autonomous-preview-v5" lang="en" aria-label="JWST Autonomous mission dashboard">
+  
+  <header class="ja-header">
+    <div class="ja-brand">
+      <svg class="ja-brand-badge" viewBox="0 0 640 640" role="img" aria-label="JWST Inspect project badge"><use href="#ja-provided-brand-art"/></svg>
+      <div><div class="ja-eyebrow">AUTONOMOUS SPACECRAFT INSPECTION</div><h1>JWST AUTONOMOUS</h1><div class="ja-subtitle">Mission control · Policy evaluation · Visual inspection</div></div>
+    </div>
+    <svg class="ja-logos" viewBox="219 467 218 107" role="img" aria-label="NVIDIA and Harvard logos from the supplied project image"><image id="ja-provided-brand-art" href="brand.png" x="0" y="0" width="640" height="640"/></svg>
+  </header>
+  <nav class="ja-navigation" aria-label="Page sections">
+    <div class="ja-nav-items"><button type="button" data-jump="ja-mission">Mission control</button><button type="button" data-jump="ja-metrics">Telemetry</button><button type="button" data-jump="ja-imaging">Imaging</button><button type="button" data-jump="ja-r2p">R2P</button></div>
+    <div class="ja-demo"><span class="ja-dot"></span> LOCAL WORKSTATION CONTROL</div>
+  </nav>
+  <div class="ja-layout">
+    <aside class="ja-sidebar" aria-label="Run configuration">
+      <div class="ja-sidebar-title"> Run configuration</div>
+      <div class="ja-reset-row"><button type="button" class="ja-reset-button" id="ja-reset">Reset defaults</button><span class="ja-edited-count" id="ja-edited-count">Default settings</span></div>
+      <section class="ja-section">
+        <div class="ja-section-caption">01 / POLICY & SCENE</div>
+        <div class="ja-segment" aria-label="Select policy"><button type="button" data-policy="Scripted" aria-pressed="true">Scripted</button><button type="button" data-policy="BC" aria-pressed="false">BC</button><button type="button" data-policy="PPO" aria-pressed="false">PPO</button></div>
+        <div class="ja-hint" id="ja-policy-note" aria-live="polite">Scripted · deterministic control</div>
+        <label class="ja-field">Run scene<select id="ja-scene-select"><option value="group1">Group 1</option><option value="simple">Simple</option></select></label>
+        <div class="ja-hint">Choose one scene for the run. Use View results to select recorded data.</div>
+        <div class="ja-hint" id="ja-scene-execution">One Group 1 task.</div>
+        <label class="ja-field"><span><input id="ja-stream" type="checkbox" checked/> Live WebRTC</span></label>
+        <label class="ja-field" id="ja-checkpoint-wrap" hidden>Checkpoint<input type="text" id="ja-checkpoint" placeholder="/path/to/checkpoint.pth" aria-label="PPO checkpoint path"/></label>
+        <label class="ja-field">Seed<input type="number" min="0" value="50" id="ja-seed"/></label>
+      </section>
+      <section class="ja-section">
+        <div class="ja-section-caption">02 / STEPS PER EPISODE</div>
+        <label class="ja-field">Step limit<input type="number" min="1" max="864000" step="1" value="6000" id="ja-steps" aria-label="Control steps per episode"/><span class="ja-parameter-unit">steps</span></label>
+        <div class="ja-runtime-summary"><span>0.1 s / control step</span><output id="ja-derived-time">10 min simulated</output></div>
+        <label class="ja-field">Episodes<input id="ja-episodes" type="number" min="1" max="100" value="1"/></label><div class="ja-fixed-setting">100% → 0% · Keep inspecting</div>
+        <div class="ja-hint">Ends at the step limit, manual stop or safety termination. The backend job time limit also applies.</div>
+      </section>
+      <section class="ja-section">
+        <div class="ja-section-caption">03 / NBV & COVERAGE</div>
+        <label class="ja-inline-number">Coverage angle<input type="number" min="20" max="60" step="5" value="40" id="ja-coverage-angle"/></label>
+        <label class="ja-inline-number">Travel penalty<input type="number" min="0" max="0.10" step="0.005" value="0.05" id="ja-nbv-travel"/></label>
+        <label class="ja-inline-number">Waypoint tolerance<input type="number" min="2" max="8" step="0.5" value="5" id="ja-nbv-tolerance"/></label>
+      </section>
+      <section class="ja-section">
+        <div class="ja-section-caption">04 / PROPULSION & MOTION</div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-thrust">Available thrust</label><output id="ja-thrust-output">0.50 N</output></div><input type="range" min="0.5" max="1" step="0.05" value="0.5" id="ja-thrust"/><div class="ja-slider-meta"><span>0.50 N</span><span>Default 0.50</span><span>1.00 N</span></div></div>
+        <div class="ja-control-row"><span>Available torque</span><output id="ja-torque-output">0.050 N·m</output></div>
+        <div class="ja-hint">Linked: torque = thrust × 0.10 m. Limits apply per axis.</div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-speed">Speed limit</label><output id="ja-speed-output">0.80 m/s</output></div><input type="range" min="0.5" max="1" step="0.05" value="0.8" id="ja-speed"/><div class="ja-slider-meta"><span>0.50 m/s</span><span>Default 0.80</span><span>1.00 m/s</span></div></div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-rotation">Angular speed limit</label><output id="ja-rotation-output">10 °/s</output></div><input type="range" min="5" max="20" step="0.1" value="10" id="ja-rotation"/><div class="ja-slider-meta"><span>5.0 °/s</span><span>Default 10</span><span>20.0 °/s</span></div></div>
+        <div class="ja-runtime-summary"><div class="ja-parameter-name"><span>Braking distance</span><button type="button" class="ja-help-toggle" aria-label="View Braking distance formula and explanation" aria-expanded="false" aria-controls="ja-braking-help">?</button></div><output id="ja-braking-output">7.78 m</output></div>
+        <div class="ja-help-panel" id="ja-braking-help" role="region" aria-label="Braking distance details" hidden><div class="ja-help-title">Braking distance</div><p>Approach slows down over this distance before the desired standoff position.</p><code>d = m × v_limit² / (2 × F) + 0.10 m</code><p>m = 12 kg; F is available thrust in N; v_limit is Speed limit in m/s. The extra 0.10 m covers one 0.1 s command delay at up to 1 m/s.</p><p>More speed needs more distance; more thrust needs less. This ideal stopping estimate sets a gradual slowdown region. Actual stopping also depends on the gains and motion.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 0.10 m.</p></div>
+        <div class="ja-runtime-summary"><div class="ja-parameter-name"><span>Braking angle</span><button type="button" class="ja-help-toggle" aria-label="View Braking angle formula and explanation" aria-expanded="false" aria-controls="ja-braking-angle-help">?</button></div><output id="ja-braking-angle-output">15.96 °</output></div>
+        <div class="ja-help-panel" id="ja-braking-angle-help" role="region" aria-label="Braking angle details" hidden><div class="ja-help-title">Braking angle</div><p>Turning slows down over this remaining angle before the target orientation. It does not limit the total angle the spacecraft may turn.</p><code>θ [°] = (I × ω_limit² / (2 × τ)) × 180 / π + 2°</code><p>τ is available torque in N·m. Convert Angular speed limit to rad/s for ω_limit; the result above is in degrees.</p><p>I is rotational inertia: how strongly the Inspector resists changes in turn rate. For a uniform 12 kg cube with side L = 0.6 m, about a central axis:</p><code>I_cube = m × L² / 6 = 12 × 0.6² / 6 = 0.72 kg·m²</code><p>The simulation uses I = 0.8 kg·m² on each axis, close to this body-only estimate. This is a simplified model value, not an exact calculation including panels and internal equipment.</p><p>The fixed 2° covers 0.1 s at the slider's 20°/s upper limit. More angular speed needs more angle; more torque needs less. Scripted reduces its target turn rate inside this region.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 2°.</p></div>
+      </section>
+      <section class="ja-section" id="ja-scripted-controls">
+        <div class="ja-section-caption">05 / SCRIPTED ONLY</div>
+        <label class="ja-inline-number">Distance recovery<input type="number" min="0" max="10" step="0.05" value="0.35" id="ja-gain-radial"/></label>
+        <label class="ja-inline-number">Speed response<input type="number" min="0" max="10" step="0.05" value="0.80" id="ja-gain-velocity"/></label>
+        <label class="ja-inline-number">Camera alignment<input type="number" min="0" max="10" step="0.05" value="0.80" id="ja-gain-attitude"/></label>
+        <label class="ja-inline-number">Turn braking<input type="number" min="0" max="10" step="0.05" value="1.20" id="ja-gain-angular"/></label>
+      </section>
+      <section class="ja-section" id="ja-speed-controls">
+        <div class="ja-section-caption">06 / SPEED COMMANDS / m·s⁻¹</div>
+        <label class="ja-inline-number">Approach speed<input type="number" min="0.01" max="2" step="0.05" value="0.60" id="ja-command-approach"/></label>
+        <label class="ja-inline-number">Inspection speed<input type="number" min="0.01" max="2" step="0.05" value="0.50" id="ja-command-orbit"/></label>
+        <label class="ja-inline-number">Abort speed<input type="number" min="0.01" max="2" step="0.05" value="0.80" id="ja-command-abort"/></label>
+        <div class="ja-command-status" id="ja-command-status">Target velocity cap: 0.80 m/s</div>
+      </section>
+      <section class="ja-section" id="ja-learned-controls" hidden>
+        <div class="ja-section-caption">05 / MODEL PARAMETERS</div><div class="ja-hint" id="ja-model-placeholder">Parameters depend on the model configuration</div>
+      </section>
+      <section class="ja-section">
+        <div class="ja-section-caption">07 / REWARD & SCORING</div>
+        <label class="ja-inline-number">+ Coverage reward<input type="number" min="0" max="1000" step="1" value="10" id="ja-reward-coverage"/></label>
+        <label class="ja-inline-number">− Distance penalty<input type="number" min="0" max="1000" step="0.1" value="0.5" id="ja-reward-standoff"/></label>
+        <label class="ja-inline-number">− Thrust effort penalty<input type="number" min="0" max="1000" step="0.01" value="0.05" id="ja-reward-effort"/></label>
+        <label class="ja-inline-number">− Attitude effort penalty<input type="number" min="0" max="2" step="0.05" value="0.50" id="ja-reward-attitude-effort"/></label>
+        <label class="ja-inline-number">− Safety penalty<input type="number" min="0" max="1000" step="1" value="50" id="ja-reward-safety"/></label>
+        <label class="ja-inline-number">− Overspeed penalty<input type="number" min="0" max="1000" step="0.1" value="0.5" id="ja-reward-speed"/></label>
+        <div class="ja-hint" id="ja-reward-note">Scripted: scoring only; does not directly change actions</div>
+      </section>
+<section class="ja-section ja-section-actions"><button type="button" class="ja-run" id="ja-play"><span>Start run</span></button><button type="button" class="ja-stop" id="ja-stop">Stop & keep results</button><div class="ja-hint" id="ja-action-status" aria-live="polite">Loading dashboard capabilities…</div></section>
+    </aside>
+    <main class="ja-content">
+      <section class="ja-history"><label>Saved run <select id="ja-history"><option value="">No runs yet</option></select></label><label>Episode <select id="ja-episode-view"><option value="live">Latest</option></select></label><button id="ja-load-config" type="button">Use run settings</button></section><section id="ja-mission">
+        <div class="ja-heading"><div><h2>Inspection workspace</h2><div class="ja-kicker">One scene per run · live simulation telemetry</div></div><span class="ja-chip"><span class="ja-dot ja-green"></span><span id="ja-state-label">Ready</span></span></div>
+        <div class="ja-result-filter"><div><div class="ja-result-label">VIEW RESULTS</div><div class="ja-kicker" id="ja-view-note">Group 1 · display filter only</div></div><div class="ja-result-switch" role="group" aria-label="Filter the current run results by scene"><button type="button" data-view="group1" aria-pressed="true" aria-controls="ja-scenes ja-metrics ja-imaging ja-recording">Group 1</button><button type="button" data-view="simple" aria-pressed="false" aria-controls="ja-scenes ja-metrics ja-imaging ja-recording">Simple</button></div></div>
+        <div class="ja-session"><span>POLICY <b id="ja-active-policy">Scripted</b></span><span>EPISODE <b id="ja-episode-label">01</b></span><span>STEP <b id="ja-step-label">0 / 6000</b></span><span>SIM TIME <b id="ja-time-label">00:00:00 / 00:10:00</b></span></div>
+        <div class="ja-cycle-row"><span id="ja-cycle-label">Group 1 · inspection cycle 01</span><strong id="ja-cycle-progress">Cycle —</strong><span id="ja-cycle-count">0 completed</span></div>
+        <div class="ja-run-progress" role="progressbar" aria-label="Episode simulation time progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="39" id="ja-duration-progress"><div class="ja-run-progress-fill" id="ja-duration-fill"></div></div>
+        <div class="ja-scene-grid" id="ja-scenes">
+          <article class="ja-scene" data-scene="simple"><div class="ja-panel-bar"><span class="ja-panel-title"><span class="ja-dot ja-green"></span>Simple</span><span class="ja-kicker">OVERVIEW</span></div><div class="ja-scene-graphic" id="ja-simple-graphic"><span class="ja-scene-tag">SCRIPTED / INSPECT</span><div class="ja-view-label"><span>Waiting for a live overview</span><span>XYZ ↗</span></div></div><div class="ja-panel-footer"><span>Camera 01 · Orbit view</span><span class="ja-green">PhysX overview</span></div></article>
+          <article class="ja-scene" data-scene="group1"><div class="ja-panel-bar"><span class="ja-panel-title"><span class="ja-dot ja-blue"></span>Group 1</span><span class="ja-kicker">OVERVIEW</span></div><div class="ja-scene-graphic" id="ja-group1-graphic"><span class="ja-scene-tag">SCRIPTED / INSPECT</span><div class="ja-view-label"><span>Waiting for a live overview</span><span>XYZ ↗</span></div></div><div class="ja-panel-footer"><span>Camera 01 · Orbit view</span><span class="ja-blue">PhysX overview</span></div></article>
+        </div>
+        <div class="ja-cycle-event" id="ja-cycle-event" aria-live="polite">Coverage resets at 100%; motion, time, steps and episode continue</div>
+      </section>
+      <section id="ja-metrics">
+        <div class="ja-heading"><div><h2>Mission telemetry</h2><div class="ja-kicker">Persisted telemetry · shared simulation timeline</div></div><div class="ja-legend"><span><i class="ja-swatch"></i>Simple</span><span><i class="ja-swatch ja-swatch-blue"></i>Group 1</span></div></div>
+        <div class="ja-chart-grid">
+          <article class="ja-chart ja-chart-score"><div class="ja-chart-top"><div><div class="ja-chart-title">Step policy score</div><div class="ja-chart-en">Reward at each control step</div></div><div class="ja-chart-value"><span id="ja-metric-reward">—</span><small>pts / step</small></div></div><svg class="ja-plot" id="ja-plot-reward" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot ja-score-foot"><span id="ja-score-step">Waiting for telemetry</span><span>Per-step scoring · plot preserves bin extrema</span></div></article>
+          <article class="ja-chart ja-chart-score"><div class="ja-chart-top"><div><div class="ja-chart-title">Cumulative score</div><div class="ja-chart-en">Episode return · sum of all steps</div></div><div class="ja-chart-value"><span id="ja-metric-return">—</span><small>pts</small></div></div><svg class="ja-plot" id="ja-plot-return" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot ja-score-foot"><span id="ja-score-total-note">Sum of recorded step rewards</span><span>Sum of every recorded step reward</span></div></article>
+          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Standoff error</div><div class="ja-chart-en">Standoff error</div></div><div class="ja-chart-value"><span id="ja-metric-error">—</span><small>m</small></div></div><svg class="ja-plot" id="ja-plot-error" role="img" aria-label="Recorded mission telemetry"></svg></article>
+          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Relative speed</div><div class="ja-chart-en">Relative speed</div></div><div class="ja-chart-value"><span id="ja-metric-speed">—</span><small>m/s</small></div></div><svg class="ja-plot" id="ja-plot-speed" role="img" aria-label="Recorded mission telemetry"></svg></article>
+          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Cycle coverage</div><div class="ja-chart-en">Cycle coverage · direction proxy</div></div><div class="ja-chart-value"><span id="ja-metric-coverage">—</span><small>%</small></div></div><svg class="ja-plot" id="ja-plot-coverage" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot" id="ja-unique-coverage">Unique episode coverage: —</div></article>
+          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Camera pointing error</div><div class="ja-chart-en">Camera pointing error</div></div><div class="ja-chart-value"><span id="ja-metric-pointing">—</span><small>deg</small></div></div><svg class="ja-plot" id="ja-plot-pointing" role="img" aria-label="Recorded mission telemetry"></svg></article>
+        </div>
+      </section>
+      <section id="ja-imaging">
+        <div class="ja-heading"><div><h2>Inspector camera</h2><div class="ja-kicker">Group 1 only · synchronized RT / PT pair</div></div><span class="ja-chip" id="ja-camera-rate">Capture every 1 s · 10 control steps</span></div>
+        <div class="ja-photo-grid">
+          <article class="ja-scene"><div class="ja-panel-bar"><span class="ja-panel-title">RT <span class="ja-kicker">/ Real-time</span></span><span class="ja-kicker">INSPECTOR CAMERA</span></div><div class="ja-photo-graphic" id="ja-rt-graphic"></div></article>
+          <article class="ja-scene"><div class="ja-panel-bar"><span class="ja-panel-title">PT <span class="ja-kicker">/ Path-traced</span></span><span class="ja-kicker">INSPECTOR CAMERA</span></div><div class="ja-photo-graphic" id="ja-pt-graphic"></div></article>
+        </div>
+        <div class="ja-photo-bottom"><span id="ja-frame-label">No captured pair available</span><span id="ja-save-label">Archive each captured pair</span></div>
+        <div class="ja-imaging-controls" aria-label="Capture cadence and separate episode retention for each cadence">
+          <label class="ja-field">External Group 2 Factory directory<input id="ja-factory" type="text" placeholder="/data/.../synthetic_data_factory"/></label><div class="ja-capture-switches"><label for="ja-capture"><input id="ja-capture" type="checkbox" checked/>Enable RT / PT capture</label><label for="ja-archive"><input id="ja-archive" type="checkbox" checked/>Save every capture</label></div>
+          <table class="ja-capture-table"><thead><tr><th scope="col">Capture cadence</th><th scope="col" id="ja-estimate-heading">Per 10 min</th><th scope="col">Keep separately</th></tr></thead><tbody>
+            <tr data-cadence-row="1"><td><label><input type="radio" name="ja-v2-cadence" value="1"/><span>Every step<small>0.1 s · detailed</small></span></label></td><td><span data-estimate="1">6,000 pairs</span><small>RT + PT</small></td><td><select data-keep="1" aria-label="Episodes to retain for capture every step"><option value="1" selected>1 ep</option><option value="2">2 eps</option><option value="3">3 eps</option><option value="4">4 eps</option><option value="5">5 eps</option></select></td></tr>
+            <tr data-cadence-row="10" data-active="true"><td><label><input type="radio" name="ja-v2-cadence" value="10" checked/><span>Every 1 s<small>10 steps · regular</small></span></label></td><td><span data-estimate="10">600 pairs</span><small>RT + PT</small></td><td><select data-keep="10" aria-label="Episodes to retain for capture every second"><option value="1">1 ep</option><option value="2">2 eps</option><option value="3" selected>3 eps</option><option value="4">4 eps</option><option value="5">5 eps</option></select></td></tr>
+            <tr data-cadence-row="50"><td><label><input type="radio" name="ja-v2-cadence" value="50"/><span>Every 5 s<small>50 steps · sparse</small></span></label></td><td><span data-estimate="50">120 pairs</span><small>RT + PT</small></td><td><select data-keep="50" aria-label="Episodes to retain for capture every five seconds"><option value="1">1 ep</option><option value="2">2 eps</option><option value="3" selected>3 eps</option><option value="4">4 eps</option><option value="5">5 eps</option></select></td></tr>
+            <tr data-cadence-row="100"><td><label><input type="radio" name="ja-v2-cadence" value="100"/><span>Every 10 s<small>100 steps · long runs</small></span></label></td><td><span data-estimate="100">60 pairs</span><small>RT + PT</small></td><td><select data-keep="100" aria-label="Episodes to retain for capture every ten seconds"><option value="1">1 ep</option><option value="2">2 eps</option><option value="3">3 eps</option><option value="4">4 eps</option><option value="5" selected>5 eps</option></select></td></tr>
+          </tbody></table>
+          <div class="ja-retention-summary"><span id="ja-estimate-summary">600 pairs / episode · 1,200 RGB images</span><span id="ja-retention-limit">Up to 1,800 pairs at this cadence</span></div>
+          <div class="ja-hint">The current episode counts toward retention. A new episode removes old images only at its capture cadence.</div>
+          <div class="ja-retention-summary"><span>Retained image sets</span><div class="ja-retained-chips" id="ja-retained-episodes"></div></div>
+        </div>
+      </section>
+      <section id="ja-recording">
+        <div class="ja-heading"><div><h2>Run recording</h2><div class="ja-kicker">Incremental numerical logs · separate from image archives</div></div><span class="ja-chip" id="ja-recording-state">No run selected</span></div>
+        <div class="ja-log-panel">
+          <div class="ja-log-stats"><div><label>Numerical rows · durable</label><output id="ja-log-rows">0 rows</output></div><div><label>Archived pairs this episode</label><output id="ja-log-pairs">0 pairs</output></div><div><label>Last save · simulation time</label><output id="ja-log-time">—</output></div></div>
+          <div id="ja-downloads" class="ja-downloads"></div><div class="ja-log-events" id="ja-log-events" aria-label="Run events"></div>
+          <div class="ja-log-notice" id="ja-log-notice">Log each step · flush periodically · save final rows and partial statistics on stop </div>
+        </div>
+      </section>
+      <section class="ja-r2p" id="ja-r2p">
+        <div class="ja-r2p-header"><span class="ja-r2p-icon"></span><div><h2>R2P evaluation</h2><div class="ja-kicker">Reserved · awaiting perception and paired evaluation</div></div></div>
+        <div class="ja-r2p-values"><div><label>Coverage gap</label><span>— <small>%</small></span></div><div><label>Standoff gap</label><span>— <small>m</small></span></div><div><label>Safety comparison</label><span>—</span></div></div>
+      </section>
+    </main>
+  </div>
+  <footer class="ja-footer"><span>JWST AUTONOMOUS · HARVARD × NVIDIA</span><span>LIVE CONTROL · PHYSX · LOCAL WORKSTATION</span></footer>
+</div>
+
+<script type="module" src="app.js"></script></body></html>

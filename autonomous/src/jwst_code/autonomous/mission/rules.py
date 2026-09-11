@@ -1,9 +1,4 @@
-"""Advance mission state and evaluate progress, safety, reward, and termination.
-
-This module owns mission behavior. It consumes the data types and configuration
-from ``autonomous.mission.definitions`` and remains independent of PhysX,
-controllers, benchmark recording, and artifact output.
-"""
+"""Mission phases, proxy coverage, safety, reward and termination for NumPy and Torch."""
 
 from __future__ import annotations
 
@@ -269,7 +264,7 @@ def evaluate_mission(
         & (coverage_fraction >= cfg.coverage_target)
         & (hold_steps >= cfg.hold_min_steps)
     )
-    task_success = abort_success | mission_success
+    task_success = abort_success if cfg.continuous_inspection else abort_success | mission_success
     terminated = keepout_violation | outside_range | task_success
     phase = _copy_array(phase)
     phase[task_success] = int(MissionPhase.COMPLETE)
@@ -295,7 +290,7 @@ def termination_codes(
     """Return numeric termination codes for batched array state."""
 
     codes = step_count * 0
-    codes[evaluation.mission_success] = int(TerminationCode.MISSION_SUCCESS)
+    codes[evaluation.mission_success & evaluation.task_success] = int(TerminationCode.MISSION_SUCCESS)
     codes[evaluation.abort_success] = int(TerminationCode.ABORT_SUCCESS)
     codes[evaluation.keepout_violation] = int(TerminationCode.KEEPOUT_VIOLATION)
     codes[evaluation.outside_range] = int(TerminationCode.OUTSIDE_MAX_RANGE)
@@ -309,18 +304,33 @@ def compute_reward(
     standoff_error_m: Any,
     translation_effort_ns: Any,
     evaluation: MissionEvaluation,
+    weights=None,
+    attitude_effort_nms: Any = 0.0,
 ) -> Any:
-    """Return the reward shared by scripted evaluation and future PPO."""
+    """Score coverage, distance, control effort and safety for any controller."""
 
+    from autonomous.mission.definitions import RewardWeights
+    weights = weights or RewardWeights()
     safety_violation = (
         evaluation.keepout_violation
         | evaluation.outside_range
         | evaluation.corridor_violation
     )
     return (
-        10.0 * gained_patches
-        - 0.5 * standoff_error_m
-        - 0.05 * translation_effort_ns
-        - 50.0 * as_float_array(safety_violation)
-        - 0.5 * as_float_array(evaluation.velocity_violation)
+        weights.coverage * gained_patches
+        - weights.standoff * standoff_error_m
+        - weights.effort * translation_effort_ns
+        - weights.attitude_effort * attitude_effort_nms
+        - weights.safety * as_float_array(safety_violation)
+        - weights.speed * as_float_array(evaluation.velocity_violation)
     )
+
+
+def _constant_bool(reference, value):
+    return (reference | ~reference) if value else (reference & ~reference)
+
+
+def cycle_completion_mask(progress, evaluation, cfg):
+    """A completed repeat survey is an event, never a rigid-body reset."""
+    return ((progress.coverage_fraction >= 1.0) & ~progress.abort_requested
+            & ~evaluation.terminated & _constant_bool(evaluation.terminated, cfg.continuous_inspection))

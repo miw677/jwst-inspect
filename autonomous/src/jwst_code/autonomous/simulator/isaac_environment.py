@@ -41,6 +41,7 @@ from autonomous.mission.definitions import (
 )
 from autonomous.mission.rules import (
     compute_reward,
+    cycle_completion_mask,
     evaluate_mission,
     fibonacci_sphere,
     select_next_view,
@@ -129,7 +130,6 @@ class IsaacInspectionEnv(DirectRLEnv):
         self.mission_cfg = replace(
             cfg.mission,
             dt_s=float(self.step_dt),
-            episode_length_steps=int(cfg.episode_length_s / self.step_dt),
         )
         self._mission_origin_offset = torch.tensor(
             self._mission_origin_offset_m,
@@ -179,6 +179,8 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._navigation_goal = torch.zeros(
             self.num_envs, 3, dtype=torch.float32, device=self.device
         )
+        self._unique_covered = torch.zeros_like(self._covered)
+        self._cycle_id = torch.ones(self.num_envs, dtype=torch.long, device=self.device)
         self._navigation_goal_index = torch.full(
             (self.num_envs,), -1, dtype=torch.long, device=self.device
         )
@@ -508,6 +510,8 @@ class IsaacInspectionEnv(DirectRLEnv):
             standoff_error_m=torch.abs(range_m - cfg.standoff_m),
             translation_effort_ns=translation_effort,
             evaluation=evaluation,
+            weights=cfg.reward_weights,
+            attitude_effort_nms=attitude_effort,
         )
         return make_telemetry(
             episode_id=self._episode_id.clone(),
@@ -566,7 +570,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         range_m, speed_mps, corridor_angle, progress, evaluation = (
             self._evaluate_mission_step(position, linear_velocity)
         )
-        time_out = self.episode_length_buf >= self.max_episode_length - 1
+        time_out = self.episode_length_buf >= self.mission_cfg.episode_length_steps
         self._cached_terminated = evaluation.terminated
         self._cached_time_out = time_out
         self._last_telemetry = self._build_step_telemetry(
@@ -581,6 +585,22 @@ class IsaacInspectionEnv(DirectRLEnv):
             evaluation=evaluation,
             time_out=time_out,
         )
+        self._unique_covered |= progress.covered
+        completed = cycle_completion_mask(progress, evaluation, self.mission_cfg)
+        self._last_telemetry.update(
+            cycle_id=self._cycle_id.clone(),
+            completed_cycles=(self._cycle_id - 1 + completed.long()),
+            cycle_completed=completed.clone(),
+            unique_coverage_fraction=self._unique_covered.float().mean(dim=1),
+        )
+        # Record the completed cycle (including its final reward) before clearing
+        # survey memory. No PhysX pose, velocity, latency or episode clock changes.
+        if torch.any(completed):
+            ids = torch.nonzero(completed, as_tuple=False).flatten()
+            self._covered[ids] = False
+            self._cycle_id[ids] += 1
+            radial = position[ids] / torch.linalg.norm(position[ids], dim=1, keepdim=True).clamp_min(1e-9)
+            self._plan_navigation_goals(ids, radial)
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
         """Return termination and timeout flags required by DirectRLEnv."""
@@ -643,6 +663,8 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._commanded_actions[env_ids] = 0.0
         self._applied_actions[env_ids] = 0.0
         self._covered[env_ids] = False
+        self._unique_covered[env_ids] = False
+        self._cycle_id[env_ids] = 1
         self._nbv_goal_reached_event[env_ids] = False
         self._hold_steps[env_ids] = 0
         self._phase[env_ids] = int(MissionPhase.APPROACH)
@@ -731,6 +753,38 @@ class IsaacInspectionEnv(DirectRLEnv):
         """Return the locked 3D mission goal without changing the 18-D state."""
 
         return self._navigation_goal.detach().clone()
+
+    def get_capture_snapshot(self) -> dict[str, Any]:
+        """Read uncached PhysX buffers so capture cannot hide an extra step.
+
+        Isaac Lab 3.0's root_view returns Warp arrays. Public data properties
+        cache by control-step timestamp and are insufficient for this check.
+        """
+        return {
+            "pose": self._inspector.root_view.get_transforms().numpy().copy(),
+            "velocity": self._inspector.root_view.get_velocities().numpy().copy(),
+            "physics_step": int(self.sim.get_physics_step_count()),
+            "control_step": int(self.common_step_counter),
+        }
+
+    def get_controller_inputs(self, observation, *, decision_inputs=None) -> dict:
+        """Select controller inputs without changing true state or telemetry.
+
+        DecisionStateTracker supplies optional estimated-state guidance. The
+        original PhysX getters continue to own metrics and visualization.
+        """
+        if decision_inputs is None:
+            return {
+                "observation": observation["policy"],
+                "navigation_goal": self.get_navigation_goal(),
+                "pointing_direction": self.get_camera_pointing_direction(),
+                "inspection_enabled": self.get_inspection_enabled(),
+            }
+        return {
+            key: torch.as_tensor(value, device=self.device,
+                                 dtype=torch.bool if key == "inspection_enabled" else torch.float32).clone()
+            for key, value in decision_inputs.items()
+        }
 
     def get_inspection_enabled(self) -> torch.Tensor:
         """Return the authoritative mission-phase flag for scripted guidance."""

@@ -1,8 +1,6 @@
-"""Read and validate Group 2 Synthetic Data Factory output.
+"""Read the flat Group 2 Factory dataset and validate its paired frame metadata.
 
-This module understands the published flat file layout only. It does not run a
-perception model, build policy observations, choose actions, or advance PhysX.
-Camera world position remains viewpoint metadata rather than inspector state.
+Camera world position describes the viewpoint, not the Inspector's body state.
 """
 
 from __future__ import annotations

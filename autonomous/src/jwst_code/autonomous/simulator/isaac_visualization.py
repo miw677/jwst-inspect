@@ -1,15 +1,7 @@
-"""Draw Isaac-only flight guides without owning mission or physics logic.
+"""Draw a bounded flight trail and camera boresight in the live USD stage.
 
-The source USD files remain static assets.  This module adds transient
-``UsdGeom.BasisCurves`` to the live Isaac stage for the first environment:
-
-* a bounded blue Inspector trajectory; and
-* an orange camera boresight that turns green when alignment is acceptable.
-
-``IsaacInspectionEnv`` supplies already evaluated positions, directions, and
-alignment state.  Consequently this display layer cannot change PhysX state,
-mission progress, controller actions, reward, or recorded metrics.  The same
-helpers are used after either the simple scene or the Group 1 scene is mounted.
+The environment supplies positions, directions and alignment. These display
+guides serve both scenes and are hidden during Group 2 sensor capture.
 """
 
 from __future__ import annotations

@@ -1,15 +1,16 @@
-"""Record flight episodes and persist telemetry, metrics, and gate files.
-
-This module owns the stable CSV/JSON output boundary. It does not define
-mission behavior, choose actions, or communicate with the simulator.
-"""
+"""Persist telemetry, episode summaries and gate artifacts."""
 
 from __future__ import annotations
 
 import csv
+import hashlib
 from datetime import datetime, timezone
 import json
 import math
+import os
+import sqlite3
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -321,6 +322,9 @@ def telemetry_row(
                 )
             )
         )
+    for key in ("cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction"):
+        if key in telemetry:
+            row[key] = env_value(telemetry[key], index)
     return row
 
 
@@ -370,6 +374,158 @@ def json_safe(value: Any) -> Any:
     if isinstance(value, float) and not math.isfinite(value):
         return None
     return value
+
+
+def atomic_json(path: Path, value) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+    try:
+        with temporary.open("w", encoding="utf-8") as stream:
+            json.dump(json_safe(value), stream, allow_nan=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+class FlightRunRecorder:
+    """Append every step to durable files; retain only online aggregates in RAM."""
+
+    EXTRA_FIELDS = ("cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "episode_return")
+
+    def __init__(self, args, cfg):
+        from dataclasses import asdict
+        self.args, self.cfg = args, cfg
+        self.root = Path(args.out_dir).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.run_id = getattr(args, "run_id", "") or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"_"+uuid.uuid4().hex[:8]
+        self.rows = 0
+        self.latest = None
+        self.state = "starting"
+        self.summaries = []
+        self.episode_offsets = {}
+        self.online = None
+        self.closed = False
+        self.last_flush = time.monotonic()
+        self.paths = {"telemetry_path": str(self.root/"telemetry.csv"),
+                      "episode_metrics_path": str(self.root/"episodes.csv"), "gate_path": str(self.root/"gate.json")}
+        self.jsonl = (self.root/"telemetry.jsonl").open("x", encoding="utf-8")
+        self.csv = Path(self.paths["telemetry_path"]).open("x", newline="", encoding="utf-8")
+        self.writer = csv.DictWriter(self.csv, fieldnames=_grouped_columns(TELEMETRY_CSV_GROUPS)+list(self.EXTRA_FIELDS))
+        self.writer.writeheader()
+        self.db = sqlite3.connect(str(self.root/"quantiles.sqlite"))
+        self.db.execute("CREATE TABLE IF NOT EXISTS pointing (episode INTEGER, value REAL)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS pointing_order ON pointing(episode, value)")
+        self.metadata = {"run_id": self.run_id, "backend": args.backend,
+                         "telemetry_schema": "jwst-telemetry-v3", "episode_schema": "jwst-episode-metrics-v3",
+                         "scene": getattr(args, "scene_metadata", {}), "runtime": getattr(args, "runtime_metadata", {}),
+                         "mission": asdict(cfg), "config": getattr(args, "resolved_run_config", None), **self.paths}
+        project = Path(__file__).resolve().parents[2]
+        sources = [p for package in ("autonomous", "interface_group1", "interface_group2", "interface_web")
+                   for p in (project/package).rglob("*.py")]
+        self.metadata["source_sha256"] = {p.relative_to(project).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(sources)}
+        self.metadata["created_at"] = datetime.now(timezone.utc).isoformat()
+        self.metadata["arguments"] = {k:v for k,v in vars(args).items() if k not in {"scene_metadata", "runtime_metadata", "resolved_run_config"}}
+        atomic_json(self.root/"manifest.json", self.metadata)
+        self.flush()
+
+    def update_runtime(self, **changes):
+        """Persist renderer readiness before the browser attempts a connection."""
+        self.metadata["runtime"].update(changes)
+        atomic_json(self.root/"manifest.json", self.metadata)
+
+    def begin_episode(self):
+        from autonomous.evaluation.metrics import OnlineEpisodeMetrics
+        self.online = OnlineEpisodeMetrics(standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target)
+        self.episode_offsets[str(len(self.summaries)+1)] = self.jsonl.tell()
+        self.flush(state="running")
+
+    def append(self, row):
+        row = dict(row)
+        row.setdefault("cycle_id", 1)
+        row.setdefault("cycle_completed", False)
+        row.setdefault("completed_cycles", 0)
+        row.setdefault("unique_coverage_fraction", row["coverage_fraction"])
+        pointing = self.online.append(row)
+        row["episode_return"] = self.online.values["episode_return"]
+        if pointing is not None:
+            self.db.execute("INSERT INTO pointing VALUES (?, ?)", (int(row["episode_id"]), pointing))
+        self.writer.writerow(row)
+        self.jsonl.write(json.dumps(json_safe(row), allow_nan=False)+"\n")
+        self.rows += 1
+        self.latest = row
+        if time.monotonic()-self.last_flush >= 1:
+            self.flush(state="running")
+        return row
+
+    def _p95(self, episode):
+        count = self.db.execute("SELECT COUNT(*) FROM pointing WHERE episode=?", (episode,)).fetchone()[0]
+        if not count:
+            return math.nan
+        rank = .95*(count-1)
+        lo = int(math.floor(rank))
+        values = [r[0] for r in self.db.execute("SELECT value FROM pointing WHERE episode=? ORDER BY value LIMIT 2 OFFSET ?", (episode, lo))]
+        return values[0]+(rank-lo)*(values[-1]-values[0])
+
+    def end_episode(self, *, partial=False, reason=None):
+        if self.online is None or not self.online.count:
+            self.online = None
+            return
+        summary = self.online.summary(pointing_p95=self._p95(self.online.values["episode_id"]), partial=partial, reason=reason)
+        self.summaries.append(summary)
+        fields = _grouped_columns(EPISODE_CSV_GROUPS)+["episode_return", "completed_cycles", "unique_coverage_fraction", "partial", "steps"]
+        final = Path(self.paths["episode_metrics_path"])
+        temporary = final.with_name(final.name+".tmp")
+        try:
+            with temporary.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(self.summaries)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, final)
+        finally:
+            temporary.unlink(missing_ok=True)
+        self.online = None
+        self.flush()
+
+    def flush(self, *, state=None, error=None):
+        if state:
+            self.state = state
+        self.csv.flush()
+        self.jsonl.flush()
+        os.fsync(self.csv.fileno())
+        os.fsync(self.jsonl.fileno())
+        self.db.commit()
+        self.last_flush = time.monotonic()
+        atomic_json(self.root/"status.json", {"run_id": self.run_id, "state": self.state,
+                    "updated_at": time.time(), "saved_rows": self.rows, "latest": self.latest,
+                    "summaries": self.summaries, "episode_offsets": self.episode_offsets,
+                    "error": error, "image_root": getattr(self.args, "group2_storage_root", "")})
+
+    def finish(self, *, state="completed", error=None):
+        if self.closed:
+            return self.metadata
+        try:
+            self.end_episode(partial=True, reason="error" if error else "manual_stop")
+            eligible = state == "completed" and not self.cfg.continuous_inspection and bool(self.summaries) and not any(s["partial"] for s in self.summaries)
+            gate = (compute_gate_summary(self.summaries, min_episodes=self.args.gate_min_episodes,
+                       standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
+                       require_abort_episode=self.args.abort_every > 0) if eligible else
+                    {"gate_green": False, "applicable": False, "reason": "continuous inspection or incomplete run"})
+            gate.update(applicable=eligible, run_id=self.run_id,
+                        artifact_schemas={"telemetry":"jwst-telemetry-v3", "episode_metrics":"jwst-episode-metrics-v3"},
+                        scene=self.metadata["scene"], runtime=self.metadata["runtime"])
+            atomic_json(Path(self.paths["gate_path"]), gate)
+            self.flush(state=state, error=error)
+            return dict(self.metadata, gate=gate)
+        finally:
+            self.csv.close()
+            self.jsonl.close()
+            self.db.close()
+            self.closed = True
 
 
 # =============================================================================
