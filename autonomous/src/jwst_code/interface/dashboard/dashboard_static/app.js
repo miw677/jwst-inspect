@@ -1,0 +1,255 @@
+import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyControls} from './parameters.js';
+import {Series,fields,simTime,chartSeries} from './telemetry.js';
+import {overviewState} from './stream_state.js';
+
+const root=document.getElementById('jwst-autonomous-preview-v5');
+const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
+const text=(s,v)=>{$(s).textContent=v;};
+let specs=[],policies=[];
+const terminal=new Set(['completed','stopped','failed','cancelled','interrupted']);
+const names={simple:'Simple',group1:'Group 1',both:'Archived comparison'};
+const colors={simple:'#91cd21',group1:'#65a9ff'};
+const bindings={
+ 'mission.coverage_half_angle_deg':'ja-coverage-angle',
+ 'mission.nbv_travel_weight':'ja-nbv-travel','mission.nbv_goal_tolerance_deg':'ja-nbv-tolerance',
+ 'mission.max_thrust_n':'ja-thrust',
+ 'mission.velocity_limit_mps':'ja-speed',
+ 'reward.coverage':'ja-reward-coverage','reward.standoff':'ja-reward-standoff','reward.effort':'ja-reward-effort','reward.safety':'ja-reward-safety','reward.speed':'ja-reward-speed',
+ 'reward.attitude_effort':'ja-reward-attitude-effort',
+ 'episode_length_steps':'ja-steps','episodes':'ja-episodes','seed':'ja-seed'
+};
+let defaults,capabilities,token,policy='',view='group1',run=null,series={},runs=[],busy=false,polling=false,rotationExact=10*Math.PI/180,rotationDirty=false;
+let selectionVersion=0,lastImageKey='',imageBusy=false;
+let displayedEpisode=null;
+const getPath=(obj,path)=>path.split('.').reduce((o,k)=>o?.[k],obj);
+function setPath(obj,path,v){const parts=path.split('.'),key=parts.pop();parts.reduce((o,k)=>o[k],obj)[key]=v;}
+async function request(path,body) {
+  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-JWST-Token':token},body:JSON.stringify(body)});
+  const value=await response.json();if(!response.ok){const error=Error(value.error||response.statusText);error.run_id=value.run_id;throw error;}return value;
+}
+function message(value,error=false){text('#ja-action-status',value);$('#ja-action-status').classList.toggle('ja-error',error);}
+function active(){return !!run?.children.some(c=>!terminal.has(c.status.state));}
+const configuredSteps=c=>c.episode_length_steps??c.duration_minutes*600;
+function simulationDuration(steps) {
+  if(!Number.isInteger(steps)||steps<1)return '—';
+  const seconds=Number((steps*.1).toFixed(1)),minutes=Math.floor(seconds/60),rest=Number((seconds%60).toFixed(1));
+  return minutes?(minutes+' min'+(rest?' '+rest+' s':'')):seconds+' s';
+}
+function configToForm(c) {
+  c={...c,episode_length_steps:configuredSteps(c)};
+  for(const [path,id] of Object.entries(bindings)) $('#'+id).value=getPath(c,path)??(path==='reward.attitude_effort'?0:getPath(defaults,path));
+  rotationExact=c.mission.angular_velocity_limit_radps;rotationDirty=false;
+  $('#ja-rotation').value=(rotationExact*180/Math.PI).toFixed(1);
+  policy=c.controller;$('#ja-checkpoint').value=c.checkpoint;$('#ja-scene-select').value=c.scene==='both'?view:c.scene;
+  $('#ja-capture').checked=c.capture.enabled&&capabilities?.team_seat_capture!==false;$('#ja-archive').checked=c.capture.archive;
+  $('#ja-factory').value=c.capture.factory_root;$('#ja-stream').checked=c.stream;
+  $$('[name="ja-v2-cadence"]').forEach(n=>n.checked=Number(n.value)===c.capture.cadence_steps);
+  $$('[data-keep]').forEach(n=>n.value=c.capture.keep_by_cadence[n.dataset.keep]);
+  formChanged();
+}
+function readForm() {
+  const c=structuredClone(defaults);
+  for(const [path,id] of Object.entries(bindings)) setPath(c,path,Number($('#'+id).value));
+  c.mission.angular_velocity_limit_radps=rotationDirty?Number($('#ja-rotation').value)*Math.PI/180:rotationExact;
+  const linked=motionParameters(c.mission.max_thrust_n,c.mission.velocity_limit_mps,c.mission.angular_velocity_limit_radps);
+  c.mission.max_torque_nm=linked.torque_nm;
+  for(const form of policies) {
+    for(const [path,key] of Object.entries(form.linked_fields||{}))setPath(c,path,linked[key]);
+    for(const [path,value] of Object.entries(form.fixed_linked_fields||{}))setPath(c,path,value);
+  }
+  c.controller=policy;c.checkpoint=policies.find(item=>item.name===policy)?.checkpoint?$('#ja-checkpoint').value.trim():'';
+  c.scene=$('#ja-scene-select').value;c.capture.enabled=$('#ja-capture').checked;c.capture.archive=$('#ja-archive').checked;
+  c.capture.factory_root=$('#ja-factory').value.trim();c.capture.cadence_steps=Number($('[name="ja-v2-cadence"]:checked').value);
+  $$('[data-keep]').forEach(n=>c.capture.keep_by_cadence[n.dataset.keep]=Number(n.value));
+  c.stream=$('#ja-stream').checked;
+  if(!c.stream)c.capture.enabled=false;
+  return {config:c,motion:linked};
+}
+function formChanged() {
+  if(!defaults)return;
+  if(!$('#ja-stream').checked)$('#ja-capture').checked=false;
+  const angular=$('#ja-rotation'),max=Number(angular.max);
+  const selected=rotationDirty?Number(angular.value):rotationExact*180/Math.PI;
+  if(selected>max||selected<5){angular.value=Math.max(5,Math.min(max,selected));rotationDirty=true;}
+  const {config:c,motion:linked}=readForm(),steps=c.episode_length_steps,cadence=c.capture.cadence_steps;
+  text('#ja-thrust-output',c.mission.max_thrust_n.toFixed(2)+' N');
+  text('#ja-torque-output',c.mission.max_torque_nm.toFixed(3)+' N·m');
+  text('#ja-braking-output',linked.braking_distance_m.toFixed(2)+' m');
+  const angleDeg=linked.braking_angle_rad*180/Math.PI;
+  text('#ja-braking-angle-output',angleDeg.toFixed(2)+' °');
+  text('#ja-speed-output',c.mission.velocity_limit_mps.toFixed(2)+' m/s');
+  text('#ja-rotation-output',Number((c.mission.angular_velocity_limit_radps*180/Math.PI).toFixed(1))+' °/s');
+  for(const spec of specs) {
+    const value=Number($('#'+spec.id).value);
+    text('#'+spec.id+'-output',value.toFixed(spec.digits)+' '+spec.unit);
+    const example=$('[data-example-for="'+spec.id+'"]');
+    if(example)example.textContent=spec.example(value);
+  }
+  text('#ja-derived-time',simulationDuration(steps)+' simulated');
+  text('#ja-scene-execution','One '+names[c.scene]+' task.');
+  text('#ja-estimate-heading','Per '+steps.toLocaleString()+' steps');
+  $$('[data-estimate]').forEach(n=>n.textContent=Math.ceil(steps/Number(n.dataset.estimate)).toLocaleString()+' pairs');
+  $$('[data-cadence-row]').forEach(n=>n.dataset.active=String(Number(n.dataset.cadenceRow)===cadence));
+  const count=Math.ceil(steps/cadence),keep=c.capture.keep_by_cadence[cadence];
+  text('#ja-estimate-summary',capabilities?.team_seat_capture===false?'RT / PT capture unavailable until the team seat publishes render frames':!c.stream?'Capture is off · enable Live WebRTC to capture RT / PT images':!c.capture.enabled?'Capture is off · no images generated':c.capture.archive?`Up to ${count.toLocaleString()} pairs / episode · ${(count*2).toLocaleString()} RGB images`:'Archive disabled · only the latest complete pair is cached');
+  text('#ja-retention-limit',`Keep ${keep} episode${keep===1?'':'s'} at this cadence`);
+  text('#ja-edited-count',JSON.stringify(c)===JSON.stringify(defaults)?'Default settings':'Custom settings');
+  refreshControls();
+  if(!run){view=c.scene;render();}
+}
+function refreshControls() {
+  const locked=busy||active();
+  $$('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select').forEach(n=>n.disabled=locked);
+  $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.team_seat_capture===false;
+  $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.team_seat_capture===false;
+  $('#ja-factory').disabled=locked||capabilities?.team_seat_capture===false;
+  $('#ja-reset').disabled=locked;$('#ja-load-config').disabled=!run||locked;
+  refreshPolicyControls(root,policies,policy,locked);
+  const paused=active()&&run.children.some(c=>c.status.state==='paused');
+  text('#ja-play span',active()?(paused?'Resume':'Pause'):'Start run');
+  $('#ja-play').disabled=busy||(!active()&&(!capabilities?.can_launch||!capabilities?.controllers[policy]));
+  $('#ja-stop').disabled=busy||!active();
+  const child=chosen(),commands=child?.status.available_flight_commands||[];
+  $('#ja-abort').disabled=busy||!commands.includes('abort');
+  $('#ja-return').disabled=busy||!commands.includes('return_to_inspect');
+  const phase=child?.status.latest?.phase;
+  const phaseText={approach:'Approaching',hold:'Settling at inspection distance',inspect:'Inspecting',abort:'Retreating',outer_orbit:'Retreat complete · outer orbit',return:'Returning to inspection'};
+  text('#ja-abort-status',active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
+}
+function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view);}
+function chosen(){const cs=selectedChildren();return cs.find(c=>c.scene==='group1')||cs[0];}
+function clock(value){if(!Number.isFinite(value))return '—';const ticks=Math.round(Math.max(0,value)*10),v=Math.floor(ticks/10);return [Math.floor(v/3600),Math.floor(v/60)%60,v%60].map(n=>String(n).padStart(2,'0')).join(':')+(ticks%10?'.'+ticks%10:'');}
+function display(value,digits=2){return value==null||!Number.isFinite(Number(value))?'—':Number(value).toFixed(digits);}
+function svgNode(tag,attrs={}){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;}
+function draw(key) {
+  const svg=$('#ja-plot-'+key);svg.replaceChildren();svg.setAttribute('viewBox','0 0 550 190');
+  const datasets=selectedChildren().map(c=>({scene:c.scene,data:chartSeries(series[c.scene]?.rows||[],key)}));
+  const points=datasets.flatMap(s=>s.data), values=points.map(p=>p.y);
+  const xmax=Math.max(1,...points.map(p=>p.x));
+  let low=key==='coverage'?0:Math.min(0,...values),high=key==='coverage'?100:Math.max(1,...values);
+  if(high===low)high=low+1;
+  const x=v=>46+v/xmax*485,y=v=>157-(v-low)/(high-low)*143;
+  for(let i=0;i<4;i++){
+    const value=low+(high-low)*i/3, yy=y(value);
+    svg.append(svgNode('line',{x1:46,x2:531,y1:yy,y2:yy,stroke:'#2b3035'}));
+    const label=svgNode('text',{x:38,y:yy+4,fill:'#a0a8af','text-anchor':'end','font-size':10});label.textContent=display(value,Math.abs(value)>100?0:1);svg.append(label);
+  }
+  for(const [xx,label] of [[46,'0 s'],[531,display(xmax,1)+' s']]){const n=svgNode('text',{x:xx,y:181,fill:'#a0a8af','text-anchor':xx===46?'start':'end','font-size':10});n.textContent=label;svg.append(n);}
+  for(const set of datasets){
+    let path='',previous=null,markers=0;
+    for(const p of set.data){
+      const boundary=key==='coverage'&&previous&&previous.cycle!==p.cycle;
+      path+=(previous&&!boundary?'L':'M')+x(p.x).toFixed(2)+','+y(p.y).toFixed(2);
+      if(boundary&&markers++<35){svg.append(svgNode('line',{x1:x(p.x),x2:x(p.x),y1:14,y2:157,stroke:colors[set.scene],'stroke-dasharray':'3 5',opacity:.4}));const n=svgNode('text',{x:x(p.x)+3,y:23+(markers%2)*11,fill:colors[set.scene],'font-size':9});n.textContent='C'+p.cycle;svg.append(n);}
+      previous=p;
+    }
+    svg.append(svgNode('path',{d:path,fill:'none',stroke:colors[set.scene],'stroke-width':2,'stroke-linejoin':'round'}));
+  }
+  if(!points.length){const n=svgNode('text',{x:285,y:85,fill:'#818b94','text-anchor':'middle','font-size':12});n.textContent='Waiting for recorded telemetry';svg.append(n);}
+}
+function render() {
+  const child=chosen(),data=series[child?.scene]?.rows||[],last=data.at(-1),label=child?names[child.scene]:names[view];
+  const maxSteps=run?configuredSteps(run.config):Number($('#ja-steps').value);
+  text('#ja-view-note',names[view]+' · display filter only');
+  $$('[data-view]').forEach(n=>{n.setAttribute('aria-pressed',n.dataset.view===view);n.disabled=!!run&&!run.children.some(c=>c.scene===n.dataset.view);});
+  text('#ja-state-label',selectedChildren().map(c=>`${names[c.scene]}: ${c.status.state}`).join(' · ')||'Ready · no run selected');
+  text('#ja-active-policy',run?.config.controller.toUpperCase()||policy.toUpperCase());
+  text('#ja-episode-label',last?.episode_id??'—');text('#ja-step-label',`${last?.step??0} / ${maxSteps}`);
+  text('#ja-time-label',`${clock(last?simTime(last):0)} / ${clock(maxSteps*.1)}`);
+  const progress=maxSteps>0?Math.min(100,(last?.step||0)/maxSteps*100):0;
+  $('#ja-duration-fill').style.width=progress+'%';$('#ja-duration-progress').setAttribute('aria-valuenow',progress);
+  text('#ja-cycle-label',label+' · inspection cycle '+(last?.cycle_id??'—'));
+  text('#ja-cycle-progress','Cycle '+display(last?last.coverage_fraction*100:null,1)+'%');
+  text('#ja-cycle-count',(last?.completed_cycles??0)+' completed');
+  text('#ja-cycle-event','At 100%: record cycle completion, restart coverage at the current pose, preserve motion and cumulative score.');
+  for(const key of Object.keys(fields)){text('#ja-metric-'+key,display(last?last[fields[key]]*(key==='coverage'?100:1):null,key==='coverage'?1:2));draw(key);}
+  text('#ja-score-step',`${label} · STEP ${last?.step??'—'} · 0.1 s / control step`);
+  text('#ja-score-total-note',`${label} · Σ rₜ · retained across coverage cycles`);
+  text('#ja-unique-coverage',`${label} · unique episode coverage: ${display(last?last.unique_coverage_fraction*100:null,1)}% · direction proxy`);
+  $('#ja-metrics .ja-heading .ja-kicker').textContent=`Recorded data · ${label} values in cards · peaks preserved for display`;
+  $$('.ja-legend>span').forEach((n,i)=>n.hidden=view!==['simple','group1'][i]);
+  for(const scene of ['simple','group1']) {
+    const card=$(`[data-scene="${scene}"]`),c=run?.children.find(c=>c.scene===scene);
+    card.hidden=view!==scene;
+    const footer=card.querySelector('.ja-panel-footer');footer.firstElementChild.textContent=c?(c.backend==='seat'?`Team seat ${c.seat||'—'} · ${c.status.state}`:`Slurm ${c.job_id||'—'} · ${c.status.state}`):'No task';footer.lastElementChild.textContent=c?.status.latest?.phase||'Overview camera';
+    const container=$('#ja-'+scene+'-graphic');
+    const stream=overviewState(c,run?.config.stream);
+    const identity=stream.url?stream.key:'status:'+stream.message;
+    if(container.dataset.connection!==identity) {
+      container.dataset.connection=identity;container.replaceChildren();
+      if(stream.url){const iframe=document.createElement('iframe');iframe.title=names[scene]+' WebRTC overview';iframe.allow='autoplay; fullscreen';iframe.src=stream.url;container.append(iframe);}
+      else {const n=document.createElement('div');n.className='ja-placeholder';n.textContent=stream.message;container.append(n);}
+    }
+  }
+  $('#ja-scenes').classList.add('ja-one-scene');
+  const g1=run?.children.find(c=>c.scene==='group1'),cap=run?.config.capture;
+  text('#ja-camera-rate',g1&&cap.enabled?`Capture every ${cap.cadence_steps*.1} s · Group 1`:'Group 1 capture inactive');
+  $('.ja-photo-grid').hidden=view==='simple';
+  text('#ja-save-label',cap?.enabled?(cap.archive?'Every captured pair archived at its cadence':'Latest pair cache only · numerical logs retained'):'Capture disabled');
+  if(view==='simple')text('#ja-frame-label','Camera images belong to Group 1. Switch View results to see them.');
+  text('#ja-recording-state',active()?'Saving incrementally':'Saved results');
+  text('#ja-log-rows',selectedChildren().reduce((a,c)=>a+(c.status.saved_rows||0),0).toLocaleString()+' rows');
+  text('#ja-log-time',clock(child?.status.latest?simTime(child.status.latest):0));
+  const entries=selectedChildren().flatMap(c=>[`${names[c.scene]} · ${c.status.state}${c.status.error?' · '+c.status.error:''}`, ...(c.submission_warning?[`${names[c.scene]} · Scheduler: ${c.submission_warning}`]:[]), ...(c.status.summaries||[]).map(s=>`Episode ${s.episode_id} · ${s.steps} steps · return ${display(s.episode_return)} · ${s.termination_reason}${s.partial?' · partial':''}`)]);
+  $('#ja-log-events').replaceChildren(...entries.map(line=>{const n=document.createElement('div');n.textContent=line;return n;}));
+  text('#ja-log-notice','Every step is appended to disk; files flush at least once per second while stepping. Stop saves partial statistics. Download CSV for all raw rows.');
+  $('#ja-downloads').replaceChildren(...selectedChildren().flatMap(c=>['telemetry.csv','episodes.csv','gate.json','manifest.json',...(c.backend==='seat'?[]:['worker.log'])].map(file=>{const a=document.createElement('a');a.href=`/api/runs/${run.id}/download?`+new URLSearchParams({scene:c.scene,file});a.textContent=names[c.scene]+' / '+file;return a;})));
+  const episodes=new Set(run?.children.flatMap(c=>[...(c.status.summaries||[]).map(s=>s.episode_id),c.status.latest?.episode_id].filter(Boolean))||[]),select=$('#ja-episode-view'),old=select.value;
+  select.replaceChildren(new Option('Latest common episode','live'),...[...episodes].sort((a,b)=>a-b).map(e=>new Option('Episode '+e,e)));select.value=[...select.options].some(n=>n.value===old)?old:'live';
+  refreshControls();
+}
+function selectRun(value){selectionVersion++;displayedEpisode=null;run=value;if(run&&!run.children.some(c=>c.scene===view))view=run.children[0]?.scene||'group1';series={};for(const c of run?.children||[])series[c.scene]=new Series();lastImageKey='';$('#ja-episode-view').value='live';clearImages();render();}
+function clearImages(){for(const k of ['rt','pt']){const n=$('#ja-'+k+'-graphic');n.querySelectorAll('img').forEach(img=>URL.revokeObjectURL(img.src));n.replaceChildren();const t=document.createElement('div');t.className='ja-placeholder';t.textContent='Waiting for a complete RT / PT capture';n.append(t);}text('#ja-frame-label','No captured pair available');text('#ja-log-pairs','—');}
+async function images(version) {
+  if(!run||view==='simple'||imageBusy)return;
+  imageBusy=true;
+  try {
+    const id=run.id,pair=await request(`/api/runs/${id}/images`);if(version!==selectionVersion)return;
+    if(!pair.available){if(lastImageKey){lastImageKey='';clearImages();}return;}
+    const key=pair.rt;if(key===lastImageKey)return;
+    const buffers=await Promise.all([pair.rt,pair.pt].map(async url=>{const response=await fetch(url);if(!response.ok)throw Error('Image rotated before loading');return response.blob();}));
+    const nodes=await Promise.all(buffers.map(async b=>{const img=new Image();img.src=URL.createObjectURL(b);try{await img.decode();return img;}catch(e){URL.revokeObjectURL(img.src);throw e;}}));
+    if(version!==selectionVersion){nodes.forEach(n=>URL.revokeObjectURL(n.src));return;}
+    ['rt','pt'].forEach((k,i)=>{const container=$('#ja-'+k+'-graphic');container.querySelectorAll('img').forEach(n=>URL.revokeObjectURL(n.src));nodes[i].alt=k.toUpperCase()+' Inspector image';container.replaceChildren(nodes[i]);});
+    lastImageKey=key;text('#ja-frame-label',`Group 1 · EP ${pair.record.episode_id} · STEP ${pair.record.control_step} · matched RT / PT`);
+  } finally{imageBusy=false;}
+}
+async function archives(version){if(!run)return;const data=await request(`/api/runs/${run.id}/archives`);if(version!==selectionVersion)return;$('#ja-retained-episodes').replaceChildren(...data.episodes.map(e=>{const n=document.createElement('span');n.className='ja-chip';n.textContent=`${e.cadence_steps*.1}s · EP ${e.episode_id} · ${e.pairs} pairs`;return n;}));const ep=chosen()?.status.latest?.episode_id;text('#ja-log-pairs',data.episodes.filter(e=>e.belongs_to_run&&e.episode_id===ep).reduce((a,e)=>a+e.pairs,0)+' pairs · Group 1');}
+async function poll() {
+  if(polling||busy)return;polling=true;
+  const version=selectionVersion;
+  try{
+    if(run){const wasActive=active(),value=await request('/api/runs/'+run.id);if(version!==selectionVersion)return;run=value;
+      if(wasActive&&!active())message(run.children.some(c=>c.status.state==='failed')?'Run ended with a worker error; inspect the run log.':'Run ended · recorded results are saved.',run.children.some(c=>c.status.state==='failed'));
+      const available=run.children.map(c=>c.status.latest?.episode_id).filter(Boolean);
+      const wanted=$('#ja-episode-view').value==='live'?Math.min(...(available.length?available:[1])):Number($('#ja-episode-view').value);
+      if(wanted!==displayedEpisode){displayedEpisode=wanted;for(const c of run.children){series[c.scene]=new Series();series[c.scene].cursor=c.status.episode_offsets?.[wanted]||0;}}
+      await Promise.all(run.children.map(async c=>{const s=series[c.scene];for(let i=0;i<8;i++){const batch=await request(`/api/runs/${run.id}/telemetry?`+new URLSearchParams({scene:c.scene,cursor:s.cursor,episode:wanted}));if(version!==selectionVersion)return;s.ingest(batch,String(wanted));if(!batch.more)break;}}));
+      if(version!==selectionVersion)return;render();await Promise.all([images(version),archives(version)]);
+    }
+  }catch(e){message(e.message,true);}finally{polling=false;}
+}
+async function refreshHistory(){runs=await request('/api/runs');const selected=run?.id||'';$('#ja-history').replaceChildren(new Option('Select a saved run',''),...runs.map(r=>new Option(new Date(r.created_at*1000).toLocaleString()+' · '+names[r.config.scene]+' · '+r.config.controller,r.id)));$('#ja-history').value=selected;}
+$('#ja-policy-buttons').addEventListener('click',event=>{const button=event.target.closest('[data-policy]');if(button&&!button.disabled){policy=button.dataset.policy;formChanged();}});
+$$('[data-view]').forEach(n=>n.addEventListener('click',()=>{view=n.dataset.view;render();poll();}));
+$$('[data-jump]').forEach(n=>n.addEventListener('click',()=>{const target=document.getElementById(n.dataset.jump);if(target)target.scrollIntoView({behavior:'smooth'});}));
+root.addEventListener('input',event=>{if(event.target.matches('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select')){if(event.target.id==='ja-rotation')rotationDirty=true;formChanged();}});
+$('#ja-reset').addEventListener('click',()=>configToForm(defaults));
+$('#ja-load-config').addEventListener('click',()=>configToForm(run.config));
+$('#ja-history').addEventListener('change',()=>{selectRun(runs.find(r=>r.id===$('#ja-history').value)||null);poll();});
+$('#ja-episode-view').addEventListener('change',()=>{selectionVersion++;displayedEpisode=null;for(const c of run?.children||[])series[c.scene]=new Series();render();poll();});
+async function action(stop=false){if(busy)return;busy=true;refreshControls();try{if(active()){const command=stop?'stop':run.children.some(c=>c.status.state==='paused')?'resume':'pause';run=await request(`/api/runs/${run.id}/control`,{command});message(command+' requested · applied at a control-step boundary');}else{message('Starting the inspection runtime…');selectRun(await request('/api/runs',readForm().config));await refreshHistory();message('Started · waiting for workstation resources');}}catch(e){message(e.message,true);if(e.run_id){selectRun(await request('/api/runs/'+e.run_id));await refreshHistory();}}finally{busy=false;render();poll();}}
+$('#ja-play').addEventListener('click',()=>action());$('#ja-stop').addEventListener('click',()=>action(true));
+async function maneuver(command) {
+  if(busy||!active())return;
+  busy=true;refreshControls();
+  try {
+    run=await request(`/api/runs/${run.id}/control`,{command});
+    message((command==='abort'?'Abort':'Return to inspect')+' requested · applied at the next control step');
+  } catch(error) {message(error.message,true);}
+  finally {busy=false;render();poll();}
+}
+$('#ja-abort').addEventListener('click',()=>maneuver('abort'));
+$('#ja-return').addEventListener('click',()=>maneuver('return_to_inspect'));
+async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);configToForm(defaults);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.seat_capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
+init();

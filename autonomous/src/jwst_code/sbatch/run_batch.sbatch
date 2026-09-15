@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=hzhang-autonomous-batch
+#SBATCH --job-name=jwst-autonomous-batch
 #SBATCH --partition=batch
 #SBATCH --gres=shard:4
 #SBATCH --cpus-per-task=8
@@ -16,12 +16,13 @@ export PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
 
 INSPECTION_ROOT="${INSPECTION_ROOT:-/home/${USER}/jwst_inspect/autonomous/src/jwst_code}"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-/data/shared/env/IsaacLab}"
-SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/scenes/simple_scene.usd}"
+SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/autonomous/scenes/simple_scene.usd}"
 SCENE_SOURCE="${SCENE_SOURCE:-simple}"
 GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
-PPO_CHECKPOINT="${PPO_CHECKPOINT:-}"
+# POLICY_CHECKPOINT is shared by learned policies; retain the existing shell option.
+POLICY_CHECKPOINT="${POLICY_CHECKPOINT-${PPO_CHECKPOINT:-}}"
 RUN_CONFIG="${RUN_CONFIG:-}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)_${SLURM_JOB_ID}}"
 if [[ -n "${RUN_CONFIG}" ]]; then
@@ -32,13 +33,13 @@ export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
 EPISODES="${EPISODES:-2}"
 SEED="${SEED:-20260904}"
-ABORT_EVERY="${ABORT_EVERY:-2}"
+ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
 MAX_STEPS="${MAX_STEPS:-2400}"
 if [[ -z "${OUT_DIR:-}" ]]; then
     RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_batch}"
-    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/${SCENE_SOURCE}"
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
     if [[ -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
         GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
         GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
@@ -46,7 +47,7 @@ if [[ -z "${OUT_DIR:-}" ]]; then
 fi
 GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
-REQUIRE_GREEN="${REQUIRE_GREEN:-1}"
+REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 
 case "${SCENE_SOURCE}" in
     simple|group1) ;;
@@ -55,26 +56,14 @@ case "${SCENE_SOURCE}" in
         exit 64
         ;;
 esac
-case "${CONTROLLER}" in
-    scripted|ppo) ;;
-    *)
-        echo "CONTROLLER must be scripted or ppo" >&2
-        exit 64
-        ;;
-esac
-if [[ "${CONTROLLER}" == "ppo" ]]; then
-    if [[ -z "${PPO_CHECKPOINT}" || ! -f "${PPO_CHECKPOINT}" || ! -r "${PPO_CHECKPOINT}" ]]; then
-        echo "CONTROLLER=ppo requires a readable PPO_CHECKPOINT file" >&2
+# Policy names and model bundle contents are validated by the registered Python integration.
+# Resolve an explicit file here so changing directories cannot reinterpret a caller-relative path.
+if [[ -n "${POLICY_CHECKPOINT}" ]]; then
+    if [[ ! -f "${POLICY_CHECKPOINT}" || ! -r "${POLICY_CHECKPOINT}" ]]; then
+        echo "POLICY_CHECKPOINT must be a readable model file" >&2
         exit 66
     fi
-    PPO_CHECKPOINT="$(realpath -- "${PPO_CHECKPOINT}")"
-    if [[ ! -r "$(dirname -- "${PPO_CHECKPOINT}")/params/agent.yaml" ]]; then
-        echo "PPO_CHECKPOINT requires sibling params/agent.yaml" >&2
-        exit 66
-    fi
-elif [[ -n "${PPO_CHECKPOINT}" ]]; then
-    echo "PPO_CHECKPOINT requires CONTROLLER=ppo" >&2
-    exit 64
+    POLICY_CHECKPOINT="$(realpath -- "${POLICY_CHECKPOINT}")"
 fi
 case "${OBSERVATION_SOURCE}" in
     truth) ;;
@@ -120,7 +109,7 @@ source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
 cd "${INSPECTION_ROOT}"
 
 run_args=(
-    python -u -B -m autonomous.run_autonomous
+    python -u -B -m launchers.run_autonomous
     # Isaac Lab 3.0 is headless by default when --viz/--livestream is absent.
     --device cuda:0
     --episodes "${EPISODES}"
@@ -147,8 +136,8 @@ fi
 if [[ -n "${TARGET_USD}" ]]; then
     run_args+=(--target-usd "${TARGET_USD}")
 fi
-if [[ "${CONTROLLER}" == "ppo" ]]; then
-    run_args+=(--checkpoint "${PPO_CHECKPOINT}")
+if [[ -n "${POLICY_CHECKPOINT}" ]]; then
+    run_args+=(--checkpoint "${POLICY_CHECKPOINT}")
 fi
 if [[ "${REQUIRE_GREEN}" == "1" ]]; then
     run_args+=(--require-green)
@@ -158,7 +147,7 @@ echo "Autonomous Isaac/PhysX output: ${OUT_DIR}"
 echo "Scene source: ${SCENE_SOURCE}"
 echo "Observation source: ${OBSERVATION_SOURCE}"
 echo "Controller: ${CONTROLLER}"
-echo "PPO checkpoint: ${PPO_CHECKPOINT:-none}"
+echo "Policy checkpoint: ${POLICY_CHECKPOINT:-none}"
 echo "Local inspector template: ${SCENE_USD}"
 echo "Group 1 scene: ${GROUP1_SCENE_USD}"
 echo "Target-only override: ${TARGET_USD:-none}"

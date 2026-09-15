@@ -1,276 +1,154 @@
-"""Persist telemetry, episode summaries and gate artifacts."""
+"""Record each flight step, episode summary and run manifest without retaining full trajectories in memory."""
 
 from __future__ import annotations
 
 import csv
 import hashlib
-from datetime import datetime, timezone
 import json
 import math
 import os
 import sqlite3
 import time
 import uuid
+from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from autonomous.mission.definitions import (
-    PHASE_NAMES,
-    TERMINATION_NAMES,
-    TerminationCode,
+from autonomous.environment.definitions import (
+    OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
 )
-from autonomous.evaluation.metrics import compute_gate_summary
-
-TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v2"
-EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v2"
+from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
 
 
 # =============================================================================
-# TELEMETRY CSV SCHEMA
+# OUTPUT SCHEMAS AND CSV COLUMN ORDER
 # =============================================================================
+TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v4"
+EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v4"
+
 SCALAR_TELEMETRY_FIELDS = (
-    "episode_id",
-    "seed",
-    "step",
-    "dt_s",
-    "range_m",
-    "standoff_error_m",
-    "speed_mps",
-    "angular_speed_radps",
-    "navigation_goal_index",
-    "nbv_goal_reached_event",
-    "camera_pointing_error_deg",
-    "camera_aligned",
-    "corridor_angle_deg",
-    "corridor_violation",
-    "keepout_violation",
-    "velocity_violation",
-    "angular_velocity_violation",
-    "abort_requested",
-    "abort_trigger_event",
-    "abort_success",
-    "coverage_fraction",
-    "new_coverage",
-    "translation_effort_ns",
-    "attitude_effort_nms",
-    "reward",
-    "task_success",
-    "outside_range",
-    "time_out",
+    "episode_id", "seed", "step", "dt_s",
+    "range_m", "standoff_error_m", "speed_mps", "angular_speed_radps",
+    "navigation_goal_index", "nbv_goal_reached_event", "camera_pointing_error_deg", "camera_aligned",
+    "corridor_angle_deg", "corridor_violation", "keepout_violation",
+    "velocity_violation", "angular_velocity_violation",
+    "abort_requested", "abort_trigger_event", "abort_success",
+    "coverage_fraction", "new_coverage", "translation_effort_ns", "attitude_effort_nms",
+    "reward", "task_success", "outside_range", "time_out",
 )
 
 VECTOR_TELEMETRY_COLUMNS = (
     ("position_m", ("position_x_m", "position_y_m", "position_z_m")),
-    (
-        "quaternion_xyzw",
-        ("quaternion_x", "quaternion_y", "quaternion_z", "quaternion_w"),
-    ),
-    (
-        "linear_velocity_mps",
-        (
-            "linear_velocity_x_mps",
-            "linear_velocity_y_mps",
-            "linear_velocity_z_mps",
-        ),
-    ),
-    (
-        "angular_velocity_radps",
-        (
-            "angular_velocity_x_radps",
-            "angular_velocity_y_radps",
-            "angular_velocity_z_radps",
-        ),
-    ),
-    (
-        "commanded_action",
-        (
-            "commanded_force_x_normalized",
-            "commanded_force_y_normalized",
-            "commanded_force_z_normalized",
-            "commanded_torque_x_normalized",
-            "commanded_torque_y_normalized",
-            "commanded_torque_z_normalized",
-        ),
-    ),
-    (
-        "applied_action",
-        (
-            "applied_force_x_normalized",
-            "applied_force_y_normalized",
-            "applied_force_z_normalized",
-            "applied_torque_x_normalized",
-            "applied_torque_y_normalized",
-            "applied_torque_z_normalized",
-        ),
-    ),
+    ("quaternion_xyzw", ("quaternion_x", "quaternion_y", "quaternion_z", "quaternion_w")),
+    ("linear_velocity_mps", ("linear_velocity_x_mps", "linear_velocity_y_mps", "linear_velocity_z_mps")),
+    ("angular_velocity_radps", (
+        "angular_velocity_x_radps", "angular_velocity_y_radps", "angular_velocity_z_radps",
+    )),
+    ("commanded_action", (
+        "commanded_force_x_normalized", "commanded_force_y_normalized", "commanded_force_z_normalized",
+        "commanded_torque_x_normalized", "commanded_torque_y_normalized", "commanded_torque_z_normalized",
+    )),
+    ("applied_action", (
+        "applied_force_x_normalized", "applied_force_y_normalized", "applied_force_z_normalized",
+        "applied_torque_x_normalized", "applied_torque_y_normalized", "applied_torque_z_normalized",
+    )),
 )
 
-
-# Columns stay short and machine-friendly. These groups control their visual
-# order in each standard one-header-row CSV; the same headings are documented
-# in HOW_TO_USE.md for people reading the files directly.
+# Groups set column order in a standard, single-header CSV, as documented in HOW_TO_USE.md.
 TELEMETRY_CSV_GROUPS = (
-    (
-        "Basic",
-        (
-            "backend",
-            "observation_version",
-            "episode_id",
-            "seed",
-            "step",
-            "dt_s",
-            "phase",
-            "phase_id",
-            "termination_reason",
-        ),
-    ),
-    (
-        "Pose",
-        (
-            "position_x_m",
-            "position_y_m",
-            "position_z_m",
-            "quaternion_x",
-            "quaternion_y",
-            "quaternion_z",
-            "quaternion_w",
-        ),
-    ),
-    (
-        "Motion",
-        (
-            "linear_velocity_x_mps",
-            "linear_velocity_y_mps",
-            "linear_velocity_z_mps",
-            "angular_velocity_x_radps",
-            "angular_velocity_y_radps",
-            "angular_velocity_z_radps",
-            "range_m",
-            "standoff_error_m",
-            "speed_mps",
-            "angular_speed_radps",
-        ),
-    ),
-    (
-        "Control",
-        (
-            "commanded_force_x_normalized",
-            "commanded_force_y_normalized",
-            "commanded_force_z_normalized",
-            "commanded_torque_x_normalized",
-            "commanded_torque_y_normalized",
-            "commanded_torque_z_normalized",
-            "applied_force_x_normalized",
-            "applied_force_y_normalized",
-            "applied_force_z_normalized",
-            "applied_torque_x_normalized",
-            "applied_torque_y_normalized",
-            "applied_torque_z_normalized",
-            "translation_effort_ns",
-            "attitude_effort_nms",
-        ),
-    ),
-    (
-        "Inspection",
-        (
-            "navigation_goal_index",
-            "nbv_goal_reached_event",
-            "coverage_fraction",
-            "new_coverage",
-            "camera_pointing_error_deg",
-            "camera_aligned",
-            "reward",
-            "task_success",
-        ),
-    ),
-    (
-        "Abort",
-        (
-            "abort_requested",
-            "abort_trigger_event",
-            "abort_success",
-        ),
-    ),
-    (
-        "Safety",
-        (
-            "corridor_angle_deg",
-            "keepout_violation",
-            "corridor_violation",
-            "velocity_violation",
-            "angular_velocity_violation",
-            "outside_range",
-            "time_out",
-        ),
-    ),
+    ("Basic", (
+        "episode_id", "seed", "step", "dt_s", "phase", "termination_reason", "episode_status",
+    )),
+    ("Pose", (
+        "position_x_m", "position_y_m", "position_z_m",
+        "quaternion_x", "quaternion_y", "quaternion_z", "quaternion_w",
+    )),
+    ("Motion", (
+        "linear_velocity_x_mps", "linear_velocity_y_mps", "linear_velocity_z_mps",
+        "angular_velocity_x_radps", "angular_velocity_y_radps", "angular_velocity_z_radps",
+        "range_m", "standoff_error_m", "speed_mps", "angular_speed_radps",
+    )),
+    ("Control", (
+        "commanded_force_x_normalized", "commanded_force_y_normalized", "commanded_force_z_normalized",
+        "commanded_torque_x_normalized", "commanded_torque_y_normalized", "commanded_torque_z_normalized",
+        "applied_force_x_normalized", "applied_force_y_normalized", "applied_force_z_normalized",
+        "applied_torque_x_normalized", "applied_torque_y_normalized", "applied_torque_z_normalized",
+        "translation_effort_ns", "attitude_effort_nms",
+    )),
+    ("Inspection", (
+        "navigation_goal_index", "nbv_goal_reached_event", "coverage_fraction", "new_coverage",
+        "camera_pointing_error_deg", "camera_aligned", "reward", "task_success",
+    )),
+    ("Abort", (
+        "abort_id", "abort_requested", "abort_trigger_event", "abort_success", "abort_completed_event",
+        "return_trigger_event", "return_completed_event",
+    )),
+    ("Safety", (
+        "corridor_angle_deg", "keepout_violation", "corridor_violation", "velocity_violation",
+        "angular_velocity_violation", "outside_range", "time_out",
+    )),
 )
 
 EPISODE_CSV_GROUPS = (
-    (
-        "Basic result",
-        (
-            "episode_id",
-            "seed",
-            "duration_s",
-            "termination_reason",
-            "task_success",
-        ),
-    ),
-    (
-        "Inspection result",
-        (
-            "final_coverage",
-            "time_to_coverage_target_s",
-            "nbv_goals_reached",
-        ),
-    ),
-    (
-        "Distance control",
-        ("min_range_m", "standoff_mae_m", "standoff_max_error_m"),
-    ),
-    (
-        "Camera control",
-        ("p95_pointing_error_deg", "camera_aligned_fraction"),
-    ),
-    (
-        "Motion",
-        ("max_speed_mps", "max_angular_speed_radps", "path_length_m"),
-    ),
-    (
-        "Control effort",
-        ("translation_effort_ns", "attitude_effort_nms"),
-    ),
-    (
-        "Abort",
-        ("abort_injected", "abort_success", "abort_response_time_s"),
-    ),
-    (
-        "Safety violations",
-        (
-            "keepout_violation_count",
-            "corridor_violation_count",
-            "velocity_violation_count",
-            "angular_velocity_violation_count",
-        ),
-    ),
+    ("Basic result", ("episode_id", "seed", "duration_s", "termination_reason", "task_success")),
+    ("Inspection result", ("final_coverage", "time_to_coverage_target_s", "nbv_goals_reached")),
+    ("Distance control", ("min_range_m", "standoff_mae_m", "standoff_max_error_m")),
+    ("Camera control", ("p95_pointing_error_deg", "camera_aligned_fraction")),
+    ("Motion", ("max_speed_mps", "max_angular_speed_radps", "path_length_m")),
+    ("Control effort", ("translation_effort_ns", "attitude_effort_nms")),
+    ("Abort", (
+        "abort_injected", "abort_success", "abort_response_time_s",
+        "abort_count", "abort_completed_count", "return_to_inspect_count",
+    )),
+    ("Safety violations", (
+        "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
+        "angular_velocity_violation_count",
+        "outside_range_count",
+    )),
+)
+
+# Continuous-inspection fields extend the base columns without changing their existing order.
+TELEMETRY_EXTRA_FIELDS = (
+    "cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target",
+)
+EPISODE_EXTRA_FIELDS = (
+    "episode_return", "completed_cycles", "unique_coverage_fraction", "partial", "steps", "episode_status",
 )
 
 
 # =============================================================================
-# BACKEND VALUE CONVERSION AND TELEMETRY FLATTENING
+# TELEMETRY CONVERSION: ONE ENVIRONMENT TO ONE RECORD
 # =============================================================================
-def as_numpy(value: Any) -> Any:
-    """Move a tensor to CPU NumPy while leaving other values unchanged."""
+def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int = 0) -> dict[str, Any]:
+    """Flatten one environment's telemetry into Python values using the recorded field names."""
 
-    if hasattr(value, "detach"):
-        value = value.detach().cpu().numpy()
-    return value
+    phase_id = int(_extract_env_value(telemetry["phase_id"], index))
+    termination_code = TerminationCode(int(_extract_env_value(telemetry["termination_code"], index)))
+    row: dict[str, Any] = {
+        "backend": backend,
+        "phase_id": phase_id,
+        "phase": PHASE_NAMES[phase_id],
+        "termination_reason": TERMINATION_NAMES[termination_code],
+        "observation_version": str(telemetry["observation_version"]),
+    }
+    for key in SCALAR_TELEMETRY_FIELDS:
+        row[key] = _extract_env_value(telemetry[key], index)
+    for source, columns in VECTOR_TELEMETRY_COLUMNS:
+        row.update(dict(zip(columns, _extract_env_vector(telemetry, source, index), strict=True)))
+    for key in (
+        "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "coverage_target",
+        "abort_id", "abort_completed_event", "return_trigger_event", "return_completed_event",
+    ):
+        if key in telemetry:
+            row[key] = _extract_env_value(telemetry[key], index)
+    return row
 
 
-def env_value(value: Any, index: int = 0) -> Any:
-    """Extract one environment's scalar value from NumPy or torch data."""
+def _extract_env_value(value: Any, index: int = 0) -> Any:
+    """Select one environment's value and convert NumPy scalars to ordinary Python values."""
 
-    value = as_numpy(value)
+    value = _as_numpy(value)
     if isinstance(value, str):
         return value
     if hasattr(value, "shape") and getattr(value, "ndim", 0) > 0:
@@ -280,92 +158,34 @@ def env_value(value: Any, index: int = 0) -> Any:
     return value
 
 
-def telemetry_vector(
-    telemetry: dict[str, Any], key: str, index: int = 0
-) -> list[float]:
-    """Extract one environment's vector as ordinary Python floats."""
+def _extract_env_vector(telemetry: dict[str, Any], key: str, index: int = 0) -> list[float]:
+    """Select one environment's vector and convert its components to ordinary Python floats."""
 
-    value = as_numpy(telemetry[key])
+    value = _as_numpy(telemetry[key])
     if getattr(value, "ndim", 0) > 1:
         value = value[index]
     return [float(item) for item in value]
 
 
-def telemetry_row(
-    telemetry: dict[str, Any],
-    *,
-    backend: str,
-    index: int = 0,
-) -> dict[str, Any]:
-    """Flatten one environment's telemetry into the stable CSV schema."""
+def _as_numpy(value: Any) -> Any:
+    """Move a tensor to CPU NumPy while leaving other values unchanged."""
 
-    phase_id = int(env_value(telemetry["phase_id"], index))
-    termination_code = TerminationCode(
-        int(env_value(telemetry["termination_code"], index))
-    )
-    row: dict[str, Any] = {
-        "backend": backend,
-        "phase_id": phase_id,
-        "phase": PHASE_NAMES[phase_id],
-        "termination_reason": TERMINATION_NAMES[termination_code],
-        "observation_version": str(telemetry["observation_version"]),
-    }
-    for key in SCALAR_TELEMETRY_FIELDS:
-        row[key] = env_value(telemetry[key], index)
-    for source, columns in VECTOR_TELEMETRY_COLUMNS:
-        row.update(
-            dict(
-                zip(
-                    columns,
-                    telemetry_vector(telemetry, source, index),
-                    strict=True,
-                )
-            )
-        )
-    for key in ("cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction"):
-        if key in telemetry:
-            row[key] = env_value(telemetry[key], index)
-    return row
+    if hasattr(value, "detach"):
+        value = value.detach().cpu().numpy()
+    return value
 
 
 # =============================================================================
-# ARTIFACT SERIALIZATION
+# SHARED FILE SERIALIZATION
 # =============================================================================
-def _grouped_columns(
-    groups: tuple[tuple[str, tuple[str, ...]], ...],
-) -> list[str]:
+def _flatten_column_groups(groups: tuple[tuple[str, tuple[str, ...]], ...]) -> list[str]:
+    """Flatten the documented CSV groups without reordering their columns."""
+
     return [column for _, columns in groups for column in columns]
 
 
-def write_csv(
-    path: Path,
-    rows: list[dict[str, Any]],
-    *,
-    column_groups: tuple[tuple[str, tuple[str, ...]], ...],
-) -> None:
-    """Write a standard CSV with columns ordered by documented categories."""
-
-    if not rows:
-        raise ValueError(f"cannot write empty CSV: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fields = _grouped_columns(column_groups)
-    expected = set(fields)
-    for index, row in enumerate(rows):
-        missing = [field for field in fields if field not in row]
-        extra = sorted(set(row) - expected)
-        if missing or extra:
-            raise ValueError(
-                f"CSV row {index} schema mismatch for {path}: "
-                f"missing={missing}, extra={extra}"
-            )
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def json_safe(value: Any) -> Any:
-    """Replace non-finite floats so the result is strict JSON."""
+    """Replace non-finite floats in dictionaries and lists so the result is strict JSON."""
 
     if isinstance(value, dict):
         return {key: json_safe(item) for key, item in value.items()}
@@ -376,10 +196,12 @@ def json_safe(value: Any) -> Any:
     return value
 
 
-def atomic_json(path: Path, value) -> None:
+def atomic_json(path: Path, value: Any) -> None:
+    """Write and sync a temporary JSON file, then replace the destination for concurrent readers."""
+
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+    temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     try:
         with temporary.open("w", encoding="utf-8") as stream:
             json.dump(json_safe(value), stream, allow_nan=False, indent=2)
@@ -390,205 +212,250 @@ def atomic_json(path: Path, value) -> None:
         temporary.unlink(missing_ok=True)
 
 
+# =============================================================================
+# FLIGHT RECORDING: SETUP, EPISODES, FLUSH AND FINALIZATION
+# =============================================================================
 class FlightRunRecorder:
-    """Append every step to durable files; retain only online aggregates in RAM."""
+    """Append steps to disk; keep aggregates and episode summaries in memory, with P95 samples in SQLite."""
 
-    EXTRA_FIELDS = ("cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "episode_return")
+    def __init__(self, args: Any, cfg: FreeFlyerConfig):
+        """Open run files and pointing-sample storage in args.out_dir, then publish provenance and initial status."""
 
-    def __init__(self, args, cfg):
-        from dataclasses import asdict
-        self.args, self.cfg = args, cfg
+        # Configuration and run identity.
+        self.args = args
+        self.cfg = cfg
         self.root = Path(args.out_dir).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
-        self.run_id = getattr(args, "run_id", "") or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"_"+uuid.uuid4().hex[:8]
+        self.run_id = getattr(args, "run_id", "") or (
+            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex[:8]
+        )
+
+        # Recording progress; full trajectories are never accumulated here.
         self.rows = 0
         self.latest = None
         self.state = "starting"
         self.summaries = []
         self.episode_offsets = {}
-        self.online = None
+        self.episode_metrics = None
         self.closed = False
         self.last_flush = time.monotonic()
-        self.paths = {"telemetry_path": str(self.root/"telemetry.csv"),
-                      "episode_metrics_path": str(self.root/"episodes.csv"), "gate_path": str(self.root/"gate.json")}
-        self.jsonl = (self.root/"telemetry.jsonl").open("x", encoding="utf-8")
-        self.csv = Path(self.paths["telemetry_path"]).open("x", newline="", encoding="utf-8")
-        self.writer = csv.DictWriter(self.csv, fieldnames=_grouped_columns(TELEMETRY_CSV_GROUPS)+list(self.EXTRA_FIELDS))
-        self.writer.writeheader()
-        self.db = sqlite3.connect(str(self.root/"quantiles.sqlite"))
-        self.db.execute("CREATE TABLE IF NOT EXISTS pointing (episode INTEGER, value REAL)")
-        self.db.execute("CREATE INDEX IF NOT EXISTS pointing_order ON pointing(episode, value)")
-        self.metadata = {"run_id": self.run_id, "backend": args.backend,
-                         "telemetry_schema": "jwst-telemetry-v3", "episode_schema": "jwst-episode-metrics-v3",
-                         "scene": getattr(args, "scene_metadata", {}), "runtime": getattr(args, "runtime_metadata", {}),
-                         "mission": asdict(cfg), "config": getattr(args, "resolved_run_config", None), **self.paths}
-        project = Path(__file__).resolve().parents[2]
-        sources = [p for package in ("autonomous", "interface_group1", "interface_group2", "interface_web")
-                   for p in (project/package).rglob("*.py")]
-        self.metadata["source_sha256"] = {p.relative_to(project).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(sources)}
-        self.metadata["created_at"] = datetime.now(timezone.utc).isoformat()
-        self.metadata["arguments"] = {k:v for k,v in vars(args).items() if k not in {"scene_metadata", "runtime_metadata", "resolved_run_config"}}
-        atomic_json(self.root/"manifest.json", self.metadata)
+
+        # Numerical output files and the disk-backed pointing-error samples.
+        self.paths = {
+            "telemetry_path": str(self.root / "telemetry.csv"),
+            "episode_metrics_path": str(self.root / "episodes.csv"),
+            "gate_path": str(self.root / "gate.json"),
+        }
+        self.telemetry_jsonl = (self.root / "telemetry.jsonl").open("x", encoding="utf-8")
+        self.telemetry_csv = Path(self.paths["telemetry_path"]).open("x", newline="", encoding="utf-8")
+        fields = _flatten_column_groups(TELEMETRY_CSV_GROUPS) + list(TELEMETRY_EXTRA_FIELDS)
+        self.telemetry_writer = csv.DictWriter(self.telemetry_csv, fieldnames=fields, extrasaction="ignore")
+        self.telemetry_writer.writeheader()
+        self._last_csv_offset = None
+        self.pointing_db = sqlite3.connect(str(self.root / "quantiles.sqlite"))
+        self.pointing_db.execute("CREATE TABLE IF NOT EXISTS pointing (episode INTEGER, value REAL)")
+        self.pointing_db.execute("CREATE INDEX IF NOT EXISTS pointing_order ON pointing(episode, value)")
+
+        # Publish provenance and initial status before the first episode starts.
+        self.metadata = self._build_manifest()
+        atomic_json(self.root / "manifest.json", self.metadata)
         self.flush()
 
-    def update_runtime(self, **changes):
-        """Persist renderer readiness before the browser attempts a connection."""
-        self.metadata["runtime"].update(changes)
-        atomic_json(self.root/"manifest.json", self.metadata)
+    def update_runtime(self, **changes: Any) -> None:
+        """Persist runtime metadata, including renderer readiness before a browser attempts to connect."""
 
-    def begin_episode(self):
-        from autonomous.evaluation.metrics import OnlineEpisodeMetrics
-        self.online = OnlineEpisodeMetrics(standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target)
-        self.episode_offsets[str(len(self.summaries)+1)] = self.jsonl.tell()
+        self.metadata["runtime"].update(changes)
+        atomic_json(self.root / "manifest.json", self.metadata)
+
+    def begin_episode(self) -> None:
+        """Start online statistics and mark the episode's starting offset in the JSONL stream."""
+
+        self.episode_metrics = OnlineEpisodeMetrics(
+            standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
+        )
+        self.episode_offsets[str(len(self.summaries) + 1)] = self.telemetry_jsonl.tell()
         self.flush(state="running")
 
-    def append(self, row):
+    def append(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Record one step and return its enriched row; sync files at most once per second here."""
+
+        # Fill optional cycle fields without modifying the caller's row.
         row = dict(row)
         row.setdefault("cycle_id", 1)
         row.setdefault("cycle_completed", False)
         row.setdefault("completed_cycles", 0)
         row.setdefault("unique_coverage_fraction", row["coverage_fraction"])
-        pointing = self.online.append(row)
-        row["episode_return"] = self.online.values["episode_return"]
-        if pointing is not None:
-            self.db.execute("INSERT INTO pointing VALUES (?, ?)", (int(row["episode_id"]), pointing))
-        self.writer.writerow(row)
-        self.jsonl.write(json.dumps(json_safe(row), allow_nan=False)+"\n")
+        row.setdefault("coverage_target", self.cfg.coverage_target)
+        row.setdefault("episode_status", "running")
+        # Current environments supply maneuver events. Older/synthetic producers are assigned one legacy abort.
+        row.setdefault("abort_id", int(bool(row.get("abort_requested"))))
+        row.setdefault("abort_completed_event", bool(row.get("abort_success")))
+        row.setdefault("return_trigger_event", False)
+        row.setdefault("return_completed_event", False)
+
+        # Metrics selects eligible camera errors; SQLite retains them for the episode's exact P95.
+        pointing_error = self.episode_metrics.append(row)
+        row["episode_return"] = self.episode_metrics.values["episode_return"]
+        row["completed_cycles"] = self.episode_metrics.values["completed_cycles"]
+        if pointing_error is not None:
+            self.pointing_db.execute("INSERT INTO pointing VALUES (?, ?)", (int(row["episode_id"]), pointing_error))
+
+        self._last_csv_offset = self.telemetry_csv.tell()
+        self.telemetry_writer.writerow(row)
+        self.telemetry_jsonl.write(json.dumps(json_safe(row), allow_nan=False) + "\n")
         self.rows += 1
         self.latest = row
-        if time.monotonic()-self.last_flush >= 1:
+        if time.monotonic() - self.last_flush >= 1:
             self.flush(state="running")
         return row
 
-    def _p95(self, episode):
-        count = self.db.execute("SELECT COUNT(*) FROM pointing WHERE episode=?", (episode,)).fetchone()[0]
-        if not count:
-            return math.nan
-        rank = .95*(count-1)
-        lo = int(math.floor(rank))
-        values = [r[0] for r in self.db.execute("SELECT value FROM pointing WHERE episode=? ORDER BY value LIMIT 2 OFFSET ?", (episode, lo))]
-        return values[0]+(rank-lo)*(values[-1]-values[0])
+    def end_episode(self, *, partial: bool = False, reason: str | None = None) -> None:
+        """Save a completed or interrupted episode; an empty episode produces no summary."""
 
-    def end_episode(self, *, partial=False, reason=None):
-        if self.online is None or not self.online.count:
-            self.online = None
+        if self.episode_metrics is None or not self.episode_metrics.count:
+            self.episode_metrics = None
             return
-        summary = self.online.summary(pointing_p95=self._p95(self.online.values["episode_id"]), partial=partial, reason=reason)
+        episode_id = self.episode_metrics.values["episode_id"]
+        # Amend only the final CSV row; immutable JSONL offsets remain stable for live browser readers.
+        outcome = "failed" if reason == "error" else "stopped" if partial else "completed"
+        self.latest.update(
+            episode_status=outcome,
+            termination_reason=reason or self.latest.get("termination_reason") or "completed",
+        )
+        self.telemetry_csv.seek(self._last_csv_offset)
+        self.telemetry_writer.writerow(self.latest)
+        self.telemetry_csv.truncate()
+        self.episode_metrics.set_outcome(outcome, self.latest["termination_reason"])
+        summary = self.episode_metrics.summary(pointing_p95=self._compute_pointing_p95(episode_id))
         self.summaries.append(summary)
-        fields = _grouped_columns(EPISODE_CSV_GROUPS)+["episode_return", "completed_cycles", "unique_coverage_fraction", "partial", "steps"]
+        self.episode_metrics = None
+        self.flush()
+
+    def flush(self, *, state: str | None = None, error: str | None = None) -> None:
+        """Sync numerical records, then publish a status snapshot for readers such as the Dashboard."""
+
+        if state:
+            self.state = state
+        self.telemetry_csv.flush()
+        self.telemetry_jsonl.flush()
+        os.fsync(self.telemetry_csv.fileno())
+        os.fsync(self.telemetry_jsonl.fileno())
+        self.pointing_db.commit()
+        self.last_flush = time.monotonic()
+
+        summaries = list(self.summaries)
+        if self.episode_metrics is not None and self.episode_metrics.count:
+            current = self.episode_metrics.summary(
+                pointing_p95=self._compute_pointing_p95(self.episode_metrics.values["episode_id"]),
+            )
+            summaries.append(current)
+        self._write_episode_metrics(summaries)
+
+        atomic_json(self.root / "status.json", {
+            "run_id": self.run_id,
+            "state": self.state,
+            "updated_at": time.time(),
+            "saved_rows": self.rows,
+            "latest": self.latest,
+            "summaries": summaries,
+            "episode_offsets": self.episode_offsets,
+            "error": error,
+            "image_root": getattr(self.args, "group2_storage_root", ""),
+        })
+
+    def finish(self, *, state: str = "completed", error: str | None = None) -> dict[str, Any]:
+        """Save any unfinished episode, write the applicable gate and close recording resources."""
+
+        if self.closed:
+            return self.metadata
+        try:
+            self.end_episode(partial=True, reason="error" if error else "manual_stop")
+
+            # Continuous inspection, partial episodes and interrupted runs do not qualify for the mission gate.
+            gate_applicable = (
+                state == "completed" and not self.cfg.continuous_inspection
+                and bool(self.summaries) and not any(summary["partial"] for summary in self.summaries)
+            )
+            if gate_applicable:
+                gate = compute_gate_summary(
+                    self.summaries, min_episodes=self.args.gate_min_episodes,
+                    standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
+                    require_abort_episode=self.args.abort_every > 0,
+                )
+            else:
+                gate = {"gate_green": False, "applicable": False, "reason": "continuous inspection or incomplete run"}
+            gate.update(
+                applicable=gate_applicable, run_id=self.run_id,
+                artifact_schemas={
+                    "telemetry": TELEMETRY_SCHEMA_VERSION, "episode_metrics": EPISODE_METRICS_SCHEMA_VERSION,
+                },
+                scene=self.metadata["scene"], runtime=self.metadata["runtime"],
+            )
+            atomic_json(Path(self.paths["gate_path"]), gate)
+            self.flush(state=state, error=error)
+            return dict(self.metadata, gate=gate)
+        finally:
+            self.telemetry_csv.close()
+            self.telemetry_jsonl.close()
+            self.pointing_db.close()
+            self.closed = True
+
+    # Internal helpers keep provenance, CSV replacement and disk-based quantiles out of the lifecycle above.
+    def _build_manifest(self) -> dict[str, Any]:
+        """Describe the configuration, output locations and source files used by this run."""
+
+        metadata = {
+            "run_id": self.run_id,
+            "backend": self.args.backend,
+            "observation_version": OBSERVATION_VERSION,
+            "telemetry_schema": TELEMETRY_SCHEMA_VERSION,
+            "episode_schema": EPISODE_METRICS_SCHEMA_VERSION,
+            "scene": getattr(self.args, "scene_metadata", {}),
+            "runtime": getattr(self.args, "runtime_metadata", {}),
+            "mission": asdict(self.cfg),
+            "config": getattr(self.args, "resolved_run_config", None),
+            **self.paths,
+        }
+        project = Path(__file__).resolve().parents[2]
+        sources = [
+            path for package in ("autonomous", "interface", "launchers") for path in (project / package).rglob("*.py")
+        ]
+        metadata["source_sha256"] = {
+            path.relative_to(project).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(sources)
+        }
+        metadata["created_at"] = datetime.now(timezone.utc).isoformat()
+        metadata["arguments"] = {
+            key: value for key, value in vars(self.args).items()
+            if key not in {"scene_metadata", "runtime_metadata", "resolved_run_config"}
+        }
+        return metadata
+
+    def _write_episode_metrics(self, summaries) -> None:
+        """Replace the summary CSV only after the complete updated table is written and synced."""
+
+        fields = _flatten_column_groups(EPISODE_CSV_GROUPS) + list(EPISODE_EXTRA_FIELDS)
         final = Path(self.paths["episode_metrics_path"])
-        temporary = final.with_name(final.name+".tmp")
+        temporary = final.with_name(final.name + ".tmp")
         try:
             with temporary.open("w", newline="", encoding="utf-8") as stream:
                 writer = csv.DictWriter(stream, fieldnames=fields)
                 writer.writeheader()
-                writer.writerows(self.summaries)
+                writer.writerows(summaries)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, final)
         finally:
             temporary.unlink(missing_ok=True)
-        self.online = None
-        self.flush()
 
-    def flush(self, *, state=None, error=None):
-        if state:
-            self.state = state
-        self.csv.flush()
-        self.jsonl.flush()
-        os.fsync(self.csv.fileno())
-        os.fsync(self.jsonl.fileno())
-        self.db.commit()
-        self.last_flush = time.monotonic()
-        atomic_json(self.root/"status.json", {"run_id": self.run_id, "state": self.state,
-                    "updated_at": time.time(), "saved_rows": self.rows, "latest": self.latest,
-                    "summaries": self.summaries, "episode_offsets": self.episode_offsets,
-                    "error": error, "image_root": getattr(self.args, "group2_storage_root", "")})
+    def _compute_pointing_p95(self, episode_id: int) -> float:
+        """Interpolate the 95th percentile from the episode's sorted SQLite samples, matching NumPy's default."""
 
-    def finish(self, *, state="completed", error=None):
-        if self.closed:
-            return self.metadata
-        try:
-            self.end_episode(partial=True, reason="error" if error else "manual_stop")
-            eligible = state == "completed" and not self.cfg.continuous_inspection and bool(self.summaries) and not any(s["partial"] for s in self.summaries)
-            gate = (compute_gate_summary(self.summaries, min_episodes=self.args.gate_min_episodes,
-                       standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
-                       require_abort_episode=self.args.abort_every > 0) if eligible else
-                    {"gate_green": False, "applicable": False, "reason": "continuous inspection or incomplete run"})
-            gate.update(applicable=eligible, run_id=self.run_id,
-                        artifact_schemas={"telemetry":"jwst-telemetry-v3", "episode_metrics":"jwst-episode-metrics-v3"},
-                        scene=self.metadata["scene"], runtime=self.metadata["runtime"])
-            atomic_json(Path(self.paths["gate_path"]), gate)
-            self.flush(state=state, error=error)
-            return dict(self.metadata, gate=gate)
-        finally:
-            self.csv.close()
-            self.jsonl.close()
-            self.db.close()
-            self.closed = True
-
-
-# =============================================================================
-# RUN FINALIZATION AND FILE OUTPUT
-# =============================================================================
-def finalize_flight_run(
-    args: Any,
-    telemetry: list[dict[str, Any]],
-    episode_metrics: list[dict[str, Any]],
-    cfg: Any,
-) -> dict[str, Any]:
-    """Compute the gate and persist artifacts before simulator shutdown."""
-
-    gate = compute_gate_summary(
-        episode_metrics,
-        min_episodes=args.gate_min_episodes,
-        standoff_target_m=cfg.standoff_m,
-        coverage_target=cfg.coverage_target,
-        require_abort_episode=args.abort_every > 0,
-    )
-    gate["artifact_schemas"] = {
-        "telemetry": TELEMETRY_SCHEMA_VERSION,
-        "episode_metrics": EPISODE_METRICS_SCHEMA_VERSION,
-    }
-    scene_metadata = getattr(args, "scene_metadata", None)
-    if scene_metadata:
-        gate["scene"] = json_safe(scene_metadata)
-    runtime_metadata = getattr(args, "runtime_metadata", None)
-    if runtime_metadata:
-        gate["runtime"] = json_safe(runtime_metadata)
-    run_id = (
-        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        + f"_{args.backend}_{args.episodes}ep_seed{args.seed}"
-    )
-    out_root = Path(args.out_dir).resolve()
-    telemetry_path = out_root / "telemetry" / f"{run_id}.csv"
-    metrics_path = out_root / "metrics" / f"{run_id}_episodes.csv"
-    gate_path = out_root / "metrics" / f"{run_id}_gate.json"
-    write_csv(
-        telemetry_path,
-        telemetry,
-        column_groups=TELEMETRY_CSV_GROUPS,
-    )
-    write_csv(
-        metrics_path,
-        episode_metrics,
-        column_groups=EPISODE_CSV_GROUPS,
-    )
-    gate_path.parent.mkdir(parents=True, exist_ok=True)
-    gate_path.write_text(
-        json.dumps(json_safe(gate), indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
-
-    result = {
-        "run_id": run_id,
-        "backend": args.backend,
-        "gate": gate,
-        "scene": json_safe(scene_metadata),
-        "runtime": json_safe(runtime_metadata),
-        "telemetry_path": str(telemetry_path),
-        "episode_metrics_path": str(metrics_path),
-        "gate_path": str(gate_path),
-    }
-    print(json.dumps(json_safe(result), indent=2, sort_keys=True), flush=True)
-    return result
+        count = self.pointing_db.execute("SELECT COUNT(*) FROM pointing WHERE episode=?", (episode_id,)).fetchone()[0]
+        if not count:
+            return math.nan
+        rank = 0.95 * (count - 1)
+        lower_index = int(math.floor(rank))
+        query = "SELECT value FROM pointing WHERE episode=? ORDER BY value LIMIT 2 OFFSET ?"
+        values = [row[0] for row in self.pointing_db.execute(query, (episode_id, lower_index))]
+        return values[0] + (rank - lower_index) * (values[-1] - values[0])

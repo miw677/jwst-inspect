@@ -1,0 +1,391 @@
+"""Shared data contracts and configuration for the Group 3 task core.
+
+Read in order: policy layout and enums, configuration, state/result types, observation assembly, then telemetry
+assembly. Task decisions and control formulas live in the modules that consume these definitions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import Any
+
+import numpy as np
+
+from autonomous.environment.flight_math import angular_braking_angle, array_norm
+
+
+# ========================================================================================================
+# POLICY OBSERVATION AND ACTION CONTRACT
+# ========================================================================================================
+OBSERVATION_VERSION = "jwst-inspection-state-v1"
+OBSERVATION_SIZE = 18
+ACTION_SIZE = 6
+
+# Each observation row follows this fixed order; build_observation applies the scales.
+# Actions contain world-frame force XYZ followed by torque XYZ.
+OBS_POSITION = slice(0, 3)
+OBS_QUATERNION = slice(3, 7)
+OBS_LINEAR_VELOCITY = slice(7, 10)
+OBS_ANGULAR_VELOCITY = slice(10, 13)
+OBS_STANDOFF_ERROR = 13
+OBS_COVERAGE = 14
+OBS_SPEED = 15
+OBS_RANGE = 16
+OBS_ABORT_REQUESTED = 17
+
+
+# ========================================================================================================
+# MISSION PHASE AND TERMINATION ENUMERATIONS
+# ========================================================================================================
+class MissionPhase(IntEnum):
+    APPROACH = 0
+    HOLD = 1
+    INSPECT = 2
+    ABORT = 3
+    COMPLETE = 4
+    OUTER_ORBIT = 5
+    RETURN = 6
+
+
+PHASE_NAMES = {
+    MissionPhase.APPROACH: "approach",
+    MissionPhase.HOLD: "hold",
+    MissionPhase.INSPECT: "inspect",
+    MissionPhase.ABORT: "abort",
+    MissionPhase.COMPLETE: "complete",
+    MissionPhase.OUTER_ORBIT: "outer_orbit",
+    MissionPhase.RETURN: "return",
+}
+
+
+class TerminationCode(IntEnum):
+    NONE = 0
+    MISSION_SUCCESS = 1
+    ABORT_SUCCESS = 2
+    KEEPOUT_VIOLATION = 3
+    OUTSIDE_MAX_RANGE = 4
+    TIMEOUT = 5
+
+
+TERMINATION_NAMES = {
+    TerminationCode.NONE: "",
+    TerminationCode.MISSION_SUCCESS: "mission_success",
+    TerminationCode.ABORT_SUCCESS: "abort_success",
+    TerminationCode.KEEPOUT_VIOLATION: "keepout_violation",
+    TerminationCode.OUTSIDE_MAX_RANGE: "outside_max_range",
+    TerminationCode.TIMEOUT: "timeout",
+}
+
+
+# ========================================================================================================
+# MISSION CONFIGURATION
+# ========================================================================================================
+@dataclass(frozen=True, slots=True)
+class RewardWeights:
+    """Coefficients used by the task reward calculation."""
+
+    coverage: float = 10.0
+    standoff: float = 0.5
+    effort: float = 0.05
+    safety: float = 50.0
+    speed: float = 0.5
+    # Points per N·m·s. Ten times the translation weight matches relative actuator use
+    # at the default 0.5 N / 0.05 N·m per-axis limits.
+    attitude_effort: float = 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class FreeFlyerConfig:
+    """Shared task and dynamics parameters, independent of simulator and policy.
+
+    Units appear in field names; step counts refer to control steps. Field order is preserved for callers that
+    construct this dataclass positionally.
+    """
+
+    # Control time step.
+    dt_s: float = 0.1
+
+    # Rigid body and per-axis actuator limits.
+    mass_kg: float = 12.0
+    inertia_kgm2: float = 0.8
+    max_thrust_n: float = 0.5
+    max_torque_nm: float = 0.05
+
+    # Mission distances and safety boundaries.
+    keepout_m: float = 20.0
+    standoff_m: float = 25.0
+    standoff_tolerance_m: float = 1.0
+    abort_clearance_m: float = 32.0
+    max_range_m: float = 50.0
+
+    # Motion limits and camera pointing tolerance.
+    velocity_limit_mps: float = 1.0
+    angular_velocity_limit_radps: float = 0.25
+    camera_alignment_tolerance_deg: float = 2.0
+
+    # Initial approach range and direction.
+    approach_start_min_m: float = 35.0
+    approach_start_max_m: float = 40.0
+    corridor_half_angle_deg: float = 20.0
+    approach_axis_xyz: tuple[float, float, float] = (1.0, 0.0, 0.0)
+
+    # Episode duration and minimum hold time.
+    episode_length_steps: int = 2400
+    hold_min_steps: int = 50
+
+    # Inspection coverage and cycle completion.
+    coverage_patches: int = 256
+    coverage_half_angle_deg: float = 40.0
+    coverage_target: float = 0.95
+    continuous_inspection: bool = True
+
+    # Task scoring.
+    reward_weights: RewardWeights = RewardWeights()
+
+    # Next-best-view candidate selection and arrival tolerance.
+    view_candidates: int = 256
+    nbv_travel_weight: float = 0.05
+    nbv_goal_tolerance_deg: float = 5.0
+
+    # Action delay, observation noise and scheduled abort (-1 disables it).
+    latency_steps: int = 1
+    sensor_noise_std: float = 0.0
+    abort_trigger_step: int = -1
+
+    def __post_init__(self) -> None:
+        """Check configuration constraints before the task uses these values."""
+
+        # Time and rigid body.
+        if self.dt_s <= 0:
+            raise ValueError("dt_s must be positive")
+        if self.mass_kg <= 0 or self.inertia_kgm2 <= 0:
+            raise ValueError("mass and inertia must be positive")
+
+        # Mission distances and initial approach range.
+        if not 0 < self.keepout_m < self.standoff_m < self.max_range_m:
+            raise ValueError("expected keepout < standoff < max_range")
+        if not self.standoff_m < self.abort_clearance_m < self.max_range_m:
+            raise ValueError("expected standoff < abort_clearance < max_range")
+        if self.approach_start_min_m <= self.standoff_m:
+            raise ValueError("approach must start outside the standoff radius")
+        if self.approach_start_max_m < self.approach_start_min_m:
+            raise ValueError("invalid approach start range")
+
+        # Action delay and discrete coverage/candidate counts.
+        if self.latency_steps < 0:
+            raise ValueError("latency_steps cannot be negative")
+        if self.coverage_patches < 1:
+            raise ValueError("coverage_patches must be positive")
+        if self.view_candidates < 1:
+            raise ValueError("view_candidates must be positive")
+
+        # Navigation and camera tolerances.
+        if self.nbv_travel_weight < 0:
+            raise ValueError("nbv_travel_weight cannot be negative")
+        if not 0 < self.nbv_goal_tolerance_deg < 180:
+            raise ValueError("nbv_goal_tolerance_deg must be between 0 and 180")
+        if not 0 < self.camera_alignment_tolerance_deg < 180:
+            raise ValueError("camera_alignment_tolerance_deg must be between 0 and 180")
+
+
+    # Derived maneuver geometry and attitude-control parameters.
+    @property
+    def abort_orbit_radius_m(self) -> float:
+        """Place the holding circle beyond clearance with room remaining inside the outer safety boundary."""
+        margin = min(self.standoff_tolerance_m, (self.max_range_m - self.abort_clearance_m) * 0.25)
+        return self.abort_clearance_m + margin
+
+    @property
+    def angular_braking_angle_rad(self) -> float:
+        """Ideal single-axis full-torque stop angle plus a fixed two degrees.
+
+        Used as a progressive Scripted slowdown region, not a hard stop guarantee. The current Inspector has scalar
+        inertia and per-axis torque limits. The allowance covers 0.1 s at the dashboard's 20 deg/s upper limit; it
+        stays fixed when speed or configured latency changes.
+        """
+        omega = self.angular_velocity_limit_radps
+        return angular_braking_angle(self.inertia_kgm2, omega, self.max_torque_nm)
+
+
+DEFAULT_MISSION_CONFIG = FreeFlyerConfig()
+
+
+@dataclass(slots=True)
+class ScriptedControllerConfig:
+    """Scripted policy settings, readable without importing its Torch controller."""
+
+    # Requested speeds for approach, inspection and abort.
+    approach_speed_mps: float = 0.60
+    orbit_speed_mps: float = 0.50
+    abort_speed_mps: float = 0.80
+
+    # Translation: braking, radial recovery and velocity feedback.
+    braking_distance_m: float = 5.0
+    radial_gain_per_s: float = 0.35
+    velocity_gain_per_s: float = 0.80
+    safety_speed_fraction: float = 0.90
+
+    # Attitude: pointing response and angular-velocity feedback.
+    attitude_gain_per_s2: float = 0.80
+    angular_velocity_gain_per_s: float = 1.20
+
+
+# ========================================================================================================
+# STATE INPUT AND TASK RESULTS
+# ========================================================================================================
+@dataclass(frozen=True, slots=True)
+class TargetRelativeState:
+    """Batched kinematics shared by truth and estimated state sources.
+
+    Position is measured from the task origin in metres with world-aligned axes. Quaternion XYZW describes body
+    orientation in those axes; linear and angular velocity also use those axes (m/s and rad/s). For N inspectors,
+    position and velocities have shape (N, 3), and quaternion has shape (N, 4). Fields use matching NumPy arrays or
+    Torch tensors.
+    """
+
+    position_m: Any
+    quaternion_xyzw: Any
+    linear_velocity_mps: Any
+    angular_velocity_radps: Any
+
+    def to_policy_observation(
+        self, *, coverage_fraction: Any, abort_requested: Any, cfg: FreeFlyerConfig,
+    ) -> Any:
+        """Build (N, 18) observations, broadcasting scalar coverage/abort inputs."""
+
+        return build_observation(
+            position_m=self.position_m, quaternion_xyzw=self.quaternion_xyzw,
+            linear_velocity_mps=self.linear_velocity_mps,
+            angular_velocity_radps=self.angular_velocity_radps,
+            coverage_fraction=_broadcast_signal(coverage_fraction, self.position_m, boolean=False),
+            abort_requested=_broadcast_signal(abort_requested, self.position_m, boolean=True),
+            cfg=cfg,
+        )
+
+
+@dataclass(slots=True)
+class MissionProgress:
+    """Batched phase/coverage update returned by task rules to the environment."""
+
+    phase: Any
+    abort_requested: Any
+    trigger_event: Any
+    hold_steps: Any
+    covered: Any
+    gained_patches: Any
+    coverage_fraction: Any
+
+
+@dataclass(slots=True)
+class MissionEvaluation:
+    """Batched safety and outcome flags calculated from the current task state."""
+
+    phase: Any
+    corridor_violation: Any
+    keepout_violation: Any
+    velocity_violation: Any
+    outside_range: Any
+    abort_success: Any
+    task_success: Any
+    terminated: Any
+
+
+# ========================================================================================================
+# BACKEND-INDEPENDENT OBSERVATION BUILDING
+# ========================================================================================================
+def as_float_array(value: Any) -> Any:
+    """Convert numeric or boolean arrays to floats using their existing backend."""
+
+    return value.float() if hasattr(value, "float") else value.astype(float)
+
+
+def _concatenate(values: tuple[Any, ...], *, axis: int) -> Any:
+    """Join observation components using their existing array backend."""
+
+    if values[0].__class__.__module__.startswith("torch"):
+        import torch
+
+        return torch.cat(values, dim=axis)
+    return np.concatenate(values, axis=axis)
+
+
+def _as_column(value: Any) -> Any:
+    """Turn one (N,) signal into an (N, 1) observation column."""
+
+    return value.unsqueeze(1) if hasattr(value, "unsqueeze") else value[:, None]
+
+
+def _broadcast_signal(value: Any, like: Any, *, boolean: bool) -> Any:
+    """Expand one scalar mission signal to the kinematic batch size."""
+
+    if hasattr(value, "ndim") and value.ndim > 0:
+        return value
+    count = int(like.shape[0])
+    if like.__class__.__module__.startswith("torch"):
+        import torch
+
+        dtype = torch.bool if boolean else like.dtype
+        return torch.full((count,), value, dtype=dtype, device=like.device)
+    return np.full((count,), value, dtype=bool if boolean else float)
+
+
+def build_observation(
+    *, position_m: Any, quaternion_xyzw: Any, linear_velocity_mps: Any, angular_velocity_radps: Any,
+    coverage_fraction: Any, abort_requested: Any, cfg: FreeFlyerConfig,
+) -> Any:
+    """Assemble (N, 18) policy observations in the OBS_* field order.
+
+    Kinematics use the units, axes and shapes defined by TargetRelativeState. Coverage and abort inputs have shape
+    (N,). The state method above also accepts scalars and broadcasts them before calling this function.
+    """
+
+    range_m = array_norm(position_m, axis=1)
+    speed_mps = array_norm(linear_velocity_mps, axis=1)
+    return _concatenate(
+        (
+            position_m / cfg.max_range_m,
+            quaternion_xyzw,
+            linear_velocity_mps / cfg.velocity_limit_mps,
+            angular_velocity_radps / cfg.angular_velocity_limit_radps,
+            _as_column((range_m - cfg.standoff_m) / cfg.standoff_m),
+            _as_column(as_float_array(coverage_fraction)),
+            _as_column(speed_mps / cfg.velocity_limit_mps),
+            _as_column(range_m / cfg.max_range_m),
+            _as_column(as_float_array(abort_requested)),
+        ),
+        axis=1,
+    )
+
+
+# ========================================================================================================
+# TELEMETRY CONTRACT
+# ========================================================================================================
+TELEMETRY_FIELDS = (
+    "episode_id", "seed", "step", "dt_s", "phase_id",
+    "position_m", "quaternion_xyzw", "linear_velocity_mps", "angular_velocity_radps",
+    "commanded_action", "applied_action",
+    "range_m", "standoff_error_m", "speed_mps", "angular_speed_radps",
+    "navigation_goal_index", "nbv_goal_reached_event",
+    "camera_pointing_error_deg", "camera_aligned",
+    "corridor_angle_deg", "corridor_violation", "keepout_violation", "velocity_violation", "angular_velocity_violation",
+    "abort_requested", "abort_trigger_event", "abort_success",
+    "coverage_fraction", "new_coverage",
+    "translation_effort_ns", "attitude_effort_nms", "reward",
+    "task_success", "outside_range", "time_out", "termination_code",
+)
+
+
+def build_telemetry(**values: Any) -> dict[str, Any]:
+    """Pack required telemetry fields and the observation version for recording.
+
+    Values are already calculated by the caller; this function only checks required fields and assembles the
+    dictionary in TELEMETRY_FIELDS order.
+    """
+
+    missing = [field for field in TELEMETRY_FIELDS if field not in values]
+    if missing:
+        raise KeyError(f"missing telemetry fields: {', '.join(missing)}")
+    telemetry = {field: values[field] for field in TELEMETRY_FIELDS}
+    telemetry["observation_version"] = OBSERVATION_VERSION
+    return telemetry

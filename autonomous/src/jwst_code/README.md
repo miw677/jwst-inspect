@@ -1,335 +1,201 @@
 # JWST Autonomous Inspection
 
-This directory contains Group 3's autonomous inspection runtime. It uses our
-simple USD scene or Group 1's scene through one Isaac/PhysX execution path.
+Group 3's autonomous spacecraft inspection package. It brings together the inspection environment,
+flight policies, Isaac simulation, other teams' assets and a Dashboard for running and observing flights.
 
-The local [English dashboard](interface_web/README.md) now connects V5 controls,
-six live charts, continuous inspection, incremental recording, rolling image
-archives and separate Simple/Group 1 jobs to this runtime. Start with
-the three-line PowerShell workflow in the dashboard README after the new
-`sbatch/run_dashboard.sh` is synchronized to a personal checkout.
-On 2026-09-10 the personal `interface` branch passed the managed CPU API/SSH
-workflow, real Group 1 WebRTC display and ten paired RT/PT captures at 1920x1080.
-All ten capture freeze checks passed; the first ten physical states and actions
-matched the no-capture run exactly. Workstation regression passed 148 tests.
-See the dashboard README for evidence, cleanup and remaining test scope.
+## 1. What the package currently does
 
-Later that day, a longer user run exposed a fixed sensor camera and overview
-switching during capture. Local repairs now explicitly follow the true PhysX
-pose, use an independent sensor viewport, exclude flight guides from RT/PT,
-and gate WebRTC on rendered-frame readiness. These changes have local CPU/USD
-and browser-logic checks; they have **not** yet been deployed or GPU-validated.
-See [repair evidence and scope](../outputs/dashboard_camera_fix_2026-09-10/RESULTS.md).
+| Area       | Current capability                                                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Inspection | Approach, standoff inspection, next-best-view (NBV) planning, 6-Dof, attitude control, safety checks and abort handling.                |
+| Policies   | Scripted control and inference with a compatible trained PPO checkpoint and its agent configuration.                                    |
+| Scenes     | Group 3's Simple test scene or Group 1's published scene, using the same inspection environment.                                        |
+| Dashboard  | Configure a flight, view telemetry and WebRTC, repeat Abort / Return maneuvers, pause/resume, stop and review saved runs.               |
+| Imaging    | Capture paired real-time (RT) and path-traced (PT) images through Group 2's Factory integration; save images and state/camera metadata. |
+| Evaluation | Record step telemetry, episode metrics, coverage cycles, safety events and configured benchmark checks.                                 |
 
-The later local angular-control update keeps a fixed 5–20°/s slider independent
-of thrust, adds braking distance/angle help in Section 03, and makes Scripted
-limit target turn rate and slow before the target attitude while retaining all
-four gains. New dashboard defaults are 0.8 m/s and 10°/s, with 0.6/0.5/0.8 m/s
-Approach/Inspection/Abort commands. Local verification: 178 passed, 4 environment skips, analytic CPU
-turn/tracking tests and real browser checks. This control update has not yet been
-deployed or flown in Isaac/PhysX. See [scope and evidence](../outputs/dashboard_angular_control_2026-09-10/RESULTS.md).
+**Current boundaries:** policy observations come from physical ground truth. Capturing images does not yet
+make flight decisions image-driven. Coverage and NBV use sampled directions around the target, not measured
+mesh visibility. PPO training and BC are not implemented in this package; checkpoint playback alone does
+not establish policy performance.
 
-The September 5 guide explains the nine core runtime files by folder,
-computation flow and inter-module calls: [Chinese](CODE_GUIDE.md) or
-[English](CODE_GUIDE_v2.md). The runtime now has 25 modules: run controls live in
-`autonomous/run_control.py`, and shared render guards/waits live in
-`autonomous/simulator/render_session.py`. See the [relocation and validation](../outputs/runtime_module_split_2026-09-10/RESULTS.md).
-The earlier [file inventory](../outputs/python_structure_review_2026-09-10/FILES.md)
-and [structure review](../outputs/python_structure_review_2026-09-10/RESULTS.md)
-describe the 22-module tree before this split.
+## 2. Code structure and responsibilities
 
-## Directory map
+`autonomous/` owns Group 3's task and policy logic. `interface/` connects that logic to the simulator,
+other teams' data, the Dashboard and workstation services.
 
 ```text
 jwst_code/
-|-- autonomous/
-|   |-- run_autonomous.py
-|   |-- run_control.py
-|   |-- mission/
-|   |   |-- definitions.py
-|   |   `-- rules.py
-|   |-- simulator/
-|   |   |-- isaac_scene_loader.py
-|   |   |-- isaac_environment.py
-|   |   |-- isaac_visualization.py
-|   |   `-- render_session.py
-|   |-- controllers/
-|   |   |-- scripted_controller.py
-|   |   `-- ppo_controller.py
-|   `-- evaluation/
-|       |-- recorder.py
-|       `-- metrics.py
-|-- interface_group1/
-|   `-- group1_adapter.py
-|-- interface_group2/
-|   |-- group2_reader.py
-|   |-- group2_adapter.py
-|   |-- group2_capture.py
-|   |-- group2_camera.py
-|   |-- group2_storage.py
-|   |-- group2_export_dataset.py
-|   `-- group2_state.py
-|-- interface_web/        # API, job manager, validated configuration, static UI
-|-- scenes/
-|   `-- simple_scene.usd
-|-- HOW_TO_USE.md
-|-- tests/
-|-- notebooks/
-|-- report/
-|   |-- build_report_09_03.py
-|   |-- report_09_03.pdf
-|   `-- report_09_03_v2.pdf
-|-- sbatch/
-|   |-- run_dashboard.sh
-|   |-- run_batch.sbatch
-|   `-- run_webrtc.sh
-`-- out/
+├─ autonomous/                              # Group 3 inspection core
+│  ├─ environment/
+│  │  ├─ definitions.py                     # State, parameters, units, 18-D observations and 6-D actions
+│  │  ├─ flight_math.py                     # Vectors, quaternions, camera transforms and actuator formulas
+│  │  ├─ task_rules.py                      # Phases, coverage, safety, rewards and termination rules
+│  │  ├─ nbv_planner.py                     # Score, select and retain the next inspection direction
+│  │  └─ inspection_environment.py          # Task state, reset/step, action delay and shared episode loop
+│  ├─ controllers/
+│  │  ├─ scripted_controller.py             # Compute translation and attitude actions from rules/gains
+│  │  └─ ppo_controller.py                  # Load a trained PPO actor and infer actions
+│  ├─ evaluation/
+│  │  ├─ metrics.py                         # Compute episode statistics and benchmark checks
+│  │  └─ recorder.py                        # Save step telemetry, episode summaries and run metadata
+│  └─ scenes/
+│     └─ simple_scene.usd                   # Group 3's basic test scene
+│
+├─ interface/                               # Engine, data, UI and workstation connections
+│  ├─ policy_registry.py                    # Register policy names and their integration modules
+│  ├─ isaac/
+│  │  ├─ isaac_scene_loader.py              # Assemble the selected scene, Inspector and camera paths
+│  │  ├─ isaac_physx_bridge.py              # Read rigid-body state, apply actions and advance PhysX
+│  │  ├─ isaac_camera_display.py            # Manage USD cameras, flight guides and display synchronization
+│  │  ├─ isaac_simulation_adapter.py        # Assemble environment, policy, recording and capture callbacks
+│  │  └─ isaac_policy/
+│  │     ├─ isaac_scripted.py               # Construct the core Scripted controller
+│  │     └─ isaac_ppo.py                    # Connect the Isaac environment to core PPO inference
+│  ├─ group1/
+│  │  └─ group1_adapter.py                  # Load Group 1's published world and read its scene/zone contract
+│  ├─ group2/
+│  │  ├─ group2_reader.py                   # Read Factory datasets and validate paired frame metadata
+│  │  ├─ group2_adapter.py                  # Convert supplied predictions/snapshots to the shared state contract
+│  │  ├─ group2_capture.py                  # Capture RT/PT pairs at the Inspector's physical pose
+│  │  └─ group2_storage.py                  # Store/retain paired images and export flight_data.csv
+│  ├─ dashboard/
+│  │  ├─ dashboard_web.py                   # Serve the page, HTTP controls, telemetry, images and downloads
+│  │  ├─ dashboard_config.py                # Define/validate UI settings and convert them to launch arguments
+│  │  ├─ dashboard_flights.py               # Manage flight records, results and pause/resume/stop requests
+│  │  ├─ dashboard_workstation.py           # Manage API sessions and dispatch Slurm or team-seat flights
+│  │  ├─ dashboard_policy/
+│  │  │  ├─ dashboard_scripted.py           # Describe Scripted controls and their parameter ranges
+│  │  │  └─ dashboard_ppo.py                # Describe PPO checkpoint input and available controls
+│  │  └─ dashboard_static/                  # Shared HTML/CSS/JS, charts, branding and WebRTC client
+│  └─ seat/
+│     ├─ seat_client.py                     # Request a team seat, prepare files and send control commands
+│     └─ seat_task.py                       # Execute a flight inside the resident Isaac application
+│
+├─ launchers/
+│  ├─ run_autonomous.py                     # Start Isaac and launch the selected inspection policy
+│  └─ run_dashboard.py                      # Start the Dashboard HTTP API
+├─ sbatch/
+│  ├─ run_dashboard.sh                      # Start/reuse/stop the workstation CPU API job
+│  ├─ run_webrtc.sh                         # Launch a standalone streamed flight in a Slurm allocation
+│  └─ run_batch.sbatch                      # Launch a headless Slurm flight
+├─ output/                                  # Default local results; workstation launchers select other roots
+├─ tests/                                   # Tests organized by source folder/module, plus integration checks
+├─ code_explain/                            # Detailed team reference notes
+├─ HOW_TO_USE.md                            # Start, stop, options and saved-result locations
+└─ README.md                                # Package overview and development map
 ```
 
-## What each part does
+Package marker files and supporting documentation are omitted from this tree.
 
-| Location | Responsibility |
+The core keeps one set of task rules and task state. Group 1 supplies the scene; Group 2 supplies imaging
+and data interfaces. Neither group interface implements a second flight policy, coverage history or NBV planner.
+
+## 3. How the Dashboard starts and runs a flight
+
+### Start the Dashboard API
+
+| Entry | What happens |
 | --- | --- |
-| `autonomous/run_autonomous.py` | Main command: assemble scene, simulator, controller, and evaluation |
-| `autonomous/run_control.py` | Read pause/resume/stop requests and process signals; coordinate control-step boundaries with recorder flushes |
-| `autonomous/mission/` | Define the 18-value observation, 6-value action, 256-patch coverage, NBV goals, phases, safety, reward, and termination |
-| `autonomous/simulator/isaac_scene_loader.py` | Mount the simple or Group 1 USD into Isaac Lab's existing environment root and return one common scene contract |
-| `autonomous/simulator/isaac_environment.py` | Read rigid-body state, advance mission state, apply force/torque through PhysX, and produce telemetry |
-| `autonomous/simulator/isaac_visualization.py` | Draw the runtime Inspector trail and camera ray without changing physics, policy, or mission state |
-| `autonomous/simulator/render_session.py` | Shared frame readiness, physical-state checks, timeline pause and display restoration for overview warm-up and Group 2 capture |
-| `autonomous/controllers/` | Scripted flight/pointing control or deterministic PPO checkpoint inference; PPO consumes the 18-D state and outputs all six force/torque actions |
-| `autonomous/evaluation/` | Record telemetry and calculate episode metrics and the final gate |
-| `interface_group1/group1_adapter.py` | Mount Group 1's complete scene and read its authored safety-zone contract |
-| `interface_group2/group2_reader.py` | Read and validate current Group 2 Factory files |
-| `interface_group2/group2_adapter.py` | Convert future Pmodel state estimates to RT/PT/GT policy actions |
-| `interface_group2/group2_capture.py` | Call the external Factory for live RGB pairs, freeze/check PhysX, restore the viewport, and record frame/transition IDs |
-| `interface_group2/group2_camera.py` | Compose the sensor camera from the true Inspector pose and fixed mount; hide flight guides during image capture |
-| `interface_group2/group2_storage.py` | Bounded latest RT/PT cache; legacy modes 0/1/2/3 plus dashboard cadences 1/10/50/100 steps; independent 1–5 episode archives and complete-pair reading |
-| `interface_web/` | Validated configuration, single/dual scene Slurm jobs, HTTP status/data/images/downloads, and English V5 interface |
-| `interface_group2/group2_state.py` | Separate decision phase, proxy coverage, NBV and pointing from physical truth; accept complete truth or estimated kinematics |
-| `scenes/` | One editable local USD scene with the simple target and inspector |
-| `HOW_TO_USE.md` | Workstation launcher commands, variables, examples, and outputs |
-| `tests/` | Fast local checks of contracts and non-Isaac logic |
-| `notebooks/` | Optional presentation and analysis; never authoritative runtime logic |
-| `report/` | Dated, human-readable architecture and progress reports plus their reproducible builder |
-| `sbatch/` | Workstation batch and interactive WebRTC launchers |
-| `out/` | Generated telemetry CSV, episode CSV, gate JSON, plots, and logs |
+| `sbatch/run_dashboard.sh` | Starts or reuses your workstation CPU API job and returns its port for the SSH tunnel. Use `--stop` to close that API. |
+| `launchers/run_dashboard.py` | Starts the HTTP API directly with the selected Python environment; useful for an administrator running on the workstation. |
 
-## Primary runtime flow
+Starting the API opens access to the page and saved results. A flight starts only after **Start run**.
+The API and flight have separate lifecycles: stop the active flight with **Stop & keep results** before closing the API.
+Complete start/stop commands are in HOW_TO_USE.md.
 
-```text
-simple scene or Group 1 published scene
-          |
-          v
-isaac_scene_loader.py returns one common scene contract
-          |
-          v
-isaac_environment.py reads PhysX state and resolves scene target centres
-          |
-          v
-mission/ builds the shared 18-value observation and locked 3D NBV goal;
-the environment supplies camera-pointing and authoritative inspection guidance
-          |
-          v
-scripted_controller.py returns normalized force_xyz + torque_xyz
-          |
-          v
-isaac_environment.py applies the real wrench; PhysX advances the body
-          |
-          v
-isaac_visualization.py updates display-only USD curves
-          |
-          v
-evaluation/ writes telemetry, episode metrics, and gate status
-```
+### Start a flight from the Dashboard
 
-The USD is not a prerecorded animation. It stores the target, inspector,
-camera, lights, collision shapes, mass, and rigid-body metadata. Python owns
-the live control loop. The simple USD's red keep-out and green standoff guides
-are 3D wireframe spheres; the runtime adds a bounded blue trajectory trail and
-an orange camera boresight ray that turns green inside the pointing tolerance.
-For WebRTC, the separate `OverviewCamera` is placed on a distant diagonal at
-five times the scene's outer range so the target, Inspector, safety guides, and
-flight path fit in one view. The body-mounted `InspectionCamera` is unchanged.
+| Dashboard setting | Execution path |
+| --- | --- |
+| **Live WebRTC enabled** | Request the account's team seat → load `seat_task.py` into its resident Isaac application → run the shared simulation adapter. |
+| **Live WebRTC disabled** | Submit a headless Slurm job → run `launchers/run_autonomous.py` → run the shared simulation adapter. |
 
-Coverage and navigation currently use one 256-patch Fibonacci-sphere proxy.
-The planner scores 256 candidate viewpoints by new coverage and angular travel,
-then locks one target until it is reached or no longer offers new coverage.
-The controller follows the shortest tangent direction on the standoff sphere,
-so inspection motion is three-dimensional rather than restricted to the XY
-plane. The NBV goal stays separate from the shared 18-value policy observation;
-the Group 2 adapter therefore does not need an artificial 21-value interface.
-Camera pointing follows the same boundary: the environment derives a direction
-to the selected scene's visual target centre, while the controller transports
-the previous camera-up vector to minimize roll and commands all three PhysX
-torque axes. The camera remains rigidly attached to the Inspector; it is not
-teleported or rotated independently of the body.
+**Team and user selection:** `SeatClient.checkout()` calls `jwst-ov-pool`, which assigns the seat using the
+workstation account running the API. Its response supplies the seat name and connection ports; neither
+`seat_task.py` nor the repository path chooses a team or MIG ID. Members of a team request that team's seat,
+with separate run directories under `<seat>/<username>/<run_id>`. An active seat can make another request wait.
+Each member should start the API under their own workstation account; sharing one API does not select a new
+seat for each browser visitor. Account-to-team assignments and seat permissions are managed on the workstation.
 
-## Running on the workstation
+Both routes enter `isaac_simulation_adapter.py`, then the shared `run_inspection()` loop in
+`inspection_environment.py`. Direct API launch keeps the same seat/Slurm flight backends.
+Standalone `launchers/run_autonomous.py`, WebRTC and batch entry points also use this shared simulation flow.
 
-For workstation commands, launcher variables, examples, and output locations,
-see [`HOW_TO_USE.md`](HOW_TO_USE.md).
+### The shared control loop
 
-The launch configuration has independent choices:
+1. **Reset:** initialize the physical scene state, task history, policy and recorder for the episode.
+2. **Prepare the next step:** honor pause/stop, consume an eligible Abort / Return request once, service capture callbacks and obtain policy inputs.
+3. **Choose an action:** the selected controller returns six normalized force/torque commands.
+4. **Execute:** the core applies action limits and delay; the Isaac bridge applies forces/torques and advances PhysX.
+5. **Evaluate:** the core reads the resulting physical state and updates phases, coverage, NBV, rewards and termination.
+6. **Record and continue:** save telemetry, finish capture metadata, update the display and repeat until the episode ends.
 
-| Question | Variable | Current values |
-| --- | --- | --- |
-| Which scene? | `SCENE_SOURCE` | `simple` or `group1` |
-| Where does policy state come from? | `OBSERVATION_SOURCE` | `truth`, with `group2_rt` and `group2_pt` reserved |
-| Which policy produces actions? | `CONTROLLER` | `scripted` or `ppo` with `PPO_CHECKPOINT` |
-| How does it run? | launcher | Background batch or interactive WebRTC |
+The core assembles each complete telemetry snapshot in one place before clearing one-step events or starting a new
+coverage cycle. UI availability and execution checks read the same maneuver rules. Episode success uses cumulative
+history; current-cycle coverage alone does not define success or end the flight.
 
-Group 1 is a scene choice. Group 2 is not another scene: its future RT/PT
-perception output will be an observation choice. The launchers reserve
-`group2_rt` and `group2_pt`, but reject them clearly today
-because Group 2 has not published a compatible target-relative state model or
-checkpoint. This prevents a run from being labelled image-in-the-loop while it
-is actually using ground-truth PhysX state.
+Manual maneuvers follow **Inspect → retreat outward → fixed outer circle → return inward → Inspect**.
+Abort is accepted only while inspecting; Return is accepted after retreat completes. The circle uses the
+mission center and a fixed plane chosen from the arrival direction and previous tangential motion, with a
+deterministic fallback. Return starts from the current position. NBV resumes during inspection; it does
+not choose outer-orbit targets. A single episode can repeat this sequence without clearing its history.
 
-`CONTROLLER=ppo PPO_CHECKPOINT=/absolute/path/to/model_18.pt` selects the local
-PPO inference adapter, adapted from Christian's `ccoffrant/ppo-recovery`
-commit `216961fc60b1`. Keep the matching `params/agent.yaml` beside the checkpoint.
-The actor and its normalization load through the installed RSL-RL runner.
-This state policy ignores explicit NBV, pointing and inspection hints; it
-predicts all six actions, including attitude control. The environment,
-Group 2 capture/storage and metrics are reused. See
-[PPO checkpoint playback](HOW_TO_USE.md#ppo-checkpoint-playback).
+The roles are distinct: **NBV chooses a viewing direction; Scripted chooses how to move and turn toward it;
+the environment maintains the task and evaluates the outcome.** The current PPO actor consumes the shared
+18-D observation and does not consume Scripted's optional NBV/pointing hints.
 
-An optional **live capture + truth placeholder** path now exists. Set
-`GROUP2_FACTORY_ROOT=/data/groups/benchmark/synthetic_data_factory` with the
-WebRTC launcher to use it; omit that variable to retain the default path.
-It does not run the segmentation UNet or a navigation perception model.
-See [the bounded capture trial and output contract](HOW_TO_USE.md#optional-group-2-live-capture).
-`GROUP2_SAVE_MODE=0` is the default: RGB is temporary. Modes 1/2/3 archive
-every 1/10/100 control steps and each retain their own last 3 episodes
-(`GROUP2_KEEP_EPISODES=3`, configurable from 1 to 5), including the active episode.
-New runs put images in `<run-id>/group2_capture/episode_*/`, including each
-episode's `flight_data.csv`. `GROUP2_RETENTION_ROOT` groups the run directories
-for cross-run retention. Dashboard, manual batch and manual WebRTC defaults use
-separate personal scratch roots: `jwst_dashboard`, `jwst_batch`, `jwst_webrtc`.
-Numerical results stay in the run's `simple/` or `group1/` directory. Old shared
-image roots remain readable and are not migrated or evicted by the new layout.
-The latest-pair reader and dashboard HTTP image service display complete pairs.
-The 2026-09-10 GPU smoke verified ten pairs and browser display; test photos
-were deleted afterward. Storage frequency does not change control-step timing,
-but rendering adds wall time. See HOW_TO_USE for the viewport sharing limitation.
+Explicit user maneuvers during PPO playback use the common Scripted retreat/orbit/return controller;
+normal inspection continues with the loaded PPO actor. This is manual control, not a claim that the PPO
+model has learned these maneuvers. Dashboard and standalone terminal commands enter the same core path.
 
-From the directory represented by this `jwst_code/` tree:
+The core's `step(state)` evaluates the task after physics. The Isaac environment's `step(action)` advances
+physics and calls that task evaluation. Camera/file operations are supplied as callbacks to the shared loop.
+Capture does not replace policy observations or overwrite the physical state. A manual stop saves partial results.
 
-```bash
-sbatch sbatch/run_batch.sbatch
-```
+## 4. Where to make future changes
 
-```bash
-bash sbatch/run_webrtc.sh
-```
+| Change                                                 | Main location                                                                 | Check alongside it                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Scripted behavior, PPO inference or a future BC policy | `autonomous/controllers/`                                                   | Observation/action compatibility and controller tests.                                 |
+| State, observations or action definitions              | `autonomous/environment/definitions.py`                                     | Environment, controllers, physics bridge and Group 2 state conversion.                 |
+| Flight/camera mathematics                              | `autonomous/environment/flight_math.py`                                     | Environment, Scripted control and camera adaptation.                                   |
+| Rewards, safety, coverage or episode behavior          | `autonomous/environment/task_rules.py` and `inspection_environment.py`    | Evaluation metrics, tests and any exposed Dashboard settings.                          |
+| NBV candidate scoring or goal selection                | `autonomous/environment/nbv_planner.py`                                     | Environment task state and Scripted inputs.                                            |
+| Metrics or recorded numerical results                  | `autonomous/evaluation/`                                                    | Output consumers and export tests.                                                     |
+| New policy selection and integration                   | `interface/policy_registry.py`, `isaac_policy/` and `dashboard_policy/` | Add only policy-specific construction/form details; reuse the common runtime and page. |
+| Group 1 assets or Group 2 data/capture                 | Corresponding`interface/group1/` or `interface/group2/`                   | Asset paths, coordinates, image metadata and shared contracts.                         |
 
-Both launchers execute:
+Group 3 members can focus primarily on `autonomous/` for algorithms, environments and future learning work.
+New training workflows still need implementation. Changes to model inputs, actions or engine requirements
+also need matching interface checks; adding a policy should not require copying the Dashboard or Isaac runtime.
 
-```text
-python -m autonomous.run_autonomous
-```
+Tests follow the source structure under `tests/autonomous/`, `tests/interface/`, `tests/launchers/` and
+`tests/sbatch/`, with cross-module checks in `tests/integration/`.
 
-The batch launcher submits an unattended Slurm job. The interactive WebRTC
-launcher requests an allocation and adds both `--livestream 2` and `--viz kit`.
-The first option opens the WebRTC service; the second selects the Isaac Lab Kit
-visualizer so `DirectRLEnv.step()` continues advancing the viewport render
-loop. It deliberately does not add `--enable_cameras`: this project streams a
-USD viewport camera, whereas that flag selects the minimal offscreen
-sensor-camera experience. Both launchers use the same configuration inputs,
-PhysX environment, controller, recorder, and metrics. Each gate JSON records
-the selected scene, observation source, and controller.
+## 5. Start and use the package
 
-Both launchers write telemetry CSV, episode metrics CSV, and gate JSON. A
-WebRTC run does not need a second batch run merely to calculate metrics. Use
-the batch launcher for unattended multi-seed benchmark runs; use interactive
-WebRTC when a person needs to watch the same controlled flight. The WebRTC
-launcher requests two GPU slices for the simple scene and four for the larger
-Group 1 scene; the latter is an elastic burst and can wait for free capacity.
-It also defaults to `DISPLAY_SPEED=4`, which renders once every four control
-steps. This accelerates the interactive view without changing the physics time
-step, controller update interval, force/torque commands, or recorded telemetry.
-Set `DISPLAY_SPEED=1` for every-step rendering.
+See **[HOW_TO_USE.md](HOW_TO_USE.md)** for personal/shared workstation startup, shutdown, direct API launch,
+standalone WebRTC, batch options and output locations. Run commands and path examples are maintained there.
 
-The telemetry CSV is the full per-step flight record. The shorter episode CSV
-keeps one row per flight with 25 outcome, coverage, standoff, camera, motion,
-control-effort, abort, and safety metrics. Both use one standard CSV header and
-place related columns next to one another; the exact groups are listed in
-`HOW_TO_USE.md`.
+Simulation requires a compatible Isaac Sim / Isaac Lab environment, Torch and the required scene assets.
+The Dashboard's HTTP service and native simulation have different runtime requirements; starting the page
+alone does not verify GPU access, rendering or a policy checkpoint.
 
-The current fully supported default is:
+New runs use `metrics/telemetry.csv` for complete step records and `metrics/episodes.csv` for one live-updated
+summary per episode. The offline reader and live recorder share the same metric accumulator; every summary
+can be reconstructed from the step CSV. Operational JSON/JSONL and quantile storage remain separate from
+those numerical exports. `group2_capture/` holds images and camera/state metadata for all flight phases;
+Dashboard capture defaults to every 100 steps. A Dashboard Slurm diagnostic log, when present, is
+`worker.log` at the run root. The actual run root depends on the launcher and execution backend.
 
-```bash
-SCENE_SOURCE=simple \
-OBSERVATION_SOURCE=truth \
-CONTROLLER=scripted \
-  sbatch sbatch/run_batch.sbatch
-```
+Episode success requires **cumulative unique direction coverage >95%**, no keep-out, corridor, linear-speed,
+angular-speed or maximum-range violation anywhere in the episode, and successful completion of every
+accepted retreat. Success and termination are separate: the flight continues to its step limit, manual stop
+or safety termination. A later violation or new unfinished retreat can change the current success result.
 
-To run the published Group 1 scene and reuse its materials, lighting,
-semantics, collision meshes, and safety zones:
-
-```bash
-SCENE_SOURCE=group1 \
-OBSERVATION_SOURCE=truth \
-CONTROLLER=scripted \
-  sbatch sbatch/run_batch.sbatch
-```
-
-For an interactive demonstration:
-
-```bash
-SCENE_SOURCE=group1 bash sbatch/run_webrtc.sh
-```
-
-The same selection is available as `--scene-source group1`. The adapter reads
-Group 1's authored keep-out, standoff, survey, and outer-range spheres from the
-composed stage. Their current 19.690 m keep-out, 27.395 m standoff, and
-41.093 m outer range feed the existing observation, policy, mission rules, and
-evaluation. Group 3 still owns the directional corridor, speed limit, abort
-logic, inspector dynamics, and controller gains. The adapter does not add
-duplicate Group 3 safety rings on top of Group 1's authored zone geometry.
-
-`--target-usd` remains available for a true target-only replacement when
-`--scene-source simple` is selected; it is not the correct way to load Group
-1's complete `/World` scene.
-
-## Tests
-
-Run locally from this directory:
-
-```powershell
-python -m pip install -r requirements-dev.txt
-python -B -m pytest -q -p no:cacheprovider
-```
-
-These tests validate mission/controller/evaluation logic, both group
-interfaces, and the static USD/Isaac source contract. Torch controller tests
-run where PyTorch is installed, including the Isaac Lab workstation runtime;
-they skip in a lightweight local environment without Torch. Complete
-USD/PhysX behavior still requires a workstation Slurm smoke run.
-
-## Current limits
-
-- Scripted remains the default. PPO checkpoint inference is implemented locally;
-  training/recovery scripts and BC are not part of this runtime patch. A compatible,
-  readable checkpoint and agent configuration are required. Christian's short
-  smoke checkpoint failed its mission gate, and this patch does not claim PPO
-  policy quality or a new Isaac/WebRTC validation.
-- Coverage and NBV are a 256-point Fibonacci-sphere proxy, not camera/mesh
-  visibility or renderer-in-the-loop coverage.
-- The Group 1 full-scene adapter has passed short workstation PhysX and WebRTC
-  smoke tests; these do not establish full mission quality. The asset's
-  geometric centre differs from its safety-zone origin;
-  current safety and proxy coverage use the authored zone origin, while camera
-  pointing uses Group 1's documented visual centre. Future mesh visibility and
-  renderer-in-the-loop coverage must use that visual centre as well.
-- The optional Group 2 runtime path captures RGB at the current Inspector state
-  and supplies a truth placeholder to separate decision tracking. The existing
-  dataset reader and prediction contract remain unchanged. A compatible
-  perception/filter provider is still required before images determine actions.
-  Do not call the legacy three-branch NumPy action helper directly with the
-  stateful Torch controller, or apply three counterfactual actions sequentially
-  to one physical world.
-- The new scene/runner has local static and unit-test validation only; it is
-  not yet a new Isaac/Slurm gate result.
+**Current revision (2026-09-15):** Synchronized to the personal workstation checkout. Harvard regression:
+610 passed, 18 platform/native-dependency skips. A native Group 1 Scripted smoke test completed 100 steps,
+saved both numerical CSVs and one RT/PT pair with its flight-data CSV, and released the seat. The test API
+was stopped. Repeated Abort / Return flights and the effect on live WebRTC black flashes still need manual
+workstation validation; this short test does not establish full mission or policy acceptance.

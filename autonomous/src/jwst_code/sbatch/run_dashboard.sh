@@ -22,4 +22,9 @@ if [[ -f "${ISAACLAB_ROOT}/env_isaaclab/bin/activate" ]]; then
     source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate" >&2
 fi
 cd -- "${INSPECTION_ROOT}"
-exec "${dashboard_python}" -u -B -m interface_web.dashboard_session "$@"
+# The worker launcher composes HTTP with the validated session; backend management stays independent.
+dashboard_module="interface.dashboard.dashboard_workstation"
+if [[ "${1:-}" == "--serve" ]]; then
+    dashboard_module="launchers.run_dashboard"
+fi
+exec "${dashboard_python}" -u -B -m "${dashboard_module}" "$@"

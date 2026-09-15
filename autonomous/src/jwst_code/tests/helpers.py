@@ -1,0 +1,144 @@
+"""Shared local test doubles and small fixture factories; no real jobs."""
+
+from autonomous.controllers import ppo_controller as ppo
+from autonomous.environment.definitions import FreeFlyerConfig
+from autonomous.environment.definitions import MissionPhase
+from autonomous.environment.definitions import TargetRelativeState
+from autonomous.environment.task_rules import evaluate_safety_and_outcome
+from autonomous.evaluation.recorder import FlightRunRecorder
+from autonomous.evaluation.recorder import TELEMETRY_CSV_GROUPS
+from interface.dashboard.dashboard_config import defaults
+from interface.group2.group2_adapter import serialize_inspector_state
+from pathlib import Path
+from types import SimpleNamespace
+import asyncio
+import json
+import numpy as np
+import pytest
+import sys
+
+
+def start(manager,**options):
+    cfg=defaults();cfg['capture']['enabled']=False;cfg['stream']=False;cfg.update(options)
+    return manager.start(cfg)
+
+def add_pair(storage,step):
+    p=storage.prepare_frame();(p/'a.png').write_bytes(b'RT'+bytes([step%255]));(p/'b.png').write_bytes(b'PT'+bytes([step%255]))
+    return storage.commit_pair({
+        'episode_id':storage.episode['episode_id'],'seed':1,'control_step':step,
+        'dt_s':.1,'sim_time_s':step*.1,'state_source':'truth','coordinate_frame':'target',
+        'units':'m-rad-s','quaternion_order':'xyzw','freeze_check':'passed',
+        'camera_pose_source':'physx_world_pose_with_fixed_camera_extrinsics',
+        'true_state':{'position_m':[35,0,0],'quaternion_xyzw':[0,0,0,1],
+                      'linear_velocity_mps':[0,0,0],'angular_velocity_radps':[0,0,0]}},
+        realtime_rgb=p/'a.png',pathtraced_rgb=p/'b.png')
+
+
+def state(position=(35, 0, 0)):
+    return TargetRelativeState(np.array([position]), np.array([[0, 0, 0, 1]]),
+                               np.zeros((1, 3)), np.zeros((1, 3)))
+
+class Timeline:
+    def __init__(self, playing=True, automatic=True):
+        self.playing, self.automatic, self.time = playing, automatic, 12.3
+    def is_playing(self): return self.playing
+    def is_auto_updating(self): return self.automatic
+    def get_current_time(self): return self.time
+    def pause(self): self.playing = False
+    def play(self): self.playing = True
+    def set_auto_update(self, value): self.automatic = value
+    def commit_silently(self): pass
+    def stop(self): pytest.fail("capture must never stop PhysX")
+
+class Viewport:
+    updates_enabled = True
+    freeze_frame = False
+    camera_path = "/Overview"
+    render_product_path = "/OverviewRender"
+    _resolution = (800, 600)
+    def get_texture_resolution(self): return self._resolution
+    def set_texture_resolution(self, value): self._resolution = tuple(value)
+    async def wait_for_rendered_frames(self, frames):
+        for _ in range(frames):
+            await asyncio.sleep(0)
+
+class Settings(dict):
+    def set(self, key, value): self[key] = value
+    def destroy_item(self, key): self.pop(key, None)
+
+def store_pair(storage, step, *, frame_id=None, true_state=None):
+    """Small real PNGs exercise publication/deletion without Isaac rendering."""
+    from PIL import Image
+    incoming = storage.prepare_frame()
+    for renderer, color in (("rt", (step % 256, 40, 50)), ("pt", (60, step % 256, 80))):
+        Image.new("RGB", (4, 3), color).save(incoming / f"{renderer}.png")
+    return storage.commit_pair(
+        {"episode_id": storage.episode["episode_id"], "seed": storage.episode["seed"],
+         "control_step": step, "frame_id": step if frame_id is None else frame_id,
+         "dt_s": .1, "sim_time_s": step * .1,
+         "true_state": serialize_inspector_state(state()) if true_state is None else true_state,
+         "state_source": "truth", "coordinate_frame": "target", "units": "m-rad-s",
+         "quaternion_order": "xyzw", "freeze_check": "passed",
+         "camera_pose_source": "physx_world_pose_with_fixed_camera_extrinsics"},
+        realtime_rgb=incoming / "rt.png", pathtraced_rgb=incoming / "pt.png")
+
+
+def row(step, **changes):
+    value={field:0 for _, fields in TELEMETRY_CSV_GROUPS for field in fields}
+    value.update(episode_id=1,seed=22,step=step,dt_s=.1,phase='inspect',backend='cpu-test',observation_version='test',
+                 range_m=15+step*.001,position_x_m=15+step*.001,standoff_error_m=step*.001,
+                 camera_pointing_error_deg=step%37,camera_aligned=step%2==0,coverage_fraction=min(1,step/100),
+                 reward=(10 if step%5==0 else -1),speed_mps=.3,angular_speed_radps=.04,
+                 translation_effort_ns=.01,attitude_effort_nms=.005,termination_reason='',episode_status='running')
+    value.update(changes)
+    if 'abort_id' not in changes:
+        value['abort_id'] = int(bool(value['abort_requested']))
+    if 'abort_completed_event' not in changes:
+        value['abort_completed_event'] = bool(value['abort_success'])
+    return value
+
+def recorder(root, cfg=None):
+    args=SimpleNamespace(out_dir=str(root),run_id='cpu-test',backend='test',gate_min_episodes=1,abort_every=0)
+    return FlightRunRecorder(args,cfg or FreeFlyerConfig(standoff_m=15,keepout_m=10))
+
+def evaluation(cfg, *, abort=False, distance=None):
+    return evaluate_safety_and_outcome(phase=np.array([int(MissionPhase.INSPECT)]),abort_requested=np.array([abort]),
+        range_m=np.array([cfg.standoff_m if distance is None else distance]),speed_mps=np.array([0.]),
+        corridor_angle_deg=np.array([0.]),radial_velocity_mps=np.array([0.]),cfg=cfg)
+
+
+def checkpoint_bundle(tmp_path):
+    run = tmp_path / "saved run"
+    (run / "params").mkdir(parents=True)
+    path = run / "model_18.pt"
+    path.write_bytes(b"test fixture; not trained weights")
+    config = {"class_name": "OnPolicyRunner", "actor": {"obs_normalization": True}}
+    (run / "params/agent.yaml").write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+def install_loader_doubles(monkeypatch, *, load_error=None):
+    calls = {}
+    class Wrapper:
+        def __init__(self, environment, **kwargs):
+            calls["wrapped"] = environment
+            calls["wrapper_options"] = kwargs
+            self.device, self.num_envs = environment.device, environment.num_envs
+    class OnPolicyRunner:
+        def __init__(self, wrapper, config, **kwargs):
+            calls["config"] = config
+            calls["runner_options"] = kwargs
+        def load(self, path, **kwargs):
+            calls["load"] = (path, kwargs)
+            if load_error:
+                raise load_error
+        def get_inference_policy(self, **kwargs):
+            calls["inference"] = kwargs
+            return "loaded policy including normalization"
+    monkeypatch.setitem(sys.modules, "yaml", SimpleNamespace(safe_load=json.loads))
+    monkeypatch.setitem(sys.modules, "isaaclab_rl.rsl_rl", SimpleNamespace(RslRlVecEnvWrapper=Wrapper))
+    monkeypatch.setitem(sys.modules, "rsl_rl.runners", SimpleNamespace(OnPolicyRunner=OnPolicyRunner))
+    monkeypatch.setattr(ppo.PPOFlightController, "reset", lambda self: calls.update(reset=True))
+    return calls
+
+
+ROOT = Path(__file__).resolve().parents[1]

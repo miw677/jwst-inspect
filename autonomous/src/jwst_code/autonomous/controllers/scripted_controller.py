@@ -1,86 +1,79 @@
-"""Batched PyTorch guidance for approach, inspection, abort and camera pointing.
+"""Scripted translation and attitude control for the Group 3 inspection task.
 
-The controller converts the 18-value observation and optional guidance into
-six normalized world-frame force and torque commands.
+Read in order: configuration/reset, action entry point, translation, attitude, camera-facing body orientation,
+then shared input helpers. The controller consumes the 18-value observation and optional guidance, returning
+six normalized world-frame force/torque commands in [-1, 1].
+
+The environment owns mission phase and coverage; the NBV planner supplies navigation goals. This policy owns
+velocity feedback, attitude feedback and the camera-up memory used to keep roll continuous. It performs no
+physics stepping, scene loading or image capture.
 """
 
 from __future__ import annotations
 
 import torch
 
-from autonomous.mission.definitions import (
-    ACTION_SIZE,
-    OBSERVATION_SIZE,
-    OBS_ABORT_REQUESTED,
-    OBS_ANGULAR_VELOCITY,
-    OBS_LINEAR_VELOCITY,
-    OBS_POSITION,
-    OBS_QUATERNION,
-    FreeFlyerConfig,
-    ScriptedControllerConfig,
-    rotate_vectors_xyzw,
+from autonomous.environment.definitions import (
+    ACTION_SIZE, OBSERVATION_SIZE, OBS_ABORT_REQUESTED, OBS_ANGULAR_VELOCITY, OBS_LINEAR_VELOCITY,
+    OBS_POSITION, OBS_QUATERNION, FreeFlyerConfig, MissionPhase, ScriptedControllerConfig,
+)
+from autonomous.environment.flight_math import (
+    circular_orbit_velocity, rotate_vectors_xyzw, rotation_matrix_to_quaternion_xyzw,
 )
 
 
-# =============================================================================
-# SCRIPTED 6-DOF CONTROLLER
-# =============================================================================
 class ScriptedFlightController:
-    """Fly approach, hold, 3D inspection, and abort mission phases."""
+    """Compute batched control commands from task state, navigation goals and camera pointing guidance."""
 
+    # ====================================================================================================
+    # CONFIGURATION AND CONTROLLER MEMORY
+    # ====================================================================================================
     def __init__(
-        self,
-        mission_cfg: FreeFlyerConfig | None = None,
-        policy_cfg: ScriptedControllerConfig | None = None,
+        self, mission_cfg: FreeFlyerConfig | None = None, policy_cfg: ScriptedControllerConfig | None = None,
     ) -> None:
+        """Keep task limits separate from policy gains and initialize camera-roll memory."""
         self.mission_cfg = mission_cfg or FreeFlyerConfig()
-        self.cfg = policy_cfg or ScriptedControllerConfig()
-        if self.cfg.angular_velocity_gain_per_s <= 0:
+        self.policy_cfg = policy_cfg or ScriptedControllerConfig()
+        if self.policy_cfg.angular_velocity_gain_per_s <= 0:
             raise ValueError("angular velocity damping gain must be positive")
         if self.mission_cfg.max_torque_nm <= 0 or self.mission_cfg.angular_velocity_limit_radps <= 0:
             raise ValueError("torque and angular speed limits must be positive")
+
+        # World-frame camera-up direction from the preceding target attitude, one (N, 3) batch.
         self._camera_up: torch.Tensor | None = None
 
-    # -------------------------------------------------------------------------
-    # CONTROLLER STATE AND ACTION CONSTRUCTION
-    # -------------------------------------------------------------------------
     def reset(self, mask: torch.Tensor | None = None) -> None:
-        """Clear controller memory for all or selected environments."""
-
+        """Clear camera-roll memory for all environments, or zero selected rows of the existing batch."""
         if mask is None:
             self._camera_up = None
             return
         if self._camera_up is not None:
-            selected = torch.as_tensor(
-                mask, dtype=torch.bool, device=self._camera_up.device
-            )
+            selected = torch.as_tensor(mask, dtype=torch.bool, device=self._camera_up.device)
             self._camera_up[selected] = 0.0
 
+    # ====================================================================================================
+    # ACTION ENTRY POINT
+    # ====================================================================================================
     def act(
-        self,
-        observation: torch.Tensor,
-        navigation_goal: torch.Tensor | None = None,
-        pointing_direction: torch.Tensor | None = None,
-        inspection_enabled: torch.Tensor | bool | None = None,
+        self, observation: torch.Tensor, navigation_goal: torch.Tensor | None = None,
+        pointing_direction: torch.Tensor | None = None, inspection_enabled: torch.Tensor | bool | None = None,
+        flight_phase: torch.Tensor | None = None, orbit_normal: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Return one normalized force/torque action per environment.
+        """Return (N, 6) normalized world-frame force XYZ followed by torque XYZ.
 
-        ``observation`` is the stable 18-D policy state. ``navigation_goal``
-        selects where the Inspector should fly, while ``pointing_direction``
-        independently selects where its body-mounted camera should look.
-        ``inspection_enabled`` comes from the environment's authoritative
-        mission phase, so the controller does not duplicate hold/phase state.
+        observation is the stable 18-D policy state, accepted as (18,) or (N, 18). navigation_goal is a direction
+        from the task origin to the desired inspection position; pointing_direction independently selects the
+        camera sightline. Both guidance vectors use world axes and accept (3,) or (N, 3).
+        inspection_enabled comes from the environment's authoritative phase; None disables inspection motion.
         """
-
+        # Validate the policy input and turn a single observation into a batch.
         if not torch.is_tensor(observation):
             raise TypeError("observation must be a PyTorch tensor")
         obs = observation.unsqueeze(0) if observation.ndim == 1 else observation
         if obs.ndim != 2 or obs.shape[1] != OBSERVATION_SIZE:
-            raise ValueError(
-                f"observation must have shape ({OBSERVATION_SIZE},) or "
-                f"(N, {OBSERVATION_SIZE})"
-            )
+            raise ValueError(f"observation must have shape ({OBSERVATION_SIZE},) or (N, {OBSERVATION_SIZE})")
 
+        # Restore physical position/velocity and read the supplied mission flags.
         mission = self.mission_cfg
         position = obs[:, OBS_POSITION] * mission.max_range_m
         velocity = obs[:, OBS_LINEAR_VELOCITY] * mission.velocity_limit_mps
@@ -90,165 +83,281 @@ class ScriptedFlightController:
         standoff_error = range_m - mission.standoff_m
         inspect = self._inspection_mask(obs, inspection_enabled) & ~abort
 
-        desired_velocity = self._desired_velocity(
-            radial,
-            range_m,
-            standoff_error,
-            abort,
-            inspect,
-            navigation_goal,
+        # Translation: target velocity -> velocity feedback -> normalized force.
+        desired_velocity = self._compute_target_velocity(
+            radial, range_m, standoff_error, abort, inspect, navigation_goal,
+            flight_phase=flight_phase, orbit_normal=orbit_normal,
         )
-        acceleration = self.cfg.velocity_gain_per_s * (
-            desired_velocity - velocity
-        )
-        normalized_force = (
-            mission.mass_kg * acceleration / mission.max_thrust_n
-        )
+        acceleration = self.policy_cfg.velocity_gain_per_s * (desired_velocity - velocity)
+        normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
 
+        # Assemble force and attitude-control torque, each with per-axis actuator limits.
         action = obs.new_zeros((obs.shape[0], ACTION_SIZE))
         action[:, :3] = normalized_force.clamp(-1.0, 1.0)
-        action[:, 3:] = self._attitude_action(obs, pointing_direction)
+        action[:, 3:] = self._compute_torque_command(obs, pointing_direction)
         return action
 
+    # ====================================================================================================
+    # TRANSLATION: APPROACH, BRAKING, INSPECTION AND ESCAPE
+    # ====================================================================================================
+    def _compute_target_velocity(
+        self, radial: torch.Tensor, range_m: torch.Tensor, error: torch.Tensor,
+        abort: torch.Tensor, inspect: torch.Tensor, navigation_goal: torch.Tensor | None = None,
+        *, flight_phase: torch.Tensor | None = None, orbit_normal: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Compute (N, 3) target velocity in m/s; later overrides take precedence.
+
+        radial is the outward unit direction, error is range minus standoff in metres, and abort/inspect are
+        boolean (N,) masks. Emergency escape overrides ordinary flight; the final norm limit applies to all modes.
+        """
+        mission = self.mission_cfg
+        max_speed = self.policy_cfg.safety_speed_fraction * mission.velocity_limit_mps
+
+        # Approach the standoff sphere with the existing minimum closing-speed request.
+        inbound_speed = (self.policy_cfg.radial_gain_per_s * error).clamp(0.04, self.policy_cfg.approach_speed_mps)
+        desired = -radial * inbound_speed.unsqueeze(1)
+
+        # Reduce closing speed continuously across the final braking distance.
+        braking_command = (
+            -self.policy_cfg.approach_speed_mps * error / self.policy_cfg.braking_distance_m
+        ).clamp(-self.policy_cfg.approach_speed_mps, self.policy_cfg.approach_speed_mps)
+        braking = torch.abs(error) <= self.policy_cfg.braking_distance_m
+        desired[braking] = radial[braking] * braking_command[braking].unsqueeze(1)
+
+        # During inspection, combine radial recovery with motion tangent to the supplied goal.
+        radial_command = -self.policy_cfg.radial_gain_per_s * error
+        tangent = self._inspection_tangent(radial, navigation_goal)
+        desired[inspect] = (
+            radial[inspect] * radial_command[inspect].unsqueeze(1)
+            + tangent[inspect] * self.policy_cfg.orbit_speed_mps
+        )
+
+        # Brake into the outer holding radius instead of drifting out of the allowed workspace.
+        abort_speed = self._maneuver_radial_speed(mission.abort_orbit_radius_m - range_m,
+                                                  self.policy_cfg.abort_speed_mps)
+        desired[abort] = radial[abort] * abort_speed[abort].unsqueeze(1)
+        if flight_phase is not None:
+            returning = flight_phase == int(MissionPhase.RETURN)
+            return_speed = self._maneuver_radial_speed(-error, self.policy_cfg.approach_speed_mps)
+            desired[returning] = radial[returning] * return_speed[returning].unsqueeze(1)
+            orbiting = flight_phase == int(MissionPhase.OUTER_ORBIT)
+            if orbiting.any():
+                if orbit_normal is None:
+                    raise ValueError("outer_orbit requires the environment's fixed orbit_normal")
+                desired[orbiting] = circular_orbit_velocity(
+                    (radial * range_m.unsqueeze(1))[orbiting], orbit_normal[orbiting],
+                    mission.abort_orbit_radius_m, self.policy_cfg.orbit_speed_mps, self.policy_cfg.radial_gain_per_s,
+                )
+
+        # Emergency escape overrides every preceding mode inside the existing safety buffer.
+        emergency = range_m < mission.keepout_m * 1.25
+        desired[emergency] = radial[emergency] * max(self.policy_cfg.abort_speed_mps, 0.25)
+
+        # Limit the combined vector while preserving its radial/tangential balance.
+        desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
+        speed_scale = (max_speed / desired_norm.clamp_min(1e-8)).clamp(max=1.0)
+        return desired * speed_scale
+
+    def _maneuver_radial_speed(self, distance_to_target: torch.Tensor, speed_limit: float) -> torch.Tensor:
+        """Brake outward/inward maneuvers before arrival using available acceleration and radial error.
+
+        The conservative braking envelope leaves headroom for delayed actions and velocity feedback. Close to
+        the target, proportional recovery smoothly brings radial speed to zero instead of reversing abruptly.
+        """
+        distance = distance_to_target.abs()
+        acceleration = self.mission_cfg.max_thrust_n / self.mission_cfg.mass_kg
+        braking_speed = 0.7 * torch.sqrt(2.0 * acceleration * distance)
+        recovery_speed = self.policy_cfg.radial_gain_per_s * distance
+        return distance_to_target.sign() * torch.minimum(braking_speed, recovery_speed).clamp(max=speed_limit)
+
+    def _inspection_tangent(
+        self, radial: torch.Tensor, navigation_goal: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Project the supplied goal onto the sphere's tangent plane; use a fallback at parallel directions."""
+        fallback_goal = self._fallback_goal(radial)
+        goal = self._prepare_navigation_goal(radial, navigation_goal, fallback_goal)
+        tangent = goal - torch.sum(goal * radial, dim=1, keepdim=True) * radial
+        tangent_norm = torch.linalg.norm(tangent, dim=1, keepdim=True)
+
+        fallback = fallback_goal - torch.sum(fallback_goal * radial, dim=1, keepdim=True) * radial
+        fallback = fallback / torch.linalg.norm(fallback, dim=1, keepdim=True).clamp_min(1e-8)
+        return torch.where(tangent_norm > 1e-8, tangent / tangent_norm.clamp_min(1e-8), fallback)
+
+    def _prepare_navigation_goal(
+        self, radial: torch.Tensor, navigation_goal: torch.Tensor | None, fallback_goal: torch.Tensor,
+    ) -> torch.Tensor:
+        """Normalize and batch the planner's goal, using the caller's fallback for missing or zero goals."""
+        if navigation_goal is None:
+            return fallback_goal
+        goal = self._batched_vector(navigation_goal, radial, "navigation_goal")
+        goal_norm = torch.linalg.norm(goal, dim=1, keepdim=True)
+        return torch.where(goal_norm > 1e-8, goal / goal_norm.clamp_min(1e-8), fallback_goal)
+
+    @staticmethod
+    def _fallback_goal(radial: torch.Tensor) -> torch.Tensor:
+        """Choose world Z or Y as a nonparallel fallback goal direction; this does not select an NBV."""
+        z_axis = torch.zeros_like(radial)
+        z_axis[:, 2] = 1.0
+        y_axis = torch.zeros_like(radial)
+        y_axis[:, 1] = 1.0
+        return torch.where((torch.abs(radial[:, 2]) > 0.9).unsqueeze(1), y_axis, z_axis)
+
+    # ====================================================================================================
+    # ATTITUDE: ROTATION ERROR, TARGET ANGULAR VELOCITY AND TORQUE
+    # ====================================================================================================
+    def _compute_torque_command(
+        self, observation: torch.Tensor, pointing_direction: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Return (N, 3) normalized world-frame torque; track the sightline or hold identity attitude."""
+        mission = self.mission_cfg
+
+        # Normalize current body attitude once and share it with target-attitude construction.
+        raw_current = observation[:, OBS_QUATERNION]
+        current = raw_current / torch.linalg.norm(raw_current, dim=1, keepdim=True).clamp_min(1e-12)
+        if pointing_direction is None:
+            desired = torch.zeros_like(current)
+            desired[:, 3] = 1.0
+        else:
+            desired = self._compute_target_body_quaternion(observation, current, pointing_direction)
+        angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * mission.angular_velocity_limit_radps
+
+        # q_error = q_desired * inverse(q_current), expressed in world frame.
+        desired_vector, desired_scalar = desired[:, :3], desired[:, 3:4]
+        current_vector, current_scalar = current[:, :3], current[:, 3:4]
+        error_vector = (
+            current_scalar * desired_vector - desired_scalar * current_vector
+            + torch.linalg.cross(current_vector, desired_vector, dim=1)
+        )
+        error_scalar = desired_scalar * current_scalar + torch.sum(
+            desired_vector * current_vector, dim=1, keepdim=True
+        )
+        sign = torch.where(error_scalar >= 0.0, torch.ones_like(error_scalar), -torch.ones_like(error_scalar))
+        orientation_error = 2.0 * sign * error_vector
+
+        # Use the true shortest angle (0..pi) for braking; keep the quaternion error for the PD response.
+        remaining_angle = 2.0 * torch.atan2(
+            torch.linalg.norm(error_vector, dim=1, keepdim=True), torch.abs(error_scalar),
+        )
+        desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
+
+        # Angular-velocity feedback -> angular acceleration -> normalized torque.
+        angular_acceleration = self.policy_cfg.angular_velocity_gain_per_s * (
+            desired_angular_velocity - angular_velocity
+        )
+        normalized_torque = mission.inertia_kgm2 * angular_acceleration / mission.max_torque_nm
+        return normalized_torque.clamp(-1.0, 1.0)
+
+    def _compute_target_angular_velocity(
+        self, orientation_error: torch.Tensor, remaining_angle: torch.Tensor,
+    ) -> torch.Tensor:
+        """Return a world-frame turn-rate request (N, 3), capped and tapered through the braking angle.
+
+        remaining_angle is (N, 1) in radians. Where neither limit binds, kd * (target - omega) is exactly the
+        original kp * quaternion_error - kd * omega. Gains still set response; torque saturation and latency can
+        produce actual-speed overshoot. This limits the request, without overwriting physical angular velocity.
+        """
+        mission = self.mission_cfg
+        desired = (
+            self.policy_cfg.attitude_gain_per_s2 / self.policy_cfg.angular_velocity_gain_per_s
+        ) * orientation_error
+        allowed_speed = mission.angular_velocity_limit_radps * (
+            remaining_angle / mission.angular_braking_angle_rad
+        ).clamp(0.0, 1.0).sqrt()
+        desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
+        return desired * (allowed_speed / desired_norm.clamp_min(1e-12)).clamp(max=1.0)
+
+    # ====================================================================================================
+    # CAMERA POINTING AND TARGET BODY ORIENTATION
+    # ====================================================================================================
+    def _compute_target_body_quaternion(
+        self, observation: torch.Tensor, current_quaternion: torch.Tensor, pointing_direction: torch.Tensor,
+    ) -> torch.Tensor:
+        """Build target body-to-world XYZW quaternions (N, 4) while keeping camera roll continuous.
+
+        current_quaternion is already normalized by the torque calculation. The camera mount maps its boresight
+        to body -X and its up direction to body +Y, so the result is a body attitude rather than a camera pose.
+        """
+        forward = self._prepare_pointing_direction(observation, current_quaternion, pointing_direction)
+
+        # Project the previous up vector into the new image plane to avoid fixed-world-up pole flips.
+        previous_up = self._previous_camera_up(observation, current_quaternion)
+        projected_up = previous_up - torch.sum(previous_up * forward, dim=1, keepdim=True) * forward
+        projected_norm = torch.linalg.norm(projected_up, dim=1, keepdim=True)
+        camera_up = torch.where(
+            projected_norm > 1e-8, projected_up / projected_norm.clamp_min(1e-8), self._fallback_camera_up(forward),
+        )
+        self._camera_up = camera_up.detach().clone()
+
+        # Construct orthonormal body axes from the requested boresight and transported camera up.
+        body_x = -forward
+        body_z = torch.linalg.cross(body_x, camera_up, dim=1)
+        body_z = body_z / torch.linalg.norm(body_z, dim=1, keepdim=True).clamp_min(1e-8)
+        body_y = torch.linalg.cross(body_z, body_x, dim=1)
+        body_y = body_y / torch.linalg.norm(body_y, dim=1, keepdim=True).clamp_min(1e-8)
+        rotation = torch.stack((body_x, body_y, body_z), dim=2)
+        return rotation_matrix_to_quaternion_xyzw(rotation)
+
+    def _prepare_pointing_direction(
+        self, observation: torch.Tensor, current_quaternion: torch.Tensor, pointing_direction: torch.Tensor,
+    ) -> torch.Tensor:
+        """Normalize each target sightline; a zero vector falls back to the current camera boresight."""
+        direction = self._batched_vector(pointing_direction, observation[:, :3], "pointing_direction")
+
+        # USD cameras look down local -Z; the fixed mount maps that to body local -X.
+        local_forward = observation.new_zeros((observation.shape[0], 3))
+        local_forward[:, 0] = -1.0
+        current_forward = rotate_vectors_xyzw(current_quaternion, local_forward)
+        direction_norm = torch.linalg.norm(direction, dim=1, keepdim=True)
+        return torch.where(direction_norm > 1e-8, direction / direction_norm.clamp_min(1e-8), current_forward)
+
+    def _previous_camera_up(
+        self, observation: torch.Tensor, current_quaternion: torch.Tensor,
+    ) -> torch.Tensor:
+        """Read transported up; initialize missing/reset rows from the current body attitude."""
+        count = observation.shape[0]
+        if (
+            self._camera_up is None or tuple(self._camera_up.shape) != (count, 3)
+            or self._camera_up.device != observation.device or self._camera_up.dtype != observation.dtype
+        ):
+            self._camera_up = observation.new_zeros((count, 3))
+
+        local_up = observation.new_zeros((count, 3))
+        local_up[:, 1] = 1.0
+        current_up = rotate_vectors_xyzw(current_quaternion, local_up)
+        stored_norm = torch.linalg.norm(self._camera_up, dim=1, keepdim=True)
+        return torch.where(stored_norm > 1e-8, self._camera_up / stored_norm.clamp_min(1e-8), current_up)
+
+    @staticmethod
+    def _fallback_camera_up(forward: torch.Tensor) -> torch.Tensor:
+        """Project a nonparallel world axis into the image plane when transported up becomes singular."""
+        world_z = torch.zeros_like(forward)
+        world_z[:, 2] = 1.0
+        world_y = torch.zeros_like(forward)
+        world_y[:, 1] = 1.0
+        reference = torch.where((torch.abs(forward[:, 2]) < 0.9).unsqueeze(1), world_z, world_y)
+        projected = reference - torch.sum(reference * forward, dim=1, keepdim=True) * forward
+        return projected / torch.linalg.norm(projected, dim=1, keepdim=True).clamp_min(1e-8)
+
+    # ====================================================================================================
+    # SHARED INPUT HELPERS
+    # ====================================================================================================
     @staticmethod
     def _inspection_mask(
-        observation: torch.Tensor,
-        inspection_enabled: torch.Tensor | bool | None,
+        observation: torch.Tensor, inspection_enabled: torch.Tensor | bool | None,
     ) -> torch.Tensor:
-        """Normalize the environment-owned inspection flag to shape ``(N,)``."""
-
+        """Normalize the environment-owned inspection flag to (N,); None means no inspection motion."""
         if inspection_enabled is None:
-            return torch.zeros(
-                observation.shape[0], dtype=torch.bool, device=observation.device
-            )
-        result = torch.as_tensor(
-            inspection_enabled, dtype=torch.bool, device=observation.device
-        )
+            return torch.zeros(observation.shape[0], dtype=torch.bool, device=observation.device)
+        result = torch.as_tensor(inspection_enabled, dtype=torch.bool, device=observation.device)
         if result.ndim == 0:
             result = result.expand(observation.shape[0])
         if tuple(result.shape) != (observation.shape[0],):
             raise ValueError("inspection_enabled must be scalar or have shape (N,)")
         return result
 
-    # -------------------------------------------------------------------------
-    # APPROACH, STANDOFF, INSPECTION, AND ABORT TRANSLATION
-    # -------------------------------------------------------------------------
-    def _desired_velocity(
-        self,
-        radial: torch.Tensor,
-        range_m: torch.Tensor,
-        error: torch.Tensor,
-        abort: torch.Tensor,
-        inspect: torch.Tensor,
-        navigation_goal: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        mission = self.mission_cfg
-        max_speed = self.cfg.safety_speed_fraction * mission.velocity_limit_mps
-
-        inbound_speed = (
-            self.cfg.radial_gain_per_s * error
-        ).clamp(0.04, self.cfg.approach_speed_mps)
-        desired = -radial * inbound_speed.unsqueeze(1)
-
-        # Reduce closing speed continuously across the final braking distance.
-        braking_command = (
-            -self.cfg.approach_speed_mps
-            * error
-            / self.cfg.braking_distance_m
-        ).clamp(-self.cfg.approach_speed_mps, self.cfg.approach_speed_mps)
-        braking = torch.abs(error) <= self.cfg.braking_distance_m
-        desired[braking] = radial[braking] * braking_command[braking].unsqueeze(1)
-
-        radial_command = -self.cfg.radial_gain_per_s * error
-        tangent = self._inspection_tangent(radial, navigation_goal)
-        desired[inspect] = (
-            radial[inspect] * radial_command[inspect].unsqueeze(1)
-            + tangent[inspect] * self.cfg.orbit_speed_mps
-        )
-
-        abort_speed = torch.where(
-            range_m < mission.abort_clearance_m,
-            torch.full_like(range_m, self.cfg.abort_speed_mps),
-            torch.full_like(range_m, 0.05),
-        )
-        desired[abort] = radial[abort] * abort_speed[abort].unsqueeze(1)
-
-        emergency = range_m < mission.keepout_m * 1.25
-        desired[emergency] = radial[emergency] * max(
-            self.cfg.abort_speed_mps, 0.25
-        )
-
-        desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
-        speed_scale = (
-            max_speed / desired_norm.clamp_min(1e-8)
-        ).clamp(max=1.0)
-        return desired * speed_scale
-
-    # -------------------------------------------------------------------------
-    # THREE-DIMENSIONAL NEXT-BEST-VIEW GUIDANCE
-    # -------------------------------------------------------------------------
-    def _inspection_tangent(
-        self,
-        radial: torch.Tensor,
-        navigation_goal: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Point along the sphere's shortest path to a locked NBV goal."""
-
-        goal = self._prepare_navigation_goal(radial, navigation_goal)
-        tangent = goal - torch.sum(goal * radial, dim=1, keepdim=True) * radial
-        tangent_norm = torch.linalg.norm(tangent, dim=1, keepdim=True)
-
-        fallback_goal = self._fallback_goal(radial)
-        fallback = fallback_goal - torch.sum(
-            fallback_goal * radial, dim=1, keepdim=True
-        ) * radial
-        fallback = fallback / torch.linalg.norm(
-            fallback, dim=1, keepdim=True
-        ).clamp_min(1e-8)
-        return torch.where(
-            tangent_norm > 1e-8,
-            tangent / tangent_norm.clamp_min(1e-8),
-            fallback,
-        )
-
-    def _prepare_navigation_goal(
-        self,
-        radial: torch.Tensor,
-        navigation_goal: torch.Tensor | None,
-    ) -> torch.Tensor:
-        """Normalize and batch a planner goal without changing observation."""
-
-        if navigation_goal is None:
-            return self._fallback_goal(radial)
-        goal = self._batched_vector(navigation_goal, radial, "navigation_goal")
-        goal_norm = torch.linalg.norm(goal, dim=1, keepdim=True)
-        return torch.where(
-            goal_norm > 1e-8,
-            goal / goal_norm.clamp_min(1e-8),
-            self._fallback_goal(radial),
-        )
-
     @staticmethod
-    def _fallback_goal(radial: torch.Tensor) -> torch.Tensor:
-        """Return a deterministic non-planar direction when no goal is given."""
-
-        z_axis = torch.zeros_like(radial)
-        z_axis[:, 2] = 1.0
-        y_axis = torch.zeros_like(radial)
-        y_axis[:, 1] = 1.0
-        return torch.where(
-            (torch.abs(radial[:, 2]) > 0.9).unsqueeze(1), y_axis, z_axis
-        )
-
-    # -------------------------------------------------------------------------
-    # CAMERA LOOK-AT FRAME WITH MINIMUM-ROLL TRANSPORT
-    # -------------------------------------------------------------------------
-    @staticmethod
-    def _batched_vector(
-        value: torch.Tensor,
-        like: torch.Tensor,
-        name: str,
-    ) -> torch.Tensor:
+    def _batched_vector(value: torch.Tensor, like: torch.Tensor, name: str) -> torch.Tensor:
+        """Accept (3,) or (N, 3), matching the reference batch size, dtype and device."""
         vector = torch.as_tensor(value, dtype=like.dtype, device=like.device)
         if vector.ndim == 1:
             if tuple(vector.shape) != (3,):
@@ -257,270 +366,3 @@ class ScriptedFlightController:
         if tuple(vector.shape) != (like.shape[0], 3):
             raise ValueError(f"{name} must have shape (3,) or (N, 3)")
         return vector
-
-    def _prepare_pointing_direction(
-        self,
-        observation: torch.Tensor,
-        current_quaternion: torch.Tensor,
-        pointing_direction: torch.Tensor,
-    ) -> torch.Tensor:
-        """Normalize one target line of sight for every environment."""
-
-        direction = self._batched_vector(
-            pointing_direction, observation[:, :3], "pointing_direction"
-        )
-
-        # A zero direction falls back to the camera's current boresight. USD
-        # cameras look down local -Z; the mount maps that to body local -X.
-        local_forward = observation.new_zeros((observation.shape[0], 3))
-        local_forward[:, 0] = -1.0
-        current_forward = rotate_vectors_xyzw(
-            current_quaternion, local_forward
-        )
-        direction_norm = torch.linalg.norm(direction, dim=1, keepdim=True)
-        return torch.where(
-            direction_norm > 1e-8,
-            direction / direction_norm.clamp_min(1e-8),
-            current_forward,
-        )
-
-    def _previous_camera_up(
-        self,
-        observation: torch.Tensor,
-        current_quaternion: torch.Tensor,
-    ) -> torch.Tensor:
-        """Use transported up, or initialize it from the live body pose."""
-
-        count = observation.shape[0]
-        if (
-            self._camera_up is None
-            or tuple(self._camera_up.shape) != (count, 3)
-            or self._camera_up.device != observation.device
-            or self._camera_up.dtype != observation.dtype
-        ):
-            self._camera_up = observation.new_zeros((count, 3))
-
-        local_up = observation.new_zeros((count, 3))
-        local_up[:, 1] = 1.0
-        current_up = rotate_vectors_xyzw(current_quaternion, local_up)
-        stored_norm = torch.linalg.norm(
-            self._camera_up, dim=1, keepdim=True
-        )
-        return torch.where(
-            stored_norm > 1e-8,
-            self._camera_up / stored_norm.clamp_min(1e-8),
-            current_up,
-        )
-
-    @staticmethod
-    def _fallback_camera_up(forward: torch.Tensor) -> torch.Tensor:
-        """Choose a nonparallel world axis only at a look-at singularity."""
-
-        world_z = torch.zeros_like(forward)
-        world_z[:, 2] = 1.0
-        world_y = torch.zeros_like(forward)
-        world_y[:, 1] = 1.0
-        reference = torch.where(
-            (torch.abs(forward[:, 2]) < 0.9).unsqueeze(1), world_z, world_y
-        )
-        projected = reference - torch.sum(
-            reference * forward, dim=1, keepdim=True
-        ) * forward
-        return projected / torch.linalg.norm(
-            projected, dim=1, keepdim=True
-        ).clamp_min(1e-8)
-
-    def _desired_camera_quaternion(
-        self,
-        observation: torch.Tensor,
-        pointing_direction: torch.Tensor,
-    ) -> torch.Tensor:
-        """Build a target-facing body quaternion with continuous camera roll."""
-
-        raw_current = observation[:, OBS_QUATERNION]
-        current = raw_current / torch.linalg.norm(
-            raw_current, dim=1, keepdim=True
-        ).clamp_min(1e-12)
-        forward = self._prepare_pointing_direction(
-            observation, current, pointing_direction
-        )
-
-        # Project the previous up vector into the new image plane. This is the
-        # nearest valid up direction and avoids fixed-world-up pole flips.
-        previous_up = self._previous_camera_up(observation, current)
-        projected_up = previous_up - torch.sum(
-            previous_up * forward, dim=1, keepdim=True
-        ) * forward
-        projected_norm = torch.linalg.norm(projected_up, dim=1, keepdim=True)
-        camera_up = torch.where(
-            projected_norm > 1e-8,
-            projected_up / projected_norm.clamp_min(1e-8),
-            self._fallback_camera_up(forward),
-        )
-        self._camera_up = camera_up.detach().clone()
-
-        # Camera boresight is body -X and camera up is body +Y.
-        body_x = -forward
-        body_z = torch.linalg.cross(body_x, camera_up, dim=1)
-        body_z = body_z / torch.linalg.norm(
-            body_z, dim=1, keepdim=True
-        ).clamp_min(1e-8)
-        body_y = torch.linalg.cross(body_z, body_x, dim=1)
-        body_y = body_y / torch.linalg.norm(
-            body_y, dim=1, keepdim=True
-        ).clamp_min(1e-8)
-        rotation = torch.stack((body_x, body_y, body_z), dim=2)
-        return self._rotation_matrix_to_quaternion_xyzw(rotation)
-
-    @staticmethod
-    def _rotation_matrix_to_quaternion_xyzw(
-        matrix: torch.Tensor,
-    ) -> torch.Tensor:
-        """Convert batched body-to-world matrices to XYZW quaternions."""
-
-        quaternion = matrix.new_zeros((matrix.shape[0], 4))
-        m00, m01, m02 = matrix[:, 0, 0], matrix[:, 0, 1], matrix[:, 0, 2]
-        m10, m11, m12 = matrix[:, 1, 0], matrix[:, 1, 1], matrix[:, 1, 2]
-        m20, m21, m22 = matrix[:, 2, 0], matrix[:, 2, 1], matrix[:, 2, 2]
-        trace = m00 + m11 + m22
-
-        trace_case = trace > 0.0
-        x_case = (~trace_case) & (m00 > m11) & (m00 > m22)
-        y_case = (~trace_case) & (~x_case) & (m11 > m22)
-        z_case = ~(trace_case | x_case | y_case)
-
-        def fill(mask: torch.Tensor, values: tuple[torch.Tensor, ...]) -> None:
-            for column, value in enumerate(values):
-                quaternion[mask, column] = value[mask]
-
-        scale = 2.0 * torch.sqrt((trace + 1.0).clamp_min(1e-12))
-        fill(
-            trace_case,
-            (
-                (m21 - m12) / scale,
-                (m02 - m20) / scale,
-                (m10 - m01) / scale,
-                0.25 * scale,
-            ),
-        )
-        scale = 2.0 * torch.sqrt(
-            (1.0 + m00 - m11 - m22).clamp_min(1e-12)
-        )
-        fill(
-            x_case,
-            (
-                0.25 * scale,
-                (m01 + m10) / scale,
-                (m02 + m20) / scale,
-                (m21 - m12) / scale,
-            ),
-        )
-        scale = 2.0 * torch.sqrt(
-            (1.0 + m11 - m00 - m22).clamp_min(1e-12)
-        )
-        fill(
-            y_case,
-            (
-                (m01 + m10) / scale,
-                0.25 * scale,
-                (m12 + m21) / scale,
-                (m02 - m20) / scale,
-            ),
-        )
-        scale = 2.0 * torch.sqrt(
-            (1.0 + m22 - m00 - m11).clamp_min(1e-12)
-        )
-        fill(
-            z_case,
-            (
-                (m02 + m20) / scale,
-                (m12 + m21) / scale,
-                0.25 * scale,
-                (m10 - m01) / scale,
-            ),
-        )
-        return quaternion / torch.linalg.norm(
-            quaternion, dim=1, keepdim=True
-        ).clamp_min(1e-12)
-
-    # -------------------------------------------------------------------------
-    # QUATERNION ERROR AND PHYSX TORQUE COMMAND
-    # -------------------------------------------------------------------------
-    def _attitude_action(
-        self,
-        observation: torch.Tensor,
-        pointing_direction: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Track the visual target or hold the identity reference attitude."""
-
-        mission = self.mission_cfg
-        raw_current = observation[:, OBS_QUATERNION]
-        current = raw_current / torch.linalg.norm(
-            raw_current, dim=1, keepdim=True
-        ).clamp_min(1e-12)
-        if pointing_direction is None:
-            desired = torch.zeros_like(current)
-            desired[:, 3] = 1.0
-        else:
-            desired = self._desired_camera_quaternion(
-                observation, pointing_direction
-            )
-        angular_velocity = (
-            observation[:, OBS_ANGULAR_VELOCITY]
-            * mission.angular_velocity_limit_radps
-        )
-
-        # q_error = q_desired * inverse(q_current), expressed in world frame.
-        desired_vector, desired_scalar = desired[:, :3], desired[:, 3:4]
-        current_vector, current_scalar = current[:, :3], current[:, 3:4]
-        error_vector = (
-            current_scalar * desired_vector
-            - desired_scalar * current_vector
-            + torch.linalg.cross(current_vector, desired_vector, dim=1)
-        )
-        error_scalar = desired_scalar * current_scalar + torch.sum(
-            desired_vector * current_vector, dim=1, keepdim=True
-        )
-        sign = torch.where(
-            error_scalar >= 0.0,
-            torch.ones_like(error_scalar),
-            -torch.ones_like(error_scalar),
-        )
-        orientation_error = 2.0 * sign * error_vector
-        # True shortest rotation angle (0..pi), while retaining the original
-        # quaternion error vector for the unsaturated PD response.
-        remaining_angle = 2.0 * torch.atan2(
-            torch.linalg.norm(error_vector, dim=1, keepdim=True),
-            torch.abs(error_scalar),
-        )
-        desired_angular_velocity = self._desired_angular_velocity(
-            orientation_error, remaining_angle
-        )
-        angular_acceleration = self.cfg.angular_velocity_gain_per_s * (
-            desired_angular_velocity - angular_velocity
-        )
-        normalized_torque = (
-            mission.inertia_kgm2
-            * angular_acceleration
-            / mission.max_torque_nm
-        )
-        return normalized_torque.clamp(-1.0, 1.0)
-
-    def _desired_angular_velocity(
-        self, orientation_error: torch.Tensor, remaining_angle: torch.Tensor
-    ) -> torch.Tensor:
-        """Cap a turn-rate request, then taper it through the braking angle.
-
-        Like approach translation, this bounds a target velocity, not PhysX
-        state. Where neither cap binds, kd * (target - omega) is exactly the
-        original kp * quaternion_error - kd * omega. Gains still set response;
-        torque saturation and latency can produce actual-speed overshoot.
-        """
-        mission = self.mission_cfg
-        desired = (self.cfg.attitude_gain_per_s2
-                   / self.cfg.angular_velocity_gain_per_s) * orientation_error
-        allowed_speed = mission.angular_velocity_limit_radps * (
-            remaining_angle / mission.angular_braking_angle_rad
-        ).clamp(0.0, 1.0).sqrt()
-        desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
-        return desired * (allowed_speed / desired_norm.clamp_min(1e-12)).clamp(max=1.0)

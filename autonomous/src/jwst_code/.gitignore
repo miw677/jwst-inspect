@@ -13,13 +13,9 @@ __pycache__/
 NvStreamer*.etli
 
 # Generated benchmark artifacts
-out/**
-!out/**/
-!out/**/README.md
-!out/metrics/20260730T011947Z_numpy_10ep_seed20260904_episodes.csv
-!out/metrics/20260730T011947Z_numpy_10ep_seed20260904_gate.json
-!out/metrics/20260730T012653Z_numpy_100ep_seed20260904_episodes.csv
-!out/metrics/20260730T012653Z_numpy_100ep_seed20260904_gate.json
+output/**
+!output/**/
+!output/**/README.md
 
 # Local editor and environment files
 .vscode/

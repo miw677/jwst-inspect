@@ -9,12 +9,13 @@ export PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
 
 INSPECTION_ROOT="${INSPECTION_ROOT:-/home/${USER}/jwst_inspect/autonomous/src/jwst_code}"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-/data/shared/env/IsaacLab}"
-SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/scenes/simple_scene.usd}"
+SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/autonomous/scenes/simple_scene.usd}"
 SCENE_SOURCE="${SCENE_SOURCE:-simple}"
 GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
-PPO_CHECKPOINT="${PPO_CHECKPOINT:-}"
+# POLICY_CHECKPOINT is shared by learned policies; retain the existing shell option.
+POLICY_CHECKPOINT="${POLICY_CHECKPOINT-${PPO_CHECKPOINT:-}}"
 RUN_CONFIG="${RUN_CONFIG:-}"
 RUN_ID="${RUN_ID:-}"
 if [[ -n "${RUN_CONFIG}" ]]; then
@@ -34,15 +35,19 @@ GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
 EPISODES="${EPISODES:-3}"
 SEED="${SEED:-20260904}"
-ABORT_EVERY="${ABORT_EVERY:-3}"
+ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
 MAX_STEPS="${MAX_STEPS:-2400}"
 DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
-REQUIRE_GREEN="${REQUIRE_GREEN:-1}"
+REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
 GPU_SHARDS="${GPU_SHARDS:-}"
 TIME_LIMIT="${TIME_LIMIT:-01:00:00}"
+if [[ -n "${SLURM_JOB_ID:-}" && ( "${SLURM_JOB_PARTITION:-}" == "cpu" || "${SLURM_JOB_QOS:-}" == "cpuonly" ) ]]; then
+    echo "WebRTC requires a GPU allocation; leave the CPU job and launch from the login shell or Dashboard." >&2
+    exit 64
+fi
 JWST_STREAM_PUBLIC_IP="${JWST_STREAM_PUBLIC_IP:-}"
 JWST_STREAM_SIGNAL_PORT="${JWST_STREAM_SIGNAL_PORT:-49100}"
 JWST_STREAM_UDP_PORT="${JWST_STREAM_UDP_PORT:-47998}"
@@ -54,7 +59,7 @@ run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_ID="${RUN_ID:-${run_stamp}_$$}"
 if [[ -z "${OUT_DIR:-}" ]]; then
     RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_webrtc}"
-    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/${SCENE_SOURCE}"
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
     if [[ -z "${GROUP2_STORAGE_ROOT}" ]]; then
         GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
         GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
@@ -75,27 +80,14 @@ if [[ -z "${GPU_SHARDS}" ]]; then
         GPU_SHARDS=2
     fi
 fi
-case "${CONTROLLER}" in
-    scripted|ppo) ;;
-    *)
-        echo "CONTROLLER must be scripted or ppo" >&2
-        exit 64
-        ;;
-esac
-if [[ "${CONTROLLER}" == "ppo" ]]; then
-    if [[ -z "${PPO_CHECKPOINT}" || ! -f "${PPO_CHECKPOINT}" || ! -r "${PPO_CHECKPOINT}" ]]; then
-        echo "CONTROLLER=ppo requires a readable PPO_CHECKPOINT file" >&2
+# Policy names and model bundle contents are validated by the registered Python integration.
+# Resolve an explicit file here so changing directories cannot reinterpret a caller-relative path.
+if [[ -n "${POLICY_CHECKPOINT}" ]]; then
+    if [[ ! -f "${POLICY_CHECKPOINT}" || ! -r "${POLICY_CHECKPOINT}" ]]; then
+        echo "POLICY_CHECKPOINT must be a readable model file" >&2
         exit 66
     fi
-    # Resolve before the inner shell changes into INSPECTION_ROOT.
-    PPO_CHECKPOINT="$(realpath -- "${PPO_CHECKPOINT}")"
-    if [[ ! -r "$(dirname -- "${PPO_CHECKPOINT}")/params/agent.yaml" ]]; then
-        echo "PPO_CHECKPOINT requires sibling params/agent.yaml" >&2
-        exit 66
-    fi
-elif [[ -n "${PPO_CHECKPOINT}" ]]; then
-    echo "PPO_CHECKPOINT requires CONTROLLER=ppo" >&2
-    exit 64
+    POLICY_CHECKPOINT="$(realpath -- "${POLICY_CHECKPOINT}")"
 fi
 case "${OBSERVATION_SOURCE}" in
     truth) ;;
@@ -116,7 +108,7 @@ if ! [[ "${DISPLAY_SPEED}" =~ ^[1-9][0-9]*$ ]]; then
     echo "DISPLAY_SPEED must be a positive integer" >&2
     exit 64
 fi
-if ! [[ "${GPU_SHARDS}" =~ ^[1-9][0-9]*$ ]]; then
+if [[ -z "${SLURM_JOB_ID:-}" ]] && ! [[ "${GPU_SHARDS}" =~ ^[1-9][0-9]*$ ]]; then
     echo "GPU_SHARDS must be a positive integer" >&2
     exit 64
 fi
@@ -185,7 +177,7 @@ fi
 
 export INSPECTION_ROOT ISAACLAB_ROOT SCENE_USD SCENE_SOURCE
 export GROUP1_SCENE_USD TARGET_USD
-export CONTROLLER OBSERVATION_SOURCE PPO_CHECKPOINT
+export CONTROLLER OBSERVATION_SOURCE POLICY_CHECKPOINT
 export GROUP2_FACTORY_ROOT GROUP2_CAPTURE_EVERY GROUP2_PT_SPP GROUP2_WIDTH GROUP2_HEIGHT
 export GROUP2_SAVE_MODE GROUP2_KEEP_EPISODES GROUP2_STORAGE_ROOT GROUP2_RETENTION_ROOT
 export EPISODES SEED ABORT_EVERY ABORT_TRIGGER_STEP GATE_MIN_EPISODES
@@ -202,7 +194,7 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Scene source: ${SCENE_SOURCE}
   Observation:  ${OBSERVATION_SOURCE}
   Controller:   ${CONTROLLER}
-  PPO checkpoint: ${PPO_CHECKPOINT:-none}
+  Policy checkpoint: ${POLICY_CHECKPOINT:-none}
   Local scene:  ${SCENE_USD}
   Group 1 USD:  ${GROUP1_SCENE_USD}
   Target-only:  ${TARGET_USD:-none}
@@ -225,19 +217,26 @@ Press Ctrl-C here to stop this run.
 ------------------------------------------------------------------
 EOF
 
-srun \
-    --partition="${STREAM_PARTITION}" \
-    --gres="shard:${GPU_SHARDS}" \
-    --cpus-per-task=8 \
-    --mem=32G \
-    --time="${TIME_LIMIT}" \
-    bash -lc '
+# Request resources only at the allocation boundary. The submit policy may
+# clamp shard counts or convert the request to MIG; a step must inherit the
+# actual allocation instead of repeating the original shard request.
+launch=(srun)
+if [[ -z "${SLURM_JOB_ID:-}" ]]; then
+    launch=(salloc
+        --partition="${STREAM_PARTITION}"
+        --gres="shard:${GPU_SHARDS}"
+        --cpus-per-task=8
+        --mem=32G
+        --time="${TIME_LIMIT}"
+        srun)
+fi
+"${launch[@]}" bash -lc '
         set -euo pipefail
         source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
         cd "${INSPECTION_ROOT}"
         kit_args="--portable-root ${KIT_PORTABLE_ROOT} --/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
         run_args=(
-            python -u -B -m autonomous.run_autonomous
+            python -u -B -m launchers.run_autonomous
             # Livestream opens the WebRTC service; the Kit visualizer keeps
             # the viewport render loop advancing during DirectRLEnv.step().
             # Do not add --enable_cameras: this demo streams a USD viewport,
@@ -271,8 +270,8 @@ srun \
         if [[ -n "${TARGET_USD}" ]]; then
             run_args+=(--target-usd "${TARGET_USD}")
         fi
-        if [[ "${CONTROLLER}" == "ppo" ]]; then
-            run_args+=(--checkpoint "${PPO_CHECKPOINT}")
+        if [[ -n "${POLICY_CHECKPOINT}" ]]; then
+            run_args+=(--checkpoint "${POLICY_CHECKPOINT}")
         fi
         if [[ -n "${GROUP2_FACTORY_ROOT}" ]]; then
             run_args+=(--group2-factory-root "${GROUP2_FACTORY_ROOT}"

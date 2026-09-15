@@ -1,0 +1,615 @@
+"""Group 3 inspection state, actuator processing, reset/step and shared episode execution.
+
+PhysX owns the real body. InspectionEnvironment consumes complete kinematic snapshots, maintains task history
+once per control step, and returns task results. It does not advance physics or create images.
+The module-level run_inspection() drives an engine-backed environment and policy; its environment.step(action)
+advances physics, while the core step(state, step_count, step_id=...) evaluates the resulting state.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Generator
+from contextlib import nullcontext
+from typing import Any
+
+import torch
+
+from autonomous.environment.definitions import (
+    ACTION_SIZE, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY, OBS_POSITION, PHASE_NAMES, FreeFlyerConfig,
+    MissionEvaluation, MissionPhase, MissionProgress, TargetRelativeState, build_telemetry,
+)
+from autonomous.environment.flight_math import (
+    applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
+    orbit_plane_normal, relative_motion_geometry, sample_directions_in_cone,
+)
+from autonomous.environment.nbv_planner import NBVPlanner
+from autonomous.environment.task_rules import (
+    FLIGHT_COMMAND_PHASES, MANEUVER_RADIAL_SPEED_TOLERANCE_MPS, allowed_flight_commands, compute_reward,
+    compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
+    update_mission_progress,
+)
+from autonomous.evaluation.recorder import build_telemetry_row
+
+
+class InspectionEnvironment:
+    """Maintain batched task state independently of the engine, policy implementation and image capture.
+
+    State arrays use Torch on the configured device. Positions are relative to the task origin in world axes;
+    attitudes use XYZW quaternions, velocities use m/s and rad/s. Each environment owns its episode history.
+    """
+
+    # ====================================================================================================
+    # CONFIGURATION AND TASK STATE
+    # ====================================================================================================
+    def __init__(
+        self, cfg: FreeFlyerConfig, num_envs: int = 1, device: str | torch.device = "cpu",
+        *, visual_target_relative_m: tuple[float, float, float] = (0, 0, 0),
+    ) -> None:
+        """Allocate task arrays; reset() selects the initial state and navigation goal."""
+        self.mission_cfg = cfg
+        self.step_dt = cfg.dt_s
+        self.device = torch.device(device)
+        self.num_envs = num_envs
+        self.visual_target = torch.as_tensor(
+            visual_target_relative_m, dtype=torch.float32, device=self.device
+        ).reshape(1, 3)
+
+        # Episode identity and per-environment clocks.
+        self.step_count = torch.zeros(num_envs, dtype=torch.long, device=self.device)
+        self._episode_seed = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+        self._episode_id = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+
+        # Current-cycle coverage and cumulative coverage over the whole episode.
+        self._surface_normals = torch.tensor(
+            fibonacci_sphere(self.mission_cfg.coverage_patches), dtype=torch.float32, device=self.device
+        )
+        self._covered = torch.zeros(
+            self.num_envs, self.mission_cfg.coverage_patches, dtype=torch.bool, device=self.device
+        )
+        self._unique_covered = torch.zeros_like(self._covered)
+        self._cycle_id = torch.ones(self.num_envs, dtype=torch.long, device=self.device)
+
+        # Phase, stable-hold duration, abort state and locked NBV goals.
+        self._hold_steps = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+        self._phase = torch.full(
+            (self.num_envs,), int(MissionPhase.APPROACH), dtype=torch.long, device=self.device
+        )
+        self._abort_requested = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self._abort_trigger_step = torch.full(
+            (self.num_envs,), self.mission_cfg.abort_trigger_step, dtype=torch.long, device=self.device
+        )
+        self.planner = NBVPlanner(cfg, self._surface_normals, num_envs, self.device)
+
+        # Each accepted retreat gets an identity. The latest completion stays true until another retreat starts;
+        # completed_count preserves all prior retreats. Event flags describe only one evaluated control step.
+        self._abort_id = torch.zeros_like(self.step_count)
+        self._abort_completed_count = torch.zeros_like(self.step_count)
+        self._abort_succeeded = torch.zeros_like(self._abort_requested)
+        self._abort_event = torch.zeros_like(self._abort_requested)
+        self._return_event = torch.zeros_like(self._abort_requested)
+        self._abort_completed_event = torch.zeros_like(self._abort_requested)
+        self._return_completed_event = torch.zeros_like(self._abort_requested)
+        self._had_violation = torch.zeros_like(self._abort_requested)
+        self._departure_tangent = torch.zeros(num_envs, 3, device=self.device)
+        self._orbit_normal = torch.zeros_like(self._departure_tangent)
+
+        # Normalized commands and their delayed, actually applied values: (N, 6).
+        self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
+        self._applied_actions = torch.zeros_like(self._commanded_actions)
+        self._action_buffer = torch.zeros(
+            self.mission_cfg.latency_steps + 1, self.num_envs, ACTION_SIZE, device=self.device
+        )
+
+        # The engine may request rewards and termination separately for the same control step.
+        self._last_evaluated_step_id = -1
+        self._last_telemetry: dict[str, Any] = {}
+        self._terminal_telemetry: dict[str, Any] | None = None
+
+    # ====================================================================================================
+    # EPISODE RESET
+    # ====================================================================================================
+    def reset(
+        self, env_ids: torch.Tensor | None = None, *, seed: int = 0, preserve_terminal: bool = False,
+    ) -> TargetRelativeState:
+        """Reset selected task histories and return initial kinematics for the caller to write into physics.
+
+        env_ids selects K environments from the batch; None selects all. Returned state arrays contain K rows.
+        seed records episode provenance here; the engine/caller seeds Torch before sampling.
+        preserve_terminal keeps the completed-step cache available across the engine's automatic reset.
+        """
+        if env_ids is None:
+            env_ids = torch.arange(self.num_envs, device=self.device)
+
+        # Clear only the selected environments' actuator and task histories.
+        self._action_buffer[:, env_ids, :] = 0
+        self._commanded_actions[env_ids] = 0
+        self._applied_actions[env_ids] = 0
+        self._covered[env_ids] = False
+        self._unique_covered[env_ids] = False
+        self._cycle_id[env_ids] = 1
+        self.planner.goal_reached_event[env_ids] = False
+        self._hold_steps[env_ids] = 0
+        self._phase[env_ids] = int(MissionPhase.APPROACH)
+        self._abort_requested[env_ids] = False
+        self._abort_trigger_step[env_ids] = self.mission_cfg.abort_trigger_step
+        self._episode_id[env_ids] += 1
+        self._episode_seed[env_ids] = int(seed)
+        self.step_count[env_ids] = 0
+        for history in (
+            self._abort_id, self._abort_completed_count, self._abort_succeeded, self._abort_event,
+            self._return_event, self._abort_completed_event, self._return_completed_event,
+            self._had_violation, self._departure_tangent, self._orbit_normal,
+        ):
+            history[env_ids] = 0
+
+        # Explicit resets discard old results; automatic resets preserve them for reward and telemetry reads.
+        if not preserve_terminal:
+            self._last_evaluated_step_id = -1
+            self._terminal_telemetry = None
+            self._last_telemetry = {}
+
+        # Preserve the sampling order: direction, distance, then small inward speed.
+        count = len(env_ids)
+        initial_direction = sample_directions_in_cone(
+            count, self.mission_cfg.approach_axis_xyz,
+            self.mission_cfg.corridor_half_angle_deg * 0.6, device=self.device,
+        )
+        self.planner.select_and_lock_goal(env_ids, initial_direction, self._covered)
+        initial_distance_m = torch.empty(count, device=self.device).uniform_(
+            self.mission_cfg.approach_start_min_m, self.mission_cfg.approach_start_max_m
+        )
+        initial_quaternion_xyzw = torch.tensor((0., 0., 0., 1.), device=self.device).repeat(count, 1)
+        initial_speed_mps = torch.empty(count, device=self.device).uniform_(0.0, 0.02)
+        return TargetRelativeState(
+            initial_direction * initial_distance_m[:, None], initial_quaternion_xyzw,
+            -initial_direction * initial_speed_mps[:, None], torch.zeros(count, 3, device=self.device),
+        )
+
+    # ====================================================================================================
+    # POLICY OBSERVATION AND CAMERA POINTING
+    # ====================================================================================================
+    def build_policy_observation(self, state: TargetRelativeState) -> torch.Tensor:
+        """Build the shared (N, 18) policy observation from kinematics and current task history.
+
+        Optional noise affects normalized position and linear-velocity entries. Each call samples its own noise;
+        image capture does not control this path or replace the supplied state.
+        """
+        observation = state.to_policy_observation(
+            coverage_fraction=self._covered.float().mean(dim=1),
+            abort_requested=self._abort_requested, cfg=self.mission_cfg,
+        )
+        if self.mission_cfg.sensor_noise_std > 0:
+            for field_slice in (OBS_POSITION, OBS_LINEAR_VELOCITY):
+                observation[:, field_slice] += (
+                    torch.randn_like(observation[:, field_slice]) * self.mission_cfg.sensor_noise_std
+                )
+        return observation
+
+    def compute_target_direction(self, state: TargetRelativeState) -> torch.Tensor:
+        """Return desired camera pointing directions (N, 3) toward the visual target, in world axes."""
+        return direction_to_target(state.position_m, self.visual_target)
+
+    def compute_camera_pointing(
+        self, state: TargetRelativeState,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return actual camera boresight (N, 3), pointing error in degrees (N,), and aligned flags (N,)."""
+        return compute_camera_pointing(
+            state.quaternion_xyzw, self.compute_target_direction(state),
+            self.mission_cfg.camera_alignment_tolerance_deg,
+        )
+
+    def get_controller_inputs(self, observation: torch.Tensor, state: TargetRelativeState) -> dict[str, Any]:
+        """Attach current maneuver, navigation and pointing inputs without changing the supplied observation."""
+        observation = observation.clone()
+        observation[:, OBS_ABORT_REQUESTED] = self._abort_requested.to(observation)
+        return {
+            "observation": observation,
+            "navigation_goal": self.planner.goal_direction.detach().clone(),
+            "pointing_direction": self.compute_target_direction(state).detach().clone(),
+            "inspection_enabled": (self._phase == MissionPhase.INSPECT).detach().clone(),
+            "flight_phase": self._phase.detach().clone(),
+            "orbit_normal": self._orbit_normal.detach().clone(),
+        }
+
+    # ====================================================================================================
+    # USER MANEUVERS: VALIDATE AT THE CURRENT PHYSICAL CONTROL BOUNDARY
+    # ====================================================================================================
+    def request_flight_command(
+        self, command: str, state: TargetRelativeState, *, episode_id: int | None = None, abort_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply an eligible maneuver at the physical control boundary and return its acceptance status.
+
+        State covers the full batch; optional episode/retreat identities filter eligible environments. The shared
+        rule table defines allowed phases. Stale or unavailable requests are rejected rather than queued.
+        """
+        if command not in FLIGHT_COMMAND_PHASES:
+            raise ValueError(f"Unknown flight command: {command}")
+        eligible = self._phase == FLIGHT_COMMAND_PHASES[command]
+        if episode_id is not None:
+            eligible &= self._episode_id == int(episode_id)
+        if abort_id is not None:
+            eligible &= self._abort_id == int(abort_id)
+        if not eligible.any():
+            return {"accepted": False, "command": command, "reason": "Flight state changed or command unavailable"}
+        if command == "abort":
+            self._begin_abort(eligible, state.position_m, state.linear_velocity_mps)
+        else:
+            self._phase[eligible] = int(MissionPhase.RETURN)
+            self._abort_requested[eligible] = False
+            self._return_event[eligible] = True
+            self._hold_steps[eligible] = 0
+        return {"accepted": True, "command": command}
+
+    def flight_state(self, index: int = 0) -> dict[str, Any]:
+        """Describe the current phase and legal controls, including the pre-action state used by capture."""
+        phase = PHASE_NAMES[int(self._phase[index])]
+        return {
+            "phase": phase, "episode_id": int(self._episode_id[index]), "abort_id": int(self._abort_id[index]),
+            "available_commands": list(allowed_flight_commands(phase)),
+        }
+
+    def _begin_abort(
+        self, selected: torch.Tensor, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
+    ) -> None:
+        """Start retreats for a boolean (N,) selection and preserve their original tangential motion.
+
+        Position and velocity are (N, 3) in task-relative world axes, measured in metres and m/s. Only selected
+        maneuver fields and hold counters change; physical state, episode clocks and cumulative history survive.
+        """
+        radial = position_m / torch.linalg.norm(position_m, dim=1, keepdim=True).clamp_min(1e-8)
+        tangent = linear_velocity_mps - (linear_velocity_mps * radial).sum(dim=1, keepdim=True) * radial
+        self._departure_tangent[selected] = tangent[selected]
+        self._abort_id[selected] += 1
+        self._abort_succeeded[selected] = False
+        self._abort_requested[selected] = True
+        self._abort_event[selected] = True
+        self._phase[selected] = int(MissionPhase.ABORT)
+        self._hold_steps[selected] = 0
+
+    # ====================================================================================================
+    # ACTUATOR PROCESSING
+    # ====================================================================================================
+    def prepare_action(self, actions: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m.
+
+        The queue has latency_steps + 1 entries. After shifting in this command, its oldest entry is applied.
+        This method prepares the wrench; the engine bridge applies it and advances physics.
+        """
+        self._commanded_actions = actions.clone().clamp(-1.0, 1.0)
+        self._action_buffer[:-1] = self._action_buffer[1:].clone()
+        self._action_buffer[-1] = self._commanded_actions
+        self._applied_actions = self._action_buffer[0].clone()
+        return (
+            self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n,
+            self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm,
+        )
+
+    # ====================================================================================================
+    # CONTROL-STEP EVALUATION
+    # ====================================================================================================
+    def step(
+        self, state: TargetRelativeState, step_count: torch.Tensor, *, step_id: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,).
+
+        step_count (N,) contains episode-local counters. step_id identifies the shared engine control step,
+        so repeated reward/termination callbacks return cached results without advancing task history again.
+        """
+        current_step_id = int(step_id)
+        if current_step_id == self._last_evaluated_step_id:
+            return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+        self._last_evaluated_step_id = current_step_id
+        self.step_count = step_count.clone()
+
+        # Advance task history from the state produced by physics.
+        range_m, speed_mps, radial_direction, corridor_angle_deg, progress, evaluation = self._advance_task_state(
+            state.position_m, state.linear_velocity_mps
+        )
+        time_out = self.step_count >= self.mission_cfg.episode_length_steps
+        self._cached_terminated = evaluation.terminated
+        self._cached_time_out = time_out
+
+        # Compute measurements and reward before assembling a snapshot for the recorder.
+        metrics = self._calculate_step_metrics(state, range_m, progress, evaluation, time_out)
+        self._unique_covered |= progress.covered
+        unique_coverage_fraction = self._unique_covered.float().mean(dim=1)
+        self._had_violation |= (
+            evaluation.keepout_violation | evaluation.corridor_violation | evaluation.velocity_violation
+            | evaluation.outside_range | metrics["angular_velocity_violation"]
+        )
+        evaluation.task_success = episode_success(
+            unique_coverage_fraction, self._had_violation,
+            self._abort_id, self._abort_completed_count, self.mission_cfg.coverage_target,
+        )
+        cycle_completed = cycle_completion_mask(progress, evaluation, self.mission_cfg)
+
+        # Assemble every output field once, before clearing cycle history or one-step maneuver events.
+        self._last_telemetry = self._build_step_telemetry(
+            state=state, range_m=range_m, speed_mps=speed_mps, corridor_angle_deg=corridor_angle_deg,
+            progress=progress, evaluation=evaluation, time_out=time_out, metrics=metrics,
+            unique_coverage_fraction=unique_coverage_fraction, cycle_completed=cycle_completed,
+        )
+        self._update_coverage_cycles(radial_direction, cycle_completed)
+        for event in (self._abort_event, self._return_event, self._abort_completed_event, self._return_completed_event):
+            event.zero_()
+
+        # Preserve final results until the recorder reads them, even if the engine resets immediately.
+        if torch.any(self._cached_terminated | self._cached_time_out):
+            self._terminal_telemetry = {
+                key: value.clone() if hasattr(value, "clone") else value
+                for key, value in self._last_telemetry.items()
+            }
+        return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+
+    def _advance_task_state(
+        self, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, MissionProgress, MissionEvaluation]:
+        """Update task history and return shared geometry, progress and safety results.
+
+        Positions/velocities are (N, 3), in metres and m/s. Progress precedes safety and maneuver completion; NBV
+        updates only eligible inspection targets. Return range, speed, radial direction and corridor angle so later
+        evaluation and cycle maintenance reuse this step's geometry.
+        """
+        cfg = self.mission_cfg
+        range_m, speed_mps, radial_direction, corridor_angle_deg, radial_velocity_mps = relative_motion_geometry(
+            position_m, linear_velocity_mps, cfg.approach_axis_xyz
+        )
+
+        progress = update_mission_progress(
+            phase=self._phase, abort_requested=self._abort_requested,
+            abort_trigger_step=self._abort_trigger_step, step_count=self.step_count,
+            hold_steps=self._hold_steps, covered=self._covered, radial_direction=radial_direction,
+            surface_normals=self._surface_normals, range_m=range_m, speed_mps=speed_mps, cfg=cfg,
+        )
+        self._phase = progress.phase
+        self._abort_requested = progress.abort_requested
+        self._hold_steps = progress.hold_steps
+        self._covered = progress.covered
+        if progress.trigger_event.any():
+            self._begin_abort(progress.trigger_event, position_m, linear_velocity_mps)
+            self._abort_trigger_step[progress.trigger_event] = -1
+
+        # Evaluate safety before admitting a completed maneuver or updating inspection targets.
+        evaluation = evaluate_safety_and_outcome(
+            phase=self._phase, abort_requested=self._abort_requested,
+            range_m=range_m, speed_mps=speed_mps, corridor_angle_deg=corridor_angle_deg,
+            radial_velocity_mps=radial_velocity_mps, cfg=cfg,
+        )
+        self._phase = evaluation.phase
+        self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
+        evaluation.phase = self._phase
+        self.planner.update_locked_goal(radial_direction, self._covered, self._phase)
+        return range_m, speed_mps, radial_direction, corridor_angle_deg, progress, evaluation
+
+    def _advance_maneuver(
+        self, position_m: torch.Tensor, range_m: torch.Tensor, radial_direction: torch.Tensor,
+        radial_velocity_mps: torch.Tensor, evaluation: MissionEvaluation,
+    ) -> None:
+        """Complete safe retreats or stable returns without resetting the episode.
+
+        Position/unit direction are (N, 3); range and outward-positive radial speed are (N,) in metres and m/s.
+        Retreat arrival fixes the orbit plane, increments completed retreats and emits one event. Return arrival
+        unlocks inspection and selects its NBV goal. These transitions do not end an episode or choose policy actions.
+        """
+        arrived = (
+            (self._phase == MissionPhase.ABORT) & evaluation.abort_success
+            & ((range_m - self.mission_cfg.abort_orbit_radius_m).abs()
+               <= self.mission_cfg.standoff_tolerance_m) & ~evaluation.terminated
+        )
+        if arrived.any():
+            self._orbit_normal[arrived] = orbit_plane_normal(position_m[arrived], self._departure_tangent[arrived])
+            self._abort_completed_count[arrived] += 1
+            self._abort_succeeded[arrived] = True
+            self._abort_completed_event[arrived] = True
+            self._phase[arrived] = int(MissionPhase.OUTER_ORBIT)
+        returned = (
+            (self._phase == MissionPhase.RETURN) & (self._hold_steps >= self.mission_cfg.hold_min_steps)
+            & (radial_velocity_mps.abs() <= MANEUVER_RADIAL_SPEED_TOLERANCE_MPS) & ~evaluation.terminated
+        )
+        if returned.any():
+            indices = torch.nonzero(returned, as_tuple=False).flatten()
+            self.planner.select_and_lock_goal(indices, radial_direction[indices], self._covered)
+            self._phase[returned] = int(MissionPhase.INSPECT)
+            self._return_completed_event[returned] = True
+
+    def _calculate_step_metrics(
+        self, state: TargetRelativeState, range_m: torch.Tensor, progress: MissionProgress,
+        evaluation: MissionEvaluation, time_out: torch.Tensor,
+    ) -> dict[str, Any]:
+        """Calculate applied-action effort, pointing, reward and termination codes before recording."""
+        cfg = self.mission_cfg
+        translation_effort_ns, attitude_effort_nms = applied_action_effort(
+            self._applied_actions, cfg.max_thrust_n, cfg.max_torque_nm, self.step_dt
+        )
+        angular_speed_radps = torch.linalg.norm(state.angular_velocity_radps, dim=1)
+        angular_velocity_violation = angular_speed_radps > cfg.angular_velocity_limit_radps
+        _, camera_pointing_error_deg, camera_aligned = self.compute_camera_pointing(state)
+        standoff_error_m = torch.abs(range_m - cfg.standoff_m)
+        reward = compute_reward(
+            gained_patches=progress.gained_patches, standoff_error_m=standoff_error_m,
+            translation_effort_ns=translation_effort_ns, evaluation=evaluation,
+            weights=cfg.reward_weights, attitude_effort_nms=attitude_effort_nms,
+        )
+        return {
+            "standoff_error_m": standoff_error_m,
+            "angular_speed_radps": angular_speed_radps,
+            "angular_velocity_violation": angular_velocity_violation,
+            "camera_pointing_error_deg": camera_pointing_error_deg,
+            "camera_aligned": camera_aligned,
+            "new_coverage": progress.gained_patches.float() / float(cfg.coverage_patches),
+            "translation_effort_ns": translation_effort_ns,
+            "attitude_effort_nms": attitude_effort_nms,
+            "reward": reward,
+            "termination_code": compute_termination_codes(self.step_count, evaluation, time_out),
+        }
+
+    def _build_step_telemetry(
+        self, *, state: TargetRelativeState, range_m: torch.Tensor, speed_mps: torch.Tensor,
+        corridor_angle_deg: torch.Tensor, progress: MissionProgress, evaluation: MissionEvaluation,
+        time_out: torch.Tensor, metrics: dict[str, Any], unique_coverage_fraction: torch.Tensor,
+        cycle_completed: torch.Tensor,
+    ) -> dict[str, Any]:
+        """Build the complete step snapshot without changing history or evaluating more rules.
+
+        Read maneuver fields from persistent state, not intermediate arrival candidates. Copy event and cycle fields
+        before their post-recording reset; supplied coverage fractions and completion masks are already computed.
+        """
+        return {
+            **build_telemetry(
+                **metrics,
+                episode_id=self._episode_id.clone(),
+                seed=self._episode_seed.clone(),
+                step=self.step_count.clone(),
+                dt_s=torch.full_like(self.step_count, self.step_dt, dtype=torch.float32),
+                phase_id=self._phase.clone(),
+                position_m=state.position_m.clone(),
+                quaternion_xyzw=state.quaternion_xyzw.clone(),
+                linear_velocity_mps=state.linear_velocity_mps.clone(),
+                angular_velocity_radps=state.angular_velocity_radps.clone(),
+                commanded_action=self._commanded_actions.clone(),
+                applied_action=self._applied_actions.clone(),
+                range_m=range_m.clone(),
+                speed_mps=speed_mps.clone(),
+                navigation_goal_index=self.planner.goal_index.clone(),
+                nbv_goal_reached_event=self.planner.goal_reached_event.clone(),
+                corridor_angle_deg=corridor_angle_deg.clone(),
+                corridor_violation=evaluation.corridor_violation.clone(),
+                keepout_violation=evaluation.keepout_violation.clone(),
+                velocity_violation=evaluation.velocity_violation.clone(),
+                abort_requested=self._abort_requested.clone(),
+                abort_trigger_event=self._abort_event.clone(),
+                abort_success=self._abort_succeeded.clone(),
+                coverage_fraction=progress.coverage_fraction.clone(),
+                task_success=evaluation.task_success.clone(),
+                outside_range=evaluation.outside_range.clone(),
+                time_out=time_out.clone(),
+            ),
+            "cycle_id": self._cycle_id.clone(),
+            "completed_cycles": (self._cycle_id - 1 + cycle_completed.long()),
+            "cycle_completed": cycle_completed.clone(),
+            "unique_coverage_fraction": unique_coverage_fraction,
+            "abort_id": self._abort_id.clone(),
+            "abort_completed_event": self._abort_completed_event.clone(),
+            "return_trigger_event": self._return_event.clone(),
+            "return_completed_event": self._return_completed_event.clone(),
+            "coverage_target": torch.full_like(range_m, self.mission_cfg.coverage_target),
+        }
+
+    def _update_coverage_cycles(
+        self, radial_direction: torch.Tensor, cycle_completed: torch.Tensor,
+    ) -> None:
+        """Start new coverage cycles only after the completed-cycle snapshot has been assembled.
+
+        radial_direction (N, 3) is this step's unit direction; cycle_completed is boolean (N,). Clear only completed
+        cycles and select their next goals. Cumulative coverage, motion, actuator delay and episode clocks survive.
+        This method mutates cycle state, never the recorded telemetry.
+        """
+        if torch.any(cycle_completed):
+            completed_env_ids = torch.nonzero(cycle_completed, as_tuple=False).flatten()
+            self._covered[completed_env_ids] = False
+            self._cycle_id[completed_env_ids] += 1
+            self.planner.select_and_lock_goal(completed_env_ids, radial_direction[completed_env_ids], self._covered)
+
+    # ====================================================================================================
+    # ABORT SCHEDULING AND RESULT ACCESS
+    # ====================================================================================================
+    def set_abort_trigger_step(self, step: int) -> None:
+        """Set the episode-local abort trigger for all environments; a negative step disables the trigger."""
+        self._abort_trigger_step.fill_(int(step))
+
+    def get_last_telemetry(self) -> dict[str, Any]:
+        """Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step."""
+        source = self._terminal_telemetry if self._terminal_telemetry is not None else self._last_telemetry
+        result = {key: value.clone() if hasattr(value, "clone") else value for key, value in source.items()}
+        self._terminal_telemetry = None
+        return result
+
+
+# ========================================================================================================
+# SHARED EPISODE EXECUTION
+# ========================================================================================================
+def run_inspection(
+    args: Any, environment: Any, controller: Any, recorder: Any, *, control: Any,
+    on_episode_start: Callable[..., Any] | None = None, on_step_start: Callable[..., Any] | None = None,
+    on_step_end: Callable[..., Any] | None = None, on_episode_end: Callable[..., Any] | None = None,
+    step_context: Callable[[], Any] = nullcontext, cooperative: bool = False,
+) -> Generator[Any, None, Any]:
+    """Drive an engine-backed environment through episodes with optional platform callbacks.
+
+    The supplied environment accepts actions and advances physics; its adapter delegates task evaluation to
+    InspectionEnvironment. Start callbacks are generators that may yield for external I/O; end callbacks
+    complete synchronously. They do not supply policy observations or maintain another navigation history.
+    Cooperative execution also yields at control checkpoints and inside the platform's step context.
+    """
+    stopped = False
+    for episode in range(1, args.episodes + 1):
+        # Check stop/pause before beginning another episode.
+        can_continue = control.command() != "stop"
+        if can_continue and episode > 1:
+            if cooperative:
+                can_continue = yield from control.checkpoint_steps(recorder)
+            else:
+                can_continue = control.checkpoint(recorder)
+        if not can_continue:
+            stopped = True
+            break
+
+        # Initialize the engine, platform hooks, abort schedule, policy and recorder in that order.
+        seed = args.seed + episode - 1
+        observation, _ = environment.reset(seed=seed)
+        if on_episode_start is not None:
+            ready = yield from on_episode_start(episode, seed)
+            if ready is False:
+                stopped = True
+                break
+        abort_step = -1
+        if args.abort_every > 0 and episode % args.abort_every == 0:
+            abort_step = args.abort_trigger_step
+        environment.set_abort_trigger_step(abort_step)
+        controller.reset()
+        recorder.begin_episode()
+
+        step = 0
+        while True:
+            # A control checkpoint is a boundary where pause/stop can take effect before the next action.
+            if cooperative:
+                can_continue = yield from control.checkpoint_steps(recorder)
+            else:
+                can_continue = control.checkpoint(recorder)
+            if not can_continue:
+                stopped = True
+                break
+            request = control.consume_flight_request()
+            if request is not None:
+                # Public episode IDs belong to this loop; native engines may perform extra automatic resets.
+                if int(request["episode_id"]) != episode:
+                    result = {"accepted": False, "command": request["command"], "reason": "Episode changed"}
+                else:
+                    result = environment.request_flight_command(request["command"], abort_id=request["abort_id"])
+                recorder.update_runtime(last_flight_command={"id": request["id"], **result})
+            if on_step_start is not None:
+                yield from on_step_start(episode, seed, step)
+
+            inputs = environment.get_controller_inputs(observation)
+            action = controller.act(**inputs)
+            observation, _, terminated, truncated, _ = environment.step(action)
+            step += 1
+
+            row = build_telemetry_row(environment.get_last_telemetry(), backend=args.backend)
+            row.update(episode_id=episode, seed=seed)
+            if on_step_end is not None:
+                on_step_end(step, action, row)
+            recorder.append(row)
+
+            # The platform context services GUI/video without advancing physics.
+            with step_context() if cooperative else nullcontext():
+                yield None
+            if bool(terminated[0].item()) or bool(truncated[0].item()):
+                break
+
+        # Preserve partial results on manual stop, otherwise finalize the completed episode.
+        if on_episode_end is not None:
+            on_episode_end(not stopped)
+        recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else None)
+        if stopped:
+            break
+    return recorder.finish(state="stopped" if stopped else "completed")

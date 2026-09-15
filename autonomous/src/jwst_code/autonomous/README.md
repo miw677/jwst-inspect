@@ -1,27 +1,22 @@
-# Autonomous Runtime
+# Autonomous inspection core
 
-`run_autonomous.py` is the main entry. It starts the repository-owned Isaac
-environment, runs the controller, and sends each flight to evaluation.
+Group 3 owns the shared state contract, flight mathematics, task rules, NBV,
+task state, policies, evaluation and its Simple test scene here.
 
-- `mission/`: simulator-independent data contract and mission rules.
-- `simulator/isaac_scene_loader.py`: mount simple or Group 1 into Isaac Lab's
-  existing environment root and return one normalized scene contract.
-- `simulator/isaac_environment.py`: PhysX lifecycle, state, mission evaluation,
-  force/torque application, reset, and telemetry.
-- `simulator/isaac_visualization.py`: display-only trajectory and camera ray.
-- `controllers/`: scripted control and PPO checkpoint inference; training and BC are separate future work. PPO ignores explicit NBV/pointing hints.
-- `evaluation/`: full telemetry, compact 25-column episode metrics, and gate.
+- `environment/definitions.py`: state/configuration and the 18-D / 6-D contract.
+- `environment/flight_math.py`: geometry, camera transforms and actuator formulas.
+- `environment/task_rules.py`: phase, coverage eligibility, safety, reward and termination.
+- `environment/nbv_planner.py`: goal scoring, locking and reselection.
+- `environment/inspection_environment.py`: one task-state owner and the shared run function.
+- `controllers/`: Scripted and saved PPO inference; no placeholder BC implementation.
+- `evaluation/`: recording, metrics and gate checks.
+- `scenes/`: the Group 3 Simple USD scene.
 
-The only launch path is `python -m autonomous.run_autonomous`, normally called
-by one of the two scripts under `sbatch/`.
+The core imports no `interface`, Isaac, USD, Dashboard or seat module.
+Physics integration and render I/O belong to `../interface/isaac/`.
+The engine bridge supplies actual kinematics and applies computed wrenches.
+Changing capture settings does not select another observation/decision pipeline.
+The runtime remains truth-only; a validated image-to-state model is future work.
 
-The default `--scene-source simple` uses the repository scene. The same
-`isaac_scene_loader.py` path lets `--scene-source group1` mount the published scene,
-retains its static collision/material/lighting/semantic layers, adds the same
-Group 3 Inspector, and updates the shared mission configuration from the
-authored Group 1 safety-zone radii.
-
-The main command keeps scene, observation, and controller choices separate.
-Today the runnable combinations use `--observation-source truth` and
-`--controller scripted`; Group 2 RT/PT observations remain reserved until a
-compatible target-relative state model and checkpoint are published.
+See the [package structure and runtime overview](../README.md),
+[usage](../HOW_TO_USE.md), and [validation](../../outputs/interface_cleanup_2026-09-14/RESULTS.md).
