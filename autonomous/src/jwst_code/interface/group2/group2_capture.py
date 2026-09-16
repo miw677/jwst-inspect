@@ -1,7 +1,7 @@
 """Capture paired Group 2 RGB images from the Inspector's current physical state.
 
-One hidden sensor viewport owns the render product. The overview holds its last frame while RT/PT settings change.
-The existing Isaac guard freezes physics and restores display state; storage owns publication and retention.
+One hidden sensor viewport owns the render product; overview updates are suspended while RT/PT settings change.
+The Isaac guard owns physics and saved display restoration; storage owns publication and retention.
 Only the reviewed Factory renderer is reused: no dataset randomization, model inference or second app is started.
 """
 
@@ -22,7 +22,6 @@ from interface.group2.group2_storage import Group2Storage
 from interface.isaac.isaac_camera_display import (
     CaptureCamera, hide_flight_guides, pause_physics_for_rendering,
     wait_for_viewport_frames_steps, drive_updates, drive_updates_async,
-    restore_overview_frames_steps,
 )
 
 
@@ -135,10 +134,10 @@ class Group2Capture:
     # --- Private initialization and the shared physics guard ----------------------------------------------
     def _initialize_sensor_viewport(self, widget_type, resolution):
         """Create/synchronize the sensor camera and bind a hidden, independent render product while frozen."""
-        with self._freeze_physics() as physical:
+        with self._freeze_physics() as paused:
             self.sensor_camera = CaptureCamera(self.viewport.stage, self.scene)
             self.camera_path = self.sensor_camera.path
-            self.sensor_camera.sync_from_body_pose(physical["pose"][0])
+            self.sensor_camera.sync_from_body_pose(paused.physical_snapshot["pose"][0])
             self.sensor_widget = widget_type(
                 usd_context_name=self.viewport.usd_context_name,
                 camera_path=self.camera_path, resolution=tuple(resolution),
@@ -178,11 +177,10 @@ class Group2Capture:
             frame_id=frame_id, episode=episode, seed=seed, step=step, dt_s=dt_s, true_state=true_state,
         )
         record["phase"] = phase
-        overview_mode = self.settings.get("/rtx/rendermode")
         try:
-            with self._freeze_physics() as physical:
+            with self._freeze_physics() as paused:
                 with hide_flight_guides(self.viewport.stage):
-                    self._prepare_sensor_frame(record, true_state, physical["pose"][0])
+                    self._prepare_sensor_frame(record, true_state, paused.physical_snapshot["pose"][0])
                     try:
                         self.sensor_viewport.updates_enabled = True
                         yield from self.factory.capture_pair_steps(frame_id, self.camera_path)
@@ -192,8 +190,8 @@ class Group2Capture:
                                 (Path(self.factory.output_dir) / f"rgb_{renderer}_{frame_id:04d}.png").chmod(0o660)
                     finally:
                         self.sensor_viewport.updates_enabled = False
-                # Both drivers service the same frame wait while physics and the timeline remain frozen.
-                yield from restore_overview_frames_steps(self.viewport, self.settings, overview_mode)
+                # Guide visibility is restored first; Isaac owns settings restoration and the frozen frame wait.
+                yield from paused.refresh_overview_steps()
 
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
@@ -286,13 +284,12 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             self.initialized = True
 
         def capture_pair_steps(self, frame_id, camera_path):
-            """Capture RT then PT for one frame ID and select RT again after both images finish."""
+            """Capture RT then PT for one frame ID; the outer Isaac guard owns display restoration."""
             for mode, name, spp in (
                 (self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
                 (self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
-            self.settings.set("/rtx/rendermode", self.realtime_renderer)
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
             """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG."""

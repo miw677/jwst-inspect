@@ -102,6 +102,7 @@ class OnlineEpisodeMetrics:
         self.count = self.error_count = self.camera_count = self.aligned_count = 0
         self.error_sum = self.error_max = 0.0
         self.previous_position = None
+        self.previous_phase = None
         self.abort_time = None
         self.active_abort_id = 0
         self.completed_abort_id = 0
@@ -112,7 +113,8 @@ class OnlineEpisodeMetrics:
             min_range_m=math.inf, max_speed_mps=0.0, max_angular_speed_radps=0.0, path_length_m=0.0,
             translation_effort_ns=0.0, attitude_effort_nms=0.0,
             abort_injected=False, abort_success=False, abort_response_time_s=math.nan,
-            abort_count=0, abort_completed_count=0, return_to_inspect_count=0,
+            hover_count=0, hover_steps=0,
+            abort_count=0, abort_steps=0, abort_completed_count=0, return_to_inspect_count=0,
             episode_return=0.0, completed_cycles=0, unique_coverage_fraction=0.0,
         )
         for name in ("keepout", "corridor", "velocity", "angular_velocity"):
@@ -127,6 +129,16 @@ class OnlineEpisodeMetrics:
             metrics.update(episode_id=int(_read_scalar(row, "episode_id")), seed=int(_read_scalar(row, "seed")))
         metrics["duration_s"] += _read_scalar(row, "dt_s")
         self.set_outcome(row.get("episode_status", "running"), row.get("termination_reason"))
+
+        # Count recorded phase rows; each contiguous hover segment starts one hover. Outer orbit and return
+        # are separate phases, so neither contributes to outward-retreat steps. Pause produces no new row.
+        phase = row.get("phase")
+        if phase == "hover":
+            metrics["hover_count"] += int(self.previous_phase != "hover")
+            metrics["hover_steps"] += 1
+        elif phase == "abort":
+            metrics["abort_steps"] += 1
+        self.previous_phase = phase
 
         # Coverage and events are step facts. Cumulative values are computed here, never copied from UI caches.
         metrics["final_coverage"] = _read_scalar(row, "coverage_fraction")
@@ -149,8 +161,8 @@ class OnlineEpisodeMetrics:
             metrics["path_length_m"] += float(np.linalg.norm(position - self.previous_position))
         self.previous_position = position
 
-        # Measure distance/camera quality only during nominal hold/inspection, never during retreat or return.
-        nominal = row.get("phase") in {"hold", "inspect", "complete"} and not _read_flag(row, "abort_requested")
+        # Include manual hover in inspection quality; retreat/return remain outside the nominal distance band.
+        nominal = phase in {"hold", "inspect", "hover", "complete"} and not _read_flag(row, "abort_requested")
         pointing = _read_scalar(row, "camera_pointing_error_deg", math.nan)
         if nominal:
             if "standoff_error_m" in row:

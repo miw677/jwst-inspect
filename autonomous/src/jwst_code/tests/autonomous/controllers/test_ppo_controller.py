@@ -96,7 +96,8 @@ def policy_container_double(monkeypatch):
     return PolicyInputs
 
 
-def test_manual_maneuvers_override_only_selected_ppo_rows(policy_container_double):
+@pytest.mark.parametrize("manual_phase", ["ABORT", "HOVER"])
+def test_manual_maneuvers_override_only_selected_ppo_rows(policy_container_double, manual_phase):
     """Keep the learned actor in inspection; explicit maneuvers use the common bounded flight controller."""
     import torch
     from autonomous.controllers.scripted_controller import ScriptedFlightController
@@ -109,14 +110,17 @@ def test_manual_maneuvers_override_only_selected_ppo_rows(policy_container_doubl
     observation = torch.zeros(2, 18)
     observation[:, 0] = cfg.standoff_m / cfg.max_range_m
     observation[:, 6] = 1.0
-    phases = torch.tensor([MissionPhase.INSPECT, MissionPhase.ABORT])
+    phases = torch.tensor([MissionPhase.INSPECT, getattr(MissionPhase, manual_phase)])
     # The environment's command boundary updates the abort flag before actor evaluation.
     from autonomous.environment.definitions import OBS_ABORT_REQUESTED
-    observation[1, OBS_ABORT_REQUESTED] = 1
-    actions = controller.act(observation, flight_phase=phases, orbit_normal=torch.zeros(2, 3))
+    observation[1, OBS_ABORT_REQUESTED] = int(manual_phase == "ABORT")
+    targets = torch.tensor([[cfg.standoff_m, 1., 0.]]).repeat(2, 1)
+    actions = controller.act(observation, flight_phase=phases, orbit_normal=torch.zeros(2, 3), hover_position_m=targets)
     torch.testing.assert_close(actions[0], torch.full((6,), 0.25))
-    assert actions[1, 0] > 0.25
+    assert actions[1, 0 if manual_phase == "ABORT" else 1] > 0.25
     assert torch.isfinite(actions).all() and actions.abs().max() <= 1
+    phases[:] = MissionPhase.INSPECT
+    torch.testing.assert_close(controller.act(observation, flight_phase=phases), torch.full((2, 6), .25))
 
 
 @pytest.mark.parametrize("num_envs", [1, 4])

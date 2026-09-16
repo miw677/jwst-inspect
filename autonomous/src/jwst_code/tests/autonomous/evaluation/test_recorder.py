@@ -113,21 +113,19 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
     assert persisted["scene"] == args.scene_metadata
     assert persisted["applicable"] is False  # Continuous inspection uses live objective metrics, not the old gate.
     assert persisted["artifact_schemas"] == {
-        "episode_metrics": "jwst-episode-metrics-v4",
-        "telemetry": "jwst-telemetry-v4",
+        "episode_metrics": "jwst-episode-metrics-v6",
+        "telemetry": "jwst-telemetry-v5",
     }
-    assert manifest["telemetry_schema"] == "jwst-telemetry-v4"
-    assert manifest["episode_schema"] == "jwst-episode-metrics-v4"
+    assert manifest["telemetry_schema"] == "jwst-telemetry-v5"
+    assert manifest["episode_schema"] == "jwst-episode-metrics-v6"
     assert manifest["arguments"]["seed"] == 7
     assert manifest["mission"]["standoff_m"] == cfg.standoff_m
     assert "autonomous/evaluation/recorder.py" in manifest["source_sha256"]
 
-    telemetry_columns = [column for _, columns in TELEMETRY_CSV_GROUPS for column in columns] + [
-        "cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target",
-    ]
-    episode_columns = [column for _, columns in EPISODE_CSV_GROUPS for column in columns] + [
-        "episode_return", "completed_cycles", "unique_coverage_fraction", "partial", "steps", "episode_status",
-    ]
+    telemetry_columns = [column for _, columns in TELEMETRY_CSV_GROUPS for column in columns]
+    episode_columns = [column for _, columns in EPISODE_CSV_GROUPS for column in columns]
+    assert len(telemetry_columns) == len(set(telemetry_columns)) == 64
+    assert len(episode_columns) == len(set(episode_columns)) == 38
     with open(result["telemetry_path"], newline="", encoding="utf-8") as handle:
         assert next(csv.reader(handle)) == telemetry_columns
     with open(
@@ -297,6 +295,7 @@ def test_live_episode_rows_and_final_csv_are_independently_reconstructible(tmp_p
             else:
                 assert actual[key] == value, key
         assert actual["abort_count"] == actual["abort_completed_count"] == 2
+        assert actual["abort_steps"] == 3
         assert actual["return_to_inspect_count"] == 2
         assert actual["abort_response_time_s"] == pytest.approx(.2)
     assert rebuilt[0]["task_success"] and not rebuilt[1]["task_success"]
@@ -305,3 +304,55 @@ def test_live_episode_rows_and_final_csv_are_independently_reconstructible(tmp_p
         reader = csv.DictReader(stream)
         assert not {"backend", "observation_version", "phase_id", "episode_return", "completed_cycles"} & set(reader.fieldnames)
         assert len(list(reader)) == 16
+
+
+def test_hover_and_abort_totals_are_live_episode_columns_rebuilt_from_unchanged_telemetry(tmp_path):
+    """Reset totals per episode, retain stopped hover, and derive live/final counters from raw phase rows."""
+    phases_by_episode = (
+        ("inspect", "hover", "hover", "inspect", "abort", "abort", "outer_orbit", "return", "inspect", "hover"),
+        ("hover", "hover", "inspect", "hover", "hover"),
+    )
+    fields = ("hover_count", "hover_steps", "abort_count", "abort_steps")
+    saved = recorder(tmp_path)
+    fixed_first = None
+    for episode, phases in enumerate(phases_by_episode, 1):
+        saved.begin_episode()
+        previous = None
+        expected = dict.fromkeys(fields, 0)
+        for step, phase in enumerate(phases, 1):
+            entering_abort = phase == "abort" and previous != "abort"
+            expected["hover_count"] += int(phase == "hover" and previous != "hover")
+            expected["hover_steps"] += int(phase == "hover")
+            expected["abort_count"] += int(entering_abort)
+            expected["abort_steps"] += int(phase == "abort")
+            saved.append(row(
+                step, episode_id=episode, phase=phase, abort_id=expected["abort_count"],
+                abort_requested=phase in {"abort", "outer_orbit"}, abort_trigger_event=entering_abort,
+                abort_completed_event=phase == "outer_orbit", return_completed_event=previous == "return",
+            ))
+            saved.flush()
+            with (tmp_path / "episodes.csv").open(newline="", encoding="utf-8") as stream:
+                reader = csv.DictReader(stream)
+                assert len(reader.fieldnames) == len(set(reader.fieldnames))
+                live = list(reader)
+            assert len(live) == episode
+            assert {key: int(live[-1][key]) for key in fields} == expected
+            if fixed_first is not None:
+                assert live[0] == fixed_first
+            previous = phase
+        saved.end_episode(partial=episode == 2, reason="manual_stop" if episode == 2 else "timeout")
+        if episode == 1:
+            with (tmp_path / "episodes.csv").open(newline="", encoding="utf-8") as stream:
+                fixed_first = next(csv.DictReader(stream))
+    saved.finish(state="stopped")
+
+    rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")
+    assert [tuple(summary[key] for key in fields) for summary in rebuilt] == [(2, 3, 1, 2), (2, 4, 0, 0)]
+    for actual, online in zip(rebuilt, saved.summaries, strict=True):
+        for key in fields:
+            assert actual[key] == online[key]
+    assert rebuilt[-1]["partial"] and rebuilt[-1]["termination_reason"] == "manual_stop"
+    with (tmp_path / "telemetry.csv").open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        assert not set(fields) & set(reader.fieldnames)
+        assert len(list(reader)) == sum(map(len, phases_by_episode))

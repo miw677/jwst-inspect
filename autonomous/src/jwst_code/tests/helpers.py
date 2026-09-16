@@ -84,7 +84,9 @@ def store_pair(storage, step, *, frame_id=None, true_state=None):
 
 
 def row(step, **changes):
-    value={field:0 for _, fields in TELEMETRY_CSV_GROUPS for field in fields}
+    # Leave optional cycle fields absent so the recorder can supply its legacy/configuration defaults.
+    optional_cycle_fields = {"cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target"}
+    value = {field: 0 for _, fields in TELEMETRY_CSV_GROUPS for field in fields if field not in optional_cycle_fields}
     value.update(episode_id=1,seed=22,step=step,dt_s=.1,phase='inspect',backend='cpu-test',observation_version='test',
                  range_m=15+step*.001,position_x_m=15+step*.001,standoff_error_m=step*.001,
                  camera_pointing_error_deg=step%37,camera_aligned=step%2==0,coverage_fraction=min(1,step/100),

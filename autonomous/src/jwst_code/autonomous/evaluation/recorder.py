@@ -24,8 +24,8 @@ from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_sum
 # =============================================================================
 # OUTPUT SCHEMAS AND CSV COLUMN ORDER
 # =============================================================================
-TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v4"
-EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v4"
+TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v5"
+EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v6"
 
 SCALAR_TELEMETRY_FIELDS = (
     "episode_id", "seed", "step", "dt_s",
@@ -55,66 +55,77 @@ VECTOR_TELEMETRY_COLUMNS = (
     )),
 )
 
-# Groups set column order in a standard, single-header CSV, as documented in HOW_TO_USE.md.
+# Each field belongs to one group; these groups define the complete, single-header CSV order.
 TELEMETRY_CSV_GROUPS = (
-    ("Basic", (
-        "episode_id", "seed", "step", "dt_s", "phase", "termination_reason", "episode_status",
+    ("Episode and phase", (
+        "episode_id", "seed", "step", "dt_s", "phase", "episode_status", "termination_reason", "time_out",
     )),
     ("Pose", (
         "position_x_m", "position_y_m", "position_z_m",
         "quaternion_x", "quaternion_y", "quaternion_z", "quaternion_w",
     )),
-    ("Motion", (
+    ("Distance", ("range_m", "standoff_error_m")),
+    ("Linear motion", (
         "linear_velocity_x_mps", "linear_velocity_y_mps", "linear_velocity_z_mps",
+        "speed_mps",
+    )),
+    ("Angular motion", (
         "angular_velocity_x_radps", "angular_velocity_y_radps", "angular_velocity_z_radps",
-        "range_m", "standoff_error_m", "speed_mps", "angular_speed_radps",
+        "angular_speed_radps",
     )),
-    ("Control", (
+    ("Translation control", (
         "commanded_force_x_normalized", "commanded_force_y_normalized", "commanded_force_z_normalized",
-        "commanded_torque_x_normalized", "commanded_torque_y_normalized", "commanded_torque_z_normalized",
         "applied_force_x_normalized", "applied_force_y_normalized", "applied_force_z_normalized",
+    )),
+    ("Attitude control", (
+        "commanded_torque_x_normalized", "commanded_torque_y_normalized", "commanded_torque_z_normalized",
         "applied_torque_x_normalized", "applied_torque_y_normalized", "applied_torque_z_normalized",
-        "translation_effort_ns", "attitude_effort_nms",
     )),
-    ("Inspection", (
-        "navigation_goal_index", "nbv_goal_reached_event", "coverage_fraction", "new_coverage",
-        "camera_pointing_error_deg", "camera_aligned", "reward", "task_success",
+    ("Control effort", ("translation_effort_ns", "attitude_effort_nms")),
+    ("Navigation", ("navigation_goal_index", "nbv_goal_reached_event")),
+    ("Coverage", (
+        "cycle_id", "coverage_fraction", "new_coverage", "cycle_completed",
+        "unique_coverage_fraction", "coverage_target",
     )),
-    ("Abort", (
+    ("Camera", ("camera_pointing_error_deg", "camera_aligned")),
+    ("Task result", ("reward", "task_success")),
+    ("Abort and return", (
         "abort_id", "abort_requested", "abort_trigger_event", "abort_success", "abort_completed_event",
         "return_trigger_event", "return_completed_event",
     )),
     ("Safety", (
         "corridor_angle_deg", "keepout_violation", "corridor_violation", "velocity_violation",
-        "angular_velocity_violation", "outside_range", "time_out",
+        "angular_velocity_violation", "outside_range",
     )),
 )
 
 EPISODE_CSV_GROUPS = (
-    ("Basic result", ("episode_id", "seed", "duration_s", "termination_reason", "task_success")),
-    ("Inspection result", ("final_coverage", "time_to_coverage_target_s", "nbv_goals_reached")),
+    ("Episode and status", (
+        "episode_id", "seed", "steps", "duration_s", "episode_status", "termination_reason", "partial",
+    )),
+    ("Task result", ("task_success", "episode_return")),
+    ("Coverage", (
+        "final_coverage", "unique_coverage_fraction", "completed_cycles", "time_to_coverage_target_s",
+    )),
+    ("Navigation", ("nbv_goals_reached",)),
     ("Distance control", ("min_range_m", "standoff_mae_m", "standoff_max_error_m")),
     ("Camera control", ("p95_pointing_error_deg", "camera_aligned_fraction")),
     ("Motion", ("max_speed_mps", "max_angular_speed_radps", "path_length_m")),
     ("Control effort", ("translation_effort_ns", "attitude_effort_nms")),
-    ("Abort", (
-        "abort_injected", "abort_success", "abort_response_time_s",
-        "abort_count", "abort_completed_count", "return_to_inspect_count",
+    ("Hover", ("hover_count", "hover_steps")),
+    ("Abort and return", (
+        "abort_injected", "abort_count", "abort_steps", "abort_completed_count",
+        "abort_success", "abort_response_time_s", "return_to_inspect_count",
     )),
     ("Safety violations", (
         "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
-        "angular_velocity_violation_count",
-        "outside_range_count",
+        "angular_velocity_violation_count", "outside_range_count",
     )),
 )
 
-# Continuous-inspection fields extend the base columns without changing their existing order.
-TELEMETRY_EXTRA_FIELDS = (
-    "cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target",
-)
-EPISODE_EXTRA_FIELDS = (
-    "episode_return", "completed_cycles", "unique_coverage_fraction", "partial", "steps", "episode_status",
-)
+# Derive each immutable header once; writers never append a second set of columns or rebuild the layout.
+TELEMETRY_CSV_COLUMNS = tuple(column for _, columns in TELEMETRY_CSV_GROUPS for column in columns)
+EPISODE_CSV_COLUMNS = tuple(column for _, columns in EPISODE_CSV_GROUPS for column in columns)
 
 
 # =============================================================================
@@ -178,12 +189,6 @@ def _as_numpy(value: Any) -> Any:
 # =============================================================================
 # SHARED FILE SERIALIZATION
 # =============================================================================
-def _flatten_column_groups(groups: tuple[tuple[str, tuple[str, ...]], ...]) -> list[str]:
-    """Flatten the documented CSV groups without reordering their columns."""
-
-    return [column for _, columns in groups for column in columns]
-
-
 def json_safe(value: Any) -> Any:
     """Replace non-finite floats in dictionaries and lists so the result is strict JSON."""
 
@@ -248,8 +253,9 @@ class FlightRunRecorder:
         }
         self.telemetry_jsonl = (self.root / "telemetry.jsonl").open("x", encoding="utf-8")
         self.telemetry_csv = Path(self.paths["telemetry_path"]).open("x", newline="", encoding="utf-8")
-        fields = _flatten_column_groups(TELEMETRY_CSV_GROUPS) + list(TELEMETRY_EXTRA_FIELDS)
-        self.telemetry_writer = csv.DictWriter(self.telemetry_csv, fieldnames=fields, extrasaction="ignore")
+        self.telemetry_writer = csv.DictWriter(
+            self.telemetry_csv, fieldnames=TELEMETRY_CSV_COLUMNS, extrasaction="ignore",
+        )
         self.telemetry_writer.writeheader()
         self._last_csv_offset = None
         self.pointing_db = sqlite3.connect(str(self.root / "quantiles.sqlite"))
@@ -434,12 +440,11 @@ class FlightRunRecorder:
     def _write_episode_metrics(self, summaries) -> None:
         """Replace the summary CSV only after the complete updated table is written and synced."""
 
-        fields = _flatten_column_groups(EPISODE_CSV_GROUPS) + list(EPISODE_EXTRA_FIELDS)
         final = Path(self.paths["episode_metrics_path"])
         temporary = final.with_name(final.name + ".tmp")
         try:
             with temporary.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer = csv.DictWriter(stream, fieldnames=EPISODE_CSV_COLUMNS)
                 writer.writeheader()
                 writer.writerows(summaries)
                 stream.flush()

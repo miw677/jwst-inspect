@@ -111,7 +111,7 @@ def test_multiple_retreats_preserve_coverage_and_use_current_return_position():
     supplied.linear_velocity_mps[0, 1] = .4
     env.step(supplied, torch.tensor([1]), step_id=1)
     env._unique_covered[:] = True
-    assert env.flight_state()["available_commands"] == ["abort"]
+    assert env.flight_state()["available_commands"] == ["abort", "hover"]
 
     for abort_id in (1, 2):
         covered_before = env._covered.clone()
@@ -149,7 +149,7 @@ def test_multiple_retreats_preserve_coverage_and_use_current_return_position():
 
 
 @pytest.mark.parametrize("phase", list(MissionPhase))
-@pytest.mark.parametrize("command", ["abort", "return_to_inspect"])
+@pytest.mark.parametrize("command", ["abort", "return_to_inspect", "hover", "continue_inspection"])
 def test_displayed_commands_match_core_acceptance_for_every_phase(phase, command):
     """The UI-facing availability and real command boundary must agree, including unavailable phases."""
     env = InspectionEnvironment(FreeFlyerConfig())
@@ -158,6 +158,99 @@ def test_displayed_commands_match_core_acceptance_for_every_phase(phase, command
     available = env.flight_state()["available_commands"]
     result = env.request_flight_command(command, state())
     assert result["accepted"] == (command in available)
+
+
+def test_hover_locks_request_position_and_preserves_goal_until_repeated_continue_or_abort():
+    """Freeze the accepted physical target, not a later drifted state; retain history and the locked NBV goal."""
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1)
+    env = InspectionEnvironment(cfg)
+    env.reset()
+    supplied = state()
+    env.step(supplied, torch.tensor([1]), step_id=1)
+    original_goal = env.planner.goal_direction.clone()
+    for step in (2, 5):
+        anchor = supplied.position_m.clone()
+        assert env.request_flight_command("hover", supplied)["accepted"]
+        assert not env.request_flight_command("hover", supplied)["accepted"]
+        supplied.position_m[0, 1] += .2
+        for current_step in (step, step + 1):
+            env.step(supplied, torch.tensor([current_step]), step_id=current_step)
+            inputs = env.get_controller_inputs(env.build_policy_observation(supplied), supplied)
+            torch.testing.assert_close(inputs["hover_position_m"], anchor)
+            inputs["hover_position_m"].zero_()  # A caller must not modify the core's retained anchor.
+            torch.testing.assert_close(env._hover_position_m, anchor)
+            torch.testing.assert_close(env.planner.goal_direction, original_goal)
+            assert env._phase[0] == MissionPhase.HOVER and not env.planner.goal_reached_event.any()
+        history = env._unique_covered.clone()
+        assert env.request_flight_command("continue_inspection", supplied)["accepted"]
+        assert not env.request_flight_command("continue_inspection", supplied)["accepted"]
+        assert env._phase[0] == MissionPhase.INSPECT and not env._hover_position_m.any()
+        torch.testing.assert_close(env._unique_covered, history)
+    assert env.request_flight_command("hover", supplied)["accepted"]
+    assert env.request_flight_command("abort", supplied)["accepted"]
+    assert env._phase[0] == MissionPhase.ABORT and env._abort_id[0] == 1
+    assert not env._hover_position_m.any()
+
+
+def test_hover_defers_full_coverage_rollover_without_disabling_safety_or_partial_reset():
+    """Hold a full-coverage view without cycling NBV; safety and selected-episode reset remain active."""
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1, coverage_half_angle_deg=180)
+    env = InspectionEnvironment(cfg, num_envs=2)
+    env.reset()
+    supplied = state(count=2)
+    env.step(supplied, torch.tensor([1, 1]), step_id=1)
+    assert env.request_flight_command("hover", supplied)["accepted"]
+    goals = env.planner.goal_direction.clone()
+    for step in range(2, 5):
+        env.step(supplied, torch.tensor([step, step]), step_id=step)
+        row = env.get_last_telemetry()
+        assert (row["phase_id"] == MissionPhase.HOVER).all()
+        assert not row["cycle_completed"].any() and row["unique_coverage_fraction"].eq(1).all()
+        if step > 2:
+            assert not row["new_coverage"].any()
+        torch.testing.assert_close(env.planner.goal_direction, goals)
+    supplied.position_m[0, 0] = cfg.max_range_m + 1
+    _, terminated, _ = env.step(supplied, torch.tensor([5, 5]), step_id=5)
+    assert terminated[0] and not terminated[1]
+    anchor = env._hover_position_m[1].clone()
+    env.reset(torch.tensor([0]))
+    assert not env._hover_position_m[0].any()
+    torch.testing.assert_close(env._hover_position_m[1], anchor)
+    assert env._phase[1] == MissionPhase.HOVER
+
+
+@pytest.mark.parametrize("initial_velocity", [(0., .4, 0.), (.25, -.2, .1)])
+@pytest.mark.parametrize("anchor_radius", [24.5, 25.0, 25.5])
+def test_hover_brakes_drift_and_returns_to_click_position_under_delayed_force(initial_velocity, anchor_radius):
+    """Integrate real Scripted forces on CPU: drift first, then recover the original target, without teleporting."""
+    from autonomous.controllers.scripted_controller import ScriptedFlightController
+
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1, episode_length_steps=900)
+    env = InspectionEnvironment(cfg)
+    env.reset(seed=17)
+    supplied = state((anchor_radius, 0., 0.))
+    supplied.linear_velocity_mps[0] = torch.tensor(initial_velocity)
+    env.step(supplied, torch.tensor([1]), step_id=1)
+    assert env.request_flight_command("hover", supplied)["accepted"]
+    anchor = supplied.position_m.clone()
+    controller = ScriptedFlightController(cfg)
+    maximum_drift = 0.0
+    for step in range(2, 802):
+        observation = env.build_policy_observation(supplied)
+        force, _ = env.prepare_action(controller.act(**env.get_controller_inputs(observation, supplied)))
+        previous_velocity = supplied.linear_velocity_mps.clone()
+        supplied.linear_velocity_mps.add_(force * (cfg.dt_s / cfg.mass_kg))
+        supplied.position_m.add_(supplied.linear_velocity_mps * cfg.dt_s)
+        _, terminated, truncated = env.step(supplied, torch.tensor([step]), step_id=step)
+        assert not terminated.any() and not truncated.any()
+        maximum_velocity_change = cfg.max_thrust_n / cfg.mass_kg * cfg.dt_s
+        assert (supplied.linear_velocity_mps - previous_velocity).abs().max() <= maximum_velocity_change + 1e-6
+        maximum_drift = max(maximum_drift, float((supplied.position_m - anchor).norm()))
+        torch.testing.assert_close(env._hover_position_m, anchor)
+    assert maximum_drift > .2
+    assert (supplied.position_m - anchor).norm() < .03
+    assert supplied.linear_velocity_mps.norm() < .01
+    assert env._phase[0] == MissionPhase.HOVER
 
 
 @pytest.mark.parametrize("violation", ["velocity", "angular_velocity", "corridor", "keepout", "outside"])

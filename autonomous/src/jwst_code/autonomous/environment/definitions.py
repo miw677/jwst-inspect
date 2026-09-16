@@ -46,6 +46,7 @@ class MissionPhase(IntEnum):
     COMPLETE = 4
     OUTER_ORBIT = 5
     RETURN = 6
+    HOVER = 7
 
 
 PHASE_NAMES = {
@@ -56,6 +57,7 @@ PHASE_NAMES = {
     MissionPhase.COMPLETE: "complete",
     MissionPhase.OUTER_ORBIT: "outer_orbit",
     MissionPhase.RETURN: "return",
+    MissionPhase.HOVER: "hover",
 }
 
 

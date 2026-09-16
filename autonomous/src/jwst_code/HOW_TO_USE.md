@@ -1,6 +1,6 @@
 # How to Use JWST Autonomous
 
-Restart the API after updating the package so new flights use the current code and Abort / Return controls.
+Restart the API after updating the package so new flights use the current code and flight controls.
 
 ## 1. Start and stop the Dashboard on the workstation
 
@@ -48,14 +48,18 @@ ssh $ws "bash $dashboard --stop"
 
 For both routes, keep the same account and launcher path for start/stop. Stop the old API before switching repository paths. Closing the browser or tunnel alone does not stop the API.
 
-The **Abort** section above Pause / Stop has two controls:
+Above Pause / Stop, **Abort** and **Hover** each have one button. Their labels follow the actual flight phase:
 
 | Control | Available when | Result |
 | --- | --- | --- |
-| **Abort now** | Inspecting | Retreat outward from the current position, then circle at the outer radius. |
+| **Abort now** | Inspecting or hovering | Retreat outward from the current position, then circle at the outer radius. |
 | **Return to inspect** | Retreat complete; circling outside | Return inward from the current position and resume inspection. |
+| **Hover** | Inspecting | Save the current position, brake and return to that point, keeping the camera aimed at JWST. |
+| **Continue inspection** | Hovering | Release position hold and resume inspection in the same episode. |
 
-Commands apply at the next control-step boundary. Both buttons are disabled during retreat/return or pause. After inspection resumes, another Abort is allowed in the same episode. Steps, coverage and accumulated results continue; reaching the success threshold does not end the flight early. Capture remains active in every phase at the selected cadence; the Dashboard default is **100 steps per RT/PT pair**.
+Commands apply at the next control-step boundary; Hover saves the physical position at that boundary, not the eventual braking endpoint. The Abort button shows disabled **Retreating…** or **Returning…** during transit. Both maneuver buttons are disabled while paused. Hover is available again after inspection resumes; repeated hover and retreat sequences preserve episode history.
+
+**Hover keeps physics, camera pointing, step count, evaluation and capture running. Pause suspends the simulation.** Hover holds the existing NBV goal; a completed coverage cycle restarts only after inspection resumes. Capture stays active in every phase at the selected cadence; the Dashboard default is **100 steps per RT/PT pair**. Success does not end the flight early.
 
 ## 2. Direct launch on the workstation — administrator
 
@@ -132,18 +136,23 @@ INSPECTION_ROOT="$code" SCENE_SOURCE=group1 CONTROLLER=scripted \
 | `GROUP2_WIDTH` / `GROUP2_HEIGHT` | `1920` / `1080` | Saved image resolution. |
 | `GROUP2_PT_SPP` | `128` | Path-tracing samples per pixel. |
 
-**Abort / Return during standalone WebRTC:** open another workstation terminal. Set `metrics` to the running flight's actual `metrics/` directory, printed by the launcher, then send a command:
+**Flight controls during standalone WebRTC:** open another workstation terminal. Set `metrics` to the running flight's actual `metrics/` directory, printed by the launcher, then send the relevant command:
 
 ```bash
 code="$HOME/jwst_inspect/autonomous/src/jwst_code"
 metrics="/data/scratch/$USER/jwst_webrtc/ACTUAL_RUN_ID/metrics"
 python="/data/shared/env/IsaacLab/env_isaaclab/bin/python"
+# While inspecting:
+"$python" "$code/launchers/run_autonomous.py" --control-dir "$metrics" --command hover
+# To leave hover:
+"$python" "$code/launchers/run_autonomous.py" --control-dir "$metrics" --command continue_inspection
+# While inspecting or hovering:
 "$python" "$code/launchers/run_autonomous.py" --control-dir "$metrics" --command abort
 # After retreat completes:
 "$python" "$code/launchers/run_autonomous.py" --control-dir "$metrics" --command return_to_inspect
 ```
 
-These commands control the existing flight; they do not launch another Isaac instance. The same phase restrictions and repeated Abort / Return behavior apply. `--command pause`, `resume` and `stop` use this interface too. For PPO playback, manual retreat/orbit/return uses the shared Scripted maneuver controller; inspection resumes the loaded PPO actor.
+These commands control the existing flight; they do not launch another Isaac instance. The same phase restrictions and repeatable maneuvers apply. `--command pause`, `resume` and `stop` use this interface too. `resume` releases Pause; `continue_inspection` releases Hover. For PPO playback, manual hover/retreat/orbit/return uses the shared Scripted maneuver controller; inspection resumes the loaded PPO actor.
 
 ## 4. Headless batch with sbatch
 
@@ -196,10 +205,14 @@ Everyone uses the same directory pattern, **with their own username and run ID**
 Inside a new run:
 
 - **`metrics/telemetry.csv`** — one row per recorded control step, including `episode_id`, phase, motion, safety and maneuver events.
-- **`metrics/episodes.csv`** — one row per episode, updated while it runs and finalized when it ends. All summary fields can be recomputed from `telemetry.csv`.
-- **`group2_capture/`** — archived RT/PT PNG pairs, frame metadata and each saved episode's `flight_data.csv`, including episode and phase. Capture covers approach, inspection, retreat, outer orbit and return.
+- **`metrics/episodes.csv`** — one row per episode, updated while it runs and finalized when it ends. Includes `hover_count`, `hover_steps`, `abort_count` and `abort_steps`; all fields can be recomputed from `telemetry.csv`. Hover count measures entries into Hover; step counts use the recorded `hover` or `abort` phase, excluding outer orbit and return from `abort_steps`.
+- **`group2_capture/`** — archived RT/PT PNG pairs, frame metadata and each saved episode's `flight_data.csv`, including episode and phase. Capture covers approach, inspection, hover, retreat, outer orbit and return.
 - **`worker.log`** — Dashboard Slurm diagnostic output at the run root when applicable; new runs do not create a separate flight `logs/` directory. The standalone batch log defaults to `/data/scratch/<user>/autonomous_batch_<job-id>.log`.
 
 `metrics/` also contains configuration, status/control JSON, the live JSONL stream and an internal quantile database. These support operation; the two CSVs are the numerical flight records. Success requires **cumulative unique coverage >95%**, **no safety violations anywhere in the episode**, and **completion of every requested retreat**. Success can change if a later violation or new unfinished retreat occurs; it does not stop the episode.
+
+CSV columns are grouped by purpose, with coverage, control effort, maneuvers and lifecycle fields together.
+Use column names when reading them: telemetry v5 and episode v6 reorder the existing 64 and 38 columns without
+changing their values or units. Existing files keep their original order.
 
 The managed API's session/log records stay in `/data/scratch/<user>/jwst_dashboard/.service/`. Its `comparison.json` points to the actual flight results. Older server runs may use `group1/` or `simple/` instead of `metrics/`. Use the Dashboard's downloads or the printed output path to locate the exact run; `JWST_DASHBOARD_ROOT`, `JWST_SEAT_RUN_ROOT`, `RUN_OUTPUT_ROOT` or an explicit `OUT_DIR` can override defaults.

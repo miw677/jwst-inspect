@@ -58,6 +58,7 @@ class ScriptedFlightController:
         self, observation: torch.Tensor, navigation_goal: torch.Tensor | None = None,
         pointing_direction: torch.Tensor | None = None, inspection_enabled: torch.Tensor | bool | None = None,
         flight_phase: torch.Tensor | None = None, orbit_normal: torch.Tensor | None = None,
+        hover_position_m: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Return (N, 6) normalized world-frame force XYZ followed by torque XYZ.
 
@@ -65,6 +66,7 @@ class ScriptedFlightController:
         from the task origin to the desired inspection position; pointing_direction independently selects the
         camera sightline. Both guidance vectors use world axes and accept (3,) or (N, 3).
         inspection_enabled comes from the environment's authoritative phase; None disables inspection motion.
+        hover_position_m is a fixed target-relative position in metres, used only in the HOVER phase.
         """
         # Validate the policy input and turn a single observation into a batch.
         if not torch.is_tensor(observation):
@@ -86,7 +88,7 @@ class ScriptedFlightController:
         # Translation: target velocity -> velocity feedback -> normalized force.
         desired_velocity = self._compute_target_velocity(
             radial, range_m, standoff_error, abort, inspect, navigation_goal,
-            flight_phase=flight_phase, orbit_normal=orbit_normal,
+            flight_phase=flight_phase, orbit_normal=orbit_normal, hover_position_m=hover_position_m,
         )
         acceleration = self.policy_cfg.velocity_gain_per_s * (desired_velocity - velocity)
         normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
@@ -98,12 +100,13 @@ class ScriptedFlightController:
         return action
 
     # ====================================================================================================
-    # TRANSLATION: APPROACH, BRAKING, INSPECTION AND ESCAPE
+    # TRANSLATION: APPROACH, INSPECTION, MANUAL MANEUVERS AND ESCAPE
     # ====================================================================================================
     def _compute_target_velocity(
         self, radial: torch.Tensor, range_m: torch.Tensor, error: torch.Tensor,
         abort: torch.Tensor, inspect: torch.Tensor, navigation_goal: torch.Tensor | None = None,
         *, flight_phase: torch.Tensor | None = None, orbit_normal: torch.Tensor | None = None,
+        hover_position_m: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Compute (N, 3) target velocity in m/s; later overrides take precedence.
 
@@ -148,9 +151,23 @@ class ScriptedFlightController:
                     (radial * range_m.unsqueeze(1))[orbiting], orbit_normal[orbiting],
                     mission.abort_orbit_radius_m, self.policy_cfg.orbit_speed_mps, self.policy_cfg.radial_gain_per_s,
                 )
+            hovering = flight_phase == int(MissionPhase.HOVER)
+            if hovering.any():
+                if hover_position_m is None:
+                    raise ValueError("hover requires the environment's fixed hover_position_m")
+                target = self._batched_vector(hover_position_m, radial, "hover_position_m")
+                displacement = target[hovering] - (radial * range_m.unsqueeze(1))[hovering]
+                distance = torch.linalg.norm(displacement, dim=1, keepdim=True)
+                # Position recovery requests a bounded speed; the shared velocity feedback brakes real motion.
+                recovery_speed = self._maneuver_radial_speed(distance, self.policy_cfg.approach_speed_mps)
+                desired[hovering] = displacement / distance.clamp_min(1e-8) * recovery_speed
 
-        # Emergency escape overrides every preceding mode inside the existing safety buffer.
-        emergency = range_m < mission.keepout_m * 1.25
+        # The nominal early-escape buffer overlaps the valid inspection band. Hover must recover its saved
+        # point within that band; the actual keep-out boundary still overrides position holding.
+        escape_radius = torch.full_like(range_m, mission.keepout_m * 1.25)
+        if flight_phase is not None:
+            escape_radius[flight_phase == int(MissionPhase.HOVER)] = mission.keepout_m
+        emergency = range_m < escape_radius
         desired[emergency] = radial[emergency] * max(self.policy_cfg.abort_speed_mps, 0.25)
 
         # Limit the combined vector while preserving its radial/tangential balance.

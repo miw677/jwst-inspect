@@ -10,7 +10,8 @@ import pytest
 
 
 @pytest.mark.parametrize("cooperative", [False, True])
-def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, cooperative):
+@pytest.mark.parametrize("with_hover", [False, True])
+def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, cooperative, with_hover):
     """Exercise real command, core, recording and loop paths with prescribed engine states in both drivers."""
     import csv
     from autonomous.controllers.scripted_controller import ScriptedFlightController
@@ -20,7 +21,11 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, coopera
     from interface.dashboard.dashboard_flights import FlightControl
     from tests.helpers import recorder
 
-    cfg = replace(FreeFlyerConfig(), hold_min_steps=1, episode_length_steps=8)
+    total_steps = 14 if with_hover else 8
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1, episode_length_steps=total_steps)
+    commands = ({1: "hover", 2: "continue_inspection", 3: "hover", 4: "abort", 6: "return_to_inspect",
+                 8: "hover", 9: "continue_inspection", 10: "abort", 12: "return_to_inspect"}
+                if with_hover else {1: "abort", 3: "return_to_inspect", 5: "abort", 7: "return_to_inspect"})
     captures = []
 
     class Engine:
@@ -70,24 +75,70 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, coopera
         for _ in loop:
             records.flush()
             step = records.latest["step"]
-            if step in (1, 5):
-                FlightControl.request(tmp_path, "abort")
-            elif step in (3, 7):
-                FlightControl.request(tmp_path, "return_to_inspect")
+            if step in commands:
+                FlightControl.request(tmp_path, commands[step])
         rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")
         assert [r["abort_count"] for r in rebuilt] == [2, 2]
         assert [r["abort_completed_count"] for r in rebuilt] == [2, 2]
         assert [r["return_to_inspect_count"] for r in rebuilt] == [2, 2]
-        assert [r["steps"] for r in rebuilt] == [8, 8]
+        assert [r["steps"] for r in rebuilt] == [total_steps, total_steps]
+        with (tmp_path / "episodes.csv").open(newline="") as stream:
+            saved_summaries = list(csv.DictReader(stream))
+        for saved, reconstructed in zip(saved_summaries, rebuilt):
+            for field, value in reconstructed.items():
+                if isinstance(value, bool):
+                    assert saved[field] == str(value)
+                elif isinstance(value, (int, float)):
+                    assert float(saved[field]) == pytest.approx(value, nan_ok=True)
+                else:
+                    assert saved[field] == str(value)
         with (tmp_path / "telemetry.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
-        assert len(rows) == 16 and {r["episode_id"] for r in rows} == {"1", "2"}
+        assert len(rows) == total_steps * 2 and {r["episode_id"] for r in rows} == {"1", "2"}
         expected = ["approach", "abort", "outer_orbit", "return", "inspect", "abort", "outer_orbit", "return"]
+        if with_hover:
+            expected = ["approach", "hover", "inspect", "hover", "abort", "outer_orbit", "return", "inspect",
+                        "hover", "inspect", "abort", "outer_orbit", "return", "inspect"]
         assert [phase for _, _, phase in captures] == expected * 2
     finally:
         control.close()
         if not records.closed:
             records.finish(state="failed")
+
+
+def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path):
+    """A lifecycle pause suspends an active hover; resume does not turn it into a Continue command."""
+    from autonomous.evaluation.recorder import atomic_json
+    from interface.dashboard.dashboard_flights import FlightControl
+    from tests.helpers import recorder
+
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1)
+    environment = InspectionEnvironment(cfg)
+    environment.reset()
+    current = state()
+    environment.step(current, torch.tensor([1]), step_id=1)
+    assert environment.request_flight_command("hover", current)["accepted"]
+    anchor, steps = environment._hover_position_m.clone(), environment.step_count.clone()
+    records, control = recorder(tmp_path, cfg), FlightControl(tmp_path)
+    try:
+        FlightControl.request(tmp_path, "pause")
+        checkpoint = control.checkpoint_steps(records)
+        next(checkpoint)
+        assert records.state == "paused"
+        torch.testing.assert_close(environment.step_count, steps)
+        torch.testing.assert_close(environment._hover_position_m, anchor)
+        atomic_json(tmp_path / "status.json", {"state": "paused", "latest": {"phase": "hover", "episode_id": 1}})
+        with pytest.raises(ValueError, match="unavailable"):
+            FlightControl.request(tmp_path, "continue_inspection")
+        FlightControl.request(tmp_path, "resume")
+        with pytest.raises(StopIteration) as complete:
+            next(checkpoint)
+        assert complete.value.value is True and records.state == "running"
+        assert environment.flight_state()["phase"] == "hover"
+        torch.testing.assert_close(environment._hover_position_m, anchor)
+    finally:
+        control.close()
+        records.finish(state="stopped")
 
 
 def state(position=(25., 0., 0.), count=1):

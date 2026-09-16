@@ -47,7 +47,7 @@ jwst_code/
 │  ├─ isaac/
 │  │  ├─ isaac_scene_loader.py              # Assemble the selected scene, Inspector and camera paths
 │  │  ├─ isaac_physx_bridge.py              # Read rigid-body state, apply actions and advance PhysX
-│  │  ├─ isaac_camera_display.py            # Manage USD cameras, flight guides and display synchronization
+│  │  ├─ isaac_camera_display.py            # Manage cameras, guides, display restoration and physics guards
 │  │  ├─ isaac_simulation_adapter.py        # Assemble environment, policy, recording and capture callbacks
 │  │  └─ isaac_policy/
 │  │     ├─ isaac_scripted.py               # Construct the core Scripted controller
@@ -91,6 +91,10 @@ Package marker files and supporting documentation are omitted from this tree.
 The core keeps one set of task rules and task state. Group 1 supplies the scene; Group 2 supplies imaging
 and data interfaces. Neither group interface implements a second flight policy, coverage history or NBV planner.
 
+For RT/PT capture, Group 2 selects the two capture renderers; Isaac's `PausedRenderState` owns saved display
+restoration. Normal frame refresh and error cleanup use the same restore method, which writes only changed
+settings. Physics remains paused through the overview wait and state checks. This does not guarantee flicker-free video.
+
 ## 3. How the Dashboard starts and runs a flight
 
 ### Start the Dashboard API
@@ -125,7 +129,7 @@ Standalone `launchers/run_autonomous.py`, WebRTC and batch entry points also use
 ### The shared control loop
 
 1. **Reset:** initialize the physical scene state, task history, policy and recorder for the episode.
-2. **Prepare the next step:** honor pause/stop, consume an eligible Abort / Return request once, service capture callbacks and obtain policy inputs.
+2. **Prepare the next step:** honor pause/stop, consume an eligible flight maneuver once, service capture callbacks and obtain policy inputs.
 3. **Choose an action:** the selected controller returns six normalized force/torque commands.
 4. **Execute:** the core applies action limits and delay; the Isaac bridge applies forces/torques and advances PhysX.
 5. **Evaluate:** the core reads the resulting physical state and updates phases, coverage, NBV, rewards and termination.
@@ -136,16 +140,23 @@ coverage cycle. UI availability and execution checks read the same maneuver rule
 history; current-cycle coverage alone does not define success or end the flight.
 
 Manual maneuvers follow **Inspect → retreat outward → fixed outer circle → return inward → Inspect**.
-Abort is accepted only while inspecting; Return is accepted after retreat completes. The circle uses the
+Abort is accepted while inspecting or hovering; Return is accepted after retreat completes. The circle uses the
 mission center and a fixed plane chosen from the arrival direction and previous tangential motion, with a
 deterministic fallback. Return starts from the current position. NBV resumes during inspection; it does
 not choose outer-orbit targets. A single episode can repeat this sequence without clearing its history.
+
+**Inspect → Hover → Continue inspection** is a separate repeatable maneuver. The core saves the physical
+position when the command is accepted at a control boundary. Scripted brakes and returns to that fixed point
+while tracking JWST; it does not hold the eventual braking endpoint. Time, safety checks, coverage and capture
+continue. The NBV goal stays locked, and coverage-cycle rollover waits for inspection to resume. Pause remains
+the separate simulation pause. The Dashboard exposes two phase-dependent buttons: Abort / Return and
+Hover / Continue inspection. The standalone command interface uses the same core rules.
 
 The roles are distinct: **NBV chooses a viewing direction; Scripted chooses how to move and turn toward it;
 the environment maintains the task and evaluates the outcome.** The current PPO actor consumes the shared
 18-D observation and does not consume Scripted's optional NBV/pointing hints.
 
-Explicit user maneuvers during PPO playback use the common Scripted retreat/orbit/return controller;
+Explicit user maneuvers during PPO playback use the common Scripted hover/retreat/orbit/return controller;
 normal inspection continues with the loaded PPO actor. This is manual control, not a claim that the PPO
 model has learned these maneuvers. Dashboard and standalone terminal commands enter the same core path.
 
@@ -189,13 +200,23 @@ those numerical exports. `group2_capture/` holds images and camera/state metadat
 Dashboard capture defaults to every 100 steps. A Dashboard Slurm diagnostic log, when present, is
 `worker.log` at the run root. The actual run root depends on the launcher and execution backend.
 
+Episode summaries include `hover_count`, `hover_steps`, `abort_count` and `abort_steps`. Each contiguous
+`hover` segment counts once; step totals count recorded `hover` or `abort` rows. Outer orbit and return are
+excluded from `abort_steps`. These totals are not repeated as columns in `telemetry.csv`.
+
+CSV columns are grouped entirely by purpose, including coverage cycles, effort, maneuver history and episode
+status. `recorder.py` defines each complete header once; there is no separate trailing-field list. New files use
+telemetry schema v5 (64 columns) and episode schema v6 (38 columns). This revision changes column order only;
+field names, calculations and units are unchanged. Read columns by name; existing result files are not rewritten.
+
 Episode success requires **cumulative unique direction coverage >95%**, no keep-out, corridor, linear-speed,
 angular-speed or maximum-range violation anywhere in the episode, and successful completion of every
 accepted retreat. Success and termination are separate: the flight continues to its step limit, manual stop
 or safety termination. A later violation or new unfinished retreat can change the current success result.
 
-**Current revision (2026-09-15):** Synchronized to the personal workstation checkout. Harvard regression:
-610 passed, 18 platform/native-dependency skips. A native Group 1 Scripted smoke test completed 100 steps,
-saved both numerical CSVs and one RT/PT pair with its flight-data CSV, and released the seat. The test API
-was stopped. Repeated Abort / Return flights and the effect on live WebRTC black flashes still need manual
-workstation validation; this short test does not establish full mission or policy acceptance.
+**Current revision (2026-09-15):** Hover and two phase-dependent maneuver buttons are implemented.
+The latest full Harvard review passed 649 tests with 18 skips; the subsequent CSV regrouping passed 277 related
+tests with 5 skips. Before/after comparisons preserve every recorded value and independently reconstructed
+summary. Browser Hover checks used a CPU fixture; the preview API was closed. Native Isaac Hover and the live
+WebRTC effect have not been verified for this revision. The earlier deployed version completed a 100-step Group 1
+smoke flight; that result does not validate these new maneuvers or the remaining WebRTC flicker issue.

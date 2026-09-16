@@ -116,8 +116,12 @@ def test_http_maneuvers_follow_live_phase_and_preserve_lifecycle(http_server, ma
     config = json.loads(http_request(http_server, "GET", "/api/config").body)
     headers = {"X-JWST-Token": config["token"], "Content-Type": "application/json"}
     for abort_id in (0, 1):
-        for phase, command, code in (("inspect", "abort", 200), ("abort", "abort", 400),
-                                     ("outer_orbit", "return_to_inspect", 200), ("return", "abort", 400)):
+        for phase, command, code in (
+            ("inspect", "hover", 200), ("hover", "hover", 400), ("hover", "continue_inspection", 200),
+            ("hover", "abort", 200), ("inspect", "continue_inspection", 400),
+            ("inspect", "abort", 200), ("abort", "abort", 400), ("abort", "hover", 400),
+            ("outer_orbit", "return_to_inspect", 200), ("return", "abort", 400), ("return", "hover", 400),
+        ):
             atomic_json(folder / "status.json", {
                 "state": "running", "latest": {"phase": phase, "episode_id": 1, "abort_id": abort_id},
             })

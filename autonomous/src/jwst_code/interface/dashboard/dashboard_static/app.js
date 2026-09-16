@@ -110,10 +110,17 @@ function refreshControls() {
   $('#ja-play').disabled=busy||(!active()&&(!capabilities?.can_launch||!capabilities?.controllers[policy]));
   $('#ja-stop').disabled=busy||!active();
   const child=chosen(),commands=child?.status.available_flight_commands||[];
-  $('#ja-abort').disabled=busy||!commands.includes('abort');
-  $('#ja-return').disabled=busy||!commands.includes('return_to_inspect');
   const phase=child?.status.latest?.phase;
-  const phaseText={approach:'Approaching',hold:'Settling at inspection distance',inspect:'Inspecting',abort:'Retreating',outer_orbit:'Retreat complete · outer orbit',return:'Returning to inspection'};
+  const abortCommand=phase==='outer_orbit'||phase==='return'?'return_to_inspect':'abort';
+  $('#ja-abort').disabled=busy||!commands.includes(abortCommand);
+  $('#ja-abort').dataset.command=abortCommand;
+  text('#ja-abort',phase==='abort'?'Retreating…':phase==='return'?'Returning…':phase==='outer_orbit'?'Return to inspect':'Abort now');
+  const hoverCommand=phase==='hover'?'continue_inspection':'hover';
+  $('#ja-hover').disabled=busy||!commands.includes(hoverCommand);
+  $('#ja-hover').dataset.command=hoverCommand;
+  text('#ja-hover',phase==='hover'?'Continue inspection':'Hover');
+  text('#ja-hover-status',phase==='hover'?'Position hold active · time and capture continue':'Hold position while time and capture continue.');
+  const phaseText={approach:'Approaching',hold:'Settling at inspection distance',inspect:'Inspecting',hover:'Holding inspection position',abort:'Retreating',outer_orbit:'Retreat complete · outer orbit',return:'Returning to inspection'};
   text('#ja-abort-status',active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
 }
 function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view);}
@@ -161,7 +168,7 @@ function render() {
   text('#ja-cycle-label',label+' · inspection cycle '+(last?.cycle_id??'—'));
   text('#ja-cycle-progress','Cycle '+display(last?last.coverage_fraction*100:null,1)+'%');
   text('#ja-cycle-count',(last?.completed_cycles??0)+' completed');
-  text('#ja-cycle-event','At 100%: record cycle completion, restart coverage at the current pose, preserve motion and cumulative score.');
+  text('#ja-cycle-event','At 100%: restart coverage while inspecting, preserving motion and cumulative score. Hover defers the restart until inspection resumes.');
   for(const key of Object.keys(fields)){text('#ja-metric-'+key,display(last?last[fields[key]]*(key==='coverage'?100:1):null,key==='coverage'?1:2));draw(key);}
   text('#ja-score-step',`${label} · STEP ${last?.step??'—'} · 0.1 s / control step`);
   text('#ja-score-total-note',`${label} · Σ rₜ · retained across coverage cycles`);
@@ -245,11 +252,12 @@ async function maneuver(command) {
   busy=true;refreshControls();
   try {
     run=await request(`/api/runs/${run.id}/control`,{command});
-    message((command==='abort'?'Abort':'Return to inspect')+' requested · applied at the next control step');
+    const labels={abort:'Abort',return_to_inspect:'Return to inspect',hover:'Hover',continue_inspection:'Continue inspection'};
+    message(labels[command]+' requested · applied at the next control step');
   } catch(error) {message(error.message,true);}
   finally {busy=false;render();poll();}
 }
-$('#ja-abort').addEventListener('click',()=>maneuver('abort'));
-$('#ja-return').addEventListener('click',()=>maneuver('return_to_inspect'));
+$('#ja-abort').addEventListener('click',()=>maneuver($('#ja-abort').dataset.command));
+$('#ja-hover').addEventListener('click',()=>maneuver($('#ja-hover').dataset.command));
 async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);configToForm(defaults);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.seat_capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
 init();

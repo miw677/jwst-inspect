@@ -96,6 +96,31 @@ def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_pa
         loop.close()
         asyncio.set_event_loop(None)
 
+
+def test_factory_pair_only_selects_capture_renderers(monkeypatch):
+    """Factory selects RT/PT in order and leaves restoration of the original overview to Isaac."""
+    settings = Settings({"/rtx/rendermode": "OriginalOverviewMode"})
+    base = type("FactoryBase", (), {
+        "settings": settings, "realtime_renderer": "RealtimeCapture", "pathtraced_renderer": "PathTracing",
+        "pathtracing_spp": 128,
+    })
+    factory = build_viewport_factory_class(base, viewport=Viewport(), capture_to_file=None)()
+    calls = []
+
+    def capture_renderer(camera, mode, name, spp):
+        """Record each requested image while modelling its renderer selection."""
+        calls.append((camera, mode, name, spp))
+        settings.set("/rtx/rendermode", mode)
+        yield
+
+    monkeypatch.setattr(factory, "_capture_renderer_steps", capture_renderer)
+    list(factory.capture_pair_steps(7, "/SensorCamera"))
+    assert calls == [
+        ("/SensorCamera", "RealtimeCapture", "rgb_rt_0007", None),
+        ("/SensorCamera", "PathTracing", "rgb_pt_0007", 128),
+    ]
+    assert settings["/rtx/rendermode"] == "PathTracing"
+
 def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_path):
     """Keep transition identity tied to the captured episode rather than the next auto-reset episode."""
     capture = object.__new__(Group2Capture)
@@ -131,11 +156,12 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     capture.output, capture.next_frame_id = tmp_path, 0
     capture.cooperative = cooperative
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
-    monkeypatch.setattr(capture_module, "restore_overview_frames_steps", lambda *args: iter(()))
     capture.storage = Group2Storage(tmp_path / "images")
     capture.scene, capture.camera_path = {"mission_origin_m": [0, 0, 0]}, "/InspectorCamera"
     capture.viewport = SimpleNamespace(stage=SimpleNamespace(GetPrimAtPath=lambda path: path))
-    capture._freeze_physics = lambda: nullcontext({"pose": [[35, 0, 0, 0, 0, 0, 1]]})
+    capture._freeze_physics = lambda: nullcontext(SimpleNamespace(
+        physical_snapshot={"pose": [[35, 0, 0, 0, 0, 0, 1]]}, refresh_overview_steps=lambda: iter(()),
+    ))
     capture.sensor_camera = SimpleNamespace(camera=Camera(None), sync_from_body_pose=lambda pose: np.eye(4).tolist(),
                                            camera_in_body=np.eye(4))
     capture.sensor_viewport = SimpleNamespace(updates_enabled=False)
@@ -254,7 +280,7 @@ def capture_rig(tmp_path, monkeypatch):
         """Trace the physics guard and optionally reject drift on guard exit."""
         events.append("freeze")
         try:
-            yield {"pose": [pose]}
+            yield SimpleNamespace(physical_snapshot={"pose": [pose]}, refresh_overview_steps=restore_overview)
         finally:
             events.append("guard_exit")
             if options["failure"] == "guard":
@@ -293,7 +319,6 @@ def capture_rig(tmp_path, monkeypatch):
         events.append("restore_overview")
         yield
 
-    monkeypatch.setattr(capture_module, "restore_overview_frames_steps", restore_overview)
 
     def initialize(camera_path):
         """Trace Factory binding to the intended Inspector camera."""
@@ -488,7 +513,7 @@ def test_initialization_closes_only_acquired_resources(tmp_path, monkeypatch, fa
         """Trace setup/cleanup boundaries without using native physics."""
         events.append("freeze")
         try:
-            yield {"pose": [[35, 0, 0, 0, 0, 0, 1]]}
+            yield SimpleNamespace(physical_snapshot={"pose": [[35, 0, 0, 0, 0, 0, 1]]})
         finally:
             events.append("unfreeze")
 

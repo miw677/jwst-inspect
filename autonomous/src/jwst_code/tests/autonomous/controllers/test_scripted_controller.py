@@ -1,7 +1,7 @@
 """Tests corresponding to autonomous/controllers/test_scripted_controller.py."""
 
 from autonomous.controllers.scripted_controller import ScriptedFlightController
-from autonomous.environment.definitions import FreeFlyerConfig
+from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase
 from autonomous.environment.definitions import ScriptedControllerConfig
 from autonomous.environment.definitions import build_observation
 import math
@@ -40,6 +40,19 @@ def test_scripted_controller_approaches_and_aborts_in_opposite_directions():
     assert approach_action[0, 0] < 0.0
     assert abort_action[0, 0] > 0.0
     assert torch.max(torch.abs(abort_action)) <= 1.0
+
+def test_hover_requires_a_saved_target_and_preserves_keepout_escape():
+    """A missing anchor is an error; even a valid anchor cannot override actual keep-out escape."""
+    controller = ScriptedFlightController()
+    phase = torch.tensor([int(MissionPhase.HOVER)])
+    with pytest.raises(ValueError, match="hover_position_m"):
+        controller.act(_observation(), flight_phase=phase)
+
+    inside = _observation(position=(19., 0., 0.))
+    action = controller.act(inside, flight_phase=phase, hover_position_m=torch.tensor([18., 0., 0.]))
+    assert action[0, 0] > 0
+    assert action.abs().max() <= 1
+
 
 def test_scripted_controller_stabilizes_attitude():
     controller = ScriptedFlightController()

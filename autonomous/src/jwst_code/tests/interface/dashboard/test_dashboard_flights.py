@@ -23,8 +23,8 @@ import urllib.request
 
 
 @pytest.mark.parametrize("phase,allowed", [
-    ("approach", None), ("hold", None), ("inspect", "abort"), ("abort", None),
-    ("outer_orbit", "return_to_inspect"), ("return", None),
+    ("approach", ()), ("hold", ()), ("inspect", ("abort", "hover")), ("abort", ()),
+    ("outer_orbit", ("return_to_inspect",)), ("return", ()), ("hover", ("abort", "continue_inspection")),
 ])
 def test_maneuver_commands_are_phase_scoped_and_consumed_once(tmp_path, phase, allowed):
     """Never queue an unavailable maneuver; accepted requests bind to this episode and retreat."""
@@ -33,8 +33,8 @@ def test_maneuver_commands_are_phase_scoped_and_consumed_once(tmp_path, phase, a
     })
     control = FlightControl(tmp_path)
     try:
-        for command in ("abort", "return_to_inspect"):
-            if command != allowed:
+        for command in ("abort", "return_to_inspect", "hover", "continue_inspection"):
+            if command not in allowed:
                 with pytest.raises(ValueError, match="unavailable"):
                     FlightControl.request(tmp_path, command)
                 continue
@@ -47,7 +47,7 @@ def test_maneuver_commands_are_phase_scoped_and_consumed_once(tmp_path, phase, a
         assert control.consume_flight_request() is None
         if allowed:
             with pytest.raises(ValueError, match="unavailable"):
-                FlightControl.request(tmp_path, allowed)
+                FlightControl.request(tmp_path, allowed[0])
     finally:
         control.close()
 

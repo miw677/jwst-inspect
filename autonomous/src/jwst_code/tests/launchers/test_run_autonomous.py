@@ -17,7 +17,10 @@ import sys
 from unittest.mock import Mock
 
 
-@pytest.mark.parametrize("command,phase", [("abort", "inspect"), ("return_to_inspect", "outer_orbit")])
+@pytest.mark.parametrize("command,phase", [
+    ("abort", "inspect"), ("return_to_inspect", "outer_orbit"),
+    ("hover", "inspect"), ("continue_inspection", "hover"),
+])
 def test_terminal_maneuver_uses_shared_control_without_starting_isaac(tmp_path, monkeypatch, command, phase):
     """The standalone WebRTC terminal controls its existing flight rather than launching another simulator."""
     import json

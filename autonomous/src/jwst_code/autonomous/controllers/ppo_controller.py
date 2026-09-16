@@ -32,7 +32,7 @@ class PPOFlightController:
     """Deterministic saved state policy; produces all six force/torque actions.
 
     Navigation/pointing/inspection hints keep the shared controller interface, but are not inputs to the
-    existing 18-D actor. Explicit user retreat/return maneuvers use the shared Scripted controller; ordinary
+    existing 18-D actor. Explicit user retreat/return/hover maneuvers use the shared Scripted controller; ordinary
     inspection remains learned. Model errors still fail the run and are never hidden by a fallback.
     """
 
@@ -83,7 +83,7 @@ class PPOFlightController:
             self.maneuver_controller.reset()
 
     def act(self, observation, navigation_goal=None, pointing_direction=None, inspection_enabled=None,
-            flight_phase=None, orbit_normal=None):
+            flight_phase=None, orbit_normal=None, hover_position_m=None):
         """Infer bounded actions; replace explicit maneuver rows with shared Scripted control."""
         import torch
         from tensordict import TensorDict
@@ -110,12 +110,13 @@ class PPOFlightController:
                 from autonomous.environment.definitions import MissionPhase
 
                 maneuver = ((flight_phase == MissionPhase.ABORT) | (flight_phase == MissionPhase.OUTER_ORBIT)
-                            | (flight_phase == MissionPhase.RETURN))
+                            | (flight_phase == MissionPhase.RETURN) | (flight_phase == MissionPhase.HOVER))
                 if maneuver.any():
                     if self.maneuver_controller is None:
                         raise RuntimeError("User maneuvers require the live mission configuration")
                     guided = self.maneuver_controller.act(
                         observation, navigation_goal, pointing_direction, inspection_enabled, flight_phase, orbit_normal,
+                        hover_position_m=hover_position_m,
                     )
                     actions = torch.where(maneuver[:, None], guided, actions)
             return actions

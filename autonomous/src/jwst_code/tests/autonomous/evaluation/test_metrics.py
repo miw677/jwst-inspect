@@ -64,7 +64,50 @@ def test_episode_metrics_cover_standoff_path_and_safety():
     assert metrics["camera_aligned_fraction"] == pytest.approx(1.0)
     assert metrics["translation_effort_ns"] == pytest.approx(0.02)
     assert metrics["attitude_effort_nms"] == pytest.approx(0.002)
+
+
+def test_hover_counts_inspection_quality_time_and_safety_without_adding_coverage():
+    """Hover remains physical inspection; its repeated view earns no extra coverage or NBV arrivals."""
+    records = [
+        _record(1, 25., .4, standoff_error_m=0., nbv_goal_reached_event=False),
+        _record(2, 25.4, .4, phase="hover", standoff_error_m=.4, camera_pointing_error_deg=5.,
+                camera_aligned=False, nbv_goal_reached_event=False),
+        _record(3, 25., .4, phase="hover", standoff_error_m=0., nbv_goal_reached_event=False,
+                velocity_violation=True),
+    ]
+    metrics = compute_episode_metrics(records)
+    assert metrics["steps"] == 3 and metrics["duration_s"] == pytest.approx(.3)
+    assert metrics["standoff_mae_m"] == pytest.approx(.4 / 3)
+    assert metrics["camera_aligned_fraction"] == pytest.approx(2 / 3)
+    assert metrics["final_coverage"] == .4 and metrics["nbv_goals_reached"] == 0
+    assert metrics["velocity_violation_count"] == 1 and not metrics["task_success"]
     assert metrics["keepout_violation_count"] == 0
+
+
+@pytest.mark.parametrize("phases, expected", [
+    (["inspect", "inspect"], (0, 0, 0)),
+    (["hover", "hover"], (1, 2, 0)),
+    (["inspect", "hover", "hover", "inspect", "hover", "abort", "abort", "outer_orbit", "return"], (2, 3, 2)),
+])
+def test_maneuver_totals_use_recorded_phases_and_summary_reads_do_not_advance_them(phases, expected):
+    """Count segments/rows once, excluding outer orbit and return even when abort_requested remains true."""
+    from autonomous.evaluation.metrics import OnlineEpisodeMetrics
+
+    accumulator = OnlineEpisodeMetrics(standoff_target_m=25.)
+    records = []
+    for step, phase in enumerate(phases, 1):
+        record = _record(step, 25., .4, phase=phase, abort_requested=phase in {"abort", "outer_orbit"})
+        records.append(record)
+        accumulator.append(record)
+    first = accumulator.summary()
+    accumulator.set_outcome("paused")
+    paused = accumulator.summary()
+    accumulator.set_outcome("running")
+    resumed = accumulator.summary()
+    rebuilt = compute_episode_metrics(records, standoff_target_m=25.)
+    for result in (first, paused, resumed, rebuilt):
+        assert tuple(result[key] for key in ("hover_count", "hover_steps", "abort_steps")) == expected
+        assert result["steps"] == len(phases)
 
 def test_gate_requires_all_safety_and_abort_checks():
     nominal = compute_episode_metrics(

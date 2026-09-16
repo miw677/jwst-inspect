@@ -91,6 +91,8 @@ class InspectionEnvironment:
         self._had_violation = torch.zeros_like(self._abort_requested)
         self._departure_tangent = torch.zeros(num_envs, 3, device=self.device)
         self._orbit_normal = torch.zeros_like(self._departure_tangent)
+        # Fixed target-relative position in metres, captured only when a hover request is accepted.
+        self._hover_position_m = torch.zeros_like(self._departure_tangent)
 
         # Normalized commands and their delayed, actually applied values: (N, 6).
         self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
@@ -137,7 +139,7 @@ class InspectionEnvironment:
         for history in (
             self._abort_id, self._abort_completed_count, self._abort_succeeded, self._abort_event,
             self._return_event, self._abort_completed_event, self._return_completed_event,
-            self._had_violation, self._departure_tangent, self._orbit_normal,
+            self._had_violation, self._departure_tangent, self._orbit_normal, self._hover_position_m,
         ):
             history[env_ids] = 0
 
@@ -208,6 +210,7 @@ class InspectionEnvironment:
             "inspection_enabled": (self._phase == MissionPhase.INSPECT).detach().clone(),
             "flight_phase": self._phase.detach().clone(),
             "orbit_normal": self._orbit_normal.detach().clone(),
+            "hover_position_m": self._hover_position_m.detach().clone(),
         }
 
     # ====================================================================================================
@@ -223,7 +226,9 @@ class InspectionEnvironment:
         """
         if command not in FLIGHT_COMMAND_PHASES:
             raise ValueError(f"Unknown flight command: {command}")
-        eligible = self._phase == FLIGHT_COMMAND_PHASES[command]
+        eligible = torch.zeros_like(self._phase, dtype=torch.bool)
+        for phase in FLIGHT_COMMAND_PHASES[command]:
+            eligible |= self._phase == phase
         if episode_id is not None:
             eligible &= self._episode_id == int(episode_id)
         if abort_id is not None:
@@ -232,11 +237,17 @@ class InspectionEnvironment:
             return {"accepted": False, "command": command, "reason": "Flight state changed or command unavailable"}
         if command == "abort":
             self._begin_abort(eligible, state.position_m, state.linear_velocity_mps)
-        else:
+        elif command == "return_to_inspect":
             self._phase[eligible] = int(MissionPhase.RETURN)
             self._abort_requested[eligible] = False
             self._return_event[eligible] = True
             self._hold_steps[eligible] = 0
+        elif command == "hover":
+            self._hover_position_m[eligible] = state.position_m[eligible]
+            self._phase[eligible] = int(MissionPhase.HOVER)
+        elif command == "continue_inspection":
+            self._hover_position_m[eligible] = 0
+            self._phase[eligible] = int(MissionPhase.INSPECT)
         return {"accepted": True, "command": command}
 
     def flight_state(self, index: int = 0) -> dict[str, Any]:
@@ -264,6 +275,7 @@ class InspectionEnvironment:
         self._abort_event[selected] = True
         self._phase[selected] = int(MissionPhase.ABORT)
         self._hold_steps[selected] = 0
+        self._hover_position_m[selected] = 0
 
     # ====================================================================================================
     # ACTUATOR PROCESSING

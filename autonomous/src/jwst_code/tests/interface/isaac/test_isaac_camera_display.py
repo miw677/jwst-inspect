@@ -21,13 +21,33 @@ import numpy as np
 import pytest
 
 
+class TrackedSettings(Settings):
+    """Record settings writes so a repeated cleanup check cannot hide redundant renderer switches."""
+
+    def __init__(self, values=()):
+        """Initialize the original values without treating them as runtime writes."""
+        super().__init__(values)
+        self.writes = []
+
+    def set(self, key, value):
+        """Record one renderer mutation before applying it."""
+        self.writes.append((key, value))
+        super().set(key, value)
+
+    def destroy_item(self, key):
+        """Record removal of a setting that did not exist before capture."""
+        self.writes.append((key, None))
+        super().destroy_item(key)
+
+
 @pytest.mark.parametrize("cooperative", [False, True])
-@pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize("failure", [None, "frame", "cancelled"])
 def test_overview_wait_renders_fresh_frames_before_resuming_physics(cooperative, failure):
     """Actual frame waits must run with updates enabled, guides restored and physical time held."""
-    from interface.isaac.isaac_camera_display import restore_overview_frames_steps, drive_updates_async
+    from interface.isaac.isaac_camera_display import drive_updates_async
     timeline, viewport = Timeline(), Viewport()
-    settings = Settings({"/rtx/rendermode": "RaytracedLighting"})
+    settings = TrackedSettings({"/rtx/rendermode": "RaytracedLighting", "/renderer/multiGpu/enabled": True})
+    original_settings = dict(settings)
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     rendered = []
@@ -38,20 +58,28 @@ def test_overview_wait_renders_fresh_frames_before_resuming_physics(cooperative,
         for _ in range(count - 1):
             assert viewport.updates_enabled and not viewport.freeze_frame
             assert not timeline.playing and not timeline.automatic
-            assert settings["/rtx/rendermode"] == "RaytracedLighting"
+            assert settings == original_settings
+            assert viewport.camera_path == "/Overview" and viewport.render_product_path == "/OverviewRender"
+            assert viewport.get_texture_resolution() == (800, 600)
             await asyncio.sleep(0)
-            if failure:
+            if failure == "cancelled":
+                raise asyncio.CancelledError()
+            if failure == "frame":
                 raise RuntimeError("frame failed")
             rendered.append(1)
 
     viewport.wait_for_rendered_frames = frames
 
     def operation():
-        """Use the real pause guard and restoration helper together."""
+        """Restore complete settings before frame production, then let guard cleanup recheck them."""
         with pause_physics_for_rendering(timeline=timeline, viewport=viewport, settings=settings,
-                                        snapshot=lambda: {"pose": [1, 2, 3]}):
+                                        snapshot=lambda: {"pose": [1, 2, 3]}) as paused:
             settings.set("/rtx/rendermode", "PathTracing")
-            yield from restore_overview_frames_steps(viewport, settings, "RaytracedLighting")
+            settings.set("/renderer/multiGpu/enabled", False)
+            settings.set("/rtx/pathtracing/spp", 128)
+            viewport.camera_path, viewport.render_product_path = "/OtherCamera", "/OtherProduct"
+            viewport.set_texture_resolution((1920, 1080))
+            yield from paused.refresh_overview_steps()
 
     def run():
         """Drive the same operation through either supported execution route."""
@@ -61,14 +89,17 @@ def test_overview_wait_renders_fresh_frames_before_resuming_physics(cooperative,
 
     try:
         if failure:
-            with pytest.raises(RuntimeError, match="frame failed"):
+            expected_error = asyncio.CancelledError if failure == "cancelled" else RuntimeError
+            with pytest.raises(expected_error):
                 run()
             assert not timeline.playing
         else:
             run()
             assert len(rendered) >= 2 and timeline.playing
         assert viewport.updates_enabled and not viewport.freeze_frame
-        assert settings == {"/rtx/rendermode": "RaytracedLighting"}
+        assert settings == original_settings
+        assert settings.writes.count(("/rtx/rendermode", "RaytracedLighting")) == 1
+        assert settings.writes.count(("/rtx/pathtracing/spp", None)) == 1
         assert timeline.time == 12.3
     finally:
         loop.close()
@@ -222,7 +253,8 @@ def test_only_delivered_frames_release_readiness_and_cancel_is_respected():
         loop.run_until_complete(asyncio.sleep(0))
     finally: loop.close();asyncio.set_event_loop(None)
 
-def test_overview_holds_its_camera_and_pixels_during_capture_failure():
+def test_overview_suspends_updates_and_restores_camera_during_capture_failure():
+    """Validate update flags and camera restoration without claiming a mock proves retained video pixels."""
     from tests.helpers import Timeline, Viewport, Settings
     timeline, overview, settings = Timeline(), Viewport(), Settings()
     before = (overview.camera_path, overview.render_product_path, overview.get_texture_resolution())
@@ -241,6 +273,74 @@ def test_overview_holds_its_camera_and_pixels_during_capture_failure():
     assert not timeline.is_playing()
     assert settings.get('/rtx/rendermode') is None
     assert all(camera == before[0] and not enabled and not playing for camera,enabled,playing in updates)
+
+
+@pytest.mark.parametrize("initial_mode", [None, "PathTracing", "RaytracedLighting"])
+@pytest.mark.parametrize("failure", [None, "capture", "closed"])
+def test_display_restore_preserves_original_mode_on_all_exits(initial_mode, failure):
+    """Restore absent/non-RT/original settings on success, renderer error or generator cancellation."""
+    timeline, viewport = Timeline(), Viewport()
+    settings = TrackedSettings({} if initial_mode is None else {"/rtx/rendermode": initial_mode})
+    before = dict(settings)
+
+    def operation():
+        """Suspend midway through capture so close() exercises unconditional guard cleanup."""
+        with pause_physics_for_rendering(timeline=timeline, viewport=viewport, settings=settings,
+                                        snapshot=lambda: {"pose": [1, 2, 3]}) as paused:
+            assert paused.physical_snapshot == {"pose": [1, 2, 3]}
+            settings.set("/rtx/rendermode", "CaptureRenderer")
+            settings.set("/rtx/pathtracing/totalSpp", 128)
+            yield
+            if failure == "capture":
+                raise RuntimeError("capture failed")
+            paused.restore_display()
+
+    steps = operation()
+    next(steps)
+    if failure == "closed":
+        steps.close()
+    elif failure == "capture":
+        with pytest.raises(RuntimeError, match="capture failed"):
+            next(steps)
+    else:
+        with pytest.raises(StopIteration):
+            next(steps)
+    assert settings == before
+    assert settings.writes.count(("/rtx/rendermode", initial_mode)) == 1
+    assert settings.writes.count(("/rtx/pathtracing/totalSpp", None)) == 1
+    assert viewport.updates_enabled and not viewport.freeze_frame
+    assert timeline.playing == (failure is None)
+    assert timeline.time == 12.3
+
+
+def test_cleanup_repairs_changes_after_early_restoration():
+    """The shared restore entry rechecks actual values, rather than skipping cleanup with a restored flag."""
+    timeline, viewport = Timeline(), Viewport()
+    settings = TrackedSettings({"/rtx/rendermode": "RaytracedLighting"})
+    with pause_physics_for_rendering(timeline=timeline, viewport=viewport, settings=settings,
+                                    snapshot=lambda: {"pose": [1, 2, 3]}) as paused:
+        settings.set("/rtx/rendermode", "PathTracing")
+        paused.restore_display()
+        settings.set("/rtx/rendermode", "ChangedAfterWait")
+    assert settings == {"/rtx/rendermode": "RaytracedLighting"}
+    assert settings.writes.count(("/rtx/rendermode", "RaytracedLighting")) == 2
+
+
+def test_failed_display_restore_releases_flags_but_keeps_physics_paused(monkeypatch):
+    """A failed settings write must not resume physics or leave the viewport update flags captured."""
+    timeline, viewport, settings = Timeline(), Viewport(), Settings()
+
+    def fail_restore(key):
+        """Simulate an engine refusing to remove a capture-only render setting."""
+        raise RuntimeError("restore failed")
+
+    with pytest.raises(RuntimeError, match="restore failed"):
+        with pause_physics_for_rendering(timeline=timeline, viewport=viewport, settings=settings,
+                                        snapshot=lambda: {"pose": [1, 2, 3]}):
+            settings.set("/rtx/rendermode", "PathTracing")
+            monkeypatch.setattr(settings, "destroy_item", fail_restore)
+    assert not timeline.playing and not timeline.automatic
+    assert viewport.updates_enabled and not viewport.freeze_frame
 
 @pytest.mark.parametrize('failure', [None, 'exception', 'pose', 'time'])
 def test_resume_refresh_is_frozen_and_fails_closed(monkeypatch, failure):

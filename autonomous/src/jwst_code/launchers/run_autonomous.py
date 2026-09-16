@@ -15,6 +15,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from interface.policy_registry import DEFAULT_POLICY, available_policy_names
+from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES
 
 from interface.isaac.isaac_scene_loader import (
     DEFAULT_GROUP1_SCENE_USD, DEFAULT_SIMPLE_SCENE_USD, SCENE_SOURCES,
@@ -78,7 +79,7 @@ def main() -> int:
 def build_parser() -> argparse.ArgumentParser:
     """Build shared project arguments; main adds Isaac options after importing AppLauncher."""
     parser = argparse.ArgumentParser(description="Run autonomous inspection with Isaac/PhysX.")
-    parser.add_argument("--command", choices=("abort", "return_to_inspect", "pause", "resume", "stop"))
+    parser.add_argument("--command", choices=(*FLIGHT_COMMAND_PHASES, "pause", "resume", "stop"))
     parser.add_argument("--control-dir", default="", help="Existing metrics directory for --command; no Isaac launch.")
 
     # Episode execution and display cadence.

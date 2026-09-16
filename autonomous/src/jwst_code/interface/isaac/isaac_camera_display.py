@@ -447,37 +447,70 @@ def hide_flight_guides(stage):
 
 
 # ========================================================================================================
-# PHYSICS PAUSE, DISPLAY RESTORATION AND RENDER-ONLY UPDATES
+# SAVED DISPLAY STATE: ONE RESTORATION OWNER FOR SUCCESS AND FAILURE
 # ========================================================================================================
-def restore_overview_frames_steps(viewport, settings, render_mode):
-    """Refresh the overview after sensor capture while its caller still holds physics/time frozen.
+class PausedRenderState:
+    """Keep the pre-operation physical snapshot and display settings while the outer guard owns physics/time."""
 
-    Frame production must be enabled before waiting. Both synchronous and resident drivers advance this generator;
-    no recursive app update or additional physics step is introduced. The shared wait's default includes the
-    initial notification and two new frames. Restore the caller's freeze/update flags afterward.
-    """
-    previous_updates, previous_freeze = viewport.updates_enabled, viewport.freeze_frame
-    if render_mode is None:
-        settings.destroy_item("/rtx/rendermode")
-    else:
-        settings.set("/rtx/rendermode", render_mode)
-    try:
-        viewport.updates_enabled = True
-        viewport.freeze_frame = False
-        yield from wait_for_viewport_frames_steps(viewport, timeout_s=30.0)
-    finally:
-        viewport.updates_enabled = previous_updates
-        viewport.freeze_frame = previous_freeze
+    def __init__(self, viewport, settings, physical_snapshot: dict[str, Any]):
+        """Save camera/product/resolution and renderer values before capture, warm-up or a user pause."""
+        self.physical_snapshot = physical_snapshot
+        self._viewport, self._settings = viewport, settings
+        self._camera_path = viewport.camera_path
+        self._render_product = viewport.render_product_path
+        self._resolution = tuple(viewport.get_texture_resolution())
+        self._render_settings = {key: settings.get(key) for key in RENDER_SETTINGS_TO_RESTORE}
+
+    def restore_display(self) -> None:
+        """Restore changed display values only; safe to recheck during unconditional guard cleanup.
+
+        The guard retains ownership of update/freeze flags and the timeline. Rechecking here also repairs changes
+        made after a successful frame wait, without writing unchanged settings or selecting another RT renderer.
+        """
+        viewport, settings = self._viewport, self._settings
+        if viewport.render_product_path != self._render_product:
+            viewport.render_product_path = self._render_product
+        if viewport.camera_path != self._camera_path:
+            viewport.camera_path = self._camera_path
+        if tuple(viewport.get_texture_resolution()) != self._resolution:
+            viewport.set_texture_resolution(self._resolution)
+        for key, value in self._render_settings.items():
+            if settings.get(key) == value:
+                continue
+            if value is None:
+                settings.destroy_item(key)
+            else:
+                settings.set(key, value)
+
+    def refresh_overview_steps(self):
+        """Restore all display settings, then yield until overview frames arrive with physics still paused.
+
+        Both execution drivers use this wait. Its default includes the initial notification and two new frames;
+        restoring these settings does not guarantee uninterrupted video across a native renderer transition.
+        """
+        self.restore_display()
+        viewport = self._viewport
+        previous_updates, previous_freeze = viewport.updates_enabled, viewport.freeze_frame
+        try:
+            viewport.updates_enabled = True
+            viewport.freeze_frame = False
+            yield from wait_for_viewport_frames_steps(viewport, timeout_s=30.0)
+        finally:
+            viewport.updates_enabled = previous_updates
+            viewport.freeze_frame = previous_freeze
 
 
+# ========================================================================================================
+# PHYSICS PAUSE, VERIFIED RESUME AND RENDER-ONLY UPDATES
+# ========================================================================================================
 @contextmanager
 def pause_physics_for_rendering(
     *, timeline, viewport, settings, snapshot, render_update=None, hold_overview=True,
 ):
-    """Pause physics for capture, warm-up or user pause, yielding the initial physical snapshot.
+    """Pause physics for capture, warm-up or user pause, yielding the saved PausedRenderState.
 
-    snapshot is a callable returning comparable physical-state fields and counters. hold_overview freezes existing
-    overview pixels; render_update optionally refreshes the restored display before its update flags are released.
+    snapshot returns comparable physical-state fields and counters. hold_overview suspends overview updates; it
+    does not retain a separate image. render_update optionally services the app before releasing display flags.
 
     Resume only after successful work and unchanged physics/time checks. Failures keep physics paused for teardown;
     the guard never rewinds time or teleports the body to hide a mismatch.
@@ -487,13 +520,10 @@ def pause_physics_for_rendering(
     physics_before = snapshot()
     original_time_s = timeline.get_current_time()
     was_playing, was_auto_updating = timeline.is_playing(), timeline.is_auto_updating()
-    original_camera_path = viewport.camera_path
-    original_render_product = viewport.render_product_path
-    original_resolution = tuple(viewport.get_texture_resolution())
     original_updates_enabled, original_freeze_frame = viewport.updates_enabled, viewport.freeze_frame
-    saved_render_settings = {key: settings.get(key) for key in RENDER_SETTINGS_TO_RESTORE}
+    render_state = PausedRenderState(viewport, settings, physics_before)
 
-    # 2. Pause physics and its clock; optionally hold the last overview pixels.
+    # 2. Pause physics and its clock; optionally suspend overview updates during sensor rendering.
     timeline.pause()
     timeline.set_auto_update(False)
     timeline.commit_silently()
@@ -503,27 +533,16 @@ def pause_physics_for_rendering(
             viewport.freeze_frame = True
             viewport.updates_enabled = False
         # 3. Run capture, warm-up or a user pause under the same physical-state guard.
-        yield physics_before
+        yield render_state
         operation_succeeded = True
     finally:
         # 4. Restore display while still paused; stopping would invalidate the PhysX simulation view.
         timeline.pause()
         timeline.set_auto_update(False)
         timeline.commit_silently()
-        if viewport.render_product_path != original_render_product:
-            viewport.render_product_path = original_render_product
-        if viewport.camera_path != original_camera_path:
-            viewport.camera_path = original_camera_path
-        if tuple(viewport.get_texture_resolution()) != original_resolution:
-            viewport.set_texture_resolution(original_resolution)
-        for key, value in saved_render_settings.items():
-            if value is None:
-                settings.destroy_item(key)
-            else:
-                settings.set(key, value)
-        # Keep old overview pixels while renderer/guide visibility is restored.
-        # Capture exits hide_flight_guides before this restoration block runs.
         try:
+            # Capture has restored its guides. Use the same display owner on success, errors and cancellation.
+            render_state.restore_display()
             if render_update is not None:
                 render_update()
         finally:

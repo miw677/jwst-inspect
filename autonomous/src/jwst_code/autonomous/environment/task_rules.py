@@ -25,7 +25,12 @@ from autonomous.environment.flight_math import array_where
 # SHARED MANEUVER CONTRACTS
 # ========================================================================================================
 # Both UI availability and control-boundary validation read this policy-independent table.
-FLIGHT_COMMAND_PHASES = {"abort": MissionPhase.INSPECT, "return_to_inspect": MissionPhase.OUTER_ORBIT}
+FLIGHT_COMMAND_PHASES = {
+    "abort": (MissionPhase.INSPECT, MissionPhase.HOVER),
+    "return_to_inspect": (MissionPhase.OUTER_ORBIT,),
+    "hover": (MissionPhase.INSPECT,),
+    "continue_inspection": (MissionPhase.HOVER,),
+}
 MANEUVER_RADIAL_SPEED_TOLERANCE_MPS = 0.1
 
 
@@ -96,7 +101,8 @@ def visible_patch_mask(view_directions: Any, surface_normals: Any, half_angle_de
 def allowed_flight_commands(phase: str) -> tuple[str, ...]:
     """Expose legal user maneuvers; the environment rechecks these rules at the execution boundary."""
     return tuple(
-        command for command, required_phase in FLIGHT_COMMAND_PHASES.items() if PHASE_NAMES[required_phase] == phase
+        command for command, phases in FLIGHT_COMMAND_PHASES.items()
+        if any(PHASE_NAMES[allowed_phase] == phase for allowed_phase in phases)
     )
 
 
@@ -134,7 +140,7 @@ def update_mission_progress(
     # Later phase assignments take precedence; abort overrides normal operation.
     maneuver = (
         (phase == int(MissionPhase.ABORT)) | (phase == int(MissionPhase.OUTER_ORBIT))
-        | (phase == int(MissionPhase.RETURN))
+        | (phase == int(MissionPhase.RETURN)) | (phase == int(MissionPhase.HOVER))
     )
     not_aborting = ~abort_requested & ~maneuver
     phase[not_aborting & ~inside_standoff_band] = int(MissionPhase.APPROACH)
@@ -142,9 +148,11 @@ def update_mission_progress(
     phase[not_aborting & (hold_steps >= cfg.hold_min_steps)] = int(MissionPhase.INSPECT)
     phase[trigger_event] = int(MissionPhase.ABORT)
 
-    # Count coverage in HOLD/INSPECT using the existing doubled distance band.
+    # Hover observes the same patches; the existing history excludes repeat views from coverage gain.
     visible = visible_patch_mask(radial_direction, surface_normals, cfg.coverage_half_angle_deg)
-    inspection_phase = (phase == int(MissionPhase.HOLD)) | (phase == int(MissionPhase.INSPECT))
+    inspection_phase = (
+        (phase == int(MissionPhase.HOLD)) | (phase == int(MissionPhase.INSPECT)) | (phase == int(MissionPhase.HOVER))
+    )
     coverage_allowed = inspection_phase & (abs(range_m - cfg.standoff_m) <= cfg.standoff_tolerance_m * 2.0)
     eligible_visible_patches = visible & coverage_allowed[:, None]
     # Eligible patches may already be covered; exclude them only from the gain.
@@ -203,6 +211,7 @@ def cycle_completion_mask(progress, evaluation, cfg):
 
     Requires full (100%) coverage, no abort request, no task termination and continuous mode. This event does not
     reset the body or end the flight; the environment owns cycle counting and clearing coverage for the next cycle.
+    Hover defers cycle rollover until inspection resumes, preserving its locked NBV target.
     """
     return (
         (progress.coverage_fraction >= 1.0) & ~progress.abort_requested & ~evaluation.terminated
