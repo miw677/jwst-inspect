@@ -34,8 +34,13 @@ class SeatClient:
         self.pool_command = pool_command
 
     def available(self) -> bool:
-        """Check local broker availability without acquiring a seat or opening a connection."""
-        return os.name != "nt" and shutil.which(self.pool_command) is not None
+        """Ask the broker itself; a retired or stopped pool answers ok=false and reads unavailable."""
+        if os.name == "nt" or shutil.which(self.pool_command) is None:
+            return False
+        try:
+            return bool(self._call_broker("status").get("ok"))
+        except SeatError:
+            return False
 
     def checkout(self) -> dict:
         """Request the caller's team seat; preserve waiting responses and validate assigned endpoints."""
