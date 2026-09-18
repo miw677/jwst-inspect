@@ -114,6 +114,9 @@ class OnlineEpisodeMetrics:
             translation_effort_ns=0.0, attitude_effort_nms=0.0,
             abort_injected=False, abort_success=False, abort_response_time_s=math.nan,
             hover_count=0, hover_steps=0,
+            hover_completed_count=0, hover_failed_count=0,
+            hover_inspect_completed_count=0, hover_inspect_failed_count=0,
+            abort_failed_count=0, return_failed_count=0, maneuver_reward=0.0,
             abort_count=0, abort_steps=0, abort_completed_count=0, return_to_inspect_count=0,
             episode_return=0.0, completed_cycles=0, unique_coverage_fraction=0.0,
         )
@@ -145,6 +148,12 @@ class OnlineEpisodeMetrics:
         metrics["unique_coverage_fraction"] = _read_scalar(row, "unique_coverage_fraction", metrics["final_coverage"])
         metrics["completed_cycles"] += int(_read_flag(row, "cycle_completed"))
         metrics["episode_return"] += _read_scalar(row, "reward")
+        metrics["maneuver_reward"] += _read_scalar(row, "maneuver_reward")
+        # Abort completion and its response time retain the identity-based accumulator below.
+        for prefix, outcomes in (("hover", ("completed", "failed")), ("hover_inspect", ("completed", "failed")),
+                                 ("abort", ("failed",)), ("return", ("failed",))):
+            for outcome in outcomes:
+                metrics[f"{prefix}_{outcome}_count"] += int(_read_flag(row, f"{prefix}_{outcome}_event"))
         threshold = _read_scalar(row, "coverage_target", self.coverage_target if self.coverage_target is not None else .95)
         if metrics["unique_coverage_fraction"] > threshold and not math.isfinite(metrics["time_to_coverage_target_s"]):
             metrics["time_to_coverage_target_s"] = metrics["duration_s"]

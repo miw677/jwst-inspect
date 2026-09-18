@@ -8,6 +8,15 @@ export function motionParameters(thrust, speed, angularSpeedRadps=10*Math.PI/180
   };
 }
 
+// Four rows, two independently signed outcomes per request. Shared by bindings and slider construction.
+export const maneuverRewardFields = ['hover','hover_inspect','abort','abort_inspect'].flatMap(name=>
+  ['failure','success'].map(outcome=>({
+    id:`ja-reward-${name.replaceAll('_','-')}-${outcome}`,path:`reward.${name}_${outcome}`,
+    name:outcome==='failure'?'Failure':'Success',min:outcome==='failure'?-50:0,
+    max:outcome==='failure'?0:50,step:1,base:outcome==='failure'?-10:10,digits:0,unit:'',help:false
+  }))
+);
+
 export function setupParameters(root, policyFields=[]) {
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
   const parameterSpecs = [
@@ -31,20 +40,20 @@ const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
     {id:'ja-reward-standoff', name:'− Distance penalty', native:'Standoff error weight wₛ', min:0, max:2, step:.05, base:.50, digits:2, unit:'',
       description:'Deducts more points when the spacecraft is farther from the desired standoff distance. It scores distance keeping; it does not perform the correction.',
       formula:'r_distance = −wₛ × |range − desired range|',
-      detail:'Range error is measured in meters. Section 05 controls the actual correction; this weight changes only the score.',
+      detail:'Range error is measured in meters. Applies to normal flight, not manual maneuver steps. Section 05 controls the actual correction; this weight changes only the score.',
       example:v=>`At 0.5 m of range error, this step receives a distance penalty of −${(v*.5).toFixed(3)}.`},
     {id:'ja-reward-effort', name:'− Thrust effort penalty', native:'Translation effort weight wₑ', min:0, max:.20, step:.01, base:.05, digits:2, unit:'',
       description:'Deducts more points for greater translational thrust effort. The measure uses accumulated thrust magnitude, not actual fuel mass.',
       formula:'J = (|Fₓ| + |Fᵧ| + |F𝓏|) × Δt\nr_effort = −wₑ × J',
-      detail:'J is measured in N·s and includes translational thrust only. Attitude torque is scored separately by Attitude effort penalty. The weight sets the scoring trade-off between coverage and thrust effort.',
+      detail:'J is measured in N·s. Effort penalties apply to normal flight; manual maneuvers still record all effort without this deduction. Attitude torque is measured separately.',
       example:v=>`For 0.1 N·s of translation effort, the step penalty is −${(v*.1).toFixed(3)}.`},
     {id:'ja-reward-attitude-effort', name:'− Attitude effort penalty', native:'Attitude effort weight wτ', min:0, max:2, step:.05, base:.50, digits:2, unit:'',
       description:'Deducts points for torque used to turn or brake the spacecraft. This measures control effort, not actual fuel mass.',
       formula:'Jτ = (|τₓ| + |τᵧ| + |τ𝓏|) × Δt\nr_attitude = −wτ × Jτ',
-      detail:'Jτ is measured in N·m·s. Default 0.50 matches relative actuator use with thrust weight 0.05 at the default 0.05 N·m / 0.5 N limits. This is an initial scoring scale, not a fuel conversion or trained optimum. Set 0 to disable; Scripted actions do not change.',
+      detail:'Jτ is measured in N·m·s. Applies to normal flight; maneuver effort is still recorded. Default 0.50 is an initial scoring scale, not a fuel conversion or trained optimum. Set 0 to disable; Scripted actions do not change.',
       example:v=>`For 0.01 N·m·s of attitude effort, the step penalty is −${(v*.01).toFixed(4)}.`},
     {id:'ja-reward-safety', name:'− Safety penalty', native:'Safety violation weight wₖ', min:0, max:100, step:1, base:50, digits:0, unit:'',
-      description:'Deducts points for a keep-out, outer-range or approach-corridor violation. Lowering the penalty does not disable safety rules.',
+      description:'Deducts points for a keep-out, outer-range, approach-corridor or angular-speed violation in any phase. Lowering the penalty does not disable safety rules.',
       formula:'r_safety = −wₖ × 1(any safety violation)',
       detail:'1(condition) is 1 when the condition is true, otherwise 0. One or several of these violations in the same step incur this penalty once. Termination is evaluated separately.',
       example:v=>`A step with a safety violation loses ${v.toFixed(0)} points; otherwise this term is zero.`},
@@ -54,6 +63,7 @@ const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
       detail:'The penalty is based on whether the step exceeds the limit, not by how much. This expression does not include angular overspeed.',
       example:v=>`A step above the translational speed limit loses ${v.toFixed(2)} points; otherwise this term is zero.`}
   ];
+  parameterSpecs.push(...maneuverRewardFields);
   for (const field of policyFields) {
     const spec={...field};
     if (field.example) {
@@ -163,5 +173,4 @@ export function refreshPolicyControls(root, policies, selected, locked) {
   root.querySelector('#ja-learned-controls').hidden=!policy?.model_note;
   root.querySelector('#ja-model-placeholder').textContent=policy?.model_note||'';
   root.querySelector('#ja-policy-note').textContent=policy?.policy_note||policy?.unavailable_reason||'Unknown policy';
-  root.querySelector('#ja-reward-note').textContent=policy?.reward_note||'';
 }

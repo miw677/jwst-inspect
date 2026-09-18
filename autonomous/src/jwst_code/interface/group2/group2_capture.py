@@ -17,6 +17,7 @@ import uuid
 
 import numpy as np
 
+from autonomous.evaluation.recorder import json_safe
 from interface.group2.group2_adapter import serialize_inspector_state
 from interface.group2.group2_storage import Group2Storage
 from interface.isaac.isaac_camera_display import (
@@ -97,11 +98,12 @@ class Group2Capture:
         return drive_updates(steps, self.app.update)
 
     def record_transition(self, frame: dict, *, action, telemetry: dict):
-        """Append the captured s_k identity, commanded a_k and recorded next-step telemetry in their original order."""
+        """Link the captured frame, action and next-step telemetry; write unavailable measurements as JSON null."""
         with (self.output / "transitions.jsonl").open("a", encoding="utf-8") as stream:
             transition = {
                 "frame_id": frame["frame_id"], "episode_id": frame["episode_id"],
-                "control_step": frame["control_step"], "commanded_action": action, "next_telemetry": telemetry,
+                "control_step": frame["control_step"], "commanded_action": action,
+                "next_telemetry": json_safe(telemetry),
             }
             stream.write(json.dumps(transition, allow_nan=False) + "\n")
 

@@ -485,7 +485,7 @@ class PausedRenderState:
     def refresh_overview_steps(self):
         """Restore all display settings, then yield until overview frames arrive with physics still paused.
 
-        Both execution drivers use this wait. Its default includes the initial notification and two new frames;
+        The synchronous driver services this wait, including the initial notification and two new frames;
         restoring these settings does not guarantee uninterrupted video across a native renderer transition.
         """
         self.restore_display()

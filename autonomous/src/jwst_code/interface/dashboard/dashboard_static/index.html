@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>JWST Autonomous</title><link rel="stylesheet" href="style.css"/></head><body><div id="jwst-autonomous-preview-v5" lang="en" aria-label="JWST Autonomous mission dashboard">
-  
+
   <header class="ja-header">
     <div class="ja-brand">
       <svg class="ja-brand-badge" viewBox="0 0 640 640" role="img" aria-label="JWST Inspect project badge"><use href="#ja-provided-brand-art"/></svg>
@@ -64,7 +64,45 @@
         <label class="ja-inline-number">− Attitude effort penalty<input type="number" min="0" max="2" step="0.05" value="0.50" id="ja-reward-attitude-effort"/></label>
         <label class="ja-inline-number">− Safety penalty<input type="number" min="0" max="1000" step="1" value="50" id="ja-reward-safety"/></label>
         <label class="ja-inline-number">− Overspeed penalty<input type="number" min="0" max="1000" step="0.1" value="0.5" id="ja-reward-speed"/></label>
-        <div class="ja-hint" id="ja-reward-note">Scripted: scoring only; does not directly change actions</div>
+        <fieldset class="ja-maneuver-reward"><legend><span>Hover</span><button type="button" class="ja-help-toggle" aria-label="View Hover success conditions" aria-expanded="false" aria-controls="ja-hover-reward-help">?</button></legend><div class="ja-maneuver-pair">
+          <label>Failure<input type="number" id="ja-reward-hover-failure" min="-50" max="0" value="-10"/></label>
+          <label>Success<input type="number" id="ja-reward-hover-success" min="0" max="50" value="10"/></label>
+        </div><div class="ja-help-panel" id="ja-hover-reward-help" role="region" aria-label="Hover success conditions" hidden>
+          <div class="ja-help-title">Hover success</div><p>Return to the position saved when Hover was accepted and slow down.</p>
+          <code>3D distance to saved position &lt; 0.2 m
+Total relative speed &lt; 0.1 m/s</code>
+          <p>Both must be true on the same safe step. Add the success score once; staying in Hover does not earn it again. This position error is separate from standoff error.</p>
+        </div></fieldset>
+        <fieldset class="ja-maneuver-reward"><legend><span>Hover → Inspection</span><button type="button" class="ja-help-toggle" aria-label="View Hover to Inspection success conditions" aria-expanded="false" aria-controls="ja-hover-inspect-reward-help">?</button></legend><div class="ja-maneuver-pair">
+          <label>Failure<input type="number" id="ja-reward-hover-inspect-failure" min="-50" max="0" value="-10"/></label>
+          <label>Success<input type="number" id="ja-reward-hover-inspect-success" min="0" max="50" value="10"/></label>
+        </div><div class="ja-help-panel" id="ja-hover-inspect-reward-help" role="region" aria-label="Hover to Inspection success conditions" hidden>
+          <div class="ja-help-title">Hover → Inspection success</div><p>Resume the INSPECT phase and actually move along the inspection orbit.</p>
+          <code>Inspection radius error ≤ standoff tolerance (default 1 m)
+Inward/outward speed &lt; 0.1 m/s
+Speed along the orbit ≥ 50% of the effective cruise target</code>
+          <p>The cruise target includes the configured speed cap. All conditions must hold on the same safe step. Clicking Continue alone does not earn points; completion adds the score once.</p>
+        </div></fieldset>
+        <fieldset class="ja-maneuver-reward"><legend><span>Abort</span><button type="button" class="ja-help-toggle" aria-label="View Abort success conditions" aria-expanded="false" aria-controls="ja-abort-reward-help">?</button></legend><div class="ja-maneuver-pair">
+          <label>Failure<input type="number" id="ja-reward-abort-failure" min="-50" max="0" value="-10"/></label>
+          <label>Success<input type="number" id="ja-reward-abort-success" min="0" max="50" value="10"/></label>
+        </div><div class="ja-help-panel" id="ja-abort-reward-help" role="region" aria-label="Abort success conditions" hidden>
+          <div class="ja-help-title">Abort success</div><p>Reach the retreat orbit, enter OUTER_ORBIT and actually cruise along it.</p>
+          <code>Retreat radius error ≤ standoff tolerance (default 1 m)
+Inward/outward speed &lt; 0.1 m/s
+Speed along the orbit ≥ 50% of the effective cruise target</code>
+          <p>The cruise target includes the configured speed cap. All conditions must hold on the same safe step. Passing through the radius is not enough; completion adds the score once.</p>
+        </div></fieldset>
+        <fieldset class="ja-maneuver-reward"><legend><span>Abort → Inspection</span><button type="button" class="ja-help-toggle" aria-label="View Abort to Inspection success conditions" aria-expanded="false" aria-controls="ja-abort-inspect-reward-help">?</button></legend><div class="ja-maneuver-pair">
+          <label>Failure<input type="number" id="ja-reward-abort-inspect-failure" min="-50" max="0" value="-10"/></label>
+          <label>Success<input type="number" id="ja-reward-abort-inspect-success" min="0" max="50" value="10"/></label>
+        </div><div class="ja-help-panel" id="ja-abort-inspect-reward-help" role="region" aria-label="Abort to Inspection success conditions" hidden>
+          <div class="ja-help-title">Abort → Inspection success</div><p>Return from the retreat orbit, finish the existing arrival hold and resume INSPECT with real movement.</p>
+          <code>Inspection radius error ≤ standoff tolerance (default 1 m)
+Inward/outward speed &lt; 0.1 m/s
+Speed along the orbit ≥ 50% of the effective cruise target</code>
+          <p>The cruise target includes the configured speed cap. All conditions must hold on the same safe step. Completion adds the score once; no extra reward hold timer is added.</p>
+        </div></fieldset>
       </section>
 <section class="ja-section ja-section-actions" aria-labelledby="ja-abort-heading">
   <div class="ja-section-caption" id="ja-abort-heading">08 / ABORT</div>
@@ -94,7 +132,15 @@
       <section id="ja-metrics">
         <div class="ja-heading"><div><h2>Mission telemetry</h2><div class="ja-kicker">Persisted telemetry · shared simulation timeline</div></div><div class="ja-legend"><span><i class="ja-swatch"></i>Simple</span><span><i class="ja-swatch ja-swatch-blue"></i>Group 1</span></div></div>
         <div class="ja-chart-grid">
-          <article class="ja-chart ja-chart-score"><div class="ja-chart-top"><div><div class="ja-chart-title">Step policy score</div><div class="ja-chart-en">Reward at each control step</div></div><div class="ja-chart-value"><span id="ja-metric-reward">—</span><small>pts / step</small></div></div><svg class="ja-plot" id="ja-plot-reward" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot ja-score-foot"><span id="ja-score-step">Waiting for telemetry</span><span>Per-step scoring · plot preserves bin extrema</span></div></article>
+          <article class="ja-chart ja-chart-score">
+            <div class="ja-chart-top"><div><div class="ja-chart-title">Step policy score</div><div class="ja-chart-en">Reward at each control step</div></div><div class="ja-chart-value"><span id="ja-metric-reward">—</span><small>pts / step</small></div></div>
+            <div class="ja-score-controls"><div class="ja-score-range" role="group" aria-label="Score chart range">
+              <button type="button" data-score-range="detail" aria-pressed="true" title="Fixed score range from −20 to +20. Triangles show values outside the range.">Detail range</button>
+              <button type="button" data-score-range="full" aria-pressed="false" title="Include every recorded peak in the vertical scale.">Full range</button>
+            </div><span id="ja-score-range-note">Detail range · −20 to +20</span></div>
+            <div class="ja-score-plot"><svg class="ja-plot" id="ja-plot-reward" role="img" aria-label="Step policy score. Hover for exact values, or use Left, Right, Home and End when focused."></svg><div id="ja-score-tooltip" class="ja-score-tooltip" role="status" hidden></div></div>
+            <div class="ja-chart-foot ja-score-foot"><span id="ja-score-step">Waiting for telemetry</span><span>Sampled view · hover for step and score</span></div>
+          </article>
           <article class="ja-chart ja-chart-score"><div class="ja-chart-top"><div><div class="ja-chart-title">Cumulative score</div><div class="ja-chart-en">Episode return · sum of all steps</div></div><div class="ja-chart-value"><span id="ja-metric-return">—</span><small>pts</small></div></div><svg class="ja-plot" id="ja-plot-return" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot ja-score-foot"><span id="ja-score-total-note">Sum of recorded step rewards</span><span>Sum of every recorded step reward</span></div></article>
           <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Standoff error</div><div class="ja-chart-en">Standoff error</div></div><div class="ja-chart-value"><span id="ja-metric-error">—</span><small>m</small></div></div><svg class="ja-plot" id="ja-plot-error" role="img" aria-label="Recorded mission telemetry"></svg></article>
           <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Relative speed</div><div class="ja-chart-en">Relative speed</div></div><div class="ja-chart-value"><span id="ja-metric-speed">—</span><small>m/s</small></div></div><svg class="ja-plot" id="ja-plot-speed" role="img" aria-label="Recorded mission telemetry"></svg></article>

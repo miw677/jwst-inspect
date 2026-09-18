@@ -15,7 +15,7 @@ import math
 from typing import Any
 
 from autonomous.environment.definitions import (
-    PHASE_NAMES, FreeFlyerConfig, MissionEvaluation, MissionPhase, MissionProgress, RewardWeights,
+    MANEUVER_NAMES, PHASE_NAMES, FreeFlyerConfig, MissionEvaluation, MissionPhase, MissionProgress, RewardWeights,
     TerminationCode, as_float_array,
 )
 from autonomous.environment.flight_math import array_where
@@ -32,6 +32,9 @@ FLIGHT_COMMAND_PHASES = {
     "continue_inspection": (MissionPhase.HOVER,),
 }
 MANEUVER_RADIAL_SPEED_TOLERANCE_MPS = 0.1
+HOVER_POSITION_TOLERANCE_M = 0.2
+HOVER_SPEED_TOLERANCE_MPS = 0.1
+MANEUVER_CRUISE_SPEED_FRACTION = 0.5
 
 
 # ========================================================================================================
@@ -206,6 +209,20 @@ def evaluate_safety_and_outcome(
     )
 
 
+def orbit_cruise_complete(*, range_m, speed_mps, radial_velocity_mps, target_radius_m, cfg):
+    """Confirm radius, settled radial motion and actual cruising for all three orbit-entry requests.
+
+    Tangential speed is measured from the physical velocity, not the command. No dwell timer is added.
+    The cruise target is resolved from the selected controller's capped configuration before the run.
+    """
+    tangential_speed = (speed_mps ** 2 - radial_velocity_mps ** 2).clip(0, None) ** 0.5
+    return (
+        (abs(range_m - target_radius_m) <= cfg.standoff_tolerance_m)
+        & (abs(radial_velocity_mps) < MANEUVER_RADIAL_SPEED_TOLERANCE_MPS)
+        & (tangential_speed >= MANEUVER_CRUISE_SPEED_FRACTION * cfg.maneuver_cruise_speed_mps)
+    )
+
+
 def cycle_completion_mask(progress, evaluation, cfg):
     """Return (N,) flags for a completed continuous-inspection coverage cycle.
 
@@ -237,20 +254,35 @@ def compute_termination_codes(step_count: Any, evaluation: MissionEvaluation, tr
 # ========================================================================================================
 # PER-STEP REWARD
 # ========================================================================================================
+def compute_maneuver_reward(completed, failed, weights):
+    """Sum signed one-time outcomes from (N, 4) event arrays; the environment prevents repeated settlement."""
+    reward = as_float_array(completed[:, 0]) * 0.0
+    for index, name in enumerate(MANEUVER_NAMES):
+        reward = reward + as_float_array(completed[:, index]) * getattr(weights, f"{name}_success")
+        reward = reward + as_float_array(failed[:, index]) * getattr(weights, f"{name}_failure")
+    return reward
+
+
 def compute_reward(
     *, gained_patches: Any, standoff_error_m: Any, translation_effort_ns: Any,
-    evaluation: MissionEvaluation, weights=None, attitude_effort_nms: Any = 0.0,
+    evaluation: MissionEvaluation, inspection_started: Any, weights=None, attitude_effort_nms: Any = 0.0,
+    maneuver_step: Any = False, maneuver_reward: Any = 0.0, angular_velocity_violation: Any = False,
 ) -> Any:
     """Return the shared per-step score for any controller.
 
     Batched values have shape (N,); compatible scalars may broadcast. Coverage uses the number of newly gained
     patches, not the coverage fraction. The caller supplies absolute standoff error in metres and integrated
-    actuator effort in N*s / N*m*s. This function applies weights to those measurements.
+    actuator effort in N*s / N*m*s. Manual maneuver steps receive only outcome and safety scores;
+    coverage and effort measurements are still recorded. Ordinary scoring starts at the first INSPECT step;
+    initial APPROACH/HOLD steps receive only safety penalties. The caller resets this flag per episode.
     """
     weights = weights or RewardWeights()
 
     # Multiple safety violations share one penalty; speeding is scored separately.
-    safety_violation = evaluation.keepout_violation | evaluation.outside_range | evaluation.corridor_violation
+    safety_violation = (
+        evaluation.keepout_violation | evaluation.outside_range | evaluation.corridor_violation
+        | angular_velocity_violation
+    )
 
     # Name each contribution while retaining the existing coefficients and units.
     coverage_reward = weights.coverage * gained_patches
@@ -260,8 +292,7 @@ def compute_reward(
     safety_penalty = weights.safety * as_float_array(safety_violation)
     speed_penalty = weights.speed * as_float_array(evaluation.velocity_violation)
 
-    # Preserve the original left-to-right subtraction order.
-    return (
-        coverage_reward - standoff_penalty - translation_effort_penalty - attitude_effort_penalty
-        - safety_penalty - speed_penalty
-    )
+    inspection_reward = coverage_reward - standoff_penalty - translation_effort_penalty - attitude_effort_penalty
+    ordinary_scoring = inspection_started & (maneuver_step == False)
+    phase_reward = array_where(ordinary_scoring, inspection_reward, inspection_reward * 0.0)
+    return phase_reward + maneuver_reward - safety_penalty - speed_penalty

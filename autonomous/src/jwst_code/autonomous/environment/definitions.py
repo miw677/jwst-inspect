@@ -61,6 +61,24 @@ PHASE_NAMES = {
 }
 
 
+class Maneuver(IntEnum):
+    """Accepted user requests; separate from the physical phase used by the controller."""
+
+    NONE = -1
+    HOVER = 0
+    HOVER_INSPECT = 1
+    ABORT = 2
+    ABORT_INSPECT = 3
+
+
+# Reward/config names and recorded event names share this order. Preserve the published return event name.
+MANEUVER_NAMES = ("hover", "hover_inspect", "abort", "abort_inspect")
+MANEUVER_EVENT_PREFIXES = ("hover", "hover_inspect", "abort", "return")
+MANEUVER_EVENT_FIELDS = tuple(
+    f"{prefix}_{outcome}_event" for prefix in MANEUVER_EVENT_PREFIXES for outcome in ("completed", "failed")
+)
+
+
 class TerminationCode(IntEnum):
     NONE = 0
     MISSION_SUCCESS = 1
@@ -95,6 +113,24 @@ class RewardWeights:
     # Points per N·m·s. Ten times the translation weight matches relative actuator use
     # at the default 0.5 N / 0.05 N·m per-axis limits.
     attitude_effort: float = 0.5
+
+    # Signed, one-time amounts per accepted request. Zero disables only that scoring contribution.
+    hover_failure: float = -10.0
+    hover_success: float = 10.0
+    hover_inspect_failure: float = -10.0
+    hover_inspect_success: float = 10.0
+    abort_failure: float = -10.0
+    abort_success: float = 10.0
+    abort_inspect_failure: float = -10.0
+    abort_inspect_success: float = 10.0
+
+    def __post_init__(self) -> None:
+        """Keep signed maneuver settings valid for both direct Python use and Dashboard runs."""
+        for name in MANEUVER_NAMES:
+            for outcome, low, high in (("failure", -50, 0), ("success", 0, 50)):
+                value = getattr(self, f"{name}_{outcome}")
+                if isinstance(value, bool) or not np.isfinite(value) or not low <= value <= high:
+                    raise ValueError(f"{name}_{outcome} must be between {low} and {high}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,12 +191,17 @@ class FreeFlyerConfig:
     sensor_noise_std: float = 0.0
     abort_trigger_step: int = -1
 
+    # Effective cruise target after the selected controller's speed cap; not a separate UI control.
+    maneuver_cruise_speed_mps: float = 0.5
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
         # Time and rigid body.
         if self.dt_s <= 0:
             raise ValueError("dt_s must be positive")
+        if not np.isfinite(self.maneuver_cruise_speed_mps) or self.maneuver_cruise_speed_mps <= 0:
+            raise ValueError("maneuver_cruise_speed_mps must be finite and positive")
         if self.mass_kg <= 0 or self.inertia_kgm2 <= 0:
             raise ValueError("mass and inertia must be positive")
 

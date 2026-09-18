@@ -1,5 +1,21 @@
 # How to Use JWST Autonomous
 
+Restart the API after updating the package so new flights use the current code and flight controls.
+
+**Runtime:** Flights use the Isaac Sim and compatible Isaac Lab packages in the selected Python environment.
+The scripts activate `<ISAACLAB_ROOT>/env_isaaclab/bin/activate`; the default root is `/data/shared/env/IsaacLab`.
+The current workstation environment has Sim **6.0.1.0** and Lab **6.1.11**; these are separate package versions.
+The launcher records those versions without requiring Sim 6.1 or switching environments automatically.
+If the platform provides a different compatible installation, set `ISAACLAB_ROOT` before starting the Dashboard
+or a worker. Installing a container alone does not change this Python environment; new runtimes need native testing.
+
+All modes use one Kit cache rule: `~/.cache/jwst_inspect/isaac-sim-<installed-version>/<scene>/`.
+For the current workstation, the version folder is `isaac-sim-6.0.1.0`.
+To choose another writable base, set `KIT_PORTABLE_ROOT`; version and scene are appended automatically.
+Use a path without spaces and do not also pass `--portable-root` through `--kit_args`.
+The worker log and `manifest.json` record the selected Sim/Lab versions and final cache path.
+Flight results still use `/data/scratch/<user>/jwst_dashboard/<run-id>/`; the Kit cache is separate.
+
 ## 1. Start and stop the Dashboard on the workstation
 
 Use your own workstation username in place of `name`. Run these commands in **PowerShell on the computer where you will open the browser**.
@@ -188,6 +204,17 @@ scancel JOB_ID
 Both standalone scripts currently use **truth** observations and execute an existing policy; they do not train BC/PPO. For batch capture, supply a Dashboard `RUN_CONFIG` with capture enabled and cadence **100 steps**; the batch script does not forward the standalone WebRTC capture environment variables.
 
 ## 5. Saved results
+
+**Maneuver scoring:** the Dashboard's Reward & Scoring panel has four paired rows (Hover, Hover → Inspection,
+Abort, Abort → Inspection). Failure amounts range from -50 to 0; success amounts range from 0 to 50; defaults
+are -10 / +10. Each accepted request settles once. An unfinished request fails at the step limit or a flight
+safety termination; manual cancellation is neutral. Normal maneuver steps do not incur inspection-distance or
+effort deductions, but all safety checks and effort measurements remain active.
+
+Hover completes at distance **< 0.2 m** from its saved point and total speed **< 0.1 m/s**. Other maneuver
+completions require actual cruising on the target orbit, not just changing phase. The fixed thresholds and
+event/CSV mapping are documented in [the execution reference](code_explain/EXECUTION_FLOW_AI_read_V2.md#27-one-time-maneuver-outcomes-and-scoring).
+Headless and Live consume the same reward configuration. The manifest records the scoring version and weights.
 
 Everyone uses the same directory pattern, **with their own username and run ID**. Starting from shared code does not make all users write to one shared run.
 

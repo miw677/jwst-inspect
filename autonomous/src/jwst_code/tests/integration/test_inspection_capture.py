@@ -53,6 +53,8 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
             phase = self.task.flight_state()["phase"]
             radius = cfg.abort_orbit_radius_m if phase in {"abort", "outer_orbit"} else cfg.standoff_m
             self.current = state((radius, 0., 0.))
+            if phase in {"outer_orbit", "return", "inspect"}:
+                self.current.linear_velocity_mps[0, 1] = .3  # Prescribed cruising state, not just arrival.
             self.steps += 1
             reward, done, timeout = self.task.step(self.current, torch.tensor([self.steps]), step_id=self.steps)
             return {"policy": self.task.build_policy_observation(self.current)}, reward, done, timeout, {}

@@ -36,7 +36,6 @@ FIXED_LINKED_FIELDS = {"scripted.safety_speed_fraction": 1.0}
 DESCRIPTOR = {
     "checkpoint": False,
     "policy_note": "Deterministic control · editable gains and commands",
-    "reward_note": "Scoring only; weights do not directly change Scripted actions",
     "model_note": "",
     "disabled_controls": [],
     "sections": [

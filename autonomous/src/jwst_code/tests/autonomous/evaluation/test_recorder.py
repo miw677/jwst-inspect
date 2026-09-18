@@ -113,19 +113,20 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
     assert persisted["scene"] == args.scene_metadata
     assert persisted["applicable"] is False  # Continuous inspection uses live objective metrics, not the old gate.
     assert persisted["artifact_schemas"] == {
-        "episode_metrics": "jwst-episode-metrics-v6",
-        "telemetry": "jwst-telemetry-v5",
+        "episode_metrics": "jwst-episode-metrics-v7",
+        "telemetry": "jwst-telemetry-v6",
     }
-    assert manifest["telemetry_schema"] == "jwst-telemetry-v5"
-    assert manifest["episode_schema"] == "jwst-episode-metrics-v6"
+    assert manifest["telemetry_schema"] == "jwst-telemetry-v6"
+    assert manifest["episode_schema"] == "jwst-episode-metrics-v7"
+    assert manifest["reward_schema"] == "jwst-phase-maneuver-reward-v2"
     assert manifest["arguments"]["seed"] == 7
     assert manifest["mission"]["standoff_m"] == cfg.standoff_m
     assert "autonomous/evaluation/recorder.py" in manifest["source_sha256"]
 
     telemetry_columns = [column for _, columns in TELEMETRY_CSV_GROUPS for column in columns]
     episode_columns = [column for _, columns in EPISODE_CSV_GROUPS for column in columns]
-    assert len(telemetry_columns) == len(set(telemetry_columns)) == 64
-    assert len(episode_columns) == len(set(episode_columns)) == 38
+    assert len(telemetry_columns) == len(set(telemetry_columns)) == 72
+    assert len(episode_columns) == len(set(episode_columns)) == 45
     with open(result["telemetry_path"], newline="", encoding="utf-8") as handle:
         assert next(csv.reader(handle)) == telemetry_columns
     with open(
@@ -161,7 +162,7 @@ def test_old_config_keeps_five_term_scoring_and_new_config_uses_six(tmp_path):
     rec=recorder(tmp_path,cfg);rec.begin_episode()
     for step,effort in enumerate((.01,.02,.03),1):
         reward=compute_reward(gained_patches=0,standoff_error_m=0,translation_effort_ns=0,
-                              attitude_effort_nms=effort,evaluation=evaluation(cfg),weights=cfg.reward_weights)
+                              attitude_effort_nms=effort,evaluation=evaluation(cfg),inspection_started=True,weights=cfg.reward_weights)
         rec.append(row(step,attitude_effort_nms=effort,reward=float(reward[0])))
     rec.end_episode(partial=True);rec.finish()
     assert rec.summaries[0]['episode_return']==pytest.approx(-.12)

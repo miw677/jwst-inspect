@@ -3,6 +3,19 @@
 Group 3's autonomous spacecraft inspection package. It brings together the inspection environment,
 flight policies, Isaac simulation, other teams' assets and a Dashboard for running and observing flights.
 
+Ordinary flight scoring starts on the first Inspection step. Initial Approach/Hold steps score zero unless
+a safety rule is broken; coverage, effort, images and telemetry are still recorded. Scoring stays enabled
+after inspection starts, including later drift, and resets for each new episode.
+
+Maneuver scoring is shared by Dashboard Live and headless runs. Hover, Hover → Inspection, Abort and
+Abort → Inspection each have an independent failure amount (-50 to 0) and success amount (0 to 50),
+defaulting to -10 / +10. The core settles each accepted request once; ordinary maneuver steps score only
+safety violations while retaining coverage and effort measurements. See the
+[execution guide](code_explain/EXECUTION_FLOW_AI_read_V2.md#27-one-time-maneuver-outcomes-and-scoring) for completion rules.
+
+Dashboard score plots use a fixed -20 to +20 Detail range, plus Full range and step-value readouts. Display scaling does not change
+rewards, CSV values or cumulative scores; the shared chart renderer lives in `dashboard_static/charts.js`.
+
 ## 1. What the package currently does
 
 | Area       | Current capability                                                                                                                      |
@@ -10,7 +23,7 @@ flight policies, Isaac simulation, other teams' assets and a Dashboard for runni
 | Inspection | Approach, standoff inspection, next-best-view (NBV) planning, 6-Dof, attitude control, safety checks and abort handling.                |
 | Policies   | Scripted control and inference with a compatible trained PPO checkpoint and its agent configuration.                                    |
 | Scenes     | Group 3's Simple test scene or Group 1's published scene, using the same inspection environment.                                        |
-| Dashboard  | Configure a flight, view telemetry and WebRTC, repeat Abort / Return maneuvers, pause/resume, stop and review saved runs.               |
+| Dashboard  | Configure a flight, view telemetry and WebRTC, use Hover / Continue and Abort / Return, pause/resume, stop and review saved runs.       |
 | Imaging    | Capture paired real-time (RT) and path-traced (PT) images through Group 2's Factory integration; save images and state/camera metadata. |
 | Evaluation | Record step telemetry, episode metrics, coverage cycles, safety events and configured benchmark checks.                                 |
 
@@ -136,8 +149,8 @@ Kit caches are personal and separate from flight output:
 2. **Prepare the next step:** honor pause/stop, consume an eligible flight maneuver once, service capture callbacks and obtain policy inputs.
 3. **Choose an action:** the selected controller returns six normalized force/torque commands.
 4. **Execute:** the core applies action limits and delay; the Isaac bridge applies forces/torques and advances PhysX.
-5. **Evaluate:** the core reads the resulting physical state and updates phases, coverage, NBV, rewards and termination.
-6. **Record and continue:** save telemetry, finish capture metadata, update the display and repeat until the episode ends.
+5. **Evaluate:** the core updates phases and coverage, settles pending maneuver outcomes, calculates rewards and checks cumulative safety/success.
+6. **Record and continue:** link any captured image to the action/result, append telemetry and update the episode summary before the next step.
 
 The core assembles each complete telemetry snapshot in one place before clearing one-step events or starting a new
 coverage cycle. UI availability and execution checks read the same maneuver rules. Episode success uses cumulative
@@ -210,17 +223,18 @@ excluded from `abort_steps`. These totals are not repeated as columns in `teleme
 
 CSV columns are grouped entirely by purpose, including coverage cycles, effort, maneuver history and episode
 status. `recorder.py` defines each complete header once; there is no separate trailing-field list. New files use
-telemetry schema v5 (64 columns) and episode schema v6 (38 columns). This revision changes column order only;
-field names, calculations and units are unchanged. Read columns by name; existing result files are not rewritten.
+telemetry schema `jwst-telemetry-v6` (72 columns) and episode schema `jwst-episode-metrics-v7` (45 columns).
+Telemetry includes the Hover position error, one-step success/failure events for all four maneuvers, and the
+signed `maneuver_reward`. Episode summaries contain the corresponding outcome counts and total maneuver score.
+That score is already included in `reward` / `episode_return`; do not add it again. Read columns by name;
+existing result files retain their original schemas. See the
+[output reference](code_explain/EXECUTION_FLOW_AI_read_V2.md#4-output-locations-and-csv-reference) for each field and unit.
 
 Episode success requires **cumulative unique direction coverage >95%**, no keep-out, corridor, linear-speed,
 angular-speed or maximum-range violation anywhere in the episode, and successful completion of every
 accepted retreat. Success and termination are separate: the flight continues to its step limit, manual stop
 or safety termination. A later violation or new unfinished retreat can change the current success result.
 
-**Current revision (2026-09-15):** Hover and two phase-dependent maneuver buttons are implemented.
-The latest full Harvard review passed 649 tests with 18 skips; the subsequent CSV regrouping passed 277 related
-tests with 5 skips. Before/after comparisons preserve every recorded value and independently reconstructed
-summary. Browser Hover checks used a CPU fixture; the preview API was closed. Native Isaac Hover and the live
-WebRTC effect have not been verified for this revision. The earlier deployed version completed a 100-step Group 1
-smoke flight; that result does not validate these new maneuvers or the remaining WebRTC flicker issue.
+For module responsibilities and function entries, see the [function guide](code_explain/FUNCTION_GUIDE_AI_read_V2.md).
+For execution order and recording contracts, see the [execution guide](code_explain/EXECUTION_FLOW_AI_read_V2.md).
+The [Dashboard guide](code_explain/DASHBOARD_INTRO_V2.md) covers startup, controls and saved results.

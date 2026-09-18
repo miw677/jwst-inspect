@@ -13,8 +13,9 @@ from typing import Any
 import torch
 
 from autonomous.environment.definitions import (
-    ACTION_SIZE, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY, OBS_POSITION, PHASE_NAMES, FreeFlyerConfig,
-    MissionEvaluation, MissionPhase, MissionProgress, TargetRelativeState, build_telemetry,
+    ACTION_SIZE, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY,
+    OBS_POSITION, PHASE_NAMES, FreeFlyerConfig, Maneuver, MissionEvaluation, MissionPhase, MissionProgress,
+    TargetRelativeState, build_telemetry,
 )
 from autonomous.environment.flight_math import (
     applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
@@ -22,9 +23,10 @@ from autonomous.environment.flight_math import (
 )
 from autonomous.environment.nbv_planner import NBVPlanner
 from autonomous.environment.task_rules import (
-    FLIGHT_COMMAND_PHASES, MANEUVER_RADIAL_SPEED_TOLERANCE_MPS, allowed_flight_commands, compute_reward,
+    FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M, HOVER_SPEED_TOLERANCE_MPS,
+    MANEUVER_RADIAL_SPEED_TOLERANCE_MPS, allowed_flight_commands, compute_maneuver_reward, compute_reward,
     compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
-    update_mission_progress,
+    orbit_cruise_complete, update_mission_progress,
 )
 from autonomous.evaluation.recorder import build_telemetry_row
 
@@ -72,6 +74,7 @@ class InspectionEnvironment:
         self._phase = torch.full(
             (self.num_envs,), int(MissionPhase.APPROACH), dtype=torch.long, device=self.device
         )
+        self._inspection_started = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self._abort_requested = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self._abort_trigger_step = torch.full(
             (self.num_envs,), self.mission_cfg.abort_trigger_step, dtype=torch.long, device=self.device
@@ -85,8 +88,11 @@ class InspectionEnvironment:
         self._abort_succeeded = torch.zeros_like(self._abort_requested)
         self._abort_event = torch.zeros_like(self._abort_requested)
         self._return_event = torch.zeros_like(self._abort_requested)
-        self._abort_completed_event = torch.zeros_like(self._abort_requested)
-        self._return_completed_event = torch.zeros_like(self._abort_requested)
+        self._pending_maneuver = torch.full_like(self.step_count, int(Maneuver.NONE))
+        self._maneuver_completed_events = torch.zeros(
+            num_envs, len(MANEUVER_NAMES), dtype=torch.bool, device=self.device,
+        )
+        self._maneuver_failed_events = torch.zeros_like(self._maneuver_completed_events)
         self._had_violation = torch.zeros_like(self._abort_requested)
         self._departure_tangent = torch.zeros(num_envs, 3, device=self.device)
         self._orbit_normal = torch.zeros_like(self._departure_tangent)
@@ -130,6 +136,7 @@ class InspectionEnvironment:
         self.planner.goal_reached_event[env_ids] = False
         self._hold_steps[env_ids] = 0
         self._phase[env_ids] = int(MissionPhase.APPROACH)
+        self._inspection_started[env_ids] = False
         self._abort_requested[env_ids] = False
         self._abort_trigger_step[env_ids] = self.mission_cfg.abort_trigger_step
         self._episode_id[env_ids] += 1
@@ -137,10 +144,11 @@ class InspectionEnvironment:
         self.step_count[env_ids] = 0
         for history in (
             self._abort_id, self._abort_completed_count, self._abort_succeeded, self._abort_event,
-            self._return_event, self._abort_completed_event, self._return_completed_event,
+            self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
             self._had_violation, self._departure_tangent, self._orbit_normal, self._hover_position_m,
         ):
             history[env_ids] = 0
+        self._pending_maneuver[env_ids] = int(Maneuver.NONE)
 
         # Explicit resets discard old results; automatic resets preserve them for reward and telemetry reads.
         if not preserve_terminal:
@@ -237,14 +245,17 @@ class InspectionEnvironment:
         if command == "abort":
             self._begin_abort(eligible, state.position_m, state.linear_velocity_mps)
         elif command == "return_to_inspect":
+            self._pending_maneuver[eligible] = int(Maneuver.ABORT_INSPECT)
             self._phase[eligible] = int(MissionPhase.RETURN)
             self._abort_requested[eligible] = False
             self._return_event[eligible] = True
             self._hold_steps[eligible] = 0
         elif command == "hover":
+            self._pending_maneuver[eligible] = int(Maneuver.HOVER)
             self._hover_position_m[eligible] = state.position_m[eligible]
             self._phase[eligible] = int(MissionPhase.HOVER)
         elif command == "continue_inspection":
+            self._pending_maneuver[eligible] = int(Maneuver.HOVER_INSPECT)
             self._hover_position_m[eligible] = 0
             self._phase[eligible] = int(MissionPhase.INSPECT)
         return {"accepted": True, "command": command}
@@ -269,6 +280,7 @@ class InspectionEnvironment:
         tangent = linear_velocity_mps - (linear_velocity_mps * radial).sum(dim=1, keepdim=True) * radial
         self._departure_tangent[selected] = tangent[selected]
         self._abort_id[selected] += 1
+        self._pending_maneuver[selected] = int(Maneuver.ABORT)
         self._abort_succeeded[selected] = False
         self._abort_requested[selected] = True
         self._abort_event[selected] = True
@@ -311,16 +323,27 @@ class InspectionEnvironment:
         self._last_evaluated_step_id = current_step_id
         self.step_count = step_count.clone()
 
-        # Advance task history from the state produced by physics.
-        range_m, speed_mps, radial_direction, corridor_angle_deg, progress, evaluation = self._advance_task_state(
-            state.position_m, state.linear_velocity_mps
+        # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
+        maneuver_step = (
+            (self._pending_maneuver != Maneuver.NONE) | (self._phase == MissionPhase.HOVER)
+            | (self._phase == MissionPhase.ABORT) | (self._phase == MissionPhase.OUTER_ORBIT)
+            | (self._phase == MissionPhase.RETURN)
         )
+        (
+            range_m, speed_mps, radial_direction, radial_velocity_mps, corridor_angle_deg, progress, evaluation,
+        ) = self._advance_task_state(state.position_m, state.linear_velocity_mps)
+        # Start ordinary scoring on the first INSPECT step; later drift must not disable it again.
+        self._inspection_started |= self._phase == MissionPhase.INSPECT
         time_out = self.step_count >= self.mission_cfg.episode_length_steps
         self._cached_terminated = evaluation.terminated
         self._cached_time_out = time_out
 
         # Compute measurements and reward before assembling a snapshot for the recorder.
-        metrics = self._calculate_step_metrics(state, range_m, progress, evaluation, time_out)
+        # Include scheduled retreats that were accepted during this step's task update.
+        maneuver_step |= self._pending_maneuver != Maneuver.NONE
+        metrics = self._calculate_step_metrics(
+            state, range_m, speed_mps, radial_velocity_mps, progress, evaluation, time_out, maneuver_step,
+        )
         self._unique_covered |= progress.covered
         unique_coverage_fraction = self._unique_covered.float().mean(dim=1)
         self._had_violation |= (
@@ -340,7 +363,9 @@ class InspectionEnvironment:
             unique_coverage_fraction=unique_coverage_fraction, cycle_completed=cycle_completed,
         )
         self._update_coverage_cycles(radial_direction, cycle_completed)
-        for event in (self._abort_event, self._return_event, self._abort_completed_event, self._return_completed_event):
+        for event in (
+            self._abort_event, self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
+        ):
             event.zero_()
 
         # Preserve final results until the recorder reads them, even if the engine resets immediately.
@@ -353,7 +378,9 @@ class InspectionEnvironment:
 
     def _advance_task_state(
         self, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, MissionProgress, MissionEvaluation]:
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, MissionProgress, MissionEvaluation,
+    ]:
         """Update task history and return shared geometry, progress and safety results.
 
         Positions/velocities are (N, 3), in metres and m/s. Progress precedes safety and maneuver completion; NBV
@@ -389,17 +416,17 @@ class InspectionEnvironment:
         self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
         evaluation.phase = self._phase
         self.planner.update_locked_goal(radial_direction, self._covered, self._phase)
-        return range_m, speed_mps, radial_direction, corridor_angle_deg, progress, evaluation
+        return range_m, speed_mps, radial_direction, radial_velocity_mps, corridor_angle_deg, progress, evaluation
 
     def _advance_maneuver(
         self, position_m: torch.Tensor, range_m: torch.Tensor, radial_direction: torch.Tensor,
         radial_velocity_mps: torch.Tensor, evaluation: MissionEvaluation,
     ) -> None:
-        """Complete safe retreats or stable returns without resetting the episode.
+        """Enter orbit/inspection control after arrival, without settling the request reward yet.
 
         Position/unit direction are (N, 3); range and outward-positive radial speed are (N,) in metres and m/s.
-        Retreat arrival fixes the orbit plane, increments completed retreats and emits one event. Return arrival
-        unlocks inspection and selects its NBV goal. These transitions do not end an episode or choose policy actions.
+        Retreat arrival fixes the orbit plane. Return arrival unlocks inspection and selects its NBV goal.
+        The next controller can then accelerate tangentially; outcome settlement checks actual cruise motion.
         """
         arrived = (
             (self._phase == MissionPhase.ABORT) & evaluation.abort_success
@@ -408,9 +435,6 @@ class InspectionEnvironment:
         )
         if arrived.any():
             self._orbit_normal[arrived] = orbit_plane_normal(position_m[arrived], self._departure_tangent[arrived])
-            self._abort_completed_count[arrived] += 1
-            self._abort_succeeded[arrived] = True
-            self._abort_completed_event[arrived] = True
             self._phase[arrived] = int(MissionPhase.OUTER_ORBIT)
         returned = (
             (self._phase == MissionPhase.RETURN) & (self._hold_steps >= self.mission_cfg.hold_min_steps)
@@ -420,13 +444,56 @@ class InspectionEnvironment:
             indices = torch.nonzero(returned, as_tuple=False).flatten()
             self.planner.select_and_lock_goal(indices, radial_direction[indices], self._covered)
             self._phase[returned] = int(MissionPhase.INSPECT)
-            self._return_completed_event[returned] = True
+
+    def _settle_maneuver(
+        self, state: TargetRelativeState, range_m: torch.Tensor, speed_mps: torch.Tensor,
+        radial_velocity_mps: torch.Tensor, evaluation: MissionEvaluation, time_out: torch.Tensor,
+        angular_velocity_violation: torch.Tensor,
+    ) -> torch.Tensor:
+        """Settle each pending request once from physical outcomes, and return the measured hover error.
+
+        Accepted replacement commands overwrite the pending request without failure. Pause/Stop do not evaluate
+        another step. At the step limit, success on this final safe step wins; otherwise the pending request fails.
+        Collision/range termination always fails. Nonterminal violations prevent success and retain safety penalties.
+        """
+        cfg = self.mission_cfg
+        hover_error = torch.linalg.norm(state.position_m - self._hover_position_m, dim=1)
+        hovering = self._phase == MissionPhase.HOVER
+        target_radius = torch.where(
+            self._pending_maneuver == Maneuver.ABORT, cfg.abort_orbit_radius_m, cfg.standoff_m,
+        )
+        cruising = orbit_cruise_complete(
+            range_m=range_m, speed_mps=speed_mps, radial_velocity_mps=radial_velocity_mps,
+            target_radius_m=target_radius, cfg=cfg,
+        )
+        safe = ~(
+            evaluation.keepout_violation | evaluation.outside_range | evaluation.corridor_violation
+            | evaluation.velocity_violation | angular_velocity_violation | evaluation.terminated
+        )
+        reached = (
+            hovering & (hover_error < HOVER_POSITION_TOLERANCE_M) & (speed_mps < HOVER_SPEED_TOLERANCE_MPS),
+            (self._phase == MissionPhase.INSPECT) & cruising,
+            (self._phase == MissionPhase.OUTER_ORBIT) & cruising,
+            (self._phase == MissionPhase.INSPECT) & cruising,
+        )
+        for maneuver, candidate in enumerate(reached):
+            pending = self._pending_maneuver == maneuver
+            completed = pending & candidate & safe
+            failed = pending & ~completed & (evaluation.terminated | time_out)
+            self._maneuver_completed_events[:, maneuver] = completed
+            self._maneuver_failed_events[:, maneuver] = failed
+            self._pending_maneuver[completed | failed] = int(Maneuver.NONE)
+        abort_completed = self._maneuver_completed_events[:, Maneuver.ABORT]
+        self._abort_completed_count += abort_completed.long()
+        self._abort_succeeded |= abort_completed
+        return torch.where(hovering, hover_error, torch.full_like(hover_error, float("nan")))
 
     def _calculate_step_metrics(
-        self, state: TargetRelativeState, range_m: torch.Tensor, progress: MissionProgress,
-        evaluation: MissionEvaluation, time_out: torch.Tensor,
+        self, state: TargetRelativeState, range_m: torch.Tensor, speed_mps: torch.Tensor,
+        radial_velocity_mps: torch.Tensor, progress: MissionProgress, evaluation: MissionEvaluation,
+        time_out: torch.Tensor, maneuver_step: torch.Tensor,
     ) -> dict[str, Any]:
-        """Calculate applied-action effort, pointing, reward and termination codes before recording."""
+        """Measure effort/pointing, settle request outcomes, then calculate reward and termination codes."""
         cfg = self.mission_cfg
         translation_effort_ns, attitude_effort_nms = applied_action_effort(
             self._applied_actions, cfg.max_thrust_n, cfg.max_torque_nm, self.step_dt
@@ -435,10 +502,19 @@ class InspectionEnvironment:
         angular_velocity_violation = angular_speed_radps > cfg.angular_velocity_limit_radps
         _, camera_pointing_error_deg, camera_aligned = self.compute_camera_pointing(state)
         standoff_error_m = torch.abs(range_m - cfg.standoff_m)
+        hover_position_error_m = self._settle_maneuver(
+            state, range_m, speed_mps, radial_velocity_mps, evaluation, time_out, angular_velocity_violation,
+        )
+        maneuver_reward = compute_maneuver_reward(
+            self._maneuver_completed_events, self._maneuver_failed_events, cfg.reward_weights,
+        )
         reward = compute_reward(
             gained_patches=progress.gained_patches, standoff_error_m=standoff_error_m,
             translation_effort_ns=translation_effort_ns, evaluation=evaluation,
+            inspection_started=self._inspection_started,
             weights=cfg.reward_weights, attitude_effort_nms=attitude_effort_nms,
+            maneuver_step=maneuver_step, maneuver_reward=maneuver_reward,
+            angular_velocity_violation=angular_velocity_violation,
         )
         return {
             "standoff_error_m": standoff_error_m,
@@ -450,6 +526,8 @@ class InspectionEnvironment:
             "translation_effort_ns": translation_effort_ns,
             "attitude_effort_nms": attitude_effort_nms,
             "reward": reward,
+            "maneuver_reward": maneuver_reward,
+            "hover_position_error_m": hover_position_error_m,
             "termination_code": compute_termination_codes(self.step_count, evaluation, time_out),
         }
 
@@ -499,9 +577,16 @@ class InspectionEnvironment:
             "cycle_completed": cycle_completed.clone(),
             "unique_coverage_fraction": unique_coverage_fraction,
             "abort_id": self._abort_id.clone(),
-            "abort_completed_event": self._abort_completed_event.clone(),
             "return_trigger_event": self._return_event.clone(),
-            "return_completed_event": self._return_completed_event.clone(),
+            **{
+                f"{prefix}_{outcome}_event": events[:, index].clone()
+                for index, prefix in enumerate(MANEUVER_EVENT_PREFIXES)
+                for outcome, events in (
+                    ("completed", self._maneuver_completed_events), ("failed", self._maneuver_failed_events),
+                )
+            },
+            "maneuver_reward": metrics["maneuver_reward"],
+            "hover_position_error_m": metrics["hover_position_error_m"],
             "coverage_target": torch.full_like(range_m, self.mission_cfg.coverage_target),
         }
 

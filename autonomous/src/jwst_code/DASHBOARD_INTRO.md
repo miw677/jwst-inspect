@@ -19,8 +19,10 @@ ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 
 Open **[http://localhost:8089/](http://localhost:8089/)** and leave PowerShell open. Pick your policy, scene and settings, then click **Start run**. The flight won't start until you click it.
 
-- **Live WebRTC on:** watch the flight live using your team's Isaac seat.
-- **Live WebRTC off:** run through Slurm without the live view. You still get the flight data, but Dashboard camera capture isn't available in this mode.
+- **Live WebRTC on:** start your own GPU job through Slurm and watch the flight live. Group 1 runs can also capture RT/PT images.
+- **Live WebRTC off:** start a headless GPU job through Slurm. You still get the flight data, but Dashboard camera capture isn't available in this mode.
+
+Both modes may wait for a GPU allocation before the flight starts.
 
 ### Stop
 
@@ -40,11 +42,11 @@ Here's what you'll see, from top to bottom:
 
 | Area                           | What you can see or do                                                                                                                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Saved run / Episode**  | Look at an earlier run.**Use run settings** copies its settings, so you can use them again. It doesn't start a new flight.                                                                       |
-| **Inspection workspace** | Check the policy, episode, step, simulation time and coverage cycles.**View results** chooses which scene's results you see. **Run scene** in the sidebar chooses the scene you'll fly in. |
+| **Saved run / Episode**  | Look at an earlier run. **Use run settings** copies its settings, so you can use them again. It doesn't start a new flight.                                                                       |
+| **Inspection workspace** | Check the policy, episode, step, simulation time and coverage cycles. **View results** chooses which scene's results you see. **Run scene** in the sidebar chooses the scene you'll fly in. |
 | **Overview**             | Watch the scene and flight path with Live WebRTC on.                                                                                                                                                   |
 | **Mission telemetry**    | See six charts: step score, total score, distance error, relative speed, cycle coverage and camera pointing error. Total episode coverage is shown below the coverage chart.                           |
-| **Inspector camera**     | See matching**RT / Real-time** and **PT / Path-traced** images from the same capture step. You'll need **Group 1 + Live WebRTC** and the Group 2 Factory.                            |
+| **Inspector camera**     | See matching **RT / Real-time** and **PT / Path-traced** images from the same capture step. You'll need **Group 1 + Live WebRTC** and the Group 2 Factory.                            |
 | **Run recording**        | Check how many data rows and image pairs have been saved, plus the last save time. Download links appear as results are saved.                                                                         |
 | **R2P evaluation**       | This section is for future comparison work. It doesn't show real evaluation results yet.                                                                                                               |
 
@@ -56,10 +58,10 @@ Here's what you'll see, from top to bottom:
 
 | File inside your run folder                     | What's in it                                                                                                                               |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `metrics/telemetry.csv`                       | The full flight record, one row per step: episode, phase, movement, actions, coverage, safety and control effort.                          |
-| `metrics/episodes.csv`                        | One summary per episode, calculated from the flight record. It updates during the flight and keeps the final result when the episode ends. |
+| `metrics/telemetry.csv` | The full flight record, one row per step: movement, actions, coverage, safety, control effort, scores and maneuver outcomes. |
+| `metrics/episodes.csv` | One summary per episode: coverage, safety, flight quality, maneuver counts and total scores. It updates during the flight and keeps the final result. |
 | `group2_capture/episode_<id>/flight_data.csv` | One row per saved capture, with the image's actual simulation state, episode and phase.                                                    |
-| `group2_capture/episode_<id>/step_<index>/`   | The saved images,`rgb_rt.png` and `rgb_pt.png`, plus information about that capture.                                                   |
+| `group2_capture/episode_<id>/step_<index>/`   | The saved images, `rgb_rt.png` and `rgb_pt.png`, plus information about that capture.                                                   |
 
 Download **telemetry.csv** and **episodes.csv** from the Dashboard. Find the images and `flight_data.csv` in your run folder. `manifest.json` tells you where the data came from and where it's saved. `gate.json` has separate run checks; it isn't the episode's `task_success`. `worker.log`, if present, is for troubleshooting.
 
@@ -69,12 +71,18 @@ These paths are for flights started from the Dashboard using the startup command
 | --- | --- |
 | Live WebRTC on or off | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
 
-Both modes use the same layout: CSVs in `metrics/`, and saved images in `group2_capture/`.
+Both modes save CSVs in `metrics/`. When camera capture and image saving are enabled, pictures go in `group2_capture/`.
 Simple and Group 1 remain separate scene selections. Each run gets its own ID.
 The workstation writes to personal scratch; no link in the source folder's `output/` is needed.
-Use `metrics/manifest.json` to find exact CSV paths. Older seat results remain readable at their original locations.
+Use `metrics/manifest.json` to find exact CSV paths. Older runs remain at their original locations.
 
-The charts show fewer points to keep the page fast, but **telemetry.csv keeps every recorded step**. Removing old images doesn't remove the flight CSVs. For all CSV columns, see [EXECUTION_FLOW_AI_read.md, Section 4](EXECUTION_FLOW_AI_read.md#4-output-locations-and-csv-reference).
+The charts show fewer points to keep the page fast, but **telemetry.csv keeps every recorded step**. Removing old images doesn't remove the flight CSVs. For all CSV columns, see [EXECUTION_FLOW_AI_read_V2.md, Section 4](EXECUTION_FLOW_AI_read_V2.md#4-output-locations-and-csv-reference).
+
+**Step policy score** opens in **Detail range** to make ordinary changes easier to see. It uses the central
+95% of the latest 1,000 recorded scores, once at least 40 scores are available. Triangles mark points outside
+the displayed range. Choose **Full range** to show the full score range. Hover over the plot or a triangle to see
+the recorded step, time and score; when the plot is focused, the arrow keys move between displayed points.
+These controls only change the view. Scores, CSVs and cumulative totals stay the same.
 
 ## 3. Settings and controls — in page order
 
@@ -84,17 +92,17 @@ Choose your settings **before Start run**. You can't change them during a flight
 
 | Setting                          | What it's for                                                                                                                           |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Policy**                 | Start with**Scripted**. **PPO** runs a compatible saved model; it doesn't train one here. **BC** isn't available yet. |
-| **Checkpoint** — PPO only | Enter the model's workstation path. For`/models/policy.pt`, you'll also need `/models/params/agent.yaml`.                           |
-| **Run scene**              | Choose**Group 1** for the published scene or **Simple** for the basic test scene.                                           |
+| **Policy**                 | Start with **Scripted**. **PPO** runs a compatible saved model; it doesn't train one here. **BC** isn't available yet. |
+| **Checkpoint** — PPO only | Enter the model's workstation path. For `/models/policy.pt`, you'll also need `/models/params/agent.yaml`.                           |
+| **Run scene**              | Choose **Group 1** for the published scene or **Simple** for the basic test scene.                                           |
 | **Live WebRTC**            | On by default. Turn it on to watch the flight live.                                                                                     |
-| **Seed**                   | Default**20260904**. Use the same seed and settings to repeat the starting conditions.                                            |
+| **Seed**                   | Default **20260904**. Use the same seed and settings to repeat the starting conditions.                                            |
 
 ### 02 / Steps per episode
 
 | Setting                               | Default               | What it does                                                                                                                                      |
 | ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Step limit**                  | **6,000**       | Steps per episode. Each step is**0.1 simulation seconds**, so 6,000 steps is 10 minutes in the simulation. It may take longer in real time. |
+| **Step limit**                  | **6,000**       | Steps per episode. Each step is **0.1 simulation seconds**, so 6,000 steps is 10 minutes in the simulation. It may take longer in real time. |
 | **Episodes**                    | **1**           | How many episodes to run. Each gets its own summary.                                                                                              |
 | **100% → 0%: Keep inspecting** | Continuous inspection | Start another coverage cycle in the same episode. Keep the episode totals and continue flying.                                                    |
 
@@ -149,10 +157,31 @@ These are target speeds for Scripted. The speed limit and thrust still apply, so
 | **Distance penalty**        | **0.50** | Takes off points for being too close or too far from the inspection distance.                                           |
 | **Thrust effort penalty**   | **0.05** | Takes off points for using thrust.                                                                                      |
 | **Attitude effort penalty** | **0.50** | Takes off points for using torque to turn.                                                                              |
-| **Safety penalty**          | **50**   | Takes off points for entering the keep-out zone, breaking the approach-corridor rule or going beyond the allowed range. |
+| **Safety penalty** | **50** | Takes off points for entering the keep-out zone, breaking the approach-corridor rule, going beyond the allowed range or turning too fast. |
 | **Overspeed penalty**       | **0.50** | Takes off points for flying too fast.                                                                                   |
 
 These change the score, not how Scripted flies. They also don't retrain PPO.
+
+The four maneuver rows are **Hover**, **Hover → Inspection**, **Abort**, and **Abort → Inspection**.
+They are at the bottom of **07 / Reward & Scoring**. Click **?** beside a row title to see its success conditions.
+Each row has two separate sliders: **Failure (-50 to 0)** on the left and **Success (0 to 50)** on the right.
+Defaults are **-10 / +10**. Each request gets one outcome score. Waiting for completion, staying at a completed
+hover point and user cancellation do not add another outcome score. An unfinished request gets its failure
+score at the step limit or a safety stop.
+
+| Action | When it earns its success score |
+| --- | --- |
+| **Hover** | Return within **0.2 m** of the saved point and slow to **below 0.1 m/s**. Both limits are strict. |
+| **Hover → Inspection** | Resume inspection and meet the orbit checks below. |
+| **Abort** | Reach the outer orbit and meet the orbit checks below. |
+| **Abort → Inspection** | Return to the inspection orbit and meet the orbit checks below. |
+
+The orbit checks are: within the inspection-distance tolerance (**1 m** by default) of the target radius,
+inward/outward speed **below 0.1 m/s**, and speed along the orbit at least **half the configured cruise target**
+after its speed limit is applied. Success also requires no safety violation on that step.
+
+During maneuvers, only outcome scores and safety penalties apply. Coverage, distance error and effort are still
+recorded. `maneuver_reward` shows the outcome score and is already included in the total score.
 
 ### 08 / Abort, 09 / Hover, and the bottom flight controls
 
@@ -161,7 +190,7 @@ The Abort and Hover buttons **change their labels depending on what the inspecto
 | Button                               | When you can use it                         | What happens                                                                                                                                 |
 | ------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Abort now**                  | Inspecting or hovering                      | Fly straight outward from the current position, then circle farther away from JWST. This outer circle doesn't use NBV.                       |
-| **Return to inspect**          | Circling outside after a successful retreat | Fly inward from the current position and go back to inspection. The button is disabled while**Retreating…** or **Returning…**. |
+| **Return to inspect** | After reaching the outer orbit | Fly inward from the current position and go back to inspection. The button is disabled while **Retreating…** or **Returning…**. |
 | **Hover**                      | Inspecting                                  | Save the current position, slow down, return to that point and stay there while watching JWST.                                               |
 | **Continue inspection**        | Hovering                                    | Leave the hover point and continue the same episode.                                                                                         |
 | **Start run / Pause / Resume** | Depends on the run state                    | Start the flight, pause the simulation or carry on.                                                                                          |
@@ -169,7 +198,7 @@ The Abort and Hover buttons **change their labels depending on what the inspecto
 
 **Hover holds the inspector in place while time, steps, pictures and scores keep going. Pause freezes the simulation.** You can't use Hover or Abort while paused. Once you're inspecting again, you can use them again without losing the episode history.
 
-Button requests are handled **before the next flight step**, after any picture capture finishes. Hover saves the position then, so it may need to brake and fly back to that point. With PPO, manual Hover and Abort use Scripted control; PPO takes over again for normal inspection.
+Button requests take effect at the **next control-step boundary**. A step or picture capture already in progress finishes first. Hover saves the actual position when the request is accepted, then brakes and returns to that point. With PPO, manual Hover and Abort use Scripted control; PPO takes over again for normal inspection.
 
 ### Imaging controls — below Inspector camera
 

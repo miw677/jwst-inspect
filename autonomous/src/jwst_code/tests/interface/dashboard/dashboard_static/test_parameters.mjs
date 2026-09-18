@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import {motionParameters} from '../../../../interface/dashboard/dashboard_static/parameters.js';
+import {motionParameters,maneuverRewardFields} from '../../../../interface/dashboard/dashboard_static/parameters.js';
+
+assert.equal(maneuverRewardFields.length,8);
+assert.equal(new Set(maneuverRewardFields.map(field=>field.path)).size,8);
+for(const field of maneuverRewardFields) {
+  const failure=field.path.endsWith('_failure');
+  assert.deepEqual([field.min,field.max,field.base,field.step],failure?[-50,0,-10,1]:[0,50,10,1]);
+}
 
 for(const [force,speed,torque,distance] of [
   [.5,1,.05,12.1],[1,1,.1,6.1],[.5,.5,.05,3.1],[1,.5,.1,1.6],[.75,.75,.075,4.6]

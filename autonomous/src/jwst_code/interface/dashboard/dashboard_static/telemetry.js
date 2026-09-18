@@ -33,5 +33,21 @@ export class Series {
   }
 }
 export function chartSeries(rows,key) {
-  return envelope(rows,fields[key]).filter(r=>r[fields[key]]!=null).map(r=>({x:simTime(r),y:r[fields[key]]*(key==='coverage'?100:1),cycle:r.cycle_id||1}));
+  return envelope(rows,fields[key]).filter(r=>Number.isFinite(r[fields[key]])&&Number.isFinite(simTime(r)))
+    .map(r=>({x:simTime(r),y:r[fields[key]]*(key==='coverage'?100:1),step:r.step,cycle:r.cycle_id||1}));
+}
+
+// Display bounds only. Never change scores or reconstruct returns from chart samples.
+export function scoreRange(values, mode='detail') {
+  if(mode==='detail')return {low:-20,high:20,detail:true};
+  const finite=values.filter(Number.isFinite);
+  return {low:Math.min(0,...finite),high:Math.max(1,...finite),detail:false};
+}
+
+export function nearestPoint(points,time) {
+  if(!points.length)return null;
+  let low=0,high=points.length;
+  while(low<high){const middle=(low+high)>>1;if(points[middle].x<time)low=middle+1;else high=middle;}
+  const before=points[Math.max(0,low-1)],after=points[Math.min(low,points.length-1)];
+  return Math.abs(before.x-time)<=Math.abs(after.x-time)?before:after;
 }

@@ -125,11 +125,14 @@ def test_multiple_retreats_preserve_coverage_and_use_current_return_position():
         env.step(arrived, torch.tensor([abort_id*10+1]), step_id=abort_id*10+1)
         assert env._phase[0] == MissionPhase.OUTER_ORBIT
         row = env.get_last_telemetry()
-        assert row["abort_completed_event"][0] and row["task_success"][0]
+        assert not row["abort_completed_event"][0] and not row["task_success"][0]
         plane = env._orbit_normal.clone()
         torch.testing.assert_close(plane, torch.tensor([[0., 0., 1.]]))
         around = state((0., cfg.abort_orbit_radius_m, 0.))
+        around.linear_velocity_mps[0, 0] = -.4  # Completion requires actual tangential cruising.
         env.step(around, torch.tensor([abort_id*10+2]), step_id=abort_id*10+2)
+        row = env.get_last_telemetry()
+        assert row["abort_completed_event"][0] and row["task_success"][0]
         torch.testing.assert_close(env._orbit_normal, plane)
         torch.testing.assert_close(env._covered, covered_before)
         assert not env.planner.goal_reached_event.any()
@@ -140,7 +143,7 @@ def test_multiple_retreats_preserve_coverage_and_use_current_return_position():
 
         inputs = env.get_controller_inputs(env.build_policy_observation(around), around)
         action = ScriptedFlightController(cfg).act(**inputs)
-        assert action[0, 1] < 0 and abs(action[0, 0]) < 1e-6  # Inward from the current Y position, not old X.
+        assert action[0, 1] < 0 and action[0, 0] > 0  # Inward from current Y; brake the existing negative-X cruise.
         env.step(supplied, torch.tensor([abort_id*10+3]), step_id=abort_id*10+3)
         assert env._phase[0] == MissionPhase.INSPECT
         assert env._abort_completed_count[0] == abort_id

@@ -99,13 +99,13 @@ def test_five_reward_weights_match_scoring_formula():
         corridor_violation=np.array([False,False]),velocity_violation=np.array([True,False]))
     weights=RewardWeights(coverage=7,standoff=2,effort=.1,safety=30,speed=3)
     value=compute_reward(gained_patches=np.array([2.,0.]),standoff_error_m=np.array([.5,1.]),
-                         translation_effort_ns=np.array([.2,.4]),evaluation=ev,weights=weights)
+                         translation_effort_ns=np.array([.2,.4]),evaluation=ev,inspection_started=True,weights=weights)
     np.testing.assert_allclose(value,[14-1-.02-30-3,-2-.04])
 
 def test_attitude_penalty_scales_independently_and_zero_preserves_legacy_score():
     ev=evaluation(FreeFlyerConfig())
     args=dict(gained_patches=np.array([2.,0.]), standoff_error_m=np.array([.5,1.]),
-              translation_effort_ns=np.array([.2,.4]), evaluation=ev)
+              translation_effort_ns=np.array([.2,.4]), evaluation=ev, inspection_started=True)
     effort=np.array([.01,.04])
     original=compute_reward(**args)
     for weight in (0., .5, 2.):
@@ -116,7 +116,7 @@ def test_attitude_penalty_scales_independently_and_zero_preserves_legacy_score()
     # receives the same effort-only penalty, despite different physical units.
     cfg=FreeFlyerConfig()
     weighted=RewardWeights(coverage=0,standoff=0,safety=0,speed=0)
-    equal=compute_reward(gained_patches=0,standoff_error_m=0,evaluation=ev,weights=weighted,
+    equal=compute_reward(gained_patches=0,standoff_error_m=0,evaluation=ev,inspection_started=True,weights=weighted,
         translation_effort_ns=np.array([cfg.max_thrust_n*cfg.dt_s,0]),
         attitude_effort_nms=np.array([0,cfg.max_torque_nm*cfg.dt_s]))
     np.testing.assert_allclose(equal,[-.0025,-.0025])

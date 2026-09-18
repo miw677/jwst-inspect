@@ -1,5 +1,6 @@
-import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyControls} from './parameters.js';
+import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyControls,maneuverRewardFields} from './parameters.js';
 import {Series,fields,simTime,chartSeries} from './telemetry.js';
+import {TelemetryChart} from './charts.js';
 import {overviewState} from './stream_state.js';
 
 const root=document.getElementById('jwst-autonomous-preview-v5');
@@ -9,6 +10,9 @@ let specs=[],policies=[];
 const terminal=new Set(['completed','stopped','failed','cancelled','interrupted']);
 const names={simple:'Simple',group1:'Group 1',both:'Archived comparison'};
 const colors={simple:'#91cd21',group1:'#65a9ff'};
+let scoreRangeMode='detail';
+const charts=Object.fromEntries(Object.keys(fields).map(key=>[key,new TelemetryChart($('#ja-plot-'+key),key,
+  key==='reward'?{tooltip:$('#ja-score-tooltip'),rangeNote:$('#ja-score-range-note')}:{})]));
 const bindings={
  'mission.coverage_half_angle_deg':'ja-coverage-angle',
  'mission.nbv_travel_weight':'ja-nbv-travel','mission.nbv_goal_tolerance_deg':'ja-nbv-tolerance',
@@ -16,6 +20,7 @@ const bindings={
  'mission.velocity_limit_mps':'ja-speed',
  'reward.coverage':'ja-reward-coverage','reward.standoff':'ja-reward-standoff','reward.effort':'ja-reward-effort','reward.safety':'ja-reward-safety','reward.speed':'ja-reward-speed',
  'reward.attitude_effort':'ja-reward-attitude-effort',
+ ...Object.fromEntries(maneuverRewardFields.map(field=>[field.path,field.id])),
  'episode_length_steps':'ja-steps','episodes':'ja-episodes','seed':'ja-seed'
 };
 let defaults,capabilities,token,policy='',view='group1',run=null,series={},runs=[],busy=false,polling=false,rotationExact=10*Math.PI/180,rotationDirty=false;
@@ -127,32 +132,13 @@ function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view)
 function chosen(){const cs=selectedChildren();return cs.find(c=>c.scene==='group1')||cs[0];}
 function clock(value){if(!Number.isFinite(value))return '—';const ticks=Math.round(Math.max(0,value)*10),v=Math.floor(ticks/10);return [Math.floor(v/3600),Math.floor(v/60)%60,v%60].map(n=>String(n).padStart(2,'0')).join(':')+(ticks%10?'.'+ticks%10:'');}
 function display(value,digits=2){return value==null||!Number.isFinite(Number(value))?'—':Number(value).toFixed(digits);}
-function svgNode(tag,attrs={}){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;}
+// Adapt the selected run to the shared renderer; display settings never enter the flight configuration.
 function draw(key) {
-  const svg=$('#ja-plot-'+key);svg.replaceChildren();svg.setAttribute('viewBox','0 0 550 190');
-  const datasets=selectedChildren().map(c=>({scene:c.scene,data:chartSeries(series[c.scene]?.rows||[],key)}));
-  const points=datasets.flatMap(s=>s.data), values=points.map(p=>p.y);
-  const xmax=Math.max(1,...points.map(p=>p.x));
-  let low=key==='coverage'?0:Math.min(0,...values),high=key==='coverage'?100:Math.max(1,...values);
-  if(high===low)high=low+1;
-  const x=v=>46+v/xmax*485,y=v=>157-(v-low)/(high-low)*143;
-  for(let i=0;i<4;i++){
-    const value=low+(high-low)*i/3, yy=y(value);
-    svg.append(svgNode('line',{x1:46,x2:531,y1:yy,y2:yy,stroke:'#2b3035'}));
-    const label=svgNode('text',{x:38,y:yy+4,fill:'#a0a8af','text-anchor':'end','font-size':10});label.textContent=display(value,Math.abs(value)>100?0:1);svg.append(label);
-  }
-  for(const [xx,label] of [[46,'0 s'],[531,display(xmax,1)+' s']]){const n=svgNode('text',{x:xx,y:181,fill:'#a0a8af','text-anchor':xx===46?'start':'end','font-size':10});n.textContent=label;svg.append(n);}
-  for(const set of datasets){
-    let path='',previous=null,markers=0;
-    for(const p of set.data){
-      const boundary=key==='coverage'&&previous&&previous.cycle!==p.cycle;
-      path+=(previous&&!boundary?'L':'M')+x(p.x).toFixed(2)+','+y(p.y).toFixed(2);
-      if(boundary&&markers++<35){svg.append(svgNode('line',{x1:x(p.x),x2:x(p.x),y1:14,y2:157,stroke:colors[set.scene],'stroke-dasharray':'3 5',opacity:.4}));const n=svgNode('text',{x:x(p.x)+3,y:23+(markers%2)*11,fill:colors[set.scene],'font-size':9});n.textContent='C'+p.cycle;svg.append(n);}
-      previous=p;
-    }
-    svg.append(svgNode('path',{d:path,fill:'none',stroke:colors[set.scene],'stroke-width':2,'stroke-linejoin':'round'}));
-  }
-  if(!points.length){const n=svgNode('text',{x:285,y:85,fill:'#818b94','text-anchor':'middle','font-size':12});n.textContent='Waiting for recorded telemetry';svg.append(n);}
+  const datasets=selectedChildren().map(child=>({
+    id:`${run.id}:${child.scene}:${series[child.scene]?.episode}`,label:names[child.scene],color:colors[child.scene],
+    data:chartSeries(series[child.scene]?.rows||[],key)
+  }));
+  charts[key].render(datasets,{mode:scoreRangeMode});
 }
 function render() {
   const child=chosen(),data=series[child?.scene]?.rows||[],last=data.at(-1),label=child?names[child.scene]:names[view];
@@ -237,6 +223,11 @@ async function poll() {
   }catch(e){message(e.message,true);}finally{polling=false;}
 }
 async function refreshHistory(){runs=await request('/api/runs');const selected=run?.id||'';$('#ja-history').replaceChildren(new Option('Select a saved run',''),...runs.map(r=>new Option(new Date(r.created_at*1000).toLocaleString()+' · '+names[r.config.scene]+' · '+r.config.controller,r.id)));$('#ja-history').value=selected;}
+$$('[data-score-range]').forEach(button=>button.addEventListener('click',()=>{
+  scoreRangeMode=button.dataset.scoreRange;
+  $$('[data-score-range]').forEach(item=>item.setAttribute('aria-pressed',item===button));
+  draw('reward');
+}));
 $('#ja-policy-buttons').addEventListener('click',event=>{const button=event.target.closest('[data-policy]');if(button&&!button.disabled){policy=button.dataset.policy;formChanged();}});
 $$('[data-view]').forEach(n=>n.addEventListener('click',()=>{view=n.dataset.view;render();poll();}));
 $$('[data-jump]').forEach(n=>n.addEventListener('click',()=>{const target=document.getElementById(n.dataset.jump);if(target)target.scrollIntoView({behavior:'smooth'});}));

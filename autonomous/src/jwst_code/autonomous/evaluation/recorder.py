@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from autonomous.environment.definitions import (
-    OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
+    MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
 )
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
 
@@ -24,8 +24,8 @@ from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_sum
 # =============================================================================
 # OUTPUT SCHEMAS AND CSV COLUMN ORDER
 # =============================================================================
-TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v5"
-EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v6"
+TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v6"
+EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v7"
 
 SCALAR_TELEMETRY_FIELDS = (
     "episode_id", "seed", "step", "dt_s",
@@ -88,10 +88,14 @@ TELEMETRY_CSV_GROUPS = (
         "unique_coverage_fraction", "coverage_target",
     )),
     ("Camera", ("camera_pointing_error_deg", "camera_aligned")),
-    ("Task result", ("reward", "task_success")),
+    ("Task result", ("reward", "maneuver_reward", "task_success")),
+    ("Hover and resume", (
+        "hover_position_error_m", "hover_completed_event", "hover_failed_event",
+        "hover_inspect_completed_event", "hover_inspect_failed_event",
+    )),
     ("Abort and return", (
         "abort_id", "abort_requested", "abort_trigger_event", "abort_success", "abort_completed_event",
-        "return_trigger_event", "return_completed_event",
+        "abort_failed_event", "return_trigger_event", "return_completed_event", "return_failed_event",
     )),
     ("Safety", (
         "corridor_angle_deg", "keepout_violation", "corridor_violation", "velocity_violation",
@@ -103,7 +107,7 @@ EPISODE_CSV_GROUPS = (
     ("Episode and status", (
         "episode_id", "seed", "steps", "duration_s", "episode_status", "termination_reason", "partial",
     )),
-    ("Task result", ("task_success", "episode_return")),
+    ("Task result", ("task_success", "episode_return", "maneuver_reward")),
     ("Coverage", (
         "final_coverage", "unique_coverage_fraction", "completed_cycles", "time_to_coverage_target_s",
     )),
@@ -112,10 +116,14 @@ EPISODE_CSV_GROUPS = (
     ("Camera control", ("p95_pointing_error_deg", "camera_aligned_fraction")),
     ("Motion", ("max_speed_mps", "max_angular_speed_radps", "path_length_m")),
     ("Control effort", ("translation_effort_ns", "attitude_effort_nms")),
-    ("Hover", ("hover_count", "hover_steps")),
+    ("Hover and resume", (
+        "hover_count", "hover_steps", "hover_completed_count", "hover_failed_count",
+        "hover_inspect_completed_count", "hover_inspect_failed_count",
+    )),
     ("Abort and return", (
         "abort_injected", "abort_count", "abort_steps", "abort_completed_count",
-        "abort_success", "abort_response_time_s", "return_to_inspect_count",
+        "abort_failed_count", "abort_success", "abort_response_time_s",
+        "return_to_inspect_count", "return_failed_count",
     )),
     ("Safety violations", (
         "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
@@ -149,7 +157,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         row.update(dict(zip(columns, _extract_env_vector(telemetry, source, index), strict=True)))
     for key in (
         "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "coverage_target",
-        "abort_id", "abort_completed_event", "return_trigger_event", "return_completed_event",
+        "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
@@ -298,6 +306,10 @@ class FlightRunRecorder:
         row.setdefault("abort_completed_event", bool(row.get("abort_success")))
         row.setdefault("return_trigger_event", False)
         row.setdefault("return_completed_event", False)
+        for key in MANEUVER_EVENT_FIELDS:
+            row.setdefault(key, False)
+        row.setdefault("maneuver_reward", 0.0)
+        row.setdefault("hover_position_error_m", math.nan)
 
         # Metrics selects eligible camera errors; SQLite retains them for the episode's exact P95.
         pointing_error = self.episode_metrics.append(row)
@@ -416,6 +428,7 @@ class FlightRunRecorder:
             "observation_version": OBSERVATION_VERSION,
             "telemetry_schema": TELEMETRY_SCHEMA_VERSION,
             "episode_schema": EPISODE_METRICS_SCHEMA_VERSION,
+            "reward_schema": "jwst-phase-maneuver-reward-v2",
             "scene": getattr(self.args, "scene_metadata", {}),
             "runtime": getattr(self.args, "runtime_metadata", {}),
             "mission": asdict(self.cfg),

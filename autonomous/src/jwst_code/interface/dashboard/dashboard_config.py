@@ -11,7 +11,7 @@ import json
 import math
 from pathlib import Path
 
-from autonomous.environment.definitions import FreeFlyerConfig, RewardWeights
+from autonomous.environment.definitions import MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig
 from autonomous.environment.flight_math import compute_torque_and_braking
 from interface.policy_registry import DEFAULT_POLICY, POLICIES, get_policy, load_policy_module
 
@@ -41,6 +41,8 @@ MISSION_RANGES = {
 REWARD_RANGES = {
     "coverage": (0, 20), "standoff": (0, 2), "effort": (0, 0.2),
     "attitude_effort": (0, 2), "safety": (0, 100), "speed": (0, 2),
+    **{f"{name}_{outcome}": bounds for name in MANEUVER_NAMES
+       for outcome, bounds in (("failure", (-50, 0)), ("success", (0, 50)))},
 }
 RUN_INTEGER_RANGES = (
     ("episode_length_steps", 1, 1440 * STEPS_PER_MINUTE), ("episodes", 1, 100),
@@ -100,11 +102,19 @@ def load_config(path):
 
 def mission_config(base, config):
     """Build a core configuration from validated UI fields while preserving unspecified base parameters."""
+    # PPO's explicit maneuvers use default Scripted settings, not its inactive Dashboard form.
+    controller = (
+        ScriptedControllerConfig(**config["scripted"])
+        if config["controller"] == "scripted" else ScriptedControllerConfig()
+    )
+    speed_limit = config["mission"].get("velocity_limit_mps", base.velocity_limit_mps)
+    cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
     return replace(
         base, **config["mission"], continuous_inspection=config["continuous"],
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
+        maneuver_cruise_speed_mps=cruise_speed,
     )
 
 
