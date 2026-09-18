@@ -214,6 +214,15 @@ def test_direct_file_help_works_outside_the_package(entry, tmp_path):
     assert not list(tmp_path.iterdir())  # Help does not start an API or simulation.
 
 
+@pytest.fixture(autouse=True)
+def native_runtime_packages(tmp_path, monkeypatch):
+    """Provide package metadata and an isolated cache without importing native Isaac."""
+    monkeypatch.setattr(launcher, "version", lambda name: {"isaacsim": "6.0.1.0", "isaaclab": "6.1.11"}[name])
+    cache_base = tmp_path / "runtime-cache"
+    monkeypatch.setenv("KIT_PORTABLE_ROOT", str(cache_base))
+    return cache_base
+
+
 @pytest.fixture
 def application_lifecycle(monkeypatch):
     """Observe argument resolution and app ownership without importing or starting Isaac."""
@@ -229,6 +238,8 @@ def application_lifecycle(monkeypatch):
             """Add a representative native option and record when native parsing becomes available."""
             events.append("native-options")
             parser.add_argument("--device", default="cpu")
+            parser.add_argument("--headless", action="store_true")
+            parser.add_argument("--livestream", type=int, default=0)
 
         def __init__(self, args):
             """Record the final configuration before exposing the owned application."""
@@ -330,16 +341,76 @@ def test_launcher_passes_prepared_inputs_without_rereading_after_app_start(tmp_p
             assert run_config["episode_length_steps"] == 100
         else:
             assert run_config is None
-        yield None
         return {"gate": {"gate_green": True}}
 
     monkeypatch.setitem(sys.modules, "isaaclab.app", SimpleNamespace(AppLauncher=AppLauncher))
     monkeypatch.setattr(launcher, "prepare_run_arguments", prepare)
     monkeypatch.setattr(runner, "prepare_run_arguments", prepare)
-    monkeypatch.setattr(runner, "_run_simulation_steps", flight)
+    monkeypatch.setattr(launcher, "run_isaac_simulation", flight)
     monkeypatch.setattr(dashboard_config, "load_config", load)
     monkeypatch.setattr(sys, "argv", ["run_autonomous", *(["--run-config", str(path)] if use_config else [])])
     assert launcher.main() == 0
     assert prepare.call_count == 1
     assert load.call_count == int(use_config)
     application.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("scene", ["simple", "group1"])
+@pytest.mark.parametrize("sim_version", ["6.0.1.0", "6.1.0.0"])
+def test_runtime_cache_and_versions_follow_resolved_scene(native_runtime_packages, monkeypatch, scene, sim_version):
+    """Cache keys use the installed Sim version independently of the Lab version and resolved scene."""
+    monkeypatch.setattr(launcher, "version", lambda name: sim_version if name == "isaacsim" else "6.1.11")
+    args = build_parser().parse_args(["--scene-source", scene])
+    args.kit_args = "--/app/livestream/port=49100"
+    launcher._prepare_isaac_runtime(args)
+    cache = native_runtime_packages / f"isaac-sim-{sim_version}" / scene
+    assert cache.is_dir()
+    assert args.kit_args == f"--/app/livestream/port=49100 --portable-root {cache}"
+    assert args.runtime_metadata == {
+        "isaac_sim_version": sim_version, "isaac_lab_version": "6.1.11", "kit_portable_root": str(cache),
+    }
+
+
+@pytest.mark.parametrize("worker_flags", [["--headless"], ["--livestream", "2"]])
+def test_current_workstation_runtime_reaches_simulation(application_lifecycle, monkeypatch, worker_flags):
+    """The installed Sim 6.0.1 / Lab 6.1.11 pair must reach the shared flight entry in either mode."""
+    monkeypatch.setattr(sys, "argv", ["run_autonomous", *worker_flags])
+    assert launcher.main() == 0
+    application_lifecycle.simulate.assert_called_once()
+    args = application_lifecycle.simulate.call_args.args[0]
+    assert args.runtime_metadata["isaac_sim_version"] == "6.0.1.0"
+    assert args.runtime_metadata["isaac_lab_version"] == "6.1.11"
+    assert args.headless == (worker_flags == ["--headless"])
+    assert args.livestream == (0 if args.headless else 2)
+    application_lifecycle.application.close.assert_called_once_with()
+
+
+def test_missing_runtime_metadata_is_an_actionable_preflight_error(monkeypatch, native_runtime_packages):
+    """Do not infer the simulator version from the Lab version or container installation."""
+    monkeypatch.setattr(launcher, "version", Mock(side_effect=launcher.PackageNotFoundError("isaacsim")))
+    with pytest.raises(ValueError, match="Select a Python environment"):
+        launcher._prepare_isaac_runtime(build_parser().parse_args([]))
+    assert not native_runtime_packages.exists()
+
+
+@pytest.mark.parametrize("kit_args", ["--portable-root /tmp/cache", "--portable-root=/tmp/cache"])
+def test_conflicting_kit_cache_option_is_rejected(kit_args, native_runtime_packages):
+    """One environment setting owns the cache; conflicting Kit options do not depend on argument order."""
+    args = build_parser().parse_args([])
+    args.kit_args = kit_args
+    with pytest.raises(ValueError, match="Set KIT_PORTABLE_ROOT"):
+        launcher._prepare_isaac_runtime(args)
+    assert not native_runtime_packages.exists()
+
+
+def test_default_cache_is_personal_and_whitespace_override_is_rejected(monkeypatch, tmp_path):
+    """Avoid the old shared version cache and reject paths AppLauncher would split into arguments."""
+    monkeypatch.delenv("KIT_PORTABLE_ROOT")
+    monkeypatch.setattr(launcher.Path, "home", lambda: tmp_path)
+    args = build_parser().parse_args([])
+    launcher._prepare_isaac_runtime(args)
+    assert args.runtime_metadata["kit_portable_root"] == str(tmp_path / ".cache/jwst_inspect/isaac-sim-6.0.1.0/simple")
+    monkeypatch.setenv("KIT_PORTABLE_ROOT", str(tmp_path / "space in path"))
+    with pytest.raises(ValueError, match="without whitespace"):
+        launcher._prepare_isaac_runtime(build_parser().parse_args([]))
+    assert not (tmp_path / "space in path").exists()

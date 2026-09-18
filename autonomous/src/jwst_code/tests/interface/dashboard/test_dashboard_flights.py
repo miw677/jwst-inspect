@@ -22,6 +22,60 @@ import urllib.error
 import urllib.request
 
 
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("scene", ["simple", "group1"])
+def test_launch_modes_share_outputs_and_strip_cpu_allocation(manager, monkeypatch, stream, scene):
+    """One GPU job owns each run; scene, capture, policy settings and controls use the same metrics root."""
+    monkeypatch.setenv("SLURM_JOB_ID", "cpu-api")
+    monkeypatch.setenv("SLURM_JOB_PARTITION", "cpu")
+    monkeypatch.setenv("SBATCH_GRES", "none")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    item = start(manager, scene=scene, stream=stream)
+    child = item["children"][0]
+    calls = [call for call in manager.calls if call[0][0] == "sbatch"]
+    assert len(calls) == 1 and child["backend"] == "slurm"
+    argv, options = calls[0]
+    env = options["env"]
+    assert not any(key.startswith(("SLURM_", "SBATCH_", "SRUN_")) for key in env)
+    assert "CUDA_VISIBLE_DEVICES" not in env and "GPU_SHARDS" not in env
+    assert "--gres=shard:4" in argv
+    if stream:
+        assert argv[-2:] == [str(manager.project / "sbatch/run_dashboard.sh"), "--stream-worker"]
+        assert "--partition=interactive" in argv
+    else:
+        assert argv[-1] == str(manager.project / "sbatch/run_batch.sbatch")
+        assert "--partition=batch" in argv
+    directory = manager.root / item["id"]
+    assert Path(env["OUT_DIR"]) == directory / "metrics"
+    assert Path(env["GROUP2_STORAGE_ROOT"]) == directory / "group2_capture"
+    assert Path(env["GROUP2_RETENTION_ROOT"]) == manager.root
+    assert "output_dir" not in child and child["signal_port"] is None
+    assert json.loads(Path(env["RUN_CONFIG"]).read_text())["scene"] == scene
+    manager.control(item["id"], "stop")
+    assert json.loads((directory / "metrics/control.json").read_text())["command"] == "stop"
+    assert ["scancel", "--state=PENDING", child["job_id"]] in [call[0] for call in manager.calls]
+
+
+def test_retired_seat_results_remain_readable_without_broker_commands(manager, monkeypatch):
+    """Old CSVs remain downloadable, and a stale seat record cannot block a new Slurm run."""
+    item = start(manager, scene="simple")
+    archive = manager.root / "old-archives"
+    folder = archive / "auto/member/previous-run/metrics"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("JWST_SEAT_RUN_ROOT", str(archive))
+    child = item["children"][0]
+    child.update(backend="seat", job_id="seat:auto", state="running", output_dir=str(folder))
+    atomic_json(folder / "status.json", {"state": "running", "saved_rows": 1})
+    (folder / "telemetry.csv").write_text("step\n1\n")
+    atomic_json(manager.root / item["id"] / "comparison.json", item)
+    manager.calls.clear()
+    manager.poll()
+    assert not manager.calls
+    assert manager.get(item["id"])["children"][0]["state"] == "interrupted"
+    assert manager.artifact_path(item["id"], "simple", "telemetry.csv").read_text() == "step\n1\n"
+    assert start(manager, scene="simple")["id"] != item["id"]
+
+
 @pytest.mark.parametrize("phase,allowed", [
     ("approach", ()), ("hold", ()), ("inspect", ("abort", "hover")), ("abort", ()),
     ("outer_orbit", ("return_to_inspect",)), ("return", ()), ("hover", ("abort", "continue_inspection")),
@@ -121,40 +175,20 @@ def test_headless_scene_selection_submits_exact_step_configs_without_capture(man
         assert config['episode_length_steps']==17 and 'duration_minutes' not in config
         assert config['capture']['enabled'] is False and config['display_speed']==4
 
-def test_streamed_run_uses_callers_team_seat_without_submitting_second_isaac(manager, monkeypatch):
-    """Verify streamed run uses callers team seat without submitting second isaac."""
-    monkeypatch.setenv('SLURM_JOB_ID', 'cpu_api')
-    monkeypatch.setenv('SLURM_JOB_PARTITION', 'cpu')
-    monkeypatch.setenv('SBATCH_GRES', 'none')
-    monkeypatch.setenv('GPU_SHARDS', '8')
-    item = start(manager, scene='simple', stream=True)
-    assert not any(c[0][0] == 'sbatch' for c in manager.calls)
-    child = item['children'][0]
-    assert child['backend']=='seat' and child['seat']=='team-a'
-    assert (child['stream_host'],child['signal_port'],child['media_port'])==('100.64.0.10',49107,48005)
-    start_call=next(c for c in manager.seat_double.calls if c[0]=='start')[1]
-    assert start_call['specification']['seat']=='team-a'
-    assert start_call['runtime_path'].name=='seat_task.py'
-    folder=Path(child['output_dir'])
-    atomic_json(folder/'status.json',{'state':'completed','saved_rows':1,'latest':None,'summaries':[]})
-    atomic_json(folder/'seat_runtime.json',{'state':'completed','seat':'team-a'})
-    manager.poll()
-    assert ('release','team-a') in manager.seat_double.calls
-    assert manager.get(item['id'])['children'][0]['seat_released'] is True
 
 def test_streamed_capture_is_forwarded_to_worker_for_real_frame_validation(manager):
     """Verify streamed capture is forwarded to worker for real frame validation."""
     config=defaults();config['capture']['factory_root']=str(manager.root)
     item=manager.start(config)
     child=item['children'][0]
-    saved=json.loads((Path(child['output_dir'])/'config.json').read_text())
+    saved=json.loads((manager.backend.output_folder(manager.root/item['id'], child)/'config.json').read_text())
     assert saved['capture']['enabled'] is True
-    assert child['manifest'] is None  # A lease is not a rendered-frame acknowledgement.
+    assert child['manifest'] is None  # A queued job is not a rendered-frame acknowledgement.
 
-def test_seat_artifact_download_uses_actual_output_and_rejects_traversal(manager):
-    """Verify seat artifact download uses actual output and rejects traversal."""
+def test_streamed_artifact_download_uses_managed_output_and_rejects_traversal(manager):
+    """Verify streamed artifact download uses managed output and rejects traversal."""
     item=start(manager,scene='simple',stream=True)
-    identity=item['id'];folder=Path(item['children'][0]['output_dir'])
+    identity=item['id'];folder=manager.backend.output_folder(manager.root/identity,item['children'][0])
     contents=b'step,reward\n1,7\n'
     (folder/'telemetry.csv').write_bytes(contents)
     server=make_server(manager,port=0)
@@ -202,24 +236,8 @@ def test_cancelled_legacy_streamed_job_does_not_block_new_run(manager, worker_st
     assert ended['slurm_state'] == 'CANCELLED'
     assert ended['status']['state'] in {'interrupted', 'cancelled'}
     assert (folder/'telemetry.jsonl').read_bytes() == telemetry
-    assert not manager.seat_double.calls
     assert start(manager, scene='simple')['id'] != item['id']
 
-def test_stop_queued_seat_run_stays_cancelled_without_a_lease(manager, monkeypatch):
-    """Verify stop queued seat run stays cancelled without a lease."""
-    manager.seat_double.checkout = lambda: {
-        'ok': False, 'queued': True, 'detail': 'The caller team seat is busy'
-    }
-    item = start(manager, scene='simple', stream=True)
-    child = item['children'][0]
-    assert child['state'] == 'queued' and child['signal_port'] is None
-
-    manager.control(item['id'], 'stop')
-    manager.poll()
-
-    child = manager.get(item['id'])['children'][0]
-    assert child['state'] == 'cancelled' and child['seat_released'] is True
-    assert not any(call[0] == 'release' for call in manager.seat_double.calls)
 
 def test_stop_running_worker_is_cooperative_even_when_scheduler_cache_is_queued(manager):
     """Verify stop running worker is cooperative even when scheduler cache is queued."""
@@ -368,41 +386,6 @@ def test_pause_services_display_inside_guard_and_can_stop(tmp_path):
         assert events==['freeze','render','restore']
     finally:control.close()
 
-@pytest.mark.parametrize('command', ['resume','stop'])
-def test_seat_pause_yields_to_kit_until_control_arrives(tmp_path,command):
-    """Verify seat pause yields to kit until control arrives."""
-    import asyncio
-    from contextlib import contextmanager
-    from interface.isaac.isaac_camera_display import drive_updates_async
-    control=FlightControl(tmp_path);events=[]
-    class Recording:
-        state='running'
-        def flush(self, *, state):
-            """Record the worker state published at a control boundary."""
-            self.state=state
-    rec=Recording()
-    @contextmanager
-    def frozen():
-        """Keep the resident display guard active until the command changes."""
-        events.append('freeze')
-        try:
-            yield lambda: pytest.fail('Seat must not call app.update recursively')
-        finally:
-            events.append('restore')
-    control.pause_context=frozen
-    async def next_update():
-        """Deliver the command on the next asynchronous Kit update."""
-        assert rec.state=='paused' and events==['freeze']
-        await asyncio.sleep(0)
-        atomic_json(tmp_path/'control.json',{'command':command})
-    try:
-        atomic_json(tmp_path/'control.json',{'command':'pause'})
-        result=asyncio.run(drive_updates_async(control.checkpoint_steps(rec),next_update))
-        assert result is (command=='resume')
-        assert events==['freeze','restore']
-        assert rec.state==('running' if command=='resume' else 'paused')
-    finally:
-        control.close()
 
 @pytest.mark.parametrize('signal_name', ['SIGINT', 'SIGTERM'])
 def test_process_signal_stops_without_web_command_and_keeps_partial_rows(tmp_path, signal_name):
@@ -433,65 +416,6 @@ def test_process_signal_stops_without_web_command_and_keeps_partial_rows(tmp_pat
     assert signal.getsignal(stop_signal) == previous_handler
 
 
-def test_seat_release_waits_for_runtime_and_retries_failure(manager, monkeypatch):
-    """Keep the lease until Kit finishes, then retry a failed release without restarting the flight."""
-    item = start(manager, scene="simple", stream=True)
-    run_id = item["id"]
-    folder = Path(item["children"][0]["output_dir"])
-    atomic_json(folder / "status.json", {"state": "completed"})
-    atomic_json(folder / "seat_runtime.json", {"state": "running"})
-    manager.poll()
-    assert not any(call[0] == "release" for call in manager.seat_double.calls)
-    assert manager.get(run_id)["children"][0]["state"] == "completed"
-
-    release_calls = []
-
-    def release(seat):
-        """Fail one release attempt before allowing the same lease to be returned."""
-        release_calls.append(seat)
-        if len(release_calls) == 1:
-            raise OSError("temporary broker failure")
-        return {"ok": True}
-
-    monkeypatch.setattr(manager.seat_double, "release", release)
-    atomic_json(folder / "seat_runtime.json", {"state": "completed"})
-    manager._last_poll = 0
-    manager.poll()
-    failed_release = manager.get(run_id)["children"][0]
-    assert failed_release["seat_released"] is False
-    assert failed_release["release_error"] == "temporary broker failure"
-
-    manager._last_poll = 0
-    manager.poll()
-    assert manager.get(run_id)["children"][0]["seat_released"] is True
-    manager._last_poll = 0
-    manager.poll()
-    assert release_calls == ["team-a", "team-a"]
-    assert sum(call[0] == "start" for call in manager.seat_double.calls) == 1
-
-
-@pytest.mark.parametrize("failure_type", [OSError, subprocess.SubprocessError])
-def test_queued_seat_failure_becomes_terminal_without_resubmission(manager, monkeypatch, failure_type):
-    """A failed retry records the error and stops future acquisition attempts."""
-    monkeypatch.setattr(manager.seat_double, "checkout", lambda: {"ok": False, "queued": True})
-    item = start(manager, scene="simple", stream=True)
-    attempts = []
-
-    def unavailable():
-        """Model the broker or its transport failing while a task is waiting."""
-        attempts.append("checkout")
-        raise failure_type("broker unavailable")
-
-    monkeypatch.setattr(manager.seat_double, "checkout", unavailable)
-    manager.poll()
-    child = manager.get(item["id"])["children"][0]
-    assert child["state"] == "failed" and child["seat_released"] is True
-    assert child["error"] == "broker unavailable"
-    manager._last_poll = 0
-    manager.poll()
-    assert attempts == ["checkout"]
-
-
 @pytest.mark.parametrize("changes, accepted", [
     ({}, True),
     ({"signal_port": 49109, "media_port": 48007}, True),
@@ -507,11 +431,11 @@ def test_stream_metadata_requires_matching_identity_and_valid_port_pair(manager,
     item = start(manager, scene="simple")
     child = item["children"][0]
     folder = manager.backend.output_folder(manager.root / item["id"], child)
-    stream = {"run_id": child["id"], "job_id": child["job_id"], "signal_port": 49100, "media_port": 47998}
+    stream = {"run_id": child["id"], "job_id": child["job_id"], "stream_host": "127.0.0.1", "signal_port": 49100, "media_port": 47998}
     stream.update(changes)
     atomic_json(folder / "stream.json", stream)
     updated = manager.get(item["id"])["children"][0]
-    expected = (stream["signal_port"], stream["media_port"]) if accepted else (49100, 47998)
+    expected = (stream["signal_port"], stream["media_port"]) if accepted else (None, None)
     assert (updated["signal_port"], updated["media_port"]) == expected
 
 

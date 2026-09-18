@@ -11,11 +11,6 @@ def resolve_checkpoint(checkpoint: str, *, check_files: bool = True) -> str:
     return ""
 
 
-def required_artifacts(config) -> tuple:
-    """Return no model files for the Scripted runtime workspace."""
-    return ()
-
-
 # ---- Controller construction -----------------------------------------------------------------
 
 def create_controller(environment, args):

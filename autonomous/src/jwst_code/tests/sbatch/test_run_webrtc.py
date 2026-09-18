@@ -115,8 +115,8 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
 ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize('launcher', ['run_webrtc.sh'])
-@pytest.mark.parametrize("allocated", ["shard:user:4", "mig:auto:8"])
-def test_gpu_step_inherits_clamped_or_mig_allocation(launch, launcher, allocated):
+@pytest.mark.parametrize("allocated", ["shard:user:4", "shard:user:8"])
+def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated):
     result, allocation, step, worker = launch(launcher, allocated=allocated, GPU_SHARDS="8")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not allocation and step
@@ -133,7 +133,7 @@ def test_manual_webrtc_separates_allocation_from_step(launch, scene, shards):
     assert step and "--livestream" in worker
 
 def test_existing_gpu_job_ignores_obsolete_shard_setting(launch):
-    result, allocation, step, worker = launch(allocated="mig:auto:8", GPU_SHARDS="obsolete")
+    result, allocation, step, worker = launch(allocated="shard:user:8", GPU_SHARDS="obsolete")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not allocation and step and worker
 
@@ -153,7 +153,7 @@ def test_allocation_failure_does_not_start_a_worker(launch):
     assert result.returncode == 37 and allocation
     assert not step and not worker
 
-@pytest.mark.parametrize('launcher,allocated', [('run_webrtc.sh', None), ('run_webrtc.sh', 'mig:auto:8')])
+@pytest.mark.parametrize('launcher,allocated', [('run_webrtc.sh', None), ('run_webrtc.sh', 'shard:user:8')])
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
     result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
     assert result.returncode == 17 and step and worker

@@ -1,7 +1,5 @@
 # How to Use JWST Autonomous
 
-Restart the API after updating the package so new flights use the current code and flight controls.
-
 ## 1. Start and stop the Dashboard on the workstation
 
 Use your own workstation username in place of `name`. Run these commands in **PowerShell on the computer where you will open the browser**.
@@ -17,7 +15,7 @@ $apiPort = ssh $ws "bash $dashboard"
 ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
-Open **http://localhost:8089/** and keep PowerShell open. Select **Simple** or **Group 1**, then **Start run**. **Live WebRTC** uses your team's managed Isaac seat; otherwise the flight uses a headless Slurm job.
+Open **http://localhost:8089/** and keep PowerShell open. Select **Simple** or **Group 1**, then **Start run**. **Live WebRTC** starts your own streamed GPU Slurm job; otherwise it starts a headless GPU Slurm job.
 
 **Stop:** first click **Stop & keep results** and wait for the flight to finish. Press **Ctrl+C** in PowerShell to close the tunnel, then run:
 
@@ -38,7 +36,7 @@ $apiPort = ssh $ws "bash $dashboard"
 ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
-Open **http://localhost:8089/**. The account selects the team seat and personal output locations; do not change Python code or hard-code a MIG ID.
+Open **http://localhost:8089/**. Your workstation account owns the jobs and personal output directory. No team-specific GPU identifiers are needed.
 
 **Stop:** click **Stop & keep results**, wait, press **Ctrl+C** in PowerShell, then run:
 
@@ -65,20 +63,19 @@ Commands apply at the next control-step boundary; Hover saves the physical posit
 
 Open `launchers/run_dashboard.py` in VS Code or another Python IDE, select the workstation's existing **Isaac Lab Python environment**, and click **Run Python File**. Open **http://localhost:8088/** on that workstation.
 
-For Live WebRTC from a desktop session without SSH, set `JWST_SEAT_CLIENT_IP` in the IDE's run environment to that desktop machine's Tailscale IPv4 address. On this workstation it is currently `100.99.81.84`.
+The streamed worker detects the workstation Tailscale address. Set `JWST_STREAM_PUBLIC_IP` only to override that address.
 
 Equivalent command in a **workstation terminal**, with an explicit personal output directory:
 
 ```bash
 code="$HOME/jwst_inspect/autonomous/src/jwst_code"
-export JWST_SEAT_CLIENT_IP="$(tailscale ip -4)"
 /data/shared/env/IsaacLab/env_isaaclab/bin/python "$code/launchers/run_dashboard.py" \
   --port 8088 --out-dir "/data/scratch/$USER/jwst_dashboard"
 ```
 
 **Stop:** stop the flight in the Dashboard, then press **Ctrl+C** in the terminal/IDE.
 
-This directly starts the API. The Dashboard's flight buttons still use seat/Slurm. IDE Run is supported; an OS double-click launcher and automatic browser opening are not implemented. Without `--out-dir`, the API stores its records under `<jwst_code>/output`.
+This directly starts the API. The Dashboard's flight buttons still use Slurm. IDE Run is supported; an OS double-click launcher and automatic browser opening are not implemented. Without `--out-dir`, Linux uses personal scratch; Windows local preview uses `<jwst_code>/output`.
 
 ## 3. Standalone WebRTC
 
@@ -140,7 +137,7 @@ INSPECTION_ROOT="$code" SCENE_SOURCE=group1 CONTROLLER=scripted \
 
 ```bash
 code="$HOME/jwst_inspect/autonomous/src/jwst_code"
-metrics="/data/scratch/$USER/jwst_webrtc/ACTUAL_RUN_ID/metrics"
+metrics="/data/scratch/$USER/jwst_dashboard/ACTUAL_RUN_ID/metrics"
 python="/data/shared/env/IsaacLab/env_isaaclab/bin/python"
 # While inspecting:
 "$python" "$code/launchers/run_autonomous.py" --control-dir "$metrics" --command hover
@@ -176,7 +173,7 @@ scancel JOB_ID
 | Setting | Script default | Selection / purpose |
 | --- | --- | --- |
 | `--partition` | `batch` | Select the permitted queue, such as `batch` or `long`. |
-| `--gres` | `shard:4` | GPU slices; the example requests `shard:8` for Group 1. Do not hard-code another team's MIG. |
+| `--gres` | `shard:4` | GPU slices; the example requests `shard:8` for Group 1. The scheduler assigns the allocation. |
 | `--cpus-per-task` / `--mem` | `8` / `32G` | CPU cores and host RAM. |
 | `--time` | `01:00:00` | Job time limit. |
 | `INSPECTION_ROOT` | Personal code directory, as in section 3 | Set explicitly when submitting from another checkout. |
@@ -196,11 +193,11 @@ Everyone uses the same directory pattern, **with their own username and run ID**
 
 | Launch route | Default run directory |
 | --- | --- |
-| Dashboard, Live WebRTC | `/data/scratch/ov-pool/dashboard/<seat>/<user>/<run-id>/` |
+| Dashboard, Live WebRTC | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
 | Dashboard, headless | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
-| Standalone WebRTC | `/data/scratch/<user>/jwst_webrtc/<run-id>/` |
-| `sbatch` | `/data/scratch/<user>/jwst_batch/<run-id>/` |
-| Direct API | `<--out-dir>/<run-id>/`; default `<jwst_code>/output/<run-id>/`. Live flight data still uses the seat path above. |
+| Standalone WebRTC | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
+| `sbatch` | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
+| Direct API | `<--out-dir>/<run-id>/`; default Linux scratch as above, or `<jwst_code>/output/<run-id>/` for Windows preview. |
 
 Inside a new run:
 
@@ -215,4 +212,4 @@ CSV columns are grouped by purpose, with coverage, control effort, maneuvers and
 Use column names when reading them: telemetry v5 and episode v6 reorder the existing 64 and 38 columns without
 changing their values or units. Existing files keep their original order.
 
-The managed API's session/log records stay in `/data/scratch/<user>/jwst_dashboard/.service/`. Its `comparison.json` points to the actual flight results. Older server runs may use `group1/` or `simple/` instead of `metrics/`. Use the Dashboard's downloads or the printed output path to locate the exact run; `JWST_DASHBOARD_ROOT`, `JWST_SEAT_RUN_ROOT`, `RUN_OUTPUT_ROOT` or an explicit `OUT_DIR` can override defaults.
+The managed API's session/log records stay in `/data/scratch/<user>/jwst_dashboard/.service/`. Its `comparison.json` points to the actual flight results. Older server runs may use `group1/` or `simple/` instead of `metrics/`. Use the Dashboard's downloads or the printed output path to locate the exact run; `JWST_DASHBOARD_ROOT`, `RUN_OUTPUT_ROOT` or an explicit `OUT_DIR` can override defaults.

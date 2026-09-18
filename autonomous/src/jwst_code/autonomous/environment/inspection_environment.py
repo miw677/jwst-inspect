@@ -7,8 +7,7 @@ advances physics, while the core step(state, step_count, step_id=...) evaluates 
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
-from contextlib import nullcontext
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -543,24 +542,20 @@ def run_inspection(
     args: Any, environment: Any, controller: Any, recorder: Any, *, control: Any,
     on_episode_start: Callable[..., Any] | None = None, on_step_start: Callable[..., Any] | None = None,
     on_step_end: Callable[..., Any] | None = None, on_episode_end: Callable[..., Any] | None = None,
-    step_context: Callable[[], Any] = nullcontext, cooperative: bool = False,
-) -> Generator[Any, None, Any]:
+) -> dict[str, Any]:
     """Drive an engine-backed environment through episodes with optional platform callbacks.
 
     The supplied environment accepts actions and advances physics; its adapter delegates task evaluation to
-    InspectionEnvironment. Start callbacks are generators that may yield for external I/O; end callbacks
-    complete synchronously. They do not supply policy observations or maintain another navigation history.
-    Cooperative execution also yields at control checkpoints and inside the platform's step context.
+    InspectionEnvironment. All callbacks complete synchronously: pre-action capture finishes before policy
+    input and physics, and post-action recording links that image to its resulting state. Callbacks never
+    replace policy observations or navigation history.
     """
     stopped = False
     for episode in range(1, args.episodes + 1):
         # Check stop/pause before beginning another episode.
         can_continue = control.command() != "stop"
         if can_continue and episode > 1:
-            if cooperative:
-                can_continue = yield from control.checkpoint_steps(recorder)
-            else:
-                can_continue = control.checkpoint(recorder)
+            can_continue = control.checkpoint(recorder)
         if not can_continue:
             stopped = True
             break
@@ -569,7 +564,7 @@ def run_inspection(
         seed = args.seed + episode - 1
         observation, _ = environment.reset(seed=seed)
         if on_episode_start is not None:
-            ready = yield from on_episode_start(episode, seed)
+            ready = on_episode_start(episode, seed)
             if ready is False:
                 stopped = True
                 break
@@ -583,10 +578,7 @@ def run_inspection(
         step = 0
         while True:
             # A control checkpoint is a boundary where pause/stop can take effect before the next action.
-            if cooperative:
-                can_continue = yield from control.checkpoint_steps(recorder)
-            else:
-                can_continue = control.checkpoint(recorder)
+            can_continue = control.checkpoint(recorder)
             if not can_continue:
                 stopped = True
                 break
@@ -599,7 +591,7 @@ def run_inspection(
                     result = environment.request_flight_command(request["command"], abort_id=request["abort_id"])
                 recorder.update_runtime(last_flight_command={"id": request["id"], **result})
             if on_step_start is not None:
-                yield from on_step_start(episode, seed, step)
+                on_step_start(episode, seed, step)
 
             inputs = environment.get_controller_inputs(observation)
             action = controller.act(**inputs)
@@ -612,9 +604,7 @@ def run_inspection(
                 on_step_end(step, action, row)
             recorder.append(row)
 
-            # The platform context services GUI/video without advancing physics.
-            with step_context() if cooperative else nullcontext():
-                yield None
+            # Finish this episode before reaching the next control boundary.
             if bool(terminated[0].item()) or bool(truncated[0].item()):
                 break
 

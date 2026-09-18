@@ -7,11 +7,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from importlib import import_module
-from pathlib import Path
 from types import ModuleType
 
 
-# ---- Integration and artifact contracts -------------------------------------------------------
+# ---- Integration contract -------------------------------------------------------
 
 @dataclass(frozen=True)
 class PolicyIntegration:
@@ -27,15 +26,6 @@ class PolicyIntegration:
     def available(self) -> bool:
         """Report implementation availability, independent of model quality or workstation capacity."""
         return bool(self.dashboard_module and self.isaac_module and not self.unavailable_reason)
-
-
-@dataclass(frozen=True)
-class PolicyArtifact:
-    """One required model file, its workspace-relative destination and optional config path to rewrite."""
-
-    source: Path
-    destination: Path
-    config_field: str | None = None
 
 
 POLICIES = (

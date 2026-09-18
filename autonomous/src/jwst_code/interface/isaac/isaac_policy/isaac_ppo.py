@@ -1,14 +1,11 @@
 """Adapt Isaac's vector environment to the core PPO inference controller.
 
 Model validation/loading/inference belong to autonomous.controllers. This module supplies only the
-engine wrapper, the model-file transfer plan and the controller's recorded runtime description.
+engine wrapper and the controller's recorded runtime description.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 from autonomous.controllers.ppo_controller import checkpoint_files
-from interface.policy_registry import PolicyArtifact
 
 
 # ---- Input and model files --------------------------------------------------------------------
@@ -18,15 +15,6 @@ def resolve_checkpoint(checkpoint: str, *, check_files: bool = True) -> str:
     if not checkpoint.strip():
         raise ValueError("PPO requires a checkpoint with matching params/agent.yaml")
     return str(checkpoint_files(checkpoint)[0]) if check_files else checkpoint
-
-
-def required_artifacts(config) -> tuple[PolicyArtifact, ...]:
-    """Describe the two files inference needs; do not copy unrelated training logs or checkpoints."""
-    checkpoint, agent_config = checkpoint_files(config["checkpoint"])
-    return (
-        PolicyArtifact(checkpoint, Path("checkpoint") / checkpoint.name, "checkpoint"),
-        PolicyArtifact(agent_config, Path("checkpoint/params/agent.yaml")),
-    )
 
 
 # ---- Controller construction -----------------------------------------------------------------

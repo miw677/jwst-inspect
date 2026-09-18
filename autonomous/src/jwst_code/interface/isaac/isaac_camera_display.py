@@ -573,44 +573,10 @@ def pause_physics_for_rendering(
 
 
 @contextmanager
-def render_only_update(simulation):
-    """Allow application rendering inside the context without an additional physics step.
-
-    simulation.forward() synchronizes state for rendering while the app's physics gate and automatic timeline are
-    disabled. Yields no value; restores both original settings on exit, including update errors.
-    """
-
-    import carb
-    import omni.timeline
-
-    settings = carb.settings.get_settings()
-    timeline = omni.timeline.get_timeline_interface()
-    key = "/app/player/playSimulations"
-    play_simulations = settings.get(key)
-    automatic = timeline.is_auto_updating()
-    try:
-        # Same physics gate as Isaac Lab's KitVisualizer.step(). Also hold the
-        # timeline clock while our explicit control-step loop owns simulation.
-        settings.set(key, False)
-        timeline.set_auto_update(False)
-        timeline.commit_silently()
-        simulation.forward()
-        yield
-    finally:
-        if play_simulations is None:
-            settings.destroy_item(key)
-        else:
-            settings.set(key, play_simulations)
-        timeline.set_auto_update(automatic)
-        timeline.commit_silently()
-
-
-@contextmanager
-def live_pause(viewport, snapshot, *, cooperative=False):
+def live_pause(viewport, snapshot):
     """Keep the application responsive during a user pause while guarding physics and time.
 
-    Yields the synchronous app-update callable to the pause controller. cooperative selects resident-loop behavior
-    and omits a synchronous refresh during restoration; the outer caller drives resident updates asynchronously.
+    Yields the app-update callable to the pause controller and restores the overview before physics resumes.
     """
 
     import carb
@@ -621,7 +587,7 @@ def live_pause(viewport, snapshot, *, cooperative=False):
     with pause_physics_for_rendering(
         timeline=omni.timeline.get_timeline_interface(), viewport=viewport,
         settings=carb.settings.get_settings(), snapshot=snapshot,
-        render_update=None if cooperative else update, hold_overview=False,
+        render_update=update, hold_overview=False,
     ):
         yield update
 
@@ -663,7 +629,7 @@ def _refresh_fabric_after_resume(viewport, settings):
 
 
 # ========================================================================================================
-# RENDERED FRAME WAITING AND SYNCHRONOUS / ASYNCHRONOUS DRIVERS
+# RENDERED FRAME WAITING AND SYNCHRONOUS DRIVER
 # ========================================================================================================
 def wait_for_viewport_frames_steps(viewport, *, frames=3, timeout_s=600.0, keep_waiting=None):
     """Yield app-update requests until delivered frames satisfy the viewport wait.
@@ -707,26 +673,6 @@ def drive_updates(steps, update):
             return done.value
         try:
             update()
-            pending = None
-        except BaseException as exc:
-            pending = exc
-
-
-async def drive_updates_async(steps, next_update):
-    """Drive the same work generator with awaited application updates and return its result.
-
-    next_update supplies the resident Kit loop's awaitable. Preserve synchronous error delivery and generator
-    cleanup while avoiding nested app.update() calls.
-    """
-
-    pending = None
-    while True:
-        try:
-            steps.throw(pending) if pending is not None else next(steps)
-        except StopIteration as done:
-            return done.value
-        try:
-            await next_update()
             pending = None
         except BaseException as exc:
             pending = exc

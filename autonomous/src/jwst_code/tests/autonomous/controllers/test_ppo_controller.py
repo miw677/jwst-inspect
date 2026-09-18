@@ -21,7 +21,6 @@ def test_empty_ppo_artifacts_are_rejected(tmp_path, empty):
         ppo.checkpoint_files(path)
 
 
-
 @pytest.mark.parametrize("bad_config", [[], {"class_name": "OtherRunner"}])
 def test_loader_rejects_wrong_runner_config(tmp_path, monkeypatch, bad_config):
     """Loader rejects wrong runner config."""

@@ -40,11 +40,9 @@ class TrackedSettings(Settings):
         super().destroy_item(key)
 
 
-@pytest.mark.parametrize("cooperative", [False, True])
 @pytest.mark.parametrize("failure", [None, "frame", "cancelled"])
-def test_overview_wait_renders_fresh_frames_before_resuming_physics(cooperative, failure):
+def test_overview_wait_renders_fresh_frames_before_resuming_physics(failure):
     """Actual frame waits must run with updates enabled, guides restored and physical time held."""
-    from interface.isaac.isaac_camera_display import drive_updates_async
     timeline, viewport = Timeline(), Viewport()
     settings = TrackedSettings({"/rtx/rendermode": "RaytracedLighting", "/renderer/multiGpu/enabled": True})
     original_settings = dict(settings)
@@ -83,8 +81,6 @@ def test_overview_wait_renders_fresh_frames_before_resuming_physics(cooperative,
 
     def run():
         """Drive the same operation through either supported execution route."""
-        if cooperative:
-            return loop.run_until_complete(drive_updates_async(operation(), lambda: asyncio.sleep(0)))
         return drive_updates(operation(), lambda: loop.run_until_complete(asyncio.sleep(0)))
 
     try:

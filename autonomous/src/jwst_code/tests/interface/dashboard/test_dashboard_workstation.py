@@ -14,6 +14,52 @@ import sys
 import threading
 
 
+@pytest.mark.parametrize("failure", ["ports", "spawn", "exit"])
+def test_stream_start_failure_preserves_rows_and_releases_ports(tmp_path, monkeypatch, failure):
+    """Startup errors become visible without erasing earlier rows or retaining a stream slot."""
+    monkeypatch.setenv("SLURM_JOB_ID", "601")
+    monkeypatch.setenv("SLURM_JOB_PARTITION", "interactive")
+    monkeypatch.setenv("RUN_ID", "run_simple")
+    monkeypatch.setenv("OUT_DIR", str(tmp_path))
+    monkeypatch.setenv("JWST_STREAM_PUBLIC_IP", "127.0.0.1")
+    monkeypatch.setattr(session.signal, "SIGUSR1", 10, raising=False)
+    monkeypatch.setattr(session.signal, "signal", lambda *args: None)
+    closed = []
+    lease = SimpleNamespace(signal_port=49104, media_port=48002, close=lambda: closed.append(True))
+
+    def acquire():
+        if failure == "ports":
+            raise RuntimeError("No free ports")
+        return lease
+
+    def launch(*args, **kwargs):
+        session.write_json(tmp_path / "status.json", {"state": "running", "saved_rows": 3, "latest": {"step": 3}})
+        if failure == "spawn":
+            raise OSError("Launch failed")
+        return 17
+
+    monkeypatch.setattr(session.StreamLease, "acquire", acquire)
+    monkeypatch.setattr(session.subprocess, "call", launch)
+    with pytest.raises((OSError, RuntimeError)):
+        session.stream_worker(tmp_path)
+    status = session.read_json(tmp_path / "status.json")
+    assert status["state"] == "failed" and status["error"]
+    assert status["saved_rows"] == (0 if failure == "ports" else 3)
+    assert closed == ([] if failure == "ports" else [True])
+
+
+def test_stop_before_stream_start_does_not_launch_isaac(tmp_path, monkeypatch):
+    """A stop arriving after allocation but before the worker starts saves a terminal empty run."""
+    monkeypatch.setenv("SLURM_JOB_ID", "601")
+    monkeypatch.setenv("SLURM_JOB_PARTITION", "interactive")
+    monkeypatch.setenv("OUT_DIR", str(tmp_path))
+    session.write_json(tmp_path / "control.json", {"command": "stop"})
+    monkeypatch.setattr(session.StreamLease, "acquire", lambda: pytest.fail("No port needed after stop"))
+    monkeypatch.setattr(session.subprocess, "call", lambda *a, **kw: pytest.fail("No Isaac launch after stop"))
+    assert session.stream_worker(tmp_path) == 0
+    assert session.read_json(tmp_path / "status.json")["state"] == "stopped"
+
+
 @pytest.fixture
 def scheduler(tmp_path, monkeypatch):
     # POSIX-specific file locking is tested separately on Linux. Exercise the
@@ -158,7 +204,7 @@ def test_pending_retry_never_submits_duplicate(scheduler):
             session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=0)
     assert sum(c[0][0] == "sbatch" for c in scheduler.calls) == 1
 
-@pytest.mark.parametrize('changed_file', ['sbatch/run_dashboard.sh', 'interface/seat/seat_client.py', 'interface/seat/seat_task.py'])
+@pytest.mark.parametrize('changed_file', ['sbatch/run_dashboard.sh', 'interface/dashboard/dashboard_flights.py', 'interface/isaac/isaac_simulation_adapter.py'])
 def test_changed_source_blocks_reuse_and_finished_api_can_restart(scheduler, changed_file):
     """Verify changed source blocks reuse and finished api can restart."""
     session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
@@ -280,6 +326,7 @@ def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, m
     monkeypatch.setenv('SLURM_JOB_PARTITION', 'interactive')
     monkeypatch.setenv('OUT_DIR', str(tmp_path))
     monkeypatch.setenv('RUN_ID', 'run_simple')
+    monkeypatch.setenv('JWST_STREAM_PUBLIC_IP', '127.0.0.1')
     closed, handlers = [], {}
     lease = SimpleNamespace(signal_port=49104, media_port=48002, close=lambda: closed.append(True))
     monkeypatch.setattr(session.StreamLease, 'acquire', lambda: lease)
@@ -302,7 +349,8 @@ def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, m
     assert session.stream_worker(tmp_path) == 0
     assert closed == [True]
     assert session.read_json(tmp_path/'stream.json') == {
-        'run_id': 'run_simple', 'job_id': '601', 'signal_port': 49104, 'media_port': 48002}
+        'run_id': 'run_simple', 'job_id': '601', 'stream_host': '127.0.0.1', 'signal_port': 49104, 'media_port': 48002}
+    (tmp_path / 'control.json').unlink()
     def full():
         """Simulate an exhausted stream port pool."""
         raise RuntimeError('No free WebRTC port pair')
@@ -344,6 +392,7 @@ def test_stream_worker_restores_handlers_after_partial_registration(tmp_path, mo
     monkeypatch.setenv("SLURM_JOB_PARTITION", "interactive")
     monkeypatch.setenv("OUT_DIR", str(tmp_path))
     monkeypatch.setenv("RUN_ID", "run_simple")
+    monkeypatch.setenv("JWST_STREAM_PUBLIC_IP", "127.0.0.1")
     monkeypatch.setattr(session.signal, "SIGUSR1", 10, raising=False)
     events = []
     previous = object()
@@ -362,39 +411,6 @@ def test_stream_worker_restores_handlers_after_partial_registration(tmp_path, mo
     with pytest.raises(ValueError, match="signal registration failed"):
         session.stream_worker(tmp_path)
     assert events == ["install", "restore", "release"]
-
-
-@pytest.mark.parametrize("failure_point", ["prepare", "config.json", "runtime"])
-def test_seat_startup_failure_returns_lease_and_preserves_settings(manager, monkeypatch, failure_point):
-    """Workspace, config-sharing and dispatch failures release exactly the acquired seat."""
-    from copy import deepcopy
-    from interface.dashboard.dashboard_config import defaults
-
-    config = defaults()
-    config.update(scene="simple", stream=True)
-    config["capture"]["enabled"] = False
-    expected = deepcopy(config)
-
-    def fail(*args, **kwargs):
-        """Raise the original startup failure from the selected broker operation."""
-        raise OSError("seat startup failed")
-
-    def share(path):
-        """Fail while publishing the configuration, after workspace creation succeeds."""
-        if path.name == failure_point:
-            fail()
-
-    if failure_point == "prepare":
-        monkeypatch.setattr(manager.seat_double, "prepare_workspace", fail)
-    elif failure_point == "runtime":
-        monkeypatch.setattr(manager.seat_double, "start_runtime", fail)
-    else:
-        monkeypatch.setattr(manager.seat_double, "make_shared", share)
-    with pytest.raises(OSError, match="seat startup failed"):
-        manager.start(config)
-    assert config == expected
-    assert [call for call in manager.seat_double.calls if call[0] == "release"] == [("release", "team-a")]
-    assert manager.list()[0]["children"][0]["state"] == "failed"
 
 
 def test_common_command_transport_keeps_subprocess_contract(monkeypatch):

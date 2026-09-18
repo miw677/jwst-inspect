@@ -26,7 +26,6 @@ from interface.dashboard.dashboard_workstation import (
     WorkstationBackend,
     read_json,
 )
-from interface.seat.seat_client import SeatError
 from interface.policy_registry import POLICIES
 
 
@@ -49,12 +48,12 @@ class FlightTasks:
 
     # ---- Initialization and available capabilities -------------------------------------------
 
-    def __init__(self, root, *, project=None, execute=subprocess.run, seat_client=None):
-        """Create the record root and backend; allow isolated command and seat transports."""
+    def __init__(self, root, *, project=None, execute=subprocess.run):
+        """Create the record root and backend; allow an isolated scheduler transport."""
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.project = Path(project or Path(__file__).resolve().parents[2]).resolve()
-        self.backend = WorkstationBackend(self.root, self.project, execute=execute, seat_client=seat_client)
+        self.backend = WorkstationBackend(self.root, self.project, execute=execute)
         self.lock = threading.RLock()
         self._last_poll = 0.0
 
@@ -71,8 +70,7 @@ class FlightTasks:
     def capabilities(self):
         """Describe available backends, browser streaming and implemented policy choices."""
         available = self.backend.capabilities()
-        slurm, seat = available["slurm"], available["seat"]
-        can_launch = slurm or seat
+        can_launch = available["slurm"]
         launch_reason = None if can_launch else (
             "Launch on the workstation through Slurm. Local browsing and saved results are available."
         )
@@ -81,14 +79,14 @@ class FlightTasks:
             "controllers": {policy.name: policy.available for policy in POLICIES},
             "perception": False, "r2p": False,
             "stream_client": (self.project / "interface/dashboard/dashboard_static/vendor/stream.js").is_file(),
-            "team_seat": seat, "team_seat_capture": seat,
-            "seat_capture_reason": None if seat else "Live capture requires the workstation team seat.",
+            "live_capture": can_launch,
+            "capture_reason": None if can_launch else "Live capture requires a GPU Slurm worker.",
         }
 
     # ---- Task lifecycle: create, request control, reconcile backend state ---------------------
 
     def start(self, raw):
-        """Validate settings, persist a task and start its seat or Slurm worker exactly once."""
+        """Validate settings, persist a task and submit its GPU Slurm worker exactly once."""
         config = validate_config(raw, check_files=True)
         available = self.capabilities()
         if not available["can_launch"]:
@@ -108,31 +106,21 @@ class FlightTasks:
             scene = config["scene"]
             child = {
                 "id": run_id + "_" + scene, "scene": scene,
-                "backend": "seat" if config["stream"] else "slurm",
+                "backend": "slurm",
                 "state": "waiting", "result_layout": "metrics", "job_id": None,
-                "signal_port": None if config["stream"] else 49100,
-                "media_port": None if config["stream"] else 47998,
-                "stream_host": "" if config["stream"] else "127.0.0.1",
+                "signal_port": None, "media_port": None, "stream_host": "",
             }
             item["children"].append(child)
             atomic_json(directory / "comparison.json", item)
 
             try:
-                if config["stream"]:
-                    # Recheck the broker at dispatch: a capability snapshot is not a lease.
-                    if not self.backend.capabilities()["seat"]:
-                        raise ValueError("The workstation team-seat broker is unavailable")
-                    self.backend.start_seat(directory, item, child)
-                else:
-                    self.backend.submit_batch(directory, child, config)
+                self.backend.submit_flight(directory, child, config)
                 atomic_json(directory / "comparison.json", item)
             except Exception as exc:
                 # Preserve an uncertain submission so another click cannot duplicate the job.
                 for child in item["children"]:
                     if child["state"] == "waiting":
                         child.update(state="failed", error=str(exc))
-                    if child.get("backend") == "seat" and not child.get("output_dir"):
-                        child["seat_released"] = True
                 atomic_json(directory / "comparison.json", item)
                 exc.run_id = run_id
                 raise
@@ -151,19 +139,16 @@ class FlightTasks:
             for child in item["children"]:
                 folder = self.backend.output_folder(directory, child)
                 status = read_json(folder / "status.json", {"state": child["state"]})
-                if status["state"] in TERMINAL:
+                if child["state"] in TERMINAL or status["state"] in TERMINAL:
                     continue
+                if child.get("backend") == "seat":
+                    raise ValueError("This historical run used the retired team-seat service; start a new run")
 
                 FlightControl.request(folder, command)
-                is_seat = child.get("backend") == "seat"
-                if is_seat and child.get("output_dir"):
-                    self.backend.share_control(folder / "control.json")
                 if command == "stop":
-                    if is_seat and child["state"] in {"waiting", "queued"}:
-                        child.update(state="cancelled", seat_released=True)
-                    elif child["state"] == "waiting":
+                    if child["state"] == "waiting":
                         child["state"] = "cancelled"
-                    elif not is_seat and child["state"] == "queued" and status["state"] == "queued":
+                    elif child["state"] == "queued" and status["state"] == "queued" and child["job_id"]:
                         # A just-started worker receives the durable request instead of a hard kill.
                         self.backend.cancel_pending(child["job_id"])
 
@@ -171,7 +156,7 @@ class FlightTasks:
             return self.get(run_id)
 
     def poll(self):
-        """Periodically reconcile worker/backend states and retry pending seat releases."""
+        """Periodically reconcile owned Slurm workers and retain historical result records."""
         if not self.capabilities()["can_launch"] or time.monotonic() - self._last_poll < POLL_INTERVAL_S:
             return
         with self.lock:
@@ -181,14 +166,7 @@ class FlightTasks:
                 directory = self._run_directory(run_id)
                 item = read_json(directory / "comparison.json")
                 for child in item["children"]:
-                    is_seat = child.get("backend") == "seat"
-                    release_pending = is_seat and not child.get("seat_released")
-                    if child["state"] in TERMINAL and not release_pending:
-                        continue
-                    # Historical streamed Slurm jobs have no explicit seat backend.
-                    if is_seat:
-                        self._poll_seat_worker(directory, item, child)
-                    else:
+                    if child["state"] not in TERMINAL:
                         self._poll_slurm_worker(directory, child)
                 atomic_json(directory / "comparison.json", item)
 
@@ -220,11 +198,13 @@ class FlightTasks:
             stream = read_json(folder / "stream.json")
             if stream and stream.get("run_id") == child["id"] and stream.get("job_id") == child["job_id"]:
                 port = stream.get("signal_port")
+                host = stream.get("stream_host", child.get("stream_host", ""))
                 if (
-                    isinstance(port, int) and STREAM_TCP_BASE <= port < STREAM_TCP_BASE + STREAM_SLOTS
+                    isinstance(host, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", host)
+                    and isinstance(port, int) and STREAM_TCP_BASE <= port < STREAM_TCP_BASE + STREAM_SLOTS
                     and stream.get("media_port") == STREAM_UDP_BASE + port - STREAM_TCP_BASE
                 ):
-                    child.update(signal_port=port, media_port=stream["media_port"])
+                    child.update(stream_host=host, signal_port=port, media_port=stream["media_port"])
         return item
 
     def list(self):
@@ -362,37 +342,16 @@ class FlightTasks:
         newest = sorted(records, key=lambda record: record["created_at"], reverse=True)[:HISTORY_LIMIT]
         return [record["id"] for record in newest]
 
-    def _poll_seat_worker(self, directory, item, child):
-        """Acquire a queued seat or reconcile its status; release only after runtime termination."""
-        if child["state"] in {"waiting", "queued"} and not child.get("output_dir"):
-            try:
-                self.backend.start_seat(directory, item, child)
-            except (OSError, SeatError, subprocess.SubprocessError) as exc:
-                child.update(state="failed", error=str(exc), seat_released=True)
-            return
-
-        folder = self.backend.output_folder(directory, child)
-        status = read_json(folder / "status.json", {})
-        runtime = read_json(folder / "seat_runtime.json", {})
-        if status.get("state") in TERMINAL:
-            child["state"] = status["state"]
-        elif runtime.get("state") == "failed":
-            child.update(state="failed", error=runtime.get("error"))
-        else:
-            child["state"] = status.get("state", runtime.get("state", "running"))
-
-        if runtime.get("state") in TERMINAL and not child.get("seat_released"):
-            try:
-                self.backend.release_seat(child.get("seat"))
-                child["seat_released"] = True
-            except (OSError, SeatError, subprocess.SubprocessError) as exc:
-                child["release_error"] = str(exc)
 
     def _poll_slurm_worker(self, directory, child):
         """Reconcile scheduler state with durable worker completion, preserving partial results."""
+        status = read_json(self.backend.output_folder(directory, child) / "status.json", {})
+        if child.get("backend") == "seat":
+            # Read old results without reviving the retired broker or treating its name as a Slurm ID.
+            child["state"] = status.get("state") if status.get("state") in TERMINAL else "interrupted"
+            return
         if not child["job_id"]:
             return
-        status = read_json(self.backend.output_folder(directory, child) / "status.json", {})
         state = self.backend.query_job(child["job_id"])
         if state in SLURM_TERMINAL:
             child["slurm_state"] = state
@@ -505,7 +464,7 @@ class FlightControl:
         except FileNotFoundError:
             return "resume"
 
-    # ---- Control-step execution: synchronous process or resident Kit generator ----------------
+    # ---- Control-step execution and responsive user pause ----------------
 
     def checkpoint(self, recorder):
         """Block at a paused step, service display updates and return whether flight may continue."""
@@ -525,19 +484,6 @@ class FlightControl:
             recorder.flush(state="running")
         return True
 
-    def checkpoint_steps(self, recorder):
-        """Yield paused steps to the resident Kit loop without recursively updating the application."""
-        if self.command() == "pause":
-            self.consume_flight_request()
-            with self.pause_context():
-                recorder.flush(state="paused")
-                while self.command() == "pause":
-                    yield
-        if self.command() == "stop":
-            return False
-        if recorder.state == "paused":
-            recorder.flush(state="running")
-        return True
 
     # ---- Handler cleanup and signal callback ------------------------------------------------
 

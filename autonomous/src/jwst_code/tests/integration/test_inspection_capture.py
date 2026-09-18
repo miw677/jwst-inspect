@@ -9,10 +9,9 @@ import torch
 import pytest
 
 
-@pytest.mark.parametrize("cooperative", [False, True])
 @pytest.mark.parametrize("with_hover", [False, True])
-def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, cooperative, with_hover):
-    """Exercise real command, core, recording and loop paths with prescribed engine states in both drivers."""
+def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeypatch, with_hover):
+    """Exercise real command, core, recording and loop paths with prescribed engine states."""
     import csv
     from autonomous.controllers.scripted_controller import ScriptedFlightController
     from autonomous.environment.definitions import MissionPhase
@@ -67,16 +66,22 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, coopera
     def capture_phase(episode, seed, step):
         """Observe the same pre-action phase that the Group 2 callback writes with each image pair."""
         captures.append((episode, step, environment.task.flight_state()["phase"]))
-        yield from ()
+
+    append = records.append
+
+    def append_and_request(row):
+        """Simulate a dashboard request after the latest step becomes visible, before the next boundary."""
+        append(row)
+        records.flush()
+        step = records.latest["step"]
+        if step in commands:
+            FlightControl.request(tmp_path, commands[step])
+
+    monkeypatch.setattr(records, "append", append_and_request)
 
     try:
-        loop = run_inspection(args, environment, ScriptedFlightController(cfg), records, control=control,
-                              on_step_start=capture_phase, cooperative=cooperative)
-        for _ in loop:
-            records.flush()
-            step = records.latest["step"]
-            if step in commands:
-                FlightControl.request(tmp_path, commands[step])
+        run_inspection(args, environment, ScriptedFlightController(cfg), records, control=control,
+                       on_step_start=capture_phase)
         rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")
         assert [r["abort_count"] for r in rebuilt] == [2, 2]
         assert [r["abort_completed_count"] for r in rebuilt] == [2, 2]
@@ -106,7 +111,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, coopera
             records.finish(state="failed")
 
 
-def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path):
+def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path, monkeypatch):
     """A lifecycle pause suspends an active hover; resume does not turn it into a Continue command."""
     from autonomous.evaluation.recorder import atomic_json
     from interface.dashboard.dashboard_flights import FlightControl
@@ -122,18 +127,16 @@ def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path)
     records, control = recorder(tmp_path, cfg), FlightControl(tmp_path)
     try:
         FlightControl.request(tmp_path, "pause")
-        checkpoint = control.checkpoint_steps(records)
-        next(checkpoint)
-        assert records.state == "paused"
-        torch.testing.assert_close(environment.step_count, steps)
-        torch.testing.assert_close(environment._hover_position_m, anchor)
-        atomic_json(tmp_path / "status.json", {"state": "paused", "latest": {"phase": "hover", "episode_id": 1}})
-        with pytest.raises(ValueError, match="unavailable"):
-            FlightControl.request(tmp_path, "continue_inspection")
-        FlightControl.request(tmp_path, "resume")
-        with pytest.raises(StopIteration) as complete:
-            next(checkpoint)
-        assert complete.value.value is True and records.state == "running"
+        def resume_after_display_poll(_delay):
+            assert records.state == "paused"
+            torch.testing.assert_close(environment.step_count, steps)
+            torch.testing.assert_close(environment._hover_position_m, anchor)
+            atomic_json(tmp_path / "status.json", {"state": "paused", "latest": {"phase": "hover", "episode_id": 1}})
+            with pytest.raises(ValueError, match="unavailable"):
+                FlightControl.request(tmp_path, "continue_inspection")
+            FlightControl.request(tmp_path, "resume")
+        monkeypatch.setattr("interface.dashboard.dashboard_flights.time.sleep", resume_after_display_poll)
+        assert control.checkpoint(records) and records.state == "running"
         assert environment.flight_state()["phase"] == "hover"
         torch.testing.assert_close(environment._hover_position_m, anchor)
     finally:
@@ -228,7 +231,7 @@ def test_runtime_capture_every_100_steps_preserves_noisy_policy_inputs(tmp_path,
         args = build_parser().parse_args(['--max-steps', '101', '--group2-capture-every', '100'])
         args.backend, args.device, args.out_dir = 'cpu_test', 'cpu', str(tmp_path/str(images))
         args.group2_factory_root = 'supplied_double' if images else ''
-        result = runtime.run_isaac_simulation(args)
+        result = runtime.run_isaac_simulation(args, run_config=runtime.prepare_run_arguments(args))
         telemetry_file = next((tmp_path/str(images)).rglob('telemetry.jsonl'))
         records = [json.loads(line) for line in telemetry_file.read_text().splitlines()]
         results.append((torch.stack(observations), torch.stack(actions), records))

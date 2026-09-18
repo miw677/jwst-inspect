@@ -6,7 +6,7 @@ export function overviewState(child, enabled) {
   if(['completed','stopped','failed','interrupted','cancelled'].includes(state))
     return {key:'',message:'Run ended · recorded results and images remain available'};
   if(runtime.viewport_state==='error')return {key:'',message:'Renderer unavailable · '+(runtime.viewport_error||'See worker log')};
-  if(runtime.viewport_ready&&['running','paused'].includes(state)) {
+  if(runtime.viewport_ready&&child.stream_host&&Number.isInteger(child.signal_port)&&Number.isInteger(child.media_port)&&['running','paused'].includes(state)) {
     const query=new URLSearchParams({host:child.stream_host,signal:child.signal_port,media:child.media_port});
     return {key:child.id+':'+query.toString(),url:'viewer.html?'+query,message:''};
   }

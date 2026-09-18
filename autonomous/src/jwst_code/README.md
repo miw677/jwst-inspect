@@ -63,14 +63,11 @@ jwst_code/
 │  │  ├─ dashboard_web.py                   # Serve the page, HTTP controls, telemetry, images and downloads
 │  │  ├─ dashboard_config.py                # Define/validate UI settings and convert them to launch arguments
 │  │  ├─ dashboard_flights.py               # Manage flight records, results and pause/resume/stop requests
-│  │  ├─ dashboard_workstation.py           # Manage API sessions and dispatch Slurm or team-seat flights
+│  │  ├─ dashboard_workstation.py           # Manage API sessions and dispatch headless or WebRTC Slurm flights
 │  │  ├─ dashboard_policy/
 │  │  │  ├─ dashboard_scripted.py           # Describe Scripted controls and their parameter ranges
 │  │  │  └─ dashboard_ppo.py                # Describe PPO checkpoint input and available controls
 │  │  └─ dashboard_static/                  # Shared HTML/CSS/JS, charts, branding and WebRTC client
-│  └─ seat/
-│     ├─ seat_client.py                     # Request a team seat, prepare files and send control commands
-│     └─ seat_task.py                       # Execute a flight inside the resident Isaac application
 │
 ├─ launchers/
 │  ├─ run_autonomous.py                     # Start Isaac and launch the selected inspection policy
@@ -112,19 +109,26 @@ Complete start/stop commands are in HOW_TO_USE.md.
 
 | Dashboard setting | Execution path |
 | --- | --- |
-| **Live WebRTC enabled** | Request the account's team seat → load `seat_task.py` into its resident Isaac application → run the shared simulation adapter. |
+| **Live WebRTC enabled** | Submit an interactive Slurm job → `stream_worker()` → `run_webrtc.sh` → `run_autonomous.py` → shared simulation adapter. |
 | **Live WebRTC disabled** | Submit a headless Slurm job → run `launchers/run_autonomous.py` → run the shared simulation adapter. |
 
-**Team and user selection:** `SeatClient.checkout()` calls `jwst-ov-pool`, which assigns the seat using the
-workstation account running the API. Its response supplies the seat name and connection ports; neither
-`seat_task.py` nor the repository path chooses a team or MIG ID. Members of a team request that team's seat,
-with separate run directories under `<seat>/<username>/<run_id>`. An active seat can make another request wait.
-Each member should start the API under their own workstation account; sharing one API does not select a new
-seat for each browser visitor. Account-to-team assignments and seat permissions are managed on the workstation.
+**User and resource ownership:** Each member starts the API under their own workstation account.
+Each flight owns one GPU Slurm job. Live workers reserve their stream ports and publish connection metadata;
+the page connects after overview frames are ready. Stop saves results and lets Isaac exit, releasing the allocation.
+Both modes save under `/data/scratch/<user>/jwst_dashboard/<run-id>/`, with `metrics/` and optional
+`group2_capture/` side by side. Historical results remain readable at their original locations.
 
 Both routes enter `isaac_simulation_adapter.py`, then the shared `run_inspection()` loop in
-`inspection_environment.py`. Direct API launch keeps the same seat/Slurm flight backends.
+`inspection_environment.py`. Execution is synchronous: capture finishes before the action, and its
+transition metadata is recorded after physics advances. Direct API launch keeps the same Slurm flight backends.
 Standalone `launchers/run_autonomous.py`, WebRTC and batch entry points also use this shared simulation flow.
+The launcher prepares configuration once and records the actual Sim/Lab versions from the selected Python.
+`ISAACLAB_ROOT` selects the installation used by the scripts; its current workstation default contains
+Sim **6.0.1.0** and Lab **6.1.11**. A separately installed container does not change that environment.
+There is no Sim 6.1-only gate or automatic runtime switch. A different environment still needs native validation.
+Kit caches are personal and separate from flight output:
+`~/.cache/jwst_inspect/isaac-sim-<installed-version>/<scene>/` by default.
+`KIT_PORTABLE_ROOT` overrides the cache base; the launcher appends the version and scene exactly once for all modes.
 
 ### The shared control loop
 

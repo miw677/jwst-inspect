@@ -54,11 +54,10 @@ JWST_STREAM_UDP_PORT="${JWST_STREAM_UDP_PORT:-47998}"
 STREAM_WIDTH="${STREAM_WIDTH:-1920}"
 STREAM_HEIGHT="${STREAM_HEIGHT:-1080}"
 VALIDATION_FRAME="${VALIDATION_FRAME:-}"
-KIT_PORTABLE_ROOT="${KIT_PORTABLE_ROOT:-/data/shared/ov-cache/kit-6.0/${USER}/isaaclab-portable}"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_ID="${RUN_ID:-${run_stamp}_$$}"
 if [[ -z "${OUT_DIR:-}" ]]; then
-    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_webrtc}"
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-/data/scratch/${USER}/jwst_dashboard}}"
     OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
     if [[ -z "${GROUP2_STORAGE_ROOT}" ]]; then
         GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
@@ -154,15 +153,6 @@ if [[ -n "${TARGET_USD}" && ! -r "${TARGET_USD}" ]]; then
     exit 66
 fi
 
-if [[ "${KIT_PORTABLE_ROOT}" != /* || "${KIT_PORTABLE_ROOT}" =~ [[:space:]] ]]; then
-    echo "KIT_PORTABLE_ROOT must be an absolute path without whitespace" >&2
-    exit 64
-fi
-if ! mkdir -p "${KIT_PORTABLE_ROOT}" || [[ ! -w "${KIT_PORTABLE_ROOT}" ]]; then
-    echo "Kit cache is not writable: ${KIT_PORTABLE_ROOT}" >&2
-    exit 73
-fi
-
 if [[ -z "${JWST_STREAM_PUBLIC_IP}" ]] && command -v ip >/dev/null 2>&1; then
     JWST_STREAM_PUBLIC_IP="$(
         ip -4 -o addr show dev tailscale0 2>/dev/null \
@@ -185,7 +175,6 @@ export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN OUT_DIR
 export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
 export STREAM_WIDTH STREAM_HEIGHT
 export VALIDATION_FRAME
-export KIT_PORTABLE_ROOT
 mkdir -p "${OUT_DIR}"
 
 cat <<EOF
@@ -218,7 +207,7 @@ Press Ctrl-C here to stop this run.
 EOF
 
 # Request resources only at the allocation boundary. The submit policy may
-# clamp shard counts or convert the request to MIG; a step must inherit the
+# clamp shard counts; each step must inherit the
 # actual allocation instead of repeating the original shard request.
 launch=(srun)
 if [[ -z "${SLURM_JOB_ID:-}" ]]; then
@@ -234,7 +223,8 @@ fi
         set -euo pipefail
         source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
         cd "${INSPECTION_ROOT}"
-        kit_args="--portable-root ${KIT_PORTABLE_ROOT} --/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
+        # The Python entrypoint owns runtime checks and the versioned cache for every flight mode.
+        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
         run_args=(
             python -u -B -m launchers.run_autonomous
             # Livestream opens the WebRTC service; the Kit visualizer keeps

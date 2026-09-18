@@ -41,7 +41,7 @@ function configToForm(c) {
   rotationExact=c.mission.angular_velocity_limit_radps;rotationDirty=false;
   $('#ja-rotation').value=(rotationExact*180/Math.PI).toFixed(1);
   policy=c.controller;$('#ja-checkpoint').value=c.checkpoint;$('#ja-scene-select').value=c.scene==='both'?view:c.scene;
-  $('#ja-capture').checked=c.capture.enabled&&capabilities?.team_seat_capture!==false;$('#ja-archive').checked=c.capture.archive;
+  $('#ja-capture').checked=c.capture.enabled&&capabilities?.live_capture!==false;$('#ja-archive').checked=c.capture.archive;
   $('#ja-factory').value=c.capture.factory_root;$('#ja-stream').checked=c.stream;
   $$('[name="ja-v2-cadence"]').forEach(n=>n.checked=Number(n.value)===c.capture.cadence_steps);
   $$('[data-keep]').forEach(n=>n.value=c.capture.keep_by_cadence[n.dataset.keep]);
@@ -91,7 +91,7 @@ function formChanged() {
   $$('[data-estimate]').forEach(n=>n.textContent=Math.ceil(steps/Number(n.dataset.estimate)).toLocaleString()+' pairs');
   $$('[data-cadence-row]').forEach(n=>n.dataset.active=String(Number(n.dataset.cadenceRow)===cadence));
   const count=Math.ceil(steps/cadence),keep=c.capture.keep_by_cadence[cadence];
-  text('#ja-estimate-summary',capabilities?.team_seat_capture===false?'RT / PT capture unavailable until the team seat publishes render frames':!c.stream?'Capture is off · enable Live WebRTC to capture RT / PT images':!c.capture.enabled?'Capture is off · no images generated':c.capture.archive?`Up to ${count.toLocaleString()} pairs / episode · ${(count*2).toLocaleString()} RGB images`:'Archive disabled · only the latest complete pair is cached');
+  text('#ja-estimate-summary',capabilities?.live_capture===false?'RT / PT capture requires the workstation GPU worker':!c.stream?'Capture is off · enable Live WebRTC to capture RT / PT images':!c.capture.enabled?'Capture is off · no images generated':c.capture.archive?`Up to ${count.toLocaleString()} pairs / episode · ${(count*2).toLocaleString()} RGB images`:'Archive disabled · only the latest complete pair is cached');
   text('#ja-retention-limit',`Keep ${keep} episode${keep===1?'':'s'} at this cadence`);
   text('#ja-edited-count',JSON.stringify(c)===JSON.stringify(defaults)?'Default settings':'Custom settings');
   refreshControls();
@@ -100,9 +100,9 @@ function formChanged() {
 function refreshControls() {
   const locked=busy||active();
   $$('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select').forEach(n=>n.disabled=locked);
-  $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.team_seat_capture===false;
-  $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.team_seat_capture===false;
-  $('#ja-factory').disabled=locked||capabilities?.team_seat_capture===false;
+  $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.live_capture===false;
+  $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.live_capture===false;
+  $('#ja-factory').disabled=locked||capabilities?.live_capture===false;
   $('#ja-reset').disabled=locked;$('#ja-load-config').disabled=!run||locked;
   refreshPolicyControls(root,policies,policy,locked);
   const paused=active()&&run.children.some(c=>c.status.state==='paused');
@@ -178,7 +178,7 @@ function render() {
   for(const scene of ['simple','group1']) {
     const card=$(`[data-scene="${scene}"]`),c=run?.children.find(c=>c.scene===scene);
     card.hidden=view!==scene;
-    const footer=card.querySelector('.ja-panel-footer');footer.firstElementChild.textContent=c?(c.backend==='seat'?`Team seat ${c.seat||'—'} · ${c.status.state}`:`Slurm ${c.job_id||'—'} · ${c.status.state}`):'No task';footer.lastElementChild.textContent=c?.status.latest?.phase||'Overview camera';
+    const footer=card.querySelector('.ja-panel-footer');footer.firstElementChild.textContent=c?(c.backend==='seat'?`Archived seat ${c.seat||'—'} · ${c.status.state}`:`Slurm ${c.job_id||'—'} · ${c.status.state}`):'No task';footer.lastElementChild.textContent=c?.status.latest?.phase||'Overview camera';
     const container=$('#ja-'+scene+'-graphic');
     const stream=overviewState(c,run?.config.stream);
     const identity=stream.url?stream.key:'status:'+stream.message;
@@ -259,5 +259,5 @@ async function maneuver(command) {
 }
 $('#ja-abort').addEventListener('click',()=>maneuver($('#ja-abort').dataset.command));
 $('#ja-hover').addEventListener('click',()=>maneuver($('#ja-hover').dataset.command));
-async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);configToForm(defaults);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.seat_capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
+async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);configToForm(defaults);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
 init();

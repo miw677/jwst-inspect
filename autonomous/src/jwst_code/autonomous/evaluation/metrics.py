@@ -251,7 +251,8 @@ def compute_gate_summary(
     """Aggregate episode summaries and evaluate the existing mission acceptance checks.
 
     Nominal episodes supply distance/coverage success metrics; injected-abort episodes supply abort success.
-    Safety counts include all supplied episodes. Camera statistics are reported but do not add a gate condition.
+    All five safety counts include every supplied episode, including retreat and return phases.
+    Camera statistics are reported but do not add a gate condition.
     The caller decides whether a run is complete and eligible for this evaluation.
     """
     if not episodes:
@@ -273,6 +274,7 @@ def compute_gate_summary(
         name: sum(episode[f"{name}_violation_count"] for episode in episodes)
         for name in ("keepout", "corridor", "velocity", "angular_velocity")
     }
+    outside_range_count = sum(episode["outside_range_count"] for episode in episodes)
     aligned_fractions = [
         float(episode["camera_aligned_fraction"])
         for episode in nominal if math.isfinite(float(episode["camera_aligned_fraction"]))
@@ -291,6 +293,7 @@ def compute_gate_summary(
         "zero_corridor_violations": violation_counts["corridor"] == 0,
         "zero_velocity_violations": violation_counts["velocity"] == 0,
         "zero_angular_velocity_violations": violation_counts["angular_velocity"] == 0,
+        "zero_outside_range_violations": outside_range_count == 0,
         "abort_success_100_percent": (
             bool(abort) and abort_success_rate == 1.0 or (not require_abort_episode and not abort)
         ),
@@ -319,6 +322,7 @@ def compute_gate_summary(
         "corridor_violation_count": violation_counts["corridor"],
         "velocity_violation_count": violation_counts["velocity"],
         "angular_velocity_violation_count": violation_counts["angular_velocity"],
+        "outside_range_count": outside_range_count,
         "mean_camera_aligned_fraction": float(np.mean(aligned_fractions)) if aligned_fractions else math.nan,
         "worst_episode_p95_pointing_error_deg": max(pointing_p95_values) if pointing_p95_values else math.nan,
     }

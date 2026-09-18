@@ -7,7 +7,6 @@ from interface.group2.group2_capture import build_viewport_factory_class
 from interface.group2.group2_storage import Group2Storage
 from interface.group2.group2_storage import read_latest
 from interface.isaac.isaac_camera_display import drive_updates
-from interface.isaac.isaac_camera_display import drive_updates_async
 from pathlib import Path
 from tests.helpers import Settings
 from tests.helpers import Viewport
@@ -35,8 +34,7 @@ def test_external_source_is_verified_before_execution(tmp_path, monkeypatch):
     assert capture_module.load_verified_factory_class(str(tmp_path)).__name__ == "ReplicatorManager"
     assert not (folder / "__pycache__").exists()
 
-@pytest.mark.parametrize('cooperative', [False, True])
-def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_path, cooperative):
+def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_path):
     """Wait for delayed PNG completion through both drivers without using Factory movie capture."""
     from PIL import Image
     loop = asyncio.new_event_loop()
@@ -84,8 +82,6 @@ def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_pa
         def run():
             """Drive one renderer capture with the selected update mode."""
             steps=manager._capture_renderer_steps('/InspectorCamera','PathTracing','rgb_pt_0000',128)
-            if cooperative:
-                return loop.run_until_complete(drive_updates_async(steps, lambda: asyncio.sleep(0)))
             return drive_updates(steps, manager._update)
         result = run()
         assert result.is_file()
@@ -133,8 +129,7 @@ def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_pa
     assert saved["episode_id"] == saved["next_telemetry"]["episode_id"] == 2
     assert saved["next_telemetry"]["step"] == 100
 
-@pytest.mark.parametrize("cooperative", [False, True])
-def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypatch, cooperative):
+def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypatch):
     """Preserve cross-episode frame IDs and the last successful pair when later capture fails."""
     class Camera:
         def __init__(self, prim):
@@ -154,7 +149,6 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     monkeypatch.setattr(capture_module, "hide_flight_guides", lambda stage: nullcontext())
     capture = object.__new__(Group2Capture)
     capture.output, capture.next_frame_id = tmp_path, 0
-    capture.cooperative = cooperative
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
     capture.storage = Group2Storage(tmp_path / "images")
     capture.scene, capture.camera_path = {"mission_origin_m": [0, 0, 0]}, "/InspectorCamera"
@@ -167,8 +161,8 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     capture.sensor_viewport = SimpleNamespace(updates_enabled=False)
     capture.app = SimpleNamespace(update=lambda: None, next_update_async=lambda: asyncio.sleep(0))
     def take(**options):
-        """Select the synchronous or cooperative public capture entry for this test case."""
-        return asyncio.run(capture.capture_async(**options)) if cooperative else capture.capture(**options)
+        """Select the public synchronous capture entry for this test case."""
+        return capture.capture(**options)
     calls = []
     def pair(number, path):
         """Yield before writing the paired fixture artifacts and record each frame ID."""
@@ -185,9 +179,6 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
         capture.begin_episode(episode=episode, seed=episode+10)
         frame = take(episode=episode, seed=episode+10, step=0, dt_s=.1, true_state=state())
         frames.append(frame)
-        if cooperative and os.name != "nt":
-            for key in ("realtime_rgb", "pathtraced_rgb"):
-                assert Path(frame[key]).stat().st_mode & 0o777 == 0o660
         if episode == 1:
             capture.end_episode()
     assert [f["frame_id"] for f in frames] == [0, 1]
@@ -265,7 +256,6 @@ def capture_rig(tmp_path, monkeypatch):
     events = []
     capture = object.__new__(Group2Capture)
     capture.output, capture.next_frame_id = tmp_path, 0
-    capture.cooperative = False
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
     capture.scene = {"mission_origin_m": [10, -3, 2]}
     capture.camera_path = "/InspectorCamera"
@@ -344,11 +334,7 @@ def capture_rig(tmp_path, monkeypatch):
         if options["failure"] == "update":
             raise RuntimeError("update failed")
 
-    async def next_update():
-        """Use the same update behavior for the resident asynchronous path."""
-        update()
-
-    capture.app = SimpleNamespace(update=update, next_update_async=next_update)
+    capture.app = SimpleNamespace(update=update)
     original_commit = capture.storage.commit_pair
 
     def commit(record, **images):
@@ -365,13 +351,11 @@ def capture_rig(tmp_path, monkeypatch):
     capture.storage.close()
 
 
-@pytest.mark.parametrize("cooperative", [False, True])
 @pytest.mark.parametrize("failure", [None, "position", "attitude", "renderer", "update", "guard", "commit"])
-def test_shared_capture_flow_retains_order_and_failure_records(capture_rig, cooperative, failure):
+def test_shared_capture_flow_retains_order_and_failure_records(capture_rig, failure):
     """Keep the freeze/render/restore/publish order, unchanged IDs and partial-result semantics in both drivers."""
     rig = capture_rig
     capture = rig.capture
-    capture.cooperative = cooperative
     rig.options["failure"] = failure
     if failure == "position":
         rig.pose[0] += 1
@@ -381,7 +365,7 @@ def test_shared_capture_flow_retains_order_and_failure_records(capture_rig, coop
 
     def take():
         """Run the actual shared capture generator through the chosen public entry point."""
-        return asyncio.run(capture.capture_async(**kwargs)) if cooperative else capture.capture(**kwargs)
+        return capture.capture(**kwargs)
 
     if failure is None:
         record = take()

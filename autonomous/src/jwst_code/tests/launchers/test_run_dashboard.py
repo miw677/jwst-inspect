@@ -34,13 +34,25 @@ def test_dashboard_entry_forwards_output_root_and_port(tmp_path, monkeypatch, po
     assert not output.exists()
 
 
-def test_dashboard_entry_preserves_defaults(monkeypatch):
-    """Keep the existing package-relative output root and default HTTP port."""
+@pytest.mark.parametrize("platform,override,expected", [
+    ("linux", None, "/data/scratch/member/jwst_dashboard"),
+    ("win32", None, str(launcher.PROJECT_ROOT / "output")),
+    ("linux", "/custom/flight-results", "/custom/flight-results"),
+])
+def test_dashboard_entry_uses_shared_output_default(monkeypatch, platform, override, expected):
+    """Direct API startup uses personal scratch on Linux and honors the shared root override."""
+    from interface.dashboard import dashboard_workstation as workstation
+
     serve = Mock()
+    monkeypatch.setattr(workstation.sys, "platform", platform)
+    monkeypatch.setattr(workstation, "current_user", lambda: "member")
+    monkeypatch.delenv("JWST_DASHBOARD_ROOT", raising=False)
+    if override is not None:
+        monkeypatch.setenv("JWST_DASHBOARD_ROOT", override)
     monkeypatch.setattr(launcher, "run_server", serve)
     monkeypatch.setattr(sys, "argv", ["run_dashboard"])
     launcher.main()
-    serve.assert_called_once_with(str(launcher.PROJECT_ROOT / "output"), port=8088)
+    serve.assert_called_once_with(expected, port=8088)
 
 
 def test_dashboard_entry_rejects_invalid_port_before_start(monkeypatch):

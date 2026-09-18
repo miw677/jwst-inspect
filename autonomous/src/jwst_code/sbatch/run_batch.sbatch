@@ -38,7 +38,7 @@ ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
 MAX_STEPS="${MAX_STEPS:-2400}"
 if [[ -z "${OUT_DIR:-}" ]]; then
-    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-/data/scratch/${USER}/jwst_batch}"
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-/data/scratch/${USER}/jwst_dashboard}}"
     OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
     if [[ -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
         GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"

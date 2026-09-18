@@ -1,4 +1,4 @@
-"""Shared fixtures for isolated scheduler and team-seat tests."""
+"""Shared fixtures for isolated scheduler and streamed-worker tests."""
 
 from interface.dashboard.dashboard_flights import FlightTasks
 from pathlib import Path
@@ -13,37 +13,15 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def manager(tmp_path,monkeypatch):
     monkeypatch.setenv('JWST_STREAM_PUBLIC_IP','127.0.0.1')
-    seat_root=tmp_path/'seat-runs';monkeypatch.setenv('JWST_SEAT_RUN_ROOT',str(seat_root))
     calls=[]
     def execute(argv,**kwargs):
         calls.append((argv,kwargs))
         if argv[0]=='sbatch':return SimpleNamespace(stdout=str(700+sum(c[0][0]=='sbatch' for c in calls)))
         if argv[0]=='sacct':return SimpleNamespace(stdout=argv[argv.index('-j')+1]+'|COMPLETED|\n')
         return SimpleNamespace(stdout='')
-    class FakeSeat:
-        def __init__(self):self.calls=[]
-        def available(self):return True
-        def checkout(self):
-            self.calls.append(('checkout',))
-            return {'ok':True,'seat':'team-a','public_ip':'100.64.0.10',
-                    'signal_port':49107,'media_port':48005,'mcp_port':8766}
-        def prepare_workspace(self,project,*,seat,owner,run_id):
-            self.calls.append(('prepare',seat,owner,run_id))
-            workspace=seat_root/seat/owner/run_id
-            (workspace/'source').mkdir(parents=True)
-            return workspace
-        def make_shared(self,path):pass
-        def start_runtime(self,**kwargs):
-            self.calls.append(('start',kwargs))
-            return {'status':'success'}
-        def release(self,seat=None):
-            self.calls.append(('release',seat))
-            return {'ok':True}
-    seat=FakeSeat()
-    m=FlightTasks(tmp_path,execute=execute,seat_client=seat)
-    monkeypatch.setattr(m,'capabilities',lambda:{'can_launch':True,'stream_client':True,
-                                                 'team_seat_capture':False})
-    m.calls=calls;m.seat_double=seat
+    m = FlightTasks(tmp_path, execute=execute)
+    monkeypatch.setattr(m.backend, 'capabilities', lambda: {'slurm': True})
+    m.calls = calls
     return m
 
 @pytest.fixture
@@ -113,14 +91,12 @@ exit "${G3_WORKER_EXIT:-0}"
             JWST_STREAM_PUBLIC_IP="127.0.0.1", GPU_SHARDS="", STREAM_PARTITION="interactive",
             TIME_LIMIT="00:05:00", G3_FAKE_BIN=fake_bin.as_posix(), G3_ALLOC_LOG=allocation_log.as_posix(),
             G3_STEP_LOG=step_log.as_posix(), G3_WORKER_LOG=worker_log.as_posix(),
-            G3_LAUNCHER=(ROOT / "sbatch" / launcher).as_posix(), G3_ALLOCATED_GRES="mig:auto:8",
-            G3_ALLOCATED_UUID="MIG-auto",
+            G3_LAUNCHER=(ROOT / "sbatch" / launcher).as_posix(), G3_ALLOCATED_GRES="shard:user:4",
+            G3_ALLOCATED_UUID="GPU-test",
         )
         if allocated:
             env.update(SLURM_JOB_ID="existing-job", SLURM_JOB_PARTITION="interactive",
                        SLURM_JOB_GRES=allocated, G3_ALLOCATED_GRES=allocated)
-            if not allocated.startswith("mig:"):
-                env["G3_ALLOCATED_UUID"] = ""
         env.update(overrides)
         path_keys = ("INSPECTION_ROOT ISAACLAB_ROOT SCENE_USD GROUP1_SCENE_USD OUT_DIR KIT_PORTABLE_ROOT "
                      "G3_FAKE_BIN G3_ALLOC_LOG G3_STEP_LOG G3_WORKER_LOG G3_LAUNCHER")

@@ -114,8 +114,8 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
 
 
 @pytest.mark.parametrize('launcher', ['run_batch.sbatch'])
-@pytest.mark.parametrize("allocated", ["shard:user:4", "mig:auto:8"])
-def test_gpu_step_inherits_clamped_or_mig_allocation(launch, launcher, allocated):
+@pytest.mark.parametrize("allocated", ["shard:user:4", "shard:user:8"])
+def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated):
     result, allocation, step, worker = launch(launcher, allocated=allocated, GPU_SHARDS="8")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not allocation and step
@@ -123,7 +123,7 @@ def test_gpu_step_inherits_clamped_or_mig_allocation(launch, launcher, allocated
     assert worker[worker.index("--controller") + 1] == "scripted"
 
 
-@pytest.mark.parametrize('launcher,allocated', [('run_batch.sbatch', 'mig:auto:8')])
+@pytest.mark.parametrize('launcher,allocated', [('run_batch.sbatch', 'shard:user:8')])
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
     result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
     assert result.returncode == 17 and step and worker

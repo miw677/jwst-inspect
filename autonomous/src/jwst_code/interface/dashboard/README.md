@@ -45,10 +45,9 @@ See [configuration cleanup results](../../../outputs/dashboard_config_cleanup_20
 
 `dashboard_flights.py` reads in lifecycle order: contracts, `FlightTasks` initialization
 and capabilities, task creation/control/polling, status/result readers and private helpers.
-`FlightControl` follows with command input, synchronous/generator checkpoints and signal cleanup.
-All 26 functions have purpose statements; the public signatures remain unchanged.
+`FlightControl` follows with command input, synchronous control-step checkpoints and signal cleanup.
 
-Polling delegates seat and Slurm reconciliation to separate methods. It selects recent
+Polling reconciles the Slurm job with durable worker status; archived seat runs need no broker call. It selects recent
 task IDs directly instead of first loading public views, so it does not reread status or
 load display-only manifests/stream files. A malformed display manifest no longer prevents
 recording terminal worker state. Public `get()` retains its display-file validation behavior.
@@ -58,34 +57,32 @@ The single-task Slurm comparison reads three JSON files instead of seven.
 the newest retained episode/step belonging to the capture run. Current and legacy archive
 layouts, download boundaries, telemetry byte cursors, uncertain-submission handling and
 cooperative stop/partial-save behavior are preserved. Synchronous pause still services the
-display; resident pause still yields to Kit without recursive application updates.
+display without advancing control steps or changing a saved Hover position.
 See [flight management cleanup results](../../../outputs/dashboard_flights_cleanup_2026-09-14/RESULTS.md).
 
 ## Workstation module organization
 
 `dashboard_workstation.py` now reads from CPU API lifecycle to flight backend lifecycle,
 stream ownership, private helpers and the shell dispatcher at the end. The default
-`run_command` transport is defined first because API defaults refer to it. All 36
-functions have purpose statements, with the existing 120-column layout convention.
+`run_command` transport is defined first because API defaults refer to it. Functions
+have purpose statements and follow the existing 120-column layout convention.
 
-`ensure_session()` keeps reuse/identity decisions together and delegates submission and
-readiness waiting. `start_seat()` keeps checkout, dispatch and failure release together;
-`_prepare_seat_files()` owns configuration, optional PPO checkpoint copying and startup
-metadata. Both flight backends share `_worker_config`; checked command execution uses
-one transport contract. Service JSON and recorder JSON retain their distinct formats
-and temporary-file creation rules.
+`ensure_session()` verifies API ownership, submits the CPU API and waits for readiness.
+`submit_flight()` prepares one worker config and submits a GPU job for either launch
+mode. `stream_worker()` owns Live connection metadata, port leases and the WebRTC
+process. `default_output_root()` supplies the same root for the API and launcher.
+PPO workers load the selected checkpoint from the caller's readable filesystem.
 
-The shell path and all existing flags remain unchanged. Stream workers retain their
-leases until exit and use cooperative stop files. If signal installation fails partway
-through startup, installed handlers are now restored before releasing the lease.
+Stream workers retain their leases until exit and use the same durable stop file as
+headless workers. Startup failures preserve saved row counts; handlers and leases are
+released on failure as well as normal exit.
 See [workstation cleanup results](../../../outputs/dashboard_workstation_cleanup_2026-09-14/RESULTS.md).
 
 ## Dashboard behavior
 
 Local implementation of the approved English V5 interface. The browser reads real
 worker records; it does not generate demonstration telemetry or run physics itself.
-Each flight owns one environment: a standalone Slurm process or the team's resident
-seat invokes the same `autonomous.environment.inspection_environment.run_inspection` through `interface.isaac.isaac_simulation_adapter`.
+Each flight owns one GPU Slurm job and one environment. Both launch modes invoke the same `autonomous.environment.inspection_environment.run_inspection` through `interface.isaac.isaac_simulation_adapter`.
 
 Section 03, **NBV & COVERAGE**, exposes Coverage angle (a half-angle of
 20–60°, default 40°), Travel penalty (0–0.10, default 0.05) and Waypoint
@@ -237,15 +234,12 @@ replace the complete personal runtime with the older GitTemu skeleton.
 
 ## Controls and capabilities
 
-- Choose Group 1 or Simple. A Live run asks `jwst-ov-pool` for the caller's warm
-  team seat and uses only the returned seat, host and ports. The Dashboard does
-  not encode a username, team name, MIG identifier or fixed stream port, so the
-  same source works for every group. It snapshots the runtime under the shared
-  seat scratch root because the seat service account cannot read a member's
-  private checkout. A non-Live run continues through `run_batch.sbatch`. The API
-  remains CPU-only, and the platform's persistent seat jobs remain Slurm-managed.
-  See
-  [resource controls](../../HOW_TO_USE.md#webrtc-and-resource-controls).
+- Choose Group 1 or Simple. Both Live and headless runs use an independent GPU
+  Slurm job under the current user. Live uses the interactive partition and the
+  WebRTC launcher; headless uses the batch partition and `run_batch.sbatch`.
+  The CPU API stores both modes under the same personal result root. The Live
+  worker reserves its own host/ports and publishes them before the viewer connects.
+  See [resource controls](../../HOW_TO_USE.md#webrtc-and-resource-controls).
 - Scene selection configures the next run. **View results** only filters recorded
   results. Curves share episode-relative simulation time. “Latest common episode”
   aligns scene episode numbers; choose a specific episode to inspect history.
@@ -294,9 +288,8 @@ backend requires the viewport. Turning it on again enables the capture checkbox
 without automatically restarting capture. Numerical records remain independent.
 
 New dashboard runs use the backend render stride of 4 and a 60-minute requested
-runtime; neither is an editable page control. The platform seat lifetime and a
-headless batch's Slurm wall time remain separate resource limits and may stop a
-run before all requested simulation steps finish.
+runtime; neither is an editable page control. Slurm wall time is separate from
+simulation step count and may stop either mode before all requested steps finish.
 The existing manual launchers remain available. Explicit legacy render stride
 and wall time are retained when loading a manual config. The old `parallel`
 field is ignored in single-worker configs; new requests must select `simple`
@@ -398,22 +391,18 @@ This addition has only been validated locally; see
 
 ## Images and numerical data
 
-The September 13 update permits optional RT/PT capture on a managed seat
-without the temporary `JWST_SEAT_CAPTURE_ENABLED` flag. Readiness now depends on
-delivered overview frames, and a pair is published only after both PNGs decode
-at the requested resolution. A renderer failure remains an error, not an empty
-successful capture. Warm-up, Pause and capture yield to Kit; explicit control
-steps remain the only source of physical motion. Workstation checks displayed
-real Group 1 WebRTC and 1920 x 1080 RT/PT images, verified Pause/Resume/Stop and
-CSV downloads, and completed 300- and 500-step runs at 100-step capture cadence.
-New seat PNGs grant read/write access to the existing shared group so the
-member's CPU API can serve them. CPU regression: 161 passed; focused permission
-regression: 117 passed. These short runs do not establish full mission success.
+Live workers support optional RT/PT capture. Readiness depends on delivered
+overview frames, and a pair is published only after both PNGs decode at the requested
+resolution. Warm-up, Pause and capture service Kit while the render guard prevents
+extra physical motion. A renderer failure remains an error, not an empty successful
+capture. These rendering safeguards are retained from the existing capture path.
+The September 17 Slurm migration has local regression coverage; a native flight
+through the new Live launch path still needs workstation validation.
 
 For Group 1 capture, set the readable external Factory directory, normally
 `/data/groups/benchmark/synthetic_data_factory`. Current capture requires the Kit
 viewport, so enable WebRTC. The adapter reuses the reviewed Factory renderer
-configuration and render-product validation; it supplies cooperative viewport
+configuration and render-product validation; it supplies guarded viewport
 capture instead of the Factory's movie-capture backend. The random dataset
 generator is not copied or executed. PhysX advances the true
 trajectory; truth currently supplies decision state every control step. Images
@@ -438,7 +427,7 @@ together so RT and PT cannot be mixed when disk files rotate.
     telemetry.csv, telemetry.jsonl, episodes.csv, gate.json
     quantiles.sqlite
     group2_capture_<id>/          # small frame/transition sidecars when enabled
-  <comparison UUID>/logs/worker.log  # Slurm worker output
+  <comparison UUID>/worker.log  # Slurm worker output
   <comparison UUID>/group2_capture/
     .live/                       # bounded current pair; cleared on shutdown
     episode_<key>/
@@ -448,18 +437,17 @@ together so RT and PT cannot be mixed when disk files rotate.
         rgb_rt.png, rgb_pt.png, frame.json
 ```
 
-The layout above applies to the personal API/headless output. Managed-seat
-workers use `/data/scratch/ov-pool/dashboard/<seat>/<username>/<comparison UUID>/`
-with `source/`, `metrics/`, `logs/` and sibling `group2_capture/`. The API's
-personal `comparison.json` records the actual worker location. An optional
-`JWST_SEAT_RUN_ROOT` replaces the prefix, not the seat/member isolation.
+Live and headless runs both use
+`/data/scratch/<user>/jwst_dashboard/<run-id>/` by default. `JWST_DASHBOARD_ROOT`
+changes the shared root. Manual launchers use this default too; explicit
+`RUN_OUTPUT_ROOT` or `OUT_DIR` still overrides their output location. Windows local
+previews use the package's `output/` directory when no root is supplied.
 
-Retention counts across run directories within the same seat/member scope,
-independently for each cadence. Only old image episode directories are removed.
-Manual launchers use separate personal `jwst_batch` and `jwst_webrtc` roots.
-One capture writer holds the retention lock for a root. Old `images/group1`
-archives and older seat `group1/group2_capture/` archives remain readable and
-are never migrated or pruned by new-layout writers.
+Retention counts across runs in this output root, independently for each cadence.
+Only old image episode directories are removed. One capture writer holds the
+retention lock for a root. Historical seat paths and older `images/group1` or
+`group1/group2_capture/` archives remain readable; new writers do not migrate or
+prune those archives.
 
 Every control step is appended to CSV and JSONL, with flush/fsync at least once per
 second while stepping. Stop and episode completion flush immediately and produce
@@ -499,7 +487,7 @@ can reach its next control boundary.
 `dashboard_web.py` serves HTTP and complete image pairs. `dashboard_config.py`
 validates configuration and translates startup arguments. `dashboard_flights.py`
 owns flight records and cooperative Pause/Resume/Stop. `dashboard_workstation.py`
-owns API lifecycle, ports, Slurm calls and team-seat dispatch.
+owns API lifecycle, GPU job submission, stream ports and worker startup.
 `dashboard_static/` holds the page, parameter controls, charts and WebRTC client.
 There is no Node build step. See [vendor provenance](dashboard_static/vendor/README.md)
 and the [package structure and runtime overview](../../README.md).

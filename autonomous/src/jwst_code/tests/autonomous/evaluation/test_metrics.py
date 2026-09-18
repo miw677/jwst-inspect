@@ -134,6 +134,29 @@ def test_gate_requires_all_safety_and_abort_checks():
     assert summary["gate_green"]
     assert all(summary["checks"].values())
 
+
+@pytest.mark.parametrize("outside_range", [False, True])
+def test_gate_checks_range_after_a_completed_abort(outside_range):
+    """A completed retreat cannot hide a later activity-range violation from the run-level gate."""
+    nominal = compute_episode_metrics([_record(1, 25., .96)], standoff_target_m=25., coverage_target=.95)
+    abort = compute_episode_metrics([
+        _record(1, 25., .96, episode_id=2, phase="abort", abort_id=1,
+                abort_requested=True, abort_trigger_event=True),
+        _record(2, 60., .96, episode_id=2, phase="outer_orbit", abort_id=1,
+                abort_requested=True, abort_completed_event=True),
+        _record(3, 81. if outside_range else 60., .96, episode_id=2, phase="outer_orbit", abort_id=1,
+                abort_requested=True, outside_range=outside_range),
+    ], standoff_target_m=25., coverage_target=.95)
+
+    assert nominal["task_success"] and abort["abort_success"]
+    assert abort["task_success"] is not outside_range
+    summary = compute_gate_summary([nominal, abort], standoff_target_m=25., min_episodes=2, coverage_target=.95)
+    assert summary["outside_range_count"] == int(outside_range)
+    assert summary["checks"]["zero_outside_range_violations"] is not outside_range
+    assert summary["gate_green"] is not outside_range
+    assert all(value for key, value in summary["checks"].items() if key != "zero_outside_range_violations")
+
+
 def test_episode_metrics_measure_abort_response_time():
     records = [
         _record(1, 20.0, 0.1, task_success=False),

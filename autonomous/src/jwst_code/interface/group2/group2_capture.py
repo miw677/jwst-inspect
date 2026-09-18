@@ -21,7 +21,7 @@ from interface.group2.group2_adapter import serialize_inspector_state
 from interface.group2.group2_storage import Group2Storage
 from interface.isaac.isaac_camera_display import (
     CaptureCamera, hide_flight_guides, pause_physics_for_rendering,
-    wait_for_viewport_frames_steps, drive_updates, drive_updates_async,
+    wait_for_viewport_frames_steps, drive_updates,
 )
 
 
@@ -43,12 +43,12 @@ class Group2Capture:
     def __init__(
         self, *, factory_root, out_dir, scene_metadata, snapshot, storage_root,
         save_mode=0, keep_episodes=3, resolution=(1920, 1080), pt_spp=128,
-        cadence_steps=None, archive_enabled=True, retention_root=None, cooperative=False,
+        cadence_steps=None, archive_enabled=True, retention_root=None,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
 
-        snapshot supplies uncached physical state for the Isaac guard. cooperative uses Kit's existing event
-        loop; standalone capture uses synchronous application updates. Neither route advances flight physics.
+        snapshot supplies uncached physical state for the Isaac guard. Application updates render each pair
+        while the guard holds physical time and checks that the body state stays unchanged.
         """
         # Native imports belong here: importing this module alone must not require a running Isaac app.
         import carb
@@ -63,7 +63,6 @@ class Group2Capture:
         self.settings = carb.settings.get_settings()
         self.timeline = omni.timeline.get_timeline_interface()
         self.app = omni.kit.app.get_app()
-        self.cooperative = cooperative
         self.snapshot = snapshot
         self.scene = scene_metadata
         self.output = Path(out_dir).expanduser().resolve() / f"group2_capture_{uuid.uuid4().hex[:12]}"
@@ -96,10 +95,6 @@ class Group2Capture:
             episode=episode, seed=seed, step=step, dt_s=dt_s, true_state=true_state, phase=phase,
         )
         return drive_updates(steps, self.app.update)
-
-    async def capture_async(self, **options) -> dict:
-        """Drive the same paired capture through the resident Kit event loop, without nested app.update calls."""
-        return await drive_updates_async(self._capture_frame_steps(**options), self.app.next_update_async)
 
     def record_transition(self, frame: dict, *, action, telemetry: dict):
         """Append the captured s_k identity, commanded a_k and recorded next-step telemetry in their original order."""
@@ -163,10 +158,10 @@ class Group2Capture:
         })
 
     def _freeze_physics(self):
-        """Return the existing Isaac physics/display guard with the appropriate standalone or seat update mode."""
+        """Return the shared Isaac physics/display guard and its synchronous restoration update."""
         return pause_physics_for_rendering(
             timeline=self.timeline, viewport=self.viewport, settings=self.settings,
-            snapshot=self.snapshot, render_update=None if self.cooperative else self.app.update,
+            snapshot=self.snapshot, render_update=self.app.update,
         )
 
     # --- Private shared capture flow ----------------------------------------------------------------------
@@ -184,10 +179,6 @@ class Group2Capture:
                     try:
                         self.sensor_viewport.updates_enabled = True
                         yield from self.factory.capture_pair_steps(frame_id, self.camera_path)
-                        if self.cooperative:
-                            # Resident Kit writes owner-only PNGs; the member API reads through the shared group.
-                            for renderer in ("rt", "pt"):
-                                (Path(self.factory.output_dir) / f"rgb_{renderer}_{frame_id:04d}.png").chmod(0o660)
                     finally:
                         self.sensor_viewport.updates_enabled = False
                 # Guide visibility is restored first; Isaac owns settings restoration and the frozen frame wait.

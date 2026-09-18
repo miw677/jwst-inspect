@@ -5,7 +5,6 @@ from interface.dashboard.dashboard_flights import FlightTasks
 from interface.group2.group2_storage import Group2Storage
 from interface.group2.group2_storage import run_archives
 from interface.isaac.isaac_simulation_adapter import _configure_output_paths
-from interface.seat import seat_task as seat_runtime
 from launchers.run_autonomous import build_parser
 from pathlib import Path
 from tests.helpers import start
@@ -220,17 +219,20 @@ def test_runner_defaults_and_explicit_legacy_root(tmp_path):
     assert Path(args.group2_storage_root) == tmp_path/'legacy'
     assert not args.group2_retention_root
 
-def test_seat_retention_spans_runs_and_api_restart_without_crossing_owner_or_cadence(manager, monkeypatch):
+def test_streamed_retention_spans_runs_and_api_restart_without_crossing_owner_or_cadence(manager, monkeypatch):
     monkeypatch.setenv('USER', 'member-a')
-    monkeypatch.setattr(seat_runtime, '_add_runtime_paths', lambda project: None)
 
     def start_capture():
         item = start(manager, scene='group1', stream=True)
         child = item['children'][0]
-        spec = [call[1]['specification'] for call in manager.seat_double.calls if call[0]=='start'][-1]
-        args = seat_runtime._build_runtime_arguments(spec)
+        env = [call[1]['env'] for call in manager.calls if call[0][0] == 'sbatch'][-1]
+        args = build_parser().parse_args([
+            '--run-id', child['id'], '--out-dir', env['OUT_DIR'],
+            '--group2-storage-root', env['GROUP2_STORAGE_ROOT'],
+            '--group2-retention-root', env['GROUP2_RETENTION_ROOT'],
+        ])
         _configure_output_paths(args)
-        folder = Path(child['output_dir'])
+        folder = Path(env['OUT_DIR'])
         (folder/'telemetry.csv').write_text('step,reward\n1,10\n')
         atomic_json(folder/'manifest.json', {'runtime': {'group2_capture': {'output': child['id']}}})
         storage = Group2Storage(args.group2_storage_root, retention_root=args.group2_retention_root,
@@ -253,7 +255,6 @@ def test_seat_retention_spans_runs_and_api_restart_without_crossing_owner_or_cad
     other_owner = capture(scope.parent/'member-b', 'foreign', cadence=100, keep=1)
     other_owner.close()
     atomic_json(folder/'status.json', {'state': 'completed'})
-    atomic_json(folder/'seat_runtime.json', {'state': 'completed'})
     manager._last_poll = 0
     manager.poll()
 
@@ -279,12 +280,15 @@ def test_seat_retention_spans_runs_and_api_restart_without_crossing_owner_or_cad
     atomic_json(second_folder/'status.json', {'state': 'completed', 'image_root': str(other_owner.root)})
     assert restored.latest_pair(second['id']) is None
 
-def test_historical_seat_images_remain_readable_in_original_scene_folder(manager):
+def test_historical_seat_images_remain_readable_in_original_scene_folder(manager, monkeypatch):
     item = start(manager, scene='group1', stream=True)
     child = item['children'][0]
-    child.pop('image_layout', None)
+    archive = manager.root / 'old-seat-results'
+    monkeypatch.setenv('JWST_SEAT_RUN_ROOT', str(archive))
+    folder = archive / 'auto/member/run/group1'
+    folder.mkdir(parents=True)
+    child.update(backend='seat', output_dir=str(folder))
     atomic_json(manager.root/item['id']/'comparison.json', item)
-    folder = Path(child['output_dir'])
     atomic_json(folder/'manifest.json', {'runtime': {'group2_capture': {'output': child['id']}}})
     storage = Group2Storage(folder/'group2_capture', retention_root=folder.parent,
                             cadence_steps=100, keep_episodes=1)
