@@ -131,6 +131,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
+    parser.add_argument(
+        "--continuous", type=int, choices=(0, 1), default=1,
+        help="1 repeats coverage cycles until --max-steps (gate not applicable); 0 runs bounded episodes.",
+    )
 
     # Output identity and dashboard overrides.
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))

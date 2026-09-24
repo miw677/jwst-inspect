@@ -52,6 +52,16 @@ def test_capture_is_opt_in_and_model_is_not_faked():
         build_parser().parse_args(["--observation-source", "group2_rt"])
 
 
+def test_continuous_inspection_defaults_on_and_accepts_only_zero_or_one():
+    """Continuous inspection stays the default; bounded gate runs opt out with --continuous 0."""
+    assert build_parser().parse_args([]).continuous == 1
+    assert build_parser().parse_args(["--continuous", "0"]).continuous == 0
+    assert build_parser().parse_args(["--continuous", "1", "--require-green"]).continuous == 1
+    for value in ("2", "no", ""):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["--continuous", value])
+
+
 def test_checkpoint_preflight_and_explicit_controller_selection(tmp_path):
     """Checkpoint preflight and explicit controller selection."""
     args = launcher.build_parser().parse_args([])

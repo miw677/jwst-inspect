@@ -127,3 +127,24 @@ def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated)
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
     result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
     assert result.returncode == 17 and step and worker
+
+
+@pytest.mark.parametrize('launcher,allocated', [('run_batch.sbatch', 'shard:user:4')])
+@pytest.mark.parametrize("continuous,expected", [(None, "1"), ("1", "1"), ("0", "0")])
+def test_continuous_knob_is_forwarded_with_gate_options(launch, launcher, allocated, continuous, expected):
+    overrides = {} if continuous is None else {"CONTINUOUS": continuous}
+    result, _, step, worker = launch(launcher, allocated=allocated, ABORT_EVERY="5", REQUIRE_GREEN="1",
+                                     GATE_MIN_EPISODES="100", **overrides)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert step and worker[worker.index("--continuous") + 1] == expected
+    assert worker[worker.index("--abort-every") + 1] == "5"
+    assert worker[worker.index("--gate-min-episodes") + 1] == "100"
+    assert "--require-green" in worker
+    assert "--run-config" not in worker
+
+
+@pytest.mark.parametrize('launcher,allocated', [('run_batch.sbatch', 'shard:user:4')])
+def test_invalid_continuous_value_fails_before_the_gpu_step(launch, launcher, allocated):
+    result, _, step, worker = launch(launcher, allocated=allocated, CONTINUOUS="2")
+    assert result.returncode == 64 and "CONTINUOUS must be 0 or 1" in result.stderr
+    assert not step and not worker

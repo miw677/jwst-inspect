@@ -295,3 +295,15 @@ def test_capture_metadata_failure_releases_unreturned_capture(tmp_path, monkeypa
         runner._create_group2_capture(environment, args, None)
     assert closed == ["capture"]
     assert args.runtime_metadata == {}
+
+
+@pytest.mark.parametrize("flag,expected", [([], True), (["--continuous", "1"], True), (["--continuous", "0"], False)])
+def test_environment_config_takes_continuous_inspection_from_the_launcher(monkeypatch, flag, expected):
+    """Bounded runs reach the task rules and recorder through cfg.mission without a dashboard run-config."""
+    cfg = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig())
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(IsaacInspectionEnvCfg=cfg))
+    args = launcher.build_parser().parse_args([*flag, "--max-steps", "300"])
+    args.device = "cpu"
+    mission = runner._build_environment_config(args, None).mission
+    assert mission.continuous_inspection is expected and mission.episode_length_steps == 300
+    assert mission.coverage_target == FreeFlyerConfig().coverage_target

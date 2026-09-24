@@ -184,7 +184,9 @@ def _build_environment_config(args: argparse.Namespace, run_config):
     cfg.sim.render_interval = cfg.decimation * args.display_speed
     cfg.seed = args.seed
     cfg.scene_source = args.scene_source
-    cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
+    cfg.mission = replace(
+        cfg.mission, episode_length_steps=args.max_steps, continuous_inspection=bool(args.continuous),
+    )
     if run_config:
         cfg.mission = mission_config(cfg.mission, run_config)
     cfg.episode_length_s = args.max_steps * cfg.mission.dt_s

@@ -157,3 +157,11 @@ def test_allocation_failure_does_not_start_a_worker(launch):
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
     result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
     assert result.returncode == 17 and step and worker
+
+
+@pytest.mark.parametrize("continuous,expected", [(None, "1"), ("0", "0")])
+def test_continuous_knob_reaches_the_streamed_worker(launch, continuous, expected):
+    overrides = {} if continuous is None else {"CONTINUOUS": continuous}
+    result, allocation, step, worker = launch(**overrides)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert allocation and step and worker[worker.index("--continuous") + 1] == expected
