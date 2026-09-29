@@ -43,6 +43,8 @@ DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 # 1 keeps continuous inspection (gate not applicable); 0 runs bounded episodes for the gate.
 CONTINUOUS="${CONTINUOUS:-1}"
+# Control steps between a commanded and an applied wrench; 1 is the FreeFlyerConfig default.
+LATENCY_STEPS="${LATENCY_STEPS:-1}"
 STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
 GPU_SHARDS="${GPU_SHARDS:-}"
 TIME_LIMIT="${TIME_LIMIT:-01:00:00}"
@@ -78,6 +80,12 @@ case "${CONTINUOUS}" in
     0|1) ;;
     *)
         echo "CONTINUOUS must be 0 or 1" >&2
+        exit 64
+        ;;
+esac
+case "${LATENCY_STEPS}" in
+    ''|*[!0-9]*)
+        echo "LATENCY_STEPS must be a non-negative integer" >&2
         exit 64
         ;;
 esac
@@ -180,7 +188,7 @@ export CONTROLLER OBSERVATION_SOURCE POLICY_CHECKPOINT
 export GROUP2_FACTORY_ROOT GROUP2_CAPTURE_EVERY GROUP2_PT_SPP GROUP2_WIDTH GROUP2_HEIGHT
 export GROUP2_SAVE_MODE GROUP2_KEEP_EPISODES GROUP2_STORAGE_ROOT GROUP2_RETENTION_ROOT
 export EPISODES SEED ABORT_EVERY ABORT_TRIGGER_STEP GATE_MIN_EPISODES
-export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN CONTINUOUS OUT_DIR
+export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN CONTINUOUS LATENCY_STEPS OUT_DIR
 export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
 export STREAM_WIDTH STREAM_HEIGHT
 export VALIDATION_FRAME
@@ -251,6 +259,7 @@ fi
             --gate-min-episodes "${GATE_MIN_EPISODES}"
             --max-steps "${MAX_STEPS}"
             --continuous "${CONTINUOUS}"
+            --latency-steps "${LATENCY_STEPS}"
             --display-speed "${DISPLAY_SPEED}"
             --out-dir "${OUT_DIR}"
             --controller "${CONTROLLER}"

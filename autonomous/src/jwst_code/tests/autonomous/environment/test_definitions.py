@@ -1,4 +1,5 @@
 """Tests corresponding to autonomous/environment/test_definitions.py."""
+import pytest
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.environment.definitions import OBS_ABORT_REQUESTED
@@ -33,3 +34,9 @@ def test_nbv_defaults_use_one_256_point_mode():
 
     assert cfg.coverage_patches == 256
     assert cfg.view_candidates == 256
+
+
+def test_latency_steps_rejects_negative_values():
+    with pytest.raises(ValueError, match="latency_steps cannot be negative"):
+        FreeFlyerConfig(latency_steps=-1)
+    assert FreeFlyerConfig(latency_steps=0).latency_steps == 0

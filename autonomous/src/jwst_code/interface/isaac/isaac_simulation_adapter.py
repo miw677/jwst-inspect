@@ -186,6 +186,7 @@ def _build_environment_config(args: argparse.Namespace, run_config):
     cfg.scene_source = args.scene_source
     cfg.mission = replace(
         cfg.mission, episode_length_steps=args.max_steps, continuous_inspection=bool(args.continuous),
+        latency_steps=args.latency_steps,
     )
     if run_config:
         cfg.mission = mission_config(cfg.mission, run_config)

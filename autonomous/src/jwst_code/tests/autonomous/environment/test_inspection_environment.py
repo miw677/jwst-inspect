@@ -331,3 +331,22 @@ def test_two_abort_return_cycles_with_integrated_force_and_action_latency():
                     break
     assert transitions == ["abort", "outer_orbit", "return", "inspect"] * 2
     assert env._abort_id[0] == env._abort_completed_count[0] == 2
+
+
+@pytest.mark.parametrize("latency", [0, 1, 3])
+def test_prepare_action_applies_each_command_exactly_latency_steps_later(latency):
+    """The actuation queue delays every command by latency_steps control steps, zero meaning immediately."""
+    cfg = replace(FreeFlyerConfig(), latency_steps=latency)
+    env = InspectionEnvironment(cfg)
+    env.reset()
+    assert tuple(env._action_buffer.shape) == (latency + 1, 1, 6)
+    supplied = state()
+    for k in range(1, latency + 4):
+        command = torch.full((1, 6), .1 * k)
+        force, torque = env.prepare_action(command)
+        expected = .1 * (k - latency) if k > latency else 0.
+        torch.testing.assert_close(force, torch.full((1, 3), expected * cfg.max_thrust_n))
+        torch.testing.assert_close(torque, torch.full((1, 3), expected * cfg.max_torque_nm))
+        env.step(supplied, torch.tensor([k]), step_id=k)
+        row = env.get_last_telemetry()
+        torch.testing.assert_close(row['applied_action'], torch.full((1, 6), expected))

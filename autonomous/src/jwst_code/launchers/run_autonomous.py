@@ -135,6 +135,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--continuous", type=int, choices=(0, 1), default=1,
         help="1 repeats coverage cycles until --max-steps (gate not applicable); 0 runs bounded episodes.",
     )
+    parser.add_argument(
+        "--latency-steps", type=_nonnegative_int, default=1,
+        help="Control steps between a commanded and an applied wrench; 0 applies each command immediately.",
+    )
 
     # Output identity and dashboard overrides.
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
@@ -229,7 +233,7 @@ def _positive_int(value: str) -> int:
 
 
 def _nonnegative_int(value: str) -> int:
-    """Parse a nonnegative integer, retaining zero as the disabled-abort value."""
+    """Parse a nonnegative integer; zero means disabled abort injection or immediate actuation."""
     parsed = int(value)
     if parsed < 0:
         raise argparse.ArgumentTypeError("value cannot be negative")

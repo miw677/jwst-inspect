@@ -165,3 +165,11 @@ def test_continuous_knob_reaches_the_streamed_worker(launch, continuous, expecte
     result, allocation, step, worker = launch(**overrides)
     assert result.returncode == 0, result.stdout + result.stderr
     assert allocation and step and worker[worker.index("--continuous") + 1] == expected
+
+
+@pytest.mark.parametrize("latency,expected", [(None, "1"), ("2", "2")])
+def test_latency_knob_reaches_the_streamed_worker(launch, latency, expected):
+    overrides = {} if latency is None else {"LATENCY_STEPS": latency}
+    result, allocation, step, worker = launch(**overrides)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert allocation and step and worker[worker.index("--latency-steps") + 1] == expected

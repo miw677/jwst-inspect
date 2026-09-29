@@ -424,3 +424,13 @@ def test_default_cache_is_personal_and_whitespace_override_is_rejected(monkeypat
     with pytest.raises(ValueError, match="without whitespace"):
         launcher._prepare_isaac_runtime(build_parser().parse_args([]))
     assert not (tmp_path / "space in path").exists()
+
+
+def test_latency_steps_defaults_to_one_and_rejects_negative_or_non_integer_values():
+    """The actuation delay stays one control step unless a run asks otherwise."""
+    assert build_parser().parse_args([]).latency_steps == 1
+    assert build_parser().parse_args(["--latency-steps", "0"]).latency_steps == 0
+    assert build_parser().parse_args(["--latency-steps", "3", "--continuous", "0"]).latency_steps == 3
+    for value in ("-1", "1.5", "no", ""):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["--latency-steps", value])

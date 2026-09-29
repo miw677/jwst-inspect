@@ -50,6 +50,8 @@ GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 # 1 keeps continuous inspection (gate not applicable); 0 runs bounded episodes for the gate.
 CONTINUOUS="${CONTINUOUS:-1}"
+# Control steps between a commanded and an applied wrench; 1 is the FreeFlyerConfig default.
+LATENCY_STEPS="${LATENCY_STEPS:-1}"
 
 case "${SCENE_SOURCE}" in
     simple|group1) ;;
@@ -62,6 +64,12 @@ case "${CONTINUOUS}" in
     0|1) ;;
     *)
         echo "CONTINUOUS must be 0 or 1" >&2
+        exit 64
+        ;;
+esac
+case "${LATENCY_STEPS}" in
+    ''|*[!0-9]*)
+        echo "LATENCY_STEPS must be a non-negative integer" >&2
         exit 64
         ;;
 esac
@@ -128,6 +136,7 @@ run_args=(
     --gate-min-episodes "${GATE_MIN_EPISODES}"
     --max-steps "${MAX_STEPS}"
     --continuous "${CONTINUOUS}"
+    --latency-steps "${LATENCY_STEPS}"
     --out-dir "${OUT_DIR}"
     --group2-storage-root "${GROUP2_STORAGE_ROOT}"
     --group2-retention-root "${GROUP2_RETENTION_ROOT}"

@@ -307,3 +307,14 @@ def test_environment_config_takes_continuous_inspection_from_the_launcher(monkey
     mission = runner._build_environment_config(args, None).mission
     assert mission.continuous_inspection is expected and mission.episode_length_steps == 300
     assert mission.coverage_target == FreeFlyerConfig().coverage_target
+
+
+@pytest.mark.parametrize("flag,expected", [([], 1), (["--latency-steps", "0"], 0), (["--latency-steps", "4"], 4)])
+def test_environment_config_takes_latency_steps_from_the_launcher(monkeypatch, flag, expected):
+    """The actuation delay reaches the environment through cfg.mission without a dashboard run-config."""
+    cfg = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig())
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(IsaacInspectionEnvCfg=cfg))
+    args = launcher.build_parser().parse_args([*flag, "--max-steps", "300"])
+    args.device = "cpu"
+    mission = runner._build_environment_config(args, None).mission
+    assert mission.latency_steps == expected and mission.episode_length_steps == 300

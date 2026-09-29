@@ -88,6 +88,7 @@ exit "${G3_WORKER_EXIT:-0}"
             OUT_DIR=(tmp_path / "out").as_posix(), KIT_PORTABLE_ROOT=(tmp_path / "kit-cache").as_posix(),
             OBSERVATION_SOURCE="truth", GROUP2_FACTORY_ROOT="", GROUP2_STORAGE_ROOT="",
             GROUP2_RETENTION_ROOT="", VALIDATION_FRAME="", TARGET_USD="", REQUIRE_GREEN="0", CONTINUOUS="1",
+            LATENCY_STEPS="1",
             JWST_STREAM_PUBLIC_IP="127.0.0.1", GPU_SHARDS="", STREAM_PARTITION="interactive",
             TIME_LIMIT="00:05:00", G3_FAKE_BIN=fake_bin.as_posix(), G3_ALLOC_LOG=allocation_log.as_posix(),
             G3_STEP_LOG=step_log.as_posix(), G3_WORKER_LOG=worker_log.as_posix(),

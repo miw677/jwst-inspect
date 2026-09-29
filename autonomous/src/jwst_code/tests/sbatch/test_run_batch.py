@@ -148,3 +148,22 @@ def test_invalid_continuous_value_fails_before_the_gpu_step(launch, launcher, al
     result, _, step, worker = launch(launcher, allocated=allocated, CONTINUOUS="2")
     assert result.returncode == 64 and "CONTINUOUS must be 0 or 1" in result.stderr
     assert not step and not worker
+
+
+@pytest.mark.parametrize("launcher,allocated", [("run_batch.sbatch", "shard:user:4")])
+@pytest.mark.parametrize("latency,expected", [(None, "1"), ("0", "0"), ("3", "3")])
+def test_latency_knob_is_forwarded_with_gate_options(launch, launcher, allocated, latency, expected):
+    overrides = {} if latency is None else {"LATENCY_STEPS": latency}
+    result, _, step, worker = launch(launcher, allocated=allocated, CONTINUOUS="0", REQUIRE_GREEN="1", **overrides)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert step and worker[worker.index("--latency-steps") + 1] == expected
+    assert worker[worker.index("--continuous") + 1] == "0"
+    assert "--require-green" in worker
+
+
+@pytest.mark.parametrize("launcher,allocated", [("run_batch.sbatch", "shard:user:4")])
+@pytest.mark.parametrize("bad", ["-1", "1.5", "x"])
+def test_invalid_latency_value_fails_before_the_gpu_step(launch, launcher, allocated, bad):
+    result, _, step, worker = launch(launcher, allocated=allocated, LATENCY_STEPS=bad)
+    assert result.returncode == 64 and "LATENCY_STEPS must be a non-negative integer" in result.stderr
+    assert not step and not worker
