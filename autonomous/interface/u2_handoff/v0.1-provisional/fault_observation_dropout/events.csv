@@ -1,0 +1,7 @@
+episode_id,seed,event_id,step,event_time_s,event_type,detail
+1,20260904,1,0,0.000000,episode_start,seed=20260904;fixture_kind=synthetic_standin_integrator
+1,20260904,2,266,26.600000,phase_change,approach->hold
+1,20260904,3,315,31.500000,phase_change,hold->inspect
+1,20260904,4,340,34.000000,fault_onset,fault_id=obs_dropout_01;channel=policy_observation
+1,20260904,5,360,36.000000,fault_cleared,fault_id=obs_dropout_01
+1,20260904,6,400,40.000000,episode_end,truncated_at_max_steps

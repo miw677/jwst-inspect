@@ -1,0 +1,101 @@
+{
+  "package_schema": "group3-u2-handoff-package-v0.1-provisional",
+  "package_version": "v0.1-provisional",
+  "handoff": "U2 (CP v3 unblocker gate 2): schema-valid trajectory, command, event and one temporal-fault fixture",
+  "recipient": "Group 2",
+  "due": "2026-10-02",
+  "generated_at_utc": "2026-10-01T01:24:13.246007+00:00",
+  "status": "PROVISIONAL; Group 3 validator only; Group 2 receiving test and acceptance receipt not issued",
+  "source_revision": {
+    "commit": "88684cb4bd00f8acf2a2040baccd69982a5463a7",
+    "branch": "main",
+    "working_tree": "main == origin/main as fetched 2026-09-30 20:16 EDT; no content changes (CRLF checkout only); generated from a verified identical copy of the tracked text files"
+  },
+  "source_files_sha256": {
+    "autonomous/controllers/scripted_controller.py": "de1970b0757f5a981b361c4ea71f247a819058b14320648e03d85f44095461a0",
+    "autonomous/environment/definitions.py": "5d391206c38dc67b0e36018c3a0aab7d6dc69367288f8d3a87963d66280417f1",
+    "autonomous/environment/flight_math.py": "f50aab3a90976294f0ea820c93c9f1e6809f859d81a50d7ca62467d36cc24dcf",
+    "autonomous/environment/inspection_environment.py": "a318b06c0c92071a5ece28fcb38c440e6062bac12d6980a53725b5ce9fc408cd",
+    "autonomous/environment/nbv_planner.py": "00f8b186174c3050ee072477f4b98a8cfd9ac4816a97a49a2e01eabde887cdf4",
+    "autonomous/environment/task_rules.py": "efc886f0ec7909e99f04fbd86fe2fa457df0d8d3003ae2023b81bf85b4dc7646",
+    "autonomous/evaluation/recorder.py": "dd2370bd745123da60eed615b4a18f2c89f75dff48a9cfb3ca623d9709e157aa",
+    "interface/group2/group2_adapter.py": "15fe8340e92e6f0a22a872ce091340c3778224b090647f977239730bf8639ecb",
+    "interface/group2/group2_capture.py": "9b562b452dd33965fca4773e76b38f28af345864b58f6e115bef4fb24a710a24",
+    "interface/group2/group2_storage.py": "7ec2b64f1e42285805ec333bb0e4dbb713def138f712f8b7acc2cbff1a12d069"
+  },
+  "generator_tool": {
+    "path": "interface/group2/u2_handoff.py",
+    "copy": "tools/u2_handoff.py",
+    "sha256": "8cd09b988fea738502144816afef0140b94156349e58a8a19e527a52f82b2bf4"
+  },
+  "contract": {
+    "version": "u2-fixture-contract-v0.1-provisional",
+    "path": "contract/u2_fixture_contract.json",
+    "sha256": "5cb5d5e251a952154e3aa6913b956dd234c6ca33fb155e1549f7f1ccd59de903"
+  },
+  "external_contracts": {
+    "group2_schema": "MISSING at source revision (benchmark/interface/synthetic_schema_v0.json is an older rendered-frame description, not the U2 contract)",
+    "group2_validator": "MISSING at source revision",
+    "measurement_register.yaml": "MISSING at source revision (G2-16 deliverable)",
+    "observation_contract.json": "MISSING at source revision (G2-16 deliverable)",
+    "u1_frozen_contract": "MISSING at source revision (no file under autonomous/interface or jwst_code)",
+    "c_scripted_gate_evidence": "MISSING at source revision (gate.json lives under an ignored output root)"
+  },
+  "generation": {
+    "seed": 20260904,
+    "episode_id": 1,
+    "dt_s": 0.1,
+    "max_steps": 400,
+    "fixture_kind": "synthetic_standin_integrator",
+    "measured_simulator_output": false,
+    "python": "3.11.15",
+    "platform": "Linux-6.18.44-fc-v50-x86_64-with-glibc2.39",
+    "torch": "2.14.0+cu130",
+    "determinism": "torch.manual_seed(seed) before reset; CPU only; identical hashes expected for the same Torch version, not guaranteed across Torch versions",
+    "command": "python -m interface.group2.u2_handoff generate --out <dir> --seed 20260904 --max-steps 400 --fault-onset-step 340 --fault-duration-steps 20"
+  },
+  "frames_and_units": {
+    "coordinate_frame": "target",
+    "units": "m-rad-s",
+    "quaternion_order": "xyzw"
+  },
+  "fixtures": {
+    "nominal": {
+      "steps": 400,
+      "final_phase": "inspect"
+    },
+    "fault_observation_dropout": {
+      "steps": 400,
+      "final_phase": "inspect",
+      "fault_id": "obs_dropout_01",
+      "onset_step": 340,
+      "duration_steps": 20
+    }
+  },
+  "file_sha256": {
+    "nominal/episode.json": "5c23796775a7d0423c1a44642e5f3767bd2446f71fa880fae5443f1208c4faf8",
+    "nominal/truth_state.csv": "60dbde035aa0814b117ecd81fde349e5a14fb600d0089f17aac6b52fc7c31818",
+    "nominal/observations.csv": "b32792784b5c7ff0da64f9441d27d5557706b73904992b242fc3f414b77dca60",
+    "nominal/commands.csv": "d95b64866bedbf357b74b76c40ac41c7bff6d9961e919df6a021b139e9b3ee7e",
+    "nominal/events.csv": "39d889af2836b81a9815e6b15f433ac0a35b06073f8aea94f3be1a8c202d8ea3",
+    "fault_observation_dropout/episode.json": "466d49a857e76d142c8f2ceececed8aea13a739ff0ed6f1dc6696294f66a3a61",
+    "fault_observation_dropout/truth_state.csv": "3c7c796a132064b2413b55a1a2e93ef4637caa5b7f22ffc03caacc681f7dfb88",
+    "fault_observation_dropout/observations.csv": "f4c70509b1e0b2540d1efa0c4d6cb40e08d55d904cbe22f37321fb8377570c0b",
+    "fault_observation_dropout/commands.csv": "573541abee1585fe75e892890f3d9c0b691cbd216aeb03387b10260c1d723edf",
+    "fault_observation_dropout/events.csv": "cfae4a814bb43359161b4992de4e0e6784b010c35ed2a644025401bc0da3dc41",
+    "fault_observation_dropout/fault.json": "5663b79d2da623aa2854991675ce132b92791d054d1275e92a0d9ff9090479fc"
+  },
+  "limitations": [
+    "synthetic: stand-in integrator, not PhysX; no scene, images, camera calibration or sensor model",
+    "observations are truth-derived state observations (OBSERVATION_VERSION), scaled per the contract; there is no physical measurement model, so 'permitted' is a privilege label, not a sensor claim",
+    "the provisional contract has not been reviewed by Group 2; column names may change on agreement",
+    "the fault is an observation dropout with a zero-order-hold controller; no other fault classes",
+    "episode is truncated at max_steps; the full 2400-step episode and the 100-episode gate are not included"
+  ],
+  "publication_destination": "TBD: needs Group 3 team approval (candidates: merge request to main under autonomous/interface/, or the shared workstation release path agreed with Group 2)",
+  "acceptance": {
+    "group3_validator": "run `python tools/u2_handoff.py validate <package>`",
+    "group2_receiving_test": "not run",
+    "acceptance_receipt": "not issued"
+  }
+}

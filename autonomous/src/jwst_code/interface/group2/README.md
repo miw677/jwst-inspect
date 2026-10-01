@@ -62,8 +62,9 @@ episode_.../
     `-- frame.json
 ```
 
-The 17 columns are
-`step,time_s,rt_path,pt_path,x,y,z,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz`.
+The 19 columns (`group2_storage.CSV_COLUMNS`) are
+`step,time_s,rt_path,pt_path,x,y,z,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz,episode_id,phase`;
+the original 17 are followed by the episode identity and the capture phase.
 Paths are relative to the episode, and each row describes both renderers at
 the same pre-action state. Positions use the mission target frame in metres;
 attitude uses xyzw; linear and angular velocities use m/s and rad/s. Full camera
@@ -205,3 +206,29 @@ no compatible Group 2 state estimator or readable published model exists. A
 closed-loop integration additionally needs preprocessing and checkpoint
 versions, camera-to-inspector extrinsics, target-frame conventions, confidence
 handling, and synchronized temporal inputs for velocity.
+
+## U2 handoff fixtures (provisional)
+
+`u2_handoff.py` produces the CP v3 U2 package for Group 2: a schema-valid
+trajectory, command and event fixture plus one temporal-fault fixture
+(observation dropout with a zero-order-hold controller). It drives the real
+task core and scripted controller with a stand-in rigid-body integrator, so
+its output is synthetic: no PhysX, scene, images or sensor model. Streams are
+separated by privilege (`truth_state.csv` restricted; `observations.csv`,
+`commands.csv`, `events.csv` permitted), acquisition and receipt times are
+kept apart, commanded and applied actions are both recorded with the
+next-state index, and dropped measurements stay blank.
+
+```bash
+# from jwst_code; generation needs NumPy and Torch
+python -m interface.group2.u2_handoff generate --out ../../interface/u2_handoff/v0.1-provisional
+# validation and the consumer example need the standard library only
+python -m interface.group2.u2_handoff validate ../../interface/u2_handoff/v0.1-provisional
+python -m interface.group2.u2_handoff consume ../../interface/u2_handoff/v0.1-provisional/fault_observation_dropout
+```
+
+The contract is provisional because no Group 2 schema, validator,
+`measurement_register.yaml`, `observation_contract.json` or frozen U1 contract
+exists in this repository; `manifest.json` lists what is missing. Passing the
+validator is not Group 2 acceptance, and the publication destination is
+recorded as pending team approval.

@@ -1,0 +1,172 @@
+{
+  "contract_version": "u2-fixture-contract-v0.1-provisional",
+  "status": "PROVISIONAL: defined by Group 3 in the absence of a Group 2 schema, validator, measurement_register.yaml, observation_contract.json and a frozen U1 contract. Supersede with the agreed contract; do not treat as Group 2 acceptance.",
+  "vocabulary_reused_from": {
+    "observation_version": "jwst-inspection-state-v1",
+    "telemetry_schema": "jwst-telemetry-v4",
+    "capture_record_schema": "group3-live-capture-v1",
+    "image_storage_schema": "group3-image-storage-v1"
+  },
+  "frames_and_units": {
+    "coordinate_frame": "target",
+    "frame_definition": "task origin at the target centre, world-aligned axes; positions relative to it",
+    "units": "m-rad-s",
+    "quaternion_order": "xyzw",
+    "quaternion_meaning": "body-to-world rotation of the Inspector; camera boresight is body -X",
+    "angular_velocity_axes": "world axes (same as linear velocity)",
+    "action_frame": "world-frame force XYZ then torque XYZ, normalized to [-1, 1] of per-axis limits",
+    "declared_conflicts_to_resolve": [
+      "digital_twin/interface/coordinate_frames.md: keep-out 8 m, standoff 15 m, corridor axis +Z; task core FreeFlyerConfig: keep-out 20 m, standoff 25 m, approach axis +X",
+      "benchmark/interface/synthetic_schema_v0.json uses quat_wxyz; Group 3 contract uses xyzw",
+      "interface/group2/README.md documents 17 flight_data.csv columns; group2_storage.CSV_COLUMNS has 19 (episode_id and phase appended)"
+    ]
+  },
+  "timing": {
+    "dt_s": "constant control step; t_sim_s = step * dt_s",
+    "state_index": "truth_state row k is the state s_k at t_k; row 0 is the reset state",
+    "observation_index": "observations row k is what the controller received before acting at t_k; acquisition_time_s = t_k (snapshot of s_k); receipt_time_s >= acquisition_time_s",
+    "observation_latency": "no sensor latency is modelled: receipt_time_s == acquisition_time_s when valid",
+    "command_index": "commands row k: commanded_* is the controller output at t_k from the observation it actually used (controller_input_step); applied_* is the wrench in force during [applies_from_s, applies_until_s) = [t_k, t_k+dt); next_state_step = k + 1",
+    "actuation_latency": "actuation_latency_steps = 1: applied_* at step k equals commanded_* at step k-1; applied_* at step 0 is zero",
+    "causality": "controller_input_step <= step; no row references a future timestamp"
+  },
+  "files": {
+    "episode.json": "identity, resolved configuration, fixture kind, fault reference",
+    "truth_state.csv": {
+      "stream": "restricted_truth",
+      "columns": [
+        "episode_id",
+        "seed",
+        "step",
+        "t_sim_s",
+        "label_stream",
+        "position_x_m",
+        "position_y_m",
+        "position_z_m",
+        "quaternion_x",
+        "quaternion_y",
+        "quaternion_z",
+        "quaternion_w",
+        "linear_velocity_x_mps",
+        "linear_velocity_y_mps",
+        "linear_velocity_z_mps",
+        "angular_velocity_x_radps",
+        "angular_velocity_y_radps",
+        "angular_velocity_z_radps",
+        "phase"
+      ],
+      "note": "answer-key state; never an input to a learned model"
+    },
+    "observations.csv": {
+      "stream": "permitted",
+      "columns": [
+        "episode_id",
+        "seed",
+        "step",
+        "acquisition_time_s",
+        "receipt_time_s",
+        "obs_valid",
+        "controller_input_step",
+        "stale_age_s",
+        "obs_source",
+        "observation_version",
+        "obs_position_x_norm",
+        "obs_position_y_norm",
+        "obs_position_z_norm",
+        "obs_quaternion_x",
+        "obs_quaternion_y",
+        "obs_quaternion_z",
+        "obs_quaternion_w",
+        "obs_linear_velocity_x_norm",
+        "obs_linear_velocity_y_norm",
+        "obs_linear_velocity_z_norm",
+        "obs_angular_velocity_x_norm",
+        "obs_angular_velocity_y_norm",
+        "obs_angular_velocity_z_norm",
+        "obs_standoff_error_norm",
+        "obs_coverage_fraction",
+        "obs_speed_norm",
+        "obs_range_norm",
+        "obs_abort_requested"
+      ],
+      "scaling": {
+        "obs_position_*_norm": "position_m / max_range_m",
+        "obs_quaternion_*": "body-to-world quaternion, xyzw, unit norm",
+        "obs_linear_velocity_*_norm": "linear_velocity_mps / velocity_limit_mps",
+        "obs_angular_velocity_*_norm": "angular_velocity_radps / angular_velocity_limit_radps",
+        "obs_standoff_error_norm": "(|position_m| - standoff_m) / standoff_m",
+        "obs_coverage_fraction": "fraction of coverage patches seen in the current cycle, 0..1",
+        "obs_speed_norm": "|linear_velocity_mps| / velocity_limit_mps",
+        "obs_range_norm": "|position_m| / max_range_m",
+        "obs_abort_requested": "1.0 when an abort is active, else 0.0"
+      },
+      "invalid_rows": "obs_valid=0: receipt_time_s and all obs_* fields are blank; controller_input_step points at the last valid row (zero-order hold)"
+    },
+    "commands.csv": {
+      "columns": [
+        "episode_id",
+        "seed",
+        "step",
+        "command_time_s",
+        "controller_input_step",
+        "commanded_force_x_normalized",
+        "commanded_force_y_normalized",
+        "commanded_force_z_normalized",
+        "commanded_torque_x_normalized",
+        "commanded_torque_y_normalized",
+        "commanded_torque_z_normalized",
+        "applied_from_command_step",
+        "applied_force_x_normalized",
+        "applied_force_y_normalized",
+        "applied_force_z_normalized",
+        "applied_torque_x_normalized",
+        "applied_torque_y_normalized",
+        "applied_torque_z_normalized",
+        "applied_force_x_n",
+        "applied_force_y_n",
+        "applied_force_z_n",
+        "applied_torque_x_nm",
+        "applied_torque_y_nm",
+        "applied_torque_z_nm",
+        "applies_from_s",
+        "applies_until_s",
+        "next_state_step",
+        "actuation_latency_steps"
+      ]
+    },
+    "events.csv": {
+      "columns": [
+        "episode_id",
+        "seed",
+        "event_id",
+        "step",
+        "event_time_s",
+        "event_type",
+        "detail"
+      ],
+      "event_types": [
+        "episode_start",
+        "episode_end",
+        "phase_change",
+        "nbv_goal_reached",
+        "keepout_violation",
+        "corridor_violation",
+        "velocity_violation",
+        "angular_velocity_violation",
+        "outside_range",
+        "abort_trigger",
+        "abort_completed",
+        "return_trigger",
+        "return_completed",
+        "fault_onset",
+        "fault_cleared"
+      ],
+      "event_time": "event_time_s = step * dt_s where step is the evaluated state index"
+    },
+    "fault.json": "present only in a fault fixture; onset, duration, channel, injection, expected response"
+  },
+  "forbidden": [
+    "observations.csv must not contain any truth_state kinematic column",
+    "blank measurements in a fault window must not be filled from truth or interpolated"
+  ]
+}

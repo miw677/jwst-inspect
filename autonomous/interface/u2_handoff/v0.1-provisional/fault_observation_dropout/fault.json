@@ -1,0 +1,26 @@
+{
+  "fault_id": "obs_dropout_01",
+  "fault_type": "observation_dropout",
+  "affected_channel": "policy_observation",
+  "onset_step": 340,
+  "duration_steps": 20,
+  "onset_time_s": 34.0,
+  "duration_s": 2.0,
+  "cleared_step": 360,
+  "cleared_time_s": 36.0,
+  "injection": "for steps onset <= k < cleared: observations.csv has obs_valid=0, receipt_time_s blank and every obs_* field blank (dropped packets). Truth physics and the task core continue.",
+  "controller_response": "zero-order hold: the controller keeps acting on the last valid controller input (controller_input_step = onset-1 throughout the window; stale_age_s grows).",
+  "expected_consumer_response": [
+    "apply obs_valid as a missing-data mask; never read obs_* from invalid rows",
+    "do not fill the window from truth_state.csv or by interpolating neighbouring rows",
+    "past-only windows: a window ending at step k may use observations with receipt_time_s <= t_k",
+    "fault_onset / fault_cleared in events.csv are the scoring truth for onset and observable duration",
+    "the nominal fixture with the same seed is the matched healthy control up to the onset step"
+  ],
+  "ground_truth_events": [
+    "fault_onset",
+    "fault_cleared"
+  ],
+  "synthetic": true,
+  "note": "injected at the observation stream only; not a PhysX, scene or sensor-model fault"
+}

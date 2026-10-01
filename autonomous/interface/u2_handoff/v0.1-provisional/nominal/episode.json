@@ -1,0 +1,87 @@
+{
+  "fixture_id": "u2-nominal-s20260904",
+  "fixture_kind": "synthetic_standin_integrator",
+  "is_measured_simulator_output": false,
+  "generator": "interface/group2/u2_handoff.py generate (task core + scripted controller + stand-in integrator; no PhysX, no Isaac scene, no images, no sensor model)",
+  "contract_version": "u2-fixture-contract-v0.1-provisional",
+  "observation_version": "jwst-inspection-state-v1",
+  "episode_id": 1,
+  "seed": 20260904,
+  "dt_s": 0.1,
+  "steps": 400,
+  "final_phase": "inspect",
+  "natural_termination": null,
+  "truncated_at_max_steps": true,
+  "coordinate_frame": "target",
+  "units": "m-rad-s",
+  "quaternion_order": "xyzw",
+  "label_streams": {
+    "truth_state.csv": "restricted",
+    "observations.csv": "permitted",
+    "commands.csv": "permitted",
+    "events.csv": "permitted"
+  },
+  "fault": null,
+  "resolved_config": {
+    "mission": {
+      "dt_s": 0.1,
+      "mass_kg": 12.0,
+      "inertia_kgm2": 0.8,
+      "max_thrust_n": 0.5,
+      "max_torque_nm": 0.05,
+      "keepout_m": 20.0,
+      "standoff_m": 25.0,
+      "standoff_tolerance_m": 1.0,
+      "abort_clearance_m": 32.0,
+      "max_range_m": 50.0,
+      "velocity_limit_mps": 1.0,
+      "angular_velocity_limit_radps": 0.25,
+      "camera_alignment_tolerance_deg": 2.0,
+      "approach_start_min_m": 35.0,
+      "approach_start_max_m": 40.0,
+      "corridor_half_angle_deg": 20.0,
+      "approach_axis_xyz": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "episode_length_steps": 2400,
+      "hold_min_steps": 50,
+      "coverage_patches": 256,
+      "coverage_half_angle_deg": 40.0,
+      "coverage_target": 0.95,
+      "continuous_inspection": true,
+      "reward_weights": {
+        "coverage": 10.0,
+        "standoff": 0.5,
+        "effort": 0.05,
+        "safety": 50.0,
+        "speed": 0.5,
+        "attitude_effort": 0.5
+      },
+      "view_candidates": 256,
+      "nbv_travel_weight": 0.05,
+      "nbv_goal_tolerance_deg": 5.0,
+      "latency_steps": 1,
+      "sensor_noise_std": 0.0,
+      "abort_trigger_step": -1
+    },
+    "scripted_controller": {
+      "approach_speed_mps": 0.6,
+      "orbit_speed_mps": 0.5,
+      "abort_speed_mps": 0.8,
+      "braking_distance_m": 5.0,
+      "radial_gain_per_s": 0.35,
+      "velocity_gain_per_s": 0.8,
+      "safety_speed_fraction": 0.9,
+      "attitude_gain_per_s2": 0.8,
+      "angular_velocity_gain_per_s": 1.2
+    },
+    "integrator": {
+      "kind": "synthetic_standin_integrator",
+      "method": "semi-implicit Euler, world-frame wrench held constant over the control step",
+      "substeps_per_control_step": 10,
+      "substep_dt_s": 0.01
+    }
+  }
+}
