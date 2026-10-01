@@ -117,7 +117,8 @@ class ScriptedFlightController:
         max_speed = self.policy_cfg.safety_speed_fraction * mission.velocity_limit_mps
 
         # Approach the standoff sphere with the existing minimum closing-speed request.
-        inbound_speed = (self.policy_cfg.radial_gain_per_s * error).clamp(0.04, self.policy_cfg.approach_speed_mps)
+        minimum_speed = min(0.04, self.policy_cfg.approach_speed_mps)
+        inbound_speed = (self.policy_cfg.radial_gain_per_s * error).clamp(minimum_speed, self.policy_cfg.approach_speed_mps)
         desired = -radial * inbound_speed.unsqueeze(1)
 
         # Reduce closing speed continuously across the final braking distance.
@@ -170,6 +171,21 @@ class ScriptedFlightController:
         emergency = range_m < escape_radius
         desired[emergency] = radial[emergency] * max(self.policy_cfg.abort_speed_mps, 0.25)
 
+        if mission.thruster_model is not None:
+            # Physical valves cannot support the old approach/cruise requests at small clearances.
+            distance = error.abs()
+            clearance = torch.minimum(range_m - mission.keepout_m, mission.max_range_m - range_m).clamp_min(0)
+            distance = torch.where(inspect, clearance, distance)
+            distance = torch.where(abort, (mission.abort_orbit_radius_m - range_m).abs(), distance)
+            if flight_phase is not None:
+                distance = torch.where(orbiting, clearance, distance)
+                if hovering.any():
+                    distance[hovering] = torch.linalg.norm(target[hovering] - radial[hovering] * range_m[hovering, None], dim=1)
+            distance = torch.where(emergency, (mission.standoff_m - range_m).clamp_min(0), distance)
+            safe_speed = self._maneuver_radial_speed(distance, max_speed).abs()
+            norm = torch.linalg.norm(desired, dim=1).clamp_min(1e-8)
+            desired *= (safe_speed / norm).clamp(max=1)[:, None]
+
         # Limit the combined vector while preserving its radial/tangential balance.
         desired_norm = torch.linalg.norm(desired, dim=1, keepdim=True)
         speed_scale = (max_speed / desired_norm.clamp_min(1e-8)).clamp(max=1.0)
@@ -182,8 +198,10 @@ class ScriptedFlightController:
         the target, proportional recovery smoothly brings radial speed to zero instead of reversing abruptly.
         """
         distance = distance_to_target.abs()
-        acceleration = self.mission_cfg.max_thrust_n / self.mission_cfg.mass_kg
-        braking_speed = 0.7 * torch.sqrt(2.0 * acceleration * distance)
+        acceleration = self.mission_cfg.max_thrust_n * self.mission_cfg.braking_reserve / self.mission_cfg.mass_kg
+        delay = self.mission_cfg.braking_delay_s
+        braking_speed = 0.7 * (torch.sqrt((acceleration * delay)**2 + 2.0 * acceleration * distance)
+                               - acceleration * delay)
         recovery_speed = self.policy_cfg.radial_gain_per_s * distance
         return distance_to_target.sign() * torch.minimum(braking_speed, recovery_speed).clamp(max=speed_limit)
 
@@ -261,7 +279,23 @@ class ScriptedFlightController:
         angular_acceleration = self.policy_cfg.angular_velocity_gain_per_s * (
             desired_angular_velocity - angular_velocity
         )
-        normalized_torque = mission.inertia_kgm2 * angular_acceleration / mission.max_torque_nm
+        if mission.inertia_tensor_body_kgm2 is None:
+            torque_world = mission.inertia_kgm2 * angular_acceleration
+        else:
+            # Limit requested acceleration to the available moment budget, then use Euler's rigid-body equation.
+            # Commands remain physical world-frame torques; no policy or simulator state is overwritten.
+            limit = mission.max_torque_nm / mission.inertia_kgm2
+            angular_acceleration = angular_acceleration.clamp(-limit, limit)
+            inverse = current.clone()
+            inverse[:, :3] *= -1
+            acceleration_body = rotate_vectors_xyzw(inverse, angular_acceleration)
+            omega_body = rotate_vectors_xyzw(inverse, angular_velocity)
+            inertia = observation.new_tensor(mission.inertia_tensor_body_kgm2)
+            torque_body = acceleration_body @ inertia.T + torch.linalg.cross(
+                omega_body, omega_body @ inertia.T, dim=1,
+            )
+            torque_world = rotate_vectors_xyzw(current, torque_body)
+        normalized_torque = torque_world / mission.max_torque_nm
         return normalized_torque.clamp(-1.0, 1.0)
 
     def _compute_target_angular_velocity(
@@ -292,7 +326,7 @@ class ScriptedFlightController:
         """Build target body-to-world XYZW quaternions (N, 4) while keeping camera roll continuous.
 
         current_quaternion is already normalized by the torque calculation. The camera mount maps its boresight
-        to body -X and its up direction to body +Y, so the result is a body attitude rather than a camera pose.
+        to body -X; the configured up axis is +Y (Simple) or +Z (published Inspector).
         """
         forward = self._prepare_pointing_direction(observation, current_quaternion, pointing_direction)
 
@@ -312,6 +346,9 @@ class ScriptedFlightController:
         body_y = torch.linalg.cross(body_z, body_x, dim=1)
         body_y = body_y / torch.linalg.norm(body_y, dim=1, keepdim=True).clamp_min(1e-8)
         rotation = torch.stack((body_x, body_y, body_z), dim=2)
+        if self.mission_cfg.camera_up_axis_body == "z":
+            # Columns above are camera-aligned axes. Map +Z-up optics back to the actual body basis.
+            rotation = torch.stack((body_x, -body_z, body_y), dim=2)
         return rotation_matrix_to_quaternion_xyzw(rotation)
 
     def _prepare_pointing_direction(
@@ -339,7 +376,7 @@ class ScriptedFlightController:
             self._camera_up = observation.new_zeros((count, 3))
 
         local_up = observation.new_zeros((count, 3))
-        local_up[:, 1] = 1.0
+        local_up[:, 1 if self.mission_cfg.camera_up_axis_body == "y" else 2] = 1.0
         current_up = rotate_vectors_xyzw(current_quaternion, local_up)
         stored_norm = torch.linalg.norm(self._camera_up, dim=1, keepdim=True)
         return torch.where(stored_norm > 1e-8, self._camera_up / stored_norm.clamp_min(1e-8), current_up)

@@ -31,9 +31,7 @@ FLIGHT_COMMAND_PHASES = {
     "hover": (MissionPhase.INSPECT,),
     "continue_inspection": (MissionPhase.HOVER,),
 }
-MANEUVER_RADIAL_SPEED_TOLERANCE_MPS = 0.1
 HOVER_POSITION_TOLERANCE_M = 0.2
-HOVER_SPEED_TOLERANCE_MPS = 0.1
 MANEUVER_CRUISE_SPEED_FRACTION = 0.5
 
 
@@ -194,7 +192,7 @@ def evaluate_safety_and_outcome(
     # Arrival requires clearance and nearly settled radial motion, with acceptable total speed.
     abort_success = (
         abort_requested & (range_m >= cfg.abort_clearance_m)
-        & (abs(radial_velocity_mps) <= MANEUVER_RADIAL_SPEED_TOLERANCE_MPS) & ~velocity_violation
+        & (abs(radial_velocity_mps) <= cfg.settled_speed_tolerance_mps) & ~velocity_violation
     )
 
     # The environment supplies cumulative history; success never ends a flight.
@@ -218,7 +216,7 @@ def orbit_cruise_complete(*, range_m, speed_mps, radial_velocity_mps, target_rad
     tangential_speed = (speed_mps ** 2 - radial_velocity_mps ** 2).clip(0, None) ** 0.5
     return (
         (abs(range_m - target_radius_m) <= cfg.standoff_tolerance_m)
-        & (abs(radial_velocity_mps) < MANEUVER_RADIAL_SPEED_TOLERANCE_MPS)
+        & (abs(radial_velocity_mps) < cfg.settled_speed_tolerance_mps)
         & (tangential_speed >= MANEUVER_CRUISE_SPEED_FRACTION * cfg.maneuver_cruise_speed_mps)
     )
 

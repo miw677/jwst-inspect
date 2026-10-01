@@ -209,6 +209,93 @@ def json_safe(value: Any) -> Any:
     return value
 
 
+def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_budget=False):
+    """Merge isolated sequential episode records without changing CSV columns, units or metric formulas."""
+    sources, output = list(map(Path, sources)), Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    manifests = [read_json(source / 'manifest.json', {}) for source in sources]
+    if not sources or not all(manifests):
+        raise ValueError('Every parallel worker must provide its recording manifest')
+    first = manifests[0]
+    for manifest in manifests[1:]:
+        mission, reference_mission = dict(manifest['mission']), dict(first['mission'])
+        if allow_variable_budget:
+            mission.pop('episode_length_steps', None)
+            reference_mission.pop('episode_length_steps', None)
+        if (mission != reference_mission
+                or any(manifest.get(key) != first.get(key) for key in ('telemetry_schema', 'episode_schema'))):
+            raise ValueError('Parallel episode recordings have incompatible schemas or mission settings')
+    statuses = [read_json(source / 'status.json', {}) for source in sources]
+    summaries, offsets, budgets, count, latest = [], {}, {}, 0, None
+    flight_budgets = {}
+    with (output / 'telemetry.csv').open('w', newline='', encoding='utf-8') as csv_file, \
+            (output / 'telemetry.jsonl').open('w', encoding='utf-8') as json_file:
+        writer = csv.DictWriter(csv_file, fieldnames=TELEMETRY_CSV_COLUMNS, extrasaction='ignore')
+        writer.writeheader()
+        number = 0
+        for source, status, source_manifest in zip(sources, statuses, manifests, strict=True):
+            remap = {}
+            for summary in status.get('summaries', []):
+                number += 1
+                remap[int(summary['episode_id'])] = number
+                budgets[str(number)] = source_manifest['mission']['episode_length_steps']
+                clock = status.get('flight_budgets', {}).get(str(summary['episode_id']))
+                if clock is not None:
+                    flight_budgets[str(number)] = clock
+                summaries.append({**summary, 'episode_id': number})
+            with (source / 'telemetry.csv').open(newline='', encoding='utf-8') as rows:
+                reader = csv.DictReader(rows)
+                if tuple(reader.fieldnames or ()) != TELEMETRY_CSV_COLUMNS:
+                    raise ValueError('Parallel telemetry columns differ from the current CSV contract')
+                for row in reader:
+                    row['episode_id'] = remap[int(row['episode_id'])]
+                    writer.writerow(row)
+            with (source / 'telemetry.jsonl').open(encoding='utf-8') as rows:
+                for line in rows:
+                    row = json.loads(line)
+                    row['episode_id'] = remap[int(row['episode_id'])]
+                    offsets.setdefault(str(row['episode_id']), json_file.tell())
+                    json_file.write(json.dumps(row, allow_nan=False) + '\n')
+                    count += 1
+                    latest = row
+    with (output / 'episodes.csv').open('w', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=EPISODE_CSV_COLUMNS, extrasaction='ignore')
+        writer.writeheader()
+        writer.writerows(summaries)
+    complete = all(status.get('state') == 'completed' for status in statuses)
+    state = 'completed' if complete else 'stopped'
+    manifest = {**first, 'run_id': run_id or output.parent.name, 'parallel_sources': list(map(str, sources)),
+                'arguments': {**first['arguments'], 'episodes': len(summaries)},
+                'telemetry_path': str(output / 'telemetry.csv'), 'episode_metrics_path': str(output / 'episodes.csv'),
+                'gate_path': str(output / 'gate.json')}
+    if allow_variable_budget:
+        maximum = max(budgets.values())
+        manifest.update(per_episode_step_budgets=budgets,
+                        mission={**first['mission'], 'episode_length_steps': maximum},
+                        arguments={**manifest['arguments'], 'max_steps': maximum})
+    mission = first['mission']
+    applicable = complete and not mission['continuous_inspection'] and not any(s['partial'] for s in summaries)
+    gate = (compute_gate_summary(summaries, min_episodes=first['arguments'].get('gate_min_episodes', 1),
+                standoff_target_m=mission['standoff_m'], coverage_target=mission['coverage_target'],
+                require_abort_episode=first['arguments'].get('abort_every', 0) > 0)
+            if applicable else {'gate_green': False, 'reason': 'continuous inspection or incomplete run'})
+    atomic_json(output / 'manifest.json', manifest)
+    atomic_json(output / 'gate.json', {**gate, 'applicable': applicable, 'run_id': manifest['run_id'],
+        'artifact_schemas': {'telemetry': TELEMETRY_SCHEMA_VERSION, 'episode_metrics': EPISODE_METRICS_SCHEMA_VERSION},
+        'scene': manifest.get('scene', {}), 'runtime': manifest.get('runtime', {})})
+    atomic_json(output / 'status.json', {'state': state, 'saved_rows': count, 'latest': latest,
+                'summaries': summaries, 'episode_offsets': offsets, 'flight_budgets': flight_budgets,
+                'updated_at': time.time(), 'error': None})
+
+
+def read_json(path, default=None):
+    """Read JSON, using the default only for a missing file; malformed records remain errors."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return default
+
+
 def atomic_json(path: Path, value: Any) -> None:
     """Write and sync a temporary JSON file, then replace the destination for concurrent readers."""
 
@@ -249,6 +336,7 @@ class FlightRunRecorder:
         self.state = "starting"
         self.summaries = []
         self.episode_offsets = {}
+        self.flight_budgets = {}
         self.episode_metrics = None
         self.closed = False
         self.last_flush = time.monotonic()
@@ -290,11 +378,14 @@ class FlightRunRecorder:
         self.episode_offsets[str(len(self.summaries) + 1)] = self.telemetry_jsonl.tell()
         self.flush(state="running")
 
-    def append(self, row: dict[str, Any]) -> dict[str, Any]:
+    def append(self, row: dict[str, Any], *, flight_budget: dict | None = None) -> dict[str, Any]:
         """Record one step and return its enriched row; sync files at most once per second here."""
 
         # Fill optional cycle fields without modifying the caller's row.
         row = dict(row)
+        if flight_budget is not None:
+            # Persist budget progress with the ordinary throttled status flush, never as new CSV columns.
+            self.flight_budgets[str(row["episode_id"])] = dict(flight_budget)
         row.setdefault("cycle_id", 1)
         row.setdefault("cycle_completed", False)
         row.setdefault("completed_cycles", 0)
@@ -377,6 +468,7 @@ class FlightRunRecorder:
             "latest": self.latest,
             "summaries": summaries,
             "episode_offsets": self.episode_offsets,
+            "flight_budgets": self.flight_budgets,
             "error": error,
             "image_root": getattr(self.args, "group2_storage_root", ""),
         })

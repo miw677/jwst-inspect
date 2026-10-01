@@ -11,9 +11,9 @@ from interface import policy_registry as registry
 
 
 def test_unknown_or_unimplemented_policy_never_falls_back_to_scripted():
-    """Reject BC and arbitrary import-looking names without silently running the baseline."""
-    assert registry.available_policy_names() == ("scripted", "ppo")
-    for name in ("bc", "missing", "os", "../scripted", None):
+    """Discover BC explicitly and reject arbitrary import-looking names without a baseline fallback."""
+    assert registry.available_policy_names() == ("scripted", "ppo", "bc")
+    for name in ("missing", "os", "../scripted", None):
         with pytest.raises(ValueError):
             registry.get_policy(name)
     with pytest.raises(ValueError, match="surface"):

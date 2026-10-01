@@ -59,6 +59,7 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     argv = log.read_text().splitlines()
+    assert '/primaryStream/allowDynamicResize=false' in argv[argv.index('--kit_args') + 1]
     assert argv[argv.index("--controller") + 1] == "ppo"
     assert argv[argv.index("--run-config") + 1].endswith('/run config.json')
     assert argv[argv.index("--run-id") + 1] == 'local-web-test'
@@ -123,7 +124,7 @@ def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated)
     assert worker[worker.index("--device") + 1] == "cuda:0"
     assert worker[worker.index("--controller") + 1] == "scripted"
 
-@pytest.mark.parametrize("scene,shards", [("simple", "2"), ("group1", "8")])
+@pytest.mark.parametrize("scene,shards", [("simple", "4"), ("group1", "4")])
 def test_manual_webrtc_separates_allocation_from_step(launch, scene, shards):
     result, allocation, step, worker = launch(SCENE_SOURCE=scene)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -157,3 +158,68 @@ def test_allocation_failure_does_not_start_a_worker(launch):
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
     result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
     assert result.returncode == 17 and step and worker
+
+
+@pytest.mark.parametrize("launcher", ["run_webrtc.sh", "run_batch.sbatch"])
+def test_group1_launch_does_not_require_simple_file(launch, tmp_path, launcher):
+    """Both launchers must forward the selected Group 1 composition without checking Simple."""
+    result, _, _, worker = launch(
+        launcher, allocated="shard:user:8", SCENE_SOURCE="group1",
+        SCENE_USD=str(tmp_path / "missing_simple.usd"),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert worker[worker.index("--scene-source") + 1] == "group1"
+    assert "--group1-scene-usd" in worker
+
+
+@pytest.mark.parametrize("launcher", ["run_webrtc.sh", "run_batch.sbatch"])
+@pytest.mark.parametrize("mode", ["jwst", "solar"])
+def test_scene_mode_reaches_worker_without_explicit_usd(launch, launcher, mode):
+    """Real shell argument construction lets the selected mode choose its own composition."""
+    result, _, _, worker = launch(launcher, allocated="shard:user:8", SCENE_SOURCE="group1",
+                                 GROUP1_SCENE_MODE=mode, GROUP1_SCENE_USD="")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert worker[worker.index("--group1-scene-mode") + 1] == mode
+    assert worker[worker.index("--group1-scene-usd") + 1] == ""
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+def test_terminal_options_survive_real_shell_transport(launch, launcher):
+    """The real script forwards values as data through srun, including spaces and shell metacharacters."""
+    from launchers.run_autonomous import build_parser
+    from interface.isaac.isaac_simulation_adapter import prepare_run_arguments
+    arguments = ["--max-steps", "8100", "--available-thrust", "8.05", "--angular-speed-limit", "8.15",
+                 "--set", 'capture.factory_root="a directory;$(not-a-command)"']
+    result, _, _, worker = launch(launcher, allocated="shard:user:4", args=arguments, SCENE_SOURCE="group1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert worker[-len(arguments):] == arguments
+    # Native switches are checked separately; parse the actual transported project options.
+    project_args = worker[worker.index("--episodes"):]
+    args = build_parser().parse_args(project_args)
+    args.livestream = 2 if launcher == "run_webrtc.sh" else 0
+    config = prepare_run_arguments(args)
+    assert args.max_steps == 8100 and config["mission"]["max_thrust_n"] == 8.05
+    assert config["capture"]["factory_root"] == "a directory;$(not-a-command)"
+    if launcher == "run_batch.sbatch":
+        assert worker[worker.index("--livestream") + 1] == "0"
+        assert worker[worker.index("--viz") + 1] == "none"
+
+
+def test_webrtc_resource_flags_change_allocation_and_never_reach_python(launch):
+    """GPU/time choices resize only the outer allocation, while the worker receives flight options."""
+    result, allocation, _, worker = launch(args=["--gpu-slices", "8", "--gpu-time-limit", "120", "--coverage-angle", "41"])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--gres=shard:8" in allocation and "--time=120" in allocation
+    assert "--gpu-slices" not in worker and "--gpu-time-limit" not in worker
+    assert worker[-2:] == ["--coverage-angle", "41"]
+
+
+def test_scripts_start_with_dashboard_run_defaults(launch):
+    """No optional scene or episode environment values revert standalone scripts to the old baseline."""
+    for script in ("run_batch.sbatch", "run_webrtc.sh"):
+        result, _, _, worker = launch(script, allocated="shard:user:4", SCENE_SOURCE="", GROUP1_SCENE_MODE="",
+                                      GROUP1_SCENE_USD="")
+        assert result.returncode == 0, result.stdout + result.stderr
+        values = [worker[worker.index(flag) + 1] for flag in
+                  ("--scene-source", "--group1-scene-mode", "--episodes", "--max-steps", "--display-speed")]
+        assert values == ["group1", "jwst", "1", "8000", "4"]

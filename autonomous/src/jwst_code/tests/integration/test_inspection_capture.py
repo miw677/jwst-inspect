@@ -233,6 +233,8 @@ def test_runtime_capture_every_100_steps_preserves_noisy_policy_inputs(tmp_path,
         args = build_parser().parse_args(['--max-steps', '101', '--group2-capture-every', '100'])
         args.backend, args.device, args.out_dir = 'cpu_test', 'cpu', str(tmp_path/str(images))
         args.group2_factory_root = 'supplied_double' if images else ''
+        args.livestream = 2
+        args.capture = images
         result = runtime.run_isaac_simulation(args, run_config=runtime.prepare_run_arguments(args))
         telemetry_file = next((tmp_path/str(images)).rglob('telemetry.jsonl'))
         records = [json.loads(line) for line in telemetry_file.read_text().splitlines()]

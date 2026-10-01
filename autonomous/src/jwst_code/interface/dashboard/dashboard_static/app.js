@@ -2,6 +2,7 @@ import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyContro
 import {Series,fields,simTime,chartSeries} from './telemetry.js';
 import {TelemetryChart} from './charts.js';
 import {overviewState} from './stream_state.js';
+import {BCWorkbench} from './bc_workbench.js';
 
 const root=document.getElementById('jwst-autonomous-preview-v5');
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
@@ -17,20 +18,31 @@ const bindings={
  'mission.coverage_half_angle_deg':'ja-coverage-angle',
  'mission.nbv_travel_weight':'ja-nbv-travel','mission.nbv_goal_tolerance_deg':'ja-nbv-tolerance',
  'mission.max_thrust_n':'ja-thrust',
+ 'mission.max_torque_nm':'ja-torque',
  'mission.velocity_limit_mps':'ja-speed',
  'reward.coverage':'ja-reward-coverage','reward.standoff':'ja-reward-standoff','reward.effort':'ja-reward-effort','reward.safety':'ja-reward-safety','reward.speed':'ja-reward-speed',
  'reward.attitude_effort':'ja-reward-attitude-effort',
  ...Object.fromEntries(maneuverRewardFields.map(field=>[field.path,field.id])),
- 'episode_length_steps':'ja-steps','episodes':'ja-episodes','seed':'ja-seed'
+ 'episode_length_steps':'ja-steps','episodes':'ja-episodes','seed':'ja-seed','gpu_slices':'ja-gpu-slices'
 };
 let defaults,capabilities,token,policy='',view='group1',run=null,series={},runs=[],busy=false,polling=false,rotationExact=10*Math.PI/180,rotationDirty=false;
 let selectionVersion=0,lastImageKey='',imageBusy=false;
 let displayedEpisode=null;
+let motionProfiles={}, previousScene=null;
+let workbench=null;
 const getPath=(obj,path)=>path.split('.').reduce((o,k)=>o?.[k],obj);
 function setPath(obj,path,v){const parts=path.split('.'),key=parts.pop();parts.reduce((o,k)=>o[k],obj)[key]=v;}
-async function request(path,body) {
+async function request(path,body,retryToken=true) {
   const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-JWST-Token':token},body:JSON.stringify(body)});
-  const value=await response.json();if(!response.ok){const error=Error(value.error||response.statusText);error.run_id=value.run_id;throw error;}return value;
+  const value=await response.json();
+  // This exact denial happens before the API dispatches an action. Never retry ambiguous/network failures.
+  if(body!==undefined&&retryToken&&response.status===403&&value.error==='Missing dashboard request token') {
+    const boot=await request('/api/config');
+    if(typeof boot.token!=='string'||!boot.token)throw Error('Could not refresh dashboard access. Reload the page.');
+    token=boot.token;
+    return request(path,body,false);
+  }
+  if(!response.ok){const error=Error(value.error||response.statusText);error.run_id=value.run_id;throw error;}return value;
 }
 function message(value,error=false){text('#ja-action-status',value);$('#ja-action-status').classList.toggle('ja-error',error);}
 function active(){return !!run?.children.some(c=>!terminal.has(c.status.state));}
@@ -40,50 +52,103 @@ function simulationDuration(steps) {
   const seconds=Number((steps*.1).toFixed(1)),minutes=Math.floor(seconds/60),rest=Number((seconds%60).toFixed(1));
   return minutes?(minutes+' min'+(rest?' '+rest+' s':'')):seconds+' s';
 }
+function applyMotionRanges(profile) {
+  if(!profile)return;
+  const controls=profile.controls||{};
+  for(const [path,id] of Object.entries({...bindings,'mission.angular_velocity_limit_radps':'ja-rotation'})){
+    const item=controls[path.split('.').at(-1)];if(!item)continue;
+    const scale=id==='ja-rotation'?180/Math.PI:1;
+    const min=item.minimum*scale,max=item.maximum*scale,base=item.value*scale;
+    const step=Number((item.step*scale).toPrecision(12)),unit=id==='ja-rotation'?' °/s':' '+item.unit;
+    const field=$('#'+id);if(!field)continue;
+    const value=Number(field.value);field.min=min;field.max=max;field.step=step;
+    field.value=Number((Math.max(min,Math.min(max,Math.round(value/step)*step))).toPrecision(12));
+    const labels=field.parentElement.querySelectorAll('.ja-slider-meta span');
+    const digits=id==='ja-nbv-travel'?3:2;
+    [min.toFixed(digits)+unit,`Default ${base.toFixed(digits)}`,max.toFixed(digits)+unit].forEach((value,i)=>{if(labels[i])labels[i].textContent=value;});
+  }
+}
 function configToForm(c) {
   c={...c,episode_length_steps:configuredSteps(c)};
+  applyMotionRanges(motionProfiles[c.scene==='both'?view:c.scene]);
   for(const [path,id] of Object.entries(bindings)) $('#'+id).value=getPath(c,path)??(path==='reward.attitude_effort'?0:getPath(defaults,path));
   rotationExact=c.mission.angular_velocity_limit_radps;rotationDirty=false;
-  $('#ja-rotation').value=(rotationExact*180/Math.PI).toFixed(1);
-  policy=c.controller;$('#ja-checkpoint').value=c.checkpoint;$('#ja-scene-select').value=c.scene==='both'?view:c.scene;
+  $('#ja-rotation').value=rotationExact*180/Math.PI;
+  policy=c.controller;$('#ja-checkpoint').value=c.checkpoint;
+  const scene=c.scene==='both'?view:c.scene;
+  previousScene=scene;
+  const profile=motionProfiles[scene];
+  $('#ja-thrust').value=c.mission.max_thrust_n??profile?.thrust_default_n;
+  $('#ja-scene-select').value=scene==='simple'?'simple':(c.group1_scene_mode??defaults.group1_scene_mode);
   $('#ja-capture').checked=c.capture.enabled&&capabilities?.live_capture!==false;$('#ja-archive').checked=c.capture.archive;
   $('#ja-factory').value=c.capture.factory_root;$('#ja-stream').checked=c.stream;
+  $('#ja-gpu-time-override').checked=c.wall_time_override??(c.wall_time_minutes!==60);
+  $('#ja-gpu-time').value=c.wall_time_minutes??60;
   $$('[name="ja-v2-cadence"]').forEach(n=>n.checked=Number(n.value)===c.capture.cadence_steps);
   $$('[data-keep]').forEach(n=>n.value=c.capture.keep_by_cadence[n.dataset.keep]);
   formChanged();
 }
 function readForm() {
   const c=structuredClone(defaults);
+  const scene=$('#ja-scene-select').value;
+  c.scene=scene==='simple'?'simple':'group1';
   for(const [path,id] of Object.entries(bindings)) setPath(c,path,Number($('#'+id).value));
   c.mission.angular_velocity_limit_radps=rotationDirty?Number($('#ja-rotation').value)*Math.PI/180:rotationExact;
-  const linked=motionParameters(c.mission.max_thrust_n,c.mission.velocity_limit_mps,c.mission.angular_velocity_limit_radps);
-  c.mission.max_torque_nm=linked.torque_nm;
+  const linked=motionParameters(c.mission.max_thrust_n,c.mission.velocity_limit_mps,
+    c.mission.angular_velocity_limit_radps,motionProfiles[c.scene],c.mission.max_torque_nm);
   for(const form of policies) {
     for(const [path,key] of Object.entries(form.linked_fields||{}))setPath(c,path,linked[key]);
     for(const [path,value] of Object.entries(form.fixed_linked_fields||{}))setPath(c,path,value);
   }
   c.controller=policy;c.checkpoint=policies.find(item=>item.name===policy)?.checkpoint?$('#ja-checkpoint').value.trim():'';
-  c.scene=$('#ja-scene-select').value;c.capture.enabled=$('#ja-capture').checked;c.capture.archive=$('#ja-archive').checked;
+  c.group1_scene_mode=scene==='simple'?defaults.group1_scene_mode:scene;
+  c.capture.enabled=$('#ja-capture').checked;c.capture.archive=$('#ja-archive').checked;
   c.capture.factory_root=$('#ja-factory').value.trim();c.capture.cadence_steps=Number($('[name="ja-v2-cadence"]:checked').value);
   $$('[data-keep]').forEach(n=>c.capture.keep_by_cadence[n.dataset.keep]=Number(n.value));
   c.stream=$('#ja-stream').checked;
+  c.wall_time_override=$('#ja-gpu-time-override').checked;
+  c.wall_time_minutes=c.wall_time_override?Number($('#ja-gpu-time').value):60;
   if(!c.stream)c.capture.enabled=false;
   return {config:c,motion:linked};
 }
 function formChanged() {
   if(!defaults)return;
+  const partition=$('#ja-stream').checked?'interactive':'batch';
+  const gpuMax=capabilities?.gpu_limits?.partitions?.[partition]?.max_slices_per_job;
+  if(gpuMax){$('#ja-gpu-slices').max=gpuMax;text('#ja-gpu-resources .ja-gpu-maximum',`/ ${gpuMax}`);}
+  text('#ja-gpu-resources .ja-gpu-default',partition==='batch'&&capabilities?.automatic_gpu_plan?'Default: automatic':'Default: 60 min');
+  const scene=$('#ja-scene-select').value==='simple'?'simple':'group1', profile=motionProfiles[scene];
+  if(profile){
+    const old=motionProfiles[previousScene];
+    const oldActuators={thrust:Number($('#ja-thrust').value),torque:Number($('#ja-torque').value)};
+    applyMotionRanges(profile);
+    if(old&&previousScene!==scene){
+      for(const [id,prefix] of [['ja-thrust','thrust'],['ja-torque','torque']]){
+        const field=$('#'+id),item=profile.controls[id==='ja-thrust'?'max_thrust_n':'max_torque_nm'];
+        const scaled=oldActuators[prefix]/old[`${prefix}_default_${prefix==='thrust'?'n':'nm'}`]*item.value;
+        field.value=Number(Math.max(item.minimum,Math.min(item.maximum,Math.round(scaled/item.step)*item.step)).toPrecision(12));
+      }
+      $('#ja-speed').value=profile.speed_default_mps;rotationExact=profile.angular_default_radps;rotationDirty=false;
+      $('#ja-rotation').value=rotationExact*180/Math.PI;
+      for(const id of ['ja-command-approach','ja-command-orbit','ja-command-abort']){
+        const key=id==='ja-command-approach'?'approach_default_mps':id==='ja-command-orbit'?'inspection_default_mps':'abort_default_mps';
+        $('#'+id).value=profile[key];
+      }
+    }
+  }
+  previousScene=scene;
   if(!$('#ja-stream').checked)$('#ja-capture').checked=false;
-  const angular=$('#ja-rotation'),max=Number(angular.max);
+  const angular=$('#ja-rotation'),max=Number(angular.max),min=Number(angular.min);
   const selected=rotationDirty?Number(angular.value):rotationExact*180/Math.PI;
-  if(selected>max||selected<5){angular.value=Math.max(5,Math.min(max,selected));rotationDirty=true;}
+  if(selected>max||selected<min){angular.value=Math.max(min,Math.min(max,selected));rotationDirty=true;}
   const {config:c,motion:linked}=readForm(),steps=c.episode_length_steps,cadence=c.capture.cadence_steps;
   text('#ja-thrust-output',c.mission.max_thrust_n.toFixed(2)+' N');
-  text('#ja-torque-output',c.mission.max_torque_nm.toFixed(3)+' N·m');
+  text('#ja-torque-output',c.mission.max_torque_nm.toFixed(2)+' N·m');
   text('#ja-braking-output',linked.braking_distance_m.toFixed(2)+' m');
   const angleDeg=linked.braking_angle_rad*180/Math.PI;
   text('#ja-braking-angle-output',angleDeg.toFixed(2)+' °');
   text('#ja-speed-output',c.mission.velocity_limit_mps.toFixed(2)+' m/s');
-  text('#ja-rotation-output',Number((c.mission.angular_velocity_limit_radps*180/Math.PI).toFixed(1))+' °/s');
+  text('#ja-rotation-output',(c.mission.angular_velocity_limit_radps*180/Math.PI).toFixed(2)+' °/s');
   for(const spec of specs) {
     const value=Number($('#'+spec.id).value);
     text('#'+spec.id+'-output',value.toFixed(spec.digits)+' '+spec.unit);
@@ -91,7 +156,7 @@ function formChanged() {
     if(example)example.textContent=spec.example(value);
   }
   text('#ja-derived-time',simulationDuration(steps)+' simulated');
-  text('#ja-scene-execution','One '+names[c.scene]+' task.');
+  text('#ja-scene-execution','One '+$('#ja-scene-select').selectedOptions[0].textContent+' task.');
   text('#ja-estimate-heading','Per '+steps.toLocaleString()+' steps');
   $$('[data-estimate]').forEach(n=>n.textContent=Math.ceil(steps/Number(n.dataset.estimate)).toLocaleString()+' pairs');
   $$('[data-cadence-row]').forEach(n=>n.dataset.active=String(Number(n.dataset.cadenceRow)===cadence));
@@ -103,16 +168,21 @@ function formChanged() {
   if(!run){view=c.scene;render();}
 }
 function refreshControls() {
+  $('#ja-gpu-resources').hidden=policy!=='scripted';
   const locked=busy||active();
   $$('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select').forEach(n=>n.disabled=locked);
+  $('#ja-gpu-resources').querySelectorAll('input').forEach(n=>n.disabled=locked);
+  $('#ja-gpu-time').disabled=locked||!$('#ja-gpu-time-override').checked;
+  $('#ja-gpu-resources .ja-gpu-default').hidden=$('#ja-gpu-time-override').checked;
   $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.live_capture===false;
   $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.live_capture===false;
   $('#ja-factory').disabled=locked||capabilities?.live_capture===false;
   $('#ja-reset').disabled=locked;$('#ja-load-config').disabled=!run||locked;
   refreshPolicyControls(root,policies,policy,locked);
+  workbench?.setPolicy(policy);
   const paused=active()&&run.children.some(c=>c.status.state==='paused');
-  text('#ja-play span',active()?(paused?'Resume':'Pause'):'Start run');
-  $('#ja-play').disabled=busy||(!active()&&(!capabilities?.can_launch||!capabilities?.controllers[policy]));
+  text('#ja-play span',active()?(paused?'Resume':'Pause'):policy==='bc'?'Use the model selector':'Start run');
+  $('#ja-play').disabled=busy||(!active()&&(policy==='bc'||!capabilities?.can_launch||!capabilities?.controllers[policy]));
   $('#ja-stop').disabled=busy||!active();
   const child=chosen(),commands=child?.status.available_flight_commands||[];
   const phase=child?.status.latest?.phase;
@@ -231,7 +301,7 @@ $$('[data-score-range]').forEach(button=>button.addEventListener('click',()=>{
 $('#ja-policy-buttons').addEventListener('click',event=>{const button=event.target.closest('[data-policy]');if(button&&!button.disabled){policy=button.dataset.policy;formChanged();}});
 $$('[data-view]').forEach(n=>n.addEventListener('click',()=>{view=n.dataset.view;render();poll();}));
 $$('[data-jump]').forEach(n=>n.addEventListener('click',()=>{const target=document.getElementById(n.dataset.jump);if(target)target.scrollIntoView({behavior:'smooth'});}));
-root.addEventListener('input',event=>{if(event.target.matches('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select')){if(event.target.id==='ja-rotation')rotationDirty=true;formChanged();}});
+root.addEventListener('input',event=>{if(event.target.matches('.ja-sidebar input,.ja-sidebar select,.ja-imaging-controls input,.ja-imaging-controls select,#ja-gpu-resources input')){if(event.target.id==='ja-rotation')rotationDirty=true;formChanged();}});
 $('#ja-reset').addEventListener('click',()=>configToForm(defaults));
 $('#ja-load-config').addEventListener('click',()=>configToForm(run.config));
 $('#ja-history').addEventListener('change',()=>{selectRun(runs.find(r=>r.id===$('#ja-history').value)||null);poll();});
@@ -250,5 +320,10 @@ async function maneuver(command) {
 }
 $('#ja-abort').addEventListener('click',()=>maneuver($('#ja-abort').dataset.command));
 $('#ja-hover').addEventListener('click',()=>maneuver($('#ja-hover').dataset.command));
-async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);configToForm(defaults);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
+async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);motionProfiles=boot.motion_profiles||{};const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);
+  workbench=new BCWorkbench(root,{request,isFlightActive:active,onFlight:value=>{
+    configToForm(value.config);selectRun(value);refreshHistory();poll();
+  }});
+  const initial=new URLSearchParams(location.search).get('policy')==='bc'?{...defaults,controller:'bc'}:defaults;
+  configToForm(initial);text('.ja-demo',capabilities.can_launch?'WORKSTATION CONTROL':'LOCAL VIEW · SLURM UNAVAILABLE');text('.ja-subtitle','Continuous inspection · policy control · mission telemetry');message(capabilities.launch_reason||capabilities.capture_reason||'Configure the run, then start through Slurm.');await refreshHistory();selectRun(runs[0]||null);$('#ja-history').value=run?.id||'';await poll();setInterval(poll,1000);}catch(e){message('Dashboard initialization failed: '+e.message,true);}}
 init();

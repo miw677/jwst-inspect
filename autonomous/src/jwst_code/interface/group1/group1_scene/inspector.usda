@@ -1,0 +1,53 @@
+#usda 1.0
+(
+    defaultPrim = "Inspector"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# Published Inspector visual shared by JWST and Solar. Runtime applies the pinned wet mass,
+# full inertia, COM, PortNavigation camera and measured collision bounds before PhysX starts.
+def Xform "Inspector" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    bool physics:rigidBodyEnabled = true
+    bool physics:kinematicEnabled = false
+    double3 xformOp:translate = (37.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+
+    # Model +Y optical front becomes our fixed -X inspection camera direction.
+    def Xform "Visual" (
+        prepend references = @/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd@</World/VeritasH>
+    )
+    {
+        float xformOp:rotateZ = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateZ"]
+        over "PhysicsJoints" (active = false)
+        {
+        }
+    }
+
+    # Runtime replaces this box using the bounds of the published visual.
+    def Cube "Collision" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        bool physics:collisionEnabled = true
+        double size = 1
+        token visibility = "invisible"
+        double3 xformOp:translate = (-0.07425, 0, 0)
+        double3 xformOp:scale = (0.6955, 1.944, 1.782)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Camera "InspectionCamera"
+    {
+        float exposure = -1
+        float exposure:iso = 100
+        float exposure:time = 0.005
+        float exposure:fStop = 8
+        float exposure:responsivity = 1
+        # Intrinsics and transform come from inspector_profile.json before PhysX/capture initialize.
+    }
+}

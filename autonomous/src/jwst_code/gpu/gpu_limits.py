@@ -1,0 +1,76 @@
+"""Read effective account resource limits and validate the same requests for CLI and Dashboard."""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+POLICY_PATH = Path('/data/shared/docs/slurm-policy.json')
+SHARD_PATH = Path('/data/shared/gpu-shard.env')
+PLAN_CONFIG_PATH = Path('/etc/slurm/jwst_gpu_plan.conf')
+
+
+def account_limits(user, *, path=POLICY_PATH):
+    """Return the published effective user policy; never substitute a different user's entitlement."""
+    path = Path(path)
+    if not path.exists():
+        return {'available': False, 'partitions': {}, 'source': str(path)}
+    document = json.loads(path.read_text(encoding='utf-8'))
+    entries = [account.get('users', {}).get(user) for account in document.get('accounts', {}).values()]
+    entries = [entry for entry in entries if entry is not None]
+    if len(entries) != 1:
+        raise ValueError(f'No effective Slurm policy published for {user} in {path}')
+    entry = entries[0]
+    policy = entry.get('policy', {})
+    if not isinstance(policy.get('partitions'), dict):
+        raise ValueError('Published Slurm policy has no effective partition limits')
+    return {'available': True, 'source': str(path), 'revision': document.get('revision'),
+            'partitions': policy['partitions'], 'limits': policy.get('limits', {})}
+
+
+def validate_resources(limits, *, partition, slices, minutes):
+    """Validate requests before submission; the scheduler remains authoritative for availability."""
+    if type(slices) is not int or slices < (0 if partition == 'cpu' else 1):
+        raise ValueError('GPU slices must be a positive integer (zero for a CPU coordinator)')
+    if type(minutes) is not int or minutes < 1:
+        raise ValueError('GPU time limit must be a positive integer in minutes')
+    if not limits['available']:
+        return
+    entry = limits['partitions'].get(partition)
+    if not entry or not entry.get('enabled'):
+        raise ValueError(f'Slurm partition {partition} is unavailable to this account')
+    for requested, name, label in ((slices, 'max_slices_per_job', 'GPU slices'),
+                                    (minutes, 'max_wall_minutes', 'minutes')):
+        maximum = entry.get(name)
+        if maximum is not None and requested > maximum:
+            raise ValueError(f'{partition} allows at most {maximum} {label}; requested {requested}')
+    concurrent = limits.get('limits', {}).get('max_concurrent_slices', {}).get('user')
+    if concurrent is not None and slices > concurrent:
+        raise ValueError(f'This account allows at most {concurrent} concurrent user GPU slices')
+
+
+def site_plan_rules(*, shard_path=SHARD_PATH, config_path=PLAN_CONFIG_PATH):
+    """Read site-published plan knobs without weakening them through process environment overrides."""
+    values = {}
+    for path in (Path(shard_path), Path(config_path)):
+        if path.exists():
+            for line in path.read_text(encoding='utf-8').splitlines():
+                key, separator, value = line.partition('=')
+                if separator and not key.strip().startswith('#'):
+                    values[key.strip()] = value.split('#', 1)[0].strip().strip('\"\'')
+    def number(name, fallback):
+        """Reject malformed or nonpositive numeric platform settings."""
+        value = float(values.get(name, fallback))
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f'Invalid site GPU setting: {name}')
+        return value
+    return {
+        'slice_mib': number('GPU_SHARD_BUDGET_MIB', 2930),
+        'ceiling': int(number('GPU_SHARD_MAX_PER_JOB', 12)),
+        'idle_util_pct': number('GPU_PLAN_IDLE_UTIL_PCT', 70),
+        'long_seconds': number('GPU_PLAN_LONG_RUN_S', 1800),
+        'small_seconds': number('GPU_PLAN_SMALL_JOB_S', 1800),
+        'ladder_points': int(number('GPU_PLAN_LADDER_MIN_POINTS', 3)),
+        'best_fraction': number('GPU_PLAN_LADDER_BEST_FRAC', .9),
+        'max_age_seconds': number('GPU_PLAN_MAX_AGE_S', 43200),
+    }

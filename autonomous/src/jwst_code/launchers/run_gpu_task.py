@@ -1,0 +1,313 @@
+"""Internal resource coordinator and measured worker entry shared by Dashboard and CLI."""
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+import math
+import hashlib
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.environment.definitions import TERMINATION_NAMES, TerminationCode
+from autonomous.behavior_cloning.runtime_dependencies import check_learning_dependencies
+from gpu.gpu_plan import measure_workload, prepare_plan
+from gpu.slurm_jobs import SlurmJobs, TERMINAL, clean_job_environment
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def describe_workload(request, *, stage=None, inputs=None):
+    """Translate existing task metadata into real independent units and a bounded resource sample."""
+    if request['kind'] == 'learning':
+        from autonomous.behavior_cloning.workflow import describe_learning_workload
+        return describe_learning_workload(read_json(request['request_path']), stage=stage, inputs=inputs)
+    config = deepcopy(request['config'])
+    units, factor, recording = config['episodes'], 1, False
+    identity = {'config': config}
+    if config.get('checkpoint'):
+        identity['checkpoint_sha256'] = hashlib.sha256(Path(config['checkpoint']).read_bytes()).hexdigest()
+    config.update(stream=False, episodes=1)
+    config['capture']['enabled'] = False
+    return {'kind': 'simulation', 'description': 'Independent episode lanes; adaptive stages retain their ordering',
+            'independent_units': units, 'max_workers': units, 'config': config, 'recording': recording,
+            'full_steps': config['episode_length_steps'], 'unit_factor': factor, 'identity': identity}
+
+
+def run_measurement_unit(workload, output):
+    """Exercise the existing numerical trainer or native flight path; never publish samples as accepted results."""
+    started, estimates, index = time.monotonic(), [], 0
+    flight_samples = []
+    training_data = None
+    if workload['kind'] == 'training':
+        from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
+        training_data = PreparedTrainingData(workload['dataset'], workload['seed'])
+    # Keep a real workload active beyond the utilization warm-up, including short MLP candidates.
+    while index == 0 or time.monotonic() - started < 65:
+        sample = output / f'sample_{index:03d}'
+        tick = time.monotonic()
+        if workload['kind'] == 'training':
+            space = workload['space']
+            epochs = min(3, workload['epochs'])
+            # Exercise both batch extremes using the largest supported model and history.
+            for batch in sorted({min(space['batch_size']['choices']), max(space['batch_size']['choices'])}):
+                train_candidate(workload['dataset'], sample / f'batch_{batch}', device='cuda:0', epochs=epochs,
+                    patience=epochs + 1, seed=workload['seed'], split_seed=workload['seed'], evaluate_test=False,
+                    batch_size=batch, hidden_sizes=(max(space['hidden_width']['choices']),)
+                    * max(space['hidden_layers']['choices']), history_steps=max(space['history_steps']['choices']),
+                    learning_rate=space['learning_rate']['value'], weight_decay=max(space['weight_decay']['choices']),
+                    training_data=training_data)
+            scale = workload['epochs'] / epochs
+        else:
+            config = deepcopy(workload['config'])
+            sample.mkdir()
+            steps = min(workload['full_steps'], 1000)
+            config['episode_length_steps'] = steps
+            atomic_json(sample / 'config.json', config)
+            # Managed samples must retain this exact metrics path; standalone runs add their own run directory.
+            command = [sys.executable, '-u', '-B', '-m', 'launchers.run_autonomous', '--run-config',
+                       str(sample / 'config.json'), '--out-dir', str(sample / 'metrics'),
+                       '--run-id', f'profile_{output.name}_{sample.name}',
+                       '--livestream', '0', '--viz', 'none', '--device', 'cuda:0']
+            if workload['recording']:
+                command += ['--bc-dataset-dir', str(sample / 'dataset')]
+            subprocess.run(command, check=True, cwd=PROJECT_ROOT,
+                           env={**os.environ, 'JWST_GPU_WORKERS': '1'})
+            status = read_json(sample / 'metrics/status.json', {})
+            actual_steps = status.get('saved_rows', 0)
+            summaries = status.get('summaries', [])
+            summary = summaries[0] if len(summaries) == 1 else {}
+            # Resource profiling must also measure a weak policy that safely terminates its episode.
+            # Its flight remains a failure for qualification; only real recorded steps count here.
+            safety_end = (summary.get('termination_reason') in {
+                TERMINATION_NAMES[TerminationCode.KEEPOUT_VIOLATION],
+                TERMINATION_NAMES[TerminationCode.OUTSIDE_MAX_RANGE],
+            } and summary.get('episode_status') == 'completed' and summary.get('partial') is False
+                and summary.get('steps') == actual_steps)
+            if (status.get('state') != 'completed' or status.get('error')
+                    or type(actual_steps) is not int or actual_steps <= 0
+                    or (actual_steps < steps and not safety_end)):
+                raise ValueError('Native resource sample did not complete its requested control steps')
+            flight_samples.append({'status_path': str(sample / 'metrics/status.json'),
+                'requested_steps': steps, 'actual_steps': actual_steps,
+                'termination_reason': summary.get('termination_reason')})
+            scale = workload['full_steps'] / actual_steps * workload['unit_factor']
+        estimates.append((time.monotonic() - tick) * scale)
+        index += 1
+    atomic_json(output / 'unit.json', {'estimated_full_unit_seconds': max(estimates),
+        'sample_elapsed_seconds': time.monotonic() - started, 'samples': index,
+        'flight_samples': flight_samples,
+        'estimate_method': 'Measured bounded production workload scaled by steps or epochs; includes startup',
+        'workload': workload})
+
+
+def coordinate(request_path):
+    """Prepare and submit stages sequentially, retaining one user-facing task and separate child receipts."""
+    request_path = Path(request_path)
+    request = read_json(request_path)
+    folder = request_path.parent
+    jobs = SlurmJobs(request['root'], request['project'])
+    task_folder = folder.parent
+    status = {'state': 'preparing', 'active_job_id': None, 'stages': [], 'created_at': time.time()}
+    stopping = False
+
+    def on_stop(signum, frame):
+        """Turn coordinator signals into a durable stop, then close only its owned children."""
+        nonlocal stopping
+        stopping = True
+        atomic_json(folder / 'cancel.json', {'signal': signum, 'requested_at': time.time()})
+
+    for name in ('SIGTERM', 'SIGINT', 'SIGUSR1'):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), on_stop)
+
+    def update(**values):
+        """Publish preparation progress independently of flight metrics and BC algorithm progress."""
+        status.update(values, updated_at=time.time())
+        atomic_json(folder / 'status.json', status)
+        print('GPU ' + str(values), flush=True)
+
+    def cancelled():
+        """Respect both user cancellation and the coordinator allocation's stopping signal."""
+        return stopping or (folder / 'cancel.json').is_file()
+
+    def wait_job(job_id, *, measurement=False):
+        """Observe one recorded child; allow cooperative flight stop before cancelling a stuck worker."""
+        stop_at = None
+        while True:
+            state = jobs.query_job(job_id)
+            if state in TERMINAL:
+                update(active_job_id=None)
+                if cancelled():
+                    raise InterruptedError('Task cancelled; completed results are retained')
+                if state != 'COMPLETED':
+                    raise RuntimeError(f'GPU job {job_id} ended with {state}; inspect its worker log')
+                return
+            if not measurement and not cancelled():
+                reported = 'queued' if state in ('PENDING', 'CONFIGURING') else 'running'
+                if status['state'] != reported:
+                    update(state=reported, active_job_id=job_id)
+            if cancelled() and stop_at is None:
+                jobs.cancel_job(job_id, signal_name=None if measurement or state == 'PENDING' else 'USR1')
+                stop_at = time.monotonic()
+            if stop_at is not None and time.monotonic() - stop_at > 60:
+                jobs.cancel_job(job_id)
+                raise InterruptedError('Task cancelled after its worker stop grace period')
+            time.sleep(2)
+
+    update()
+    inputs, completed, artifacts, timings = {}, [], {}, {}
+    task = read_json(request['request_path']) if request['kind'] == 'learning' else None
+    stages = task['stages'] if task else ['flight']
+    if task:
+        inputs = deepcopy(task['inputs'])
+    remaining_seconds = request['minutes'] * 60
+    try:
+        if task:
+            update(stage=stages[0], state='preparing', message='Checking BC dependencies')
+            runtime = check_learning_dependencies(stages)
+            atomic_json(folder / 'runtime_dependencies.json', runtime)
+        for stage in stages:
+            if cancelled():
+                raise InterruptedError('Task cancelled before submission')
+            stage_folder = folder / stage
+            stage_folder.mkdir()
+            update(stage=stage, state='preparing', active_job_id=None, message='Preparing GPU resources')
+            workload = describe_workload(request, stage=stage, inputs=inputs)
+            plan = prepare_plan(workload, request, stage_folder, jobs, update=update, wait_job=wait_job)
+            if cancelled():
+                raise InterruptedError('Task cancelled after GPU preparation')
+            manual_time = task['settings']['wall_time_override'] if task else request['config']['wall_time_override']
+            minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
+                       else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
+            if manual_time and remaining_seconds <= 0:
+                raise TimeoutError('The requested GPU task time budget has been exhausted')
+            payload = {**request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
+            if task:
+                stage_request = {**task, 'stages': [stage], 'inputs': inputs,
+                    'time_budget': {**task['time_budget'], 'wall_minutes': minutes}}
+                # Same output root; completed artifacts remain in optimize/collect/train/validate.
+                stage_path = task_folder / 'gpu_stage_request.json'
+                atomic_json(stage_path, stage_request)
+                payload['request_path'] = str(stage_path)
+            payload_path = stage_folder / 'worker_request.json'
+            atomic_json(payload_path, payload)
+            command = jobs.job_command('jwst-' + stage, partition='batch', slices=request['slices'], minutes=minutes,
+                log_path=stage_folder / 'worker.log', script=jobs.project / 'sbatch/run_gpu.sh',
+                arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64)
+            job_id = jobs.submit_recorded(command, {**clean_job_environment(), 'INSPECTION_ROOT': str(jobs.project)},
+                                          stage_folder / 'production_job.json')
+            update(state='queued', active_job_id=job_id, selected_workers=plan['workers'],
+                   requested_slices=request['slices'], wall_minutes=minutes, plan=plan['path'])
+            wait_job(job_id)
+            receipt = read_json(stage_folder / 'worker_receipt.json', {})
+            if receipt.get('state') != 'completed':
+                raise RuntimeError('GPU job has no successful worker receipt; partial results are retained')
+            elapsed = receipt['elapsed_seconds']
+            remaining_seconds -= elapsed
+            completed.append(stage)
+            timings[stage] = {'elapsed_seconds': elapsed}
+            if task:
+                progress = read_json(task_folder / 'progress.json', {})
+                if progress.get('state') != 'completed':
+                    raise ValueError(progress.get('error', 'BC stage did not complete its artifact'))
+                inputs.update(progress.get('artifacts', {}))
+                artifacts.update(progress.get('artifacts', {}))
+                atomic_json(task_folder / 'progress.json', {**progress, 'completed_stages': completed,
+                    'artifacts': artifacts, 'stage_timings': timings,
+                    'state': 'completed' if stage == stages[-1] else 'preparing'})
+            status['stages'].append({'stage': stage, 'job_id': job_id, 'elapsed_seconds': elapsed})
+        update(state='completed', active_job_id=None)
+    except BaseException as exc:
+        unknown = any(read_json(path, {}).get('state') == 'submission_unknown'
+                      for path in folder.glob('*/*_job.json'))
+        state = 'submission_unknown' if unknown else 'cancelled' if isinstance(exc, InterruptedError) else 'failed'
+        update(state=state, error=f'{type(exc).__name__}: {exc}')
+        if task:
+            previous = read_json(task_folder / 'progress.json', {})
+            atomic_json(task_folder / 'progress.json', {**previous, 'state': state, 'error': status['error'],
+                'completed_stages': completed, 'artifacts': artifacts, 'stage_timings': timings})
+        raise
+    finally:
+        if status.get('active_job_id'):
+            # A coordinator timeout must not leave a costly child running after its owner disappears.
+            try:
+                jobs.cancel_job(status['active_job_id'])
+            except Exception as exc:
+                update(cleanup_error=f'{type(exc).__name__}: {exc}')
+
+
+def execute_worker(request_path):
+    """Execute only inside a verified GPU allocation and publish a separate completion receipt."""
+    path = Path(request_path)
+    request = read_json(path)
+    jobs = SlurmJobs(request['root'], request['project'])
+    jobs.enable_existing_allocation()
+    if not jobs.allocation:
+        raise ValueError('GPU task worker has no verified allocation')
+    jobs.validate_allocation(request['slices'], 1)
+    os.environ['JWST_GPU_WORKERS'] = str(request['workers'])
+    os.environ['KIT_PORTABLE_ROOT'] = str(path.parent.parent / 'kit_cache')
+    os.environ['OMP_NUM_THREADS'] = str(max(1, int(os.environ.get('SLURM_CPUS_PER_TASK', '8')) // request['workers']))
+    started = time.monotonic()
+    receipt = {'state': 'running'}
+    def stop_worker(signum, frame):
+        """Preserve normal flight stop semantics; interrupted learning retains its stage artifacts."""
+        if request['kind'] == 'flight':
+            from interface.dashboard.dashboard_flights import FlightControl
+            FlightControl.request(Path(request['output']), 'stop')
+        else:
+            raise KeyboardInterrupt('GPU worker stop requested')
+    for name in ('SIGTERM', 'SIGINT', 'SIGUSR1'):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop_worker)
+    try:
+        if request['kind'] == 'learning':
+            from launchers.run_bc_workflow import main as run_workflow
+            run_workflow(['--request', request['request_path']])
+        else:
+            from launchers.run_autonomous import run_headless_episodes
+            run_headless_episodes(request['config'], Path(request['output']), workers=request['workers'],
+                                  run_id=request.get('run_id'))
+        receipt['state'] = 'completed'
+    except BaseException as exc:
+        receipt.update(state='failed', error=f'{type(exc).__name__}: {exc}')
+        raise
+    finally:
+        receipt['elapsed_seconds'] = time.monotonic() - started
+        atomic_json(path.parent / 'worker_receipt.json', receipt)
+
+
+def main(argv=None):
+    """Dispatch internal coordination/measurement/worker modes; public options remain in run_cli."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', choices=('coordinate', 'measure', 'unit', 'work'))
+    parser.add_argument('request')
+    parser.add_argument('--output')
+    args = parser.parse_args(argv)
+    if args.mode == 'coordinate':
+        if os.environ.get('SLURM_JOB_PARTITION') != 'cpu':
+            parser.error('Resource coordination must run in its CPU Slurm job')
+        coordinate(args.request)
+    elif args.mode == 'measure':
+        def unit_command(workload, output):
+            """Save a resource sample description and invoke the same isolated unit entry."""
+            atomic_json(output / 'workload.json', workload)
+            return [sys.executable, '-u', '-B', '-m', 'launchers.run_gpu_task', 'unit',
+                    str(output / 'workload.json'), '--output', str(output)]
+        measure_workload(args.request, run_unit=unit_command)
+    elif args.mode == 'unit':
+        if not os.environ.get('SLURM_JOB_ID') or os.environ.get('SLURM_JOB_PARTITION') == 'cpu':
+            parser.error('Resource samples require a GPU Slurm allocation')
+        run_measurement_unit(read_json(args.request), Path(args.output))
+    else:
+        execute_worker(args.request)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -42,6 +42,11 @@
     #jwst-autonomous-preview-v5 .ja-run{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--ja-green);color:#111808;border:0;border-radius:5px;min-height:39px;font-weight:500}
     #jwst-autonomous-preview-v5 .ja-stop{width:100%;background:transparent;color:var(--ja-muted);border:1px solid #363c42;border-radius:5px;min-height:34px;margin-top:8px}
     #jwst-autonomous-preview-v5 .ja-content{min-width:0;display:flex;flex-direction:column;gap:23px}
+    #jwst-autonomous-preview-v5 .ja-gpu-resources{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px}
+    #jwst-autonomous-preview-v5 .ja-gpu-resources label,#jwst-autonomous-preview-v5 .ja-gpu-time{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    #jwst-autonomous-preview-v5 .ja-gpu-resources input[type=number]{width:80px;margin:0;padding:5px 7px;font-size:12px}
+    #jwst-autonomous-preview-v5 .ja-gpu-resources input[type=checkbox]{margin:0;accent-color:var(--ja-green)}
+    #jwst-autonomous-preview-v5 .ja-gpu-default{color:var(--ja-muted)}
     #jwst-autonomous-preview-v5 .ja-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
     #jwst-autonomous-preview-v5 h2{font-weight:500;font-size:16px;line-height:1.3;margin:0;letter-spacing:-.2px;color:var(--ja-text)}
     #jwst-autonomous-preview-v5 .ja-kicker{font-size:11px;color:var(--ja-muted);margin-top:3px}

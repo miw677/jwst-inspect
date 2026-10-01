@@ -60,6 +60,35 @@ def test_stop_before_stream_start_does_not_launch_isaac(tmp_path, monkeypatch):
     assert session.read_json(tmp_path / "status.json")["state"] == "stopped"
 
 
+def test_headless_submission_retains_scheduler_rejection(manager, monkeypatch):
+    """A batch refusal appears in task history with the scheduler's reason instead of only an exit code."""
+    monkeypatch.setattr(manager.backend, "needs_plan", lambda: False)
+    def refused(argv, **kwargs):
+        raise subprocess.CalledProcessError(1, argv, stderr="GPU plan required by batch policy")
+    manager.backend.execute = refused
+    with pytest.raises(RuntimeError, match="GPU plan required"):
+        manager.start({"stream": False})
+    child = manager.list()[0]["children"][0]
+    assert child["state"] == "failed" and "GPU plan required" in child["error"]
+
+
+def test_batch_prepares_automatically_and_live_keeps_direct_allocation(manager, tmp_path, monkeypatch):
+    """A missing plan starts a CPU coordinator; it never sends an unmeasured production batch."""
+    monkeypatch.setattr(manager.backend, 'needs_plan', lambda: True)
+    monkeypatch.delenv('JWST_GPU_PLAN', raising=False)
+    monkeypatch.setattr(manager.backend, 'query_job', lambda _: 'PENDING')
+    task = manager.start({'stream': False})
+    child = task['children'][0]
+    request = session.read_json(child['gpu_request'])
+    assert request['kind'] == 'flight' and request['slices'] == 4 and request['manual_plan'] == ''
+    submissions = [argv for argv, _ in manager.calls if argv[0] == 'sbatch']
+    assert len(submissions) == 1 and '--partition=cpu' in submissions[0]
+    assert not any(arg.startswith('--gres=') for arg in submissions[0])
+    assert submissions[0][-2:] == ['coordinate', child['gpu_request']]
+    manager.control(task['id'], 'stop')
+    assert Path(child['gpu_request']).with_name('cancel.json').is_file()
+
+
 @pytest.fixture
 def scheduler(tmp_path, monkeypatch):
     # POSIX-specific file locking is tested separately on Linux. Exercise the
@@ -96,11 +125,11 @@ def scheduler(tmp_path, monkeypatch):
             if argv[-1] == "--format=%i|%u|%j|%P":
                 record = session.read_json(root / ".service/session.json")
                 return SimpleNamespace(stdout=f"501|{session.current_user()}|{record['job_name']}|cpu\n")
-            return SimpleNamespace(stdout=f"501|{session.getpass.getuser()}|{state['value']}\n")
+            return SimpleNamespace(stdout=f"501|{session.current_user()}|{state['value']}\n")
         if argv[0] == "scancel":
             state["value"] = "CANCELLED"
             return SimpleNamespace(stdout="")
-        return SimpleNamespace(stdout=f"501|{session.getpass.getuser()}|{state['value']}|\n")
+        return SimpleNamespace(stdout=f"501|{session.current_user()}|{state['value']}|\n")
 
     yield SimpleNamespace(root=root, project=project, execute=execute, calls=calls, state=state)
     for server, thread in servers:
@@ -204,7 +233,11 @@ def test_pending_retry_never_submits_duplicate(scheduler):
             session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=0)
     assert sum(c[0][0] == "sbatch" for c in scheduler.calls) == 1
 
-@pytest.mark.parametrize('changed_file', ['sbatch/run_dashboard.sh', 'interface/dashboard/dashboard_flights.py', 'interface/isaac/isaac_simulation_adapter.py'])
+@pytest.mark.parametrize('changed_file', [
+    'sbatch/run_dashboard.sh', 'interface/dashboard/dashboard_flights.py',
+    'interface/isaac/isaac_simulation_adapter.py', 'interface/group1/group1_scene/group1_scene.usda',
+    'interface/group1/group1_scene/inspector_profile.json',
+])
 def test_changed_source_blocks_reuse_and_finished_api_can_restart(scheduler, changed_file):
     """Verify changed source blocks reuse and finished api can restart."""
     session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
@@ -320,13 +353,16 @@ def test_cli_stdout_is_one_port_and_failure_has_no_port(monkeypatch, capsys):
     output = capsys.readouterr()
     assert output.out == '' and 'still queued' in output.err
 
-def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, monkeypatch):
+@pytest.mark.parametrize('size', [(1920, 1080), (2560, 1440)])
+def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, monkeypatch, size):
     """Verify worker keeps lease until exit and requests cooperative stop."""
     monkeypatch.setenv('SLURM_JOB_ID', '601')
     monkeypatch.setenv('SLURM_JOB_PARTITION', 'interactive')
     monkeypatch.setenv('OUT_DIR', str(tmp_path))
     monkeypatch.setenv('RUN_ID', 'run_simple')
     monkeypatch.setenv('JWST_STREAM_PUBLIC_IP', '127.0.0.1')
+    monkeypatch.setenv('STREAM_WIDTH', str(size[0]))
+    monkeypatch.setenv('STREAM_HEIGHT', str(size[1]))
     closed, handlers = [], {}
     lease = SimpleNamespace(signal_port=49104, media_port=48002, close=lambda: closed.append(True))
     monkeypatch.setattr(session.StreamLease, 'acquire', lambda: lease)
@@ -342,6 +378,7 @@ def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, m
         assert argv == ['bash', str(tmp_path/'sbatch/run_webrtc.sh')]
         assert not closed
         assert env['JWST_STREAM_SIGNAL_PORT'] == '49104'
+        assert (env['STREAM_WIDTH'], env['STREAM_HEIGHT']) == tuple(map(str, size))
         handlers[session.signal.SIGUSR1](10, None)
         assert session.read_json(tmp_path/'control.json')['command'] == 'stop'
         return 0
@@ -349,7 +386,8 @@ def test_worker_keeps_lease_until_exit_and_requests_cooperative_stop(tmp_path, m
     assert session.stream_worker(tmp_path) == 0
     assert closed == [True]
     assert session.read_json(tmp_path/'stream.json') == {
-        'run_id': 'run_simple', 'job_id': '601', 'stream_host': '127.0.0.1', 'signal_port': 49104, 'media_port': 48002}
+        'run_id': 'run_simple', 'job_id': '601', 'stream_host': '127.0.0.1', 'signal_port': 49104, 'media_port': 48002,
+        'width': size[0], 'height': size[1]}
     (tmp_path / 'control.json').unlink()
     def full():
         """Simulate an exhausted stream port pool."""

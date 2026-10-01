@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from autonomous.environment.definitions import FreeFlyerConfig
+from interface.group1.group1_inspector import configure_inspector, inspector_metadata
 from interface.group1.group1_adapter import (
-    DEFAULT_GROUP1_SCENE_USD, mission_config_from_group1, mount_group1_scene,
+    DEFAULT_GROUP1_SCENE_MODE, DEFAULT_GROUP1_SCENE_USD, mission_config_from_group1, mount_group1_scene,
 )
 
 
@@ -55,6 +56,7 @@ class LoadedScene:
     # Optional Simple target replacement and original Group 1 scene measurements.
     target_override_usd: str | None = None
     source_metadata: Mapping[str, Any] | None = None
+    group1_scene_mode: str = DEFAULT_GROUP1_SCENE_MODE
 
     def as_metadata(self) -> dict[str, Any]:
         """Expose source paths, reference points and scene distances for logs and recorded artifacts."""
@@ -74,6 +76,8 @@ class LoadedScene:
         }
         if self.source_metadata:
             metadata["source_contract"] = dict(self.source_metadata)
+        if self.scene_source == "group1":
+            metadata["group1_scene_mode"] = self.group1_scene_mode
         return metadata
 
 
@@ -88,15 +92,15 @@ def load_scene(
     group1_scene_usd_path: str | Path,
     target_usd_path: str | Path | None,
     mission: FreeFlyerConfig,
+    group1_scene_mode: str = DEFAULT_GROUP1_SCENE_MODE,
 ) -> LoadedScene:
     """Validate the selection, mount its assets and return the common load result."""
 
-    # Validate before mounting. Group 1 also needs Simple as its Inspector and overview-camera template.
+    # Validate the selected scene only; Simple and Group 1 have independent asset compositions.
     selected = str(scene_source).strip().lower()
     if selected not in SCENE_SOURCES:
         raise ValueError(f"scene_source must be one of: {', '.join(SCENE_SOURCES)}")
 
-    simple_scene = _resolve_usd_file(simple_scene_usd_path, label="simple scene")
     target_override = str(target_usd_path or "").strip()
 
     # The Group 1 adapter mounts its complete scene and maps its measured zones to the core configuration.
@@ -106,21 +110,24 @@ def load_scene(
         group1 = mount_group1_scene(
             stage,
             source_usd_path=group1_scene_usd_path,
-            inspector_template_usd=simple_scene,
+            scene_mode=group1_scene_mode,
         )
         configured_mission = mission_config_from_group1(mission, group1)
+        configure_inspector(stage, MOUNT_PRIM, configured_mission)
         return LoadedScene(
             scene_source="group1",
             source_usd=group1.source_usd,
             mission=configured_mission,
             mission_origin_m=group1.mission_origin_m,
             visual_target_center_m=group1.visual_target_center_m,
-            source_metadata=group1.as_metadata(),
+            source_metadata={**group1.as_metadata(), "inspector": inspector_metadata(configured_mission)},
+            group1_scene_mode=group1_scene_mode,
         )
 
     from pxr import Sdf, UsdGeom
 
     # Simple attaches /Scene to Isaac Lab's existing env_0; a second spawn would skip this reference.
+    simple_scene = _resolve_usd_file(simple_scene_usd_path, label="simple scene")
     mount = UsdGeom.Xform.Define(stage, MOUNT_PRIM).GetPrim()
     mount.GetReferences().AddReference(Sdf.Reference(simple_scene, Sdf.Path("/Scene")))
     mount.SetCustomDataByKey("group3_source_usd", simple_scene)

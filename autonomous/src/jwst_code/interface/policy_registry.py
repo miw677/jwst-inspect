@@ -40,7 +40,9 @@ POLICIES = (
         "interface.isaac.isaac_policy.isaac_ppo",
     ),
     PolicyIntegration(
-        "bc", "BC", unavailable_reason="BC is unavailable: no compatible controller/checkpoint delivered",
+        "bc", "BC",
+        "interface.dashboard.dashboard_policy.dashboard_bc",
+        "interface.isaac.isaac_policy.isaac_bc",
     ),
 )
 DEFAULT_POLICY = "scripted"

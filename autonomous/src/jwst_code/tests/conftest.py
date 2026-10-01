@@ -13,10 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def manager(tmp_path,monkeypatch):
     monkeypatch.setenv('JWST_STREAM_PUBLIC_IP','127.0.0.1')
+    monkeypatch.setattr('interface.dashboard.dashboard_learning.learning_history_roots', lambda: [])
     calls=[]
     def execute(argv,**kwargs):
         calls.append((argv,kwargs))
         if argv[0]=='sbatch':return SimpleNamespace(stdout=str(700+sum(c[0][0]=='sbatch' for c in calls)))
+        if argv[:3]==['scontrol','show','job']:
+            from gpu.slurm_jobs import current_user
+            return SimpleNamespace(stdout='UserId='+current_user()+'(1001) JobState=RUNNING')
         if argv[0]=='sacct':return SimpleNamespace(stdout=argv[argv.index('-j')+1]+'|COMPLETED|\n')
         return SimpleNamespace(stdout='')
     m = FlightTasks(tmp_path, execute=execute)
@@ -63,7 +67,7 @@ for arg in "$@"; do
 done
 if [[ "$1" == bash && "$2" == -lc ]]; then
     shift 2
-    exec bash -c "$1"
+    exec bash -c "$@"
 fi
 exec "$@"
 ''',
@@ -78,7 +82,7 @@ exit "${G3_WORKER_EXIT:-0}"
         executable.chmod(0o755)
     allocation_log, step_log, worker_log = (tmp_path / name for name in ("allocation.txt", "step.txt", "worker.txt"))
 
-    def run(launcher="run_webrtc.sh", allocated=None, **overrides):
+    def run(launcher="run_webrtc.sh", allocated=None, args=(), **overrides):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("SLURM_", "SBATCH_", "SRUN_"))}
         env.update(
@@ -103,7 +107,8 @@ exit "${G3_WORKER_EXIT:-0}"
         prefix = (f'for key in {path_keys}; do export "$key=$(cygpath -u "${{!key}}")"; done; '
                   if os.name == "nt" else "")
         result = subprocess.run(
-            [bash, "-c", prefix + 'export PATH="$G3_FAKE_BIN:$PATH"; exec bash "$G3_LAUNCHER"'],
+            [bash, "-c", prefix + 'export PATH="$G3_FAKE_BIN:$PATH"; exec bash "$G3_LAUNCHER" "$@"',
+             "shell-test", *args],
             env=env, cwd=tmp_path, capture_output=True, text=True, timeout=30,
         )
         logs = [path.read_text().splitlines() if path.exists() else []

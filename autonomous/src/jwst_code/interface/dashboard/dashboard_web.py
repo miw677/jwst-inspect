@@ -17,8 +17,9 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 
 from autonomous.evaluation.recorder import json_safe
-from interface.dashboard.dashboard_config import defaults, describe_policies
+from interface.dashboard.dashboard_config import defaults, describe_policies, motion_profiles
 from interface.dashboard.dashboard_flights import FlightTasks
+from interface.dashboard.dashboard_learning import LearningTasks
 from interface.dashboard.dashboard_workstation import connection_uid, read_json, write_json
 
 
@@ -48,6 +49,7 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
     service_identity = identity
     pinned_pairs = OrderedDict()
     pair_lock = threading.Lock()
+    learning = LearningTasks(manager)
 
     class DashboardRequestHandler(BaseHTTPRequestHandler):
         """Route one request while sharing only this server's manager, token and pinned pairs."""
@@ -97,15 +99,19 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
                 return self._send_json({"service": "jwst-autonomous-dashboard", **public_identity})
             if url.path == "/api/config":
                 config = defaults()
-                factory_root = os.environ.get("GROUP2_FACTORY_ROOT", "/data/groups/benchmark/synthetic_data_factory")
+                factory_root = os.environ.get("GROUP2_FACTORY_ROOT", "/data/groups/benchmark/source/src/generation")
                 if Path(factory_root).is_dir():
                     config["capture"]["factory_root"] = factory_root
                 return self._send_json({
                     "defaults": config, "capabilities": manager.capabilities(), "token": request_token,
-                    "policies": describe_policies(),
+                    "policies": describe_policies(), "motion_profiles": motion_profiles(),
                 })
             if url.path == "/api/runs":
                 return self._send_json(manager.list())
+            if url.path == "/api/learning":
+                return self._send_json(learning.overview())
+            if len(parts) == 4 and parts[:2] == ["api", "learning"] and parts[3] == "log":
+                return self._send_json(learning.log_tail(parts[2]))
             if len(parts) >= 3 and parts[:2] == ["api", "runs"]:
                 run_id = parts[2]
                 if len(parts) == 3:
@@ -134,6 +140,14 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             if not 0 < size <= MAX_REQUEST_BYTES:
                 raise ValueError("Request must be between 1 and 65536 bytes")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/api/learning":
+                return self._send_json(learning.start(body), 201)
+            if self.path == "/api/learning/import":
+                return self._send_json(learning.register(body["kind"], body["path"]))
+            if self.path == "/api/learning/cancel":
+                return self._send_json(learning.cancel(body["id"]))
+            if self.path == "/api/learning/playback":
+                return self._send_json(learning.playback(body["path"]), 201)
             if self.path == "/api/runs":
                 return self._send_json(manager.start(body), 201)
             parts = urlsplit(self.path).path.strip("/").split("/")

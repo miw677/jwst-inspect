@@ -9,16 +9,22 @@
 
 set -euo pipefail
 umask 077
+if [[ -z "${SLURM_JOB_ID:-}" || "${SLURM_JOB_PARTITION:-}" == "cpu" || "${SLURM_JOB_QOS:-}" == "cpuonly" ]]; then
+    echo "Headless requires a GPU Slurm allocation; submit with sbatch, not bash on the login/CPU node." >&2
+    exit 64
+fi
 
 export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-Y}"
 export ACCEPT_EULA="${ACCEPT_EULA:-Y}"
 export PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
 
-INSPECTION_ROOT="${INSPECTION_ROOT:-/home/${USER}/jwst_inspect/autonomous/src/jwst_code}"
+# Slurm spools this script elsewhere: submit from the package root or set INSPECTION_ROOT explicitly.
+INSPECTION_ROOT="${INSPECTION_ROOT:-${SLURM_SUBMIT_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}}"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-/data/shared/env/IsaacLab}"
 SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/autonomous/scenes/simple_scene.usd}"
-SCENE_SOURCE="${SCENE_SOURCE:-simple}"
-GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
+SCENE_SOURCE="${SCENE_SOURCE:-group1}"
+GROUP1_SCENE_MODE="${GROUP1_SCENE_MODE:-jwst}"
+GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
 # POLICY_CHECKPOINT is shared by learned policies; retain the existing shell option.
@@ -31,12 +37,13 @@ if [[ -n "${RUN_CONFIG}" ]]; then
 fi
 export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
-EPISODES="${EPISODES:-2}"
+EPISODES="${EPISODES:-1}"
 SEED="${SEED:-20260904}"
 ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
-MAX_STEPS="${MAX_STEPS:-2400}"
+MAX_STEPS="${MAX_STEPS:-8000}"
+DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
 if [[ -z "${OUT_DIR:-}" ]]; then
     RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-/data/scratch/${USER}/jwst_dashboard}}"
     OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
@@ -81,8 +88,7 @@ if [[ "${SCENE_SOURCE}" == "group1" && -n "${TARGET_USD}" ]]; then
     exit 64
 fi
 
-# Fail before requesting Isaac imports when the selected scene contract cannot
-# be composed.  Group 1 still needs the local scene as the Inspector template.
+# Check explicit paths here; the Python scene adapter selects Group 1's default composition by mode.
 if [[ ! -d "${INSPECTION_ROOT}" ]]; then
     echo "INSPECTION_ROOT does not exist: ${INSPECTION_ROOT}" >&2
     exit 66
@@ -91,11 +97,11 @@ if [[ ! -r "${ISAACLAB_ROOT}/env_isaaclab/bin/activate" ]]; then
     echo "Isaac Lab environment is not readable under ${ISAACLAB_ROOT}" >&2
     exit 66
 fi
-if [[ ! -r "${SCENE_USD}" ]]; then
-    echo "Local Inspector scene is not readable: ${SCENE_USD}" >&2
+if [[ "${SCENE_SOURCE}" == "simple" && ! -r "${SCENE_USD}" ]]; then
+    echo "Simple scene is not readable: ${SCENE_USD}" >&2
     exit 66
 fi
-if [[ "${SCENE_SOURCE}" == "group1" && ! -r "${GROUP1_SCENE_USD}" ]]; then
+if [[ "${SCENE_SOURCE}" == "group1" && -n "${GROUP1_SCENE_USD}" && ! -r "${GROUP1_SCENE_USD}" ]]; then
     echo "Group 1 scene is not readable: ${GROUP1_SCENE_USD}" >&2
     exit 66
 fi
@@ -108,9 +114,16 @@ mkdir -p "${OUT_DIR}"
 source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
 cd "${INSPECTION_ROOT}"
 
+if [[ -n "${BC_WORKFLOW_REQUEST:-}" ]]; then
+    srun python -u -B -m launchers.run_bc_workflow --request "${BC_WORKFLOW_REQUEST}"
+    exit $?
+fi
+
 run_args=(
     python -u -B -m launchers.run_autonomous
-    # Isaac Lab 3.0 is headless by default when --viz/--livestream is absent.
+    # Force physics-only even when the login shell inherits livestream/visualizer settings.
+    --livestream 0
+    --viz none
     --device cuda:0
     --episodes "${EPISODES}"
     --seed "${SEED}"
@@ -118,6 +131,7 @@ run_args=(
     --abort-trigger-step "${ABORT_TRIGGER_STEP}"
     --gate-min-episodes "${GATE_MIN_EPISODES}"
     --max-steps "${MAX_STEPS}"
+    --display-speed "${DISPLAY_SPEED}"
     --out-dir "${OUT_DIR}"
     --group2-storage-root "${GROUP2_STORAGE_ROOT}"
     --group2-retention-root "${GROUP2_RETENTION_ROOT}"
@@ -126,6 +140,7 @@ run_args=(
     --scene-source "${SCENE_SOURCE}"
     --scene-usd "${SCENE_USD}"
     --group1-scene-usd "${GROUP1_SCENE_USD}"
+    --group1-scene-mode "${GROUP1_SCENE_MODE}"
 )
 if [[ -n "${RUN_CONFIG}" ]]; then
     run_args+=(--run-config "${RUN_CONFIG}")
@@ -142,6 +157,8 @@ fi
 if [[ "${REQUIRE_GREEN}" == "1" ]]; then
     run_args+=(--require-green)
 fi
+# Pass terminal options as arguments, preserving spaces and avoiding shell re-evaluation.
+run_args+=("$@")
 
 echo "Autonomous Isaac/PhysX output: ${OUT_DIR}"
 echo "Scene source: ${SCENE_SOURCE}"

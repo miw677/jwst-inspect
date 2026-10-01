@@ -36,6 +36,7 @@ def test_group1_distances_update_mission_without_stealing_policy_rules():
     assert configured.max_range_m == pytest.approx(41.092918243073036)
     assert configured.corridor_half_angle_deg == base.corridor_half_angle_deg
     assert configured.velocity_limit_mps == base.velocity_limit_mps
+    assert configured.thruster_model is None
     assert configured.abort_clearance_m == base.abort_clearance_m
     assert configured.approach_start_min_m == base.approach_start_min_m
     assert configured.approach_start_max_m == base.approach_start_max_m
@@ -120,8 +121,12 @@ def usd_scene(monkeypatch):
             return True
 
         def IsA(self, schema):
-            """Recognize only the sphere schema used by the adapter."""
-            return schema is Sphere and self.kind == "Sphere"
+            """Recognize the sphere and camera schemas used by the adapter."""
+            return (schema is Sphere and self.kind == "Sphere") or (schema == "Camera" and self.kind == "Camera")
+
+        def HasAPI(self, schema):
+            """Expose the Inspector rigid-body contract."""
+            return schema == "RigidBodyAPI" and self.path.endswith("/Inspector")
 
         def GetTypeName(self):
             """Expose the authored type for diagnostic errors."""
@@ -176,6 +181,9 @@ def usd_scene(monkeypatch):
     for name, kind in [("PhysicsScene", "PhysicsScene"), ("TargetMesh", "Mesh"), ("Light", "DomeLight")]:
         path = f"{mount_path}/{name}"
         prims[path] = Prim(path, kind, np.eye(4))
+    for name, kind in [("Inspector", "Xform"), ("Inspector/InspectionCamera", "Camera"), ("OverviewCamera", "Camera")]:
+        path = f"{mount_path}/{name}"
+        prims[path] = Prim(path, kind, np.eye(4))
 
     def define_prim(path, kind):
         """Record prim definitions and reuse an existing mount when appropriate."""
@@ -187,8 +195,11 @@ def usd_scene(monkeypatch):
     stage = SimpleNamespace(GetPrimAtPath=prims.get, DefinePrim=define_prim)
     monkeypatch.setitem(__import__("sys").modules, "pxr", SimpleNamespace(
         Usd=SimpleNamespace(TimeCode=SimpleNamespace(Default=lambda: "default")),
-        UsdGeom=SimpleNamespace(Sphere=Sphere, Xformable=lambda prim: prim),
-        Sdf=SimpleNamespace(Path=str, Reference=lambda asset, prim: (asset, prim)),
+        UsdGeom=SimpleNamespace(Sphere=Sphere, Camera="Camera", Xformable=lambda prim: prim,
+                               GetStageMetersPerUnit=lambda stage: 1.0, GetStageUpAxis=lambda stage: "Z"),
+        UsdPhysics=SimpleNamespace(RigidBodyAPI="RigidBodyAPI"),
+        Sdf=SimpleNamespace(Layer=SimpleNamespace(FindOrOpen=lambda path: SimpleNamespace(
+            pseudoRoot=SimpleNamespace(GetInfo=lambda name: {"metersPerUnit": 1.0, "upAxis": "Z"}[name])))),
     ))
     return SimpleNamespace(stage=stage, prims=prims, counts=counts, events=events,
                            mount_path=mount_path, origin=origin, zone_radii=zone_radii)
@@ -239,33 +250,56 @@ def test_zone_reader_retains_authored_contract_errors(usd_scene, problem, messag
 @pytest.mark.parametrize("has_physics_scene", [False, True])
 def test_mount_references_complete_asset_and_only_deactivates_nested_solver(tmp_path, usd_scene, has_physics_scene):
     """Keep reference targets, metadata and mutation order without replacing materials, lights or collision meshes."""
-    source, template = tmp_path / "published.usd", tmp_path / "simple.usd"
+    source = tmp_path / "group1_scene.usda"
     source.touch()
-    template.touch()
     root = usd_scene.mount_path
     if not has_physics_scene:
         del usd_scene.prims[f"{root}/PhysicsScene"]
-    scene = adapter.mount_group1_scene(usd_scene.stage, source_usd_path=source,
-                                       inspector_template_usd=template, mount_prim=root)
+    scene = adapter.mount_group1_scene(usd_scene.stage, source_usd_path=source, mount_prim=root)
     assert usd_scene.events == [
         ("define", root, "Xform"), ("reference", root, str(source.resolve())),
         ("metadata", root, "group1_source_usd", str(source.resolve())),
-        ("define", f"{root}/Inspector", "Xform"),
-        ("reference", f"{root}/Inspector", (str(template.resolve()), "/Scene/Inspector")),
-        ("define", f"{root}/OverviewCamera", "Camera"),
-        ("reference", f"{root}/OverviewCamera", (str(template.resolve()), "/Scene/OverviewCamera")),
     ] + ([("active", f"{root}/PhysicsScene", False)] if has_physics_scene else [])
     assert usd_scene.prims[f"{root}/TargetMesh"].active and usd_scene.prims[f"{root}/Light"].active
     assert scene.source_usd == str(source.resolve())
     assert scene.mounted_world_prim == root
 
 
-@pytest.mark.parametrize("missing_file", ["source", "template"])
-def test_missing_input_file_does_not_mutate_stage(tmp_path, usd_scene, missing_file):
-    """Validate both input files before authoring any prim, reference or activation."""
-    source, template = tmp_path / "published.usd", tmp_path / "simple.usd"
-    (template if missing_file == "source" else source).touch()
+def test_missing_input_file_does_not_mutate_stage(tmp_path, usd_scene):
+    """Validate the independent scene file before authoring any prim, reference or activation."""
     with pytest.raises(FileNotFoundError, match="not found"):
-        adapter.mount_group1_scene(usd_scene.stage, source_usd_path=source,
-                                   inspector_template_usd=template, mount_prim=usd_scene.mount_path)
+        adapter.mount_group1_scene(usd_scene.stage, source_usd_path=tmp_path / "missing.usda",
+                                   mount_prim=usd_scene.mount_path)
     assert usd_scene.events == []
+
+
+@pytest.mark.parametrize("missing", ["Inspector", "Inspector/InspectionCamera", "OverviewCamera"])
+def test_composition_requires_its_own_inspector_and_cameras(tmp_path, usd_scene, missing):
+    """Reject a raw Group 1 world instead of silently pulling objects out of Simple."""
+    source = tmp_path / "group1_scene.usda"
+    source.touch()
+    del usd_scene.prims[f"{usd_scene.mount_path}/{missing}"]
+    with pytest.raises(ValueError, match="composition"):
+        adapter.mount_group1_scene(usd_scene.stage, source_usd_path=source, mount_prim=usd_scene.mount_path)
+
+
+@pytest.mark.parametrize("mode", ["jwst", "solar"])
+def test_scene_modes_mount_independent_assets(monkeypatch, mode):
+    """Both assets provide one physical Inspector; only Solar includes the solar-system composition."""
+    pytest.importorskip("pxr.Usd")
+    from pxr import Usd, UsdGeom, UsdPhysics
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    UsdGeom.SetStageUpAxis(stage, "Z")
+    monkeypatch.setattr(adapter, "read_group1_scene_spec", lambda *args, **kwargs: _published_scene())
+    adapter.mount_group1_scene(stage, source_usd_path="", scene_mode=mode)
+    mount = adapter.GROUP1_MOUNT_PRIM
+    inspector = stage.GetPrimAtPath(mount + "/Inspector")
+    assert inspector.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert UsdPhysics.MassAPI(inspector).GetMassAttr().Get() == 0.0  # Authored later by configure_inspector.
+    assert bool(stage.GetPrimAtPath(mount + "/SpaceBackground/Bodies/Earth")) == (mode == "solar")
+    assert stage.GetPrimAtPath(mount + "/Inspector/Visual")
+    assert not stage.GetPrimAtPath(mount + "/Inspector/Body")
+    assert not stage.GetPrimAtPath(mount + "/Inspector/LeftPanel")
+    assert stage.GetPrimAtPath(mount).GetCustomDataByKey("group1_source_usd").endswith(
+        "jwst_scene.usda" if mode == "jwst" else "group1_scene.usda")

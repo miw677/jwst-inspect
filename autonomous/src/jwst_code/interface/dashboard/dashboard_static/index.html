@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>JWST Autonomous</title><link rel="stylesheet" href="style.css"/></head><body><div id="jwst-autonomous-preview-v5" lang="en" aria-label="JWST Autonomous mission dashboard">
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>JWST Autonomous</title><link rel="stylesheet" href="style.css"/><link rel="stylesheet" href="bc_workbench.css"/></head><body><div id="jwst-autonomous-preview-v5" lang="en" aria-label="JWST Autonomous mission dashboard">
 
   <header class="ja-header">
     <div class="ja-brand">
@@ -16,11 +16,11 @@
     <aside class="ja-sidebar" aria-label="Run configuration">
       <div class="ja-sidebar-title"> Run configuration</div>
       <div class="ja-reset-row"><button type="button" class="ja-reset-button" id="ja-reset">Reset defaults</button><span class="ja-edited-count" id="ja-edited-count">Default settings</span></div>
-      <section class="ja-section">
+      <section class="ja-section ja-policy-section">
         <div class="ja-section-caption">01 / POLICY & SCENE</div>
         <div class="ja-segment" id="ja-policy-buttons" aria-label="Select policy"></div>
         <div class="ja-hint" id="ja-policy-note" aria-live="polite">Loading policy settings…</div>
-        <label class="ja-field">Run scene<select id="ja-scene-select"><option value="group1">Group 1</option><option value="simple">Simple</option></select></label>
+        <label class="ja-field">Run scene<select id="ja-scene-select"><option value="simple">Simple</option><option value="jwst">JWST</option><option value="solar" selected>Solar</option></select></label>
         <div class="ja-hint">Choose one scene for the run. Use View results to select recorded data.</div>
         <div class="ja-hint" id="ja-scene-execution">One Group 1 task.</div>
         <label class="ja-field"><span><input id="ja-stream" type="checkbox" checked/> Live WebRTC</span></label>
@@ -29,28 +29,27 @@
       </section>
       <section class="ja-section">
         <div class="ja-section-caption">02 / STEPS PER EPISODE</div>
-        <label class="ja-field">Step limit<input type="number" min="1" max="864000" step="1" value="6000" id="ja-steps" aria-label="Control steps per episode"/><span class="ja-parameter-unit">steps</span></label>
-        <div class="ja-runtime-summary"><span>0.1 s / control step</span><output id="ja-derived-time">10 min simulated</output></div>
+        <label class="ja-field">Step limit<input type="number" min="1" max="864000" step="1" value="8000" id="ja-steps" aria-label="Control steps per episode"/><span class="ja-parameter-unit">steps</span></label>
+        <div class="ja-runtime-summary"><span>0.1 s / control step</span><output id="ja-derived-time">13 min 20 s simulated</output></div>
         <label class="ja-field">Episodes<input id="ja-episodes" type="number" min="1" max="100" value="1"/></label><div class="ja-fixed-setting">100% → 0% · Keep inspecting</div>
         <div class="ja-hint">Ends at the step limit, manual stop or safety termination. The backend job time limit also applies.</div>
       </section>
       <section class="ja-section">
         <div class="ja-section-caption">03 / NBV & COVERAGE</div>
-        <label class="ja-inline-number">Coverage angle<input type="number" min="20" max="60" step="5" value="40" id="ja-coverage-angle"/></label>
+        <label class="ja-inline-number">Coverage angle<input type="number" min="20" max="60" step="1" value="40" id="ja-coverage-angle"/></label>
         <label class="ja-inline-number">Travel penalty<input type="number" min="0" max="0.10" step="0.005" value="0.05" id="ja-nbv-travel"/></label>
         <label class="ja-inline-number">Waypoint tolerance<input type="number" min="2" max="8" step="0.5" value="5" id="ja-nbv-tolerance"/></label>
       </section>
       <section class="ja-section">
         <div class="ja-section-caption">04 / PROPULSION & MOTION</div>
-        <div class="ja-field"><div class="ja-control-row"><label for="ja-thrust">Available thrust</label><output id="ja-thrust-output">0.50 N</output></div><input type="range" min="0.5" max="1" step="0.05" value="0.5" id="ja-thrust"/><div class="ja-slider-meta"><span>0.50 N</span><span>Default 0.50</span><span>1.00 N</span></div></div>
-        <div class="ja-control-row"><span>Available torque</span><output id="ja-torque-output">0.050 N·m</output></div>
-        <div class="ja-hint">Linked: torque = thrust × 0.10 m. Limits apply per axis.</div>
-        <div class="ja-field"><div class="ja-control-row"><label for="ja-speed">Speed limit</label><output id="ja-speed-output">0.80 m/s</output></div><input type="range" min="0.5" max="1" step="0.05" value="0.8" id="ja-speed"/><div class="ja-slider-meta"><span>0.50 m/s</span><span>Default 0.80</span><span>1.00 m/s</span></div></div>
-        <div class="ja-field"><div class="ja-control-row"><label for="ja-rotation">Angular speed limit</label><output id="ja-rotation-output">10 °/s</output></div><input type="range" min="5" max="20" step="0.1" value="10" id="ja-rotation"/><div class="ja-slider-meta"><span>5.0 °/s</span><span>Default 10</span><span>20.0 °/s</span></div></div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-thrust">Available thrust</label><output id="ja-thrust-output">0.50 N</output></div><input type="range" min="3" max="12" step="0.05" value="6" id="ja-thrust"/><div class="ja-slider-meta"><span>0.50 N</span><span>Default 0.50</span><span>1.00 N</span></div></div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-torque">Available torque</label><output id="ja-torque-output">3.00 N·m</output></div><input type="range" min="1.5" max="6" step="0.05" value="3" id="ja-torque"/><div class="ja-slider-meta"><span>1.50 N·m</span><span>Default 3.00</span><span>6.00 N·m</span></div></div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-speed">Speed limit</label><output id="ja-speed-output">0.80 m/s</output></div><input type="range" min="0.4" max="0.8" step="0.01" value="0.8" id="ja-speed"/><div class="ja-slider-meta"><span>0.50 m/s</span><span>Default 0.80</span><span>1.00 m/s</span></div></div>
+        <div class="ja-field"><div class="ja-control-row"><label for="ja-rotation">Angular speed limit</label><output id="ja-rotation-output">10 °/s</output></div><input type="range" min="5" max="10" step="0.01" value="10" id="ja-rotation"/><div class="ja-slider-meta"><span>5.0 °/s</span><span>Default 10</span><span>20.0 °/s</span></div></div>
         <div class="ja-runtime-summary"><div class="ja-parameter-name"><span>Braking distance</span><button type="button" class="ja-help-toggle" aria-label="View Braking distance formula and explanation" aria-expanded="false" aria-controls="ja-braking-help">?</button></div><output id="ja-braking-output">7.78 m</output></div>
-        <div class="ja-help-panel" id="ja-braking-help" role="region" aria-label="Braking distance details" hidden><div class="ja-help-title">Braking distance</div><p>Approach slows down over this distance before the desired standoff position.</p><code>d = m × v_limit² / (2 × F) + 0.10 m</code><p>m = 12 kg; F is available thrust in N; v_limit is Speed limit in m/s. The extra 0.10 m covers one 0.1 s command delay at up to 1 m/s.</p><p>More speed needs more distance; more thrust needs less. This ideal stopping estimate sets a gradual slowdown region. Actual stopping also depends on the gains and motion.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 0.10 m.</p></div>
+        <div class="ja-help-panel" id="ja-braking-help" role="region" aria-label="Braking distance details" hidden><div class="ja-help-title">Braking distance</div><p>Approach slows down over this distance before the desired standoff position.</p><code>d = m × v_limit² / (2 × reserve × F) + v_limit × delay + 0.10 m</code><p>m is mass in kg; F is Available thrust in N; v_limit is Speed limit in m/s. Reserve is the fraction of thrust used for braking estimates; delay is the time allowed for control response. The final 0.10 m is an additional position allowance.</p><p>More speed needs more distance; more thrust needs less. This planning estimate sets a gradual slowdown region. Actual stopping also depends on the gains and motion.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 0.10 m.</p></div>
         <div class="ja-runtime-summary"><div class="ja-parameter-name"><span>Braking angle</span><button type="button" class="ja-help-toggle" aria-label="View Braking angle formula and explanation" aria-expanded="false" aria-controls="ja-braking-angle-help">?</button></div><output id="ja-braking-angle-output">15.96 °</output></div>
-        <div class="ja-help-panel" id="ja-braking-angle-help" role="region" aria-label="Braking angle details" hidden><div class="ja-help-title">Braking angle</div><p>Turning slows down over this remaining angle before the target orientation. It does not limit the total angle the spacecraft may turn.</p><code>θ [°] = (I × ω_limit² / (2 × τ)) × 180 / π + 2°</code><p>τ is available torque in N·m. Convert Angular speed limit to rad/s for ω_limit; the result above is in degrees.</p><p>I is rotational inertia: how strongly the Inspector resists changes in turn rate. For a uniform 12 kg cube with side L = 0.6 m, about a central axis:</p><code>I_cube = m × L² / 6 = 12 × 0.6² / 6 = 0.72 kg·m²</code><p>The simulation uses I = 0.8 kg·m² on each axis, close to this body-only estimate. This is a simplified model value, not an exact calculation including panels and internal equipment.</p><p>The fixed 2° covers 0.1 s at the slider's 20°/s upper limit. More angular speed needs more angle; more torque needs less. Scripted reduces its target turn rate inside this region.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 2°.</p></div>
+        <div class="ja-help-panel" id="ja-braking-angle-help" role="region" aria-label="Braking angle details" hidden><div class="ja-help-title">Braking angle</div><p>Turning slows down over this remaining angle before the target orientation. It does not limit the total angle the spacecraft may turn.</p><code>θ [°] = (I × ω_limit² / (2 × reserve × τ) + ω_limit × delay) × 180 / π + 2°</code><p>τ is Available torque in N·m. Convert Angular speed limit to rad/s for ω_limit; the result above is in degrees.</p><p>I is the largest principal inertia in kg·m². Reserve and response delay use the same meaning as in Braking distance; 2° remains an extra angular allowance.</p><p>More angular speed needs more angle; more torque needs less. Scripted reduces its target turn rate inside this region.</p><p class="ja-help-example ja-fixed-allowance">Fixed allowance: 2°.</p></div>
       </section>
       <div id="ja-policy-controls"></div>
       <section class="ja-section" id="ja-learned-controls" hidden>
@@ -115,12 +114,17 @@ Speed along the orbit ≥ 50% of the effective cruise target</code>
   <div class="ja-hint" id="ja-hover-status" aria-live="polite">Hold position while time and capture continue.</div>
 </section>
 <section class="ja-section ja-section-actions"><button type="button" class="ja-run" id="ja-play"><span>Start run</span></button><button type="button" class="ja-stop" id="ja-stop">Stop & keep results</button><div class="ja-hint" id="ja-action-status" aria-live="polite">Loading dashboard capabilities…</div></section>
+      <div class="bc-sidebar-note"><strong>Learning workspace</strong>Optimize a teacher, collect examples, train a model, then validate its flight.<br><br>Each step runs independently.<br>Reuse saved results at any stage.<br><br>Live flight controls appear under Validate flight.</div>
     </aside>
     <main class="ja-content">
+      <div class="ja-gpu-resources" id="ja-gpu-resources">
+        <label>Requested GPU slices <input type="number" min="1" max="32" step="1" value="4" id="ja-gpu-slices" data-setting="gpu_slices" aria-label="Requested GPU slices"/> <span class="ja-gpu-maximum">/ 32</span></label>
+        <div class="ja-gpu-time"><label><input type="checkbox" id="ja-gpu-time-override" data-setting="wall_time_override"/> GPU time limit</label> <input type="number" min="1" max="43200" step="1" value="60" id="ja-gpu-time" data-setting="wall_minutes" aria-label="GPU time limit in minutes" disabled/> <span>min</span><span class="ja-gpu-default">Default: 60 min</span></div>
+      </div>
       <section class="ja-history"><label>Saved run <select id="ja-history"><option value="">No runs yet</option></select></label><label>Episode <select id="ja-episode-view"><option value="live">Latest</option></select></label><button id="ja-load-config" type="button">Use run settings</button></section><section id="ja-mission">
         <div class="ja-heading"><div><h2>Inspection workspace</h2><div class="ja-kicker">One scene per run · live simulation telemetry</div></div><span class="ja-chip"><span class="ja-dot ja-green"></span><span id="ja-state-label">Ready</span></span></div>
         <div class="ja-result-filter"><div><div class="ja-result-label">VIEW RESULTS</div><div class="ja-kicker" id="ja-view-note">Group 1 · display filter only</div></div><div class="ja-result-switch" role="group" aria-label="Filter the current run results by scene"><button type="button" data-view="group1" aria-pressed="true" aria-controls="ja-scenes ja-metrics ja-imaging ja-recording">Group 1</button><button type="button" data-view="simple" aria-pressed="false" aria-controls="ja-scenes ja-metrics ja-imaging ja-recording">Simple</button></div></div>
-        <div class="ja-session"><span>POLICY <b id="ja-active-policy">Scripted</b></span><span>EPISODE <b id="ja-episode-label">01</b></span><span>STEP <b id="ja-step-label">0 / 6000</b></span><span>SIM TIME <b id="ja-time-label">00:00:00 / 00:10:00</b></span></div>
+        <div class="ja-session"><span>POLICY <b id="ja-active-policy">Scripted</b></span><span>EPISODE <b id="ja-episode-label">01</b></span><span>STEP <b id="ja-step-label">0 / 8000</b></span><span>SIM TIME <b id="ja-time-label">00:00:00 / 00:13:20</b></span></div>
         <div class="ja-cycle-row"><span id="ja-cycle-label">Group 1 · inspection cycle 01</span><strong id="ja-cycle-progress">Cycle —</strong><span id="ja-cycle-count">0 completed</span></div>
         <div class="ja-run-progress" role="progressbar" aria-label="Episode simulation time progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="39" id="ja-duration-progress"><div class="ja-run-progress-fill" id="ja-duration-fill"></div></div>
         <div class="ja-scene-grid" id="ja-scenes">

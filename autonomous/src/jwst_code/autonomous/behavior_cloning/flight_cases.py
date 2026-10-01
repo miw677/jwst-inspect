@@ -1,0 +1,322 @@
+"""Validate repeatable flight experiments and schedule maneuvers through the existing core API.
+
+This module owns experiment configuration and command timing, not flight dynamics or phase transitions.
+The same plans are used for parameter trials, Scripted demonstrations and held-out BC evaluation.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+import math
+from pathlib import Path
+import random
+
+from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS, PHASE_NAMES
+from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES
+from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+from autonomous.environment.parameter_settings import CONTROL_PARAMETERS, PARAMETER_NAMES
+
+
+EXPERIMENT_SCHEMA = "jwst-flight-experiment-v1"
+# Qualified historical teachers may carry this old multiplier; new searches fix it in the run config.
+HISTORICAL_PARAMETER_RANGES = {
+    "safety_speed_fraction": (0.1, 1.0),
+    "radial_gain_per_s": (0.05, 3.0), "velocity_gain_per_s": (0.05, 5.0),
+    "attitude_gain_per_s2": (0.05, 5.0), "angular_velocity_gain_per_s": (0.05, 5.0),
+    "approach_speed_mps": (0.001, 1.0), "orbit_speed_mps": (0.001, 1.0), "abort_speed_mps": (0.001, 1.0),
+    "velocity_limit_mps": (0.05, 1.0), "angular_velocity_limit_radps": (math.radians(1), math.radians(20)),
+    "nbv_travel_weight": (0.0, 1.0), "nbv_goal_tolerance_deg": (0.5, 15.0),
+}
+
+
+def validate_experiment(raw: dict) -> dict:
+    """Return an owned, strict experiment; reject unknown parameters, impossible commands and invalid seeds."""
+    if not isinstance(raw, dict) or raw.get("schema") != EXPERIMENT_SCHEMA:
+        raise ValueError(f"Expected {EXPERIMENT_SCHEMA}")
+    unknown = set(raw) - {"schema", "parameters", "scenarios"}
+    if unknown:
+        raise ValueError(f"Unknown experiment fields: {sorted(unknown)}")
+    plan = deepcopy(raw)
+    parameters = plan.setdefault("parameters", {})
+    if not isinstance(parameters, dict) or set(parameters) - (set(PARAMETER_NAMES) | HISTORICAL_PARAMETER_RANGES.keys()):
+        raise ValueError("Only registered control, planning and actuator parameters may be overridden")
+    for name, value in parameters.items():
+        minimum, maximum = (HISTORICAL_PARAMETER_RANGES[name] if name in HISTORICAL_PARAMETER_RANGES
+                            else CONTROL_PARAMETERS[name][3:5])
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or not minimum <= value <= maximum):
+            raise ValueError(f"{name} must be finite and within its registered bounds")
+    scenarios = plan.get("scenarios")
+    if not isinstance(scenarios, list) or not scenarios:
+        raise ValueError("An experiment needs at least one scenario")
+    names = set()
+    for scenario in scenarios:
+        required = {"name", "seed", "commands"}
+        if (not isinstance(scenario, dict) or not required <= set(scenario)
+                or set(scenario) - required - {"collection", "episode_steps", "base_steps", "recovery_perturbation"}):
+            raise ValueError("Each scenario requires name, seed and commands with supported collection metadata")
+        if "collection" in scenario and scenario["collection"] is not True:
+            raise ValueError("collection must explicitly be true")
+        if "base_steps" in scenario:
+            if type(scenario["base_steps"]) is not int or not 4 <= scenario["base_steps"] <= 864000:
+                raise ValueError("base_steps must be an integer in [4, 864000]")
+            if "episode_steps" in scenario:
+                raise ValueError("Use a base budget or a historical fixed budget, not both")
+        elif scenario.get("collection"):
+            if type(scenario.get("episode_steps")) is not int or not 100 <= scenario["episode_steps"] <= 864000:
+                raise ValueError("Collection scenarios need a bounded episode_steps budget")
+        elif "episode_steps" in scenario:
+            raise ValueError("Only collection scenarios may carry an adaptive episode budget")
+        recovery = scenario.get("recovery_perturbation")
+        if recovery is not None:
+            if (not scenario.get("collection") or not isinstance(recovery, dict)
+                    or set(recovery) != {"enabled", "seed"} or type(recovery["enabled"]) is not bool
+                    or type(recovery["seed"]) is not int or not 0 <= recovery["seed"] <= 2147483647):
+                raise ValueError("Recovery perturbations require a collection case, boolean mode and valid seed")
+        name = scenario["name"]
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError("Scenario names must be nonempty and unique")
+        names.add(name)
+        if type(scenario["seed"]) is not int or not 0 <= scenario["seed"] <= 2147483647:
+            raise ValueError("Scenario seed must be an integer in [0, 2147483647]")
+        if not isinstance(scenario["commands"], list):
+            raise ValueError("Scenario commands must be a list")
+        for command in scenario["commands"]:
+            if not isinstance(command, dict) or set(command) - {
+                "command", "phase", "delay_steps", "after_event", "trigger_step", "stable_hover",
+                "reserve_steps", "cumulative_delay",
+            }:
+                raise ValueError("Invalid scheduled command fields")
+            if not {"command", "phase", "delay_steps"} <= set(command):
+                raise ValueError("Scheduled commands require command, phase and delay_steps")
+            if not isinstance(command["command"], str) or not isinstance(command["phase"], str):
+                raise ValueError("Scheduled command and phase must be names")
+            allowed = {PHASE_NAMES[phase] for phase in FLIGHT_COMMAND_PHASES.get(command["command"], ())}
+            if command["phase"] not in allowed:
+                raise ValueError(f"Command is not legal in its requested phase: {command}")
+            if type(command["delay_steps"]) is not int or command["delay_steps"] < 0:
+                raise ValueError("delay_steps must be a nonnegative integer")
+            if "trigger_step" in command and (type(command["trigger_step"]) is not int
+                                              or command["trigger_step"] < 1):
+                raise ValueError("trigger_step must be a positive episode step")
+            if "stable_hover" in command and (type(command["stable_hover"]) is not bool
+                                               or command["command"] != "continue_inspection"):
+                raise ValueError("stable_hover is only valid for Continue inspection")
+            if command.get("after_event") not in (None, *MANEUVER_EVENT_FIELDS):
+                raise ValueError("after_event must name a recorded maneuver event")
+            if "reserve_steps" in command or "cumulative_delay" in command:
+                if not scenario.get("collection") or "episode_steps" not in scenario or command["phase"] != "inspect":
+                    raise ValueError("Adaptive reserve/gap fields are only allowed for collection starts")
+                if (type(command.get("reserve_steps")) is not int or command["reserve_steps"] < 1
+                        or command.get("cumulative_delay") is not True):
+                    raise ValueError("Collection starts need positive reserve_steps and cumulative_delay=true")
+    return plan
+
+
+def load_experiment(path: str | Path) -> dict:
+    """Load a UTF-8 plan without starting an engine or creating output."""
+    return validate_experiment(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def scenario_suite(seed: int = 20260904, *, repetitions: int = 1, episode_steps: int | None = None) -> list[dict]:
+    """Build fractional-base-step assessment cases or historical varied-delay cases.
+
+    Tuning uses one episode per family per repetition. Triggers count baseline steps, including Approach but
+    excluding accepted maneuver cycles. Historical plans without base_steps retain their original timing.
+    """
+    if type(repetitions) is not int or repetitions < 1:
+        raise ValueError("Scenario repetitions must be positive")
+    if episode_steps is not None and (type(episode_steps) is not int or episode_steps < 4):
+        raise ValueError("Episode steps must be an integer of at least four")
+    randomizer = random.Random(seed)
+    hover = [
+        {"command": "hover", "phase": "inspect", "delay_steps": 50},
+        {"command": "continue_inspection", "phase": "hover", "delay_steps": 100,
+         "after_event": "hover_completed_event"},
+    ]
+    abort = [
+        {"command": "abort", "phase": "inspect", "delay_steps": 80},
+        {"command": "return_to_inspect", "phase": "outer_orbit", "delay_steps": 100,
+         "after_event": "abort_completed_event"},
+    ]
+    if episode_steps is not None:
+        hover = [
+            {"command": "hover", "phase": "inspect", "delay_steps": 0, "trigger_step": episode_steps // 2},
+            {"command": "continue_inspection", "phase": "hover", "delay_steps": 0,
+             "after_event": "hover_completed_event", "stable_hover": True},
+        ]
+        abort = [
+            {"command": "abort", "phase": "inspect", "delay_steps": 0, "trigger_step": episode_steps // 2},
+            {"command": "return_to_inspect", "phase": "outer_orbit", "delay_steps": 0,
+             "after_event": "abort_completed_event"},
+        ]
+    combined = deepcopy(hover + abort)
+    if episode_steps is not None:
+        combined[0]["trigger_step"] = max(1, episode_steps * 3 // 10)
+        combined[2].update(trigger_step=episode_steps * 7 // 10, after_event="hover_inspect_completed_event")
+    scenarios = []
+    for repeat in range(repetitions):
+        for name, commands in (("nominal", []), ("hover", hover), ("abort_return", abort),
+                               ("combined", combined)):
+            commands = deepcopy(commands)
+            if episode_steps is None:
+                for command in commands:
+                    command["delay_steps"] += randomizer.randint(0, 50)
+            scenarios.append({"name": f"{name}_{repeat + 1}", "seed": seed + len(scenarios),
+                              "commands": commands})
+            if episode_steps is not None:
+                scenarios[-1]["base_steps"] = episode_steps
+    return scenarios
+
+
+def selected_scenarios(seed, names, count, *, episode_steps=None):
+    """Balance requested families in suite order, sharing exactly the worker's case allocation."""
+    supported = {"nominal", "hover", "abort_return", "combined"}
+    if not names or len(set(names)) != len(names) or set(names) - supported:
+        raise ValueError("Choose supported, distinct assessment scenario families")
+    if type(count) is not int or count < 1:
+        raise ValueError("Assessment episode count must be positive")
+    result = [scenario for scenario in scenario_suite(seed, repetitions=math.ceil(count / len(names)),
+                                                     episode_steps=episode_steps)
+              if scenario["name"].rsplit("_", 1)[0] in names]
+    return result[:count]
+
+
+class ScenarioScheduler:
+    """Issue eligible requests at control boundaries; retain evidence when a planned command never executes."""
+
+    def __init__(self, plan: dict, limits: AcceptanceLimits | None = None):
+        """Own a validated plan and episode-local schedule state."""
+        self.plan = validate_experiment(plan)
+        self.limits = limits or AcceptanceLimits()
+        self.results = []
+        self.current = None
+
+    def begin_episode(self, episode: int) -> None:
+        """Reset dwell and event history for the requested one-based episode."""
+        self.current = self.plan["scenarios"][episode - 1]
+        self.index, self.dwell = 0, 0
+        self.skipped = []
+        self.events, self.executed = set(), []
+        self.hover_stable_seconds = 0.0
+        self.base_steps = self.current.get("base_steps")
+        self.total_steps = self.maneuver_steps = 0
+        self.active_cycle = None
+        self.cycle_steps = 0
+        self.failure_reason = None
+        self.hard_cap = min(self.base_steps * 3, 864000) if self.base_steps else None
+        self._applied_deadline = None
+
+    def before_step(self, environment, step: int) -> None:
+        """Schedule commands on the base clock and extend the physical deadline only for an active cycle."""
+        self._issue_command(environment, step)
+        if self.base_steps is not None:
+            limit = self.base_steps + self.maneuver_steps + int(self.active_cycle is not None)
+            if self.active_cycle is not None:
+                # Bound the whole cycle, including braking, stable hold, retreat and recovery to INSPECT.
+                seconds = (2 * self.limits.maximum_hover_settle_seconds + self.limits.hover_hold_seconds
+                           if self.active_cycle == "hover" else 2 * self.limits.maximum_abort_seconds)
+                self.cycle_limit = max(1, math.ceil(seconds / environment.step_dt))
+                limit = min(limit, step + max(1, self.cycle_limit - self.cycle_steps))
+            limit = min(limit, self.hard_cap)
+            if limit != self._applied_deadline:
+                environment.set_episode_step_limit(limit)
+                self._applied_deadline = limit
+
+    def _issue_command(self, environment, step: int) -> None:
+        """Issue one legal command; leave unsupported or unexecuted requests visible in the receipt."""
+        commands = self.current["commands"]
+        if self.index == len(commands):
+            return
+        request = commands[self.index]
+        if ("reserve_steps" in request
+                and self.current["episode_steps"] - step < request["reserve_steps"]):
+            self.skipped = [{"command": item["command"], "reason": "insufficient_remaining_budget"}
+                            for item in commands[self.index:]]
+            self.index = len(commands)
+            return
+        ready = environment.flight_state()["phase"] == request["phase"]
+        ready &= not request.get("after_event") or request["after_event"] in self.events
+        clock_step = step - self.maneuver_steps if self.base_steps is not None else step
+        ready &= clock_step + 1 >= request.get("trigger_step", 1)
+        ready &= not request.get("stable_hover") or (
+            self.hover_stable_seconds + 1e-8 >= self.limits.hover_hold_seconds
+        )
+        if not ready:
+            if not request.get("cumulative_delay"):
+                self.dwell = 0
+            return
+        if self.dwell < request["delay_steps"]:
+            self.dwell += 1
+            return
+        result = environment.request_flight_command(request["command"])
+        if not result["accepted"]:
+            raise RuntimeError(f"Scheduled command was rejected at its eligible boundary: {result}")
+        if self.base_steps is not None and request["command"] in {"hover", "abort"}:
+            if self.active_cycle is not None:
+                raise RuntimeError("A new maneuver cannot overlap an unfinished cycle")
+            self.active_cycle = "hover" if request["command"] == "hover" else "abort_return"
+            self.cycle_steps = 0
+        executed = {"command": request["command"], "step": step}
+        if "trigger_step" in request:
+            executed.update(planned_step=request["trigger_step"], actual_step=step + 1)
+            if self.base_steps is not None:
+                executed["base_step"] = clock_step + 1
+        self.executed.append(executed)
+        self.index += 1
+        self.dwell = 0
+        self.events.clear()
+
+    def after_step(self, row: dict) -> None:
+        """Credit actual cycle steps, enforce timeouts, and retain events needed by the next command."""
+        if self.base_steps is not None:
+            if int(row["step"]) != self.total_steps + 1:
+                raise ValueError("Compensated budgets require contiguous actual steps")
+            self.total_steps += 1
+            if self.active_cycle is not None:
+                self.maneuver_steps += 1
+                self.cycle_steps += 1
+                finished = ("hover_inspect_completed_event" if self.active_cycle == "hover"
+                            else "return_completed_event")
+                if row.get(finished) and row["phase"] == "inspect":
+                    self.active_cycle = None
+                elif self.cycle_steps >= self.cycle_limit:
+                    self.failure_reason = "maneuver_timeout"
+            if any(row.get(name) for name in MANEUVER_EVENT_FIELDS if "failed" in name):
+                self.failure_reason = "failed_maneuver"
+            if self.total_steps >= self.hard_cap and (
+                    self.active_cycle is not None or self.total_steps - self.maneuver_steps < self.base_steps):
+                self.failure_reason = self.failure_reason or "episode_hard_cap"
+        self.events.update(name for name in MANEUVER_EVENT_FIELDS if row.get(name))
+        stable = (row.get("phase") == "hover"
+                  and row.get("hover_position_error_m", math.inf) < self.limits.hover_position_tolerance_m
+                  and row.get("speed_mps", math.inf) < self.limits.hover_speed_tolerance_mps
+                  and not any(row.get(name) for name in (
+                      "keepout_violation", "corridor_violation", "velocity_violation",
+                      "angular_velocity_violation", "outside_range",
+                  )))
+        self.hover_stable_seconds = self.hover_stable_seconds + float(row["dt_s"]) if stable else 0.0
+
+    def budget_status(self) -> dict | None:
+        """Expose both clocks without changing CSV steps or time-based assessment metrics."""
+        if self.base_steps is None:
+            return None
+        return {"mode": "actual_maneuver_time", "base_steps": self.base_steps,
+                "base_steps_used": self.total_steps - self.maneuver_steps,
+                "maneuver_steps": self.maneuver_steps, "actual_steps": self.total_steps,
+                "hard_cap_steps": self.hard_cap, "active_cycle": self.active_cycle,
+                "failure_reason": self.failure_reason}
+
+    def end_episode(self, completed: bool) -> dict:
+        """Record schedule completion separately from physical maneuver success and normal episode termination."""
+        result = {"name": self.current["name"], "seed": self.current["seed"],
+                  "planned_commands": len(self.current["commands"]), "executed": list(self.executed),
+                  "schedule_complete": completed and self.index == len(self.current["commands"])}
+        if self.current.get("collection"):
+            result.update(skipped=self.skipped, episode_steps=self.current.get("episode_steps", self.total_steps))
+        if self.base_steps is not None:
+            result["budget"] = self.budget_status()
+            result["schedule_complete"] &= (not self.failure_reason and self.active_cycle is None
+                                            and self.total_steps - self.maneuver_steps == self.base_steps)
+        self.results.append(result)
+        return result

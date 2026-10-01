@@ -57,12 +57,19 @@ def test_runner_warmup_freezes_physics_and_publishes_readiness(monkeypatch,cance
     (False, None), (True, None), (True, RuntimeError), (True, asyncio.CancelledError),
 ])
 @pytest.mark.parametrize("overview_state", ["unavailable", "ready", "stopped"])
+@pytest.mark.parametrize("solar_enabled", [False, True])
 def test_runner_ppo_keeps_episode_capture_and_transition_order(
-    tmp_path, monkeypatch, capture_enabled, capture_failure, overview_state,
+    tmp_path, monkeypatch, capture_enabled, capture_failure, overview_state, solar_enabled,
 ):
     """The worker retains policy inputs and the pre-action image / next-state relationship."""
     path = checkpoint_bundle(tmp_path)
     events = []
+    solar_times, solar_closed = [], []
+    solar = SimpleNamespace(update=solar_times.append, metadata=lambda: {"clock": "1:1"})
+    monkeypatch.setattr(runner, "_create_solar_scene", lambda metadata: solar if solar_enabled else None)
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_solar_overview", SimpleNamespace(
+        SolarOverview=lambda *args: SimpleNamespace(close=lambda: solar_closed.append(True)),
+    ))
     monkeypatch.setitem(sys.modules, "isaaclab_rl.rsl_rl",
                         SimpleNamespace(RslRlVecEnvWrapper=lambda environment, **kwargs: environment))
     class Array(np.ndarray):
@@ -109,6 +116,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
         def begin_episode(self, **kwargs): events.append("begin")
         def capture(self, **kwargs):
             events.append("capture")
+            if solar_enabled:
+                assert solar_times[-1] == pytest.approx(kwargs["step"] * kwargs["dt_s"])
             if capture_failure is not None:
                 raise capture_failure("capture failed")
             return {"frame_id": kwargs["step"]}
@@ -149,6 +158,7 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
     monkeypatch.setattr(runner, "FlightRunRecorder", Recorder)
     args = launcher.build_parser().parse_args(["--controller", "ppo", "--checkpoint", str(path), "--episodes", "2"])
     args.device, args.backend = "cpu", "test_double"
+    args.livestream, args.group2_capture_every = 2, 1  # Exercise capture ordering on every mocked step.
     args.runtime_metadata = {"isaac_sim_version": "6.1.0.0", "isaac_lab_version": "3.0.0"}
     args.out_dir = str(tmp_path/"run")
     args.group2_factory_root = "test_factory" if capture_enabled else ""
@@ -156,6 +166,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
         with pytest.raises(capture_failure, match="capture failed"):
             runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
         assert events == ["begin", "reset", "capture", "record_failed", "capture_close", "env_close"]
+        assert solar_times == ([0.] if solar_enabled else [])
+        assert solar_closed == ([True] if solar_enabled and viewport is not None else [])
         return
     result = runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
     assert result["runtime"]["controller"] == "ppo"
@@ -170,6 +182,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
         assert events == episode * 2 + (["capture_close"] if capture_enabled else []) + ["env_close"]
     expected_warmup = [] if overview_state == "unavailable" else ["sync"]
     assert warmup_calls == expected_warmup
+    assert solar_times == (([0.] if overview_state == "stopped" else [0., .1, .2] * 2) if solar_enabled else [])
+    assert solar_closed == ([True] if solar_enabled and viewport is not None else [])
 
 def test_runner_closes_environment_if_ppo_initialization_fails(tmp_path, monkeypatch):
     path = checkpoint_bundle(tmp_path)
@@ -295,3 +309,9 @@ def test_capture_metadata_failure_releases_unreturned_capture(tmp_path, monkeypa
         runner._create_group2_capture(environment, args, None)
     assert closed == ["capture"]
     assert args.runtime_metadata == {}
+
+
+@pytest.mark.parametrize("scene,mode", [("simple", "solar"), ("group1", "jwst")])
+def test_non_solar_scenes_do_not_create_orbital_runtime(scene, mode):
+    """JWST and Simple must run without loading the optional solar/Omniverse presentation."""
+    assert runner._create_solar_scene({"scene_source": scene, "group1_scene_mode": mode}) is None

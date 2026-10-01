@@ -29,9 +29,16 @@ def test_external_source_is_verified_before_execution(tmp_path, monkeypatch):
     path.write_text("raise AssertionError('must not execute unreviewed source')")
     with pytest.raises(RuntimeError, match="source changed"):
         capture_module.load_verified_factory_class(str(tmp_path))
-    path.write_text("class ReplicatorManager: pass\n")
+    path.write_text("from factory.class_labels import MARKER\nclass ReplicatorManager: marker = MARKER\n")
+    labels = folder / "class_labels.py"
+    labels.write_text("MARKER = 42\n")
+    monkeypatch.setattr(capture_module, "FACTORY_LABELS_SHA256", hashlib.sha256(labels.read_bytes()).hexdigest())
     monkeypatch.setattr(capture_module, "FACTORY_SHA256", hashlib.sha256(path.read_bytes()).hexdigest())
     assert capture_module.load_verified_factory_class(str(tmp_path)).__name__ == "ReplicatorManager"
+    assert capture_module.load_verified_factory_class(str(tmp_path)).marker == 42
+    labels.write_text("raise AssertionError('unverified helper')")
+    with pytest.raises(RuntimeError, match="class_labels source changed"):
+        capture_module.load_verified_factory_class(str(tmp_path))
     assert not (folder / "__pycache__").exists()
 
 def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_path):
@@ -141,6 +148,8 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
         def GetFocalLengthAttr(self):
             """Supply a readable camera calibration attribute."""
             return SimpleNamespace(Get=lambda: 24.)
+        def GetProjectionAttr(self):
+            return SimpleNamespace(Get=lambda: "perspective")
         GetHorizontalApertureAttr = GetFocalLengthAttr
         GetVerticalApertureAttr = GetFocalLengthAttr
         def GetClippingRangeAttr(self):
@@ -150,8 +159,8 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     capture = object.__new__(Group2Capture)
     capture.output, capture.next_frame_id = tmp_path, 0
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
-    capture.storage = Group2Storage(tmp_path / "images")
-    capture.scene, capture.camera_path = {"mission_origin_m": [0, 0, 0]}, "/InspectorCamera"
+    capture.storage = Group2Storage(tmp_path / "images", save_mode=1)
+    capture.scene, capture.camera_path = {"mission_origin_m": [0, 0, 0], "visual_target_center_m": [0, 0, 0]}, "/InspectorCamera"
     capture.viewport = SimpleNamespace(stage=SimpleNamespace(GetPrimAtPath=lambda path: path))
     capture._freeze_physics = lambda: nullcontext(SimpleNamespace(
         physical_snapshot={"pose": [[35, 0, 0, 0, 0, 0, 1]]}, refresh_overview_steps=lambda: iter(()),
@@ -173,7 +182,8 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
             path.write_bytes(b"validated RGB")
             path.chmod(0o600)
     capture.factory = SimpleNamespace(output_dir=str(tmp_path), initialize=lambda path: None,
-                                      capture_pair_steps=pair)
+                                      capture_pair_steps=pair, width=2464, height=2056, realtime_renderer="RaytracedLighting",
+                                      pathtraced_renderer="PathTracing", pathtracing_spp=128)
     frames = []
     for episode in (1, 2):
         capture.begin_episode(episode=episode, seed=episode+10)
@@ -184,6 +194,15 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     assert [f["frame_id"] for f in frames] == [0, 1]
     assert [f["episode_id"] for f in frames] == [1, 2]
     assert [c[0] for c in calls] == [0, 1]
+    import csv
+    csv_file = next((tmp_path / "images").rglob("flight_data.csv"))
+    with csv_file.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert rows and rows[0]['x'] == '35.0'
+    assert json.loads(rows[0]['cameras'])[capture.camera_path]['intrinsics']['projection'] == 'perspective'
+    assert json.loads(rows[0]['resolution']) == [2464, 2056]
+    assert json.loads(rows[0]['controls'])['same_camera'] is True
+    assert rows[0]['group2_contract_scope'] == 'continuous_flight_rgb_camera_and_pair_subset'
     def fail(*args):
         """Inject a capture failure before any pair can be published."""
         raise RuntimeError("capture rejected")
@@ -257,7 +276,7 @@ def capture_rig(tmp_path, monkeypatch):
     capture = object.__new__(Group2Capture)
     capture.output, capture.next_frame_id = tmp_path, 0
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
-    capture.scene = {"mission_origin_m": [10, -3, 2]}
+    capture.scene = {"mission_origin_m": [10, -3, 2], "visual_target_center_m": [10, -3, 2]}
     capture.camera_path = "/InspectorCamera"
     capture.viewport = SimpleNamespace(stage=object())
     capture.sensor_viewport = SimpleNamespace(updates_enabled=False)
@@ -292,6 +311,7 @@ def capture_rig(tmp_path, monkeypatch):
         return np.eye(4).tolist()
 
     camera = SimpleNamespace(
+        GetProjectionAttr=lambda: SimpleNamespace(Get=lambda: "perspective"),
         GetFocalLengthAttr=lambda: SimpleNamespace(Get=lambda: 24.),
         GetHorizontalApertureAttr=lambda: SimpleNamespace(Get=lambda: 36.),
         GetVerticalApertureAttr=lambda: SimpleNamespace(Get=lambda: 24.),
@@ -326,7 +346,9 @@ def capture_rig(tmp_path, monkeypatch):
             path = Path(capture.factory.output_dir) / f"rgb_{renderer}_{frame_id:04d}.png"
             path.write_bytes(b"validated fixture")
 
-    capture.factory = SimpleNamespace(initialize=initialize, capture_pair_steps=render_pair, output_dir="")
+    capture.factory = SimpleNamespace(initialize=initialize, capture_pair_steps=render_pair, output_dir="",
+                                      width=2464, height=2056, realtime_renderer="RaytracedLighting",
+                                      pathtraced_renderer="PathTracing", pathtracing_spp=128)
 
     def update():
         """Trace app updates and optionally inject a driver failure into the suspended generator."""

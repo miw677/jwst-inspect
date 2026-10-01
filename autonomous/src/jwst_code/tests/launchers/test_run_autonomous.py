@@ -35,13 +35,14 @@ def test_terminal_maneuver_uses_shared_control_without_starting_isaac(tmp_path, 
     assert request["command"] == command and request["episode_id"] == 2
 
 
-def test_capture_is_opt_in_and_model_is_not_faked():
-    """Capture is opt in and model is not faked."""
+def test_headless_capture_is_disabled_and_model_is_not_faked():
+    """Headless uses the shared cadence without creating a viewport or pretending to have perception."""
     args = build_parser().parse_args([])
+    runner.prepare_run_arguments(args)
     assert args.group2_factory_root == ""
     assert args.observation_source == "truth"
-    assert args.group2_capture_every == 1
-    assert args.group2_save_mode == 0 and args.group2_keep_episodes == 3
+    assert args.group2_capture_every == 100
+    assert args.group2_save_mode == 0 and args.group2_keep_episodes == 5
     assert build_parser().parse_args(["--out-dir", "some_new_run"]).group2_storage_root == args.group2_storage_root
     for option, value in (("--group2-save-mode", "4"), ("--group2-keep-episodes", "0")):
         with pytest.raises(SystemExit):
@@ -72,6 +73,86 @@ def test_checkpoint_preflight_and_explicit_controller_selection(tmp_path):
         ppo.checkpoint_files(path)
     with pytest.raises(FileNotFoundError):
         ppo.checkpoint_files(path.parent / "missing.pt")
+
+
+@pytest.mark.parametrize("visualized", [False, True])
+def test_terminal_defaults_match_dashboard_before_native_start(visualized):
+    """Both native modes share control/scoring defaults; headless alone disables viewport capture."""
+    from interface.dashboard.dashboard_config import validate_config, defaults
+    args = build_parser().parse_args([])
+    args.livestream = 2 if visualized else -1  # Use the real AppLauncher sentinel, not boolean truthiness.
+    args.visualizer = ["kit"] if visualized else []
+    resolved = runner.prepare_run_arguments(args)
+    expected = defaults()
+    expected["stream"] = visualized
+    assert resolved == validate_config(expected)
+    assert (args.scene_source, args.group1_scene_mode, args.max_steps, args.episodes) == ("group1", "jwst", 8000, 1)
+    assert bool(args.group2_factory_root) == visualized
+
+
+def test_terminal_flight_settings_reach_mission_and_scripted_controller():
+    """All editable flight controls and scoring weights reach core consumers, not just parser storage."""
+    import math
+    from interface.dashboard.dashboard_config import mission_config, REWARD_RANGES
+    from interface.isaac.isaac_policy.isaac_scripted import create_controller
+    options = [
+        "--distance-recovery", ".4", "--speed-response", ".9", "--camera-alignment", "1",
+        "--turn-braking", "1.5", "--approach-speed", ".55", "--inspection-speed", ".45",
+        "--abort-speed", ".7", "--speed-limit", ".75", "--angular-speed-limit", "7.25",
+        "--coverage-angle", "41", "--travel-penalty", ".055", "--waypoint-tolerance", "5.5",
+        "--available-thrust", "8.05", "--available-torque", "4.05",
+    ]
+    for name, bounds in REWARD_RANGES.items():
+        options += ["--reward-" + name.replace("_", "-"), str(sum(bounds) / 2)]
+    args = build_parser().parse_args(options)
+    config = runner.prepare_run_arguments(args)
+    mission = mission_config(FreeFlyerConfig(), config)
+    assert (mission.max_thrust_n, mission.max_torque_nm, mission.velocity_limit_mps) == (8.05, 4.05, .75)
+    assert mission.angular_velocity_limit_radps == math.radians(7.25)
+    assert (mission.coverage_half_angle_deg, mission.nbv_travel_weight, mission.nbv_goal_tolerance_deg) == (41, .055, 5.5)
+    controller, _ = create_controller(SimpleNamespace(mission_cfg=mission), args)
+    cfg = controller.policy_cfg
+    assert (cfg.radial_gain_per_s, cfg.velocity_gain_per_s, cfg.attitude_gain_per_s2, cfg.angular_velocity_gain_per_s) == (.4, .9, 1, 1.5)
+    assert (cfg.approach_speed_mps, cfg.orbit_speed_mps, cfg.abort_speed_mps) == (.55, .45, .7)
+    assert cfg.braking_distance_m > 0
+    for name, bounds in REWARD_RANGES.items():
+        assert getattr(mission.reward_weights, name) == sum(bounds) / 2
+
+
+def test_saved_json_then_explicit_controls_and_capture_edits(tmp_path):
+    """Shell defaults cannot erase a saved mission; deliberate numeric/typed edits can change it."""
+    import json
+    path = tmp_path / "dashboard.json"
+    path.write_text(json.dumps({"episode_length_steps": 13001, "mission": {"max_thrust_n": 9}}))
+    args = build_parser().parse_args([
+        "--run-config", str(path), "--max-steps", "20", "--available-thrust", "8.05",
+        "--set", "episode_length_steps=8001", "--set", "capture.keep_by_cadence.50=2",
+        "--set", "capture.cadence_steps=50", "--no-capture-archive",
+    ])
+    args.livestream = 2
+    resolved = runner.prepare_run_arguments(args)
+    assert (args.max_steps, resolved["mission"]["max_thrust_n"]) == (8001, 8.05)
+    assert args.group2_keep_episodes == 2 and args.group2_capture_every == 50
+    assert not resolved["capture"]["archive"]
+    assert json.loads(path.read_text())["episode_length_steps"] == 13001
+
+
+@pytest.mark.parametrize("options,problem", [
+    (["--available-thrust", "12.05"], "max_thrust_n"),
+    (["--available-torque", "3.001"], "increments"),
+    (["--speed-limit", "nan"], "finite"),
+    (["--coverage-angle", "40.5"], "increments"),
+    (["--angular-speed-limit", "7", "--angular-velocity-limit-radps", ".1"], "either"),
+    (["--set", "mission.mass_kg=100"], "Unknown"),
+    (["--set", "gpu_slices=8"], "outer launcher"),
+])
+def test_invalid_terminal_values_fail_before_application(options, problem):
+    """CLI values obey the same bounds and grids as the UI; scheduler flags cannot silently do nothing."""
+    args = build_parser().parse_args(options)
+    before = vars(args).copy()
+    with pytest.raises(ValueError, match=problem):
+        runner.prepare_run_arguments(args)
+    assert vars(args) == before
 
 
 def test_missing_checkpoint_fails_before_simulation_app_starts(monkeypatch):
@@ -111,7 +192,7 @@ def test_primary_runner_exposes_simple_target_selection():
     assert args.target_usd == "group1.usd"
     assert args.controller == "scripted"
     assert args.observation_source == "truth"
-    assert args.display_speed == 1
+    assert args.display_speed == 4
 
     environment_source = (
         ROOT / "interface" / "isaac" / "isaac_physx_bridge.py"
@@ -125,7 +206,7 @@ def test_primary_runner_exposes_simple_target_selection():
     core_source = (ROOT / "autonomous/environment/inspection_environment.py").read_text(encoding="utf-8")
     assert "camera_pointing_error_deg" in core_source
     assert "angular_velocity_violation" in core_source
-    assert "self.task.prepare_action(actions)" in environment_source
+    assert "self.task.prepare_action(actions, quaternion)" in environment_source
     assert "self.task.step(" in environment_source
     assert "select_next_view(" not in environment_source
     assert "quaternion_xyzw = self._inspector.data.root_quat_w.torch" in environment_source
@@ -335,12 +416,9 @@ def test_launcher_passes_prepared_inputs_without_rereading_after_app_start(tmp_p
 
     def flight(args, run_config):
         """Check the exact prepared configuration received by the shared execution flow."""
-        assert args.max_steps == (100 if use_config else 2400)
-        if use_config:
-            assert run_config is args.resolved_run_config
-            assert run_config["episode_length_steps"] == 100
-        else:
-            assert run_config is None
+        assert args.max_steps == (100 if use_config else 8000)
+        assert run_config is args.resolved_run_config
+        assert run_config["episode_length_steps"] == args.max_steps
         return {"gate": {"gate_green": True}}
 
     monkeypatch.setitem(sys.modules, "isaaclab.app", SimpleNamespace(AppLauncher=AppLauncher))
@@ -409,7 +487,7 @@ def test_default_cache_is_personal_and_whitespace_override_is_rejected(monkeypat
     monkeypatch.setattr(launcher.Path, "home", lambda: tmp_path)
     args = build_parser().parse_args([])
     launcher._prepare_isaac_runtime(args)
-    assert args.runtime_metadata["kit_portable_root"] == str(tmp_path / ".cache/jwst_inspect/isaac-sim-6.0.1.0/simple")
+    assert args.runtime_metadata["kit_portable_root"] == str(tmp_path / ".cache/jwst_inspect/isaac-sim-6.0.1.0/group1")
     monkeypatch.setenv("KIT_PORTABLE_ROOT", str(tmp_path / "space in path"))
     with pytest.raises(ValueError, match="without whitespace"):
         launcher._prepare_isaac_runtime(build_parser().parse_args([]))

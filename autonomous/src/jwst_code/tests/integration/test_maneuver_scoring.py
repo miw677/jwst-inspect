@@ -242,7 +242,7 @@ def test_dashboard_eight_independent_outcomes_and_capped_cruise_target():
     for i, name in enumerate(("hover", "hover_inspect", "abort", "abort_inspect"), 1):
         config["reward"][f"{name}_failure"] = -i * 10
         config["reward"][f"{name}_success"] = i * 10
-    config["scripted"]["orbit_speed_mps"] = 1
+    config["scripted"]["orbit_speed_mps"] = .8
     config["mission"]["velocity_limit_mps"] = .5
     cfg = mission_config(FreeFlyerConfig(), validate_config(config))
     assert cfg.maneuver_cruise_speed_mps == pytest.approx(.5)  # v3 fixes the Scripted cap fraction at 1.0.

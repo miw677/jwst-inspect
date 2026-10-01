@@ -8,6 +8,7 @@ from autonomous.environment.task_rules import evaluate_safety_and_outcome
 from autonomous.evaluation.recorder import FlightRunRecorder
 from autonomous.evaluation.recorder import TELEMETRY_CSV_GROUPS
 from interface.dashboard.dashboard_config import defaults
+from interface.dashboard.dashboard_config import validate_config
 from interface.group2.group2_adapter import serialize_inspector_state
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +20,8 @@ import sys
 
 
 def start(manager,**options):
-    cfg=defaults();cfg['capture']['enabled']=False;cfg['stream']=False;cfg.update(options)
+    cfg=validate_config({'scene':options.get('scene','group1')})
+    cfg['capture']['enabled']=False;cfg['stream']=False;cfg.update(options)
     return manager.start(cfg)
 
 def add_pair(storage,step):
