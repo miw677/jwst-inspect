@@ -1,0 +1,4 @@
+# Direct BC search dependency. Its installed metadata defines compatible transitive dependencies.
+# Keep the existing Isaac/CUDA/Torch/NumPy environment; see HOW_TO_USE.md#learning-dependencies.
+# Runtime receipts record the actual resolved dependency versions for reproducibility.
+optuna==4.5.0

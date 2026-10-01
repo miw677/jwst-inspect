@@ -301,3 +301,21 @@ def test_historical_seat_images_remain_readable_in_original_scene_folder(manager
     restored = FlightTasks(manager.root, project=manager.project)
     assert restored.latest_pair(item['id'])['record']['run_id'] == child['id']
     assert restored.archives(item['id'])['episodes'][0]['belongs_to_run']
+
+
+@pytest.mark.parametrize("layout", ["dashboard", "cli"])
+def test_stream_submission_capture_root_matches_layout(manager, monkeypatch, layout):
+    """Submitted capture paths must open real storage in the task's mode/policy scope."""
+    from interface.task_storage import TaskStorage
+
+    manager.storage = TaskStorage(manager.root, layout=layout)
+    item = start(manager, scene="group1", stream=True)
+    env = [options["env"] for argv, options in manager.calls if argv[0] == "sbatch"][-1]
+    image_root = Path(env["GROUP2_STORAGE_ROOT"])
+    expected_scope = manager.root / "webrtc" / "scripted" if layout == "cli" else manager.root
+    storage = Group2Storage(image_root, retention_root=env["GROUP2_RETENTION_ROOT"], cadence_steps=100)
+    try:
+        assert storage.retention_root == expected_scope
+        assert image_root == expected_scope / item["id"] / "group2_capture"
+    finally:
+        storage.close()

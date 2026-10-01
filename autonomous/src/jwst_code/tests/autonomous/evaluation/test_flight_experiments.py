@@ -1,0 +1,366 @@
+"""Scenario timing, frozen requirements and sustained-hover assessment without native physics."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControllerConfig
+from autonomous.behavior_cloning.flight_evaluation import (
+    AcceptanceLimits, FlightAssessment, aggregate_assessments,
+)
+from autonomous.behavior_cloning.flight_evaluation import compare_flight_times, candidate_rank
+from autonomous.behavior_cloning.p4_validate_flight import maneuver_outcomes
+from autonomous.behavior_cloning.flight_cases import (
+    EXPERIMENT_SCHEMA,
+    ScenarioScheduler,
+    scenario_suite,
+    selected_scenarios,
+    validate_experiment,
+)
+from autonomous.environment.parameter_settings import build_scripted_config, experiment_mission
+from tests.helpers import row
+
+
+def plan(commands=None):
+    return {"schema": EXPERIMENT_SCHEMA, "parameters": {}, "scenarios": [
+        {"name": "fixture", "seed": 42, "commands": commands or []},
+    ]}
+
+
+def good_row(step, **changes):
+    values = dict(unique_coverage_fraction=1.0, coverage_fraction=1.0, coverage_target=.95,
+                  camera_pointing_error_deg=.5, standoff_error_m=.1, speed_mps=.05)
+    values.update(changes)
+    return row(step, **values)
+
+
+@pytest.mark.parametrize("names,count", [(["nominal", "hover", "abort_return", "combined"], 4),
+                                       (["combined", "nominal"], 5), (["hover"], 8)])
+def test_shared_selected_cases_preserve_suite_order_seeds_and_commands(names, count):
+    from math import ceil
+
+    expected = [case for case in scenario_suite(123, repetitions=ceil(count / len(names)), episode_steps=12000)
+                if case["name"].rsplit("_", 1)[0] in names][:count]
+    assert selected_scenarios(123, names, count, episode_steps=12000) == expected
+
+
+def test_maneuver_pair_status_distinguishes_missing_return_and_unstable_hover():
+    from copy import deepcopy
+
+    scenario = scenario_suite()[3]
+    summary = {"hover_completed_count": 1, "hover_inspect_completed_count": 1, "hover_failed_count": 0,
+               "hover_inspect_failed_count": 0, "abort_completed_count": 1, "return_to_inspect_count": 1,
+               "abort_failed_count": 0, "return_failed_count": 0}
+    assessment = {"summary": summary, "constraints": {"abort_time": -1},
+                  "hover_segments": [{"settle_s": 10, "stable_s": 5}]}
+    saved = deepcopy(assessment)
+    statuses = maneuver_outcomes(assessment, scenario, AcceptanceLimits())
+    assert {name: value["status"] for name, value in statuses.items()} == {
+        "hover_continue": "pass", "abort_return": "pass"}
+    assert assessment == saved
+    summary["return_to_inspect_count"] = 0
+    assert maneuver_outcomes(assessment, scenario, AcceptanceLimits())["abort_return"]["status"] == "fail"
+    summary["return_to_inspect_count"] = 1
+    assessment["constraints"]["abort_time"] = .1
+    assert maneuver_outcomes(assessment, scenario, AcceptanceLimits())["abort_return"]["status"] == "fail"
+    assessment["hover_segments"][0]["stable_s"] = 4.99
+    assert maneuver_outcomes(assessment, scenario, AcceptanceLimits())["hover_continue"]["status"] == "fail"
+
+
+def test_unrequested_is_na_but_missing_record_or_unexecuted_requested_cycle_is_not_a_pass():
+    limits = AcceptanceLimits()
+    nominal, hover = scenario_suite()[:2]
+    assert all(item["status"] == "not_applicable" for item in maneuver_outcomes({}, nominal, limits).values())
+    assert all(item["status"] == "unknown" for item in maneuver_outcomes({}, None, limits).values())
+    assert maneuver_outcomes({}, hover, limits)["hover_continue"]["status"] == "unknown"
+    counts = {field: 0 for field in ("hover_completed_count", "hover_inspect_completed_count",
+                                    "hover_failed_count", "hover_inspect_failed_count")}
+    outcomes = maneuver_outcomes({"summary": counts, "hover_segments": []}, hover, limits)
+    assert outcomes["hover_continue"]["status"] == "fail"
+    assert outcomes["abort_return"]["status"] == "not_applicable"
+
+
+def test_resultant_impulse_is_separate_from_historical_axis_effort_and_gates():
+    assessment = FlightAssessment(mission=replace(FreeFlyerConfig(), max_thrust_n=10))
+    for step in (1, 2):
+        assessment.append(good_row(step, dt_s=.5, applied_force_x_normalized=.3,
+                                   applied_force_y_normalized=.4, applied_force_z_normalized=0,
+                                   translation_effort_ns=3.5))
+    result = assessment.finish(completed=True)
+    assert result["translation_impulse_ns"] == pytest.approx(5)
+    assert result["summary"]["translation_effort_ns"] == 7
+    missing_force = good_row(3)
+    missing_force.pop("applied_force_x_normalized")
+    assessment.append(missing_force)
+    assert assessment.finish(completed=True)["translation_impulse_ns"] is None
+    assert FlightAssessment().finish(completed=False)["translation_impulse_ns"] is None
+
+
+def test_searched_coverage_angle_does_not_relax_fixed_coverage_assessment():
+    """Same physical viewpoints receive the same qualification even when reported planning coverage differs."""
+    from autonomous.environment.flight_math import fibonacci_sphere
+
+    mission = FreeFlyerConfig()
+    limits = AcceptanceLimits.for_mission(mission)
+    narrow = FlightAssessment(limits, mission=replace(mission, coverage_half_angle_deg=25))
+    wide = FlightAssessment(limits, mission=replace(mission, coverage_half_angle_deg=60))
+    for step, direction in enumerate(fibonacci_sphere(mission.coverage_patches), start=1):
+        position = {f'position_{axis}_m': value * mission.standoff_m for axis, value in zip('xyz', direction)}
+        common = good_row(step, phase='inspect', **position)
+        narrow.append({**common, 'unique_coverage_fraction': .5})
+        wide.append({**common, 'unique_coverage_fraction': 1.0})
+        if step == 1:
+            assert wide.finish(completed=True)['constraints']['coverage'] > 0
+            assert wide.coverage_seconds is None
+    results = [assessment.finish(completed=True) for assessment in (narrow, wide)]
+    assert results[0]['summary']['unique_coverage_fraction'] == .5
+    assert results[1]['summary']['unique_coverage_fraction'] == 1
+    assert all(result['qualification_coverage'] == 1 for result in results)
+    assert results[0]['timings']['coverage_seconds'] == results[1]['timings']['coverage_seconds']
+    assert all(result['coverage_reference_half_angle_deg'] == 40 for result in results)
+
+
+def test_fixed_coverage_excludes_ineligible_phase_and_distance_and_requires_geometry():
+    limits = AcceptanceLimits.for_mission(FreeFlyerConfig())
+    with pytest.raises(ValueError, match='mission geometry'):
+        FlightAssessment(limits)
+    assessment = FlightAssessment(limits, mission=FreeFlyerConfig())
+    for step, (phase, distance) in enumerate([('approach', 15), ('abort', 15), ('inspect', 40)], start=1):
+        assessment.append(good_row(step, phase=phase, position_x_m=distance, position_y_m=0, position_z_m=0))
+        assert assessment.qualification_coverage == 0
+    assessment.append(good_row(4, phase='inspect', position_x_m=FreeFlyerConfig().standoff_m,
+                               position_y_m=0, position_z_m=0))
+    assert 0 < assessment.qualification_coverage < .2
+
+
+def measured_times(scenarios, *, scale=1.0, reward=0.0, qualified=True):
+    """Explicit timing receipt fixture; no simulated or physical flight is claimed."""
+    episodes = [{"scenario": scenario["name"], "seed": scenario["seed"], "objective": reward,
+                 "constraints": {"safety": 0.0 if qualified else 1.0, "complete": -1.0, "coverage": -.05},
+                 "feasible": qualified,
+                 "timings": {"coverage_seconds": 500 * scale, "hover_seconds": 50 * scale,
+                             "abort_return_seconds": 200 * scale},
+                 "summary": {"standoff_mae_m": .1, "p95_pointing_error_deg": .5,
+                             "translation_effort_ns": 1.0, "attitude_effort_nms": .1,
+                             "unique_coverage_fraction": 1.0}}
+                for scenario in scenarios]
+    return {**aggregate_assessments(episodes), "episodes": episodes}
+
+
+def test_scheduler_waits_for_phase_and_completion_then_dwell():
+    commands = [{"command": "hover", "phase": "inspect", "delay_steps": 1},
+                {"command": "continue_inspection", "phase": "hover", "delay_steps": 2,
+                 "after_event": "hover_completed_event"}]
+    scheduler = ScenarioScheduler(plan(commands))
+    phase, calls = ["approach"], []
+    def request(command):
+        calls.append(command)
+        phase[0] = "hover" if command == "hover" else "inspect"
+        return {"accepted": True}
+    environment = SimpleNamespace(flight_state=lambda: {"phase": phase[0]}, request_flight_command=request)
+    scheduler.begin_episode(1)
+    scheduler.before_step(environment, 0)
+    phase[0] = "inspect"
+    scheduler.before_step(environment, 1)
+    assert not calls
+    scheduler.before_step(environment, 2)
+    assert calls == ["hover"]
+    for step in range(3, 8):
+        scheduler.before_step(environment, step)
+    assert calls == ["hover"]
+    scheduler.after_step({"hover_completed_event": True})
+    for step in range(8, 11):
+        scheduler.before_step(environment, step)
+    assert calls == ["hover", "continue_inspection"]
+    assert scheduler.end_episode(True)["schedule_complete"]
+    scheduler.begin_episode(1)
+    assert not scheduler.end_episode(True)["schedule_complete"]
+
+
+def test_experiment_overrides_preserve_mass_and_update_actual_braking():
+    original = FreeFlyerConfig()
+    experiment = plan()
+    experiment["parameters"] = {"max_thrust_n": 1.0, "max_torque_nm": .07, "velocity_gain_per_s": 1.1}
+    updated = experiment_mission(original, validate_experiment(experiment))
+    controller = build_scripted_config(updated, ScriptedControllerConfig(), experiment)
+    assert updated.mass_kg == original.mass_kg and updated.max_torque_nm == .07
+    assert controller.velocity_gain_per_s == 1.1
+    assert controller.braking_distance_m < build_scripted_config(original, ScriptedControllerConfig(), plan()).braking_distance_m
+    assert controller.orbit_speed_mps == ScriptedControllerConfig().orbit_speed_mps
+
+
+def test_searched_speed_limits_recompute_cruise_and_braking_without_changing_coverage():
+    original = FreeFlyerConfig(maneuver_cruise_speed_mps=.5)
+    experiment = plan()
+    experiment["parameters"] = {"velocity_limit_mps": .3, "angular_velocity_limit_radps": .1,
+                                "orbit_speed_mps": .5, "safety_speed_fraction": .8}
+    updated = experiment_mission(original, validate_experiment(experiment))
+    assert updated.maneuver_cruise_speed_mps == pytest.approx(.24)
+    assert updated.angular_velocity_limit_radps == .1
+    assert updated.coverage_half_angle_deg == original.coverage_half_angle_deg
+    controller = build_scripted_config(updated, ScriptedControllerConfig(), experiment)
+    baseline = build_scripted_config(original, ScriptedControllerConfig(), plan())
+    assert controller.braking_distance_m < baseline.braking_distance_m
+    # A limit-only override must also keep outer-orbit cruise attainable.
+    assert experiment_mission(original, {"parameters": {"velocity_limit_mps": .2}}).maneuver_cruise_speed_mps <= .2
+
+
+@pytest.mark.parametrize("name", ["velocity_limit_mps", "angular_velocity_limit_radps"])
+def test_experiment_cannot_relax_its_baseline_speed_ceiling(name):
+    mission = FreeFlyerConfig()
+    with pytest.raises(ValueError, match="baseline safety ceiling"):
+        experiment_mission(mission, {"parameters": {name: getattr(mission, name) * 1.1}})
+
+
+def test_new_teacher_cruise_uses_the_fixed_full_speed_fraction():
+    """Removing the searched margin must not silently leave a 0.9 cap on the environment context."""
+    mission = FreeFlyerConfig(velocity_limit_mps=.8, maneuver_cruise_speed_mps=.5)
+    updated = experiment_mission(mission, {'parameters': {'velocity_limit_mps': .4, 'orbit_speed_mps': .5}})
+    assert updated.maneuver_cruise_speed_mps == .4
+    assert build_scripted_config(updated, ScriptedControllerConfig(safety_speed_fraction=1),
+                                 {'parameters': {'orbit_speed_mps': .5}}).safety_speed_fraction == 1
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda value: value["parameters"].update(mass_kg=3),
+    lambda value: value["parameters"].update(max_thrust_n=float("nan")),
+    lambda value: value["scenarios"][0].update(seed=True),
+    lambda value: value["scenarios"][0].update(commands=[{"command": "hover", "phase": "abort", "delay_steps": 0}]),
+])
+def test_invalid_experiment_rejected(mutation):
+    value = plan()
+    mutation(value)
+    with pytest.raises(ValueError):
+        validate_experiment(value)
+
+
+def test_hover_one_step_success_is_not_sustained_quality():
+    short = FlightAssessment()
+    short.append(good_row(1, phase="hover", hover_position_error_m=.01, hover_completed_event=True))
+    short_result = short.finish(completed=True)
+    assert not short_result["feasible"] and short_result["constraints"]["maneuvers"] > 0
+    sustained = FlightAssessment()
+    for step in range(1, 62):
+        sustained.append(good_row(step, phase="hover", hover_position_error_m=.01, hover_completed_event=step == 1))
+    assert sustained.finish(completed=True)["feasible"]
+    sustained.append(good_row(62, phase="hover", hover_position_error_m=.8))
+    assert not sustained.finish(completed=True)["feasible"]
+
+
+def test_violations_missing_commands_and_empty_flights_remain_infeasible():
+    assessment = FlightAssessment()
+    assessment.append(good_row(1, velocity_violation=True))
+    assessment.append(good_row(2))
+    result = assessment.finish(completed=True, scenario=plan([
+        {"command": "abort", "phase": "inspect", "delay_steps": 0},
+    ])["scenarios"][0])
+    assert result["constraints"]["safety"] == 1
+    assert result["constraints"]["maneuvers"] > 0
+    assert not aggregate_assessments([result])["feasible"]
+    assert not FlightAssessment().finish(completed=False)["feasible"]
+
+
+def test_scene_suite_uses_independent_seeds_and_rejects_telemetry_gaps():
+    cases = scenario_suite(100, repetitions=2)
+    assert len(cases) == len({case["seed"] for case in cases}) == 8
+    validate_experiment({"schema": EXPERIMENT_SCHEMA, "scenarios": cases})
+    with pytest.raises(ValueError, match="contiguous"):
+        FlightAssessment().append(good_row(2))
+
+
+def test_fixed_cases_use_absolute_fractional_steps_and_delay_only_for_legal_phase():
+    cases = scenario_suite(20, episode_steps=10000)
+    assert len(cases) == 4
+    assert [cases[i]['commands'][0]['trigger_step'] for i in (1, 2, 3)] == [5000, 5000, 3000]
+    assert cases[3]['commands'][2]['trigger_step'] == 7000
+    cases[1].pop('base_steps')  # Isolate legacy trigger semantics; clock integration has its own tests.
+    scheduler = ScenarioScheduler({'schema': EXPERIMENT_SCHEMA, 'scenarios': [cases[1]]})
+    phase, calls = ['approach'], []
+    environment = SimpleNamespace(flight_state=lambda: {'phase': phase[0]},
+                                  request_flight_command=lambda command: calls.append(command) or {'accepted': True})
+    scheduler.begin_episode(1)
+    scheduler.before_step(environment, 4999)
+    assert not calls
+    phase[0] = 'inspect'
+    scheduler.before_step(environment, 5019)
+    assert calls == ['hover']
+    assert scheduler.executed[0] == {'command': 'hover', 'step': 5019, 'planned_step': 5000, 'actual_step': 5020}
+    assert not scheduler.end_episode(True)['schedule_complete']
+
+
+def test_fixed_continue_requires_continuous_stability_not_an_early_success_event():
+    case = scenario_suite(42, episode_steps=10)[1]
+    case.pop('base_steps')  # Legacy trigger-only fixture; compensated clocks are tested with contiguous rows.
+    scheduler = ScenarioScheduler({'schema': EXPERIMENT_SCHEMA, 'scenarios': [case]})
+    calls, phase = [], ['inspect']
+    def request(command):
+        calls.append(command)
+        phase[0] = 'hover' if command == 'hover' else 'inspect'
+        return {'accepted': True}
+    environment = SimpleNamespace(flight_state=lambda: {'phase': phase[0]}, request_flight_command=request)
+    scheduler.begin_episode(1)
+    scheduler.before_step(environment, 3)
+    assert not calls
+    scheduler.before_step(environment, 4)
+    for step in range(1, 50):
+        scheduler.after_step(good_row(step, phase='hover', hover_position_error_m=.01, hover_completed_event=step == 1))
+    scheduler.after_step(good_row(50, phase='hover', hover_position_error_m=.5))
+    scheduler.before_step(environment, 54)
+    assert calls == ['hover']
+    for step in range(51, 101):
+        scheduler.after_step(good_row(step, phase='hover', hover_position_error_m=.01))
+    scheduler.before_step(environment, 104)
+    assert calls == ['hover', 'continue_inspection']
+
+
+def test_time_ratios_match_the_explained_example_and_ignore_policy_reward():
+    cases = scenario_suite(42)[:3]
+    baseline = measured_times(cases)
+    a, b = measured_times(cases, reward=1e9), measured_times(cases, reward=-1e9)
+    for result, ratios in ((a, [.8, 1.4, .7]), (b, [.9, 1.1, .9])):
+        for episode, ratio in zip(result['episodes'], ratios):
+            episode['timings'] = {key: value * ratio for key, value in episode['timings'].items()}
+    compared_a, compared_b = compare_flight_times(a, baseline), compare_flight_times(b, baseline)
+    assert compared_a['evaluation_value'] == pytest.approx(1.183333333)
+    assert compared_b['evaluation_value'] == pytest.approx(1.033333333)
+    assert candidate_rank(compared_b) > candidate_rank(compared_a)
+    assert compared_a['policy_reward'] > compared_b['policy_reward']
+    # Unsafe time improvements never qualify, and missing baseline times cannot be fabricated.
+    assert not compare_flight_times(measured_times(cases, scale=.1, qualified=False), baseline)['feasible']
+    baseline['episodes'][0]['timings']['coverage_seconds'] = None
+    missing = compare_flight_times(b, baseline)
+    assert missing['evaluation_value'] is None and not missing['feasible']
+    with pytest.raises(ValueError, match='identical'):
+        compare_flight_times(measured_times(scenario_suite(99)[:3]), b)
+
+
+def test_combined_and_repeated_cases_receive_equal_category_weight():
+    cases = scenario_suite(42, repetitions=2)
+    baseline, candidate = measured_times(cases), measured_times(cases)
+    for episode in candidate['episodes']:
+        if episode['scenario'].startswith('combined'):
+            episode['timings'].update(coverage_seconds=400, hover_seconds=70, abort_return_seconds=140)
+    result = compare_flight_times(candidate, baseline)
+    assert result['category_ratios']['combined'] == pytest.approx((.8 + 1.4 + .7) / 3)
+    assert result['evaluation_value'] == pytest.approx(.5 + .5 * (3 + (.8 + 1.4 + .7) / 3) / 4)
+
+
+def test_first_completion_times_do_not_converge_when_safe_flight_is_extended():
+    assessment = FlightAssessment()
+    assessment.append(good_row(1))
+    for step in range(2, 62):
+        assessment.append(good_row(step, phase='hover', hover_position_error_m=.01, hover_completed_event=step == 2))
+    for step in range(62, 71):
+        assessment.append(good_row(step, phase='abort' if step < 69 else 'inspect',
+                                   abort_trigger_event=step == 62, abort_requested=step < 69,
+                                   abort_completed_event=step == 68, return_completed_event=step == 70))
+    scenario = {'name': 'combined_1', 'seed': 42, 'commands': []}
+    first = assessment.finish(completed=True, scenario=scenario)
+    assert {key: value for key, value in first['timings'].items() if key != 'hover_cycle_seconds'} == pytest.approx(
+        {'coverage_seconds': .1, 'hover_seconds': 5, 'abort_return_seconds': .9})
+    assert first['timings']['hover_cycle_seconds'] is None  # No Continue completion was recorded in this fixture.
+    for step in range(71, 151):
+        assessment.append(good_row(step))
+    extended = assessment.finish(completed=True, scenario=scenario)
+    assert first['timings'] == extended['timings']
+    assert first['objective'] != extended['objective']

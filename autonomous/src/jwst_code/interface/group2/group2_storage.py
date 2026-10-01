@@ -32,6 +32,12 @@ CSV_COLUMNS = (
     "step", "time_s", "rt_path", "pt_path", "x", "y", "z",
     "qx", "qy", "qz", "qw", "vx", "vy", "vz", "wx", "wy", "wz",
     "episode_id", "phase",
+    # Append-only Group 2 alignment; the original body-truth columns above retain order and semantics.
+    "schema_version", "group2_schema_reference", "group2_schema_sha256", "group2_contract_scope",
+    "frame_id", "seed", "dt_s", "state_source", "coordinate_frame", "units", "quaternion_order",
+    "cameras", "counterfactual", "resolution", "realtime", "pathtraced", "controls", "intrinsics_pixels",
+    "inspector_profile", "inspector_spec_sha256", "factory_sha256", "body_world_pose_xyzw_gt",
+    "camera_world_transform_gt", "camera_in_body_transform", "matrix_convention", "camera_look_at_semantics",
 )
 STATE_FIELDS = (
     ("position_m", 3), ("quaternion_xyzw", 4),
@@ -379,8 +385,14 @@ def flight_data_row(record: dict) -> list:
     if not math.isclose(quaternion_norm, 1.0, abs_tol=1e-4):
         raise ValueError("true_state quaternion must be normalized (xyzw)")
     folder = f"step_{step:08d}"
-    return [step, seconds, f"{folder}/rgb_rt.png", f"{folder}/rgb_pt.png", *values,
-            record.get("episode_id"), record.get("phase", "unknown")]
+    row = [step, seconds, f"{folder}/rgb_rt.png", f"{folder}/rgb_pt.png", *values,
+           record.get("episode_id"), record.get("phase", "unknown")]
+    for key in CSV_COLUMNS[len(row):]:
+        value = record.get(key)
+        if isinstance(value, (dict, list, tuple, bool)):
+            value = json.dumps(value, allow_nan=False, separators=(",", ":"))
+        row.append(value)
+    return row
 
 
 def initialize_flight_csv(episode_dir):

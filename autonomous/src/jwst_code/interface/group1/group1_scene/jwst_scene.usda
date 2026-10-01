@@ -1,0 +1,100 @@
+#usda 1.0
+(
+    "JWST scene composition: published JWST and overview from main 6655fb1, with the shared stolen_satellite Inspector. Flight logic is shared."
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World" (
+    prepend references = @/data/shared/assets/jwst_inspect_scene_v1.usd@
+)
+{
+    def Xform "Inspector" (
+        prepend references = @./inspector.usda@</Inspector>
+    )
+    {
+    }
+
+    # Visual inspection preset: static fill reveals unlit surfaces without changing flight physics.
+    # Six soft directions retain shape/shadows. The original Inspector lamps remain unchanged.
+    over "Environment"
+    {
+        over "Sun"
+        {
+            float inputs:intensity = 66050
+        }
+        over "StarDome"
+        {
+            float inputs:intensity = 2000
+            float inputs:diffuse = 0
+            float inputs:specular = 0
+        }
+        def DistantLight "InspectionFillPositiveZ"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+        def DistantLight "InspectionFillNegativeZ"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (180, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+        def DistantLight "InspectionFillPositiveY"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (90, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+        def DistantLight "InspectionFillNegativeY"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (-90, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+        def DistantLight "InspectionFillPositiveX"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (0, 90, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+        def DistantLight "InspectionFillNegativeX"
+        {
+            float inputs:intensity = 5000
+            float inputs:angle = 10
+            float inputs:diffuse = 1
+            float inputs:specular = 0.15
+            float3 xformOp:rotateXYZ = (0, -90, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+    }
+
+    def Camera "OverviewCamera"
+    {
+        float2 clippingRange = (0.1, 100000)
+        float focalLength = 32
+        float focusDistance = 55
+        float horizontalAperture = 20.955
+        float verticalAperture = 15.2908
+        float3 xformOp:rotateXYZ = (65, 0, 45)
+        double3 xformOp:translate = (52, -52, 34)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

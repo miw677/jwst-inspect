@@ -9,9 +9,40 @@ from interface.dashboard.dashboard_config import defaults
 from interface.dashboard.dashboard_config import mission_config
 from autonomous.environment.flight_math import compute_torque_and_braking
 from interface.dashboard.dashboard_config import validate_config
+from interface.group1.group1_inspector import MASS_KG, DEFAULT_THRUST_N, DEFAULT_TORQUE_NM, inspector_mission
 from types import SimpleNamespace
 import math
 import pytest
+
+
+def test_group1_ideal_defaults_and_prior_ideal_config_migration():
+    """Migrate old actuator choices to the new mass/inertia scales while preserving gains."""
+    from dataclasses import asdict
+    current = defaults()
+    assert current['capture']['resolution'] == [2464, 2056]
+    assert current['capture']['factory_root'] == '/data/groups/benchmark/source/src/generation'
+    old = validate_config({'scene':'simple'})
+    old.update(schema='jwst-run-config-v3', scene='group1')
+    migrated = validate_config(old)
+    assert migrated['mission'] == current['mission']
+    assert migrated['scripted']['orbit_speed_mps'] <= current['mission']['velocity_limit_mps']
+    assert validate_config(migrated) == migrated
+    physical = mission_config(FreeFlyerConfig(), migrated)
+    assert physical.mass_kg == MASS_KG and physical.camera_up_axis_body == 'z'
+    gains = asdict(ScriptedControllerConfig())
+    for key in ('radial_gain_per_s', 'velocity_gain_per_s', 'attitude_gain_per_s2', 'angular_velocity_gain_per_s'):
+        assert current['scripted'][key] == gains[key]
+    assert old['mission']['max_thrust_n'] == .5
+    for invalid in (None, [], "max_thrust_n"):
+        with pytest.raises(ValueError, match='mission'):
+            validate_config({'schema':'jwst-run-config-v3', 'mission':invalid})
+    with pytest.raises(ValueError, match='max_thrust_n'):
+        validate_config({'mission':{'max_thrust_n': .5}})
+    # Browser range inputs expose endpoints with 15 significant digits.
+    boundary = float(format(DEFAULT_THRUST_N, '.15g'))
+    assert validate_config({'schema':'jwst-run-config-v6','mission':{'max_thrust_n':boundary}})['mission']['max_thrust_n'] == pytest.approx(6.0)
+    with pytest.raises(ValueError, match='increments'):
+        validate_config({'mission':{'max_thrust_n':boundary}})
 
 
 def test_defaults_and_config_pass_through_preserve_core_units(tmp_path):
@@ -28,16 +59,38 @@ def test_defaults_and_config_pass_through_preserve_core_units(tmp_path):
     assert apply_to_args(args)==c
     assert args.max_steps==12001 and args.group2_capture_every==50 and args.group2_keep_episodes==1
     cfg=mission_config(base,c)
-    assert cfg.angular_velocity_limit_radps==math.radians(10) and cfg.velocity_limit_mps==.8
+    assert cfg.angular_velocity_limit_radps==c['mission']['angular_velocity_limit_radps']
+    assert cfg.velocity_limit_mps==c['mission']['velocity_limit_mps']
     assert cfg.coverage_target==.95 and cfg.continuous_inspection
-    assert cfg.reward_weights.coverage==17 and cfg.mass_kg==base.mass_kg
+    assert cfg.reward_weights.coverage==17 and cfg.mass_kg==MASS_KG
     assert cfg.reward_weights.attitude_effort==1.25
     assert cfg.episode_length_steps==12001
+
+
+def test_cold_gas_saved_config_migrates_to_ideal_without_reusing_tiny_speeds():
+    cold = defaults()
+    cold.update(schema='jwst-run-config-v5', episode_length_steps=240000)
+    cold['mission'].update(max_thrust_n=.0125, max_torque_nm=.028167042874533817,
+                           velocity_limit_mps=.026058606790324807,
+                           angular_velocity_limit_radps=.012847243664419531)
+    cold['scripted'].update(approach_speed_mps=.026058606790324807, orbit_speed_mps=.020846885432259846,
+                            abort_speed_mps=.026058606790324807, radial_gain_per_s=.7)
+    current = validate_config(cold)
+    assert current['mission']['max_thrust_n'] == pytest.approx(6.0)
+    assert current['mission']['max_torque_nm'] == pytest.approx(3.0)
+    assert current['mission']['velocity_limit_mps'] == pytest.approx(.8)
+    assert current['mission']['angular_velocity_limit_radps'] == pytest.approx(math.radians(10))
+    assert [current['scripted'][key] for key in ('approach_speed_mps', 'orbit_speed_mps', 'abort_speed_mps')] == [.6,.5,.8]
+    assert current['scripted']['radial_gain_per_s'] == .7
+    assert current['episode_length_steps'] == 240000  # Preserve explicitly saved budgets.
+    assert current['scripted']['braking_distance_m'] == pytest.approx(MASS_KG * .8**2 / 12 + .8*.2 + .1)
+    assert mission_config(FreeFlyerConfig(), current).thruster_model is None
+    assert validate_config(current) == current
 
 def test_step_configs_accept_exact_counts_and_upgrade_saved_minutes(tmp_path):
     """Verify step configs accept exact counts and upgrade saved minutes."""
     fresh=defaults()
-    assert fresh['episode_length_steps']==6000 and 'duration_minutes' not in fresh
+    assert fresh['episode_length_steps']==8000 and 'duration_minutes' not in fresh
     for steps in (1,10,601,6001,864000):
         config=validate_config({'scene':'simple','episode_length_steps':steps})
         path=tmp_path/'steps.json';atomic_json(path,config)
@@ -45,12 +98,12 @@ def test_step_configs_accept_exact_counts_and_upgrade_saved_minutes(tmp_path):
         apply_to_args(args)
         assert args.max_steps==steps
         assert mission_config(FreeFlyerConfig(),config).episode_length_steps==steps
-    old=defaults();old['schema']='jwst-run-config-v1'
+    old=defaults(legacy=True);old['schema']='jwst-run-config-v1'
     del old['episode_length_steps'];old['duration_minutes']=20
     del old['reward']['attitude_effort']
     old.update(display_speed=8,wall_time_minutes=120,parallel=False)
     migrated=validate_config(old)
-    assert migrated['schema']=='jwst-run-config-v2' and migrated['episode_length_steps']==12000
+    assert migrated['schema']=='jwst-run-config-v7' and migrated['episode_length_steps']==12000
     assert 'duration_minutes' not in migrated and 'episode_length_steps' not in old
     assert migrated['reward']['attitude_effort']==0
     assert (migrated['display_speed'],migrated['wall_time_minutes'])==(8,120)
@@ -112,15 +165,14 @@ def test_nbv_settings_reject_invalid_values(key,bad):
     with pytest.raises(ValueError,match=key):validate_config({'mission':{key:bad}})
 
 @pytest.mark.parametrize('thrust,speed,torque,distance',[
-    (.5,1,.05,12.1),(1,1,.1,6.1),(.5,.5,.05,3.1),(1,.5,.1,1.6),(.75,.75,.075,4.6)])
+    (.5,.8,.05,7.78),(1,.8,.1,3.94),(.5,.5,.1,3.1),(1,.5,.05,1.6),(.75,.75,.1,4.6)])
 def test_propulsion_values_reach_mission_and_scripted_config(tmp_path,thrust,speed,torque,distance):
     """Verify propulsion values reach mission and scripted config."""
-    supplied=defaults()
-    supplied.update(scene='simple',stream=False)
-    supplied['mission'].update(max_thrust_n=thrust,velocity_limit_mps=speed)
+    supplied=validate_config({'scene':'simple','stream':False})
+    supplied['mission'].update(max_thrust_n=thrust,max_torque_nm=torque,velocity_limit_mps=speed)
     # Start with stale derived defaults, as a caller editing a saved JSON may do.
     resolved=validate_config(supplied)
-    assert resolved['schema']=='jwst-run-config-v3'
+    assert resolved['schema']=='jwst-run-config-v7'
     assert resolved['mission']['max_torque_nm']==pytest.approx(torque)
     assert resolved['scripted']['braking_distance_m']==pytest.approx(distance)
     assert validate_config(resolved)==resolved
@@ -138,19 +190,19 @@ def test_propulsion_values_reach_mission_and_scripted_config(tmp_path,thrust,spe
 def test_independent_angular_bounds_and_legacy_settings():
     """Verify independent angular bounds and legacy settings."""
     for force in (.5,.75,1):
-        for selected in (5,15,20):
+        for selected in (5,7.37,10):
             omega=math.radians(selected)
-            good={'mission':{'max_thrust_n':force,'angular_velocity_limit_radps':omega}}
+            good={'scene':'simple','mission':{'max_thrust_n':force,'angular_velocity_limit_radps':omega}}
             resolved=validate_config(good)
             assert resolved['mission']['angular_velocity_limit_radps']==omega
             physical=mission_config(FreeFlyerConfig(),resolved)
-            linked=compute_torque_and_braking(force,1,omega)
+            linked=compute_torque_and_braking(force,.8,omega,torque_nm=.05)
             assert linked['braking_angle_rad']==pytest.approx(physical.angular_braking_angle_rad)
-            assert linked['braking_angle_rad']==pytest.approx(.8*omega**2/(2*force*.1)+math.radians(2))
+            assert linked['braking_angle_rad']==pytest.approx(.8*omega**2/(2*.05)+math.radians(2))
         with pytest.raises(ValueError):
             validate_config({'mission':{'max_thrust_n':force,'angular_velocity_limit_radps':math.radians(20.1)}})
     # Historical v2 files had neither the new actuator fields nor derived values.
-    old=defaults(legacy=True)
+    old=defaults(legacy=True);old['scene']='simple'
     for key in ('max_thrust_n','max_torque_nm'):del old['mission'][key]
     for key in ('braking_distance_m','safety_speed_fraction'):del old['scripted'][key]
     old['mission'].update(velocity_limit_mps=2,angular_velocity_limit_radps=math.radians(30))
@@ -169,23 +221,24 @@ def test_dashboard_default_limits_fit_all_three_speed_commands():
     """Verify dashboard default limits fit all three speed commands."""
     config=defaults()
     cfg=mission_config(FreeFlyerConfig(),validate_config(config))
-    assert cfg.max_thrust_n==.5 and cfg.max_torque_nm==.05
-    assert cfg.velocity_limit_mps==.8
-    assert math.degrees(cfg.angular_velocity_limit_radps)==pytest.approx(10)
-    assert [config['scripted'][name] for name in ('approach_speed_mps','orbit_speed_mps','abort_speed_mps')]==[.6,.5,.8]
+    assert cfg.max_thrust_n==pytest.approx(6.0)
+    assert cfg.max_torque_nm==pytest.approx(3.0)
+    assert cfg.velocity_limit_mps == .8
+    assert math.degrees(cfg.angular_velocity_limit_radps) == 10
+    speeds = [config['scripted'][name] for name in ('approach_speed_mps','orbit_speed_mps','abort_speed_mps')]
+    assert speeds == pytest.approx([.6, .5, .8])
     assert config['scripted']['safety_speed_fraction']==1
-    assert config['scripted']['braking_distance_m']==pytest.approx(7.78)
-    assert math.degrees(cfg.angular_braking_angle_rad)==pytest.approx(15.962634015954638)
-    assert math.degrees(cfg.angular_velocity_limit_radps*cfg.latency_steps*cfg.dt_s)==pytest.approx(1)
+    assert config['scripted']['braking_distance_m']==pytest.approx(MASS_KG * .8**2 / 12 + .8*.2 + .1)
+    assert cfg.braking_delay_s==.2 and cfg.braking_reserve==1
     assert defaults(legacy=True)['mission']['velocity_limit_mps']==1
     assert defaults(legacy=True)['mission']['angular_velocity_limit_radps']==.25
 
 @pytest.mark.parametrize('section,key,bad',[
     ('mission','max_thrust_n',.49),('mission','max_thrust_n',1.01),('mission','max_thrust_n',True),
     ('mission','max_thrust_n',float('nan')),('mission','max_thrust_n',float('inf')),
-    ('mission','velocity_limit_mps',.49),('mission','velocity_limit_mps',1.01),
+    ('mission','velocity_limit_mps',.39),('mission','velocity_limit_mps',1.01),
     ('mission','angular_velocity_limit_radps',math.radians(4.9)),
-    ('scripted','approach_speed_mps',.49),('scripted','orbit_speed_mps',1.01),
+    ('scripted','approach_speed_mps',.04),('scripted','orbit_speed_mps',1.01),
     ('scripted','abort_speed_mps',1.01)])
 def test_propulsion_range_errors_rejected(section,key,bad):
     """Verify propulsion range errors rejected."""
@@ -214,7 +267,7 @@ def test_default_and_supplied_nested_values_remain_independent(legacy):
     resolved["mission"]["coverage_half_angle_deg"] = 60
     assert supplied == before
     assert defaults(legacy=legacy) == before
-    assert validate_config(supplied) == before
+    assert validate_config(supplied) == validate_config(before)
 
 
 @pytest.mark.parametrize("raw,message", [
@@ -241,7 +294,7 @@ def test_rejected_config_preserves_input_and_reports_nested_field(raw, message):
 def test_invalid_derived_fields_are_rejected_before_linked_outputs_replace_them(section, field, value):
     """Recomputed v3 fields must still pass the established input-range checks."""
     with pytest.raises(ValueError, match=field):
-        validate_config({section: {field: value}})
+        validate_config({'scene': 'simple', section: {field: value}})
 
 
 @pytest.mark.parametrize("schema", ["jwst-run-config-v1", "jwst-run-config-v2", "jwst-run-config-v3"])
@@ -282,12 +335,12 @@ def test_file_checks_resolve_ppo_and_require_factory_only_for_active_group1_capt
         validate_config({"stream": False, "capture": {"enabled": "yes"}}, check_files=True)
 
 
-def test_missing_or_invalid_run_config_never_partially_overwrites_launcher_args(tmp_path):
-    """Leave manual CLI arguments intact when no config is supplied or config validation fails."""
+def test_cli_uses_shared_config_and_invalid_json_never_partially_overwrites_args(tmp_path):
+    """Resolve CLI defaults while keeping custom attributes; failed validation never mutates arguments."""
     args = SimpleNamespace(max_steps=23, controller="scripted", custom="preserved")
-    before = vars(args).copy()
-    assert apply_to_args(args) is None
-    assert vars(args) == before
+    config = apply_to_args(args)
+    assert config["episode_length_steps"] == 23 and args.custom == "preserved"
+    assert args.resolved_run_config is config
     path = tmp_path / "invalid.json"
     atomic_json(path, {"episode_length_steps": 0})
     args.run_config = str(path)
@@ -303,7 +356,7 @@ def test_mission_conversion_preserves_unconfigured_base_values_and_stopped_cover
 
     base = FreeFlyerConfig(mass_kg=16, coverage_target=0.73)
     before = asdict(base)
-    supplied = validate_config({"continuous": False, "mission": {"max_thrust_n": 0.75}})
+    supplied = validate_config({"scene":"simple", "continuous": False, "mission": {"max_thrust_n": 0.75}})
     converted = mission_config(base, supplied)
     assert converted is not base
     assert converted.mass_kg == 16
@@ -327,13 +380,37 @@ def test_linked_motion_uses_final_inputs_once_without_changing_defaults(monkeypa
     assert dashboard_config.validate_config({}) == default_config
     assert compute.call_count == 1
 
-    supplied = {"mission": {"max_thrust_n": 0.75, "velocity_limit_mps": 0.95}}
+    supplied = {"scene":"simple", "mission": {"max_thrust_n": 0.75, "velocity_limit_mps": 0.75}}
     original = deepcopy(supplied)
     compute.reset_mock()
     resolved = dashboard_config.validate_config(supplied)
-    compute.assert_called_once_with(0.75, 0.95, dashboard_config.DEFAULT_ANGULAR_SPEED_RADPS)
-    assert resolved["mission"]["max_torque_nm"] == pytest.approx(0.075)
+    compute.assert_called_once_with(0.75, 0.75, dashboard_config.DEFAULT_ANGULAR_SPEED_RADPS,
+                                    mass_kg=12., inertia_kgm2=.8, torque_nm=pytest.approx(.05), delay_s=0., braking_reserve=1.)
+    assert resolved["mission"]["max_torque_nm"] == pytest.approx(0.05)
     assert supplied == original
     compute.reset_mock()
-    dashboard_config.validate_config({"schema": dashboard_config.STEP_VERSION})
+    dashboard_config.validate_config({"schema": dashboard_config.STEP_VERSION, "scene": "simple"})
     compute.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["jwst", "solar"])
+@pytest.mark.parametrize("stream", [False, True])
+def test_scene_selection_survives_config_and_overrides_cli(tmp_path, mode, stream):
+    """The saved scene selection must reach either worker regardless of its CLI default."""
+    from launchers.run_autonomous import build_parser
+    config = validate_config({"scene": "group1", "group1_scene_mode": mode, "stream": stream})
+    path = tmp_path / "scene.json"
+    atomic_json(path, config)
+    args = build_parser().parse_args(["--run-config", str(path), "--group1-scene-mode",
+                                     "solar" if mode == "jwst" else "jwst"])
+    apply_to_args(args)
+    assert args.group1_scene_mode == mode and args.scene_source == "group1"
+    assert args.group1_scene_usd == ""
+    assert validate_config(config) == config
+
+
+def test_scene_selection_default_and_validation():
+    """New runs default to JWST; unknown choices must not silently load another scene."""
+    assert validate_config({"scene": "group1"})["group1_scene_mode"] == "jwst"
+    with pytest.raises(ValueError, match="group1_scene_mode"):
+        validate_config({"group1_scene_mode": "unknown"})

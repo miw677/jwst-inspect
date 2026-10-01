@@ -1,0 +1,229 @@
+#usda 1.0
+(
+    defaultPrim = "SpaceBackground"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "SpaceBackground"
+{
+    custom string background:epochTdb = "2026-09-19 00:00:00"
+    custom asset background:dataFile = @./solar_system_data.usdc@
+
+    def Scope "Looks"
+    {
+        def Material "Sun"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Sun/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (60000, 55000, 48000)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "Earth"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Earth/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.16, 0.32, 0.75)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.55
+                token outputs:surface
+            }
+        }
+
+        def Material "Moon"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Moon/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.42, 0.42, 0.4)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Mercury"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Mercury/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.62, 0.58, 0.52)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "Venus"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Venus/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.92, 0.82, 0.55)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "Mars"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Mars/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.9, 0.45, 0.25)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "Jupiter"
+        {
+            token outputs:surface.connect = </SpaceBackground/Looks/Jupiter/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.85, 0.7, 0.5)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Bodies"
+    {
+        def Sphere "Sun" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Sun>
+            double radius = 695700000
+            matrix4d xformOp:transform = ( (-0.0000013543131205944209, -0.003074703526828789, 0.9999952730870223, 0), (0.00008949141683169797, 0.9999952690832286, 0.0030747036357182257, 0), (-0.9999999959947262, 0.00008949515792503421, -0.0000010791471385227359, 0), (273043734.4352143, 347063074.66375005, -151486264466.08527, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Earth" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Earth>
+            double radius = 6371000
+            matrix4d xformOp:transform = ( (-0.0000013543131205944209, -0.003074703526828789, 0.9999952730870223, 0), (0.00008949141683169797, 0.9999952690832286, 0.0030747036357182257, 0), (-0.9999999959947262, 0.00008949515792503421, -0.0000010791471385227359, 0), (272840178.9103627, -115070002.72371294, -1185304099.5879905, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Moon" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Moon>
+            double radius = 1737400
+            matrix4d xformOp:transform = ( (-0.0000013543131205944209, -0.003074703526828789, 0.9999952730870223, 0), (0.00008949141683169797, 0.9999952690832286, 0.0030747036357182257, 0), (-0.9999999959947262, 0.00008949515792503421, -0.0000010791471385227359, 0), (305375807.009567, -517866244.29560965, -1176209080.8699746, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Mercury" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Mercury>
+            double radius = 2439700
+            matrix4d xformOp:transform = ( (6.446902408962711e-7, 0.07162078921276534, 0.9974319337940436, 0), (0.000011954961722354925, 0.9974319337224216, -0.07162078921534962, 0), (-0.9999999999283318, 0.000011970433813014749, -2.131891599586166e-7, 0), (1116838376.6957963, -57735005344.00542, -187532239617.6966, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Venus" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Venus>
+            double radius = 6051800
+            matrix4d xformOp:transform = ( (6.446902408962711e-7, 0.07162078921276534, 0.9974319337940436, 0), (0.000011954961722354925, 0.9974319337224216, -0.07162078921534962, 0), (-0.9999999999283318, 0.000011970433813014749, -2.131891599586166e-7, 0), (6575087630.31237, -39401170354.40201, -50313484314.06214, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Mars" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Mars>
+            double radius = 3389500
+            matrix4d xformOp:transform = ( (6.446902408962711e-7, 0.07162078921276534, 0.9974319337940436, 0), (0.000011954961722354925, 0.9974319337224216, -0.07162078921534962, 0), (-0.9999999999283318, 0.000011970433813014749, -2.131891599586166e-7, 0), (-3423415839.956743, 229637941870.0834, -124870783020.86342, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Sphere "Jupiter" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </SpaceBackground/Looks/Jupiter>
+            double radius = 69911000
+            matrix4d xformOp:transform = ( (6.446902408962711e-7, 0.07162078921276534, 0.9974319337940436, 0), (0.000011954961722354925, 0.9974319337224216, -0.07162078921534962, 0), (-0.9999999999283318, 0.000011970433813014749, -2.131891599586166e-7, 0), (-8651088456.09378, 568297020027.5204, -705304852001.5494, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+
+    def Xform "Lighting"
+    {
+        def DistantLight "Sun"
+        {
+            float inputs:angle = 0.5304108
+            color3f inputs:color = (1.1248899, 0.96571094, 0.97191083)
+            float inputs:colorTemperature = 6500
+            float inputs:diffuse = 1
+            bool inputs:enableColorTemperature = 0
+            float inputs:exposure = 0
+            float inputs:intensity = 130865.805
+            bool inputs:normalize = 1
+            float inputs:specular = 1
+            matrix4d xformOp:transform = ( (-0.9999999959947262, 0.00008949515792502504, -0.0000010791471383007184, 0), (0.00008949141683168947, 0.9999952690832286, 0.003074703635718217, 0), (0.0000013543131203723754, 0.0030747035268287805, -0.9999952730870223, 0), (0, 0, 0, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def DomeLight "StarDome"
+        {
+            color3f inputs:color = (1, 1, 1)
+            float inputs:colorTemperature = 6500
+            float inputs:diffuse = 0
+            bool inputs:enableColorTemperature = 0
+            float inputs:exposure = 0
+            # Visibility gain for the background image only; diffuse/specular stay zero.
+            float inputs:intensity = 2000
+            bool inputs:normalize = 0
+            float inputs:specular = 0
+            asset inputs:texture:file = @/data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr@
+            token inputs:texture:format = "automatic"
+            matrix4d xformOp:transform = ( (-6.446902408049872e-7, -0.07162078921276539, -0.9974319337940442, 0), (-0.3977879375472878, -0.9151212265507828, 0.06571071037560718, 0), (-0.9174773875913562, 0.396766434150789, -0.028489296056731086, 0), (0, 0, 0, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+

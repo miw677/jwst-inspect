@@ -1,7 +1,7 @@
 """Describe Scripted configuration and controls while reusing the core's parameter definitions.
 
-Ranges and explanatory text belong to this form. Flight formulas and controller decisions remain
-in autonomous; linked braking values are supplied by the common configuration's core-math call.
+The shared core registry supplies names, bounds and steps; this form supplies explanatory text.
+Flight formulas and decisions remain in autonomous. Common configuration supplies derived braking.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from copy import deepcopy
 from dataclasses import asdict
 
 from autonomous.environment.definitions import ScriptedControllerConfig
+from autonomous.environment.parameter_settings import CONTROL_GRIDS, CONTROL_PARAMETERS
 
 
 # ---- Current and historical form ranges -------------------------------------------------------
@@ -22,8 +23,7 @@ LEGACY_RANGES = {
 }
 PARAMETER_RANGES = {
     "scripted": {
-        **LEGACY_RANGES["scripted"],
-        "approach_speed_mps": (0.5, 1), "orbit_speed_mps": (0.5, 1), "abort_speed_mps": (0.5, 1),
+        **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "scripted"},
         "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
     },
 }
@@ -42,7 +42,7 @@ DESCRIPTOR = {
         {"id": "ja-scripted-controls", "title": "05 / SCRIPTED ONLY", "fields": [
             {
                 "id": "ja-gain-radial", "path": "scripted.radial_gain_per_s", "name": "Distance recovery",
-                "native": "Radial position gain kᵣ", "step": 0.01, "digits": 2, "unit": "/s",
+                "native": "Radial position gain kᵣ", "step": 0.01, "digits": 2, "unit": "s⁻¹",
                 "description": (
                     "Turns distance error into a return-speed request. Larger values request faster recovery."
                 ),
@@ -56,7 +56,7 @@ DESCRIPTOR = {
             },
             {
                 "id": "ja-gain-velocity", "path": "scripted.velocity_gain_per_s", "name": "Speed response",
-                "native": "Velocity gain kᵥ", "step": 0.05, "digits": 2, "unit": "/s",
+                "native": "Velocity gain kᵥ", "step": 0.05, "digits": 2, "unit": "s⁻¹",
                 "description": "Sets acceleration or braking toward requested velocity; larger gains correct faster.",
                 "formula": "Acceleration request = kᵥ × (target velocity − current velocity)",
                 "detail": "Below target speed: accelerate. Above it: brake. Available thrust limits acceleration.",
@@ -67,7 +67,7 @@ DESCRIPTOR = {
             },
             {
                 "id": "ja-gain-attitude", "path": "scripted.attitude_gain_per_s2", "name": "Camera alignment",
-                "native": "Attitude gain kₚ", "step": 0.05, "digits": 2, "unit": "/s²",
+                "native": "Attitude gain kₚ", "step": 0.05, "digits": 2, "unit": "s⁻²",
                 "description": "Sets how strongly the spacecraft turns its camera toward the target.",
                 "formula": "Turn-rate request ≈ (kₚ / k𝒹) × pointing error",
                 "detail": (
@@ -75,14 +75,14 @@ DESCRIPTOR = {
                     "Braking angle. Without those limits, the original alignment/damping equation is unchanged."
                 ),
                 "example": {
-                    "template": "At about 10° error and Turn braking {0} /s: request about {1} °/s before limits.",
+                    "template": "At about 10° error and Turn braking {0} s⁻¹: request about {1} °/s before limits.",
                     "terms": [{"input": "ja-gain-angular", "digits": 2},
                               {"factor": 10, "divide_by": "ja-gain-angular", "digits": 1}],
                 },
             },
             {
                 "id": "ja-gain-angular", "path": "scripted.angular_velocity_gain_per_s", "name": "Turn braking",
-                "native": "Angular velocity damping gain k𝒹", "step": 0.05, "digits": 2, "unit": "/s",
+                "native": "Angular velocity damping gain k𝒹", "step": 0.05, "digits": 2, "unit": "s⁻¹",
                 "description": "Applies active braking against rotation to reduce overshoot.",
                 "formula": "Turning acceleration = k𝒹 × (target rate − current rate)",
                 "detail": (
@@ -122,7 +122,9 @@ def describe_controls() -> dict:
     for section in descriptor["sections"]:
         for field in section["fields"]:
             group, name = field["path"].split(".")
+            field["name"], field["unit"] = CONTROL_PARAMETERS[name][1:3]
             field["min"], field["max"] = PARAMETER_RANGES[group][name]
             field["base"] = defaults[group][name]
+            field["step"] = CONTROL_GRIDS[name]["step"]
     descriptor.update(linked_fields=LINKED_FIELDS.copy(), fixed_linked_fields=FIXED_LINKED_FIELDS.copy())
     return descriptor

@@ -1,10 +1,11 @@
-// Display preview of autonomous.environment.flight_math.compute_torque_and_braking (12 kg, 0.8 kg·m²; fixed 0.10 m / 2° allowances).
-export function motionParameters(thrust, speed, angularSpeedRadps=10*Math.PI/180) {
-  const torque=Number((thrust*.1).toFixed(10));
+// Preview of the core braking formulas, using the active scene's server-supplied physical profile.
+export function motionParameters(thrust, speed, angularSpeedRadps=10*Math.PI/180, profile=null, torqueNm=null) {
+  const mass=profile?.mass_kg??12, inertia=profile?.inertia_kgm2??.8;
+  const torque=torqueNm??profile?.torque_default_nm??.05;
   return {
     torque_nm:torque,
-    braking_angle_rad:.8*angularSpeedRadps**2/(2*torque)+2*Math.PI/180,
-    braking_distance_m:12*speed**2/(2*thrust)+.1
+    braking_angle_rad:inertia*angularSpeedRadps**2/(2*torque*(profile?.braking_reserve??1))+angularSpeedRadps*(profile?.delay_s??0)+2*Math.PI/180,
+    braking_distance_m:mass*speed**2/(2*thrust*(profile?.braking_reserve??1))+speed*(profile?.delay_s??0)+.1
   };
 }
 
@@ -20,7 +21,7 @@ export const maneuverRewardFields = ['hover','hover_inspect','abort','abort_insp
 export function setupParameters(root, policyFields=[]) {
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
   const parameterSpecs = [
-    {id:'ja-coverage-angle', name:'Coverage angle', native:'Coverage half-angle β', min:20, max:60, step:5, base:40, digits:0, unit:'°',
+    {id:'ja-coverage-angle', name:'Coverage angle', native:'Coverage half-angle β', min:20, max:60, step:1, base:40, digits:0, unit:'°',
       description:'The half-angle on each side of a viewing direction used to estimate covered direction patches.',
       formula:'N_visible ≈ 256 × (1 − cos β) / 2',
       detail:'β is the angle per side: 40° means an 80° full span. This is a spherical direction-coverage estimate, not the optical camera field of view. Visible patches can include patches already covered.',

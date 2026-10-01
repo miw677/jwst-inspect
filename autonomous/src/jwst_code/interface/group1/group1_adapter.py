@@ -1,7 +1,7 @@
-"""Mount the published Group 1 world and read its scene contract for Group 3.
+"""Mount the independent Group 1 inspection scene and read its contract for Group 3.
 
 Group 1 owns the target geometry, materials, labels, collision meshes, lights and authored zone radii.
-Group 3 supplies its Inspector and overview camera, then applies its own task rules and policy.
+The local composition adds the Inspector, cameras and space background without using Simple.
 Zone radii come from the composed USD; the visual target center remains the documented v1.1 constant.
 USD imports stay inside scene functions so configuration conversion works without Isaac installed.
 """
@@ -14,12 +14,19 @@ from pathlib import Path
 from typing import Any
 
 from autonomous.environment.definitions import FreeFlyerConfig
+from interface.group1.group1_inspector import inspector_mission
 
 
 # ========================================================================================================
 # PUBLISHED ASSET, MOUNT LOCATION AND ZONE NAMES
 # ========================================================================================================
-DEFAULT_GROUP1_SCENE_USD = Path("/data/shared/assets/jwst_inspect_scene_v1.usd")
+DEFAULT_GROUP1_SCENE_USD = Path(__file__).with_name("group1_scene") / "group1_scene.usda"
+GROUP1_SCENE_FILES = {
+    "jwst": DEFAULT_GROUP1_SCENE_USD.with_name("jwst_scene.usda"),
+    "solar": DEFAULT_GROUP1_SCENE_USD,
+}
+GROUP1_SCENE_MODES = tuple(GROUP1_SCENE_FILES)
+DEFAULT_GROUP1_SCENE_MODE = "solar"
 GROUP1_MOUNT_PRIM = "/World/envs/env_0"
 GROUP1_ZONES_SCOPE = "Zones"
 GROUP1_ZONE_NAMES = (
@@ -71,31 +78,42 @@ class Group1SceneSpec:
 # PUBLIC FLOW: MOUNT THE WORLD, READ ITS CONTRACT, DERIVE TASK CONFIGURATION
 # ========================================================================================================
 def mount_group1_scene(
-    stage: Any, *, source_usd_path: str | Path, inspector_template_usd: str | Path,
+    stage: Any, *, source_usd_path: str | Path,
     mount_prim: str = GROUP1_MOUNT_PRIM,
+    scene_mode: str = DEFAULT_GROUP1_SCENE_MODE,
 ) -> Group1SceneSpec:
-    """Reference the complete Group 1 world, add Group 3's Inspector/camera and return its scene contract.
+    """Reference the composed Group 1 scene, validate its Inspector/cameras and return its zone contract.
 
-    Preserve the published geometry, materials, lights and collision meshes. Deactivate only the nested
-    PhysicsScene because Isaac Lab owns the active solver. Both files are checked before stage mutation.
+    Select the independent JWST or Solar composition before loading. An explicit USD path
+    overrides that default. Isaac Lab owns the solver; geometry and lighting come from the chosen file.
     """
-    source_usd = _resolve_usd_file(source_usd_path, label="Group 1 scene USD")
-    template_usd = _resolve_usd_file(inspector_template_usd, label="Group 3 inspector template USD")
+    if scene_mode not in GROUP1_SCENE_MODES:
+        raise ValueError(f"Group 1 scene mode must be one of: {', '.join(GROUP1_SCENE_MODES)}")
+    source_usd = _resolve_usd_file(source_usd_path or GROUP1_SCENE_FILES[scene_mode], label="Group 1 scene USD")
+    from pxr import Sdf, UsdGeom, UsdPhysics
+
+    source_layer = Sdf.Layer.FindOrOpen(source_usd)
+    if not source_layer:
+        raise ValueError(f"Cannot open Group 1 scene USD: {source_usd}")
+    metadata = source_layer.pseudoRoot
+    if metadata.GetInfo("metersPerUnit") != 1.0 or metadata.GetInfo("upAxis") != "Z":
+        raise ValueError("Group 1 composition must declare metersPerUnit=1 and upAxis=Z")
+    if UsdGeom.GetStageMetersPerUnit(stage) != 1.0 or UsdGeom.GetStageUpAxis(stage) != "Z":
+        raise ValueError("The simulation stage must use metres and Z-up for Group 1")
 
     # Reference the published default world, including its asset hierarchy and relative dependencies.
     mounted_world = stage.DefinePrim(mount_prim, "Xform")
     mounted_world.GetReferences().AddReference(source_usd)
     mounted_world.SetCustomDataByKey("group1_source_usd", source_usd)
 
-    # Simple remains the template for our controlled body and overview camera, not a second target scene.
-    _add_template_reference(
-        stage, destination=f"{mount_prim}/Inspector", template_usd=template_usd,
-        template_prim="/Scene/Inspector", type_name="Xform",
-    )
-    _add_template_reference(
-        stage, destination=f"{mount_prim}/OverviewCamera", template_usd=template_usd,
-        template_prim="/Scene/OverviewCamera", type_name="Camera",
-    )
+    # Each composition owns its Inspector model and cameras.
+    inspector = stage.GetPrimAtPath(f"{mount_prim}/Inspector")
+    if not inspector or not inspector.HasAPI(UsdPhysics.RigidBodyAPI):
+        raise ValueError("Group 1 composition must contain an Inspector rigid body")
+    for camera_path in ("Inspector/InspectionCamera", "OverviewCamera"):
+        camera = stage.GetPrimAtPath(f"{mount_prim}/{camera_path}")
+        if not camera or not camera.IsA(UsdGeom.Camera):
+            raise ValueError(f"Group 1 composition is missing camera {camera_path}")
 
     # Removing the nested solver must not disable Group 1's static collision geometry.
     group1_physics_scene = stage.GetPrimAtPath(f"{mount_prim}/PhysicsScene")
@@ -152,12 +170,13 @@ def mission_config_from_group1(base: FreeFlyerConfig, scene: Group1SceneSpec) ->
     from autonomous.environment.task_rules import derive_config_from_scene_zones
 
     return derive_config_from_scene_zones(
-        base, keepout_m=scene.keepout_m, standoff_m=scene.standoff_m, outer_range_m=scene.outer_range_m,
+        inspector_mission(base), keepout_m=scene.keepout_m, standoff_m=scene.standoff_m,
+        outer_range_m=scene.outer_range_m,
     )
 
 
 # ========================================================================================================
-# PRIVATE USD HELPERS: FILE VALIDATION, TEMPLATE REFERENCES AND ZONE MEASUREMENT
+# PRIVATE USD HELPERS: FILE VALIDATION AND ZONE MEASUREMENT
 # ========================================================================================================
 def _resolve_usd_file(path: str | Path, *, label: str) -> str:
     """Resolve a local file to an absolute path or raise a labelled error; USD composition happens later."""
@@ -165,16 +184,6 @@ def _resolve_usd_file(path: str | Path, *, label: str) -> str:
     if not resolved.is_file():
         raise FileNotFoundError(f"{label} not found: {resolved}")
     return str(resolved)
-
-
-def _add_template_reference(
-    stage: Any, *, destination: str, template_usd: str, template_prim: str, type_name: str,
-) -> None:
-    """Define the destination prim and reference the specified Inspector or camera prim from its template."""
-    from pxr import Sdf
-
-    prim = stage.DefinePrim(destination, type_name)
-    prim.GetReferences().AddReference(Sdf.Reference(template_usd, Sdf.Path(template_prim)))
 
 
 def _read_zone_radius_and_center(

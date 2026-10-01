@@ -1,0 +1,244 @@
+"""Search BC training configurations against one frozen dataset split and publish reusable candidates.
+
+This module trains numerical models only. Native candidate flights and final held-out testing are
+orchestrated by the workflow launcher; test errors never guide the search.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
+import multiprocessing
+import os
+import hashlib
+import json
+from pathlib import Path
+import shutil
+
+import torch
+
+from autonomous.behavior_cloning.p2_dataset import write_json
+from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
+from autonomous.behavior_cloning.automl_settings import require_optuna, suggest_parameters, training_space
+
+
+def run_training_search(reference, options, folder, *, services):
+    """Run stage 3 on the allocated GPU and bind its model artifact to the verified dataset lineage."""
+    dataset = services.verify_reference(reference)
+    if not torch.cuda.is_available():
+        raise RuntimeError("GPU training requested but CUDA is unavailable in this allocation")
+    tune_bc(dataset, folder, space=options["training_space"], trials=options["training_trials"],
+            epochs=options["epochs"], patience=options["patience"], seed=options["seed"],
+            shortlist=options["shortlist"], device="cuda:0")
+    context = read_json(dataset / "learning_context.json", {})
+    context["dataset"] = reference
+    dataset_seeds = {episode["seed"] for episode in read_json(dataset / "manifest.json")["episodes"]}
+    context["excluded_seeds"] = sorted(set(context.get("excluded_seeds", [])) | dataset_seeds)
+    atomic_json(folder / "learning_context.json", context)
+    return services.artifact_reference("model", folder)
+
+
+def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
+            seed=20260904, device="cuda:0", shortlist=3):
+    """Run or resume mixed-parameter TPE search; retain candidates and reserve the test split untouched."""
+    if type(trials) is not int or trials < 1 or type(shortlist) is not int or not 1 <= shortlist <= trials:
+        raise ValueError("Positive trial budget and a shortlist within that budget are required")
+    optuna = require_optuna()
+    source, output = Path(dataset).resolve(strict=True), Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    space = training_space(space)
+    settings = {"space": space, "trials": trials, "epochs": epochs, "patience": patience, "seed": seed,
+                "shortlist": shortlist, "dataset": str(source),
+                "dataset_sha256": hashlib.sha256((source / "manifest.json").read_bytes()).hexdigest(),
+                "source_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                  for p in Path(__file__).parent.glob("*.py")}}
+    fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+    path = output / "automl_search.json"
+    if path.is_file():
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if state["fingerprint"] != fingerprint:
+            raise ValueError("BC search configuration changed; use a new result directory")
+    else:
+        state = {"schema": "jwst-bc-automl-v1", "fingerprint": fingerprint, "settings": settings,
+                 "state": "running", "trials": [], "importance": {}, "selected": None}
+    study = optuna.create_study(
+        study_name="bc-training", storage="sqlite:///" + (output / "training.sqlite3").as_posix(),
+        direction="minimize", load_if_exists=True,
+        sampler=optuna.samplers.TPESampler(seed=seed, n_startup_trials=min(6, trials)),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=min(4, trials), n_warmup_steps=5),
+    )
+    if study.user_attrs.get("fingerprint") not in (None, fingerprint):
+        raise ValueError("BC study database differs from its frozen configuration")
+    study.set_user_attr("fingerprint", fingerprint)
+    if not study.trials:
+        study.enqueue_trial({key: item["value"] for key, item in space.items()})
+    write_json(path, state)
+    workers = min(trials, int(os.environ.get("JWST_GPU_WORKERS", "1")))
+    if workers < 1:
+        raise ValueError("Measured GPU worker count must be positive")
+    pool = (ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
+            if workers > 1 else None)
+    pending = {}
+    training_data = None
+    state['workers'] = workers
+    index = 0
+    try:
+        while index < trials or pending:
+            while index < trials and len(pending) < workers:
+                if index < len(state['trials']) and state['trials'][index]['state'] in ('completed', 'pruned'):
+                    index += 1
+                    continue
+                if index < len(state['trials']):
+                    entry = state['trials'][index]
+                    frozen = next(t for t in study.trials if t.number == entry['number'])
+                    if frozen.state.is_finished():
+                        if frozen.state == optuna.trial.TrialState.COMPLETE:
+                            report = read_json(Path(entry['directory']) / 'training_report.json')
+                            entry.update(state='completed', validation_mse=report['best_validation_mse'],
+                                         best_epoch=report['best_epoch'], artifact_sha256=candidate_hashes(entry['directory']))
+                        elif frozen.state == optuna.trial.TrialState.PRUNED:
+                            entry['state'] = 'pruned'
+                        else:
+                            raise ValueError('Cannot resume a failed training trial')
+                        write_json(path, state)
+                        index += 1
+                        continue
+                    trial = optuna.trial.Trial(study, frozen._trial_id)
+                else:
+                    recorded = {entry['number'] for entry in state['trials']}
+                    orphaned = [trial for trial in study.trials
+                                if trial.state == optuna.trial.TrialState.RUNNING and trial.number not in recorded]
+                    trial = optuna.trial.Trial(study, orphaned[0]._trial_id) if orphaned else study.ask()
+                    entry = {'index': index, 'number': trial.number, 'state': 'running', 'attempts': [],
+                             'parameters': suggest_parameters(trial, space), 'validation_mse': None}
+                    state['trials'].append(entry)
+                directory = output / 'candidates' / f"trial_{index:04d}_attempt_{len(entry['attempts']) + 1:02d}"
+                entry['attempts'].append(str(directory))
+                entry.update(state='running', directory=str(directory))
+                state.update(state='running', active_trial=index + 1)
+                write_json(path, state)
+                task = {'source': str(source), 'directory': str(directory), 'parameters': entry['parameters'],
+                        'epochs': epochs, 'patience': patience, 'seed': seed, 'index': index, 'device': device,
+                        'dataset_sha256': settings['dataset_sha256'], 'trial_id': trial._trial_id,
+                        'storage': 'sqlite:///' + (output / 'training.sqlite3').as_posix(), 'trials': trials}
+                index += 1
+                if pool:
+                    pending[pool.submit(train_search_candidate, task)] = (entry, trial)
+                else:
+                    if training_data is None:
+                        training_data = PreparedTrainingData(source, seed)
+                    result = train_search_candidate(task, training_data=training_data, trial=trial)
+                    finish_search_candidate(result, entry, trial, study)
+                    state['current'] = read_json(directory / 'training_progress.json')
+                    write_json(path, state)
+            if pending:
+                finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    entry, trial = pending.pop(future)
+                    finish_search_candidate(future.result(), entry, trial, study)
+                    state['current'] = read_json(Path(entry['directory']) / 'training_progress.json')
+                write_json(path, state)
+    except BaseException as exc:
+        for entry in state['trials']:
+            if entry['state'] == 'running':
+                entry.update(state='interrupted', error=str(exc))
+        state.update(state='interrupted')
+        write_json(path, state)
+        if pool:
+            for process in pool._processes.values():
+                if process.is_alive():
+                    process.terminate()
+        raise
+    finally:
+        if pool:
+            pool.shutdown(wait=True, cancel_futures=True)
+    completed = sorted((t for t in state["trials"] if t["state"] == "completed"), key=lambda t: t["validation_mse"])
+    if not completed:
+        raise RuntimeError("No BC candidate completed training")
+    state.update(state="completed", selected=completed[0]["index"], shortlist=completed[:shortlist])
+    if len(completed) >= 8:
+        try:
+            state["importance"] = optuna.importance.get_param_importances(
+                study, evaluator=optuna.importance.FanovaImportanceEvaluator(seed=seed))
+        except (ValueError, RuntimeError):
+            state["importance"] = {}
+    publish_candidate(completed[0]["directory"], output)
+    state.update(active_trial=completed[0]["index"] + 1,
+                 current=json.loads((output / "training_progress.json").read_text(encoding="utf-8")))
+    write_json(path, state)
+    return state
+
+
+def publish_candidate(source, output):
+    """Copy one completed candidate into the standard model artifact layout and fix its playback path."""
+    source, output = Path(source).resolve(), Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    for name in ("policy.pt", "training_report.json", "bc_run_config.json", "training_progress.json"):
+        if (source / name).is_file():
+            temporary = output / (name + ".tmp")
+            shutil.copyfile(source / name, temporary)
+            temporary.replace(output / name)
+    config = output / "bc_run_config.json"
+    if config.is_file():
+        value = json.loads(config.read_text(encoding="utf-8"))
+        value["checkpoint"] = str(output / "policy.pt")
+        write_json(config, value)
+
+
+def candidate_hashes(directory):
+    """Bind candidate weights and playback metadata to the search receipt before flight selection."""
+    return {name: hashlib.sha256((Path(directory) / name).read_bytes()).hexdigest()
+            for name in ("policy.pt", "training_report.json", "bc_run_config.json")
+            if (Path(directory) / name).is_file()}
+
+
+# A spawned candidate worker verifies and retains one dataset; the parent owns study proposals and results.
+_worker_data = None
+
+
+def train_search_candidate(task, *, training_data=None, trial=None):
+    """Train one proposed candidate in an isolated process and report pruning against the same frozen split."""
+    global _worker_data
+    optuna = require_optuna()
+    if trial is None:
+        study = optuna.load_study(study_name='bc-training', storage=task['storage'],
+            pruner=optuna.pruners.MedianPruner(n_startup_trials=min(4, task['trials']), n_warmup_steps=5))
+        trial = optuna.trial.Trial(study, task['trial_id'])
+    if training_data is None:
+        key = (task['source'], task['seed'], task['dataset_sha256'])
+        if _worker_data is None or _worker_data[0] != key:
+            _worker_data = (key, PreparedTrainingData(task['source'], task['seed']))
+        training_data = _worker_data[1]
+    if training_data.manifest_sha256 != task['dataset_sha256']:
+        raise ValueError('Demonstration manifest changed after search configuration was frozen')
+    previous = set(trial._get_latest_trial().intermediate_values)
+
+    def report_epoch(epoch, metrics):
+        """Keep genuine epoch feedback while preventing resumed attempts from overwriting earlier reports."""
+        if epoch not in previous:
+            trial.report(metrics['validation']['mse'], epoch)
+        if epoch > max(previous, default=0) and trial.should_prune():
+            raise optuna.TrialPruned()
+
+    parameters = task['parameters']
+    try:
+        report = train_candidate(task['source'], Path(task['directory']), epochs=task['epochs'],
+            patience=task['patience'], device=task['device'], seed=task['seed'] + task['index'],
+            split_seed=task['seed'], evaluate_test=False, on_epoch=report_epoch,
+            hidden_sizes=(parameters['hidden_width'],) * parameters['hidden_layers'],
+            learning_rate=parameters['learning_rate'], batch_size=parameters['batch_size'],
+            history_steps=parameters['history_steps'], weight_decay=parameters['weight_decay'],
+            training_data=training_data)
+        return {'state': 'completed', 'validation_mse': report['best_validation_mse'],
+                'best_epoch': report['best_epoch'], 'artifact_sha256': candidate_hashes(Path(task['directory']))}
+    except optuna.TrialPruned:
+        return {'state': 'pruned'}
+
+
+def finish_search_candidate(result, entry, trial, study):
+    """Let the study owner commit one finished candidate before updating its JSON receipt."""
+    optuna = require_optuna()
+    entry.update(result)
+    if result['state'] == 'pruned':
+        study.tell(trial, state=optuna.trial.TrialState.PRUNED, skip_if_finished=True)
+    else:
+        study.tell(trial, result['validation_mse'], skip_if_finished=True)

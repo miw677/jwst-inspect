@@ -2,7 +2,7 @@
 import sys
 from types import SimpleNamespace
 
-from autonomous.environment.definitions import FreeFlyerConfig
+from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControllerConfig
 from interface.isaac.isaac_policy import isaac_scripted
 
 
@@ -10,9 +10,10 @@ def test_default_controller_does_not_import_ppo_backend(monkeypatch):
     """Default controller does not import ppo backend."""
     mission = FreeFlyerConfig()
     sentinel = object()
-    def create(config):
+    def create(config, parameters):
         """Verify the scripted configuration and return the controller fixture."""
         assert config is mission
+        assert parameters == ScriptedControllerConfig()
         return sentinel
     monkeypatch.setitem(sys.modules, "autonomous.controllers.scripted_controller",
                         SimpleNamespace(ScriptedFlightController=create))

@@ -8,6 +8,7 @@ Only the reviewed Factory renderer is reused: no dataset randomization, model in
 from __future__ import annotations
 
 import asyncio
+import builtins
 import hashlib
 import importlib.util
 import json
@@ -30,7 +31,10 @@ from interface.isaac.isaac_camera_display import (
 # FACTORY REVISION AND CAPTURE WAIT LIMITS
 # ========================================================================================================
 # Private Factory hooks were reviewed at this exact revision; refuse silent API drift.
-FACTORY_SHA256 = "202f7fdba1f357e4faeef06f57e50b765a3363a8e3c9ed70f50ad0adf71696ff"
+FACTORY_SHA256 = "e58267475ecbb9a2a659e3ccb6c381ff0793fc4ef389cd0cf1b1e94cedfcc213"
+FACTORY_LABELS_SHA256 = "895377f8c69cc7b26388313dba8d26a134d8a7292028824e6c27fee9e6394f83"
+GROUP2_SCHEMA_REFERENCE = "/data/groups/benchmark/source/interface/synthetic_schema_v2.json"
+GROUP2_SCHEMA_SHA256 = "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b"
 CAPTURE_MAX_UPDATES = 2000
 PNG_WRITE_TIMEOUT_S = 30.0
 
@@ -43,7 +47,7 @@ class Group2Capture:
 
     def __init__(
         self, *, factory_root, out_dir, scene_metadata, snapshot, storage_root,
-        save_mode=0, keep_episodes=3, resolution=(1920, 1080), pt_spp=128,
+        save_mode=0, keep_episodes=3, resolution=(2464, 2056), pt_spp=128,
         cadence_steps=None, archive_enabled=True, retention_root=None,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
@@ -188,6 +192,7 @@ class Group2Capture:
 
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
+            record.update(self._group2_alignment(record))
             record = self.storage.commit_pair(
                 record,
                 realtime_rgb=Path(self.factory.output_dir) / f"rgb_rt_{frame_id:04d}.png",
@@ -208,7 +213,7 @@ class Group2Capture:
     def _build_frame_record(self, *, frame_id: int, episode: int, seed: int, step: int, dt_s: float, true_state):
         """Build the pre-render record with unchanged fields/order and an isolated single-Inspector truth snapshot."""
         return {
-            "schema_version": "group3-live-capture-v1", "frame_id": frame_id,
+            "schema_version": "group3-live-capture-v2", "frame_id": frame_id,
             "episode_id": episode, "seed": seed, "control_step": step,
             "sim_time_s": step * dt_s, "dt_s": dt_s, "state_source": "truth",
             "capture_backend": "independent_viewport_capture", "factory_sha256": FACTORY_SHA256,
@@ -238,6 +243,7 @@ class Group2Capture:
         self.factory.output_dir = str(self.storage.prepare_frame())
         camera = self.sensor_camera.camera
         record["camera_calibration"] = {
+            "projection": str(camera.GetProjectionAttr().Get()),
             "focal_length": camera.GetFocalLengthAttr().Get(),
             "horizontal_aperture": camera.GetHorizontalApertureAttr().Get(),
             "vertical_aperture": camera.GetVerticalApertureAttr().Get(),
@@ -245,19 +251,78 @@ class Group2Capture:
             "usd_camera_convention": "-Z forward, +Y up",
         }
 
+    def _group2_alignment(self, record: dict) -> dict:
+        """Build the available schema-v2 camera/pair fields from actual frozen render state.
+
+        This is a continuous-flight RGB subset, not the full randomized/semantic FrameRecord contract.
+        Matrices retain USD row-vector layout; existing target-relative body columns stay untouched.
+        """
+        transform = np.asarray(record["camera_world_transform_gt"], dtype=float)
+        if transform.shape != (4, 4) or not np.isfinite(transform).all():
+            raise ValueError("Camera world transform must be a finite 4x4 USD row-vector matrix")
+        position = transform[3, :3]
+        forward = -transform[2, :3]
+        distance = float(np.linalg.norm(position - np.asarray(self.scene["visual_target_center_m"])))
+        optics = record["camera_calibration"]
+        width, height = self.factory.width, self.factory.height
+        fx = width * optics["focal_length"] / optics["horizontal_aperture"]
+        fy = height * optics["focal_length"] / optics["vertical_aperture"]
+        inspector = self.scene.get("source_contract", {}).get("inspector", {})
+        folder = f"step_{record['control_step']:08d}"
+        return {
+            "group2_schema_reference": GROUP2_SCHEMA_REFERENCE, "group2_schema_sha256": GROUP2_SCHEMA_SHA256,
+            "group2_contract_scope": "continuous_flight_rgb_camera_and_pair_subset",
+            "cameras": {self.camera_path: {
+                "strategy": "continuous_physx_flight", "camera_path": self.camera_path,
+                "position": position.tolist(), "look_at": (position + forward * distance).tolist(),
+                "distance": distance,
+                "intrinsics": {key: optics[key] for key in (
+                    "projection", "focal_length", "horizontal_aperture", "vertical_aperture", "clipping_range",
+                )},
+            }},
+            "counterfactual": True, "resolution": [width, height],
+            "realtime": {"renderer": self.factory.realtime_renderer, "rgb": f"{folder}/rgb_rt.png"},
+            "pathtraced": {"renderer": self.factory.pathtraced_renderer,
+                           "samples_per_pixel": self.factory.pathtracing_spp, "rgb": f"{folder}/rgb_pt.png"},
+            "controls": {"same_randomized_state": True, "same_camera": True, "same_render_product": True,
+                         "same_resolution": True, "renderer_only_difference": True},
+            "intrinsics_pixels": [[fx, 0, width / 2], [0, fy, height / 2], [0, 0, 1]],
+            "inspector_profile": inspector.get("profile"),
+            "inspector_spec_sha256": inspector.get("source_sha256"),
+            "matrix_convention": "USD row vectors; translation in row 3; camera -Z forward, +Y up",
+            "camera_look_at_semantics": "point on actual optical axis at target-centre range; not a pose estimate",
+        }
+
 
 # ========================================================================================================
 # FACTORY ADAPTATION: VERIFIED SOURCE, PAIR ORDER AND SINGLE-RENDERER CAPTURE
 # ========================================================================================================
 def load_verified_factory_class(root: str):
-    """Verify the external replicator.py hash before executing its bytes and returning ReplicatorManager."""
+    """Verify both executable files, isolate Factory imports and leave shared source/cache paths untouched."""
     path = Path(root).expanduser().resolve() / "factory" / "replicator.py"
     source = path.read_bytes()
     digest = hashlib.sha256(source).hexdigest()
     if digest != FACTORY_SHA256:
         raise RuntimeError(f"Factory source changed; review capture adapter before use: {path} ({digest})")
+    labels_path = path.with_name("class_labels.py")
+    labels_source = labels_path.read_bytes()
+    if hashlib.sha256(labels_source).hexdigest() != FACTORY_LABELS_SHA256:
+        raise RuntimeError(f"Factory class_labels source changed; review adapter before use: {labels_path}")
+    labels_spec = importlib.util.spec_from_file_location("_jwst_g2_class_labels", labels_path)
+    labels = importlib.util.module_from_spec(labels_spec)
+    exec(compile(labels_source, str(labels_path), "exec"), labels.__dict__)
+
+    def capture_import(name, globals=None, locals=None, fromlist=(), level=0):
+        """Resolve only the reviewed Factory dependency; never borrow a different installed factory package."""
+        if name == "factory.class_labels" and fromlist and not level:
+            return labels
+        if name == "factory" or name.startswith("factory."):
+            raise ImportError(f"Offline Factory hook is not part of the live capture adapter: {name}")
+        return builtins.__import__(name, globals, locals, fromlist, level)
+
     spec = importlib.util.spec_from_file_location("_jwst_external_g2_capture", path)
     module = importlib.util.module_from_spec(spec)
+    module.__dict__["__builtins__"] = {**vars(builtins), "__import__": capture_import}
     # Execute verified bytes without creating __pycache__ beside the external source.
     exec(compile(source, str(path), "exec"), module.__dict__)
     return module.ReplicatorManager
@@ -274,6 +339,8 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             resolution = self.config["camera"]["resolution"]
             self.width, self.height = int(resolution["width"]), int(resolution["height"])
             self.render_product_path = viewport.render_product_path
+            # Keep the live sensor path explicit: upstream annotator generation advances its own orchestrator.
+            self.capture_strategy = "viewport"
             self.initialized = True
 
         def capture_pair_steps(self, frame_id, camera_path):
@@ -296,7 +363,10 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
                 ):
                     self.settings.set(f"/rtx/pathtracing/{key}", value)
             viewport.camera_path = camera_path
-            viewport.set_texture_resolution((self.width, self.height))
+            resolution = (self.width, self.height)
+            if resolution != getattr(self, "_last_viewport_resolution", None):
+                viewport.set_texture_resolution(resolution)
+                self._last_viewport_resolution = resolution
             yield from wait_for_viewport_frames_steps(viewport)
             self._validate_render_product(camera_path)
             if validate_view is not None:

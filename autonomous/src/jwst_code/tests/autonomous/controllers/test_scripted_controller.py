@@ -11,6 +11,35 @@ import pytest
 torch = pytest.importorskip("torch")
 
 
+def test_published_tensor_uses_euler_equation_and_camera_roll(monkeypatch):
+    """Recover commanded acceleration via Euler's equation at a rotated, spinning, unsaturated state."""
+    from interface.group1.group1_inspector import inspector_mission
+    from autonomous.environment.flight_math import rotate_vectors_xyzw
+
+    simple = FreeFlyerConfig()
+    published = inspector_mission(simple)
+    new = ScriptedFlightController(published)
+    quat = (.01, -.02, .015, math.sqrt(1 - .01**2 - .02**2 - .015**2))
+    omega = (.00005, -.00006, .00004)
+    desired = torch.tensor([[.0001, -.0001, .0001]], dtype=torch.float64)
+    monkeypatch.setattr(new, '_compute_target_angular_velocity', lambda *args: desired)
+    obs = _observation(quaternion=quat, angular_velocity=omega, cfg=published)
+    torque = new._compute_torque_command(obs) * published.max_torque_nm
+    q = torch.tensor([quat], dtype=torch.float64)
+    inv = q.clone(); inv[:, :3] *= -1
+    w = rotate_vectors_xyzw(inv, torch.tensor([omega], dtype=torch.float64))
+    inertia = torch.tensor(published.inertia_tensor_body_kgm2, dtype=torch.float64)
+    torque_body = rotate_vectors_xyzw(inv, torque)
+    accel_body = torch.linalg.solve(inertia, (torque_body - torch.linalg.cross(w, w @ inertia.T)).T).T
+    reference = new.policy_cfg.angular_velocity_gain_per_s * (desired - torch.tensor([omega]))
+    torch.testing.assert_close(rotate_vectors_xyzw(q, accel_body), reference)
+    assert torque.abs().max() <= published.max_torque_nm
+    # Identity already points along -X with +Z up; the new mount must not introduce a 90-degree roll.
+    identity = torch.tensor([[0., 0., 0., 1.]], dtype=torch.float64)
+    target = new._compute_target_body_quaternion(_observation(), identity, torch.tensor([[-1., 0., 0.]]))
+    torch.testing.assert_close(target.abs(), identity)
+
+
 def _observation(
     *,
     position=(26.0, 0.0, 0.0),
@@ -97,16 +126,16 @@ def test_scripted_controller_brakes_smoothly_before_standoff():
 def test_dashboard_braking_and_full_selected_velocity_cap_reach_controller():
     from interface.dashboard.dashboard_config import validate_config, mission_config
     from autonomous.environment.definitions import ScriptedControllerConfig
-    config=validate_config({'mission':{'max_thrust_n':1,'velocity_limit_mps':.5},
-                            'scripted':{'approach_speed_mps':1,'orbit_speed_mps':1}})
+    config=validate_config({'scene':'simple','mission':{'max_thrust_n':1,'velocity_limit_mps':.5},
+                            'scripted':{'approach_speed_mps':.8,'orbit_speed_mps':.8}})
     mission=mission_config(FreeFlyerConfig(),config)
     controller=ScriptedFlightController(mission,ScriptedControllerConfig(**config['scripted']))
     radial=torch.tensor(((1.,0.,0.),),dtype=torch.float64)
     error=torch.tensor((.4,),dtype=torch.float64)
     off=torch.tensor((False,))
     velocity=controller._compute_target_velocity(radial,mission.standoff_m+error,error,off,off)
-    # 1.6 m configured ramp: 0.4 / 1.6 * 1 m/s = 0.25 m/s inward.
-    torch.testing.assert_close(velocity,torch.tensor(((-.25,0.,0.),),dtype=torch.float64))
+    # 1.6 m configured ramp: 0.4 / 1.6 * 0.8 m/s = 0.20 m/s inward.
+    torch.testing.assert_close(velocity,torch.tensor(((-.20,0.,0.),),dtype=torch.float64))
     inspect=controller._compute_target_velocity(radial,torch.tensor((mission.standoff_m,)),
         torch.zeros(1),off,~off,torch.tensor(((0.,0.,1.),),dtype=torch.float64))
     # Combined inspection request uses the full selected cap, not 0.9 * 0.5.

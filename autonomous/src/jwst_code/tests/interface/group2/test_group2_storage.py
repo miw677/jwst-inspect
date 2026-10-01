@@ -259,7 +259,9 @@ def rows(episode):
     """Keep the original 17 export columns followed by episode and capture phase."""
     with (episode / "flight_data.csv").open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == HEADER.split(",") + ["episode_id", "phase"]
+        from interface.group2.group2_storage import CSV_COLUMNS
+        assert reader.fieldnames == list(CSV_COLUMNS)
+        assert reader.fieldnames[:19] == HEADER.split(",") + ["episode_id", "phase"]
         return list(reader)
 
 @pytest.mark.parametrize("cadence", [1, 10, 50, 100])

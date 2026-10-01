@@ -19,11 +19,14 @@ async function connect(){
     if(!host||!/^[-a-zA-Z0-9.]+$/.test(host))throw Error('Invalid stream host');
     const signal=Number(params.get('signal')),media=Number(params.get('media'));
     if(![signal,media].every(v=>Number.isInteger(v)&&v>0&&v<=65535))throw Error('Invalid stream port');
+    const width=Number(params.get('width')),height=Number(params.get('height'));
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||width>7680||height<1||height>4320)
+      throw Error('Invalid stream resolution');
     if(client)await client.stop();
     client=new AppStreamer();status.textContent='Connecting to the ready renderer…';
     await client.connect({streamSource:StreamType.DIRECT,logLevel:LogLevel.WARN,streamConfig:{
       server:host,signalingServer:host,signalingPort:signal,mediaServer:host,mediaPort:media,
-      width:1280,height:720,fps:30,videoElementId:'remote-video',audioElementId:'remote-audio',
+      width,height,fps:30,videoElementId:'remote-video',audioElementId:'remote-audio',
       enableMic:false,authenticate:false,forceWSS:false,autoLaunch:true,
       onStart:event=>{if(token===generation)status.textContent=event.status===EventStatus.SUCCESS?'Connected · waiting for video frames':'Connecting · '+(event.info||event.status);},
       onStop:()=>{if(token===generation){status.textContent='Stream disconnected · use Reconnect to retry';retry(token);}},

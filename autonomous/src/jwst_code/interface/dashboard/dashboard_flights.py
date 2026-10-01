@@ -27,6 +27,7 @@ from interface.dashboard.dashboard_workstation import (
     read_json,
 )
 from interface.policy_registry import POLICIES
+from interface.task_storage import TaskStorage
 
 
 # ---- Task, control and result contracts -------------------------------------------------------
@@ -48,10 +49,11 @@ class FlightTasks:
 
     # ---- Initialization and available capabilities -------------------------------------------
 
-    def __init__(self, root, *, project=None, execute=subprocess.run):
+    def __init__(self, root, *, project=None, execute=subprocess.run, layout="dashboard"):
         """Create the record root and backend; allow an isolated scheduler transport."""
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.storage = TaskStorage(self.root, layout=layout)
         self.project = Path(project or Path(__file__).resolve().parents[2]).resolve()
         self.backend = WorkstationBackend(self.root, self.project, execute=execute)
         self.lock = threading.RLock()
@@ -76,6 +78,8 @@ class FlightTasks:
         )
         return {
             "can_launch": can_launch, "launch_reason": launch_reason,
+            "gpu_limits": self.backend.limits(),
+            "automatic_gpu_plan": self.backend.needs_plan(),
             "controllers": {policy.name: policy.available for policy in POLICIES},
             "perception": False, "r2p": False,
             "stream_client": (self.project / "interface/dashboard/dashboard_static/vendor/stream.js").is_file(),
@@ -94,14 +98,16 @@ class FlightTasks:
         if config["stream"] and not available["stream_client"]:
             raise ValueError("Build the WebRTC browser client before starting a streamed run")
 
-        with self.lock:
+        self.backend.validate_allocation(config["gpu_slices"], config["wall_time_minutes"])
+        with self.lock, self.backend.submission_guard():
+            if getattr(self, "learning", None) and self.learning.has_active_job():
+                raise ValueError("Finish or cancel the current learning job before starting a flight")
             # One active run owns the image cadence sequence and stream port.
             if any(child["state"] not in TERMINAL for item in self.list() for child in item["children"]):
                 raise ValueError("Finish the current run before starting another")
 
-            run_id = uuid.uuid4().hex
-            directory = self._run_directory(run_id)
-            directory.mkdir()
+            mode = "webrtc" if config["stream"] else "headless"
+            run_id, directory = self.storage.create("flight", f"{config['controller']}_{mode}")
             item = {"id": run_id, "created_at": time.time(), "config": config, "children": []}
             scene = config["scene"]
             child = {
@@ -146,6 +152,8 @@ class FlightTasks:
 
                 FlightControl.request(folder, command)
                 if command == "stop":
+                    if self.backend.request_preparation_stop(child):
+                        continue
                     if child["state"] == "waiting":
                         child["state"] = "cancelled"
                     elif child["state"] == "queued" and status["state"] == "queued" and child["job_id"]:
@@ -178,13 +186,21 @@ class FlightTasks:
         item = read_json(directory / "comparison.json")
         if item is None:
             raise FileNotFoundError("Run not found")
+        item["directory"] = str(directory)
         for child in item["children"]:
             folder = self.backend.output_folder(directory, child)
+            gpu = read_json(directory / 'gpu/status.json', {}) if child.get('gpu_request') else {}
+            if gpu:
+                child['gpu_preparation'] = gpu
+                if gpu.get('state') != 'completed':
+                    child.update(state=gpu['state'], error=gpu.get('error'))
             fallback_status = {
                 "state": child["state"], "saved_rows": 0, "latest": None,
                 "summaries": [], "error": child.get("error"),
             }
             child["status"] = read_json(folder / "status.json", fallback_status)
+            if gpu and gpu.get('state') in ('failed', 'cancelled', 'submission_unknown'):
+                child['status'].update(state=gpu['state'], error=gpu.get('error'))
             if child["state"] in TERMINAL and child["status"]["state"] not in TERMINAL:
                 child["status"]["state"] = "interrupted"
                 child["status"]["error"] = "Worker ended before final status; durable telemetry is retained."
@@ -205,6 +221,8 @@ class FlightTasks:
                     and stream.get("media_port") == STREAM_UDP_BASE + port - STREAM_TCP_BASE
                 ):
                     child.update(stream_host=host, signal_port=port, media_port=stream["media_port"])
+                    child["stream_width"] = stream.get("width")
+                    child["stream_height"] = stream.get("height")
         return item
 
     def list(self):
@@ -327,18 +345,13 @@ class FlightTasks:
     # ---- Record paths and backend-specific state reconciliation -------------------------------
 
     def _run_directory(self, run_id):
-        """Validate a hexadecimal run ID and keep its directory directly under the task root."""
-        if not re.fullmatch(r"[a-f0-9]{32}", run_id):
-            raise ValueError("Invalid run ID")
-        directory = self.root / run_id
-        if directory.is_symlink() or directory.resolve().parent != self.root:
-            raise ValueError("Invalid run directory")
-        return directory
+        """Resolve current and historical flight paths through the shared storage contract."""
+        return self.storage.directory(run_id, "flight")
 
     def _recent_run_ids(self):
         """Select the newest durable IDs without reading display-only worker artifacts."""
         # Polling rewrites comparison.json, so mtime cannot determine history order.
-        records = [read_json(path) for path in self.root.glob("*/comparison.json")]
+        records = [read_json(path) for path in self.storage.records("flight")]
         newest = sorted(records, key=lambda record: record["created_at"], reverse=True)[:HISTORY_LIMIT]
         return [record["id"] for record in newest]
 
@@ -346,11 +359,19 @@ class FlightTasks:
     def _poll_slurm_worker(self, directory, child):
         """Reconcile scheduler state with durable worker completion, preserving partial results."""
         status = read_json(self.backend.output_folder(directory, child) / "status.json", {})
+        gpu = read_json(directory / 'gpu/status.json', {}) if child.get('gpu_request') else {}
+        if gpu and gpu.get('state') in ('failed', 'cancelled', 'submission_unknown'):
+            child.update(state=gpu['state'], error=gpu.get('error'))
+            return
         if child.get("backend") == "seat":
             # Read old results without reviving the retired broker or treating its name as a Slurm ID.
             child["state"] = status.get("state") if status.get("state") in TERMINAL else "interrupted"
             return
         if not child["job_id"]:
+            return
+        if child.get("owns_allocation") is False and status.get("state") in TERMINAL:
+            # A borrowed allocation may keep running after this worker exits; its receipt owns completion.
+            child["state"] = status["state"]
             return
         state = self.backend.query_job(child["job_id"])
         if state in SLURM_TERMINAL:
@@ -362,7 +383,8 @@ class FlightTasks:
             else:
                 child["state"] = "interrupted"
         else:
-            child["state"] = "queued" if state in {"PENDING", "CONFIGURING"} else "running"
+            child["state"] = (gpu.get('state', 'preparing') if child.get('gpu_request')
+                              else "queued" if state in {"PENDING", "CONFIGURING"} else "running")
 
     # ---- Capture identity and retained-pair selection -----------------------------------------
 

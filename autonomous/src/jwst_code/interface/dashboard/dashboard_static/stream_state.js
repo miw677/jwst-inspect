@@ -7,7 +7,10 @@ export function overviewState(child, enabled) {
     return {key:'',message:'Run ended · recorded results and images remain available'};
   if(runtime.viewport_state==='error')return {key:'',message:'Renderer unavailable · '+(runtime.viewport_error||'See worker log')};
   if(runtime.viewport_ready&&child.stream_host&&Number.isInteger(child.signal_port)&&Number.isInteger(child.media_port)&&['running','paused'].includes(state)) {
-    const query=new URLSearchParams({host:child.stream_host,signal:child.signal_port,media:child.media_port});
+    if(!Number.isInteger(child.stream_width)||!Number.isInteger(child.stream_height))
+      return {key:'',message:'Stream resolution is missing. Start a new run with the current worker.'};
+    const query=new URLSearchParams({host:child.stream_host,signal:child.signal_port,media:child.media_port,
+      width:child.stream_width,height:child.stream_height});
     return {key:child.id+':'+query.toString(),url:'viewer.html?'+query,message:''};
   }
   if(runtime.viewport_state==='unavailable')return {key:'',message:'This worker has no overview viewport'};

@@ -6,34 +6,41 @@ lighting, semantic labels, collision meshes, and scene safety zones. Group 3
 keeps ownership of the dynamic inspector, PhysX stepping, mission state,
 controller, reward, recording, and evaluation.
 
-## Published workstation resource
+## Scene entry
 
-The implemented stable entry is:
+The Dashboard **Run scene** dropdown offers **Simple**, **JWST** and **Solar**. Choose before starting;
+the selection applies to both Live WebRTC and headless and is saved in the run configuration.
 
-```text
-/data/shared/assets/jwst_inspect_scene_v1.usd
-```
+| Choice | Composition | Contents |
+| --- | --- | --- |
+| JWST | `group1_scene/jwst_scene.usda` | Published JWST plus the shared stolen_satellite Inspector and the original overview camera. |
+| Solar (default) | `group1_scene/group1_scene.usda` | Published JWST, the new satellite and the solar system with orbital data. |
 
-It is a complete `/World` scene rather than a target-only asset. Use it with:
+Both reference `/data/shared/assets/jwst_inspect_scene_v1.usd`. Their authored Inspector/camera assemblies
+are independent of Simple. JWST preserves the JWST environment and overview from main `6655fb1`, replacing its old satellite with stolen_satellite; it does not load solar assets.
 
-```bash
-python -m launchers.run_autonomous \
-  --scene-source group1 \
-  --group1-scene-usd /data/shared/assets/jwst_inspect_scene_v1.usd
-```
-
-For WebRTC demonstration, the launcher exposes the same selection:
+The same selection reaches both launchers:
 
 ```bash
-SCENE_SOURCE=group1 ./sbatch/run_webrtc.sh
+SCENE_SOURCE=group1 GROUP1_SCENE_MODE=jwst bash sbatch/run_webrtc.sh
+SCENE_SOURCE=group1 GROUP1_SCENE_MODE=solar sbatch sbatch/run_batch.sbatch
 ```
 
-`group1_adapter.py` mounts the complete Group 1 world at
-`/World/envs/env_0`, retains its JWST geometry, materials, lights, labels, and
-collision meshes, and adds only Group 3's controlled Inspector and overview
-camera from `autonomous/scenes/simple_scene.usd`. The nested Group 1
+Use either mode with either launcher. The Python flags are `--scene-source group1 --group1-scene-mode jwst`
+or `solar`. `GROUP1_SCENE_USD` / `--group1-scene-usd` is an optional explicit override; leave it empty for
+normal selection. Dashboard clears inherited overrides and passes the selected mode in its saved JSON.
+
+`group1_adapter.py` mounts this composition at `/World/envs/env_0`. It retains
+the published JWST geometry, materials, labels, zones and collision meshes.
+The [scene folder](group1_scene/README.md) supplies its own Inspector, cameras,
+background and lighting; Simple is independent. The nested Group 1
 `PhysicsScene` is deactivated because Isaac Lab owns the active simulation;
 the published static collision meshes remain active.
+
+Only Solar creates the background runtime and overview controls. `group1_solar_system.py` samples the packaged orbital data at one ephemeris second per simulation second.
+It keeps fixed JWST-centred axes and updates only background bodies, lights and display guides. It does not
+move the Inspector or rotate JWST. `interface/isaac/isaac_solar_overview.py` owns the near/solar camera presets,
+logarithmic zoom and labels. See the [scene guide](group1_scene/README.md) for controls and approximation limits.
 
 ## Safety values consumed by the policy
 
@@ -66,20 +73,20 @@ camera sight lines are managed separately by the Isaac camera/display interface.
 
 ## Internal flow
 
-1. `mount_group1_scene()` validates both input files, references the complete world,
-   adds the Inspector/camera templates, and deactivates the nested physics solver.
+1. `mount_group1_scene()` validates the composition's metre/Z-up coordinates,
+   mounts it, checks the Inspector/cameras, and deactivates the nested physics solver.
 2. `read_group1_scene_spec()` measures the five zone spheres and returns `Group1SceneSpec`.
    It calculates the shared world-to-mount transform once and reuses it for every zone center.
    Sphere radii retain their authored metre-valued attributes and must match their derived-radius metadata.
 3. `mission_config_from_group1()` delegates configuration derivation to
    `autonomous/environment/task_rules.py`; it does not duplicate the flight rules.
 
-The private helpers resolve files, add template references and validate individual zone measurements.
+The private helpers resolve the scene file and validate individual zone measurements.
 
 ## Other reusable resources
 
 The complete-scene reference includes Group 1's component hierarchy, materials,
-lighting, semantic classes, LOD and static collision meshes. The documented v1.1 package also contains
+semantic classes, LOD and static collision meshes. The documented v1.1 package also contains
 `asset_manifest.csv`, `acceptance_report.json`, `coordinate_frames.md`, and
 validation renders for provenance and visual QA.
 

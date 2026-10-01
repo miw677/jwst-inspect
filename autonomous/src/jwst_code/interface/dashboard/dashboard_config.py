@@ -9,20 +9,34 @@ from copy import deepcopy
 from dataclasses import asdict, replace
 import json
 import math
+import os
 from pathlib import Path
 
 from autonomous.environment.definitions import MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig
 from autonomous.environment.flight_math import compute_torque_and_braking
+from autonomous.environment.parameter_settings import (
+    CONTROL_GRIDS,
+    CONTROL_PARAMETERS,
+    control_space,
+    snap_control_value,
+)
 from interface.policy_registry import DEFAULT_POLICY, POLICIES, get_policy, load_policy_module
+from interface.group1.group1_adapter import GROUP1_SCENE_MODES
+from interface.group1.group1_inspector import inspector_mission, ACTUATION_PROFILE
 
 
 # ---- Schema versions, UI defaults and accepted ranges ------------------------------------------
 
-VERSION = "jwst-run-config-v3"
+VERSION = "jwst-run-config-v7"
+IDEAL_VERSION = "jwst-run-config-v6"
+PHYSICAL_VERSION = "jwst-run-config-v5"
+WRENCH_VERSION = "jwst-run-config-v4"
+LINKED_VERSION = "jwst-run-config-v3"
 STEP_VERSION = "jwst-run-config-v2"
 LEGACY_VERSION = "jwst-run-config-v1"
 STEPS_PER_MINUTE = round(60 / FreeFlyerConfig().dt_s)
 DEFAULT_RENDER_STRIDE = 4
+DEFAULT_EPISODE_STEPS = 8000
 DEFAULT_SPEED_LIMIT_MPS = 0.8
 DEFAULT_ANGULAR_SPEED_RADPS = math.radians(10)
 CADENCES = (1, 10, 50, 100)
@@ -33,9 +47,7 @@ LEGACY_MISSION_RANGES = {
     "velocity_limit_mps": (0.1, 2), "angular_velocity_limit_radps": (math.pi / 180, math.pi / 6),
 }
 MISSION_RANGES = {
-    "coverage_half_angle_deg": (20, 60), "nbv_travel_weight": (0, 0.10),
-    "nbv_goal_tolerance_deg": (2, 8),
-    "velocity_limit_mps": (0.5, 1), "angular_velocity_limit_radps": (math.radians(5), math.radians(20)),
+    **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "mission"},
     "max_thrust_n": (0.5, 1), "max_torque_nm": (0.05, 0.1),
 }
 REWARD_RANGES = {
@@ -46,25 +58,61 @@ REWARD_RANGES = {
 }
 RUN_INTEGER_RANGES = (
     ("episode_length_steps", 1, 1440 * STEPS_PER_MINUTE), ("episodes", 1, 100),
-    ("seed", 0, 2147483647), ("display_speed", 1, 100), ("wall_time_minutes", 1, 480),
+    ("seed", 0, 2147483647), ("display_speed", 1, 100), ("wall_time_minutes", 1, 43200),
+    ("gpu_slices", 1, 32),
 )
 
 
 # ---- Public configuration lifecycle ------------------------------------------------------------
 
 def defaults(*, legacy=False):
-    """Return an independent JSON-ready configuration, with v3 motion fields linked by core formulas."""
+    """Return an independent JSON-ready configuration, with motion fields linked by core formulas."""
     config = _build_default_config(legacy=legacy)
     if not legacy:
         _apply_linked_motion_settings(config)
     return config
 
 
+def motion_profiles():
+    """Expose scene-specific physical inputs to the UI; all limits derive from the same core configuration."""
+    simple = FreeFlyerConfig()
+    group1 = inspector_mission(simple)
+    profiles = {
+        name: {"mass_kg": cfg.mass_kg, "inertia_kgm2": cfg.inertia_kgm2,
+               "speed_default_mps": cfg.velocity_limit_mps if cfg.thruster_model else DEFAULT_SPEED_LIMIT_MPS,
+               "angular_default_radps": cfg.angular_velocity_limit_radps if cfg.thruster_model else DEFAULT_ANGULAR_SPEED_RADPS,
+               "delay_s": cfg.braking_delay_s, "braking_reserve": cfg.braking_reserve,
+               "physical_thrusters": cfg.thruster_model is not None,
+               "profile": ACTUATION_PROFILE if name == "group1" else "simple-isotropic-v1",
+               "approach_default_mps": ScriptedControllerConfig().approach_speed_mps,
+               "inspection_default_mps": ScriptedControllerConfig().orbit_speed_mps,
+               "abort_default_mps": ScriptedControllerConfig().abort_speed_mps}
+        for name, cfg in (("simple", simple), ("group1", group1))
+    }
+    for name, profile in profiles.items():
+        controls = control_space(_build_default_config(legacy=False, scene=name))
+        profile["controls"] = controls
+        for parameter, prefix, unit in (("max_thrust_n", "thrust", "n"), ("max_torque_nm", "torque", "nm")):
+            item = controls[parameter]
+            profile[f"{prefix}_default_{unit}"] = item["value"]
+            profile[f"{prefix}_min_{unit}"] = item["minimum"]
+            profile[f"{prefix}_max_{unit}"] = item["maximum"]
+    return profiles
+
+
 def validate_config(raw, *, check_files=False):
     """Resolve defaults/legacy fields and validate the complete contract without mutating caller input."""
     supplied, legacy = _normalize_config_input(raw)
-    config = _build_default_config(legacy=legacy)
+    config = _build_default_config(legacy=legacy, scene=supplied.get("scene", "group1"))
     _merge_config_fields(config, supplied)
+    # Saved configurations with an explicit nondefault time retain their prior allocation budget.
+    time_was_explicit = "wall_time_override" not in supplied or raw.get("schema", VERSION) != VERSION
+    if time_was_explicit and supplied.get("wall_time_minutes", 60) != 60:
+        config["wall_time_override"] = True
+    if type(config["wall_time_override"]) is not bool:
+        raise ValueError("wall_time_override must be a boolean")
+    if not config["wall_time_override"]:
+        config["wall_time_minutes"] = 60
 
     # Explicit five-weight reward sections retain their scoring, including partial saved sections.
     # Omitting the entire reward section still uses the fresh default attitude-effort weight.
@@ -102,15 +150,18 @@ def load_config(path):
 
 def mission_config(base, config):
     """Build a core configuration from validated UI fields while preserving unspecified base parameters."""
-    # PPO's explicit maneuvers use default Scripted settings, not its inactive Dashboard form.
+    if config["scene"] == "group1":
+        base = inspector_mission(base)
+    parameters = dict(config["mission"])
+    # BC retains the teacher's cruise context; PPO's explicit maneuvers use default Scripted settings.
     controller = (
         ScriptedControllerConfig(**config["scripted"])
-        if config["controller"] == "scripted" else ScriptedControllerConfig()
+        if config["controller"] in ("scripted", "bc") else ScriptedControllerConfig()
     )
     speed_limit = config["mission"].get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
     return replace(
-        base, **config["mission"], continuous_inspection=config["continuous"],
+        base, **parameters, continuous_inspection=config["continuous"],
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
@@ -118,23 +169,97 @@ def mission_config(base, config):
     )
 
 
-def apply_to_args(args):
-    """Apply a run-config over overlapping CLI options; leave arguments untouched when no file is supplied."""
+def apply_to_args(args, *, raw_config=None):
+    """Resolve CLI-only and JSON runs through the same defaults, ranges and linked motion formulas.
+
+    A saved JSON retains precedence over legacy shell arguments. Explicit control/reward options and
+    --set edits then override that snapshot; parser defaults never overwrite a saved configuration.
+    """
     path = getattr(args, "run_config", "")
-    if not path:
-        return None
-    config = load_config(path)
+    livestream = getattr(args, "livestream", 0)
+    if livestream < 0:  # Native AppLauncher uses -1 to inherit LIVESTREAM, not to enable streaming.
+        livestream = int(os.environ.get("LIVESTREAM", "0"))
+    visualizers = getattr(args, "visualizer", getattr(args, "viz", None)) or []
+    if isinstance(visualizers, str):
+        visualizers = visualizers.split(",")
+    visualized = livestream > 0 or "kit" in visualizers
+    if path or raw_config is not None:
+        config = validate_config(raw_config) if raw_config is not None else load_config(path)
+        if hasattr(args, "livestream") or hasattr(args, "visualizer") or hasattr(args, "viz"):
+            config["stream"] = visualized
+    else:
+        config = _build_default_config(legacy=False, scene=getattr(args, "scene_source", "group1"))
+        for field, argument in (
+            ("scene", "scene_source"), ("group1_scene_mode", "group1_scene_mode"),
+            ("controller", "controller"), ("checkpoint", "checkpoint"), ("episodes", "episodes"),
+            ("seed", "seed"), ("episode_length_steps", "max_steps"), ("display_speed", "display_speed"),
+        ):
+            config[field] = getattr(args, argument, config[field])
+        # Standalone headless has no viewport capture; WebRTC uses the Dashboard capture defaults.
+        config["stream"] = visualized
+        capture = config["capture"]
+        for field, argument in (
+            ("enabled", "capture"), ("archive", "capture_archive"), ("factory_root", "group2_factory_root"),
+            ("cadence_steps", "group2_capture_every"), ("resolution", "group2_resolution"),
+            ("pt_spp", "group2_pt_spp"),
+        ):
+            value = getattr(args, argument, None)
+            if value is not None:
+                capture[field] = list(value) if field == "resolution" else value
+        keep = getattr(args, "group2_keep_episodes", None)
+        if keep is not None:
+            capture["keep_by_cadence"][str(capture["cadence_steps"])] = keep
+
+    for name, argument in (("enabled", "capture"), ("archive", "capture_archive")):
+        value = getattr(args, argument, None)
+        if value is not None:
+            config["capture"][name] = value
+
+    for name, entry in CONTROL_PARAMETERS.items():
+        value = getattr(args, name, None)
+        if value is not None:
+            config[entry[0]][name] = value
+    angular_deg = getattr(args, "angular_speed_limit", None)
+    if angular_deg is not None:
+        if getattr(args, "angular_velocity_limit_radps", None) is not None:
+            raise ValueError("Choose either --angular-speed-limit (deg/s) or --angular-velocity-limit-radps")
+        config["mission"]["angular_velocity_limit_radps"] = math.radians(angular_deg)
+    for name in REWARD_RANGES:
+        value = getattr(args, "reward_" + name, None)
+        if value is not None:
+            config["reward"][name] = value
+    for edit in getattr(args, "config_edits", []):
+        field, separator, encoded = edit.partition("=")
+        if not separator:
+            raise ValueError("--set requires FIELD=JSON_VALUE, for example capture.archive=false")
+        target = config
+        parts = field.split(".")
+        if parts[0] in ("gpu_slices", "wall_time_minutes", "wall_time_override", "stream"):
+            raise ValueError("GPU/time/display mode belongs to the outer launcher, not --set flight settings")
+        for part in parts[:-1]:
+            if part not in target or not isinstance(target[part], dict):
+                raise ValueError(f"Unknown configuration field: {field}")
+            target = target[part]
+        if parts[-1] not in target:
+            raise ValueError(f"Unknown configuration field: {field}")
+        try:
+            target[parts[-1]] = json.loads(encoded)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"--set {field} requires a JSON value") from exc
+    config = validate_config(config)
 
     # Flight selection and episode controls override manually supplied launcher values.
     args.scene_source = config["scene"]
+    args.group1_scene_mode = config["group1_scene_mode"]
     args.controller = config["controller"]
     args.checkpoint = config["checkpoint"]
     args.episodes = config["episodes"]
     args.seed = config["seed"]
     args.max_steps = config["episode_length_steps"]
     args.display_speed = config["display_speed"]
-    args.abort_every = 0
-    args.require_green = False
+    if path:
+        args.abort_every = 0
+        args.require_green = False
 
     # Capture options remain transport settings; core state and policy are configured elsewhere.
     capture = config["capture"]
@@ -143,6 +268,12 @@ def apply_to_args(args):
     args.group2_keep_episodes = capture["keep_by_cadence"][str(capture["cadence_steps"])]
     args.group2_resolution = capture["resolution"]
     args.group2_pt_spp = capture["pt_spp"]
+    # Explicit legacy archive modes remain usable; fresh runs use the Dashboard cadence/archive contract.
+    args.legacy_capture_storage = not path and getattr(
+        args, "legacy_capture_storage", getattr(args, "group2_save_mode", None) is not None,
+    )
+    if getattr(args, "group2_save_mode", None) is None:
+        args.group2_save_mode = 0
     args.resolved_run_config = config
     return config
 
@@ -150,27 +281,34 @@ def apply_to_args(args):
 # ---- Base configuration, input normalization and field merge -----------------------------------
 
 
-def _build_default_config(*, legacy):
+def _build_default_config(*, legacy, scene="group1"):
     """Build an owned base configuration; callers link motion fields only after their inputs are final."""
     mission = asdict(FreeFlyerConfig())
+    if not legacy and scene == "group1":
+        mission = asdict(inspector_mission(FreeFlyerConfig()))
     if not legacy:
         mission.update(
-            velocity_limit_mps=DEFAULT_SPEED_LIMIT_MPS,
-            angular_velocity_limit_radps=DEFAULT_ANGULAR_SPEED_RADPS,
+            velocity_limit_mps=min(mission["velocity_limit_mps"], DEFAULT_SPEED_LIMIT_MPS),
+            angular_velocity_limit_radps=min(mission["angular_velocity_limit_radps"], DEFAULT_ANGULAR_SPEED_RADPS),
         )
+        for name in CONTROL_GRIDS:
+            if name in mission:
+                mission[name] = snap_control_value(name, mission[name])
     config = {
         "schema": STEP_VERSION if legacy else VERSION,
-        "scene": "group1", "controller": DEFAULT_POLICY, "checkpoint": "",
-        "episode_length_steps": 6000, "episodes": 1, "seed": 20260904, "continuous": True,
+        "scene": scene, "controller": DEFAULT_POLICY, "checkpoint": "",
+        "group1_scene_mode": "jwst",
+        "episode_length_steps": DEFAULT_EPISODE_STEPS, "episodes": 1, "seed": 20260904, "continuous": True,
         "display_speed": DEFAULT_RENDER_STRIDE,
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
             "enabled": True, "archive": True, "cadence_steps": 100,
             "keep_by_cadence": {"1": 1, "10": 3, "50": 3, "100": 5},
-            "factory_root": "", "resolution": [1920, 1080], "pt_spp": 128,
+            "factory_root": "/data/groups/benchmark/source/src/generation",
+            "resolution": [2464, 2056], "pt_spp": 128,
         },
-        "stream": True, "wall_time_minutes": 60,
+        "stream": True, "wall_time_minutes": 60, "wall_time_override": False, "gpu_slices": 4,
     }
     # Retain inactive policy fields so saved v1/v2/v3 configs and switching forms remain lossless.
     for form in POLICY_FORMS:
@@ -188,9 +326,54 @@ def _normalize_config_input(raw) -> tuple[dict, bool]:
     if "parallel" in supplied and type(supplied.pop("parallel")) is not bool:
         raise ValueError("parallel must be boolean in an older configuration")
     version = supplied.get("schema", VERSION)
-    if version not in (VERSION, STEP_VERSION, LEGACY_VERSION):
+    if version not in (VERSION, IDEAL_VERSION, PHYSICAL_VERSION, WRENCH_VERSION, LINKED_VERSION,
+                       STEP_VERSION, LEGACY_VERSION):
         raise ValueError("Unsupported schema")
-    legacy = version != VERSION
+    legacy = version in (STEP_VERSION, LEGACY_VERSION)
+    if version not in (VERSION, IDEAL_VERSION) and supplied.get("scene", "group1") == "group1":
+        profile = motion_profiles()["group1"]
+        section = supplied.setdefault("mission", {})
+        if not isinstance(section, dict):
+            raise ValueError("mission must be an object")
+        old_force, old_torque = {
+            PHYSICAL_VERSION: (.0125, .028167042874533817),
+            WRENCH_VERSION: (5.062779674816295, 1.40678281482233),
+        }.get(version, (.5, .05))
+        for key, old, current in (("max_thrust_n", old_force, profile["thrust_default_n"]),
+                                  ("max_torque_nm", old_torque, profile["torque_default_nm"])):
+            if key in section:
+                value = _validate_number(section[key], 0.00001, 100, key)
+                section[key] = max(.5, min(2., value / old)) * current
+        for key, old, current, minimum, maximum in (
+            ("velocity_limit_mps", .026058606790324807, DEFAULT_SPEED_LIMIT_MPS, .5, 1.),
+            ("angular_velocity_limit_radps", .012847243664419531, DEFAULT_ANGULAR_SPEED_RADPS,
+             math.radians(5), math.radians(20)),
+        ):
+            if key in section:
+                value = _validate_number(section[key], 0.00001, 100, key)
+                if version == PHYSICAL_VERSION:
+                    value *= current / old
+                section[key] = max(minimum, min(value, maximum))
+        for key in ("approach_speed_mps", "orbit_speed_mps", "abort_speed_mps"):
+            if key in supplied.get("scripted", {}):
+                value = _validate_number(supplied["scripted"][key], 0.00001, 100, key)
+                if version == PHYSICAL_VERSION:
+                    old = .020846885432259846 if key == "orbit_speed_mps" else .026058606790324807
+                    value *= getattr(ScriptedControllerConfig(), key) / old
+                supplied["scripted"][key] = max(.5, min(value, 1.))
+        legacy = False
+    if version != VERSION and not legacy:
+        # Older linked configurations become explicit independent commands on the current control grids.
+        section = supplied.get("mission", {})
+        if not isinstance(section, dict):
+            raise ValueError("mission must be an object")
+        profile = motion_profiles()[supplied.get("scene", "group1")]
+        for name, item in profile["controls"].items():
+            group = CONTROL_PARAMETERS[name][0]
+            if name in supplied.get(group, {}):
+                value = _validate_number(supplied[group][name], 0 if name == "nbv_travel_weight" else 0.00001,
+                                         100, name)
+                supplied[group][name] = snap_control_value(name, min(item["maximum"], max(item["minimum"], value)))
     if "duration_minutes" in supplied:
         minutes = _validate_number(supplied.pop("duration_minutes"), 10, 1440, "duration_minutes", integer=True)
         legacy_steps = minutes * STEPS_PER_MINUTE
@@ -221,6 +404,8 @@ def _validate_run_settings(config):
     """Check scene/policy selection, integer run limits and top-level boolean switches."""
     if config["scene"] not in ("simple", "group1"):
         raise ValueError("Choose one scene: simple or group1")
+    if config["group1_scene_mode"] not in GROUP1_SCENE_MODES:
+        raise ValueError("group1_scene_mode must be jwst or solar")
     get_policy(config["controller"])
     for name, minimum, maximum in RUN_INTEGER_RANGES:
         config[name] = _validate_number(config[name], minimum, maximum, name, integer=True)
@@ -231,7 +416,11 @@ def _validate_run_settings(config):
 
 def _validate_parameter_sections(config, *, legacy):
     """Validate shared and policy-owned ranges, retaining inactive fields and legacy overrides."""
-    mission_ranges = {**MISSION_RANGES, **LEGACY_MISSION_RANGES} if legacy else MISSION_RANGES
+    mission_ranges = {**MISSION_RANGES, **LEGACY_MISSION_RANGES} if legacy else dict(MISSION_RANGES)
+    if not legacy and config["scene"] == "group1":
+        profile = motion_profiles()["group1"]
+        mission_ranges["max_thrust_n"] = (profile["thrust_min_n"], profile["thrust_max_n"])
+        mission_ranges["max_torque_nm"] = (profile["torque_min_nm"], profile["torque_max_nm"])
     sections = {"mission": mission_ranges}
     for form in POLICY_FORMS:
         for section, ranges in getattr(form, "PARAMETER_RANGES", {}).items():
@@ -241,15 +430,21 @@ def _validate_parameter_sections(config, *, legacy):
     for section, ranges in sections.items():
         for key, (minimum, maximum) in ranges.items():
             config[section][key] = _validate_number(config[section][key], minimum, maximum, f"{section}.{key}")
+            if not legacy and key in CONTROL_GRIDS:
+                value = config[section][key]
+                if not math.isclose(value, snap_control_value(key, value), rel_tol=1e-10, abs_tol=1e-12):
+                    raise ValueError(f"{section}.{key} must use increments of {CONTROL_GRIDS[key]['step']}")
 
 
 def _apply_linked_motion_settings(config):
-    """Write v3 torque/braking outputs using flight_math; do not duplicate physical formulas here."""
+    """Write torque/braking outputs using flight_math; do not duplicate physical formulas here."""
     mission = config["mission"]
+    profile = motion_profiles()[config["scene"]]
     linked = compute_torque_and_braking(
         mission["max_thrust_n"], mission["velocity_limit_mps"], mission["angular_velocity_limit_radps"],
+        mass_kg=profile["mass_kg"], inertia_kgm2=profile["inertia_kgm2"], torque_nm=mission["max_torque_nm"],
+        delay_s=profile["delay_s"], braking_reserve=profile["braking_reserve"],
     )
-    mission["max_torque_nm"] = linked["torque_nm"]
     for form in POLICY_FORMS:
         values = {path: linked[key] for path, key in getattr(form, "LINKED_FIELDS", {}).items()}
         values.update(getattr(form, "FIXED_LINKED_FIELDS", {}))
@@ -298,6 +493,12 @@ def _validate_number(value, minimum, maximum, field, *, integer=False):
     """Reject booleans/non-finite values and enforce bounds before returning the required numeric type."""
     if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
         raise ValueError(f"{field} must be a finite number")
+    # HTML range controls round to 15 significant digits; snap only endpoint roundoff to exact limits.
+    if not integer:
+        if value < minimum and math.isclose(value, minimum, rel_tol=1e-12, abs_tol=1e-12):
+            value = minimum
+        elif value > maximum and math.isclose(value, maximum, rel_tol=1e-12, abs_tol=1e-12):
+            value = maximum
     if not minimum <= value <= maximum or (integer and int(value) != value):
         raise ValueError(f"{field} must be {'an integer ' if integer else ''}between {minimum} and {maximum}")
     return int(value) if integer else float(value)

@@ -7,11 +7,12 @@ export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-Y}"
 export ACCEPT_EULA="${ACCEPT_EULA:-Y}"
 export PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
 
-INSPECTION_ROOT="${INSPECTION_ROOT:-/home/${USER}/jwst_inspect/autonomous/src/jwst_code}"
+INSPECTION_ROOT="${INSPECTION_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-/data/shared/env/IsaacLab}"
 SCENE_USD="${SCENE_USD:-${INSPECTION_ROOT}/autonomous/scenes/simple_scene.usd}"
-SCENE_SOURCE="${SCENE_SOURCE:-simple}"
-GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-/data/shared/assets/jwst_inspect_scene_v1.usd}"
+SCENE_SOURCE="${SCENE_SOURCE:-group1}"
+GROUP1_SCENE_MODE="${GROUP1_SCENE_MODE:-jwst}"
+GROUP1_SCENE_USD="${GROUP1_SCENE_USD:-}"
 TARGET_USD="${TARGET_USD:-}"
 CONTROLLER="${CONTROLLER:-scripted}"
 # POLICY_CHECKPOINT is shared by learned policies; retain the existing shell option.
@@ -25,25 +26,40 @@ fi
 export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
 GROUP2_FACTORY_ROOT="${GROUP2_FACTORY_ROOT:-}"
-GROUP2_CAPTURE_EVERY="${GROUP2_CAPTURE_EVERY:-1}"
+GROUP2_CAPTURE_EVERY="${GROUP2_CAPTURE_EVERY:-100}"
 GROUP2_PT_SPP="${GROUP2_PT_SPP:-128}"
-GROUP2_WIDTH="${GROUP2_WIDTH:-1920}"
-GROUP2_HEIGHT="${GROUP2_HEIGHT:-1080}"
+GROUP2_WIDTH="${GROUP2_WIDTH:-2464}"
+GROUP2_HEIGHT="${GROUP2_HEIGHT:-2056}"
 GROUP2_SAVE_MODE="${GROUP2_SAVE_MODE:-0}"
-GROUP2_KEEP_EPISODES="${GROUP2_KEEP_EPISODES:-3}"
+GROUP2_KEEP_EPISODES="${GROUP2_KEEP_EPISODES:-5}"
 GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
-EPISODES="${EPISODES:-3}"
+EPISODES="${EPISODES:-1}"
 SEED="${SEED:-20260904}"
 ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
 GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
-MAX_STEPS="${MAX_STEPS:-2400}"
+MAX_STEPS="${MAX_STEPS:-8000}"
 DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
 GPU_SHARDS="${GPU_SHARDS:-}"
 TIME_LIMIT="${TIME_LIMIT:-01:00:00}"
+# Resource flags are consumed before salloc; the Python flight cannot resize an existing allocation.
+flight_args=()
+while (( $# )); do
+    case "$1" in
+        --gpu-slices|--gpu-time-limit)
+            if (( $# < 2 )); then echo "$1 requires a value" >&2; exit 64; fi
+            if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+                echo "$1 belongs to the outer allocation; use sbatch --gres/--time before starting this job." >&2
+                exit 64
+            fi
+            if [[ "$1" == --gpu-slices ]]; then GPU_SHARDS="$2"; else TIME_LIMIT="$2"; fi
+            shift 2 ;;
+        *) flight_args+=("$1"); shift ;;
+    esac
+done
 if [[ -n "${SLURM_JOB_ID:-}" && ( "${SLURM_JOB_PARTITION:-}" == "cpu" || "${SLURM_JOB_QOS:-}" == "cpuonly" ) ]]; then
     echo "WebRTC requires a GPU allocation; leave the CPU job and launch from the login shell or Dashboard." >&2
     exit 64
@@ -73,11 +89,7 @@ case "${SCENE_SOURCE}" in
         ;;
 esac
 if [[ -z "${GPU_SHARDS}" ]]; then
-    if [[ "${SCENE_SOURCE}" == "group1" ]]; then
-        GPU_SHARDS=8
-    else
-        GPU_SHARDS=2
-    fi
+    GPU_SHARDS=4
 fi
 # Policy names and model bundle contents are validated by the registered Python integration.
 # Resolve an explicit file here so changing directories cannot reinterpret a caller-relative path.
@@ -140,11 +152,11 @@ if [[ ! -r "${ISAACLAB_ROOT}/env_isaaclab/bin/activate" ]]; then
     echo "Isaac Lab environment is not readable under ${ISAACLAB_ROOT}" >&2
     exit 66
 fi
-if [[ ! -r "${SCENE_USD}" ]]; then
-    echo "Local Inspector scene is not readable: ${SCENE_USD}" >&2
+if [[ "${SCENE_SOURCE}" == "simple" && ! -r "${SCENE_USD}" ]]; then
+    echo "Simple scene is not readable: ${SCENE_USD}" >&2
     exit 66
 fi
-if [[ "${SCENE_SOURCE}" == "group1" && ! -r "${GROUP1_SCENE_USD}" ]]; then
+if [[ "${SCENE_SOURCE}" == "group1" && -n "${GROUP1_SCENE_USD}" && ! -r "${GROUP1_SCENE_USD}" ]]; then
     echo "Group 1 scene is not readable: ${GROUP1_SCENE_USD}" >&2
     exit 66
 fi
@@ -166,7 +178,7 @@ if [[ -z "${JWST_STREAM_PUBLIC_IP}" ]]; then
 fi
 
 export INSPECTION_ROOT ISAACLAB_ROOT SCENE_USD SCENE_SOURCE
-export GROUP1_SCENE_USD TARGET_USD
+export GROUP1_SCENE_MODE GROUP1_SCENE_USD TARGET_USD
 export CONTROLLER OBSERVATION_SOURCE POLICY_CHECKPOINT
 export GROUP2_FACTORY_ROOT GROUP2_CAPTURE_EVERY GROUP2_PT_SPP GROUP2_WIDTH GROUP2_HEIGHT
 export GROUP2_SAVE_MODE GROUP2_KEEP_EPISODES GROUP2_STORAGE_ROOT GROUP2_RETENTION_ROOT
@@ -194,7 +206,7 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Signal port:  ${JWST_STREAM_SIGNAL_PORT}
   Stream port:  ${JWST_STREAM_UDP_PORT}
   Resolution:   ${STREAM_WIDTH}x${STREAM_HEIGHT}
-  Dynamic resize: enabled
+  Stream size:    fixed; browser display scales to fit
   Validation frame: ${VALIDATION_FRAME:-disabled}
   Group 2 capture root: ${GROUP2_FACTORY_ROOT:-disabled}
   Group 2 image cache: ${GROUP2_STORAGE_ROOT}
@@ -224,7 +236,7 @@ fi
         source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
         cd "${INSPECTION_ROOT}"
         # The Python entrypoint owns runtime checks and the versioned cache for every flight mode.
-        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
+        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=false --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
         run_args=(
             python -u -B -m launchers.run_autonomous
             # Livestream opens the WebRTC service; the Kit visualizer keeps
@@ -248,6 +260,7 @@ fi
             --scene-source "${SCENE_SOURCE}"
             --scene-usd "${SCENE_USD}"
             --group1-scene-usd "${GROUP1_SCENE_USD}"
+            --group1-scene-mode "${GROUP1_SCENE_MODE}"
             --group2-storage-root "${GROUP2_STORAGE_ROOT}"
             --group2-retention-root "${GROUP2_RETENTION_ROOT}"
         )
@@ -277,9 +290,10 @@ fi
         if [[ -n "${VALIDATION_FRAME}" ]]; then
             run_args+=(--capture-frame "${VALIDATION_FRAME}")
         fi
+        run_args+=("$@")
         "${run_args[@]}"
         if [[ -n "${VALIDATION_FRAME}" && ! -s "${VALIDATION_FRAME}" ]]; then
             echo "Viewport validation frame was not created: ${VALIDATION_FRAME}" >&2
             exit 1
         fi
-    '
+    ' jwst-webrtc "${flight_args[@]}"

@@ -23,14 +23,14 @@ import urllib.request
 
 
 @pytest.mark.parametrize("stream", [False, True])
-@pytest.mark.parametrize("scene", ["simple", "group1"])
-def test_launch_modes_share_outputs_and_strip_cpu_allocation(manager, monkeypatch, stream, scene):
+@pytest.mark.parametrize("scene,mode", [("simple", "solar"), ("group1", "jwst"), ("group1", "solar")])
+def test_launch_modes_share_outputs_and_strip_cpu_allocation(manager, monkeypatch, stream, scene, mode):
     """One GPU job owns each run; scene, capture, policy settings and controls use the same metrics root."""
     monkeypatch.setenv("SLURM_JOB_ID", "cpu-api")
     monkeypatch.setenv("SLURM_JOB_PARTITION", "cpu")
     monkeypatch.setenv("SBATCH_GRES", "none")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
-    item = start(manager, scene=scene, stream=stream)
+    item = start(manager, scene=scene, stream=stream, group1_scene_mode=mode)
     child = item["children"][0]
     calls = [call for call in manager.calls if call[0][0] == "sbatch"]
     assert len(calls) == 1 and child["backend"] == "slurm"
@@ -51,6 +51,9 @@ def test_launch_modes_share_outputs_and_strip_cpu_allocation(manager, monkeypatc
     assert Path(env["GROUP2_RETENTION_ROOT"]) == manager.root
     assert "output_dir" not in child and child["signal_port"] is None
     assert json.loads(Path(env["RUN_CONFIG"]).read_text())["scene"] == scene
+    assert json.loads(Path(env["RUN_CONFIG"]).read_text())["group1_scene_mode"] == mode
+    assert env["GROUP1_SCENE_MODE"] == mode and env["GROUP1_SCENE_USD"] == ""
+    assert item["config"]["group1_scene_mode"] == mode
     manager.control(item["id"], "stop")
     assert json.loads((directory / "metrics/control.json").read_text())["command"] == "stop"
     assert ["scancel", "--state=PENDING", child["job_id"]] in [call[0] for call in manager.calls]
@@ -431,12 +434,15 @@ def test_stream_metadata_requires_matching_identity_and_valid_port_pair(manager,
     item = start(manager, scene="simple")
     child = item["children"][0]
     folder = manager.backend.output_folder(manager.root / item["id"], child)
-    stream = {"run_id": child["id"], "job_id": child["job_id"], "stream_host": "127.0.0.1", "signal_port": 49100, "media_port": 47998}
+    stream = {"run_id": child["id"], "job_id": child["job_id"], "stream_host": "127.0.0.1", "signal_port": 49100,
+              "media_port": 47998, "width": 1920, "height": 1080}
     stream.update(changes)
     atomic_json(folder / "stream.json", stream)
     updated = manager.get(item["id"])["children"][0]
     expected = (stream["signal_port"], stream["media_port"]) if accepted else (None, None)
     assert (updated["signal_port"], updated["media_port"]) == expected
+    if accepted:
+        assert (updated['stream_width'], updated['stream_height']) == (1920, 1080)
 
 
 def test_telemetry_episode_boundary_retains_next_record_and_limits_scanned_rows(manager):

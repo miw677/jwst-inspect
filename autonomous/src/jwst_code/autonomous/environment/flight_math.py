@@ -315,17 +315,21 @@ def angular_braking_angle(inertia_kgm2, omega_radps, torque_nm, allowance_rad=ma
 
 def compute_torque_and_braking(
     thrust_n, speed_mps, angular_speed_radps=math.radians(10), *,
-    mass_kg=12.0, inertia_kgm2=0.8, lever_arm_m=0.1, allowance_m=0.1
+    mass_kg=12.0, inertia_kgm2=0.8, lever_arm_m=0.1, allowance_m=0.1, torque_nm=None,
+    delay_s=0.0, braking_reserve=1.0
 ):
     """Derive linked actuator torque and braking regions from scalar parameters.
 
-    Returns a dictionary with torque_nm, braking_angle_rad and braking_distance_m. Torque uses thrust times lever
-    arm. Angular and linear stopping estimates retain the existing fixed allowances; they are not hard-stop
-    guarantees.
+    Returns torque_nm, braking_angle_rad and braking_distance_m. An explicit torque uses the selected body's
+    independent moment budget; otherwise the Simple model uses thrust times lever arm. Both estimates include
+    requested delay and authority reserve as well as fixed allowances; they are planning estimates, not guarantees.
     """
-    torque_nm = round(thrust_n * lever_arm_m, 10)
-    braking_angle_rad = angular_braking_angle(inertia_kgm2, angular_speed_radps, torque_nm)
-    braking_distance_m = mass_kg * speed_mps**2 / (2 * thrust_n) + allowance_m
+    torque_nm = round(thrust_n * lever_arm_m, 10) if torque_nm is None else torque_nm
+    if not 0 < braking_reserve <= 1 or delay_s < 0 or min(thrust_n, torque_nm) <= 0:
+        raise ValueError("Braking needs positive authority, a reserve in (0, 1] and nonnegative delay")
+    braking_angle_rad = angular_braking_angle(inertia_kgm2, angular_speed_radps, torque_nm * braking_reserve)
+    braking_angle_rad += angular_speed_radps * delay_s
+    braking_distance_m = mass_kg * speed_mps**2 / (2 * thrust_n * braking_reserve) + speed_mps * delay_s + allowance_m
     return {
         "torque_nm": torque_nm,
         "braking_angle_rad": braking_angle_rad,

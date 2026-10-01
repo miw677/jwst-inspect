@@ -7,18 +7,17 @@ this module imports no Isaac and implements no flight rules.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
-import getpass
-import hashlib
 import ipaddress
 import json
 import os
+from autonomous.evaluation.recorder import read_json
+
 from pathlib import Path
 import re
 import secrets
 import shlex
-import shutil
 import signal
 import socket
 import subprocess
@@ -27,24 +26,13 @@ import time
 import urllib.request
 
 from autonomous.evaluation.recorder import atomic_json
+from gpu.gpu_plan import source_fingerprint
+from gpu.slurm_jobs import SlurmJobs, TERMINAL, clean_job_environment, current_user, run_command
 
 
 # ---- Scheduler, service identity and environment contracts -----------------------------------
 
-TERMINAL = {
-    "COMPLETED", "CANCELLED", "FAILED", "TIMEOUT", "OUT_OF_MEMORY",
-    "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE", "REVOKED",
-}
 STREAM_TCP_BASE, STREAM_UDP_BASE, STREAM_SLOTS = 49100, 47998, 10
-
-
-# ---- Default checked command transport -------------------------------------------------------
-
-
-def run_command(argv, *, execute=None, **kwargs):
-    """Run a checked command with captured text and a timeout; allow a backend transport override."""
-    transport = subprocess.run if execute is None else execute
-    return transport(argv, check=True, capture_output=True, text=True, timeout=20, **kwargs)
 
 
 # ---- CPU API lifecycle: start/reuse, validate/lock, stop -------------------------------------
@@ -173,20 +161,17 @@ def stop_session(project, root, *, execute=run_command, timeout=30, sleep=time.s
 # ---- Flight workers: dispatch, backend control and managed paths -----------------------------
 
 
-class WorkstationBackend:
+class WorkstationBackend(SlurmJobs):
     """Workstation commands and managed paths; no HTTP server or task history."""
 
     # ---- Initialization and worker dispatch --------------------------------------------------
 
-    def __init__(self, root, project, *, execute=subprocess.run):
-        """Bind project/output roots and an injectable scheduler command transport."""
-        self.root = Path(root).resolve()
-        self.project = Path(project).resolve()
-        self.execute = execute
 
-    def capabilities(self):
-        """Report scheduler availability without starting a worker."""
-        return {"slurm": os.name != "nt" and shutil.which("sbatch") is not None}
+    def submission_guard(self):
+        """Serialize Dashboard and CLI submissions sharing one result root across Linux processes."""
+        return (exclusive_file(self.root / ".submission.lock", message="Another CLI or Dashboard submission is active")
+                if os.name != "nt" else nullcontext())
+
 
     def submit_flight(self, directory, child, config):
         """Save settings and submit one headless or streamed GPU job, retaining uncertain submission state."""
@@ -203,26 +188,38 @@ class WorkstationBackend:
         env.pop("GPU_SHARDS", None)
         env.update(
             INSPECTION_ROOT=str(self.project), SCENE_SOURCE=scene, CONTROLLER=config["controller"],
+            GROUP1_SCENE_MODE=config["group1_scene_mode"], GROUP1_SCENE_USD="",
             POLICY_CHECKPOINT=config["checkpoint"], RUN_CONFIG=str(config_path), RUN_ID=child["id"],
+            BC_WORKFLOW_REQUEST="",
             OBSERVATION_SOURCE="truth", TARGET_USD="", VALIDATION_FRAME="",
             OUT_DIR=str(folder), REQUIRE_GREEN="0", ABORT_EVERY="0", EPISODES=str(config["episodes"]),
             GROUP2_FACTORY_ROOT="", GROUP2_STORAGE_ROOT=str(directory / "group2_capture"),
-            GROUP2_RETENTION_ROOT=str(self.root),
+            GROUP2_RETENTION_ROOT=str(directory.parent),
             TIME_LIMIT=str(config["wall_time_minutes"]),
         )
         streamed = config["stream"]
         launcher = self.project / "sbatch" / ("run_dashboard.sh" if streamed else "run_batch.sbatch")
-        # Fixed executable/flags; values never become shell source.
-        argv = [
-            "sbatch", "--parsable", "--job-name=jwst-web-" + scene,
-            "--partition=" + ("interactive" if streamed else "batch"), "--gres=shard:4",
-            "--cpus-per-task=8", "--mem=32G", "--time=" + str(config["wall_time_minutes"]),
-            "--signal=USR1@60", "--output=" + str(directory / "worker.log"), str(launcher),
-        ]
-        if streamed:
-            argv.append("--stream-worker")
+        argv = self.job_command("jwst-web-" + scene, partition="interactive" if streamed else "batch",
+            slices=config["gpu_slices"], minutes=config["wall_time_minutes"],
+            log_path=directory / "worker.log", script=launcher,
+            arguments=("--stream-worker",) if streamed else ())
         try:
-            result = self._execute_command(argv, env=env, cwd=str(self.project))
+            def persist_running():
+                """Save this child's Slurm submission state without replacing the other comparison children."""
+                item = read_json(directory / "comparison.json")
+                for saved in item["children"]:
+                    if saved["id"] == child["id"]:
+                        saved.update(child)
+                atomic_json(directory / "comparison.json", item)
+
+            result = self.submit_gpu(argv, env=env, record=child, log_path=directory / "worker.log",
+                                     slices=config["gpu_slices"], minutes=config["wall_time_minutes"],
+                                     persist=persist_running,
+                                     preparation={"kind": "flight", "config": child_config,
+                                                  "output": str(folder), "run_id": child["id"]})
+        except subprocess.CalledProcessError as exc:
+            child.update(state="failed", error="Slurm submission rejected: " + (exc.stderr or str(exc)).strip())
+            raise RuntimeError(child["error"]) from exc
         except (subprocess.TimeoutExpired, OSError):
             child.update(
                 state="submission_unknown",
@@ -236,23 +233,9 @@ class WorkstationBackend:
                 error="Slurm returned an ambiguous job ID; inspect worker.log before retrying",
             )
             raise RuntimeError(child["error"])
-        child.update(job_id=job_id, state="queued", submission_warning=getattr(result, "stderr", "").strip())
-
-    # ---- Backend status and control ----------------------------------------------------------
-
-    def query_job(self, job_id):
-        """Read a flight's accounting state, treating an absent record as still pending."""
-        result = self._execute_command(["sacct", "-X", "-n", "-P", "-j", job_id, "--format=JobIDRaw,State"])
-        states = [
-            line.split("|")[1].split()[0].split("+")[0]
-            for line in result.stdout.splitlines()
-            if line.startswith(job_id + "|")
-        ]
-        return states[0] if states else "PENDING"
-
-    def cancel_pending(self, job_id):
-        """Cancel only a still-pending flight job; running workers receive file-based stop requests."""
-        self._execute_command(["scancel", "--state=PENDING", job_id])
+        state = (read_json(folder / "status.json", {}).get("state", "interrupted")
+                 if getattr(result, "inline", False) else "queued")
+        child.update(job_id=job_id, state=state, submission_warning=getattr(result, "stderr", "").strip())
 
     # ---- Current and historical output layouts -----------------------------------------------
 
@@ -287,10 +270,6 @@ class WorkstationBackend:
         if scene == "simple":
             child_config["capture"]["enabled"] = False
         return child_config
-
-    def _execute_command(self, argv, **kwargs):
-        """Apply the common timeout/check/output contract through this backend's transport."""
-        return run_command(argv, execute=self.execute, **kwargs)
 
 
 # ---- Streamed Slurm worker and cross-user port ownership ----------------------------
@@ -361,15 +340,21 @@ def stream_worker(project):
             return 0
         write_json(status_path, {"state": "starting", "saved_rows": 0, "latest": None, "summaries": []})
         host = resolve_stream_host()
+        width = int(os.environ.get("STREAM_WIDTH", "1920"))
+        height = int(os.environ.get("STREAM_HEIGHT", "1080"))
+        if not 1 <= width <= 7680 or not 1 <= height <= 4320:
+            raise ValueError("Stream resolution must be within 1..7680 by 1..4320")
         lease = StreamLease.acquire()
         env = os.environ.copy()
         env.update(
             JWST_STREAM_PUBLIC_IP=host, JWST_STREAM_SIGNAL_PORT=str(lease.signal_port),
             JWST_STREAM_UDP_PORT=str(lease.media_port),
+            STREAM_WIDTH=str(width), STREAM_HEIGHT=str(height),
         )
         write_json(folder / "stream.json", {
             "run_id": env["RUN_ID"], "job_id": env["SLURM_JOB_ID"], "stream_host": host,
             "signal_port": lease.signal_port, "media_port": lease.media_port,
+            "width": width, "height": height,
         })
 
         def request_worker_stop(signum, _frame):
@@ -509,14 +494,6 @@ def _verified_api_port(record, ready, fetch=None):
 # ---- Shared JSON, filesystem ownership and launch inputs -------------------------------------
 
 
-def read_json(path, default=None):
-    """Read JSON, using the default only for a missing file; malformed records remain errors."""
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return default
-
-
 def write_json(path, value):
     """Atomically write service JSON into an existing directory using exclusive temporary creation."""
     # Service JSON keeps its format/exclusive-create rules; recorder JSON has a different contract.
@@ -533,7 +510,7 @@ def write_json(path, value):
 
 
 @contextmanager
-def exclusive_file(path):
+def exclusive_file(path, *, message="This dashboard is already being started or served; retry shortly."):
     """Hold a nonblocking POSIX lock for the complete launch or API service lifetime."""
     import fcntl
 
@@ -541,9 +518,7 @@ def exclusive_file(path):
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise RuntimeError(
-                "This dashboard is already being started or served; retry the same command shortly."
-            ) from exc
+            raise RuntimeError(message) from exc
         try:
             yield
         finally:
@@ -568,15 +543,6 @@ def private_service_directory(root):
     return directory
 
 
-def current_user():
-    """Resolve the OS account name used for API ownership and scheduler checks."""
-    if sys.platform == "linux":
-        import pwd
-
-        return pwd.getpwuid(os.getuid()).pw_name
-    return getpass.getuser()
-
-
 def default_output_root():
     """Use one personal scratch root on the workstation; keep local previews inside the package."""
     fallback = (
@@ -584,37 +550,6 @@ def default_output_root():
         if sys.platform == "linux" else str(Path(__file__).resolve().parents[2] / "output")
     )
     return os.environ.get("JWST_DASHBOARD_ROOT", fallback)
-
-
-def source_fingerprint(project):
-    """Hash runtime source and selected assets in stable order to detect code changes before API reuse."""
-    digest = hashlib.sha256()
-    project = Path(project)
-    for name in ("autonomous", "interface", "launchers", "sbatch"):
-        for path in sorted((project / name).rglob("*")):
-            if path.suffix in {".py", ".sh", ".sbatch", ".js", ".html", ".css", ".usd"} and path.is_file():
-                digest.update(path.relative_to(project).as_posix().encode())
-                digest.update(path.read_bytes())
-    return digest.hexdigest()
-
-
-def clean_job_environment():
-    # A GPU submission from the CPU API must not inherit the CPU allocation,
-    # its job ID, or a caller's SBATCH/SRUN resource overrides.
-    """Drop inherited Slurm allocation/resource overrides and GPU visibility/budget values."""
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(("SLURM_", "SBATCH_", "SRUN_"))
-        and k
-        not in {
-            "CUDA_VISIBLE_DEVICES",
-            "NVIDIA_VISIBLE_DEVICES",
-            "CUDA_MPS_ACTIVE_THREAD_PERCENTAGE",
-            "JWST_GPU_MEM_BUDGET_GB",
-            "JWST_GPU_MEM_FRACTION",
-        }
-    }
 
 
 def connection_uid(client, server, table="/proc/net/tcp"):

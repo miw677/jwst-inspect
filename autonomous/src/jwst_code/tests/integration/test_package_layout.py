@@ -14,7 +14,7 @@ def test_launchers_keep_scene_observation_and_controller_independent():
 
     for launcher_path in launcher_paths:
         launcher = launcher_path.read_text(encoding="utf-8")
-        assert 'SCENE_SOURCE="${SCENE_SOURCE:-simple}"' in launcher
+        assert 'SCENE_SOURCE="${SCENE_SOURCE:-group1}"' in launcher
         assert (
             'OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"'
             in launcher
@@ -25,8 +25,8 @@ def test_launchers_keep_scene_observation_and_controller_independent():
         assert '--controller "${CONTROLLER}"' in launcher
         assert "group2_rt|group2_pt" in launcher
         assert "not runnable" in launcher
-        assert 'if [[ ! -r "${SCENE_USD}" ]]' in launcher
-        assert 'if [[ "${SCENE_SOURCE}" == "group1" && ! -r ' in launcher
+        assert 'if [[ "${SCENE_SOURCE}" == "simple" && ! -r "${SCENE_USD}" ]]' in launcher
+        assert 'if [[ "${SCENE_SOURCE}" == "group1" && -n "${GROUP1_SCENE_USD}" && ! -r ' in launcher
 
     batch_launcher = launcher_paths[0].read_text(encoding="utf-8")
     webrtc_launcher = launcher_paths[1].read_text(encoding="utf-8")
@@ -36,9 +36,8 @@ def test_launchers_keep_scene_observation_and_controller_independent():
         webrtc_launcher
     )
     assert 'GPU_SHARDS="${GPU_SHARDS:-}"' in webrtc_launcher
-    assert 'if [[ "${SCENE_SOURCE}" == "group1" ]]' in webrtc_launcher
-    assert "GPU_SHARDS=8" in webrtc_launcher
-    assert "GPU_SHARDS=2" in webrtc_launcher
+    assert 'if [[ -z "${GPU_SHARDS}" ]]' in webrtc_launcher
+    assert "GPU_SHARDS=4" in webrtc_launcher
     assert 'DISPLAY_SPEED="${DISPLAY_SPEED:-4}"' in webrtc_launcher
     assert '--display-speed "${DISPLAY_SPEED}"' in webrtc_launcher
     assert (
@@ -47,7 +46,7 @@ def test_launchers_keep_scene_observation_and_controller_independent():
         '\n            --kit_args "${kit_args}"'
     ) in webrtc_launcher
     assert "\n            --enable_cameras" not in webrtc_launcher
-    assert "primaryStream/allowDynamicResize=true" in webrtc_launcher
+    assert "primaryStream/allowDynamicResize=false" in webrtc_launcher
     assert 'VALIDATION_FRAME="${VALIDATION_FRAME:-}"' in webrtc_launcher
     assert '--capture-frame "${VALIDATION_FRAME}"' in webrtc_launcher
     assert '[[ -n "${VALIDATION_FRAME}" && ! -s ' in webrtc_launcher

@@ -144,7 +144,7 @@ class FreeFlyerConfig:
     # Control time step.
     dt_s: float = 0.1
 
-    # Rigid body and per-axis actuator limits.
+    # Rigid body and Simple per-axis limits; physical profiles use simultaneous force/torque norm budgets.
     mass_kg: float = 12.0
     inertia_kgm2: float = 0.8
     max_thrust_n: float = 0.5
@@ -194,6 +194,13 @@ class FreeFlyerConfig:
     # Effective cruise target after the selected controller's speed cap; not a separate UI control.
     maneuver_cruise_speed_mps: float = 0.5
 
+    # Optional measured/derived rigid-body data. None retains the Simple isotropic model.
+    inertia_tensor_body_kgm2: tuple[tuple[float, float, float], ...] | None = None
+    center_of_mass_body_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    camera_up_axis_body: str = "y"  # Optical forward stays -X; the published Inspector uses +Z up.
+
+    thruster_model: dict | None = None  # Verified body-frame valve geometry and allocation certificate.
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
@@ -204,6 +211,24 @@ class FreeFlyerConfig:
             raise ValueError("maneuver_cruise_speed_mps must be finite and positive")
         if self.mass_kg <= 0 or self.inertia_kgm2 <= 0:
             raise ValueError("mass and inertia must be positive")
+        center = np.asarray(self.center_of_mass_body_m)
+        if self.camera_up_axis_body not in ("y", "z"):
+            raise ValueError("camera_up_axis_body must be y or z")
+        if center.shape != (3,) or not np.isfinite(center).all():
+            raise ValueError("center of mass must contain three finite body-frame coordinates")
+        if self.inertia_tensor_body_kgm2 is not None:
+            inertia = np.asarray(self.inertia_tensor_body_kgm2, dtype=float)
+            if (inertia.shape != (3, 3) or not np.isfinite(inertia).all()
+                    or not np.allclose(inertia, inertia.T, atol=1e-10)
+                    or np.linalg.eigvalsh(inertia).min() <= 0):
+                raise ValueError("body inertia must be a symmetric positive definite 3x3 tensor")
+
+        if self.thruster_model is not None:
+            from autonomous.environment.thruster_actuation import actuator_envelope
+            force_limit, torque_limit = actuator_envelope(self.thruster_model)
+            for value, limit in ((self.max_thrust_n, force_limit), (self.max_torque_nm, torque_limit)):
+                if not np.isfinite(value) or not 0 < value <= limit * (1 + 1e-9):
+                    raise ValueError("Requested force/torque exceeds the certified thruster envelope")
 
         # Mission distances and initial approach range.
         if not 0 < self.keepout_m < self.standoff_m < self.max_range_m:
@@ -241,14 +266,33 @@ class FreeFlyerConfig:
 
     @property
     def angular_braking_angle_rad(self) -> float:
-        """Ideal single-axis full-torque stop angle plus a fixed two degrees.
+        """Conservative scalar stop angle plus two degrees and configured physical-actuator delay.
 
-        Used as a progressive Scripted slowdown region, not a hard stop guarantee. The current Inspector has scalar
-        inertia and per-axis torque limits. The allowance covers 0.1 s at the dashboard's 20 deg/s upper limit; it
-        stays fixed when speed or configured latency changes.
+        Used as a progressive Scripted slowdown region, not a hard stop guarantee. inertia_kgm2 is the largest
+        principal inertia for a tensor body. Physical valves additionally reserve 20 percent torque headroom
+        and include transport, valve and control-interval delay; the Simple baseline retains its fixed allowance.
         """
         omega = self.angular_velocity_limit_radps
-        return angular_braking_angle(self.inertia_kgm2, omega, self.max_torque_nm)
+        return angular_braking_angle(
+            self.inertia_kgm2, omega, self.max_torque_nm * self.braking_reserve,
+        ) + omega * self.braking_delay_s
+
+    @property
+    def braking_reserve(self) -> float:
+        """Retain 20 percent braking headroom for pulsing/control tracking on physical valves."""
+        return 0.8 if self.thruster_model is not None else 1.0
+
+    @property
+    def settled_speed_tolerance_mps(self) -> float:
+        """Require near-zero motion relative to the physical vehicle's smaller speed envelope."""
+        return min(0.1, self.velocity_limit_mps * 0.05) if self.thruster_model is not None else 0.1
+
+    @property
+    def braking_delay_s(self) -> float:
+        """Inspector planning includes transport/control delay, plus valve delay when valves are selected."""
+        if self.thruster_model is None:
+            return (self.latency_steps + 1) * self.dt_s if self.inertia_tensor_body_kgm2 is not None else 0.0
+        return self.latency_steps * self.dt_s + self.thruster_model["command_delay_s"] + self.dt_s
 
 
 DEFAULT_MISSION_CONFIG = FreeFlyerConfig()

@@ -5,6 +5,7 @@ from interface.isaac.isaac_scene_loader import LoadedScene
 from launchers.run_autonomous import DEFAULT_SCENE_USD
 from pathlib import Path
 import importlib.util
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -62,3 +63,83 @@ def test_loaded_scene_exposes_one_common_provenance_contract():
     )
     assert metadata["mission_origin_m"] == [0.0, 0.0, 0.0]
     assert metadata["visual_target_center_m"] == [0.0, 0.0, 0.0]
+
+
+def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch):
+    """A valid Group 1 selection must not depend on a missing Simple file."""
+    from interface.group1.group1_adapter import Group1SceneSpec
+    from interface.isaac import isaac_scene_loader as loader
+
+    expected = Group1SceneSpec("group1_scene.usda", loader.MOUNT_PRIM, (0., 0., 0.), 20., 30., 45., 25., 25.)
+    calls = []
+
+    def mount(stage, *, source_usd_path, scene_mode):
+        calls.append((source_usd_path, scene_mode))
+        return expected
+
+    monkeypatch.setattr(loader, "mount_group1_scene", mount)
+    monkeypatch.setattr(loader, "configure_inspector", lambda *args: None)
+    result = loader.load_scene(object(), scene_source="group1", simple_scene_usd_path=tmp_path / "absent.usd",
+                               group1_scene_usd_path="group1_scene.usda", target_usd_path=None,
+                               mission=FreeFlyerConfig())
+    assert calls == [("group1_scene.usda", "solar")]
+    assert result.inspector_prim == loader.INSPECTOR_PRIM
+    assert result.mission.standoff_m == 30.0
+
+
+def test_group1_wrappers_preserve_single_body_and_solar_background():
+    """Inspect real USD composition without requiring the workstation's published JWST dependency."""
+    pytest.importorskip("pxr.Usd")
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+    from interface.group1.group1_adapter import DEFAULT_GROUP1_SCENE_USD
+
+    # Remove only the unavailable external target reference in this in-memory test layer.
+    source_layer = Sdf.Layer.FindOrOpen(str(DEFAULT_GROUP1_SCENE_USD))
+    layer = Sdf.Layer.CreateAnonymous("group1_test.usda")
+    layer.TransferContent(source_layer)
+    world = layer.GetPrimAtPath("/World")
+    world.referenceList.ClearEdits()
+    for path, asset_name in [("/World/Inspector", "inspector.usda"),
+                             ("/World/SpaceBackground", "solar_system.usda")]:
+        spec = layer.GetPrimAtPath(path)
+        refs = spec.referenceList.GetAddedOrExplicitItems()
+        spec.referenceList.explicitItems = [Sdf.Reference(str(DEFAULT_GROUP1_SCENE_USD.parent / asset_name), refs[0].primPath)]
+    scene = Usd.Stage.Open(layer)
+    inspector = scene.GetPrimAtPath("/World/Inspector")
+    visual = scene.GetPrimAtPath("/World/Inspector/Visual")
+    assert inspector.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert UsdPhysics.MassAPI(inspector).GetMassAttr().Get() == 0.0  # Runtime profile owns the mass.
+    assert sum(p.HasAPI(UsdPhysics.RigidBodyAPI) for p in scene.Traverse()) == 1
+    assert not scene.GetPrimAtPath("/World/Environment").IsActive()
+    assert not scene.GetPrimAtPath("/World/Inspector/Visual/PhysicsJoints").IsActive()
+    assert not scene.GetPrimAtPath("/World/Inspector/Visual/Studio")
+
+    radii = {"Sun": 695700000., "Earth": 6371000., "Moon": 1737400., "Mercury": 2439700.,
+             "Venus": 6051800., "Mars": 3389500., "Jupiter": 69911000.}
+    for name, radius in radii.items():
+        sphere = UsdGeom.Sphere(scene.GetPrimAtPath(f"/World/SpaceBackground/Bodies/{name}"))
+        assert sphere.GetRadiusAttr().Get() == radius
+        assert not sphere.GetPrim().HasAPI(UsdPhysics.CollisionAPI)
+    assert not any(a.GetNumTimeSamples() for p in scene.Traverse() for a in p.GetAttributes())
+
+
+@pytest.mark.parametrize("source_units, source_axis, stage_units, stage_axis", [
+    (0.01, "Z", 1.0, "Z"), (1.0, "Y", 1.0, "Z"),
+    (1.0, "Z", 0.01, "Z"), (1.0, "Z", 1.0, "Y"),
+])
+def test_group1_rejects_incompatible_coordinates_before_mount(
+    tmp_path, source_units, source_axis, stage_units, stage_axis,
+):
+    """Prevent metre/centimetre or axis mismatches from silently changing the flight scene."""
+    pytest.importorskip("pxr.Usd")
+    from pxr import Usd, UsdGeom
+    from interface.group1.group1_adapter import mount_group1_scene
+
+    source = tmp_path / "scene.usda"
+    source.write_text(f'#usda 1.0\n( metersPerUnit = {source_units}\n upAxis = "{source_axis}" )\n')
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageMetersPerUnit(stage, stage_units)
+    UsdGeom.SetStageUpAxis(stage, stage_axis)
+    with pytest.raises(ValueError, match="metres|metersPerUnit"):
+        mount_group1_scene(stage, source_usd_path=source)
+    assert not stage.GetPrimAtPath("/World/envs/env_0")

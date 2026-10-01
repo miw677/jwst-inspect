@@ -23,8 +23,8 @@ from autonomous.environment.flight_math import (
 )
 from autonomous.environment.nbv_planner import NBVPlanner
 from autonomous.environment.task_rules import (
-    FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M, HOVER_SPEED_TOLERANCE_MPS,
-    MANEUVER_RADIAL_SPEED_TOLERANCE_MPS, allowed_flight_commands, compute_maneuver_reward, compute_reward,
+    FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M,
+    allowed_flight_commands, compute_maneuver_reward, compute_reward,
     compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
     orbit_cruise_complete, update_mission_progress,
 )
@@ -56,6 +56,7 @@ class InspectionEnvironment:
 
         # Episode identity and per-environment clocks.
         self.step_count = torch.zeros(num_envs, dtype=torch.long, device=self.device)
+        self._episode_step_limit = torch.full_like(self.step_count, cfg.episode_length_steps)
         self._episode_seed = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._episode_id = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
 
@@ -106,6 +107,14 @@ class InspectionEnvironment:
             self.mission_cfg.latency_steps + 1, self.num_envs, ACTION_SIZE, device=self.device
         )
 
+        self.thrusters = None
+        self._applied_body_wrench = None
+        self._wrench_sum = torch.zeros_like(self._commanded_actions)
+        self._wrench_samples = 0
+        if cfg.thruster_model is not None:
+            from autonomous.environment.thruster_actuation import ThrusterActuation
+            self.thrusters = ThrusterActuation(cfg.thruster_model, num_envs, self.step_dt, self.device)
+
         # The engine may request rewards and termination separately for the same control step.
         self._last_evaluated_step_id = -1
         self._last_telemetry: dict[str, Any] = {}
@@ -128,8 +137,14 @@ class InspectionEnvironment:
 
         # Clear only the selected environments' actuator and task histories.
         self._action_buffer[:, env_ids, :] = 0
+        self._episode_step_limit[env_ids] = self.mission_cfg.episode_length_steps
         self._commanded_actions[env_ids] = 0
         self._applied_actions[env_ids] = 0
+        self._wrench_sum[env_ids] = 0
+        if self.thrusters is not None:
+            self.thrusters.reset(env_ids)
+            if self._applied_body_wrench is not None:
+                self._applied_body_wrench[env_ids] = 0
         self._covered[env_ids] = False
         self._unique_covered[env_ids] = False
         self._cycle_id[env_ids] = 1
@@ -167,7 +182,7 @@ class InspectionEnvironment:
             self.mission_cfg.approach_start_min_m, self.mission_cfg.approach_start_max_m
         )
         initial_quaternion_xyzw = torch.tensor((0., 0., 0., 1.), device=self.device).repeat(count, 1)
-        initial_speed_mps = torch.empty(count, device=self.device).uniform_(0.0, 0.02)
+        initial_speed_mps = torch.empty(count, device=self.device).uniform_(0.0, min(0.02, self.mission_cfg.velocity_limit_mps * 0.5))
         return TargetRelativeState(
             initial_direction * initial_distance_m[:, None], initial_quaternion_xyzw,
             -initial_direction * initial_speed_mps[:, None], torch.zeros(count, 3, device=self.device),
@@ -291,20 +306,53 @@ class InspectionEnvironment:
     # ====================================================================================================
     # ACTUATOR PROCESSING
     # ====================================================================================================
-    def prepare_action(self, actions: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def prepare_action(
+        self, actions: torch.Tensor, quaternion_xyzw: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m.
 
         The queue has latency_steps + 1 entries. After shifting in this command, its oldest entry is applied.
         This method prepares the wrench; the engine bridge applies it and advances physics.
         """
+        if not torch.isfinite(actions).all():
+            raise ValueError("Actuator commands must be finite")
         self._commanded_actions = actions.clone().clamp(-1.0, 1.0)
         self._action_buffer[:-1] = self._action_buffer[1:].clone()
         self._action_buffer[-1] = self._commanded_actions
         self._applied_actions = self._action_buffer[0].clone()
-        return (
-            self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n,
-            self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm,
-        )
+        force = self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n
+        torque = self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm
+        if self.thrusters is None:
+            return force, torque
+        from autonomous.environment.flight_math import rotate_vectors_xyzw
+
+        if quaternion_xyzw is None:
+            raise ValueError("Physical thrusters require the current body quaternion")
+        conjugate = quaternion_xyzw.clone()
+        conjugate[:, :3] *= -1
+        force /= (torch.linalg.norm(force, dim=1, keepdim=True) / self.mission_cfg.max_thrust_n).clamp_min(1)
+        torque /= (torch.linalg.norm(torque, dim=1, keepdim=True) / self.mission_cfg.max_torque_nm).clamp_min(1)
+        wrench_body = torch.cat((rotate_vectors_xyzw(conjugate, force),
+                                 rotate_vectors_xyzw(conjugate, torque)), dim=1)
+        self._applied_body_wrench = self.thrusters.advance(wrench_body)
+        self._wrench_sum.zero_()
+        self._wrench_samples = 0
+        return self.physical_wrench(quaternion_xyzw, record=False)
+
+    def physical_wrench(self, quaternion_xyzw, *, record=True):
+        """Rotate the valve wrench each physics substep; record its actual mean world-axis action."""
+        from autonomous.environment.flight_math import rotate_vectors_xyzw
+
+        force = rotate_vectors_xyzw(quaternion_xyzw, self._applied_body_wrench[:, :3])
+        torque = rotate_vectors_xyzw(quaternion_xyzw, self._applied_body_wrench[:, 3:])
+        action = torch.cat((force / self.mission_cfg.max_thrust_n, torque / self.mission_cfg.max_torque_nm), dim=1)
+        if record:
+            self._wrench_sum += action
+            self._wrench_samples += 1
+            self._applied_actions = self._wrench_sum / self._wrench_samples
+        else:
+            self._applied_actions = action
+        return force, torque
 
     # ====================================================================================================
     # CONTROL-STEP EVALUATION
@@ -334,7 +382,7 @@ class InspectionEnvironment:
         ) = self._advance_task_state(state.position_m, state.linear_velocity_mps)
         # Start ordinary scoring on the first INSPECT step; later drift must not disable it again.
         self._inspection_started |= self._phase == MissionPhase.INSPECT
-        time_out = self.step_count >= self.mission_cfg.episode_length_steps
+        time_out = self.step_count >= self._episode_step_limit
         self._cached_terminated = evaluation.terminated
         self._cached_time_out = time_out
 
@@ -438,7 +486,7 @@ class InspectionEnvironment:
             self._phase[arrived] = int(MissionPhase.OUTER_ORBIT)
         returned = (
             (self._phase == MissionPhase.RETURN) & (self._hold_steps >= self.mission_cfg.hold_min_steps)
-            & (radial_velocity_mps.abs() <= MANEUVER_RADIAL_SPEED_TOLERANCE_MPS) & ~evaluation.terminated
+            & (radial_velocity_mps.abs() <= self.mission_cfg.settled_speed_tolerance_mps) & ~evaluation.terminated
         )
         if returned.any():
             indices = torch.nonzero(returned, as_tuple=False).flatten()
@@ -471,7 +519,7 @@ class InspectionEnvironment:
             | evaluation.velocity_violation | angular_velocity_violation | evaluation.terminated
         )
         reached = (
-            hovering & (hover_error < HOVER_POSITION_TOLERANCE_M) & (speed_mps < HOVER_SPEED_TOLERANCE_MPS),
+            hovering & (hover_error < HOVER_POSITION_TOLERANCE_M) & (speed_mps < cfg.settled_speed_tolerance_mps),
             (self._phase == MissionPhase.INSPECT) & cruising,
             (self._phase == MissionPhase.OUTER_ORBIT) & cruising,
             (self._phase == MissionPhase.INSPECT) & cruising,
@@ -612,6 +660,14 @@ class InspectionEnvironment:
         """Set the episode-local abort trigger for all environments; a negative step disables the trigger."""
         self._abort_trigger_step.fill_(int(step))
 
+    def set_episode_step_limit(self, steps: int) -> None:
+        """Set a bounded episode-local deadline; reset restores the configured ordinary flight limit."""
+        if type(steps) is not int or not 1 <= steps <= 864000:
+            raise ValueError("Episode deadline must be an integer in [1, 864000]")
+        if torch.any(self.step_count >= steps):
+            raise ValueError("Episode deadline must be after the current control step")
+        self._episode_step_limit.fill_(steps)
+
     def get_last_telemetry(self) -> dict[str, Any]:
         """Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step."""
         source = self._terminal_telemetry if self._terminal_telemetry is not None else self._last_telemetry
@@ -627,6 +683,8 @@ def run_inspection(
     args: Any, environment: Any, controller: Any, recorder: Any, *, control: Any,
     on_episode_start: Callable[..., Any] | None = None, on_step_start: Callable[..., Any] | None = None,
     on_step_end: Callable[..., Any] | None = None, on_episode_end: Callable[..., Any] | None = None,
+    on_action: Callable[..., Any] | None = None, scenario_scheduler: Any = None,
+    action_transform: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Drive an engine-backed environment through episodes with optional platform callbacks.
 
@@ -646,7 +704,8 @@ def run_inspection(
             break
 
         # Initialize the engine, platform hooks, abort schedule, policy and recorder in that order.
-        seed = args.seed + episode - 1
+        seed = (scenario_scheduler.plan["scenarios"][episode - 1]["seed"]
+                if scenario_scheduler is not None else args.seed + episode - 1)
         observation, _ = environment.reset(seed=seed)
         if on_episode_start is not None:
             ready = on_episode_start(episode, seed)
@@ -659,6 +718,8 @@ def run_inspection(
         environment.set_abort_trigger_step(abort_step)
         controller.reset()
         recorder.begin_episode()
+        if scenario_scheduler is not None:
+            scenario_scheduler.begin_episode(episode)
 
         step = 0
         while True:
@@ -670,33 +731,55 @@ def run_inspection(
             request = control.consume_flight_request()
             if request is not None:
                 # Public episode IDs belong to this loop; native engines may perform extra automatic resets.
-                if int(request["episode_id"]) != episode:
+                if scenario_scheduler is not None:
+                    result = {"accepted": False, "command": request["command"],
+                              "reason": "An automated scenario owns maneuvers; Pause/Stop remain available"}
+                elif int(request["episode_id"]) != episode:
                     result = {"accepted": False, "command": request["command"], "reason": "Episode changed"}
                 else:
                     result = environment.request_flight_command(request["command"], abort_id=request["abort_id"])
                 recorder.update_runtime(last_flight_command={"id": request["id"], **result})
+            if scenario_scheduler is not None:
+                scenario_scheduler.before_step(environment, step)
             if on_step_start is not None:
                 on_step_start(episode, seed, step)
 
             inputs = environment.get_controller_inputs(observation)
             action = controller.act(**inputs)
+            if action_transform is not None:
+                teacher_action = action
+                action = action_transform(episode, seed, step, inputs, teacher_action)
+                if on_action is not None:
+                    on_action(episode, seed, step, inputs, teacher_action, executed_action=action)
+            elif on_action is not None:
+                on_action(episode, seed, step, inputs, action)
             observation, _, terminated, truncated, _ = environment.step(action)
             step += 1
 
             row = build_telemetry_row(environment.get_last_telemetry(), backend=args.backend)
             row.update(episode_id=episode, seed=seed)
+            if scenario_scheduler is not None:
+                scenario_scheduler.after_step(row)
             if on_step_end is not None:
                 on_step_end(step, action, row)
-            recorder.append(row)
+            budget = scenario_scheduler.budget_status() if scenario_scheduler is not None else None
+            if budget is None:
+                recorder.append(row)
+            else:
+                recorder.append(row, flight_budget=budget)
 
             # Finish this episode before reaching the next control boundary.
-            if bool(terminated[0].item()) or bool(truncated[0].item()):
+            if (bool(terminated[0].item()) or bool(truncated[0].item())
+                    or budget is not None and budget["failure_reason"]):
                 break
 
         # Preserve partial results on manual stop, otherwise finalize the completed episode.
+        if scenario_scheduler is not None:
+            scenario_scheduler.end_episode(not stopped)
         if on_episode_end is not None:
             on_episode_end(not stopped)
-        recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else None)
+        failure = scenario_scheduler.failure_reason if scenario_scheduler is not None else None
+        recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else failure)
         if stopped:
             break
     return recorder.finish(state="stopped" if stopped else "completed")

@@ -11,8 +11,10 @@ function svgNode(tag,attributes={},text) {
 }
 
 export class TelemetryChart {
-  constructor(svg,key,{tooltip=null,rangeNote=null}={}) {
+  constructor(svg,key,{tooltip=null,rangeNote=null,xUnit='s',minimumHigh=1,
+    emptyLabel='Waiting for recorded telemetry'}={}) {
     this.svg=svg;this.key=key;this.tooltip=tooltip;this.rangeNote=rangeNote;
+    this.xUnit=xUnit;this.minimumHigh=minimumHigh;this.emptyLabel=emptyLabel;
     this.points=[];this.active=null;this.probe=null;
     svg.setAttribute('viewBox',`0 0 ${frame.width} ${frame.height}`);
     if(key!=='reward')return;
@@ -34,7 +36,7 @@ export class TelemetryChart {
     this.xmax=Math.max(1,...this.points.map(point=>point.x));
     this.range=this.key==='reward'?scoreRange(values,mode):{
       low:this.key==='coverage'?0:Math.min(0,...values),
-      high:this.key==='coverage'?100:Math.max(1,...values)
+      high:this.key==='coverage'?100:Math.max(this.minimumHigh,...values)
     };
     this.drawAxes();
     const clip=svgNode('clipPath',{id:this.svg.id+'-clip'});
@@ -60,7 +62,7 @@ export class TelemetryChart {
     }
     if(!this.points.length)this.svg.append(svgNode('text',{
       x:285,y:85,fill:'#818b94','text-anchor':'middle','font-size':12
-    },'Waiting for recorded telemetry'));
+    },this.emptyLabel));
     if(selected)this.showPoint(this.points.find(point=>point.id===selected.id&&point.step===selected.step));
   }
 
@@ -73,13 +75,13 @@ export class TelemetryChart {
       const value=this.range.low+(this.range.high-this.range.low)*index/intervals,y=this.y(value);
       const label=this.key==='reward'?
         (Math.abs(value)>9999?value.toExponential(1):Number(value.toFixed(2)).toString()):
-        value.toFixed(Math.abs(value)>100?0:1);
+        this.minimumHigh<1?Number(value.toPrecision(3)).toString():value.toFixed(Math.abs(value)>100?0:1);
       this.svg.append(svgNode('line',{x1:frame.left,x2:frame.right,y1:y,y2:y,stroke:'#2b3035'}));
       this.svg.append(svgNode('text',{
         x:38,y:y+4,fill:'#a0a8af','text-anchor':'end','font-size':10
       },label));
     }
-    for(const [x,label] of [[frame.left,'0 s'],[frame.right,this.xmax.toFixed(1)+' s']])
+    for(const [x,label] of [[frame.left,'0 '+this.xUnit],[frame.right,this.xmax.toFixed(1)+' '+this.xUnit]])
       this.svg.append(svgNode('text',{
         x,y:181,fill:'#a0a8af','text-anchor':x===frame.left?'start':'end','font-size':10
       },label));

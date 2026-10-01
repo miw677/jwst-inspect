@@ -21,9 +21,10 @@ from autonomous.environment.definitions import (
 )
 from autonomous.environment.inspection_environment import InspectionEnvironment
 from interface.isaac.isaac_scene_loader import (
-    DEFAULT_GROUP1_SCENE_USD, DEFAULT_SIMPLE_SCENE_USD, INSPECTOR_PRIM_PATTERN, load_scene,
+    DEFAULT_SIMPLE_SCENE_USD, INSPECTOR_PRIM_PATTERN, load_scene,
 )
 from interface.isaac.isaac_camera_display import IsaacFlightVisualization
+from interface.group1.group1_adapter import DEFAULT_GROUP1_SCENE_MODE
 
 
 # =============================================================================
@@ -57,7 +58,8 @@ class IsaacInspectionEnvCfg(DirectRLEnvCfg):
     mission: FreeFlyerConfig = DEFAULT_MISSION_CONFIG
     scene_source: str = os.environ.get("AUTONOMOUS_SCENE_SOURCE", "simple")
     scene_usd_path: str = os.environ.get("AUTONOMOUS_SCENE_USD", str(DEFAULT_SIMPLE_SCENE_USD))
-    group1_scene_usd_path: str = os.environ.get("GROUP1_SCENE_USD", str(DEFAULT_GROUP1_SCENE_USD))
+    group1_scene_usd_path: str = os.environ.get("GROUP1_SCENE_USD", "")
+    group1_scene_mode: str = os.environ.get("GROUP1_SCENE_MODE", DEFAULT_GROUP1_SCENE_MODE)
     target_usd_path: str = os.environ.get("JWST_TARGET_USD", "")
     # Bind the Inspector authored in the loaded scene rather than spawning another body.
     inspector: RigidObjectCfg = RigidObjectCfg(
@@ -120,6 +122,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             scene_source=self.cfg.scene_source,
             simple_scene_usd_path=self.cfg.scene_usd_path,
             group1_scene_usd_path=self.cfg.group1_scene_usd_path,
+            group1_scene_mode=self.cfg.group1_scene_mode,
             target_usd_path=self.cfg.target_usd_path,
             mission=self.cfg.mission,
         )
@@ -171,7 +174,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         pose = torch.cat((position_world_m, initial.quaternion_xyzw), dim=1)
         velocity = torch.cat((initial.linear_velocity_mps, initial.angular_velocity_radps), dim=1)
         self._inspector.write_root_pose_to_sim_index(root_pose=pose, env_ids=env_ids)
-        self._inspector.write_root_velocity_to_sim_index(root_velocity=velocity, env_ids=env_ids)
+        self._inspector.write_root_link_velocity_to_sim_index(root_velocity=velocity, env_ids=env_ids)
 
         # Only environment 0 is displayed; env_ids can contain a subset in any order.
         ids = env_ids.detach().cpu().tolist()
@@ -184,13 +187,18 @@ class IsaacInspectionEnv(DirectRLEnv):
     def _pre_physics_step(self, actions):
         """Let the core apply actuator limits/delay, then broadcast its commands to the Inspector body buffers."""
 
-        forces, torques = self.task.prepare_action(actions)
+        quaternion = self._read_inspector_state().quaternion_xyzw if self.task.thrusters is not None else None
+        forces, torques = self.task.prepare_action(actions, quaternion)
         self._forces_world_n[:] = forces[:, None, :]
         self._torques_world_nm[:] = torques[:, None, :]
 
     def _apply_action(self) -> None:
         """Apply the prepared world-frame wrench to the Inspector rigid body."""
 
+        if self.task.thrusters is not None:
+            forces, torques = self.task.physical_wrench(self._read_inspector_state().quaternion_xyzw)
+            self._forces_world_n[:] = forces[:, None, :]
+            self._torques_world_nm[:] = torques[:, None, :]
         self._inspector.permanent_wrench_composer.set_forces_and_torques_index(
             forces=self._forces_world_n,
             torques=self._torques_world_nm,
@@ -274,13 +282,18 @@ class IsaacInspectionEnv(DirectRLEnv):
 
         self.task.set_abort_trigger_step(step)
 
+    def set_episode_step_limit(self, steps):
+        """Forward an experiment's bounded deadline; core termination still owns native auto-reset."""
+        self.task.set_episode_step_limit(steps)
+
     # ====================================================================================================
     # INTERNAL STATE READING, TASK EVALUATION AND DISPLAY
     # ====================================================================================================
     def _read_inspector_state(self) -> TargetRelativeState:
         """Read batched Torch kinematics relative to the mission origin.
 
-        Only position is translated; orientation and velocities remain in world axes, with XYZW quaternions.
+        Position and linear velocity refer to the same actor origin, including with an offset COM.
+        Orientation and velocities remain in world axes, with XYZW quaternions.
         """
 
         mission_origins = self.scene.env_origins + self._mission_origin_offset
@@ -290,7 +303,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         return TargetRelativeState(
             position_m=position,
             quaternion_xyzw=quaternion_xyzw,
-            linear_velocity_mps=self._inspector.data.root_lin_vel_w.torch,
+            linear_velocity_mps=self._inspector.data.root_link_lin_vel_w.torch,
             angular_velocity_radps=self._inspector.data.root_ang_vel_w.torch,
         )
 
