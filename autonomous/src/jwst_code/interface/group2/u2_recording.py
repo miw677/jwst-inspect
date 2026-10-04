@@ -151,7 +151,7 @@ class U2FlightRecorder:
         identity = {"episode_id": self.current["episode_id"], "seed": self.current["seed"]}
         mode = pending["control_mode"]
         observation = {
-            **identity, "step": k, "acquisition_time_s": k * self.dt_s, "receipt_time_s": "",
+            **identity, "step": k, "acquisition_time_s": k * self.dt_s, "receipt_time_s": k * self.dt_s,
             "obs_valid": 1, "controller_input_step": k, "stale_age_s": 0,
             "obs_source": "truth_state_observation", "observation_version": "jwst-inspection-state-v1",
             "timing_source": "synchronous_simulation", "available_at_sim_time_s": k * self.dt_s,
@@ -338,7 +338,8 @@ class U2FlightRecorder:
             **self.current, "run_id": self.run_id, "package_schema": NATIVE_SCHEMA, "dt_s": self.dt_s,
             "coordinate_frame": "target", "units": "m-rad-s", "quaternion_order": "xyzw",
             "observation_version": "jwst-inspection-state-v1", "resolved_config": {"mission": self.mission},
-            "observation_timing": "synchronous simulation; sensor receipt latency is not measured",
+            "observation_timing": "receipt_time_s = acquisition_time_s = synchronous simulation boundary",
+            "sensor_latency_modelled": False,
             "fixture_kind": "actual_flight_recording", "synthetic_fault_injected": False,
         }, nonfinite="error")
 
@@ -348,7 +349,8 @@ class U2FlightRecorder:
             "files": {"truth_state.csv": list(TRUTH_COLUMNS), "observations.csv": list(NATIVE_OBS_COLUMNS),
                       "commands.csv": list(NATIVE_COMMAND_COLUMNS), "events.csv": list(EVENT_COLUMNS)},
             "timing": "truth s0..sN; actual pre-step observations/actions 0..N-1; events use evaluated state index",
-            "receipt_time_s": "blank: no physical sensor/transport latency measurement",
+            "receipt_time_s": "valid: equals acquisition_time_s at the synchronous simulation boundary; not wall time",
+            "sensor_latency_modelled": False,
             "available_at_sim_time_s": "the synchronous simulation boundary where this actual input was available",
             "actuation": "recorded mean applied world wrench; physical actuation need not equal delayed command",
             "wrench_scope": "actuator force/torque only; external dynamics remain separate original records",
@@ -372,6 +374,7 @@ class U2FlightRecorder:
             "source_metadata": self.source_metadata, "episodes": self.episodes,
             "flight_records": self.artifacts, "photos_index": self.photos_index,
             "file_sha256": hashes, "state_source": "truth", "synthetic_fault_injected": False,
+            "sensor_latency_modelled": False,
             "acceptance": "provisional native recording; Group 2 receiving test not performed",
         }, nonfinite="error")
 

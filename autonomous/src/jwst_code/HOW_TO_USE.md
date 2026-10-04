@@ -764,7 +764,7 @@ within that ceiling. Inspection speed is optimized, with 0.50 m/s as its startin
 | Ordinary score weights | `--reward-coverage`, `--reward-standoff`, `--reward-effort`, `--reward-attitude-effort`, `--reward-safety`, `--reward-speed` |
 | Maneuver score weights | `--reward-hover-failure`, `--reward-hover-success`, `--reward-hover-inspect-failure`, `--reward-hover-inspect-success`, and the corresponding `abort` / `abort-inspect` flags |
 | Capture | `--capture` / `--no-capture`; `--capture-archive` / `--no-capture-archive` |
-| Passive U2 flight records | `--u2-handoff` / `--no-u2-handoff`, or `--set u2_handoff=false`; enabled for Scripted and BC flights |
+| Passive U2 flight records | Default off; `--u2-handoff` enables and `--no-u2-handoff` disables; managed flight settings also accept `--set u2_handoff=true` / `false` |
 | Capture cadence / retention | `--group2-capture-every 100`; repeat `--keep-capture 100=5` for supported cadences 1, 10, 50, 100 |
 | Factory / image settings | `--group2-factory-root`, `--group2-resolution WIDTH HEIGHT`, `--group2-pt-spp` |
 
@@ -772,13 +772,20 @@ Score settings affect reported reward, not the controller's flight decisions. He
 image capture while retaining numerical records. The active capture path uses physical ground truth;
 capturing images does not make the flight perception-driven.
 
-U2 records run alongside normal Scripted/BC CSVs in both Headless and WebRTC, through either Dashboard or CLI.
-They only observe the real flight; they do not inject faults or change controls. No extra Dashboard switch
-is needed. The saved run configuration retains `u2_handoff`; CLI flags can override it. BC validation,
-model-selection flights and DAgger sampling are recorded with their context. Training epochs and internal
-Scripted teacher flights produce no U2 package. Native `run_autonomous --u2-handoff-root PATH`
-can choose a separate destination; without that override, an explicit native run directory keeps its
-U2 package in the sibling `u2_handoff/` directory.
+U2 delivery recording defaults off; ordinary flight CSVs and image-capture settings remain available.
+Before starting, select **Export U2 handoff package** beside Dashboard's automatic-capture switch, or
+use CLI `--u2-handoff`. BC learning exposes the same setting for eligible sampling and validation flights.
+U2 works independently of image capture, in both Headless and WebRTC. Saved explicit `u2_handoff`
+settings are retained; the visible switch or CLI flags can override them. When enabled, BC validation,
+model-selection flights and DAgger sampling retain their context. Training epochs and internal Scripted
+teacher flights produce no U2 package. Native `run_autonomous --u2-handoff --u2-handoff-root PATH`
+chooses a separate destination; without a path override, the package stays in the sibling `u2_handoff/`
+directory. A destination path alone does not enable recording.
+
+New native packages use schema v2: valid observations have `receipt_time_s = acquisition_time_s`, and
+the manifest says `sensor_latency_modelled=false`. These are simulation times, not measured network
+latency. Synthetic dropped-packet rows still have `obs_valid=0` and a blank receipt time; ordinary native
+recording does not inject drops. Existing native v1 packages remain readable without rewriting them.
 
 ### 2.6 Saved settings and reproducible searches
 

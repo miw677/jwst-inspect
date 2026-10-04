@@ -417,7 +417,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "survey_mode": "regions",
         "inspection_target": "whole",
         "solar_dynamics": False,
-        "u2_handoff": True,
+        "u2_handoff": False,
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {

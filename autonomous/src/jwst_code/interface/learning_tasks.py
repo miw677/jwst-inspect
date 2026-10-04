@@ -346,11 +346,14 @@ class LearningTasks:
                     chunks.append(str(path.relative_to(folder)) + '\n' + handle.read(30000).decode('utf-8', errors='replace'))
         return {'text': '\n\n'.join(chunks) or 'The GPU worker has not written a log yet.'}
 
-    def playback(self, path):
+    def playback(self, path, *, u2_handoff=False):
         """Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment."""
         ref = artifact_reference("model", path)
         config = read_json(Path(ref["path"]) / "bc_run_config.json")
-        config.update(checkpoint=str(Path(ref["path"]) / "policy.pt"), stream=True, episodes=1)
+        if type(u2_handoff) is not bool:
+            raise ValueError("u2_handoff must be boolean")
+        config.update(checkpoint=str(Path(ref["path"]) / "policy.pt"), stream=True, episodes=1,
+                      u2_handoff=u2_handoff)
         config["capture"]["enabled"] = False
         if self.has_active_job():
             raise ValueError("Finish the learning job before opening a live flight")

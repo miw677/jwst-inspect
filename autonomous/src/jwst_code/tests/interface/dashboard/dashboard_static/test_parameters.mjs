@@ -81,7 +81,9 @@ for(const scene of ['group1','simple']){
   assert.equal(Number(form.$('#ja-rotation').value),10);
   assert.equal(form.context.rotationDirty,false);
   form.context.configToForm({...form.config,u2_handoff:false});
-  assert.equal(form.context.inheritedFlightSettings.u2_handoff,false);
+  assert.equal(form.$('#ja-u2-handoff').checked,false);
+  form.context.configToForm({...form.config,u2_handoff:true});
+  assert.equal(form.$('#ja-u2-handoff').checked,true);
   form.$('#ja-speed').value=.55;form.context.formChanged();
   assert.deepEqual(form.values(),scene==='group1'?[.5,.5,.5]:[.55,.55,.55]);
   form.$('#ja-speed').value=.4;form.context.formChanged();

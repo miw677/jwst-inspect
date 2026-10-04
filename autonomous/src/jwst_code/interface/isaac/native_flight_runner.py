@@ -30,12 +30,13 @@ class NativeFlightRunner:
     """Translate one trial into existing launcher files, run it synchronously and verify its assessment receipt."""
 
     def __init__(self, settings, *, python=sys.executable, runtime_args=(), execute=subprocess.run,
-                 handoff_root=None, task_directory=None):
+                 handoff_root=None, task_directory=None, u2_handoff=None):
         """Keep the native interpreter/arguments separate from the CPU optimizer environment."""
         self.settings = settings
         self.python = str(python)
         self.runtime_args = list(runtime_args)
         self.execute = execute
+        self.u2_handoff = u2_handoff
         self.handoff_root = Path(handoff_root).resolve() if handoff_root is not None else None
         self.task_directory = Path(task_directory).resolve() if task_directory is not None else None
         if (self.handoff_root is None) != (self.task_directory is None):
@@ -105,7 +106,8 @@ class NativeFlightRunner:
         config = deepcopy(self.settings["base_config"])
         config["episodes"] = len(scenarios)
         # Scripted runs here are internal teachers. Only actual BC sampling flights are handed off.
-        config['u2_handoff'] = config.get('u2_handoff', True) and config.get('controller') == 'bc'
+        enabled = config.get('u2_handoff', False) if self.u2_handoff is None else self.u2_handoff
+        config['u2_handoff'] = enabled and config.get('controller') == 'bc'
         if len(scenarios) == 1:
             case = scenarios[0]
             config['episode_length_steps'] = case.get('base_steps', case.get('episode_steps',
@@ -129,7 +131,9 @@ class NativeFlightRunner:
             context = ('dagger_sampling' if '--bc-dagger-teacher-config' in arguments else
                        'bc_model_selection' if any(part.startswith('candidate_') for part in directory.parts) else
                        'bc_validation')
-            command += ['--u2-handoff-root', str(destination), '--u2-context', context]
+            command += ['--u2-handoff', '--u2-handoff-root', str(destination), '--u2-context', context]
+        else:
+            command += ['--no-u2-handoff']
         atomic_json(directory / "command.json", {"argv": command, "cwd": str(PROJECT_ROOT)})
         with (directory / "worker.log").open("w", encoding="utf-8") as log:
             self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',

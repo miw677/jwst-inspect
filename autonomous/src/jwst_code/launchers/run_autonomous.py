@@ -79,7 +79,7 @@ def run_headless_episodes(config, output, *, workers=1, run_id=None, u2_handoff_
                    '--run-id', run_id if workers == 1 else f'{run_id}_episode_{index + 1:05d}',
                    '--livestream', '0', '--viz', 'none']
         if handoff_paths[index] is not None:
-            command += ['--u2-handoff-root', str(handoff_paths[index])]
+            command += ['--u2-handoff', '--u2-handoff-root', str(handoff_paths[index])]
         else:
             command += ['--no-u2-handoff']
         slot = slots.get()
@@ -151,7 +151,7 @@ def _headless_handoff_collection(config, output, paths, run_id, supplied_root):
     """Give concurrent workers independent U2 packages and retain an honest index after failure/Stop."""
     from autonomous.evaluation.artifact_io import atomic_json, read_json
 
-    enabled = config.get('u2_handoff', True) and config.get('controller') in {'scripted', 'bc'}
+    enabled = config.get('u2_handoff', False) and config.get('controller') in {'scripted', 'bc'}
     if not enabled:
         yield [None] * len(paths)
         return
@@ -325,7 +325,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--run-id", default="", help="Manager-assigned identity; use a fresh output directory.")
     parser.add_argument("--u2-handoff", action=argparse.BooleanOptionalAction, default=None,
-                        help="Save passive U2 records for Scripted/BC flights (default on); no controller changes.")
+                        help="Save passive U2 records for Scripted/BC flights (default off); no controller changes.")
     parser.add_argument("--u2-handoff-root", default="",
                         help="Native U2 output override; managers assign the shared Group 2 run directory.")
     parser.add_argument("--u2-context", default="", help=argparse.SUPPRESS)

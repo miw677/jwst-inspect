@@ -15,6 +15,9 @@ from interface.task_storage import TaskStorage
     ('bc', 'validate/candidate_0001/flight/bc', False, True, 'bc_model_selection'),
     ('bc', 'dagger/round_01/flights', True, True, 'dagger_sampling'),
     ('bc', 'validate/final/bc', False, False, None),
+    ('bc', 'validate/final/bc', False, None, None),
+    ('bc', 'dagger/round_01/flights', True, False, None),
+    ('bc', 'dagger/round_01/flights', True, None, None),
 ])
 def test_learning_flights_route_only_bc_to_managed_handoff(tmp_path, policy, stage, dagger, enabled,
                                                           expected_context):
@@ -23,12 +26,14 @@ def test_learning_flights_route_only_bc_to_managed_handoff(tmp_path, policy, sta
     root = store.handoff_root(task_id)
     settings = example_settings(scene='simple')
     settings['base_config'].update(controller=policy, u2_handoff=enabled)
+    if enabled is None:
+        settings['base_config'].pop('u2_handoff')
     commands = []
 
     def execute(command, **kwargs):
         commands.append(command)
         config = read_json(command[command.index('--run-config') + 1])
-        assert config['u2_handoff'] is (policy == 'bc' and enabled)
+        assert config['u2_handoff'] is (policy == 'bc' and enabled is True)
         plan = read_json(command[command.index('--flight-experiment') + 1])
         metrics = Path(command[command.index('--out-dir') + 1])
         atomic_json(metrics / 'flight_assessment.json', {
@@ -44,7 +49,9 @@ def test_learning_flights_route_only_bc_to_managed_handoff(tmp_path, policy, sta
     assert not any(value == '--device' or value.startswith('--device=') for value in command)
     if expected_context is None:
         assert '--u2-handoff-root' not in command and '--u2-context' not in command
+        assert '--no-u2-handoff' in command
     else:
+        assert '--u2-handoff' in command
         assert Path(command[command.index('--u2-handoff-root') + 1]) == root / stage
         assert command[command.index('--u2-context') + 1] == expected_context
     assert not root.exists()  # Only the actual native recorder creates deliverables.
@@ -53,3 +60,26 @@ def test_learning_flights_route_only_bc_to_managed_handoff(tmp_path, policy, sta
 def test_managed_handoff_requires_complete_location_context(tmp_path):
     with pytest.raises(ValueError, match='both its root and learning task directory'):
         NativeFlightRunner({}, handoff_root=tmp_path)
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+@pytest.mark.parametrize('dagger', [False, True])
+def test_current_workflow_u2_choice_overrides_model_history(tmp_path, enabled, dagger):
+    settings = example_settings(scene='simple')
+    settings['base_config'].update(controller='bc', u2_handoff=not enabled)
+
+    def execute(command, **kwargs):
+        config = read_json(command[command.index('--run-config') + 1])
+        assert config['u2_handoff'] is enabled
+        assert ('--u2-handoff' in command) is enabled
+        assert ('--no-u2-handoff' in command) is not enabled
+        plan = read_json(command[command.index('--flight-experiment') + 1])
+        metrics = Path(command[command.index('--out-dir') + 1])
+        atomic_json(metrics / 'flight_assessment.json', {
+            'schema': 'jwst-flight-assessment-v1', 'plan': plan, 'limits': settings['limits'],
+            'episodes': [{'objective': 1., 'constraints': {'safety': 0.}} for _ in plan['scenarios']],
+        })
+
+    arguments = ('--bc-dagger-teacher-config', 'teacher.json') if dagger else ()
+    NativeFlightRunner(settings, execute=execute, runtime_args=arguments, u2_handoff=enabled).run(
+        tmp_path / 'flight', {}, settings['scenarios'])

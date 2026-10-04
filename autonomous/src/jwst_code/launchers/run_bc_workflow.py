@@ -35,10 +35,11 @@ def main(argv=None):
     guard = (exclusive_file(Path(study) / ".study.lock", message="This teacher study already has a running worker")
              if study and os.name != "nt" else nullcontext())
     with guard:
-        services = WorkflowServices(runner_factory=NativeFlightRunner)
+        runner = partial(NativeFlightRunner, u2_handoff=request.get('settings', {}).get('u2_handoff', False))
+        services = WorkflowServices(runner_factory=runner)
         if request.get('storage_root'):
             storage = TaskStorage(request['storage_root'], layout=request.get('entrypoint', 'dashboard'))
-            runner = partial(NativeFlightRunner, handoff_root=storage.handoff_root(request['id']),
+            runner = partial(runner, handoff_root=storage.handoff_root(request['id']),
                              task_directory=Path(args.request).resolve().parent)
             services = WorkflowServices(runner_factory=runner, publish_model=storage.publish_model,
                                         record_model_validation=storage.record_model_validation)

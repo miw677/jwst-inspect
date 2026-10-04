@@ -17,11 +17,25 @@ import pytest
 
 
 def test_u2_recording_is_independent_of_headless_capture_and_rejects_non_boolean():
-    assert validate_config({'stream': False})['u2_handoff'] is True
+    assert defaults()['u2_handoff'] is False
+    assert validate_config({'stream': False})['u2_handoff'] is False
+    assert validate_config({'stream': False, 'u2_handoff': True})['u2_handoff'] is True
     assert validate_config({'u2_handoff': False})['u2_handoff'] is False
     for invalid in (0, 1, None, 'false'):
         with pytest.raises(ValueError, match='u2_handoff must be boolean'):
             validate_config({'u2_handoff': invalid})
+
+
+@pytest.mark.parametrize('saved', [None, False, True])
+@pytest.mark.parametrize('flag', [None, '--u2-handoff', '--no-u2-handoff'])
+def test_native_u2_is_opt_in_and_explicit_flags_override_saved_config(saved, flag):
+    from launchers.run_autonomous import build_parser
+
+    args = build_parser().parse_args([flag] if flag else [])
+    raw = {} if saved is None else {'u2_handoff': saved}
+    config = apply_to_args(args, raw_config=raw)
+    expected = (saved is True) if flag is None else flag == '--u2-handoff'
+    assert config['u2_handoff'] is expected and args.u2_handoff is expected
 
 
 def test_group1_ideal_defaults_and_prior_ideal_config_migration():

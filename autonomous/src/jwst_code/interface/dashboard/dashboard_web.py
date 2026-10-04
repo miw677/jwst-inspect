@@ -150,7 +150,7 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             if self.path == "/api/learning/cancel":
                 return self._send_json(learning.cancel(body["id"]))
             if self.path == "/api/learning/playback":
-                return self._send_json(learning.playback(body["path"]), 201)
+                return self._send_json(learning.playback(body["path"], u2_handoff=body.get("u2_handoff", False)), 201)
             if self.path == "/api/runs":
                 return self._send_json(manager.start(body), 201)
             parts = urlsplit(self.path).path.strip("/").split("/")

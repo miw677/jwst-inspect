@@ -118,13 +118,19 @@ or deletion is performed. See HOW_TO_USE for expanded paths, CLI flags and quali
 
 ## Flight delivery packages for Group 2 (2026-10-03)
 
-Ordinary Scripted and BC flights now also write a delivery package under
+U2 recording is optional and defaults off. Select **Export U2 handoff package** in Dashboard or pass
+`--u2-handoff` in CLI before starting. When enabled, ordinary Scripted and BC flights write a package under
 `group2/u2_handoff/{scripted,bc}/<run-id>/`. BC validation, model-selection flights and DAgger sampling
 retain their stage/round/case folders beneath the learning task's BC delivery root. Each package contains
 the original flight CSV/configuration/result copies, continuous state/input/action/event streams, source
 identity, and a photo index. BC adds checkpoint identity and the actual encoded model inputs; DAgger stores
 the Scripted teacher's labels separately from the BC actions that actually flew. Training epochs and
 internal Scripted teacher searches/collection do not create additional delivery packages.
+
+New native v2 packages fill valid `receipt_time_s` values with their acquisition time and declare
+`sensor_latency_modelled=false`; no sensor delay or dropout is added to the flight. Legacy native v1
+packages remain readable. The October 4 opt-in/timing update is synchronized to the personal workstation's
+`BC_V2` checkout; publishing it to GitLab still requires a new commit and push.
 
 This is passive recording shared by Dashboard and CLI. It does not change policy, safety, timing budgets,
 training data selection or original output locations. Images are external references, not copied into the

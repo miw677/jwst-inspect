@@ -18,6 +18,21 @@ from autonomous.behavior_cloning.flight_cases import selected_scenarios
 from autonomous.behavior_cloning.p1_automl_search import validate_settings
 
 
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_playback_uses_current_u2_choice_instead_of_model_history(manager, tmp_path, enabled):
+    from interface.run_config import defaults
+
+    model = tmp_path / 'model'
+    atomic_json(model / 'training_report.json', {})
+    atomic_json(model / 'bc_run_config.json', {**defaults(), 'controller': 'bc', 'u2_handoff': True})
+    (model / 'policy.pt').write_bytes(b'not loaded by submission fixture')
+    options = {} if enabled is None else {'u2_handoff': enabled}
+    task = LearningTasks(manager).playback(model, **options)
+    assert task['config']['u2_handoff'] is (enabled is True)
+    assert task['config']['controller'] == 'bc' and task['config']['stream'] is True
+    assert not (manager.root / 'group2/u2_handoff').exists()
+
+
 @pytest.mark.parametrize('next_task', ['flight', 'learning'])
 @pytest.mark.parametrize('slurm_state', ['RUNNING', 'COMPLETED'])
 def test_new_submission_reconciles_old_flight_state(manager, monkeypatch, next_task, slurm_state):
@@ -178,6 +193,7 @@ def services():
     {"episodes": 5},
     {"gain_lower": 2}, {"learning_rate": float("nan")}, {"unknown": 1},
     {"sampler": "gp"}, {"training_mode": "manual"},
+    {"u2_handoff": None}, {"u2_handoff": 1}, {"u2_handoff": "true"},
     {"parameter_space": {"max_thrust_n": {"mode": "fixed"}}},
     {"training_space": {"batch_size": {"mode": "fixed"}}},
 ])

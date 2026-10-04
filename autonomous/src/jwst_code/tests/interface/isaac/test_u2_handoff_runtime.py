@@ -13,6 +13,21 @@ from launchers.run_autonomous import build_parser
 from tests.helpers import state
 
 
+@pytest.mark.parametrize('policy', ['scripted', 'bc'])
+@pytest.mark.parametrize('enabled', [None, False])
+def test_omitted_or_disabled_u2_never_starts_recorder(policy, enabled):
+    args = SimpleNamespace(controller=policy)
+    if enabled is not None:
+        args.u2_handoff = enabled
+    flight = adapter._IsaacFlightRun(args, {}, None, None)
+    flight.learning = SimpleNamespace(enabled=False, capture_labels=False)
+    flight.controller = SimpleNamespace(capture_inference=False)
+    # No recorder, environment or output path exists: attempting export would fail the test.
+    flight._start_handoff()
+    assert flight.handoff is None
+    assert flight.learning.capture_labels is False and flight.controller.capture_inference is False
+
+
 @pytest.mark.parametrize('policy,failure,solar', [
     (policy, failure, False) for policy in ('scripted', 'bc')
     for failure in (None, 'record_action', 'attach_artifacts')
@@ -23,7 +38,7 @@ def test_shared_runtime_u2_is_passive_and_export_failure_preserves_flight(
 
     checkpoint = tmp_path / 'policy.pt'
     checkpoint.write_bytes(b'controller is explicitly doubled; this is not a learned model')
-    options = ['--controller', policy]
+    options = ['--controller', policy, '--u2-handoff']
     if policy == 'bc':
         options += ['--checkpoint', str(checkpoint)]
     args = build_parser().parse_args(options)
@@ -145,7 +160,7 @@ def test_u2_copies_final_control_and_capture_files_before_environment_close(tmp_
     from interface.group2.u2_recording import U2FlightRecorder
     from interface.group2.u2_validation import sha256_file
 
-    args = build_parser().parse_args(['--controller', 'scripted'])
+    args = build_parser().parse_args(['--controller', 'scripted', '--u2-handoff'])
     args.backend, args.run_id, args.out_dir = 'cpu_test', 'u2-final-status', str(tmp_path / 'metrics')
     config = adapter.prepare_run_arguments(args)
     cfg = SimpleNamespace(mission=FreeFlyerConfig(), sim=SimpleNamespace(render_interval=5))

@@ -29,6 +29,7 @@ globalThis.document={createElement:node};
 const wb=Object.create(BCWorkbench.prototype),nodes=new Map();
 const get=selector=>{if(!nodes.has(selector))nodes.set(selector,node());return nodes.get(selector);};
 wb.$=get;wb.stage='optimize';wb.busy=false;wb.cancelRequested=new Set();wb.isFlightActive=()=>false;
+wb.getHandoff=()=>false;wb.root={querySelector:get};
 wb.persist=()=>{};wb.renderTraining=()=>{};wb.renderTeacher=()=>{};wb.selections={};
 const progress=[];wb.progress=(...args)=>progress.push(args);
 wb.settings={scenarios:[...families],episodes:40,dagger_episodes:4,validation_episodes:8,

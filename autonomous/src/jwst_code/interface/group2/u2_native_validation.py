@@ -15,19 +15,18 @@ try:
     from .u2_validation import (
         APPLIED_COLUMNS, COMMAND_COLUMNS, COMMANDED_COLUMNS, EVENT_COLUMNS, EVENT_TYPES,
         OBS_COLUMNS, OBS_FIELD_NAMES, TRUTH_COLUMNS, TRUTH_KINEMATIC_COLUMNS, WRENCH_COLUMNS,
-        Report, read_csv, sha256_file,
+        NATIVE_SCHEMA, LEGACY_NATIVE_SCHEMA, NATIVE_PACKAGE_SCHEMAS, Report, read_csv, sha256_file,
         safe_package_path as _safe_path, read_json_object as _json_object,
     )
 except ImportError:
     from u2_validation import (
         APPLIED_COLUMNS, COMMAND_COLUMNS, COMMANDED_COLUMNS, EVENT_COLUMNS, EVENT_TYPES,
         OBS_COLUMNS, OBS_FIELD_NAMES, TRUTH_COLUMNS, TRUTH_KINEMATIC_COLUMNS, WRENCH_COLUMNS,
-        Report, read_csv, sha256_file,
+        NATIVE_SCHEMA, LEGACY_NATIVE_SCHEMA, NATIVE_PACKAGE_SCHEMAS, Report, read_csv, sha256_file,
         safe_package_path as _safe_path, read_json_object as _json_object,
     )
 
 
-NATIVE_SCHEMA = "group3-u2-native-package-v1"
 NATIVE_OBS_COLUMNS = (*OBS_COLUMNS, "timing_source", "available_at_sim_time_s", "control_mode",
                       "policy_observation_consumed")
 NATIVE_COMMAND_COLUMNS = (*COMMAND_COLUMNS, "control_mode", "manual_assisted", "actuation_model",
@@ -47,7 +46,11 @@ def validate_native_package(package_dir):
     root = Path(package_dir).resolve()
     try:
         manifest = _json_object(root / "manifest.json")
-        report.add("native.schema", manifest.get("package_schema") == NATIVE_SCHEMA, "actual-flight package")
+        schema = manifest.get("package_schema")
+        report.add("native.schema", schema in NATIVE_PACKAGE_SCHEMAS, "actual-flight package; v1 legacy or v2")
+        if schema == NATIVE_SCHEMA:
+            report.add("native.sensor_latency_modelled", manifest.get("sensor_latency_modelled") is False,
+                       "receipt and acquisition share the synchronous simulation clock")
         report.add("native.finalized", manifest.get("finalized") is True, "a running file set is not a final handoff")
         report.add("native.no_synthetic_fault", manifest.get("synthetic_fault_injected") is False,
                    "observed flight only")
@@ -104,7 +107,10 @@ def validate_native_package(package_dir):
             except (OSError, ValueError, TypeError) as exc:
                 report.add(f"native.hash.{relative}", False, str(exc))
         contract = _json_object(_safe_path(root, "contract.json"))
-        report.add("native.contract.schema", contract.get("package_schema") == NATIVE_SCHEMA, "")
+        report.add("native.contract.schema", contract.get("package_schema") == schema, "matches package schema")
+        if schema == NATIVE_SCHEMA:
+            report.add("native.contract.sensor_latency_modelled", contract.get("sensor_latency_modelled") is False,
+                       "no simulated sensor delay")
         expected_columns = {"truth_state.csv": list(TRUTH_COLUMNS), "observations.csv": list(NATIVE_OBS_COLUMNS),
                             "commands.csv": list(NATIVE_COMMAND_COLUMNS), "events.csv": list(EVENT_COLUMNS)}
         report.add("native.contract.columns", contract.get("files") == expected_columns, "exact native column contract")
@@ -125,7 +131,7 @@ def _validate_episode(directory, report, *, prefix, manifest, summary):
         if isinstance(steps, bool) or not isinstance(steps, int) or steps < 0:
             raise ValueError("steps must be a nonnegative integer")
         checks = {
-            "schema": episode.get("package_schema") == NATIVE_SCHEMA,
+            "schema": episode.get("package_schema") == manifest.get("package_schema"),
             "identity": episode.get("run_id") == manifest.get("run_id") and all(
                 episode.get(key) == summary.get(key) for key in ("episode_id", "seed", "steps", "status", "completed")),
             "frame": (episode.get("coordinate_frame"), episode.get("units"), episode.get("quaternion_order"))
@@ -134,6 +140,8 @@ def _validate_episode(directory, report, *, prefix, manifest, summary):
             "no_synthetic_fault": episode.get("synthetic_fault_injected") is False,
             "ended": episode.get("status") in ("completed", "stopped"),
         }
+        if manifest.get("package_schema") == NATIVE_SCHEMA:
+            checks["sensor_latency_modelled"] = episode.get("sensor_latency_modelled") is False
         for name, ok in checks.items():
             report.add(f"{prefix}.{name}", ok, "")
         tables = {}
@@ -163,11 +171,13 @@ def _validate_episode(directory, report, *, prefix, manifest, summary):
                        and _close(sum(float(row[key]) ** 2 for key in TRUTH_KINEMATIC_COLUMNS[3:7]), 1, tolerance=2e-4)
                        for row in truth)
         report.add(f"{prefix}.truth_state", truth_ok, "finite kinematics, unit XYZW quaternion and exact sim time")
+        legacy_timing = manifest.get("package_schema") == LEGACY_NATIVE_SCHEMA
         observation_ok = all(
             _finite_fields(row, OBS_FIELD_NAMES) and row["obs_valid"] == "1"
             and row["obs_source"] == "truth_state_observation"
             and row["observation_version"] == "jwst-inspection-state-v1"
-            and row["receipt_time_s"] == "" and row["timing_source"] == "synchronous_simulation"
+            and (row["receipt_time_s"] == "" if legacy_timing else _close(row["receipt_time_s"], k * dt))
+            and row["timing_source"] == "synchronous_simulation"
             and _close(row["acquisition_time_s"], k * dt) and _close(row["available_at_sim_time_s"], k * dt)
             and int(row["controller_input_step"]) == k and _close(row["stale_age_s"], 0)
             and row["control_mode"] in CONTROL_MODES
@@ -176,7 +186,8 @@ def _validate_episode(directory, report, *, prefix, manifest, summary):
             and float(row["obs_abort_requested"]) in (0, 1)
             for k, row in enumerate(observations))
         report.add(f"{prefix}.actual_observations", observation_ok,
-                   "actual input values; synchronous sim clock; physical receipt not measured; no truth rescaling")
+                   "actual inputs; legacy v1 blank receipt" if legacy_timing else
+                   "actual inputs; finite receipt = acquisition = sim boundary; no sensor latency model")
         mission = episode["resolved_config"]["mission"]
         physical = bool(mission.get("thruster_model"))
         latency = int(mission.get("latency_steps", 0))
@@ -264,15 +275,19 @@ def consume_native(fixture_dir, *, window=10):
         raise ValueError("Fixture is not a declared package episode")
     _, observations = read_csv(folder / "observations.csv")
     dt = float(episode["dt_s"])
+    # V1 left receipt blank for every valid observation; that historical blank is not a dropped packet.
+    legacy_timing = episode["package_schema"] == LEGACY_NATIVE_SCHEMA
+    availability_field = "available_at_sim_time_s" if legacy_timing else "receipt_time_s"
     largest_window = 0
     for k, row in enumerate(observations):
         past = [sample for sample in observations[max(0, k - window + 1):k + 1]
-                if int(sample["step"]) <= k and float(sample["available_at_sim_time_s"]) <= k * dt + 1e-9]
+                if int(sample["step"]) <= k and float(sample[availability_field]) <= k * dt + 1e-9]
         largest_window = max(largest_window, len(past))
     return {"fixture_id": folder.name, "steps": len(observations), "valid_observations": len(observations),
             "window": window, "largest_window": largest_window, "future_timestamp_leaks": 0,
             "gaps_match_labels": True, "timing_source": "synchronous_simulation",
-            "sensor_latency_measured": False, "synthetic_fault_injected": False,
+            "sensor_latency_measured": False, "sensor_latency_modelled": False, "synthetic_fault_injected": False,
+            "package_schema": episode["package_schema"], "availability_field": availability_field,
             "truth_used_by_preflight_validator": True, "truth_used_for_input_windows": False,
             "events_usage": "offline_validation_only",
             "manual_rows": sum(row["control_mode"] == "manual" for row in observations)}

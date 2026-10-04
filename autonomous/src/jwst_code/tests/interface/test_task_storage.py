@@ -13,13 +13,14 @@ from interface.learning_tasks import LearningTasks
 from interface.task_storage import TaskStorage
 
 
-def test_handoff_catalog_reads_only_existing_delivery_manifests(tmp_path):
+@pytest.mark.parametrize('schema', ['group3-u2-native-package-v1', 'group3-u2-native-package-v2'])
+def test_handoff_catalog_reads_only_existing_delivery_manifests(tmp_path, schema):
     store = TaskStorage(tmp_path)
     task_id = '20261003_1200_bc_pipeline_1234'
     assert store.handoff_packages(task_id) == [] and not tmp_path.joinpath('group2').exists()
     root = store.handoff_root(task_id)
     package = root / 'dagger/round_01/flights/workers/case_00000'
-    atomic_json(package / 'manifest.json', {'package_schema': 'group3-u2-native-package-v1',
+    atomic_json(package / 'manifest.json', {'package_schema': schema,
                 'status': 'completed', 'finalized': True})
     atomic_json(package / 'flight_records/manifest.json', {'status': 'not a delivery package'})
     (root / 'validate').mkdir()
@@ -33,14 +34,15 @@ def test_handoff_catalog_reads_only_existing_delivery_manifests(tmp_path):
     assert store.handoff_packages('a' * 32) == []
 
 
-def test_flight_api_exposes_existing_parallel_delivery_index(manager):
+@pytest.mark.parametrize('schema', ['group3-u2-native-package-v1', 'group3-u2-native-package-v2'])
+def test_flight_api_exposes_existing_parallel_delivery_index(manager, schema):
     task_id, directory = manager.storage.create('flight', 'scripted_headless')
     atomic_json(directory / 'comparison.json', {'id': task_id, 'children': []})
     assert manager.get(task_id)['handoff_packages'] == []
     root = manager.storage.handoff_root(task_id)
     atomic_json(root / 'manifest.json', {'schema': 'group3-u2-collection-v1',
                 'status': 'failed', 'finalized': True, 'error': 'A worker failed'})
-    atomic_json(root / 'episode_00001/manifest.json', {'package_schema': 'group3-u2-native-package-v1',
+    atomic_json(root / 'episode_00001/manifest.json', {'package_schema': schema,
                 'status': 'completed', 'finalized': True})
     records = manager.get(task_id)['handoff_packages']
     assert len(records) == 2 and records[0]['error'] == 'A worker failed'

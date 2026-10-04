@@ -154,7 +154,8 @@ def test_direct_workflow_checks_dependencies_before_algorithm(tmp_path, monkeypa
         launcher.main(['--request', str(tmp_path / 'request.json')])
 
 
-def test_managed_workflow_binds_bc_handoff_root_without_creating_outputs(tmp_path, monkeypatch):
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_managed_workflow_binds_bc_handoff_root_without_creating_outputs(tmp_path, monkeypatch, enabled):
     from launchers import run_bc_workflow as launcher
     from interface.task_storage import TaskStorage
 
@@ -162,7 +163,8 @@ def test_managed_workflow_binds_bc_handoff_root_without_creating_outputs(tmp_pat
     store = TaskStorage(tmp_path)
     task_id, directory = store.create('learning', 'bc_pipeline')
     path = directory / 'request.json'
-    atomic_json(path, {'id': task_id, 'stages': ['validate'], 'storage_root': str(tmp_path), 'entrypoint': 'cli'})
+    atomic_json(path, {'id': task_id, 'stages': ['validate'], 'storage_root': str(tmp_path), 'entrypoint': 'cli',
+                      'settings': {} if enabled is None else {'u2_handoff': enabled}})
     monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda *args, **kwargs: {'ready': True})
     runners = []
     monkeypatch.setattr(launcher, 'run_workflow',
@@ -170,4 +172,5 @@ def test_managed_workflow_binds_bc_handoff_root_without_creating_outputs(tmp_pat
     assert launcher.main(['--request', str(path)]) == 0
     assert runners[0].handoff_root == tmp_path / 'group2/u2_handoff/bc' / task_id
     assert runners[0].task_directory == directory
+    assert runners[0].u2_handoff is (enabled is True)
     assert not (tmp_path / 'group2').exists()

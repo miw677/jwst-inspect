@@ -20,7 +20,7 @@ def test_u2_profile_tracks_only_enabled_scripted_recording_sources(tmp_path):
     from launchers.run_gpu_task import describe_workload
     from interface.run_config import defaults
 
-    config = defaults()
+    config = {**defaults(), 'u2_handoff': True}
     enabled = describe_workload({'kind': 'flight', 'config': config})
     disabled = describe_workload({'kind': 'flight', 'config': {**config, 'u2_handoff': False}})
     assert enabled['config']['u2_handoff'] is True
@@ -39,17 +39,18 @@ def test_u2_profile_tracks_only_enabled_scripted_recording_sources(tmp_path):
     assert workload_source_fingerprint(tmp_path, learning) == before['learning']
 
 
-@pytest.mark.parametrize('policy,enabled', [('scripted', False), ('bc', True)])
+@pytest.mark.parametrize('policy', ['scripted', 'bc'])
+@pytest.mark.parametrize('enabled', [None, False, True])
 def test_learning_resource_sample_matches_actual_controller_recording(tmp_path, monkeypatch, policy, enabled):
     from launchers.run_gpu_task import describe_workload
     from autonomous.behavior_cloning import workflow
 
     request = tmp_path / 'request.json'
-    atomic_json(request, {'settings': {}})
+    atomic_json(request, {'settings': {} if enabled is None else {'u2_handoff': enabled}})
     monkeypatch.setattr(workflow, 'describe_learning_workload',
                         lambda *args, **kwargs: {'config': {'controller': policy, 'u2_handoff': True}})
     actual = describe_workload({'kind': 'learning', 'request_path': str(request)}, stage='optimize')
-    assert actual['config']['u2_handoff'] is enabled
+    assert actual['config']['u2_handoff'] is (policy == 'bc' and enabled is True)
 
 
 def test_parallel_u2_index_retains_missing_and_failed_packages(tmp_path):
@@ -59,7 +60,8 @@ def test_parallel_u2_index_retains_missing_and_failed_packages(tmp_path):
     paths = [output / 'parallel' / f'episode_{index:05d}' for index in range(1, 4)]
     root = tmp_path / 'group2/u2_handoff/flight'
     with pytest.raises(RuntimeError, match='worker interrupted'):
-        with _headless_handoff_collection({'controller': 'scripted'}, output, paths, 'flight', root) as packages:
+        with _headless_handoff_collection({'controller': 'scripted', 'u2_handoff': True}, output,
+                                          paths, 'flight', root) as packages:
             assert packages == [root / f'episode_{index:05d}' for index in range(1, 4)]
             atomic_json(packages[0] / 'manifest.json', {'status': 'completed', 'finalized': True})
             atomic_json(packages[1] / 'manifest.json', {'status': 'running', 'finalized': False})
@@ -75,6 +77,48 @@ def test_parallel_u2_index_retains_missing_and_failed_packages(tmp_path):
     assert not (tmp_path / 'disabled').exists()
 
 
+@pytest.mark.parametrize('workers', [1, 2])
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_headless_workers_apply_u2_choice_explicitly(tmp_path, monkeypatch, workers, enabled):
+    from interface.run_config import defaults
+    from launchers import run_autonomous as launcher
+    from tests.helpers import recorder, row
+
+    config = {**defaults(), 'episodes': 2, 'stream': False}
+    config.pop('u2_handoff')
+    if enabled is not None:
+        config['u2_handoff'] = enabled
+    output, handoff = tmp_path / 'flight/metrics', tmp_path / 'handoff'
+    commands = []
+
+    class Process:
+        def __init__(self, command, **kwargs):
+            commands.append(command)
+            self.command = command
+
+        def wait(self):
+            command = self.command
+            args, _ = launcher.build_parser().parse_known_args(command[command.index('--run-config'):])
+            resolved = launcher.prepare_run_arguments(args)
+            assert resolved['u2_handoff'] is (enabled is True)
+            rec = recorder(Path(args.out_dir))
+            rec.begin_episode()
+            rec.append(row(step=1))
+            rec.end_episode()
+            rec.finish()
+            if enabled:
+                atomic_json(Path(args.u2_handoff_root) / 'manifest.json', {'status': 'completed', 'finalized': True})
+            return 0
+
+    monkeypatch.setattr(launcher.subprocess, 'Popen', Process)
+    launcher.run_headless_episodes(config, output, workers=workers, run_id='flight', u2_handoff_root=handoff)
+    assert len(commands) == workers
+    assert all(('--u2-handoff' in command) is (enabled is True) for command in commands)
+    assert all(('--no-u2-handoff' in command) is (enabled is not True) for command in commands)
+    assert handoff.exists() is (enabled is True)
+    assert not (output.parent / 'u2_handoff').exists()
+
+
 @pytest.mark.parametrize('failure_mode,worker_fails', [
     ('nonempty', False), ('setup_write', False), ('final_write', False), ('final_write', True),
 ])
@@ -86,7 +130,7 @@ def test_parallel_u2_export_failure_preserves_flight_outcome(tmp_path, monkeypat
     from launchers import run_autonomous as launcher
     from tests.helpers import recorder, row
 
-    config = {**defaults(), 'episodes': 2, 'stream': False}
+    config = {**defaults(), 'episodes': 2, 'stream': False, 'u2_handoff': True}
     output = tmp_path / 'flight/metrics'
     root = tmp_path / 'group2/u2_handoff/scripted/flight'
     commands = []
@@ -657,8 +701,8 @@ def test_native_resource_sample_uses_launcher_output_contract(tmp_path, monkeypa
         assert args.device == 'cpu'
         _configure_output_paths(args)
         metrics = Path(args.out_dir)
-        assert Path(args.u2_handoff_root) == metrics.parent / 'u2_handoff'
-        assert args.u2_context == 'resource_profile'
+        assert args.u2_handoff is False
+        assert '--u2-handoff-root' not in command and '--u2-context' not in command
         outputs.append(metrics)
         summaries = [{'steps': rows, 'termination_reason': reason,
                       'episode_status': 'completed', 'partial': partial}] if reason else []
@@ -829,7 +873,7 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     monkeypatch.setattr(p3_train, 'train_candidate', numerical)
     workload = {'kind': 'simulation', 'recording': True, 'full_steps': 2000, 'unit_factor': 6,
                 'independent_units': 4, 'identity': {'dagger_rounds': 2},
-                'config': {'controller': 'bc', 'checkpoint': 'learner.pt'},
+                'config': {'controller': 'bc', 'checkpoint': 'learner.pt', 'u2_handoff': True},
                 'dagger_teacher_config': 'teacher.json',
                 'dagger_training': {'dataset': str(dataset), 'seed': 7, 'epochs': 6, 'parameters': parameters}}
     output = tmp_path / 'measurement'

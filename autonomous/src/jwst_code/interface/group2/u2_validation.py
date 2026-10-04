@@ -18,6 +18,9 @@ PACKAGE_VERSION = "v0.2-provisional"
 PACKAGE_SCHEMA = "group3-u2-handoff-package-v0.2-provisional"
 LEGACY_CONTRACT_VERSION = "u2-fixture-contract-v0.1-provisional"
 LEGACY_PACKAGE_SCHEMA = "group3-u2-handoff-package-v0.1-provisional"
+NATIVE_SCHEMA = "group3-u2-native-package-v2"
+LEGACY_NATIVE_SCHEMA = "group3-u2-native-package-v1"
+NATIVE_PACKAGE_SCHEMAS = (NATIVE_SCHEMA, LEGACY_NATIVE_SCHEMA)
 VALIDATOR_RELATIVE = "tools/u2_validation.py"
 FIXTURE_KIND = "synthetic_standin_integrator"
 
@@ -546,7 +549,7 @@ def validate_package(package_dir: Path) -> Report:
         schema = manifest.get("package_schema", manifest.get("schema"))
         if schema == "group3-u2-collection-v1":
             return _validate_collection(package_dir, manifest)
-        if schema == "group3-u2-native-package-v1":
+        if schema in NATIVE_PACKAGE_SCHEMAS:
             if __package__:
                 from .u2_native_validation import validate_native_package
             else:
@@ -624,7 +627,7 @@ def _validate_collection(package_dir: Path, manifest: dict) -> Report:
         if child.parent != package_dir.resolve():
             raise ValueError("Collection member must resolve to a direct child directory")
         member = read_json_object(safe_package_path(child, "manifest.json"))
-        native = member.get("package_schema", member.get("schema")) == "group3-u2-native-package-v1"
+        native = member.get("package_schema", member.get("schema")) in NATIVE_PACKAGE_SCHEMAS
         report.add(f"collection.member_{index}.native_schema", native)
         if native:
             child_report = validate_package(child)
@@ -639,7 +642,7 @@ def consume(fixture_dir: Path, *, window: int = 10) -> dict:
         raise ValueError("window must be a positive integer")
     fixture_dir = Path(fixture_dir)
     episode = read_json_object(safe_package_path(fixture_dir, "episode.json"))
-    if episode.get("package_schema") == "group3-u2-native-package-v1":
+    if episode.get("package_schema") in NATIVE_PACKAGE_SCHEMAS:
         if __package__:
             from .u2_native_validation import consume_native
         else:

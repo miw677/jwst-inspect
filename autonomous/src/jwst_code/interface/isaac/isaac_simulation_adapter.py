@@ -197,7 +197,7 @@ class _IsaacFlightRun:
         """Start passive U2 export when eligible; its failure must leave flight execution available."""
         handoff_enabled = (self.args.controller == "bc"
                            or self.args.controller == "scripted" and not self.learning.enabled)
-        if handoff_enabled and getattr(self.args, "u2_handoff", True):
+        if handoff_enabled and getattr(self.args, "u2_handoff", False):
             try:
                 from interface.group2.u2_recording import U2FlightRecorder
 

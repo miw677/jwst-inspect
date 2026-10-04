@@ -281,8 +281,12 @@ the command. Manual/recovery rows retain their control mode and must not be mist
 
 Truth, teacher labels, events and full original records are for offline audit/training/evaluation with
 the appropriate label split. The ordinary observation stream is still truth-derived simulation input;
-this export does not install perception inference. `receipt_time_s` is blank because physical sensor
-latency is not measured. Simulation availability time is recorded explicitly instead.
+this export does not install perception inference. New native v2 records set `receipt_time_s` equal to
+`acquisition_time_s` for every valid observation and declare `sensor_latency_modelled=false` in the
+manifest. This describes immediate simulation availability, not measured sensor/network latency.
+The existing `available_at_sim_time_s` field remains. Native flights do not inject dropped packets;
+synthetic dropout fixtures still use `obs_valid=0` and a blank receipt time. Legacy native v1 packages
+remain readable under their original blank-receipt convention; retained evidence is not rewritten.
 
 Only completed state transitions are committed. Stop or safety termination keeps the valid prefix and
 actual result; a partial export is not a successful mission. Export failure is reported in the original
@@ -307,14 +311,20 @@ python -m interface.group2.u2_handoff validate /path/to/package
 python -m interface.group2.u2_handoff consume /path/to/package/episode_0001 --window 10
 ```
 
-Native schema is `group3-u2-native-package-v1`. Passing its checks establishes format/identity/continuity
+New native schema is `group3-u2-native-package-v2`. Passing its checks establishes format/identity/continuity
 only, not flight-gate success or Group 2 acceptance. Check the copied `gate.json` for flight quality.
-The export defaults on; `--no-u2-handoff` or managed `--set u2_handoff=false` disables it. Dashboard
-shows a **Flight delivery packages** list in Scripted and BC history, with actual paths and package status.
+The export defaults off. Before a flight, select **Export U2 handoff package** beside Dashboard's capture
+switch, or use CLI `--u2-handoff`; `--no-u2-handoff` explicitly disables it. Managed flight settings also
+accept `--set u2_handoff=true` / `false`. BC learning has the same choice for its eligible sampling and
+validation flights. The choice is independent of image capture and works in Headless and WebRTC.
+Saved explicit settings are retained, so check the switch when reusing an older run configuration.
+Dashboard shows a **Flight delivery packages** list in Scripted and BC history, with paths and status.
 **Saved** means finalized, including a cleanly stopped flight; it does not mean the mission passed.
 See [HOW_TO_USE](../../HOW_TO_USE.md) for entry-point commands.
 
-This integration is deployed to the personal workstation's `BC_V2` checkout. The workstation regression
+The original integration and October 4 default-off/native v2 timing update are synchronized to the
+personal workstation's `BC_V2` checkout. The timing update has local regression coverage and server file/syntax
+verification; native flight checks below predate it. The earlier workstation regression
 passed 1,609 tests; 270 targeted tests checked the later lifecycle fixes. All 429 frozen-file hashes matched.
 The synthetic package validator passed 127 checks with no failures and one receiving-acceptance skip.
 Native WebRTC and managed CLI BC packages passed 119 and 95 checks respectively, each with no failures

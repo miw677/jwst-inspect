@@ -43,10 +43,11 @@ def describe_workload(request, *, stage=None, inputs=None):
                 'full_updates': updates, 'identity': identity}
     if request['kind'] == 'learning':
         from autonomous.behavior_cloning.workflow import describe_learning_workload
-        workload = describe_learning_workload(read_json(request['request_path']), stage=stage, inputs=inputs)
+        task = read_json(request['request_path'])
+        workload = describe_learning_workload(task, stage=stage, inputs=inputs)
         if 'config' in workload:
             config = workload['config']
-            config['u2_handoff'] = config.get('u2_handoff', True) and config.get('controller') == 'bc'
+            config['u2_handoff'] = task.get('settings', {}).get('u2_handoff', False) and config.get('controller') == 'bc'
         return workload
     config = deepcopy(request['config'])
     units, factor, recording = config['episodes'], 1, False
@@ -54,7 +55,7 @@ def describe_workload(request, *, stage=None, inputs=None):
     if config.get('checkpoint'):
         identity['checkpoint_sha256'] = hashlib.sha256(Path(config['checkpoint']).read_bytes()).hexdigest()
     config.update(stream=False, episodes=1)
-    config['u2_handoff'] = config.get('u2_handoff', True) and config.get('controller') in {'scripted', 'bc'}
+    config['u2_handoff'] = config.get('u2_handoff', False) and config.get('controller') in {'scripted', 'bc'}
     config['capture']['enabled'] = False
     return {'kind': 'simulation', 'description': 'Independent episode lanes; adaptive stages retain their ordering',
             'independent_units': units, 'max_workers': units, 'config': config, 'recording': recording,
@@ -108,10 +109,13 @@ def run_measurement_unit(workload, output):
             # Managed samples must retain this exact metrics path; standalone runs add their own run directory.
             command = [sys.executable, '-u', '-B', '-m', 'launchers.run_autonomous', '--run-config',
                        str(sample / 'config.json'), '--out-dir', str(sample / 'metrics'),
-                       '--u2-handoff-root', str(sample / 'u2_handoff'),
-                       '--u2-context', 'resource_profile',
                        '--run-id', f'profile_{output.name}_{sample.name}',
                        '--livestream', '0', '--viz', 'none']
+            if config.get('u2_handoff', False):
+                command += ['--u2-handoff', '--u2-handoff-root', str(sample / 'u2_handoff'),
+                            '--u2-context', 'resource_profile']
+            else:
+                command += ['--no-u2-handoff']
             if workload['recording']:
                 command += ['--bc-dataset-dir', str(sample / 'dataset')]
             if workload.get('dagger_teacher_config'):

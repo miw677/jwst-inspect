@@ -26,7 +26,7 @@ SETTINGS = {
     "training_automl": True, "dagger_enabled": False, "dagger_rounds": 1, "dagger_episodes": 4,
     "dagger_epochs": 100,
     "patience": 15, "wall_time_override": False, "wall_minutes": 240, "continuous": True,
-    "survey_mode": "regions", "solar_dynamics": False,
+    "survey_mode": "regions", "solar_dynamics": False, "u2_handoff": False,
 }
 INTEGER_RANGES = {
     "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, 864000),
@@ -43,7 +43,7 @@ def validate_learning_settings(raw):
     if not isinstance(raw, dict) or set(raw) - set(SETTINGS):
         raise ValueError("Unknown learning settings")
     value = {**deepcopy(SETTINGS), **deepcopy(raw)}
-    for key in ("training_automl", "dagger_enabled"):
+    for key in ("training_automl", "dagger_enabled", "u2_handoff"):
         if type(value[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")
     if type(value["continuous"]) is not bool:

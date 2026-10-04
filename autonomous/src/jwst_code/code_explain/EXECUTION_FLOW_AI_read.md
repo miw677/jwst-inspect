@@ -433,8 +433,9 @@ The capture callback uses the **pre-action control index** `k`; the correspondin
 ### 3.3.1 Native flight handoff and offline U2 fixtures
 
 `interface/group2/u2_recording.py` adds a passive package to ordinary Scripted/BC flights, BC candidate
-selection/validation flights and DAgger sampling. Shared `u2_handoff` defaults on; CLI supports
-`--no-u2-handoff` or `--set u2_handoff=false`. Dashboard retains the same setting without adding a panel.
+selection/validation flights and DAgger sampling when requested. Shared `u2_handoff` defaults off; CLI
+supports `--u2-handoff` / `--no-u2-handoff`. Dashboard exposes **Export U2 handoff package** beside capture
+and in the BC learning controls. The checkbox is independent of capture and uses the same backend setting.
 Internal Scripted teacher runs and numerical training epochs do not create these packages.
 
 The native sequence is:
@@ -450,8 +451,10 @@ original recorder finalized → attach_artifacts() → close() hashes the packag
 For `N` completed steps, `truth_state.csv` contains `s0..sN`; `observations.csv`, `commands.csv` and
 `controller_inputs.jsonl` cover the `N` actual pre-action boundaries. The package records requested action
 and actual applied actuator wrench separately. It does not assume the physical wrench equals a delayed
-command; Solar external forces remain in the original records. Timing is simulation availability, with no
-invented sensor/network receipt timestamps. Manual/recovery rows retain their control-mode labels.
+command; Solar external forces remain in the original records. Native v2 valid rows use
+`receipt_time_s = acquisition_time_s = available_at_sim_time_s`, and the manifest declares
+`sensor_latency_modelled=false`. These are synchronous simulation times, not measured sensor/network
+latency. Legacy native v1 retains its old blank-receipt rule when read. Manual/recovery rows keep their labels.
 
 BC's `BCFlightController.act()` optionally copies the exact float32 history tensor it supplied to the MLP.
 The handoff includes its feature schema, history order and checkpoint identity. It never reconstructs

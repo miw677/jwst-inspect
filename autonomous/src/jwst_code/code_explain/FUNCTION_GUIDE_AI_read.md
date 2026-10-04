@@ -1191,7 +1191,7 @@ context decisions, rather than separate Dashboard and CLI rules.
 
 ### 3.27. `interface/dashboard/dashboard_web.py`
 
-**Source:** [interface/dashboard/dashboard_web.py](../interface/dashboard/dashboard_web.py) · 297 lines · 2 functions
+**Source:** [interface/dashboard/dashboard_web.py](../interface/dashboard/dashboard_web.py) · 297 lines · 18 functions
 
 **Responsibility:** Serve the shared page and HTTP routes for configuration, flight controls, telemetry, images and downloads.
 
@@ -1275,7 +1275,7 @@ context decisions, rather than separate Dashboard and CLI rules.
 
 ### 3.30. `launchers/run_autonomous.py`
 
-**Source:** [launchers/run_autonomous.py](../launchers/run_autonomous.py) · 481 lines · 8 functions
+**Source:** [launchers/run_autonomous.py](../launchers/run_autonomous.py) · 481 lines · 9 functions
 
 **Responsibility:** Start Isaac and execute one autonomous inspection run.
 
@@ -1518,7 +1518,7 @@ This module contains the policy-neutral form descriptor, with no functions.
 
 ### 3.42. `interface/cli_runtime.py`
 
-**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 462 lines · 11 functions
+**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 472 lines · 11 functions
 
 **Responsibility:** Resolve CLI commands through shared Dashboard configuration and task managers; no physics or ML algorithms.
 
@@ -1529,16 +1529,16 @@ This module contains the policy-neutral form descriptor, with no functions.
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `build_parser` | Function | 32 | Reuse native flight options, including continuous booleans, and add workflow/resource operations; omitted values stay omitted and native diagnostics remain excluded from managed submissions. |
-| `execute_cli` | Function | 117 | Validate on the execution host, then submit through the same managers used by the browser. |
-| `default_cli_output_root` | Function | 232 | Use the same result root and explicit environment overrides as the Dashboard. |
-| `flight_config` | Function | 237 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
-| `learning_body` | Function | 307 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
-| `_learning_flight_config` | Function | 350 | Show inherited mission settings without loading datasets or deserializing a model. |
-| `_authored_study` | Function | 376 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
-| `_learning_history` | Function | 402 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
-| `_print_learning_allocation` | Function | 411 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
-| `_watch` | Function | 430 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
-| `_print` | Function | 460 | Emit inspectable JSON for people and AI CLI clients. |
+| `execute_cli` | Function | 119 | Validate on the execution host, then submit through the same managers used by the browser. |
+| `default_cli_output_root` | Function | 234 | Use the same result root and explicit environment overrides as the Dashboard. |
+| `flight_config` | Function | 239 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
+| `learning_body` | Function | 309 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
+| `_learning_flight_config` | Function | 358 | Show inherited mission settings without loading datasets or deserializing a model. |
+| `_authored_study` | Function | 386 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
+| `_learning_history` | Function | 412 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
+| `_print_learning_allocation` | Function | 421 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
+| `_watch` | Function | 440 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
+| `_print` | Function | 470 | Emit inspectable JSON for people and AI CLI clients. |
 
 ## Published integration contract
 
@@ -1619,7 +1619,7 @@ explicitly a continuous-flight RGB subset. Our **telemetry.csv (75 columns)** an
 
 ### 3.43. `interface/learning_tasks.py`
 
-**Source:** [interface/learning_tasks.py](../interface/learning_tasks.py) · 372 lines · 17 functions
+**Source:** [interface/learning_tasks.py](../interface/learning_tasks.py) · 375 lines · 17 functions
 
 **Responsibility:** Own registered learning history, account/path checks and job submission, cancellation and lifecycle state.
 
@@ -1648,12 +1648,12 @@ old training curves or flight comparisons while deciding whether a new job may s
 | `LearningTasks.cancel` | Method | 320 | Cancel this owned allocation; already completed artifacts remain reusable. |
 | `LearningTasks.log_tail` | Method | 336 | Include the current stage's actual error, with a bounded coordinator/worker log tail. |
 | `LearningTasks.playback` | Method | 349 | Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment. |
-| `LearningTasks._folder` | Method | 359 | Resolve only current or explicitly registered history roots, never caller-supplied paths. |
+| `LearningTasks._folder` | Method | 362 | Resolve only current or explicitly registered history roots, never caller-supplied paths. |
 
 
 ### 3.44. `launchers/run_bc_workflow.py`
 
-**Source:** [launchers/run_bc_workflow.py](../launchers/run_bc_workflow.py) · 50 lines · 1 functions
+**Source:** [launchers/run_bc_workflow.py](../launchers/run_bc_workflow.py) · 51 lines · 1 functions
 
 **Responsibility:** Run requested BC stages inside the current GPU Slurm allocation.
 
@@ -1945,7 +1945,7 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 ### 3.55. `launchers/run_gpu_task.py`
 
-**Source:** [launchers/run_gpu_task.py](../launchers/run_gpu_task.py) · 403 lines · 5 functions
+**Source:** [launchers/run_gpu_task.py](../launchers/run_gpu_task.py) · 407 lines · 11 functions
 
 **Responsibility:** Internal resource coordinator and measured worker entry shared by Dashboard and CLI.
 
@@ -2303,7 +2303,7 @@ inference layout (`model_*.pt` with sibling `params/agent.yaml`).
 
 ### 3.59. `interface/workstation_backend.py`
 
-**Source:** [interface/workstation_backend.py](../interface/workstation_backend.py) · 292 lines · 12 functions
+**Source:** [interface/workstation_backend.py](../interface/workstation_backend.py) · 292 lines · 14 functions
 
 **Responsibility:** Submit Headless/WebRTC GPU workers and own stream-port leases for both Dashboard and CLI.
 
@@ -2327,7 +2327,7 @@ inference layout (`model_*.pt` with sibling `params/agent.yaml`).
 
 ### 3.60. `interface/isaac/native_flight_runner.py`
 
-**Source:** [interface/isaac/native_flight_runner.py](../interface/isaac/native_flight_runner.py) · 205 lines · 5 functions
+**Source:** [interface/isaac/native_flight_runner.py](../interface/isaac/native_flight_runner.py) · 209 lines · 6 functions
 
 **Responsibility:** Run isolated native BC sampling/assessment processes and clean up owned children on cancellation or failure.
 
@@ -2342,10 +2342,10 @@ call this runner. A standalone runner keeps its package inside the explicit tria
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `NativeFlightRunner.__init__` | Method | 32 | Keep the native interpreter/arguments separate from the CPU optimizer environment. |
-| `NativeFlightRunner.run` | Method | 47 | Run independent cases with measured concurrency, isolated processes and stable output order. |
-| `NativeFlightRunner._run_serial` | Method | 101 | Run real PhysX, route the optional BC package and context, then verify the original assessment receipt. |
-| `NativeFlightRunner._execute_native` | Method | 150 | Bound startup separately from flight time and stop owned children on interruption or failure. |
-| `NativeFlightRunner._stop_native_workers` | Method | 192 | Prevent later cases from starting and close this runner's active native processes only. |
+| `NativeFlightRunner.run` | Method | 48 | Run independent cases with measured concurrency, isolated processes and stable output order. |
+| `NativeFlightRunner._run_serial` | Method | 102 | Run real PhysX, route the optional BC package and context, then verify the original assessment receipt. |
+| `NativeFlightRunner._execute_native` | Method | 154 | Bound startup separately from flight time and stop owned children on interruption or failure. |
+| `NativeFlightRunner._stop_native_workers` | Method | 196 | Prevent later cases from starting and close this runner's active native processes only. |
 
 
 ### 3.61. `interface/isaac/isaac_learning.py`
@@ -2412,7 +2412,7 @@ the learner's. Enabling the export never adds a second teacher call or puts its 
 
 ### 3.64. `interface/group2/u2_recording.py`
 
-**Source:** [interface/group2/u2_recording.py](../interface/group2/u2_recording.py) · 412 lines · 18 functions
+**Source:** [interface/group2/u2_recording.py](../interface/group2/u2_recording.py) · 415 lines · 18 functions
 
 **Responsibility:** Observe an actual native flight and build a separate handoff package. It never advances
 physics, changes observations, injects a fault or chooses an action.
@@ -2431,7 +2431,7 @@ An attempted action without a post-state is marked incomplete instead of creatin
 | `U2FlightRecorder.end_episode` | Method | 208 | Retain valid transitions and distinguish completed, interrupted and incomplete-action episodes. |
 | `U2FlightRecorder.attach_artifacts` | Method | 239 | Copy original top-level CSV/JSON/JSONL/SQLite files into flight_records and write external photos_index.json. |
 | `U2FlightRecorder.close` | Method | 227 | Finalize partial episodes and hash every package file; preserve error/status and permit repeated close. |
-| `U2FlightRecorder._write_manifest` | Method | 363 | Record source identity, package hashes, artifact copies and the provisional acceptance boundary. |
+| `U2FlightRecorder._write_manifest` | Method | 365 | Record source identity, package hashes, artifact copies and the provisional acceptance boundary. |
 
 `flight_records/` preserves the existing telemetry, episode summaries, gate, configuration and other
 available numerical files. Original output stays in place. `photos_index.json` points to existing retained
@@ -2441,24 +2441,25 @@ Headless can therefore have a complete numerical package with no photos.
 
 ### 3.65. `interface/group2/u2_native_validation.py`
 
-**Source:** [interface/group2/u2_native_validation.py](../interface/group2/u2_native_validation.py) · 328 lines · 8 functions
+**Source:** [interface/group2/u2_native_validation.py](../interface/group2/u2_native_validation.py) · 343 lines · 8 functions
 
-**Responsibility:** Validate `group3-u2-native-package-v1` without rerunning its policy or simulation.
+**Responsibility:** Validate new `group3-u2-native-package-v2` and legacy v1 without rerunning its policy or simulation.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `validate_native_package` | Function | 44 | Check package completeness, safe paths, hashes and each actual recorded episode. |
-| `_validate_episode` | Function | 117 | Check identity, contiguous timing, state/action alignment, episode lifecycle and optional BC/teacher streams. |
-| `consume_native` | Function | 253 | Build causal observation windows without reading restricted truth or future rows as inputs. |
-| `_valid_bc_context` | Function | 308 | Check the recorded model-input/history dimensions without reconstructing history or invoking the MLP. |
+| `validate_native_package` | Function | 43 | Check package completeness, safe paths, hashes and each actual recorded episode. |
+| `_validate_episode` | Function | 123 | Check identity, contiguous timing, state/action alignment, episode lifecycle and optional BC/teacher streams. |
+| `consume_native` | Function | 264 | Build causal observation windows without reading restricted truth or future rows as inputs. |
+| `_valid_bc_context` | Function | 323 | Check the recorded model-input/history dimensions without reconstructing history or invoking the MLP. |
 
-Timing describes synchronous simulation availability. Sensor/network receipt time is not measured and
-is left unavailable. Passing this validator does not claim a receiving-team contract test has passed.
+Native v2 requires finite receipt time equal to acquisition/availability time on valid rows, with
+`sensor_latency_modelled=false` in the manifest. Legacy native v1 keeps its old blank-receipt contract.
+Neither format claims measured sensor/network latency. Passing the validator is not receiving-team acceptance.
 
 
 ### 3.66. `interface/group2/u2_validation.py`
 
-**Source:** [interface/group2/u2_validation.py](../interface/group2/u2_validation.py) · 682 lines · 27 functions
+**Source:** [interface/group2/u2_validation.py](../interface/group2/u2_validation.py) · 685 lines · 29 functions
 
 **Responsibility:** Own shared stream columns, safe package lookup and validation dispatch for native packages, parallel collections and synthetic fixtures.
 
@@ -2471,19 +2472,19 @@ to `u2_native_validation.py`, and the `generate` / `validate` / `consume` comman
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `build_contract` | Function | 139 | Describe every fixture file, column, unit, frame and timing rule in machine-readable form. |
+| `build_contract` | Function | 142 | Describe every fixture file, column, unit, frame and timing rule in machine-readable form. |
 | `Report` | Class | 212 | Collect (check_id, status, message) triples; status is PASS, FAIL or SKIP. |
-| `safe_package_path` | Function | 257 | Keep declared files below the package, including after symlink resolution. |
-| `validate_fixture` | Function | 290 | Validate one synthetic fixture; malformed input becomes a failed report rather than a traceback. |
-| `_validate_fixture` | Function | 299 | Check synthetic streams in dependency order, stopping only at unsafe prerequisites. |
-| `_same_time` | Function | 320 | Compare a recorded timestamp with its expected value using the contract tolerance in seconds. |
-| `_validate_fixture_metadata_truth` | Function | 325 | Read exact-column streams and check identity, truth states and timing before dependent checks. |
-| `_validate_fixture_observations` | Function | 381 | Check masks, causal input indices and scaling; return dropout rows and resolved scaling validity. |
-| `_validate_fixture_commands` | Function | 444 | Check command causality, actuation delay and wrench scaling; stop if actions are not numeric. |
-| `_validate_fixture_events` | Function | 490 | Match ordered phase/fault events to truth and the declared observation-dropout window. |
-| `validate_package` | Function | 537 | Dispatch native packages or verify complete synthetic manifests and both fixture streams. |
-| `_validate_collection` | Function | 600 | Validate finalized parallel-worker results without following nested collections. |
-| `consume` | Function | 636 | Count causal masked windows only after validation; scoring labels never enter input windows. |
+| `safe_package_path` | Function | 260 | Keep declared files below the package, including after symlink resolution. |
+| `validate_fixture` | Function | 293 | Validate one synthetic fixture; malformed input becomes a failed report rather than a traceback. |
+| `_validate_fixture` | Function | 302 | Check synthetic streams in dependency order, stopping only at unsafe prerequisites. |
+| `_same_time` | Function | 323 | Compare a recorded timestamp with its expected value using the contract tolerance in seconds. |
+| `_validate_fixture_metadata_truth` | Function | 328 | Read exact-column streams and check identity, truth states and timing before dependent checks. |
+| `_validate_fixture_observations` | Function | 384 | Check masks, causal input indices and scaling; return dropout rows and resolved scaling validity. |
+| `_validate_fixture_commands` | Function | 447 | Check command causality, actuation delay and wrench scaling; stop if actions are not numeric. |
+| `_validate_fixture_events` | Function | 493 | Match ordered phase/fault events to truth and the declared observation-dropout window. |
+| `validate_package` | Function | 540 | Dispatch native packages or verify complete synthetic manifests and both fixture streams. |
+| `_validate_collection` | Function | 603 | Validate finalized parallel-worker results without following nested collections. |
+| `consume` | Function | 639 | Count causal masked windows only after validation; scoring labels never enter input windows. |
 
 
 ### 3.67. `interface/group2/u2_handoff.py`
@@ -2501,8 +2502,9 @@ the flight recorder, BC inference or Isaac physics. Its fixture success is not n
 | `generate` | Function | 252 | Create separate nominal/fault fixtures, contract, tools and content hashes. |
 | `main` | Function | 455 | Dispatch explicit generation or the shared package validator/causal consumer. |
 
-Real-flight exports are enabled by shared `u2_handoff` configuration, including CLI
-`--u2-handoff` / `--no-u2-handoff` and `--set u2_handoff=false`. They are unrelated to the synthetic
+Real-flight exports default off and are enabled by shared `u2_handoff` configuration, including the
+Dashboard export checkbox, CLI `--u2-handoff` / `--no-u2-handoff`, and managed flight `--set u2_handoff=true`.
+They are unrelated to the synthetic
 generator's fault settings. Managed paths and the exact runtime order are in
 [EXECUTION_FLOW_AI_read.md](EXECUTION_FLOW_AI_read.md#331-native-flight-handoff-and-offline-u2-fixtures).
 

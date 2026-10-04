@@ -125,10 +125,10 @@ class TaskStorage:
                 manifest_path = self._checked(directory / 'manifest.json', boundary=root)
                 manifest = read_json(manifest_path)
                 schema = (manifest.get('package_schema') or manifest.get('schema')) if isinstance(manifest, dict) else None
-                if schema in {'group3-u2-native-package-v1', 'group3-u2-collection-v1'}:
+                if schema in {'group3-u2-native-package-v1', 'group3-u2-native-package-v2', 'group3-u2-collection-v1'}:
                     packages.append({**entry, 'status': manifest.get('status', 'unknown'),
                                      'finalized': manifest.get('finalized', False), 'error': manifest.get('error', '')})
-                    if schema == 'group3-u2-native-package-v1':
+                    if schema in {'group3-u2-native-package-v1', 'group3-u2-native-package-v2'}:
                         continue
                 pending.extend(sorted((path for path in directory.iterdir() if path.is_dir()
                                        and not path.is_symlink() and path.name not in {'flight_records', 'tools'}),

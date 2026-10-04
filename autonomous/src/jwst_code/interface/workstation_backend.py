@@ -61,7 +61,7 @@ class WorkstationBackend(SlurmJobs):
             GROUP2_RETENTION_ROOT=str(images.parent) if images else '',
             U2_HANDOFF_ROOT=(str(TaskStorage(self.root).handoff_root(directory.name))
                              if config['controller'] in {'scripted', 'bc'}
-                             and child_config.get('u2_handoff', True) else ''),
+                             and child_config.get('u2_handoff', False) else ''),
             TIME_LIMIT=str(config["wall_time_minutes"]),
         )
         if images:

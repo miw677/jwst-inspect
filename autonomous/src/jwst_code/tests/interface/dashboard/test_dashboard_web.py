@@ -93,6 +93,24 @@ def http_server(manager):
         thread.join(3)
 
 
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_bc_playback_http_forwards_current_u2_choice(http_server, monkeypatch, enabled):
+    calls = []
+    monkeypatch.setattr(api.LearningTasks, 'playback',
+                        lambda self, path, **options: calls.append((path, options)) or {'id': 'fixture'})
+    url = f'http://127.0.0.1:{http_server.server_port}'
+    with urllib.request.urlopen(url + '/api/config', timeout=3) as response:
+        token = json.load(response)['token']
+    body = {'path': '/fixture/model'}
+    if enabled is not None:
+        body['u2_handoff'] = enabled
+    request = urllib.request.Request(url + '/api/learning/playback', data=json.dumps(body).encode(),
+                                     headers={'X-JWST-Token': token})
+    with urllib.request.urlopen(request, timeout=3) as response:
+        assert response.status == 201
+    assert calls == [('/fixture/model', {'u2_handoff': enabled is True})]
+
+
 @pytest.mark.parametrize('source', ['legacy', 'custom'])
 def test_capture_defaults_keep_pinned_source_or_explicit_custom_root(http_server, tmp_path, monkeypatch, source):
     """The HTTP form shares config migration and still permits an explicit reviewed custom Factory."""

@@ -33,6 +33,7 @@ def test_restart_has_new_id_keeps_old_csv_and_uses_same_allocation(tmp_path, lay
     atomic_json(original / "stream.json", {"run_id": args.run_id, "job_id": "123", "signal_port": 49100})
     session.publish("idle")
     requested = deepcopy(config)
+    requested['u2_handoff'] = True
     requested["episode_length_steps"] = 6000
     request_session(original, "start", config=requested)
     with pytest.raises(ValueError, match="already requested"):
@@ -53,11 +54,15 @@ def test_restart_has_new_id_keeps_old_csv_and_uses_same_allocation(tmp_path, lay
     assert Path(args.u2_handoff_root) == tmp_path / 'group2/u2_handoff/scripted' / saved['id']
 
 
-def test_session_restart_respects_disabled_u2_recording(tmp_path):
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_session_restart_respects_u2_choice(tmp_path, enabled):
     session, args, config = make_session(tmp_path)
-    config['u2_handoff'] = False
+    args.u2_handoff_root = str(tmp_path / 'previous_handoff')
+    config.pop('u2_handoff')
+    if enabled is not None:
+        config['u2_handoff'] = enabled
     session.new_flight(args, config)
-    assert args.u2_handoff_root == ''
+    assert bool(args.u2_handoff_root) is (enabled is True)
     assert not (tmp_path / 'group2/u2_handoff').exists()
 
 

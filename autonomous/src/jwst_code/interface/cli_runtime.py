@@ -45,6 +45,8 @@ def build_parser():
         elif action.dest == "episodes":
             action.help = ("Flight episodes (default 1); BC collection: total flights, default 10 per scenario. "
                            "Use a multiple of the effective scenario count N, at least 3 flights and at most 100.")
+        elif action.dest == "config_edits":
+            action.help = "Shared flight FIELD=JSON override; BC learning also accepts u2_handoff=true/false."
     parser.add_argument("--config", dest="run_config", default=argparse.SUPPRESS,
                         help="Saved flight configuration or BC settings/workflow JSON; explicit flags take precedence.")
     parser.add_argument("--mode", choices=("headless", "webrtc"), default=argparse.SUPPRESS)
@@ -310,7 +312,8 @@ def learning_body(args, saved):
                "gpu_slices", "gpu_time_limit", "gpu_plan", "continuous", "teacher", "dataset", "model",
                "trials", "steps", "max_steps", "episodes", "training_trials", "epochs", "validation_episodes",
                "shortlist", "scenarios", "learning_set", "dry_run", "wait", "task_type", "study_settings",
-               "resume_study", "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs"}
+               "resume_study", "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs",
+               "u2_handoff", "config_edits"}
     if set(args) - allowed:
         raise ValueError("Options do not apply to BC learning: " + ", ".join(sorted(set(args) - allowed)))
     if args.get("controller", "bc") != "bc":
@@ -335,6 +338,11 @@ def learning_body(args, saved):
         if not separator or key not in SETTINGS:
             raise ValueError("--learning-set requires a supported FIELD=JSON")
         settings[key] = json.loads(value)
+    for edit in args.get("config_edits", []):
+        key, separator, value = edit.partition("=")
+        if not separator or key != "u2_handoff":
+            raise ValueError("BC learning --set supports u2_handoff only; use --learning-set for learning settings")
+        settings[key] = json.loads(value)
     for kind in ("teacher", "dataset", "model"):
         if kind in args:
             inputs[kind] = args[kind]
@@ -353,7 +361,7 @@ def _learning_flight_config(request):
 
     if request["stages"][0] == "optimize":
         study = request.get("study_settings") or optimization_settings(request["settings"])
-        base = {**study["base_config"], "episodes": len(study["scenarios"])}
+        base = {**study["base_config"], "episodes": len(study["scenarios"]), "u2_handoff": False}
         return flight_config(study["initial_parameters"], base)
     refs = request["inputs"]
     for kind in ("model", "dataset"):
@@ -364,10 +372,12 @@ def _learning_flight_config(request):
     if "teacher" in refs:
         directory = Path(refs["teacher"]["path"])
         base = read_json(directory / "teacher_run_config.json")
+        base['u2_handoff'] = False  # This preview describes the internal teacher's inherited mission settings.
         overrides = read_json(directory / "teacher_experiment.json")["parameters"]
         return flight_config(overrides, base)
     if "model" in refs:
-        return read_json(Path(refs["model"]["path"]) / "bc_run_config.json")
+        return {**read_json(Path(refs["model"]["path"]) / "bc_run_config.json"),
+                'u2_handoff': request['settings'].get('u2_handoff', False)}
     if "dataset" in refs:
         return {"source": "dataset has no saved teacher lineage; inspect manifest", "continuous": None}
     raise ValueError("The selected stage is missing its preceding artifact")

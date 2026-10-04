@@ -60,7 +60,7 @@ def workload_source_fingerprint(project, workload):
              'autonomous/evaluation/artifact_io.py']
     stage = workload.get('identity', {}).get('stage')
     config = workload.get('config', {})
-    if config.get('controller') in {'scripted', 'bc'} and config.get('u2_handoff', True):
+    if config.get('controller') in {'scripted', 'bc'} and config.get('u2_handoff', False):
         files += ['interface/group2/' + name for name in
                   ('u2_recording.py', 'u2_validation.py', 'u2_native_validation.py')]
     # Resource samples run without interactive panels or image capture. Those presentation owners,

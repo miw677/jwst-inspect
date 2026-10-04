@@ -151,7 +151,7 @@ class FlightSession:
         args.group2_manual_storage_root = (str(storage.capture_root(run_id, 'manual_capture'))
                                            if config['controller'] == 'scripted' else '')
         args.u2_handoff_root = (str(storage.handoff_root(run_id))
-                               if config['controller'] in {'scripted', 'bc'} and config.get('u2_handoff', True) else '')
+                               if config['controller'] in {'scripted', 'bc'} and config.get('u2_handoff', False) else '')
         self.bind(args)
         atomic_json(self.metrics / "config.json", config)
         if stream:

@@ -25,11 +25,25 @@ def flight(*argv, saved=None):
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
 def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
-    assert flight('--mode', mode)['u2_handoff'] is True
+    assert flight('--mode', mode)['u2_handoff'] is False
+    assert flight('--mode', mode, saved={'u2_handoff': True})['u2_handoff'] is True
     assert flight('--mode', mode, '--no-u2-handoff')['u2_handoff'] is False
     assert flight('--mode', mode, '--u2-handoff', saved={'u2_handoff': False})['u2_handoff'] is True
     assert flight('--mode', mode, '--set', 'u2_handoff=false')['u2_handoff'] is False
+    assert flight('--mode', mode, '--set', 'u2_handoff=true')['u2_handoff'] is True
+    assert flight('--mode', mode, '--no-u2-handoff', saved={'u2_handoff': True})['u2_handoff'] is False
     assert flight('--mode', mode, '--u2-handoff', '--set', 'u2_handoff=false')['u2_handoff'] is False
+
+
+@pytest.mark.parametrize('stage', ['all', 'dagger', 'validate'])
+@pytest.mark.parametrize('flags,expected', [([], False), (['--u2-handoff'], True),
+    (['--no-u2-handoff'], False), (['--set', 'u2_handoff=true'], True),
+    (['--u2-handoff', '--set', 'u2_handoff=false'], False)])
+def test_learning_u2_choice_reaches_shared_settings(stage, flags, expected):
+    args = vars(cli.build_parser().parse_args(['--stage', stage, *flags]))
+    body = cli.learning_body(args, {})
+    assert validate_learning_settings(body['settings'])['u2_handoff'] is expected
+    assert not body['inputs']
 
 
 def test_live_manual_command_forwards_json_without_launching(monkeypatch, tmp_path, capsys):

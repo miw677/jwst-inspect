@@ -13,7 +13,10 @@ import torch
 from autonomous.environment.definitions import FreeFlyerConfig
 from interface.group2.u2_recording import U2FlightRecorder
 from interface.group2.u2_native_validation import consume_native, validate_native_package
-from interface.group2.u2_validation import APPLIED_COLUMNS, COMMANDED_COLUMNS, TRUTH_KINEMATIC_COLUMNS, sha256_file
+from interface.group2.u2_validation import (
+    APPLIED_COLUMNS, COMMANDED_COLUMNS, TRUTH_KINEMATIC_COLUMNS, NATIVE_SCHEMA, LEGACY_NATIVE_SCHEMA,
+    consume, validate_package, sha256_file,
+)
 
 
 def _state(x=35):
@@ -50,13 +53,14 @@ def _recorder(tmp_path, *, physical=False):
                             source_metadata={"backend": "cpu_test", "scene": "simple"})
 
 
-def _flight(tmp_path, *, physical=False, mode="automatic"):
+def _flight(tmp_path, *, physical=False, mode="automatic", steps=1):
     recorder = _recorder(tmp_path, physical=physical)
     recorder.begin_episode(1, 20, _state(), "approach")
     action = torch.tensor([[.2, 0, 0, 0, 0, 0]])
-    recorder.record_action(1, 20, 0, _inputs(), action, control_mode=mode)
-    row = _row(1, phase="hold", physical=physical)
-    recorder.after_step(1, action, row)
+    for k in range(steps):
+        recorder.record_action(1, 20, k, _inputs(), action, control_mode=mode)
+        row = _row(k + 1, phase="hold", physical=physical)
+        recorder.after_step(k + 1, action, row)
     recorder.end_episode(True)
     recorder.close()
     return recorder.root
@@ -79,6 +83,22 @@ def _edit_csv(path, edit):
         writer.writerows(rows)
 
 
+def _legacy_package(root):
+    """Make a disposable v1 package with its historical blank-receipt semantics and no new metadata."""
+    for relative in ("manifest.json", "contract.json", "episode_0001/episode.json"):
+        path = root / relative
+        value = json.loads(path.read_text())
+        value["package_schema"] = LEGACY_NATIVE_SCHEMA
+        value.pop("sensor_latency_modelled")
+        if relative == "contract.json":
+            value["receipt_time_s"] = "blank: no physical sensor/transport latency measurement"
+        if relative.endswith("episode.json"):
+            value["observation_timing"] = "synchronous simulation; sensor receipt latency is not measured"
+        path.write_text(json.dumps(value), encoding="utf-8")
+    _edit_csv(root / "episode_0001/observations.csv", lambda rows: [row.update(receipt_time_s="") for row in rows])
+    _rehash(root)
+
+
 def test_actual_input_is_copied_without_resampling_or_aliasing(tmp_path):
     recorder = _recorder(tmp_path)
     recorder.begin_episode(1, 20, _state(), "approach")
@@ -96,11 +116,84 @@ def test_actual_input_is_copied_without_resampling_or_aliasing(tmp_path):
     folder = recorder.root / "episode_0001"
     obs = _read(folder / "observations.csv")[0]
     assert float(obs["obs_position_x_norm"]) == expected[0]
-    assert obs["receipt_time_s"] == "" and obs["available_at_sim_time_s"] == "0.0"
+    assert obs["receipt_time_s"] == obs["acquisition_time_s"] == obs["available_at_sim_time_s"] == "0.0"
     context = json.loads((folder / "controller_inputs.jsonl").read_text())
     assert context["controller_context"]["navigation_goal"] == [[1, 0, 0]]
     report = validate_native_package(recorder.root)
     assert not report.failed, report.text()
+
+
+def test_native_synchronous_receipts_cover_completed_steps_without_dropouts(tmp_path):
+    root = _flight(tmp_path, steps=4)
+    for relative in ("manifest.json", "contract.json", "episode_0001/episode.json"):
+        metadata = json.loads((root / relative).read_text())
+        assert metadata["package_schema"] == NATIVE_SCHEMA
+        assert metadata["sensor_latency_modelled"] is False
+    observations = _read(root / "episode_0001/observations.csv")
+    assert [float(row["receipt_time_s"]) for row in observations] == pytest.approx([0, .1, .2, .3])
+    assert all(row["obs_valid"] == "1" and row["receipt_time_s"] == row["acquisition_time_s"]
+               == row["available_at_sim_time_s"] for row in observations)
+    assert not any(row["event_type"].startswith("fault_") for row in _read(root / "episode_0001/events.csv"))
+    result = consume(root / "episode_0001", window=2)
+    assert result["availability_field"] == "receipt_time_s" and result["largest_window"] == 2
+    assert result["valid_observations"] == 4 and not result["sensor_latency_modelled"]
+
+
+@pytest.mark.parametrize("field", ["receipt_time_s", "acquisition_time_s", "available_at_sim_time_s"])
+@pytest.mark.parametrize("value", ["", "0.05", "0.15", "nan", "inf", "-inf", "not-a-time"])
+def test_native_rejects_missing_nonfinite_early_or_delayed_timing(tmp_path, field, value):
+    root = _flight(tmp_path, steps=3)
+    folder = root / "episode_0001"
+    _edit_csv(folder / "observations.csv", lambda rows: rows[1].update({field: value}))
+    _rehash(root)
+    report = validate_package(root)
+    assert any(check.endswith(".actual_observations") for check, _, _ in report.failed), report.text()
+    with pytest.raises(ValueError):
+        consume(folder)
+
+
+@pytest.mark.parametrize("relative", ["manifest.json", "contract.json", "episode_0001/episode.json"])
+@pytest.mark.parametrize("value", [None, True, 0, "false"])
+def test_native_requires_explicit_boolean_latency_model_metadata(tmp_path, relative, value):
+    root = _flight(tmp_path)
+    path = root / relative
+    metadata = json.loads(path.read_text())
+    if value is None:
+        metadata.pop("sensor_latency_modelled")
+    else:
+        metadata["sensor_latency_modelled"] = value
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+    _rehash(root)
+    report = validate_package(root)
+    assert any(check.endswith(".sensor_latency_modelled") for check, _, _ in report.failed), report.text()
+
+
+def test_legacy_native_blank_receipts_remain_readable_without_rewriting_package(tmp_path):
+    root = _flight(tmp_path, steps=3)
+    _legacy_package(root)
+    before = {path.relative_to(root): sha256_file(path) for path in root.rglob("*") if path.is_file()}
+    report = validate_package(root)
+    assert not report.failed, report.text()
+    result = consume(root / "episode_0001", window=2)
+    assert result["package_schema"] == LEGACY_NATIVE_SCHEMA
+    assert result["availability_field"] == "available_at_sim_time_s"
+    assert result["valid_observations"] == 3 and result["largest_window"] == 2
+    assert before == {path.relative_to(root): sha256_file(path) for path in root.rglob("*") if path.is_file()}
+    # Legacy schema is a distinct contract, not permission to accept either receipt representation.
+    _edit_csv(root / "episode_0001/observations.csv", lambda rows: rows[1].update(receipt_time_s="0.1"))
+    _rehash(root)
+    assert validate_package(root).failed
+
+
+@pytest.mark.parametrize("relative", ["manifest.json", "contract.json", "episode_0001/episode.json"])
+def test_native_rejects_mixed_schema_versions(tmp_path, relative):
+    root = _flight(tmp_path)
+    path = root / relative
+    metadata = json.loads(path.read_text())
+    metadata["package_schema"] = LEGACY_NATIVE_SCHEMA
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+    _rehash(root)
+    assert validate_package(root).failed
 
 
 @pytest.mark.parametrize("mode", ["automatic", "manual", "recovery"])
@@ -166,7 +259,7 @@ def test_refuse_overwrite_and_invalid_callback_sequence(tmp_path):
     recorder.close(status="failed")
 
 
-@pytest.mark.parametrize("kind", ["future", "missing_reset", "event", "nan_context", "fake_receipt"])
+@pytest.mark.parametrize("kind", ["future", "missing_reset", "event", "nan_context", "fake_drop"])
 def test_semantic_corruption_is_rejected_even_after_hashes_are_updated(tmp_path, kind):
     root = _flight(tmp_path)
     folder = root / "episode_0001"
@@ -176,8 +269,8 @@ def test_semantic_corruption_is_rejected_even_after_hashes_are_updated(tmp_path,
         _edit_csv(folder / "truth_state.csv", lambda rows: rows.pop(0))
     elif kind == "event":
         _edit_csv(folder / "events.csv", lambda rows: rows[1].update(event_time_s="9"))
-    elif kind == "fake_receipt":
-        _edit_csv(folder / "observations.csv", lambda rows: rows[0].update(receipt_time_s="0"))
+    elif kind == "fake_drop":
+        _edit_csv(folder / "observations.csv", lambda rows: rows[0].update(obs_valid="0", receipt_time_s=""))
     else:
         path = folder / "controller_inputs.jsonl"
         row = json.loads(path.read_text())
@@ -201,13 +294,42 @@ def test_validator_rejects_hash_path_escape_and_missing_inventory(tmp_path):
     assert "Package path" in report.text()
 
 
-def test_receiver_runs_without_site_packages_or_repository(tmp_path):
-    root = _flight(tmp_path)
+@pytest.mark.parametrize("legacy", [False, True])
+def test_receiver_runs_without_site_packages_or_repository(tmp_path, legacy):
+    root = _flight(tmp_path, steps=3)
+    if legacy:
+        _legacy_package(root)
     environment = dict(os.environ, PYTHONPATH="", PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run([sys.executable, "-B", "-S", str(root / "tools/u2_native_validation.py"), str(root)],
                             cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "FAIL=0" in result.stdout
+    # Import only the two bundled tools; generic dispatch and causal consume need no project dependencies.
+    script = ("import json, pathlib, sys; sys.path.insert(0, sys.argv[1]); "
+              "from u2_validation import validate_package, consume; "
+              "assert not validate_package(pathlib.Path(sys.argv[2])).failed; "
+              "print(json.dumps(consume(pathlib.Path(sys.argv[2]) / 'episode_0001', window=2)))")
+    result = subprocess.run([sys.executable, "-B", "-S", "-c", script, str(root / "tools"), str(root)],
+                            cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    consumed = json.loads(result.stdout)
+    assert consumed["valid_observations"] == 3 and consumed["largest_window"] == 2
+    assert consumed["availability_field"] == ("available_at_sim_time_s" if legacy else "receipt_time_s")
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_handoff_cli_validates_and_consumes_both_native_schemas(tmp_path, capsys, legacy):
+    from interface.group2.u2_handoff import main
+
+    root = _flight(tmp_path)
+    if legacy:
+        _legacy_package(root)
+    assert main(["validate", str(root)]) == 0
+    assert "FAIL=0" in capsys.readouterr().out
+    assert main(["consume", str(root / "episode_0001"), "--window", "2"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["package_schema"] == (LEGACY_NATIVE_SCHEMA if legacy else NATIVE_SCHEMA)
+    assert result["valid_observations"] == 1
 
 
 def test_flush_occurs_by_tenth_transition_without_per_step_metadata_writes(tmp_path):
@@ -287,6 +409,7 @@ def test_general_receiver_dispatches_native_and_parallel_collections(tmp_path):
     from interface.group2.u2_validation import consume, validate_package
     root_a = _flight(tmp_path / "worker_a")
     root_b = _flight(tmp_path / "worker_b")
+    _legacy_package(root_b)
     assert not validate_package(root_a).failed
     assert consume(root_a / "episode_0001")["future_timestamp_leaks"] == 0
     # A collection references direct complete native packages, not their interior episode directories.

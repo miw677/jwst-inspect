@@ -118,8 +118,7 @@ function applyMotionRanges(profile,speedLimitValue=Number($('#ja-speed').value))
 }
 function configToForm(c) {
   c={...c,episode_length_steps:configuredSteps(c)};
-  inheritedFlightSettings={continuous:c.continuous??defaults.continuous,survey_mode:c.survey_mode??'directional',
-    u2_handoff:c.u2_handoff??defaults.u2_handoff};
+  inheritedFlightSettings={continuous:c.continuous??defaults.continuous,survey_mode:c.survey_mode??'directional'};
   applyMotionRanges(motionProfiles[c.scene==='both'?view:c.scene],c.mission.velocity_limit_mps);
   for(const [path,id] of Object.entries(bindings)) $('#'+id).value=getPath(c,path)??(path==='reward.attitude_effort'?0:getPath(defaults,path));
   rotationExact=c.mission.angular_velocity_limit_radps;rotationDirty=false;
@@ -133,6 +132,7 @@ function configToForm(c) {
   $('#ja-inspection-target').value=c.inspection_target??'whole';
   $('#ja-solar-dynamics').checked=c.solar_dynamics??false;
   $('#ja-capture').checked=c.capture.enabled&&capabilities?.live_capture!==false;$('#ja-archive').checked=c.capture.archive;
+  $('#ja-u2-handoff').checked=c.u2_handoff===true;
   $('#ja-factory').value=c.capture.factory_root;$('#ja-stream').checked=c.stream;
   $('#ja-gpu-time-override').checked=c.wall_time_override??(c.wall_time_minutes!==60);
   $('#ja-gpu-time').value=c.wall_time_minutes??60;
@@ -159,6 +159,7 @@ function readForm() {
   c.solar_dynamics=scene==='solar'&&$('#ja-solar-dynamics').checked;
   if(c.inspection_target!=='whole')c.survey_mode='regions';
   c.capture.enabled=$('#ja-capture').checked;c.capture.archive=$('#ja-archive').checked;
+  c.u2_handoff=['scripted','bc'].includes(policy)&&$('#ja-u2-handoff').checked;
   c.capture.factory_root=$('#ja-factory').value.trim();c.capture.cadence_steps=Number($('[name="ja-v2-cadence"]:checked').value);
   $$('[data-keep]').forEach(n=>c.capture.keep_by_cadence[n.dataset.keep]=Number(n.value));
   c.stream=$('#ja-stream').checked;
@@ -201,6 +202,7 @@ function formChanged() {
   $('#ja-inspection-target').disabled=!regionalAvailable;
   if(!regionalAvailable)$('#ja-inspection-target').value='whole';
   if(!$('#ja-stream').checked)$('#ja-capture').checked=false;
+  if(!['scripted','bc'].includes(policy))$('#ja-u2-handoff').checked=false;
   const angular=$('#ja-rotation'),max=Number(angular.max),min=Number(angular.min);
   const selected=rotationDirty?Number(angular.value):rotationExact*180/Math.PI;
   if(selected>max||selected<min){angular.value=Math.max(min,Math.min(max,selected));rotationDirty=true;}
@@ -238,6 +240,7 @@ function refreshControls() {
   $('#ja-gpu-time').disabled=locked||!$('#ja-gpu-time-override').checked;
   $('#ja-gpu-resources .ja-gpu-default').hidden=$('#ja-gpu-time-override').checked;
   $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.live_capture===false;
+  $('#ja-u2-handoff').disabled=locked||!['scripted','bc'].includes(policy)||!!workbench?.activeTask();
   $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.live_capture===false;
   $('#ja-factory').disabled=locked||capabilities?.live_capture===false;
   $('#ja-reset').disabled=locked;$('#ja-load-config').disabled=!run||locked;
@@ -245,6 +248,7 @@ function refreshControls() {
   // These buttons navigate workspaces; changing flight parameters stays locked above.
   $$('[data-policy]').forEach(button=>button.disabled=busy||!policies.find(item=>item.name===button.dataset.policy)?.available);
   workbench?.setPolicy(policy,run);
+  workbench?.refreshHandoffControl();
   $('#ja-history').disabled=policy==='bc'&&run?.config.controller!=='bc'&&(active()||sessionOpen());
   const paused=active()&&run.children.some(c=>c.status.state==='paused');
   text('#ja-play span',run?.session?.state==='starting'?'Starting…':active()?(paused?'Resume':'Pause'):policy==='bc'&&!sessionOpen()?'Use the model selector':'Start run');
@@ -436,7 +440,8 @@ async function action(stop=false){
       lifecycleRequest(command,command+' requested · applied at a control-step boundary');
     }else if(sessionOpen()){
       const previousRunId=run.id;
-      const config=policy==='bc'||policy!==run.config.controller?run.config:readForm().config;
+      const config=policy!==run.config.controller?run.config:policy==='bc'
+        ?{...run.config,u2_handoff:readForm().config.u2_handoff}:readForm().config;
       run=await request(`/api/runs/${run.id}/control`,{command:'start',config});
       lifecycleRequest('start','Starting a new flight in this session…',previousRunId);
     }else{
@@ -466,7 +471,9 @@ $('#ja-abort').addEventListener('click',()=>maneuver($('#ja-abort').dataset.comm
 $('#ja-hover').addEventListener('click',()=>maneuver($('#ja-hover').dataset.command));
 $('#ja-take-photo').addEventListener('click',()=>maneuver('take_photo'));
 async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);motionProfiles=boot.motion_profiles||{};const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);
-  workbench=new BCWorkbench(root,{request,isFlightActive:active,onFlight:value=>{
+  workbench=new BCWorkbench(root,{request,isFlightActive:active,
+    getHandoff:()=>$('#ja-u2-handoff').checked,
+    setHandoff:enabled=>{$('#ja-u2-handoff').checked=enabled;formChanged();},onFlight:value=>{
     configToForm(value.config);selectRun(value);refreshHistory();poll();
   }});
   const requestedPolicy=new URLSearchParams(location.search).get('policy');

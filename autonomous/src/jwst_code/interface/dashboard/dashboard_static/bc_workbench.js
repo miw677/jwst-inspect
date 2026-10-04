@@ -105,8 +105,9 @@ export function stageMonitor(task,stage) {
 }
 
 export class BCWorkbench {
-  constructor(root,{request,onFlight,isFlightActive}) {
+  constructor(root,{request,onFlight,isFlightActive,getHandoff,setHandoff}) {
     this.root=root;this.request=request;this.onFlight=onFlight;this.isFlightActive=isFlightActive;
+    this.getHandoff=getHandoff;this.setHandoff=setHandoff;
     this.stage='optimize';this.enabled=false;this.busy=false;this.polling=false;this.pendingTask=null;
     this.cancelRequested=new Set();
     this.data={tasks:[],artifacts:[],can_launch:false};this.selections={};this.settings={};this.charts={};
@@ -143,6 +144,7 @@ export class BCWorkbench {
         <span class="bc-badge">AUTOML · GROUND TRUTH</span></header>
       <div class="bc-toolbar"><div class="bc-pipeline"><label>Start at <select id="bc-start-at" aria-label="Pipeline starting step"></select></label>
           <label class="bc-check"><input type="checkbox" data-setting="dagger_enabled"> Include DAgger</label>
+          <label class="bc-check" for="bc-u2-handoff"><input type="checkbox" id="bc-u2-handoff"> Export U2 handoff package</label>
           <button class="bc-primary" data-action="all">Run remaining steps →</button>
           <button class="bc-secondary bc-cancel" data-action="cancel" disabled>Cancel job</button></div>
           <div id="bc-active-status" role="status" aria-live="polite"></div></div>
@@ -342,6 +344,7 @@ export class BCWorkbench {
   }
   input(event){
     const n=event.target;
+    if(n.id==='bc-u2-handoff'){this.setHandoff(n.checked);return;}
     if(n.dataset.range){
       const value=n.dataset.log==='true'?10**Number(n.value):Number(n.value);
       this.settings[n.dataset.range]=Number(value.toPrecision(6));
@@ -383,8 +386,8 @@ export class BCWorkbench {
     }
   }
   async click(event){const n=event.target.closest('button');if(!n||n.disabled)return;if(n.dataset.step){this.selectStage(n.dataset.step);return;}const a=n.dataset.action;if(!a)return;
-    if(a==='reset'){this.applySettings(this.defaults);this.persist();this.message('Learning settings restored. Saved results are unchanged.');return;}
-    if(a==='export'){const blob=new Blob([JSON.stringify(this.settings,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='bc_workflow_settings.json';link.click();URL.revokeObjectURL(url);return;}
+    if(a==='reset'){this.applySettings(this.defaults);this.setHandoff(this.defaults.u2_handoff===true);this.persist();this.message('Learning settings restored. Saved results are unchanged.');return;}
+    if(a==='export'){const settings={...this.settings,u2_handoff:this.getHandoff()};const blob=new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='bc_workflow_settings.json';link.click();URL.revokeObjectURL(url);return;}
     const launching=stages.includes(a)||a==='all',cancelTask=a==='cancel'?this.activeTask():null;
     if(launching){const stage=a==='all'?this.$('#bc-start-at').value:a;
       const planned=a==='all'?stages.slice(stages.indexOf(stage)).filter(step=>step!=='dagger'||this.settings.dagger_enabled||stage==='dagger'):[stage];
@@ -394,12 +397,12 @@ export class BCWorkbench {
       if(a==='import'){await this.request('/api/learning/import',{kind:this.$('#bc-import-kind').value,path:this.$('#bc-import-path').value.trim()});this.message('Result imported. It is available in the source selectors.');}
       else if(a==='cancel'){if(!cancelTask)throw Error('No active learning job.');await this.request('/api/learning/cancel',{id:taskKey(cancelTask)});this.message('Cancellation requested. Completed artifacts are retained.');}
       else if(a==='log'){const id=n.dataset.taskId||taskKey(this.task());if(!id)throw Error('No job log is available.');const result=await this.request(`/api/learning/${id}/log`);this.$('#bc-worker-log').textContent=result.text;this.$('#bc-worker-log').hidden=false;this.$('#bc-worker-log').scrollIntoView({behavior:'smooth',block:'center'});}
-      else if(a==='live'){const path=this.inputs('validate').model;if(!path)throw Error('Choose a trained model or import its result directory.');this.onFlight(await this.request('/api/learning/playback',{path}));this.mission.scrollIntoView({behavior:'smooth'});}
+      else if(a==='live'){const path=this.inputs('validate').model;if(!path)throw Error('Choose a trained model or import its result directory.');this.onFlight(await this.request('/api/learning/playback',{path,u2_handoff:this.getHandoff()}));this.mission.scrollIntoView({behavior:'smooth'});}
       else{const stage=a==='all'?this.$('#bc-start-at').value:a;
         const pipeline=a==='all'||stage==='optimize'?this.pipelinePlan(stage,a==='all'):null;
         if(pipeline?.error)throw Error(pipeline.error);
         const value=await this.request('/api/learning',{stage,run_all:a==='all',
-          settings:pipeline?.settings||this.settings,inputs:this.inputs(stage)});
+          settings:{...(pipeline?.settings||this.settings),u2_handoff:this.getHandoff()},inputs:this.inputs(stage)});
         for(const step of value.stages)this.selections[step]=taskKey(value);
         this.persistHistory();this.data.tasks=[value,...this.data.tasks.filter(t=>taskKey(t)!==taskKey(value))];
         this.pendingTask=null;this.message('Job submitted. Live status appears below the controls.');}
@@ -446,6 +449,12 @@ export class BCWorkbench {
     this.persistHistory();
   }
   activeTask(){return this.data.tasks?.find(t=>!terminal.has(t.state));}
+  refreshHandoffControl(){
+    // Both workspaces edit one choice; learning history and model metadata cannot silently change it.
+    const field=this.$('#bc-u2-handoff');field.checked=this.getHandoff();
+    field.disabled=this.busy||!!this.activeTask()||this.isFlightActive()||
+      this.root.querySelector('#ja-u2-handoff').disabled;
+  }
   monitorTask(){const task=this.pendingTask||this.activeTask()||this.task();return task&&this.cancelRequested.has(task.id)&&!terminal.has(task.state)?{...task,state:'cancelling'}:task;}
   message(message,error=false){this.$('#bc-message').textContent=message;this.$('#bc-message').classList.toggle('bc-error',error);}
   async refresh(){if(this.polling)return;this.polling=true;try{this.data=await this.request('/api/learning');for(const task of this.data.tasks)if(terminal.has(task.state))this.cancelRequested.delete(task.id);const gpuMax=this.data.gpu_limits?.partitions?.batch?.max_slices_per_job;if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}if(!this.defaults){this.defaults=this.data.settings;let saved={};try{saved=JSON.parse(localStorage.getItem(settingsKey)||localStorage.getItem('jwst-bc-workbench-v10')||'{}');}catch{}this.applySettings({...this.defaults,...saved});this.message('Choose a step. Existing results can be reused without running earlier steps.');}this.render();if(this.data.history_errors?.length)this.message('Some history could not be read: '+this.data.history_errors.join('; '),true);}catch(error){this.message(error.message,true);}finally{this.polling=false;}}
@@ -475,6 +484,7 @@ export class BCWorkbench {
     });
     this.node.querySelectorAll('[data-action="log"]').forEach(n=>n.disabled=this.busy||!n.dataset.taskId);
     this.$('[data-action="reset"]').disabled=locked;
+    this.refreshHandoffControl();
   }
 
   renderMonitors(){

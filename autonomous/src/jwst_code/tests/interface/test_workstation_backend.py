@@ -12,13 +12,16 @@ from interface.task_storage import exclusive_file
 
 
 @pytest.mark.parametrize('stream', [False, True])
-@pytest.mark.parametrize('enabled', [False, True])
+@pytest.mark.parametrize('enabled', [None, False, True])
 @pytest.mark.parametrize('policy', ['scripted', 'bc'])
 def test_submission_routes_passive_u2_to_shared_group2_root(manager, stream, enabled, policy, tmp_path):
     checkpoint = tmp_path / 'fixture.pt'
     checkpoint.write_bytes(b'not loaded during submission')
-    task = manager.start({'stream': stream, 'u2_handoff': enabled, 'controller': policy,
-                          'checkpoint': str(checkpoint) if policy == 'bc' else '', 'capture': {'enabled': False}})
+    config = {'stream': stream, 'controller': policy,
+              'checkpoint': str(checkpoint) if policy == 'bc' else '', 'capture': {'enabled': False}}
+    if enabled is not None:
+        config['u2_handoff'] = enabled
+    task = manager.start(config)
     child = task['children'][0]
     submitted = next(kwargs['env'] for command, kwargs in manager.calls if command[0] == 'sbatch')
     expected = str(manager.root / 'group2/u2_handoff' / policy / task['id']) if enabled else ''
