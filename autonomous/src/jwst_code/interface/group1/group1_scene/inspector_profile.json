@@ -1,33 +1,33 @@
 {
   "profile": "group1-v6-cold-gas-v1",
   "source_spec": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
-  "source_sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+  "source_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
   "asset_usd": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
   "source_vehicle_prim": "/World/VeritasH",
   "actuation": "28 nonnegative cold-gas valves; certified axis allocations, shared wrench budget, delayed pulse-averaged commands and finite propellant",
   "mass": {
-    "dry_kg": 74.12718443356327,
-    "initial_wet_kg": 144.1271844335633,
+    "dry_kg": 92.09847695576532,
+    "initial_wet_kg": 162.0984769557653,
     "center_of_mass_wet_body_m": [
-      4.814424101308781e-19,
-      -0.05721663859869156,
-      -6.740193741832293e-19
+      1.7122662801577754e-19,
+      -0.048559820991595025,
+      -5.992931980552214e-19
     ],
     "inertia_wet_com_body_kg_m2": [
       [
-        29.721445592705134,
-        -0.0005952011252462803,
-        2.614833183548378e-35
+        47.776660813001286,
+        -0.000595201125246284,
+        6.938893903907228e-18
       ],
       [
-        -0.0005952011252462803,
-        47.65612021335849,
-        -3.731795594770066e-18
+        -0.000595201125246284,
+        70.69483947672978,
+        3.7994275250476785e-18
       ],
       [
-        2.614833183548378e-35,
-        -3.731795594770066e-18,
-        22.518579802347734
+        6.938893903907228e-18,
+        3.7994275250476785e-18,
+        28.38893964536224
       ]
     ],
     "basis": "hollow-shell envelopes and lumped budgets; simulation assumption, not a measured spacecraft mass distribution"
@@ -162,7 +162,7 @@
   },
   "thruster_model": {
     "schema": "jwst-thruster-allocation-v1",
-    "source_sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+    "source_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
     "names": [
       "LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell",
       "LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell",
