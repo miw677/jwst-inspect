@@ -124,18 +124,18 @@ def test_scripted_controller_brakes_smoothly_before_standoff():
     )
 
 def test_dashboard_braking_and_full_selected_velocity_cap_reach_controller():
-    from interface.dashboard.dashboard_config import validate_config, mission_config
+    from interface.run_config import validate_config, mission_config
     from autonomous.environment.definitions import ScriptedControllerConfig
     config=validate_config({'scene':'simple','mission':{'max_thrust_n':1,'velocity_limit_mps':.5},
-                            'scripted':{'approach_speed_mps':.8,'orbit_speed_mps':.8}})
+                            'scripted':{'approach_speed_mps':.5,'orbit_speed_mps':.5}})
     mission=mission_config(FreeFlyerConfig(),config)
     controller=ScriptedFlightController(mission,ScriptedControllerConfig(**config['scripted']))
     radial=torch.tensor(((1.,0.,0.),),dtype=torch.float64)
     error=torch.tensor((.4,),dtype=torch.float64)
     off=torch.tensor((False,))
     velocity=controller._compute_target_velocity(radial,mission.standoff_m+error,error,off,off)
-    # 1.6 m configured ramp: 0.4 / 1.6 * 0.8 m/s = 0.20 m/s inward.
-    torch.testing.assert_close(velocity,torch.tensor(((-.20,0.,0.),),dtype=torch.float64))
+    # 1.6 m configured ramp: 0.4 / 1.6 * 0.5 m/s = 0.125 m/s inward.
+    torch.testing.assert_close(velocity,torch.tensor(((-.125,0.,0.),),dtype=torch.float64))
     inspect=controller._compute_target_velocity(radial,torch.tensor((mission.standoff_m,)),
         torch.zeros(1),off,~off,torch.tensor(((0.,0.,1.),),dtype=torch.float64))
     # Combined inspection request uses the full selected cap, not 0.9 * 0.5.

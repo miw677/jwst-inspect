@@ -1,5 +1,119 @@
 import assert from 'node:assert/strict';
-import {motionParameters,maneuverRewardFields} from '../../../../interface/dashboard/dashboard_static/parameters.js';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {motionParameters,maneuverRewardFields,controlSliderState} from '../../../../interface/dashboard/dashboard_static/parameters.js';
+
+const inspection={minimum:.4,maximum:.8,step:.1,group:'speeds'};
+for(const [limit,max] of [[.4,.4],[.45,.4],[.55,.5],[.65,.6],[.8,.8]]) {
+  assert.deepEqual(controlSliderState(inspection,.8,limit),{min:.4,max,step:.1,value:max});
+  assert.equal(controlSliderState(inspection,.1,limit).value,.4);
+}
+assert.deepEqual(controlSliderState({...inspection,minimum:.1},.05,.55),{min:.1,max:.5,step:.1,value:.1});
+assert.equal(controlSliderState({minimum:.05,maximum:.8,step:.01,group:'speeds'},.55,.55).value,.55);
+
+// Range inputs sanitize each assignment immediately. Expanding max later cannot recover a clipped value.
+function rangeField(min,max,step,value) {
+  const state={min,max,step,value};
+  const field={parentElement:{querySelectorAll:()=>[]}};
+  for(const key of ['min','max','step','value'])Object.defineProperty(field,key,{
+    get:()=>String(state[key]),set:value=>{
+      state[key]=Number(value);
+      const upper=Math.max(state.min,state.max);
+      const index=Math.round((Math.max(state.min,Math.min(upper,state.value))-state.min)/state.step);
+      const last=Math.floor((upper-state.min+1e-10)/state.step);
+      state.value=Number((state.min+Math.min(index,last)*state.step).toPrecision(12));
+    }
+  });
+  return field;
+}
+const source=fs.readFileSync(new URL('../../../../interface/dashboard/dashboard_static/app.js',import.meta.url),'utf8');
+const formHelpers=source.slice(source.indexOf('function applyMotionRanges('),source.indexOf('\nfunction readForm('));
+const formChanged=source.slice(source.indexOf('function formChanged('),source.indexOf('\nfunction refreshControls('));
+function formFixture(scene='group1') {
+  const commandIds=['ja-command-approach','ja-command-orbit','ja-command-abort'];
+  const commandNames=['approach_speed_mps','orbit_speed_mps','abort_speed_mps'];
+  const bindings={'mission.velocity_limit_mps':'ja-speed','mission.max_thrust_n':'ja-thrust',
+    'mission.max_torque_nm':'ja-torque',...Object.fromEntries(commandNames.map((name,i)=>['scripted.'+name,commandIds[i]]))};
+  const profiles=Object.fromEntries(['simple','group1'].map(scene=>{
+    const inspector=scene==='group1',speeds=[.6,inspector?.5:.65,.8];
+    return [scene,{speed_default_mps:.8,angular_default_radps:Math.PI/18,thrust_default_n:8,torque_default_nm:6,
+      approach_default_mps:speeds[0],inspection_default_mps:speeds[1],abort_default_mps:speeds[2],controls:{
+        velocity_limit_mps:{minimum:.4,maximum:.8,step:.01,value:.8,group:'limits'},
+        max_thrust_n:{minimum:3,maximum:12,step:.05,value:8,group:'actuators'},
+        max_torque_nm:{minimum:1.5,maximum:8,step:.05,value:6,group:'actuators'},
+        angular_velocity_limit_radps:{minimum:Math.PI/36,maximum:Math.PI/18,step:Math.PI/18000,
+          value:Math.PI/18,group:'limits'},
+        ...Object.fromEntries(commandNames.map((name,i)=>[name,{minimum:inspector?(i===1?.4:.1):.05,
+          maximum:.8,step:inspector?.1:.01,value:speeds[i],group:'speeds'}]))}}];
+  }));
+  const elements=new Map();
+  const $=selector=>{
+    if(!elements.has(selector))elements.set(selector,{value:'',checked:false,selectedOptions:[{textContent:'Test scene'}]});
+    return elements.get(selector);
+  };
+  for(const [path,id] of Object.entries(bindings)){
+    const item=profiles[scene].controls[path.split('.').at(-1)];
+    elements.set('#'+id,rangeField(item.minimum,item.maximum,item.step,item.value));
+  }
+  elements.set('#ja-rotation',rangeField(5,10,.01,10));
+  $('#ja-scene-select').value=scene==='simple'?'simple':'jwst';
+  const config={scene,controller:'scripted',checkpoint:'',episode_length_steps:8000,group1_scene_mode:'jwst',
+    mission:{velocity_limit_mps:.8,max_thrust_n:8,max_torque_nm:6,angular_velocity_limit_radps:Math.PI/18},
+    scripted:{approach_speed_mps:.6,orbit_speed_mps:profiles[scene].inspection_default_mps,abort_speed_mps:.8},
+    capture:{enabled:false,archive:false,cadence_steps:100,keep_by_cadence:{100:1},factory_root:''},stream:false};
+  const context=vm.createContext({$, $$:()=>[],controlSliderState,bindings,motionProfiles:profiles,previousScene:scene,
+    defaults:config,capabilities:{},configuredSteps:c=>c.episode_length_steps,
+    getPath:(obj,path)=>path.split('.').reduce((obj,key)=>obj?.[key],obj),
+    rotationExact:Math.PI/18,rotationDirty:false,policy:'scripted',view:scene,inheritedFlightSettings:{},
+    specs:[],run:{},text:()=>{},refreshControls:()=>{},simulationDuration:()=>'',
+    readForm:()=>({config:{...config,mission:{...config.mission,velocity_limit_mps:Number($('#ja-speed').value)}},
+      motion:{braking_distance_m:1,braking_angle_rad:.1}})});
+  vm.runInContext(formHelpers+'\n'+formChanged,context);
+  return {context,$,config,commandIds,values:()=>commandIds.map(id=>Number($('#'+id).value))};
+}
+for(const scene of ['group1','simple']){
+  const form=formFixture(scene);
+  form.$('#ja-speed').value=.4;form.context.formChanged();
+  assert.deepEqual(form.values(),[.4,.4,.4]);
+  form.context.configToForm(form.config);
+  assert.deepEqual(form.values(),[.6,scene==='group1'?.5:.65,.8]);
+  assert.equal(Number(form.$('#ja-rotation').max),10);
+  assert.equal(Number(form.$('#ja-rotation').value),10);
+  assert.equal(form.context.rotationDirty,false);
+  form.context.configToForm({...form.config,u2_handoff:false});
+  assert.equal(form.context.inheritedFlightSettings.u2_handoff,false);
+  form.$('#ja-speed').value=.55;form.context.formChanged();
+  assert.deepEqual(form.values(),scene==='group1'?[.5,.5,.5]:[.55,.55,.55]);
+  form.$('#ja-speed').value=.4;form.context.formChanged();
+  const target=scene==='group1'?'simple':'group1';
+  form.$('#ja-scene-select').value=target==='simple'?'simple':'roman';
+  form.context.formChanged();
+  assert.deepEqual(form.values(),[.6,target==='group1'?.5:.65,.8]);
+  assert.equal(Number(form.$('#ja-command-orbit').step),target==='group1'?.1:.01);
+}
+
+// An active CLI flight initially selected from history must replace default stream/capture checkboxes.
+const selectRun=source.slice(source.indexOf('function selectRun('),source.indexOf('\nfunction clearImages('));
+{
+  const form=formFixture();
+  Object.assign(form.context,{selectionVersion:0,displayedEpisode:null,series:{},lastImageKey:'',
+    Series:class {},clearImages:()=>{},render:()=>{},updateLifecycle:()=>{}});
+  vm.runInContext("function active(){return !!run?.children.some(c=>c.status.state==='running');}\n"+selectRun,form.context);
+  form.$('#ja-stream').checked=true;form.$('#ja-capture').checked=true;
+  form.context.selectRun({config:form.config,children:[{scene:'group1',status:{state:'running'}}]});
+  assert.equal(form.$('#ja-stream').checked,false);
+  assert.equal(form.$('#ja-capture').checked,false);
+  const live={...form.config,stream:true,capture:{...form.config.capture,enabled:true}};
+  form.context.selectRun({config:live,children:[{scene:'group1',status:{state:'running'}}]});
+  assert.equal(form.$('#ja-stream').checked,true);
+  assert.equal(form.$('#ja-capture').checked,true);
+  // A saved result doesn't silently overwrite settings prepared for the next run.
+  form.context.selectRun({config:form.config,children:[{scene:'group1',status:{state:'completed'}}]});
+  assert.equal(form.$('#ja-stream').checked,true);
+  form.context.policy='bc';
+  form.context.selectRun({config:form.config,children:[{scene:'group1',status:{state:'running'}}]});
+  assert.equal(form.context.policy,'bc');
+}
 
 assert.equal(maneuverRewardFields.length,8);
 assert.equal(new Set(maneuverRewardFields.map(field=>field.path)).size,8);

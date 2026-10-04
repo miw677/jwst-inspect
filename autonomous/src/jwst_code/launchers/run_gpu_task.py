@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.environment.definitions import TERMINATION_NAMES, TerminationCode
 from autonomous.behavior_cloning.runtime_dependencies import check_learning_dependencies
 from gpu.gpu_plan import measure_workload, prepare_plan
@@ -23,15 +23,38 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 def describe_workload(request, *, stage=None, inputs=None):
     """Translate existing task metadata into real independent units and a bounded resource sample."""
+    if request['kind'] == 'ppo':
+        from autonomous.ppo.training_config import normalize_request
+        task = read_json(request['request_path'])
+        training = normalize_request(task['training'], environ={})
+        updates = training['iterations']
+        if task['mode'] == 'recovery':
+            from autonomous.ppo.recovery import validate_recovery_settings
+            recovery = validate_recovery_settings(task.get('recovery', {}))
+            updates = max(training['iterations'], recovery['interrupt_iteration'] + 2) + recovery['resume_iterations']
+        identity = {'stage': 'ppo', 'training': training, 'mode': task['mode'], 'updates': updates}
+        if training['checkpoint']:
+            checkpoint = Path(training['checkpoint'])
+            identity['checkpoint_sha256'] = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+            identity['agent_sha256'] = hashlib.sha256((checkpoint.parent / 'params/agent.yaml').read_bytes()).hexdigest()
+        # A PPO update depends on the previous model. Vector environments share one learner, not independent trainers.
+        return {'kind': 'ppo_training', 'description': 'One sequential PPO learner with vectorized environments',
+                'independent_units': 1, 'max_workers': 1, 'training': training,
+                'full_updates': updates, 'identity': identity}
     if request['kind'] == 'learning':
         from autonomous.behavior_cloning.workflow import describe_learning_workload
-        return describe_learning_workload(read_json(request['request_path']), stage=stage, inputs=inputs)
+        workload = describe_learning_workload(read_json(request['request_path']), stage=stage, inputs=inputs)
+        if 'config' in workload:
+            config = workload['config']
+            config['u2_handoff'] = config.get('u2_handoff', True) and config.get('controller') == 'bc'
+        return workload
     config = deepcopy(request['config'])
     units, factor, recording = config['episodes'], 1, False
     identity = {'config': config}
     if config.get('checkpoint'):
         identity['checkpoint_sha256'] = hashlib.sha256(Path(config['checkpoint']).read_bytes()).hexdigest()
     config.update(stream=False, episodes=1)
+    config['u2_handoff'] = config.get('u2_handoff', True) and config.get('controller') in {'scripted', 'bc'}
     config['capture']['enabled'] = False
     return {'kind': 'simulation', 'description': 'Independent episode lanes; adaptive stages retain their ordering',
             'independent_units': units, 'max_workers': units, 'config': config, 'recording': recording,
@@ -43,14 +66,28 @@ def run_measurement_unit(workload, output):
     started, estimates, index = time.monotonic(), [], 0
     flight_samples = []
     training_data = None
-    if workload['kind'] == 'training':
+    dagger_training = workload.get('dagger_training')
+    training_samples = []
+    if workload['kind'] == 'training' or dagger_training:
         from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
-        training_data = PreparedTrainingData(workload['dataset'], workload['seed'])
+        training_source = dagger_training or workload
+        training_data = PreparedTrainingData(training_source['dataset'], training_source['seed'])
     # Keep a real workload active beyond the utilization warm-up, including short MLP candidates.
     while index == 0 or time.monotonic() - started < 65:
         sample = output / f'sample_{index:03d}'
         tick = time.monotonic()
-        if workload['kind'] == 'training':
+        if workload['kind'] == 'ppo_training':
+            sample.mkdir()
+            training = {**workload['training'], 'iterations': min(3, workload['full_updates']), 'save_interval': 1}
+            sample_request = sample / 'request.json'
+            atomic_json(sample_request, {'mode': 'train', 'training': training})
+            subprocess.run([sys.executable, '-u', '-B', '-m', 'launchers.run_ppo_training', '--worker',
+                            str(sample_request), '--output', str(sample)], check=True, cwd=PROJECT_ROOT)
+            progress = read_json(sample / 'progress.json', {})
+            if progress.get('state') != 'completed' or progress.get('transitions', 0) <= 0:
+                raise ValueError('PPO resource sample did not complete actual training transitions')
+            scale = workload['full_updates'] / training['iterations']
+        elif workload['kind'] == 'training':
             space = workload['space']
             epochs = min(3, workload['epochs'])
             # Exercise both batch extremes using the largest supported model and history.
@@ -71,10 +108,14 @@ def run_measurement_unit(workload, output):
             # Managed samples must retain this exact metrics path; standalone runs add their own run directory.
             command = [sys.executable, '-u', '-B', '-m', 'launchers.run_autonomous', '--run-config',
                        str(sample / 'config.json'), '--out-dir', str(sample / 'metrics'),
+                       '--u2-handoff-root', str(sample / 'u2_handoff'),
+                       '--u2-context', 'resource_profile',
                        '--run-id', f'profile_{output.name}_{sample.name}',
-                       '--livestream', '0', '--viz', 'none', '--device', 'cuda:0']
+                       '--livestream', '0', '--viz', 'none']
             if workload['recording']:
                 command += ['--bc-dataset-dir', str(sample / 'dataset')]
+            if workload.get('dagger_teacher_config'):
+                command += ['--bc-dagger-teacher-config', workload['dagger_teacher_config']]
             subprocess.run(command, check=True, cwd=PROJECT_ROOT,
                            env={**os.environ, 'JWST_GPU_WORKERS': '1'})
             status = read_json(sample / 'metrics/status.json', {})
@@ -96,11 +137,29 @@ def run_measurement_unit(workload, output):
                 'requested_steps': steps, 'actual_steps': actual_steps,
                 'termination_reason': summary.get('termination_reason')})
             scale = workload['full_steps'] / actual_steps * workload['unit_factor']
-        estimates.append((time.monotonic() - tick) * scale)
+        estimated_seconds = (time.monotonic() - tick) * scale
+        if dagger_training:
+            # DAgger uses the GPU for both inference and numerical retraining. Measure both real paths;
+            # the aggregate stays on CPU and GPU batches retain these same model/batch dimensions.
+            training_tick = time.monotonic()
+            epochs = min(3, dagger_training['epochs'])
+            train_candidate(dagger_training['dataset'], sample / 'training', device='cuda:0', epochs=epochs,
+                patience=epochs + 1, seed=dagger_training['seed'], split_seed=dagger_training['seed'],
+                evaluate_test=False, training_data=training_data, **dagger_training['parameters'])
+            duration = time.monotonic() - training_tick
+            rows = sum(ep['samples'] for ep in training_data.manifest['episodes'])
+            rounds = workload['identity']['dagger_rounds']
+            extra_rows = rounds * workload['independent_units'] * workload['full_steps'] * 3
+            growth = (rows + extra_rows) / max(1, rows)
+            estimated_seconds += duration * dagger_training['epochs'] / epochs * rounds * growth
+            training_samples.append({'directory': str(sample / 'training'), 'epochs': epochs,
+                'elapsed_seconds': duration, 'original_rows': rows, 'aggregate_row_bound': rows + extra_rows})
+        estimates.append(estimated_seconds)
         index += 1
     atomic_json(output / 'unit.json', {'estimated_full_unit_seconds': max(estimates),
         'sample_elapsed_seconds': time.monotonic() - started, 'samples': index,
         'flight_samples': flight_samples,
+        'training_samples': training_samples,
         'estimate_method': 'Measured bounded production workload scaled by steps or epochs; includes startup',
         'workload': workload})
 
@@ -160,16 +219,19 @@ def coordinate(request_path):
             time.sleep(2)
 
     update()
-    inputs, completed, artifacts, timings = {}, [], {}, {}
+    inputs, completed, artifacts, timings, stage_artifacts = {}, [], {}, {}, {}
     task = read_json(request['request_path']) if request['kind'] == 'learning' else None
-    stages = task['stages'] if task else ['flight']
+    stages = task['stages'] if task else ['ppo' if request['kind'] == 'ppo' else 'flight']
     if task:
         inputs = deepcopy(task['inputs'])
     remaining_seconds = request['minutes'] * 60
     try:
+        if request['kind'] == 'ppo':
+            from autonomous.ppo.training_config import check_dependencies
+            atomic_json(folder / 'runtime_dependencies.json', check_dependencies())
         if task:
             update(stage=stages[0], state='preparing', message='Checking BC dependencies')
-            runtime = check_learning_dependencies(stages)
+            runtime = check_learning_dependencies(stages, training_automl=task["settings"].get("training_automl", True))
             atomic_json(folder / 'runtime_dependencies.json', runtime)
         for stage in stages:
             if cancelled():
@@ -181,16 +243,23 @@ def coordinate(request_path):
             plan = prepare_plan(workload, request, stage_folder, jobs, update=update, wait_job=wait_job)
             if cancelled():
                 raise InterruptedError('Task cancelled after GPU preparation')
-            manual_time = task['settings']['wall_time_override'] if task else request['config']['wall_time_override']
+            manual_time = (task['settings']['wall_time_override'] if task else
+                           request['wall_time_override'] if request['kind'] == 'ppo' else
+                           request['config']['wall_time_override'])
             minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
                        else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
             if manual_time and remaining_seconds <= 0:
                 raise TimeoutError('The requested GPU task time budget has been exhausted')
             payload = {**request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
             if task:
+                previous_progress = read_json(task_folder / 'progress.json', {})
+                prior_progress = {key: deepcopy(previous_progress[key])
+                    for key in ('completed_stages', 'artifacts', 'stage_timings', 'stage_artifacts')
+                    if key in previous_progress}
                 stage_request = {**task, 'stages': [stage], 'inputs': inputs,
+                    'prior_workflow_progress': prior_progress,
                     'time_budget': {**task['time_budget'], 'wall_minutes': minutes}}
-                # Same output root; completed artifacts remain in optimize/collect/train/validate.
+                # Same output root; completed artifacts remain in their independent stage directories.
                 stage_path = task_folder / 'gpu_stage_request.json'
                 atomic_json(stage_path, stage_request)
                 payload['request_path'] = str(stage_path)
@@ -217,8 +286,9 @@ def coordinate(request_path):
                     raise ValueError(progress.get('error', 'BC stage did not complete its artifact'))
                 inputs.update(progress.get('artifacts', {}))
                 artifacts.update(progress.get('artifacts', {}))
+                stage_artifacts.update(progress.get('stage_artifacts', {}))
                 atomic_json(task_folder / 'progress.json', {**progress, 'completed_stages': completed,
-                    'artifacts': artifacts, 'stage_timings': timings,
+                    'artifacts': artifacts, 'stage_timings': timings, 'stage_artifacts': stage_artifacts,
                     'state': 'completed' if stage == stages[-1] else 'preparing'})
             status['stages'].append({'stage': stage, 'job_id': job_id, 'elapsed_seconds': elapsed})
         update(state='completed', active_job_id=None)
@@ -230,7 +300,8 @@ def coordinate(request_path):
         if task:
             previous = read_json(task_folder / 'progress.json', {})
             atomic_json(task_folder / 'progress.json', {**previous, 'state': state, 'error': status['error'],
-                'completed_stages': completed, 'artifacts': artifacts, 'stage_timings': timings})
+                'completed_stages': completed, 'artifacts': artifacts, 'stage_timings': timings,
+                'stage_artifacts': {**stage_artifacts, **previous.get('stage_artifacts', {})}})
         raise
     finally:
         if status.get('active_job_id'):
@@ -251,14 +322,15 @@ def execute_worker(request_path):
         raise ValueError('GPU task worker has no verified allocation')
     jobs.validate_allocation(request['slices'], 1)
     os.environ['JWST_GPU_WORKERS'] = str(request['workers'])
-    os.environ['KIT_PORTABLE_ROOT'] = str(path.parent.parent / 'kit_cache')
+    os.environ['KIT_PORTABLE_ROOT'] = str((Path(request['output']) if request['kind'] == 'ppo'
+                                        else path.parent.parent) / 'kit_cache')
     os.environ['OMP_NUM_THREADS'] = str(max(1, int(os.environ.get('SLURM_CPUS_PER_TASK', '8')) // request['workers']))
     started = time.monotonic()
     receipt = {'state': 'running'}
     def stop_worker(signum, frame):
         """Preserve normal flight stop semantics; interrupted learning retains its stage artifacts."""
         if request['kind'] == 'flight':
-            from interface.dashboard.dashboard_flights import FlightControl
+            from interface.flight_control import FlightControl
             FlightControl.request(Path(request['output']), 'stop')
         else:
             raise KeyboardInterrupt('GPU worker stop requested')
@@ -266,13 +338,31 @@ def execute_worker(request_path):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), stop_worker)
     try:
-        if request['kind'] == 'learning':
+        if request['kind'] == 'ppo':
+            # Kit shutdown can terminate its interpreter without unwinding this outer finally.
+            # Keep native training in its own process so the allocation worker always records the result.
+            subprocess.run([sys.executable, '-u', '-B', '-m', 'launchers.run_ppo_training', '--worker',
+                            request['request_path'], '--output', request['output']],
+                           check=True, cwd=request['project'])
+            native_request = read_json(request['request_path'])
+            recovery = native_request.get('mode') == 'recovery'
+            evidence_path = Path(request['output']) / (
+                'recovery_evidence.json' if recovery else 'training_manifest.json')
+            evidence = read_json(evidence_path, {})
+            completed = (evidence.get('state') == 'complete' and evidence.get('engineering_gate_green') is True
+                         if recovery else evidence.get('state') == 'completed'
+                         and evidence.get('completed_iterations') == native_request['training']['iterations']
+                         and evidence.get('transitions', 0) > 0)
+            if not completed:
+                raise RuntimeError(f'PPO worker did not publish successful {evidence_path.name}; '
+                                   'inspect the retained native outputs')
+        elif request['kind'] == 'learning':
             from launchers.run_bc_workflow import main as run_workflow
             run_workflow(['--request', request['request_path']])
         else:
             from launchers.run_autonomous import run_headless_episodes
             run_headless_episodes(request['config'], Path(request['output']), workers=request['workers'],
-                                  run_id=request.get('run_id'))
+                                  run_id=request.get('run_id'), u2_handoff_root=request.get('u2_handoff_root'))
         receipt['state'] = 'completed'
     except BaseException as exc:
         receipt.update(state='failed', error=f'{type(exc).__name__}: {exc}')

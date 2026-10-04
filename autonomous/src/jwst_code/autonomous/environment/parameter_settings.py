@@ -8,6 +8,17 @@ from autonomous.environment.definitions import ScriptedControllerConfig
 from autonomous.environment.flight_math import compute_torque_and_braking
 
 
+# Shared starting configuration for the frozen Inspector; Simple retains its original baseline.
+DEFAULT_INSPECTION_SPEED_MPS = 0.5
+
+
+INSPECTOR_SCRIPTED_DEFAULTS = {
+    "orbit_speed_mps": DEFAULT_INSPECTION_SPEED_MPS,
+    "attitude_gain_per_s2": 1.5,
+    "angular_velocity_gain_per_s": 0.8,
+}
+
+
 CONTROL_GRIDS = {
     "radial_gain_per_s": {"step": 0.01, "scale": 1.0},
     "velocity_gain_per_s": {"step": 0.05, "scale": 1.0},
@@ -60,9 +71,39 @@ MISSION_PARAMETER_NAMES = tuple(name for name, entry in CONTROL_PARAMETERS.items
 PARAMETER_NAMES = tuple(CONTROL_PARAMETERS)
 
 
-def snap_control_value(name, value, *, direction="nearest"):
+INSPECTOR_CONTROL_RANGES = {
+    "attitude_gain_per_s2": (0.3, 2.5),
+    "approach_speed_mps": (0.1, 0.8),
+    "orbit_speed_mps": (0.4, 0.8),
+    "abort_speed_mps": (0.1, 0.8),
+    "max_thrust_n": (3.0, 12.0),
+    "max_torque_nm": (1.5, 8.0),
+}
+SPEED_COMMAND_NAMES = ("approach_speed_mps", "orbit_speed_mps", "abort_speed_mps")
+
+
+def control_grid(name, *, scene="simple"):
+    """Return the command resolution for a scene, retaining Simple's existing fine speed grid."""
+    if scene == "group1" and name in SPEED_COMMAND_NAMES:
+        return {"step": 0.1, "scale": 1.0}
+    return CONTROL_GRIDS.get(name)
+
+
+def control_range(name, *, scene="simple", velocity_limit_mps=None):
+    """Resolve operator bounds, including the selected safety ceiling for all cruise commands."""
+    minimum, maximum = CONTROL_PARAMETERS[name][3:5]
+    if scene == "group1":
+        minimum, maximum = INSPECTOR_CONTROL_RANGES.get(name, (minimum, maximum))
+    elif name in ("max_thrust_n", "max_torque_nm"):
+        minimum, maximum = (0.5, 1.0) if name == "max_thrust_n" else (0.05, 0.1)
+    if name in SPEED_COMMAND_NAMES and velocity_limit_mps is not None:
+        maximum = min(maximum, velocity_limit_mps)
+    return minimum, maximum
+
+
+def snap_control_value(name, value, *, direction="nearest", scene="simple"):
     """Align native-unit values to their command grid; angular grids use degree increments."""
-    grid = CONTROL_GRIDS.get(name)
+    grid = control_grid(name, scene=scene)
     if grid is None:
         return value
     index = value * grid["scale"] / grid["step"]
@@ -70,6 +111,8 @@ def snap_control_value(name, value, *, direction="nearest"):
         index = math.floor(index + 1e-9)
     elif direction == "upper":
         index = math.ceil(index - 1e-9)
+    elif scene == "group1" and name in SPEED_COMMAND_NAMES:
+        index = math.floor(index + 0.5 + 1e-9)
     else:
         index = round(index)
     return round(index * grid["step"], 12) / grid["scale"]
@@ -82,28 +125,25 @@ def control_space(config, overrides=None):
         raise ValueError("Unknown controller search parameters")
     result = {}
     for name, (section, label, unit, minimum, maximum, group) in CONTROL_PARAMETERS.items():
+        scene = config["scene"]
+        minimum, maximum = control_range(name, scene=scene,
+                                         velocity_limit_mps=config["mission"]["velocity_limit_mps"])
         baseline = config[section][name]
         if group == "speeds":
-            maximum = min(maximum, config["mission"]["velocity_limit_mps"])
             baseline = min(baseline, maximum)
         elif group == "limits":
             # Search stricter operational limits without relaxing the study's pre-set safety ceilings.
             maximum = min(maximum, baseline)
         low, high = max(minimum, baseline * 0.5), min(maximum, baseline * 1.5)
         if group == "actuators":
-            if config["scene"] == "group1":
-                minimum, maximum = (3.0, 12.0) if name == "max_thrust_n" else (1.5, 6.0)
-                low, high = minimum, maximum
-            else:
-                minimum, maximum = (0.5, 1.0) if name == "max_thrust_n" else (0.05, 0.1)
-                low, high = minimum, maximum
-        grid = CONTROL_GRIDS.get(name)
+            low, high = minimum, maximum
+        grid = control_grid(name, scene=scene)
         if grid:
-            minimum = snap_control_value(name, minimum, direction="upper")
-            maximum = snap_control_value(name, maximum, direction="lower")
-            baseline = min(maximum, max(minimum, snap_control_value(name, baseline)))
-            low = max(minimum, snap_control_value(name, low, direction="lower"))
-            high = min(maximum, snap_control_value(name, high, direction="upper"))
+            minimum = snap_control_value(name, minimum, direction="upper", scene=scene)
+            maximum = snap_control_value(name, maximum, direction="lower", scene=scene)
+            baseline = min(maximum, max(minimum, snap_control_value(name, baseline, scene=scene)))
+            low = max(minimum, snap_control_value(name, low, direction="lower", scene=scene))
+            high = min(maximum, snap_control_value(name, high, direction="upper", scene=scene))
         if high <= low:
             low, high = minimum, maximum
         item = {"value": baseline, "low": low, "high": high}
@@ -116,11 +156,13 @@ def control_space(config, overrides=None):
             if type(number) not in (int, float) or not math.isfinite(number) or not minimum <= number <= maximum:
                 raise ValueError(f"{name} {field} must be between {minimum} and {maximum}")
             if grid:
-                aligned = snap_control_value(name, number)
+                aligned = snap_control_value(name, number, scene=scene)
                 if not math.isclose(number, aligned, rel_tol=1e-10, abs_tol=1e-12):
                     raise ValueError(f"{name} {field} must use increments of {grid['step']} in display units")
                 item[field] = aligned
-        if item["low"] >= item["high"] or not item["low"] <= item["value"] <= item["high"]:
+        fixed = minimum == maximum
+        if (item["low"] > item["high"] or (item["low"] == item["high"] and not fixed)
+                or not item["low"] <= item["value"] <= item["high"]):
             raise ValueError(f"{name}: lower < upper and the starting value must lie inside its search range")
         result[name] = {**item, "label": label, "unit": unit, "section": section, "group": group,
                         "minimum": minimum, "maximum": maximum, "kind": "float"}

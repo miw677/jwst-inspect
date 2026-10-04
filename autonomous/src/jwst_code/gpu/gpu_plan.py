@@ -19,9 +19,10 @@ import sys
 import time
 import uuid
 
-from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 from gpu.gpu_limits import site_plan_rules
 from gpu.slurm_jobs import clean_job_environment, current_user
+from interface.task_storage import TaskStorage
 
 PROFILE_SCHEMA = 'jwst-gpu-profile-v2'
 WORKLOAD_IDENTITY_SCHEMA = 'jwst-gpu-workload-v3'
@@ -49,21 +50,39 @@ def workload_source_fingerprint(project, workload):
     """Hash execution sources/assets only; ignore Dashboard presentation and unrelated learning stages."""
     project = Path(project)
     digest = hashlib.sha256()
-    directories = ['autonomous/environment', 'autonomous/evaluation', 'autonomous/controllers',
-                   'autonomous/scenes', 'interface/isaac', 'interface/group1', 'interface/group2', 'gpu']
+    directories = ['autonomous/environment', 'autonomous/controllers', 'autonomous/scenes',
+                   'interface/isaac', 'interface/group1', 'gpu']
     files = ['launchers/run_gpu_task.py', 'launchers/run_autonomous.py', 'sbatch/run_gpu.sh',
              'interface/policy_registry.py', 'interface/task_storage.py',
-             'interface/dashboard/dashboard_config.py', 'interface/dashboard/dashboard_flights.py']
+             'interface/runtime_assets.py',
+             'interface/run_config.py', 'interface/flight_control.py', 'autonomous/environment/flight_loop.py',
+             'autonomous/evaluation/recorder.py', 'autonomous/evaluation/metrics.py',
+             'autonomous/evaluation/artifact_io.py']
     stage = workload.get('identity', {}).get('stage')
-    learning = ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
-    if stage:
+    config = workload.get('config', {})
+    if config.get('controller') in {'scripted', 'bc'} and config.get('u2_handoff', True):
+        files += ['interface/group2/' + name for name in
+                  ('u2_recording.py', 'u2_validation.py', 'u2_native_validation.py')]
+    # Resource samples run without interactive panels or image capture. Those presentation owners,
+    # the independent analytical validator and HTTP/task history cannot alter the sampled workload.
+    excluded = {'interface/isaac/isaac_flight_controls.py'}
+    if stage != 'ppo':
+        excluded.add('interface/isaac/isaac_ppo_training.py')
+    if stage not in ('optimize', 'collect', 'dagger', 'validate'):
+        excluded.add('interface/isaac/native_flight_runner.py')
+    if stage == 'ppo':
+        directories += ['autonomous/ppo']
+        files += ['launchers/run_ppo_training.py']
+    learning = [] if stage == 'ppo' else ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
+    if stage and stage != 'ppo':
         files += ['launchers/run_bc_workflow.py']
         learning += ['workflow.py', 'runtime_dependencies.py']
         learning += {
             'optimize': ['p1_automl_search.py', 'automl_settings.py'],
             'collect': ['p2_collect_demonstrations.py'],
             'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
-            'validate': ['p4_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
+            'dagger': ['p4_dagger.py', 'p3_train.py'],
+            'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
         }.get(stage, [])
     files += ['autonomous/behavior_cloning/' + name for name in learning]
     paths = {project / name for name in files}
@@ -72,17 +91,50 @@ def workload_source_fingerprint(project, workload):
         paths.update(path for path in (project / directory).rglob('*')
                      if path.suffix in extensions and '__pycache__' not in path.parts)
     for path in sorted(paths):
-        if path.is_file():
+        if path.is_file() and path.relative_to(project).as_posix() not in excluded:
             digest.update(path.relative_to(project).as_posix().encode())
             digest.update(path.read_bytes())
+    assets = _runtime_asset_identity(project, workload)
+    if assets is not None:
+        digest.update(b'interface/runtime_assets.json')
+        digest.update(json.dumps(assets, sort_keys=True, separators=(',', ':')).encode())
     return digest.hexdigest()
+
+
+def _runtime_asset_identity(project, workload):
+    """Pin measured scene dependencies without invalidating numerical profiles for capture/model updates."""
+    path = project / 'interface/runtime_assets.json'
+    training_only = workload.get('kind') == 'training' or workload.get('identity', {}).get('stage') == 'train'
+    if not path.is_file() or training_only:
+        return None
+    config = workload.get('config') or workload.get('training', {}).get('run_config')
+    if config is not None and config.get('scene') != 'group1':
+        return None
+    # Native scene loading verifies the full Group 1 asset closure. Only Solar loads its separate
+    # ephemeris/kernel package; none of the resource samples loads Group 2 capture or perception.
+    components = {'group1'}
+    if config is None or config.get('group1_scene_mode') == 'solar':
+        components.add('solar')
+    manifest = read_json(path)
+    records = sorted(({'path': entry['path'], 'sha256': entry['sha256'], 'component': entry['component']}
+                      for entry in manifest['files'] if entry['component'] in components),
+                     key=lambda entry: entry['path'])
+    paths = {entry['path'] for entry in records}
+    entries = {name: relative for name, relative in manifest['entries'].items()
+               if relative in paths or any(value.startswith(relative + '/') for value in paths)}
+    # Snapshot names, original source locations and unrelated component provenance are not workload.
+    return {'schema': manifest['schema'], 'group1_baseline_sha256': manifest['group1_baseline_sha256'],
+            'entries': entries, 'files': records}
 
 
 def workload_identity(project, workload, limits, slices):
     """Bind reusable measurements to code, runtime, account policy and a complete workload description."""
     packages = {}
     package_names = ['torch', 'isaacsim', 'isaaclab', 'numpy']
-    if workload.get('identity', {}).get('stage') in ('optimize', 'train'):
+    stage = workload.get('identity', {}).get('stage')
+    if stage == 'ppo':
+        package_names += ['rsl-rl-lib', 'isaaclab_rl', 'tensordict', 'PyYAML']
+    if stage == 'optimize' or (stage == 'train' and workload.get('identity', {}).get('training_automl', True)):
         package_names += ['optuna', 'sqlalchemy', 'alembic', 'mako', 'colorlog']
     for name in package_names:
         try:
@@ -197,10 +249,12 @@ def prepare_plan(workload, request, folder, jobs, *, update, wait_job):
         return {'path': request['manual_plan'], 'comment': comment, 'workers': workers,
                 'expected_seconds': plan['expected_wall_s']['value']}
     identity = workload_identity(jobs.project, workload, jobs.limits(), slices)
-    cache = SCRATCH_ROOT / current_user() / 'gpu' / 'profiles' / identity
+    cache = TaskStorage(jobs.root).profile_root / identity
     cache.mkdir(parents=True, exist_ok=True)
     rules, profile = site_plan_rules(), None
-    for path in sorted(cache.glob('*/profile.json'), key=lambda path: path.stat().st_mtime, reverse=True):
+    legacy = SCRATCH_ROOT / current_user() / 'gpu/profiles' / identity
+    paths = list(cache.glob('*/profile.json')) + list(legacy.glob('*/profile.json'))
+    for path in sorted(paths, key=lambda path: path.stat().st_mtime, reverse=True):
         profile = load_fresh_profile(path, identity, rules['max_age_seconds'])
         if profile is not None:
             break

@@ -24,6 +24,9 @@ def test_shell_locates_moved_project_without_hardcoded_home(tmp_path):
     (project / "launchers/run_dashboard.py").write_text(
         "import json, os, pathlib, sys\n"
         "print(json.dumps({'root':str(pathlib.Path(os.environ['INSPECTION_ROOT']).resolve()), 'args':sys.argv[1:]}))\n")
+    (project / "interface/workstation_backend.py").write_text(
+        "import json, os, pathlib, sys\n"
+        "print(json.dumps({'root':str(pathlib.Path(os.environ['INSPECTION_ROOT']).resolve()), 'args':sys.argv[1:]}))\n")
     env = os.environ.copy()
     env.update(JWST_DASHBOARD_PYTHON=Path(sys.executable).as_posix(), ISAACLAB_ROOT=str(tmp_path / "no activation"),
                INSPECTION_ROOT="/wrong/old/checkout")
@@ -42,3 +45,8 @@ def test_shell_locates_moved_project_without_hardcoded_home(tmp_path):
     assert result.returncode == 0, result.stderr
     assert Path(json.loads(result.stdout)['root']) == project.resolve()
     assert json.loads(result.stdout)['args'] == ['--serve', 'session.json']
+    streamed = subprocess.run([bash, str(spooled_script), '--stream-worker'], env=env,
+                              text=True, capture_output=True, timeout=20)
+    assert streamed.returncode == 0, streamed.stderr
+    assert Path(json.loads(streamed.stdout)['root']) == project.resolve()
+    assert json.loads(streamed.stdout)['args'] == ['--stream-worker']

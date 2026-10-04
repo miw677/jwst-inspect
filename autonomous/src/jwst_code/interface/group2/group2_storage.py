@@ -76,8 +76,11 @@ class Group2Storage:
         self.retention_root = Path(retention_root).expanduser().resolve() if retention_root else None
         candidate = Path(root).expanduser().absolute()
         if self.retention_root:
-            if candidate.parent.parent != self.retention_root or candidate.name != "group2_capture":
-                raise ValueError("Run image root must be <retention-root>/<run-id>/group2_capture")
+            legacy = candidate.parent.parent == self.retention_root and candidate.name in {"auto_capture", "group2_capture"}
+            centralized = (candidate.parent == self.retention_root and self.retention_root.name == "auto_capture"
+                           and self.retention_root.parent.name == "group2")
+            if not (legacy or centralized):
+                raise ValueError("Run image root must use the managed automatic capture layout")
             validate_storage_path(self.retention_root, candidate)
         self.root = candidate.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -339,7 +342,10 @@ def run_archives(retention_root):
     """List registered per-run archives by sequence; leave legacy and unrelated folders untouched."""
     root = Path(retention_root).expanduser().resolve()
     records = []
-    for marker in root.glob("*/group2_capture/.group2-storage.json"):
+    markers = (*root.glob("*/auto_capture/.group2-storage.json"), *root.glob("*/group2_capture/.group2-storage.json"))
+    if root.name == "auto_capture" and root.parent.name == "group2":
+        markers = (*markers, *root.glob("*/.group2-storage.json"))
+    for marker in markers:
         try:
             if json.loads(validate_storage_path(root, marker).read_text(encoding="utf-8")) != RUN_MARKER:
                 continue
@@ -395,10 +401,10 @@ def flight_data_row(record: dict) -> list:
     return row
 
 
-def initialize_flight_csv(episode_dir):
+def initialize_flight_csv(episode_dir, *, columns=CSV_COLUMNS):
     """Create and flush the header inside a new episode's staging directory."""
     with (Path(episode_dir) / CSV_NAME).open("x", encoding="utf-8", newline="") as stream:
-        csv.writer(stream).writerow(CSV_COLUMNS)
+        csv.writer(stream).writerow(columns)
         stream.flush()
         os.fsync(stream.fileno())
 

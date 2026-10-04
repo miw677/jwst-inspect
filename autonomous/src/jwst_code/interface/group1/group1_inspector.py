@@ -2,7 +2,7 @@
 
 The pinned initial-wet mass, COM, inertia and PortNavigation optics stay together. Source +Y maps to
 Group 3 -X through Rz(90 degrees). PhysX owns dynamics. Published valves remain an explicit optional model;
-the default independent world-axis force/torque limits preserve the original acceleration scales.
+the default independent world-axis force/torque limits are owned by the Group 3 profile.
 """
 from __future__ import annotations
 
@@ -15,26 +15,29 @@ import numpy as np
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.environment.thruster_actuation import actuator_envelope
+from interface.group1.asset_baseline import asset_path, baseline_metadata
 
 
 PROFILE = json.loads((Path(__file__).with_name("group1_scene") / "inspector_profile.json").read_text())
+PROFILE["asset_usd"] = str(asset_path("inspector"))
+PROFILE["source_spec"] = str(asset_path("inspector_spec"))
 SOURCE_TO_BODY = np.array(((0., -1., 0.), (1., 0., 0.), (0., 0., 1.)))
 MASS_KG = PROFILE["mass"]["initial_wet_kg"]
 INERTIA_BODY = SOURCE_TO_BODY @ np.asarray(PROFILE["mass"]["inertia_wet_com_body_kg_m2"]) @ SOURCE_TO_BODY.T
 INERTIA_KGM2 = float(np.linalg.eigvalsh(INERTIA_BODY).max())
 COM_BODY = SOURCE_TO_BODY @ np.asarray(PROFILE["mass"]["center_of_mass_wet_body_m"])
 BASELINE = FreeFlyerConfig()
-DEFAULT_THRUST_N = BASELINE.max_thrust_n * MASS_KG / BASELINE.mass_kg
-DEFAULT_TORQUE_NM = BASELINE.max_torque_nm * INERTIA_KGM2 / BASELINE.inertia_kgm2
-ACTUATION_PROFILE = "group1-v6-ideal-wrench-v1"
-PHYSICS_PROFILE = f"{PROFILE['source_sha256']}:{ACTUATION_PROFILE}"
+DEFAULT_THRUST_N = PROFILE['control_defaults']['max_thrust_n']
+DEFAULT_TORQUE_NM = PROFILE['control_defaults']['max_torque_nm']
+ACTUATION_PROFILE = "g3-inspector-162kg-ideal-wrench-v1"
+PHYSICS_PROFILE = f"{PROFILE['source_sha256']}:{ACTUATION_PROFILE}:{baseline_metadata()['lock_sha256']}"
 
 
 def inspector_mission(base: FreeFlyerConfig, *, use_published_thrusters: bool | None = None) -> FreeFlyerConfig:
-    """Apply the pinned body once; scale ideal authority or explicitly opt into published cold-gas valves.
+    """Apply the pinned body and Group 3 authority once, or explicitly opt into cold-gas valves.
 
-    The default preserves requested speeds. Force scales with mass and torque with the largest principal
-    inertia. Nozzle limits, pulses and fuel apply only to the explicit published-thruster configuration.
+    The default preserves requested speeds. User-selected force/torque values are applied afterwards by
+    the shared run configuration. Nozzle limits, pulses and fuel apply only to explicit valve mode.
     Repeated engine adaptation retains an already configured mode; explicit mode changes require a fresh base.
     """
     if use_published_thrusters is None:
@@ -48,10 +51,12 @@ def inspector_mission(base: FreeFlyerConfig, *, use_published_thrusters: bool | 
                 or base.camera_up_axis_body != "z"
                 or base.thruster_model != model):
             raise ValueError("Group 1 requires pinned wet mass properties and matching actuation mode")
-        return base
+        if base.asset_baseline is not None and base.asset_baseline != baseline_metadata():
+            raise ValueError("Inspector asset baseline differs from the mission")
+        return replace(base, asset_baseline=baseline_metadata()) if base.asset_baseline is None else base
     authority = {
-        "max_thrust_n": base.max_thrust_n * MASS_KG / base.mass_kg,
-        "max_torque_nm": base.max_torque_nm * INERTIA_KGM2 / base.inertia_kgm2,
+        "max_thrust_n": DEFAULT_THRUST_N,
+        "max_torque_nm": DEFAULT_TORQUE_NM,
     }
     if use_published_thrusters:
         force, torque = actuator_envelope(model)
@@ -72,6 +77,7 @@ def inspector_mission(base: FreeFlyerConfig, *, use_published_thrusters: bool | 
         inertia_tensor_body_kgm2=tuple(tuple(float(v) for v in row) for row in INERTIA_BODY),
         center_of_mass_body_m=tuple(float(v) for v in COM_BODY),
         camera_up_axis_body="z",
+        asset_baseline=baseline_metadata(),
     )
 
 
@@ -80,6 +86,7 @@ def inspector_metadata(mission: FreeFlyerConfig | None = None) -> dict:
     mission = inspector_mission(BASELINE) if mission is None else mission
     physical = mission.thruster_model is not None
     return {
+        "asset_baseline": baseline_metadata(),
         "profile": PROFILE["profile"] if physical else ACTUATION_PROFILE, "asset_usd": PROFILE["asset_usd"],
         "source_spec": PROFILE["source_spec"], "source_sha256": PROFILE["source_sha256"],
         "actuation": PROFILE["actuation"] if physical else "ideal independent world-axis force and torque",
@@ -92,6 +99,8 @@ def inspector_metadata(mission: FreeFlyerConfig | None = None) -> dict:
         "published_thruster_count": len(PROFILE["thruster_model"]["names"]),
         "wrench_limit_convention": "simultaneous norm budgets" if physical else "independent per-world-axis limits",
         "force_limit_n": mission.max_thrust_n, "torque_limit_nm": mission.max_torque_nm,
+        "collision_box_body_m": PROFILE['collision_box_body_m'],
+        "lamps": PROFILE['lamps'],
     }
 
 
@@ -127,6 +136,11 @@ def configure_inspector(stage, mount_prim: str, mission: FreeFlyerConfig) -> Non
     size, center = bounds.GetSize(), bounds.GetMidpoint()
     if not np.isfinite(size).all() or min(size) <= 0:
         raise ValueError("Published Inspector has invalid collision bounds")
+    collision_profile = PROFILE['collision_box_body_m']
+    if (not np.allclose(size, collision_profile['size'], atol=1e-5)
+            or not np.allclose(center, collision_profile['center'], atol=1e-5)):
+        raise ValueError("Inspector visual bounds differ from the pinned collision box")
+    size, center = collision_profile['size'], collision_profile['center']
     collision = UsdGeom.Xformable(stage.GetPrimAtPath(f"{mount_prim}/Inspector/Collision"))
     for op in collision.GetOrderedXformOps():
         if op.GetOpType() == UsdGeom.XformOp.TypeTranslate:
@@ -173,3 +187,20 @@ def configure_inspector(stage, mount_prim: str, mission: FreeFlyerConfig) -> Non
     for name, value in (("time", optics["resolved"]["exposure_s"]), ("iso", optics["resolved"]["iso"]),
                         ("fStop", optics["resolved"]["f_number"])):
         camera.GetPrim().GetAttribute(f"exposure:{name}").Set(value)
+
+    # Pin lamp power, beam shape and colour in our edit layer. Session sliders scale this baseline;
+    # no upstream demo controller or animation is needed to keep the inspection lights on.
+    for lamp in PROFILE['lamps']:
+        light = stage.GetPrimAtPath(f"{mount_prim}/Inspector/Visual/{lamp['path']}")
+        if not light:
+            raise ValueError(f"Pinned Inspector lamp is missing: {lamp['path']}")
+        # RTX only interprets photometric:power as lumens with this schema. The source carries
+        # the numeric attribute without the schema; enable it explicitly in our consumer layer.
+        light.AddAppliedSchema('PhotometricAreaLightAPI')
+        UsdGeom.Imageable(light).MakeVisible()
+        for name, value in lamp['inputs'].items():
+            attr = light.GetAttribute(name)
+            if not attr:
+                raise ValueError(f"Pinned Inspector lamp input is missing: {name}")
+            attr.Clear()
+            attr.Set(value)

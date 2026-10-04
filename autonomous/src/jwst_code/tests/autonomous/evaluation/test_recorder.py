@@ -12,10 +12,10 @@ from autonomous.evaluation.recorder import EPISODE_CSV_GROUPS
 from autonomous.evaluation.recorder import TELEMETRY_CSV_GROUPS
 from autonomous.evaluation.recorder import FlightRunRecorder
 from autonomous.evaluation.recorder import build_telemetry_row
-from autonomous.evaluation.recorder import json_safe
-from interface.dashboard.dashboard_config import defaults
-from interface.dashboard.dashboard_config import mission_config
-from interface.dashboard.dashboard_config import validate_config
+from autonomous.evaluation.artifact_io import json_safe
+from interface.run_config import defaults
+from interface.run_config import mission_config
+from interface.run_config import validate_config
 from tests.helpers import evaluation
 from tests.helpers import recorder
 from tests.helpers import row
@@ -80,6 +80,66 @@ def test_recorder_flattens_shared_telemetry_contract():
 def test_json_safe_replaces_non_finite_values():
     assert json_safe({"value": float("nan")}) == {"value": None}
 
+
+@pytest.mark.parametrize('target', ['mirror', 'sunshield'])
+@pytest.mark.parametrize('continuous', [True, False])
+def test_regional_csv_retains_safety_and_does_not_claim_whole_target_success(tmp_path, target, continuous):
+    cfg = FreeFlyerConfig(inspection_target=target, continuous_inspection=continuous)
+    saved = recorder(tmp_path, cfg)
+    saved.begin_episode()
+    for step in range(1, 4):
+        recorded = saved.append(row(step, coverage_fraction=1., task_success=True,
+                                     mirror_coverage_fraction=.6, sunshield_coverage_fraction=.4,
+                                     velocity_violation=step == 2))
+        assert recorded['task_success'] is None
+        assert recorded['coverage_target'] is None
+    saved.end_episode(reason='timeout')
+    result = saved.finish()
+    gate = result['gate']
+    assert gate['applicable'] is False and gate['gate_green'] is None
+    assert gate['velocity_violation_count'] == 1
+    assert gate['checks']['nominal_coverage_floor'] is None
+    rebuilt = recompute_episode_metrics(tmp_path / 'telemetry.csv')[0]
+    assert rebuilt['inspection_target'] == target
+    assert rebuilt['task_success'] is None
+    assert rebuilt['unique_coverage_fraction'] == 1
+    assert rebuilt['mirror_coverage_fraction'] == .6
+    assert rebuilt['sunshield_coverage_fraction'] == .4
+    assert rebuilt['velocity_violation_count'] == 1
+    assert math.isnan(rebuilt['time_to_coverage_target_s'])
+    with (tmp_path / 'telemetry.csv').open(newline='', encoding='utf-8') as stream:
+        assert all(r['task_success'] == '' and r['inspection_target'] == target for r in csv.DictReader(stream))
+
+
+def test_mixed_targets_cannot_be_combined_into_a_passed_gate():
+    from autonomous.evaluation.metrics import compute_gate_summary
+    episodes = [compute_episode_metrics([row(1, inspection_target=target, coverage_fraction=1.)])
+                for target in ('whole', 'mirror')]
+    gate = compute_gate_summary(episodes, standoff_target_m=25, min_episodes=1, require_abort_episode=False)
+    assert gate['applicable'] is False and gate['gate_green'] is None
+
+
+@pytest.mark.parametrize('target,assisted,failed,continuous', [
+    ('whole', False, False, False), ('whole', False, False, True),
+    ('whole', True, False, False), ('whole', True, True, False),
+    ('mirror', False, False, False), ('mirror', True, True, True),
+])
+def test_merged_and_individual_recordings_keep_the_same_gate_contract(
+    tmp_path, target, assisted, failed, continuous,
+):
+    from autonomous.evaluation.artifact_io import read_json
+    from autonomous.evaluation.recorder import merge_episode_recordings
+
+    source, output = tmp_path / 'flight', tmp_path / 'merged'
+    saved = recorder(source, FreeFlyerConfig(inspection_target=target, continuous_inspection=continuous))
+    saved.begin_episode()
+    saved.append(row(1, coverage_fraction=1., task_success=True, manual_assisted=assisted,
+                     keepout_violation=failed, safety_failed=failed))
+    saved.end_episode()
+    saved.finish()
+    merge_episode_recordings([source], output, run_id=saved.run_id)
+    assert read_json(output / 'gate.json') == read_json(source / 'gate.json')
+
 def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
     cfg = FreeFlyerConfig()
     args = Namespace(
@@ -113,11 +173,11 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
     assert persisted["scene"] == args.scene_metadata
     assert persisted["applicable"] is False  # Continuous inspection uses live objective metrics, not the old gate.
     assert persisted["artifact_schemas"] == {
-        "episode_metrics": "jwst-episode-metrics-v7",
-        "telemetry": "jwst-telemetry-v6",
+        "episode_metrics": "jwst-episode-metrics-v12",
+        "telemetry": "jwst-telemetry-v11",
     }
-    assert manifest["telemetry_schema"] == "jwst-telemetry-v6"
-    assert manifest["episode_schema"] == "jwst-episode-metrics-v7"
+    assert manifest["telemetry_schema"] == "jwst-telemetry-v11"
+    assert manifest["episode_schema"] == "jwst-episode-metrics-v12"
     assert manifest["reward_schema"] == "jwst-phase-maneuver-reward-v2"
     assert manifest["arguments"]["seed"] == 7
     assert manifest["mission"]["standoff_m"] == cfg.standoff_m
@@ -125,8 +185,8 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
 
     telemetry_columns = [column for _, columns in TELEMETRY_CSV_GROUPS for column in columns]
     episode_columns = [column for _, columns in EPISODE_CSV_GROUPS for column in columns]
-    assert len(telemetry_columns) == len(set(telemetry_columns)) == 72
-    assert len(episode_columns) == len(set(episode_columns)) == 45
+    assert len(telemetry_columns) == len(set(telemetry_columns)) == 86
+    assert len(episode_columns) == len(set(episode_columns)) == 61
     with open(result["telemetry_path"], newline="", encoding="utf-8") as handle:
         assert next(csv.reader(handle)) == telemetry_columns
     with open(
@@ -144,6 +204,56 @@ def test_renderer_readiness_is_persisted_before_browser_connects(tmp_path):
         saved.update_runtime(viewport_ready=True,viewport_state="ready")
         assert json.loads((tmp_path/"manifest.json").read_text())["runtime"]["viewport_state"] == "ready"
     finally: saved.finish(state="stopped")
+
+
+def test_merging_older_manual_rows_upgrades_csv_json_and_episode_counts(tmp_path):
+    """Older outputs stay untouched while a newly merged result advertises one consistent schema."""
+    from autonomous.evaluation.artifact_io import atomic_json, read_json
+    from autonomous.evaluation.recorder import merge_episode_recordings
+
+    source = tmp_path / "old"
+    saved = recorder(source)
+    saved.begin_episode()
+    for step, mode in enumerate(("automatic", "manual", "automatic"), 1):
+        value = build_telemetry_row(_telemetry(), backend="cpu_test")
+        value.update(step=step, control_mode=mode)
+        saved.append(value)
+    saved.end_episode()
+    saved.finish()
+    from autonomous.evaluation.recorder import INTERACTIVE_TELEMETRY_DEFAULTS
+    fields = ("manual_steps", "automatic_steps", *INTERACTIVE_TELEMETRY_DEFAULTS)
+    with (source / "telemetry.csv").open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        header, rows = [name for name in reader.fieldnames if name not in fields], list(reader)
+    with (source / "telemetry.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=header, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+    json_rows = [json.loads(line) for line in (source / "telemetry.jsonl").read_text().splitlines()]
+    for value in json_rows:
+        for key in fields:
+            value.pop(key, None)
+    (source / "telemetry.jsonl").write_text("".join(json.dumps(value) + "\n" for value in json_rows))
+    manifest = read_json(source / "manifest.json")
+    manifest.update(telemetry_schema="jwst-telemetry-v9", episode_schema="jwst-episode-metrics-v10")
+    atomic_json(source / "manifest.json", manifest)
+    status = read_json(source / "status.json")
+    for summary in status["summaries"]:
+        summary.pop("automatic_steps", None)
+    atomic_json(source / "status.json", status)
+    original = (source / "telemetry.csv").read_bytes()
+
+    target = tmp_path / "merged"
+    merge_episode_recordings([source], target)
+    with (target / "telemetry.csv").open(newline="") as stream:
+        merged_csv = list(csv.DictReader(stream))
+    merged_json = [json.loads(line) for line in (target / "telemetry.jsonl").read_text().splitlines()]
+    for values in (merged_csv, merged_json):
+        assert [(int(value["manual_steps"]), int(value["automatic_steps"])) for value in values] == [
+            (0, 1), (1, 1), (1, 2)]
+    assert read_json(target / "status.json")["summaries"][0]["automatic_steps"] == 2
+    assert read_json(target / "manifest.json")["telemetry_schema"] == "jwst-telemetry-v11"
+    assert (source / "telemetry.csv").read_bytes() == original
 
 
 def test_old_config_keeps_five_term_scoring_and_new_config_uses_six(tmp_path):
@@ -357,3 +467,75 @@ def test_hover_and_abort_totals_are_live_episode_columns_rebuilt_from_unchanged_
         reader = csv.DictReader(stream)
         assert not set(fields) & set(reader.fieldnames)
         assert len(list(reader)) == sum(map(len, phases_by_episode))
+
+
+@pytest.mark.parametrize("target", ["whole", "mirror"])
+def test_recovered_manual_violation_stays_failed_with_contact_and_csv_evidence(tmp_path, target):
+    cfg = FreeFlyerConfig(inspection_target=target)
+    saved = recorder(tmp_path, cfg)
+    saved.begin_episode()
+    facts = [
+        dict(control_mode="manual", keepout_violation=True, collision_detected=True),
+        dict(control_mode="manual", collision_detected=True),
+        dict(control_mode="automatic", recovery_id=1, recovery_state="retreat", recovery_event="start"),
+        dict(control_mode="automatic", recovery_id=1, recovery_state="return", recovery_event="return"),
+        dict(control_mode="automatic", recovery_id=1, recovery_state="completed", recovery_event="completed"),
+        dict(control_mode="automatic", recovery_id=1, recovery_state="completed"),
+    ]
+    for step, fact in enumerate(facts, 1):
+        saved.append(row(step, inspection_target=target, manual_assisted=True,
+                         collision_monitor_available=True, **fact))
+    saved.end_episode()
+    result = saved.finish()
+    with (tmp_path / "telemetry.csv").open(newline="") as f:
+        samples = list(csv.DictReader(f))
+    rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")[0]
+    assert [r["recovery_event"] for r in samples] == ["", "", "start", "return", "completed", ""]
+    assert all(r["safety_failed"] == "True" for r in samples)
+    assert rebuilt["steps"] == 6 and rebuilt["manual_steps"] == 2 and rebuilt["automatic_steps"] == 4
+    assert rebuilt["collision_steps"] == 2 and rebuilt["collision_count"] == 1
+    assert rebuilt["recovery_count"] == rebuilt["recovery_completed_count"] == 1
+    assert rebuilt["recovery_steps"] == 3 and rebuilt["recovery_failed_count"] == 0
+    assert rebuilt["safety_failed"] and rebuilt["task_success"] is None
+    gate = result["gate"]
+    assert gate["applicable"] is False and gate["gate_green"] is False and gate["safety_failed"]
+    assert gate["checks"]["zero_detected_collisions"] is False
+    assert json.loads((tmp_path / "gate.json").read_text())["gate_green"] is False
+
+
+def test_unavailable_contact_monitor_does_not_claim_collision_free(tmp_path):
+    saved = recorder(tmp_path)
+    saved.begin_episode()
+    saved.append(row(1, control_mode="manual", manual_assisted=True))
+    saved.end_episode()
+    gate = saved.finish()["gate"]
+    with (tmp_path / "telemetry.csv").open(newline="") as f:
+        item = next(csv.DictReader(f))
+    assert item["collision_detected"] == "" and item["collision_monitor_available"] == "False"
+    assert gate["gate_green"] is None and not gate["safety_failed"]
+    assert "zero_detected_collisions" not in gate["checks"]
+
+
+@pytest.mark.parametrize("during_recovery", [False, True])
+def test_runtime_failure_retains_last_valid_step_and_recovery_outcome(tmp_path, during_recovery):
+    from autonomous.evaluation.metrics import recompute_episode_metrics
+
+    output = recorder(tmp_path)
+    output.begin_episode()
+    output.append(row(1, control_mode="manual", manual_assisted=True))
+    if during_recovery:
+        output.append(row(2, phase="abort", control_mode="automatic", manual_assisted=True,
+                          recovery_id=1, recovery_state="retreat", recovery_event="start"))
+    output.note_runtime_failure("Invalid physical state", recovery={
+        "manual_assisted": True, "safety_failed": True, "recovery_id": 1,
+        "recovery_state": "failed", "recovery_failure": "Invalid physical state"})
+    result = output.finish(state="failed", error="Invalid physical state")
+    rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")[0]
+    online = output.summaries[0]
+    assert rebuilt["steps"] == 1 + int(during_recovery)
+    assert rebuilt["recovery_steps"] == int(during_recovery)
+    for key in ("recovery_count", "recovery_steps", "recovery_failed_count", "safety_failed",
+                "manual_steps", "automatic_steps", "recovery_failure", "recovery_state"):
+        assert rebuilt[key] == online[key]
+    assert rebuilt["recovery_failed_count"] == 1 and rebuilt["safety_failed"]
+    assert rebuilt["episode_status"] == "failed" and result["gate"]["gate_green"] is False

@@ -360,7 +360,7 @@ class CaptureCamera:
 
         from pxr import UsdGeom
 
-        expected_world_matrix = build_usd_camera_world_matrix(body_pose_xyzw, self.camera_in_body)
+        expected_world_matrix = build_usd_attachment_world_matrix(body_pose_xyzw, self.camera_in_body)
         self.layer.GetAttributeAtPath(self.transform.GetAttr().GetPath()).default = expected_world_matrix
         actual_world_matrix = UsdGeom.XformCache().GetLocalToWorldTransform(self.camera.GetPrim())
         if not np.allclose(
@@ -396,20 +396,19 @@ class CaptureCamera:
             del self.layer.rootPrims[name]
 
 
-def build_usd_camera_world_matrix(body_pose_xyzw, camera_in_body):
-    """Compose the camera world transform through core math and return a Gf.Matrix4d.
+def build_usd_attachment_world_matrix(body_pose_xyzw, mount_in_body):
+    """Compose a camera/light attachment world transform through core math and return a Gf.Matrix4d.
 
-    body_pose_xyzw is a seven-value world pose in metres and XYZW order. camera_in_body is a 4x4 USD row-vector
+    body_pose_xyzw is a seven-value world pose in metres and XYZW order. mount_in_body is a 4x4 USD row-vector
     mount transform. Convert to core column vectors for composition, then back to USD row vectors for the result.
     """
 
     from pxr import Gf
 
     from autonomous.environment.flight_math import camera_world_transform
-    camera_mount_columns = np.asarray(camera_in_body).T
-    camera_world_columns = camera_world_transform(body_pose_xyzw, camera_mount_columns)
-    camera_world_rows = camera_world_columns.T
-    return Gf.Matrix4d(*camera_world_rows.reshape(-1).tolist())
+    mount_columns = np.asarray(mount_in_body).T
+    world_columns = camera_world_transform(body_pose_xyzw, mount_columns)
+    return Gf.Matrix4d(*world_columns.T.reshape(-1).tolist())
 
 
 @contextmanager

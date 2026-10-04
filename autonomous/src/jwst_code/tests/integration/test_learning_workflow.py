@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 import pytest
+from tests.helpers import native_environment_config_builder
 import torch
 
 from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase
@@ -13,8 +14,7 @@ from autonomous.behavior_cloning.flight_cases import EXPERIMENT_SCHEMA
 from autonomous.evaluation.recorder import TELEMETRY_CSV_COLUMNS, EPISODE_CSV_COLUMNS
 from interface.isaac import isaac_simulation_adapter as runtime
 from launchers.run_autonomous import build_parser
-from tests.autonomous.controllers.test_bc_controller import policy_inputs
-from tests.autonomous.evaluation.test_flight_experiments import good_row
+from tests.autonomous.behavior_cloning.fixtures import good_row, policy_inputs
 
 
 @pytest.mark.parametrize("outcome", ["completed", "stopped", "failed"])
@@ -65,6 +65,10 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
         def flight_state(self):
             return {"phase": "hover" if self.phase == MissionPhase.HOVER else "inspect"}
 
+        def note_runtime_failure(self, reason):
+            assert reason == "fixture physics failure"
+            return {**self.flight_state(), "safety_failed": True}
+
         def request_flight_command(self, command):
             self.phase = MissionPhase.HOVER if command == "hover" else MissionPhase.INSPECT
             event = "hover_completed_event" if command == "hover" else "hover_inspect_completed_event"
@@ -98,16 +102,18 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
     config = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
                                      mission=FreeFlyerConfig())
     monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge",
-                        SimpleNamespace(IsaacInspectionEnv=Environment, IsaacInspectionEnvCfg=config))
+                        SimpleNamespace(IsaacInspectionEnv=Environment,
+                                        build_environment_config=native_environment_config_builder(config)))
     monkeypatch.setattr(runtime, "select_overview_camera", lambda metadata: None)
     monkeypatch.setattr(runtime, "_create_group2_capture", lambda *args: None)
-    monkeypatch.setattr(runtime, "FlightControl", lambda path: SimpleNamespace(
+    monkeypatch.setattr(runtime, "FlightControl", lambda path, **kwargs: SimpleNamespace(
         command=lambda: "run", consume_flight_request=lambda: None, close=lambda: closed.append("control"),
         checkpoint=lambda recorder: not (outcome == "stopped" and instances[0].step_count >= 3),
+        publish_capture=lambda **kwargs: None, capture_status={},
     ))
-    from autonomous.environment import inspection_environment
+    from autonomous.environment import flight_loop
 
-    monkeypatch.setattr(inspection_environment, "build_telemetry_row", lambda row, **kwargs: row)
+    monkeypatch.setattr(flight_loop, "build_telemetry_row", lambda row, **kwargs: row)
     args = build_parser().parse_args([
         "--scene-source", "simple", "--flight-experiment", str(plan_path), "--run-id", "fixture",
         "--out-dir", str(tmp_path / "metrics"), "--bc-dataset-dir", str(tmp_path / "dataset"),
@@ -124,6 +130,14 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
         runtime.run_isaac_simulation(args, run_config=run_config)
         assessment = json.loads((tmp_path / "metrics/flight_assessment.json").read_text())
         assert assessment["aggregate"]["feasible"] == (outcome == "completed" and not collection)
+        with (tmp_path / "metrics/episodes.csv").open(newline="") as stream:
+            final_episode = next(csv.DictReader(stream))
+        summary = assessment["episodes"][0]["summary"]
+        assert summary["episode_status"] == final_episode["episode_status"] == outcome
+        assert str(summary["partial"]) == final_episode["partial"] == str(outcome == "stopped")
+        assert summary["termination_reason"] == final_episode["termination_reason"]
+        if outcome == "stopped":
+            assert summary["termination_reason"] == "manual_stop"
     manifest = json.loads((tmp_path / "dataset/manifest.json").read_text())
     assert manifest["status"] == outcome
     assert manifest["episodes"][0]["qualified"] == (outcome == "completed")
@@ -145,6 +159,11 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
     for filename, columns in (("telemetry.csv", TELEMETRY_CSV_COLUMNS), ("episodes.csv", EPISODE_CSV_COLUMNS)):
         with (tmp_path / "metrics" / filename).open(newline="") as stream:
             assert next(csv.reader(stream)) == list(columns)
+    if outcome == "failed":
+        with (tmp_path / "metrics/telemetry.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == 3 and rows[-1]["safety_failed"] == "True"
+        assert rows[-1]["episode_status"] == "failed"
     assert closed == ["control", "environment"]
 
 

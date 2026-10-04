@@ -1,5 +1,9 @@
 # JWST Autonomous dashboard
 
+**Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
+refer to records outside this package. Those records are not included in a `jwst_code` checkout;
+the package documentation and source links remain clickable.
+
 > Local reorganization, 2026-09-14: this directory is now `interface/dashboard`.
 > Start the standalone API through `launchers/run_dashboard.py`; workstation shell
 > commands retain their filenames. Earlier deployment evidence below predates this move.
@@ -11,6 +15,10 @@ forward extra flight options. Headless forces display off; the workstation's mea
 handled automatically by shared `gpu/` modules and the official checker. `JWST_GPU_PLAN` remains an
 optional expert override. Submission errors retain Slurm stderr.
 See [terminal options](../../HOW_TO_USE.md#41-terminal-parameter-options).
+
+Scripted/BC flight simulation and inference default to CPU through the shared native launcher.
+Rendering still uses the allocated GPU; PPO playback and BC/PPO training keep CUDA. Each flight's
+`metrics/manifest.json` records `runtime.simulation_device` and `runtime.policy_device`.
 
 ## BC workbench
 
@@ -28,13 +36,14 @@ individual step limits. `progress.json/stage_timings` records completed stages. 
 are checked before each submission and Slurm remains authoritative. Uncertain submissions are not retried.
 Standalone/historical requests retain their fallback budgets. Physics, model architecture and CSV columns stay unchanged.
 
-The BC policy opens four independent panels: Optimize parameters, Collect demonstrations, Train model
+The BC policy opens five panels: Optimize parameters, Collect demonstrations, Train model, optional DAgger
 and Validate flight. `dashboard_static/bc_workbench.js` owns these forms and requests; its CSS is scoped
 to BC. Shared flight forms, telemetry charts and WebRTC remain common to all policies.
 
-`dashboard_learning.py` validates/pins inputs, imports existing result directories, records owned Slurm
-jobs and exposes measured progress/history/logs. `launchers/run_bc_workflow.py` validates the allocation and calls the core workflow; the four numbered
-stage implementations handle teacher search, collection, CUDA training and paired assessment.
+`../learning_requests.py` validates common BC settings, pins inputs and calculates time budgets for both
+Dashboard and CLI. `../learning_tasks.py` imports existing result directories, records owned Slurm
+jobs and exposes measured progress/history/logs. `launchers/run_bc_workflow.py` validates the allocation and calls the core workflow; the five numbered
+stage implementations handle teacher search, collection, CUDA training, optional DAgger and paired assessment.
 The learning routes use the same HTTP owner/origin/token protection as flight routes. Learning and live
 flights share a launch lock. Independent steps can reuse previous artifacts; sequential runs stop on
 failed qualification and retain earlier results. `Open BC live flight` uses the existing FlightTasks
@@ -65,11 +74,11 @@ headers, the eight-pair cache, 64 KiB request-body limit and 64 KiB download chu
 Startup is covered by the same cleanup block as serving: failed readiness writes or
 partial signal registration close the HTTP server, signal polling to stop and restore
 installed handlers. Ready-file removal still requires the matching service nonce.
-Local verification is recorded in [the cleanup results](../../../outputs/dashboard_web_cleanup_2026-09-14/RESULTS.md).
+Local verification is recorded in the cleanup results (`../../../outputs/dashboard_web_cleanup_2026-09-14/RESULTS.md`).
 
 ## Configuration module organization
 
-`dashboard_config.py` keeps schema versions, UI defaults and numeric ranges together,
+`../run_config.py` keeps shared schema versions, defaults and numeric ranges together,
 followed by its five public entries: `defaults`, `validate_config`, `load_config`,
 `mission_config` and `apply_to_args`. Their signatures and JSON field names are unchanged.
 
@@ -86,13 +95,13 @@ five-weight reward behavior and optional PPO/Factory file checks are preserved.
 The run-config remains authoritative over legacy run/capture arguments; explicit control/reward flags,
 capture switches and final `--set` edits can override it. CLI-only runs now receive a complete validated
 snapshot too. Actual native visualization flags decide viewport availability.
-See [configuration cleanup results](../../../outputs/dashboard_config_cleanup_2026-09-14/RESULTS.md).
+See configuration cleanup results (`../../../outputs/dashboard_config_cleanup_2026-09-14/RESULTS.md`).
 
 ## Flight management module organization
 
-`dashboard_flights.py` reads in lifecycle order: contracts, `FlightTasks` initialization
+`../flight_tasks.py` reads in lifecycle order: contracts, `FlightTasks` initialization
 and capabilities, task creation/control/polling, status/result readers and private helpers.
-`FlightControl` follows with command input, synchronous control-step checkpoints and signal cleanup.
+`../flight_control.py` owns command input, synchronous control-step checkpoints and signal cleanup.
 
 Polling reconciles the Slurm job with durable worker status; archived seat runs need no broker call. It selects recent
 task IDs directly instead of first loading public views, so it does not reread status or
@@ -105,31 +114,29 @@ the newest retained episode/step belonging to the capture run. Current and legac
 layouts, download boundaries, telemetry byte cursors, uncertain-submission handling and
 cooperative stop/partial-save behavior are preserved. Synchronous pause still services the
 display without advancing control steps or changing a saved Hover position.
-See [flight management cleanup results](../../../outputs/dashboard_flights_cleanup_2026-09-14/RESULTS.md).
+See flight management cleanup results (`../../../outputs/dashboard_flights_cleanup_2026-09-14/RESULTS.md`).
 
 ## Workstation module organization
 
-`dashboard_workstation.py` now reads from CPU API lifecycle to flight backend lifecycle,
-stream ownership, private helpers and the shell dispatcher at the end. The default
-`run_command` transport is defined first because API defaults refer to it. Functions
-have purpose statements and follow the existing 120-column layout convention.
+`dashboard_workstation.py` owns CPU API startup, readiness, ownership checks and shutdown.
+`../workstation_backend.py` owns GPU worker dispatch and stream-port leases, shared with CLI.
 
 `ensure_session()` verifies API ownership, submits the CPU API and waits for readiness.
-`submit_flight()` prepares one worker config and submits a GPU job for either launch
-mode. `stream_worker()` owns Live connection metadata, port leases and the WebRTC
-process. `default_output_root()` supplies the same root for the API and launcher.
+The shared backend's `submit_flight()` prepares one worker config and submits a GPU job for either
+launch mode. Its `stream_worker()` owns Live connection metadata, port leases and the WebRTC
+process. `../task_storage.py` supplies `default_output_root()` for the API and launcher.
 PPO workers load the selected checkpoint from the caller's readable filesystem.
 
 Stream workers retain their leases until exit and use the same durable stop file as
 headless workers. Startup failures preserve saved row counts; handlers and leases are
 released on failure as well as normal exit.
-See [workstation cleanup results](../../../outputs/dashboard_workstation_cleanup_2026-09-14/RESULTS.md).
+See workstation cleanup results (`../../../outputs/dashboard_workstation_cleanup_2026-09-14/RESULTS.md`).
 
 ## Dashboard behavior
 
 Local implementation of the approved English V5 interface. The browser reads real
 worker records; it does not generate demonstration telemetry or run physics itself.
-Each flight owns one GPU Slurm job and one environment. Both launch modes invoke the same `autonomous.environment.inspection_environment.run_inspection` through `interface.isaac.isaac_simulation_adapter`.
+Each flight owns one GPU Slurm job and one environment. Both launch modes invoke the same `autonomous.environment.flight_loop.run_inspection` through `interface.isaac.isaac_simulation_adapter`.
 
 Section 03, **NBV & COVERAGE**, exposes Coverage angle (a half-angle of
 20–60°, default 40°), Travel penalty (0–0.10, default 0.05) and Waypoint
@@ -149,7 +156,7 @@ real renderer frames arrive, and stream disconnects have bounded retries.
 The current interface starts one Group 1 or Simple worker per run. Combined-scene
 submission has been removed. Historical comparison files remain readable one
 scene at a time. Pause keeps Kit/WebRTC responsive with physical state frozen.
-See [workstation validation](../../../outputs/dashboard_validation_2026-09-10/RESULTS.md).
+See workstation validation (`../../../outputs/dashboard_validation_2026-09-10/RESULTS.md`).
 
 ## Start the interface
 
@@ -178,7 +185,8 @@ Slurm job state, user, code root, source fingerprint and session ID must agree.
 An already queued job is reused on retry; an ambiguous submission blocks a blind
 resubmit. Editing code while an API is active requires stopping that API job and
 restarting. The API and numerical/image outputs use the member's private
-`/data/scratch/<username>/jwst_dashboard`, with service state/logs in `.service/`.
+`/data/scratch/<username>/jwst_output`, with service state/logs in `service/api/`.
+An existing `.service/session.json` keeps that legacy service directory in use.
 Each connection to the managed API must belong to the same Linux UID, checked
 against the loopback socket opened by the member's SSH forwarding process. The
 real SSH-to-UID check passed through the member's PowerShell SSH tunnel on
@@ -200,7 +208,7 @@ the launcher remains relative to the script. The inspected old GitLab personal
 clone contains the full runtime; the GitTemu Group 3 published generation still
 lacks it. This change performs no migration or Git operation.
 
-Optional workstation-side settings: `JWST_DASHBOARD_ROOT` (private outputs),
+Optional workstation-side settings: `JWST_OUTPUT_ROOT` (private outputs; the older `JWST_DASHBOARD_ROOT` override is also accepted),
 `JWST_DASHBOARD_TIME` (CPU wall time), `JWST_DASHBOARD_WAIT_SECONDS` (default 300;
 a timeout leaves the same queued job available for retry), `ISAACLAB_ROOT`, and
 `JWST_DASHBOARD_PYTHON` (an existing Python with NumPy). Defaults need no extra
@@ -213,7 +221,7 @@ It binds only to loopback; closing the browser or API does not cancel submitted 
 
 ```bash
 cd /path/to/jwst_code
-python -m launchers.run_dashboard --port 8088 --out-dir /data/scratch/$USER/jwst_dashboard
+python -m launchers.run_dashboard --port 8088 --out-dir /data/scratch/$USER/jwst_output
 ```
 
 On the laptop, forward the HTTP port using the workstation's existing SSH access:
@@ -295,24 +303,20 @@ replace the complete personal runtime with the older GitTemu skeleton.
   including the dashboard angular speed default of 10 degrees/s. Values are
   frozen while a run is active. Public speed limits are not instantaneous physical
   velocity clamps; actuator limits and the original controller math still apply.
-- Section 03 exposes thrust (0.50–1.00 N, default 0.50), linked torque
-  (`thrust × 0.10 m`, 0.050–0.100 N·m per axis), speed limit (0.50–1.00 m/s),
-  and angular speed limit. Its range starts at 5°/s and ends at
-  `min(20, 15 × sqrt(thrust / 0.5))` °/s, rounded down to the slider's 0.1°/s
-  step. Reducing thrust clamps an out-of-range angular selection. This modest
-  tuning envelope scales with the square root of available torque for fixed
-  inertia/stopping angle; it is not a NASA hardware limit or a proven safe bound.
-- Section 04 keeps **Distance recovery**, **Speed response**, **Camera alignment**
-  and **Turn braking**, with short formulas, examples and `/s` or `/s²` units.
-  Section 05 contains the three speed commands, each 0.50–1.00 m/s with no help
-  buttons. Section 06 contains reward/scoring. Reset restores all linked values.
+- **Propulsion & motion** exposes independent Inspector thrust (3–12 N, default 8), torque
+  (1.5–8 N·m, default 6), Speed limit (0.4–0.8 m/s, default 0.8) and Angular speed limit
+  (5–10°/s). Selected limits feed the shared braking formulas; they do not describe nozzle hardware.
+- **Scripted only** keeps Distance recovery, Speed response, Camera alignment and Turn braking
+  with formulas and units. Inspector speed commands use 0.1 m/s increments: Approach/Abort start
+  at 0.1 and Inspection at 0.4, all bounded by the selected Speed limit. Inspection defaults to 0.5.
+  **Reward & scoring** retains its existing controls. Reset restores current scene defaults.
 - PPO uses the existing compatible checkpoint + sibling `params/agent.yaml`
   loader. Weights in the dashboard rescore evaluation; they do not train PPO.
-  Christian's real checkpoint has not been validated by this change. BC is visibly
-  disabled until its controller/model arrives. Perception and strict R2P remain
+  A checkpoint still needs compatible saved physics and configuration. BC uses the implemented
+  five-stage workbench and its selected teacher/model artifacts. Perception and strict R2P remain
   unavailable; the reserved R2P section displays no invented measurements.
-- **Steps per episode** is the input, default 6,000; at 0.1 s per control step
-  the page shows 10 simulated minutes. Integer counts from 1 to 864,000 are
+- **Steps per episode** is the input, default 8,000 for Scripted; at 0.1 s per control step
+  this is 13 minutes 20 seconds. BC teacher search defaults to 12,000 base steps. Integer counts from 1 to 864,000 are
   accepted, including short smoke tests. Time is derived for display; a count
   such as 6,001 is preserved exactly, with no conversion to whole minutes.
   The step limit now uses the configured step count directly, without the previous
@@ -327,7 +331,7 @@ replace the complete personal runtime with the older GitTemu skeleton.
   The original CLI benchmark default still ends on success. Continuous runs are
   labeled gate-inapplicable instead of being counted as benchmark successes.
 
-### Simplified execution controls — local addition, 2026-09-10
+### Historical simplified execution controls — 2026-09-10
 
 The Execution section is removed. **Live WebRTC** is beside scene selection.
 Turning it off disables and clears RT/PT capture because the current capture
@@ -347,9 +351,9 @@ upgrades old v1 `duration_minutes` configs to v2 and rejects conflicting time/st
 The browser also reads old saved results with their original duration. It does
 not rewrite them. Initialization now retains the integer step limit instead of
 reconstructing it from seconds, which could lose one step through floating-point
-truncation. See [verification](../../../outputs/dashboard_steps_2026-09-10/RESULTS.md).
+truncation. See verification (`../../../outputs/dashboard_steps_2026-09-10/RESULTS.md`).
 
-### Linked propulsion and braking — local addition, 2026-09-10
+### Historical linked propulsion and braking — 2026-09-10
 
 Section **03 / Propulsion & Motion** has independent speed sliders: 0.50–1.00 m/s
 and a fixed 5–20°/s. Changing thrust never moves the angular slider or changes its
@@ -407,12 +411,12 @@ saved results are not rewritten. **Every run using the revised Scripted source,
 including manual launchers, now uses the angular limiter.** Reproducing an older
 trajectory requires its earlier source snapshot as well as its configuration.
 PPO actions, PhysX, launchers and capture are unchanged by this update.
-See [local verification](../../../outputs/dashboard_angular_control_2026-09-10/RESULTS.md).
+See local verification (`../../../outputs/dashboard_angular_control_2026-09-10/RESULTS.md`).
 The subsequent fixed-allowance change has separate
-[verification](../../../outputs/dashboard_fixed_allowance_2026-09-10/RESULTS.md);
+verification (`../../../outputs/dashboard_fixed_allowance_2026-09-10/RESULTS.md`);
 the earlier analytic flight numbers do not validate its changed braking region.
 
-### Attitude effort scoring — local addition, 2026-09-10
+### Historical attitude effort scoring — 2026-09-10
 
 Section 06 contains **Attitude effort penalty**, default **0.50**, range **0–2.00**
 in steps of 0.05, with the same formula help and Reset defaults behavior as the
@@ -434,7 +438,7 @@ launchers. Loading an older saved run configuration whose `reward` object lacks
 `attitude_effort` assigns 0, preserving its five-term scoring. Historical results
 are not rewritten. Compare scores using the weights saved in each manifest.
 This addition has only been validated locally; see
-[verification](../../../outputs/attitude_effort_2026-09-10/RESULTS.md).
+verification (`../../../outputs/attitude_effort_2026-09-10/RESULTS.md`).
 
 ## Images and numerical data
 
@@ -443,12 +447,16 @@ overview frames, and a pair is published only after both PNGs decode at the requ
 resolution. Warm-up, Pause and capture service Kit while the render guard prevents
 extra physical motion. A renderer failure remains an error, not an empty successful
 capture. These rendering safeguards are retained from the existing capture path.
-The September 17 Slurm migration has local regression coverage; a native flight
-through the new Live launch path still needs workstation validation.
+The Slurm Live path has since passed native streaming, flight controls and RT/PT capture checks.
+See the October 3 workstation results (`../../../outputs/u2_workstation_validation_2026-10-03/RESULTS.md`)
+for the tested scope and retained output paths.
 
-For Group 1 capture, set the readable external Factory directory, normally
-`/data/groups/benchmark/synthetic_data_factory`. Current capture requires the Kit
-viewport, so enable WebRTC. The adapter reuses the reviewed Factory renderer
+Group 1 capture defaults to the pinned Factory directory
+`/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation`, selected by
+`interface/runtime_assets.json`. Known historical defaults migrate to this copy; explicit custom
+paths remain hash checked. The renderer, label helper and schema are pinned together, and no Group 2
+neural perception model is enabled. Current capture requires the Kit viewport, so enable WebRTC.
+The adapter reuses the reviewed Factory renderer
 configuration and render-product validation; it supplies guarded viewport
 capture instead of the Factory's movie-capture backend. The random dataset
 generator is not copied or executed. PhysX advances the true
@@ -467,31 +475,38 @@ when the charts show an older episode. API responses pin both image byte strings
 together so RT and PT cannot be mixed when disk files rotate.
 
 ```text
-<dashboard output>/
-  <comparison UUID>/comparison.json
-  <comparison UUID>/metrics/       # one selected scene per run
-    config.json, manifest.json, status.json, control.json
-    telemetry.csv, telemetry.jsonl, episodes.csv, gate.json
-    quantiles.sqlite
-    group2_capture_<id>/          # small frame/transition sidecars when enabled
-  <comparison UUID>/worker.log  # Slurm worker output
-  <comparison UUID>/group2_capture/
+<output root>/
+  scripted/<dashboard or cli>/<headless or webrtc>/<run-id>/
+    comparison.json
+    metrics/                      # one selected scene per run
+      config.json, manifest.json, status.json, control.json
+      telemetry.csv, telemetry.jsonl, episodes.csv, gate.json
+      quantiles.sqlite
+      capture_<id>/               # small frame/transition sidecars when a camera is used
+    worker.log                    # Slurm worker output
+  group2/auto_capture/<run-id>/
     .live/                       # bounded current pair; cleared on shutdown
     episode_<key>/
       episode.json               # cadence, retention count and episode identity
       flight_data.csv
       step_<number>/
         rgb_rt.png, rgb_pt.png, frame.json
+  group2/manual_capture/<run-id>/
+    flight_data.csv, latest.json
+    YYYYMMDD_HHMMSS_NN/
+      rgb_rt.png, rgb_pt.png, metadata.json
 ```
 
-Live and headless runs both use
-`/data/scratch/<user>/jwst_dashboard/<run-id>/` by default. `JWST_DASHBOARD_ROOT`
-changes the shared root. Manual launchers use this default too; explicit
-`RUN_OUTPUT_ROOT` or `OUT_DIR` still overrides their output location. Windows local
-previews use the package's `output/` directory when no root is supplied.
+Live, headless and managed CLI runs share `/data/scratch/<user>/jwst_output/` by default.
+Flight records are grouped by policy, entry point and mode; BC learning and models use
+`bc/learning/` and `bc/model/`. `JWST_OUTPUT_ROOT` changes the shared root; the older
+`JWST_DASHBOARD_ROOT` and `JWST_CLI_ROOT` overrides remain accepted. Explicit manual-launcher
+`RUN_OUTPUT_ROOT` or `OUT_DIR` values still choose that launcher's output location. Windows local
+previews use the package's `output/` directory when no root is supplied. Older result directories
+remain readable in place.
 
 Retention counts across runs in this output root, independently for each cadence.
-Only old image episode directories are removed. One capture writer holds the
+Only automatic image episode directories are removed; manual photos are retained. One capture writer holds the
 retention lock for a root. Historical seat paths and older `images/group1` or
 `group1/group2_capture/` archives remain readable; new writers do not migrate or
 prune those archives.
@@ -531,10 +546,10 @@ can reach its next control boundary.
 
 ## Files and validation
 
-`dashboard_web.py` serves HTTP and complete image pairs. `dashboard_config.py`
-validates configuration and translates startup arguments. `dashboard_flights.py`
+`dashboard_web.py` serves HTTP and complete image pairs. `../run_config.py`
+validates configuration and translates startup arguments. `../flight_tasks.py`
 owns flight records and cooperative Pause/Resume/Stop. `dashboard_workstation.py`
-owns API lifecycle, GPU job submission, stream ports and worker startup.
+owns the CPU API lifecycle. `../workstation_backend.py` owns GPU job submission, stream ports and worker startup.
 `dashboard_static/` holds the page, parameter controls, charts and WebRTC client.
 There is no Node build step. See [vendor provenance](dashboard_static/vendor/README.md)
 and the [package structure and runtime overview](../../README.md).
@@ -553,16 +568,17 @@ and Group 1 WebRTC have workstation evidence above. Dual-scene resource/stream
 behavior, uninterrupted overview during capture and full coverage cycles remain
 separate checks. Local doubles and source tests do not establish these results.
 
-### Shared Scripted and BC controls (2026-09-30)
+### Shared Scripted and BC controls (2026-10-02)
 
-Scripted and the BC teacher search use `autonomous/environment/parameter_settings.py` for the same 14
-control names, units, permitted bounds and command grids. Scripted selects a value; BC automatically
-searches its registered default intervals. The four primary Inspector controls now agree:
+Scripted and BC use the same 14-control registry in `autonomous/environment/parameter_settings.py`.
+Scripted exposes scene-specific ranges; BC searches all 14 controls. Inspection speed starts at
+**0.5 m/s** and remains a search dimension, bounded by the selected safety speed ceiling.
+The four primary Inspector controls agree across Dashboard, CLI and native Isaac:
 
 | Parameter | Permitted range | Increment | Default |
 | --- | --- | --- | --- |
-| Available thrust | 3.00-12.00 N | 0.05 N | 6.00 N |
-| Available torque | 1.50-6.00 N m | 0.05 N m | 3.00 N m |
+| Available thrust | 3.00-12.00 N | 0.05 N | 8.00 N |
+| Available torque | 1.50-8.00 N m | 0.05 N m | 6.00 N m |
 | Speed limit | 0.40-0.80 m/s | 0.01 m/s | 0.80 m/s |
 | Angular speed limit | 5.00-10.00 deg/s | 0.01 deg/s | 10.00 deg/s |
 
@@ -571,19 +587,26 @@ braking angle uses selected torque and angular limit, with the existing mass/ine
 All four fields show two decimals. Scripted sliders and AutoML proposals obey the same grids; angular
 flight configuration stays in rad/s. The Simple scene retains its own 0.50-1.00 N / 0.05-0.10 N m scale.
 
-Gain bounds are 0.10-0.70, 0.30-1.50, 0.30-1.50 and 0.60-2.40, using 0.01 / 0.05 / 0.05 / 0.05
-increments respectively. The three speed requests use 0.05-0.80 m/s in 0.01 increments, further limited
-by the selected total speed cap. Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses
-2-8 degrees in 0.5 increments. Their effects on planning remain active.
+Inspector gain bounds are 0.10-0.70, 0.30-1.50, 0.30-2.50 and 0.60-2.40, using
+0.01 / 0.05 / 0.05 / 0.05 increments. Approach and Abort use 0.10-0.80 m/s; Inspection uses
+0.40-0.80 m/s, default 0.50. All three Inspector speed commands use 0.10 m/s increments and must fit
+the selected Speed limit. The UI clamps to the greatest allowed grid value: a 0.55 m/s ceiling allows
+at most 0.50 m/s. CLI/API reject explicitly contradictory settings; omitted defaults fit the selected ceiling.
+Simple retains its 0.05-0.80 m/s command range, 0.01 increments and 1.50 camera-alignment upper bound.
+Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses 2-8 degrees in 0.5 increments.
 
 Speed request margin is absent from the search: current configurations fix `safety_speed_fraction=1`.
 Coverage angle is searched in BC (default 40 degrees), using 20-60 degrees in 1-degree increments.
-Mass/inertia, reward weights and acceptance thresholds remain fixed. Teacher cruise context uses the
-same full speed fraction as its controller, including reduced speed limits. BC playback retains its
-teacher cruise context. Search cannot relax the frozen study safety ceilings.
+Mass/inertia, reward weights and acceptance thresholds remain fixed. BC first selects a safety speed
+ceiling within 0.40-0.80 m/s and the frozen study ceiling, then samples Approach, Inspection and Abort
+within that selected ceiling. Inspector inspection may vary from 0.40 m/s upward on its 0.10 grid; at a
+0.40 ceiling it has only the one legal value. The selected inspection speed is recorded with each candidate.
+Collection and model playback use the selected teacher's actual stored cruise context. Older 0.45 m/s
+teachers remain readable and reusable under their original settings and physical compatibility checks;
+new defaults do not rewrite historical artifacts or change their reported speed.
 
 All four workbench stages show their settings directly. There is no Advanced settings section and the
-training search editor stays expanded; controller search settings are automatic. Run scene defaults to **JWST · Group 1**. The single
+training result table is read-only; both searches use automatic registered choices. Run scene defaults to **JWST · Group 1**. The single
 **Parameter sets to test** control spans **1-500**, default **1**. One set measures starting values and
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
@@ -595,17 +618,20 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v7`; authored teacher studies use
-`jwst-scripted-tuning-v7` and all 14 bounds. Prior linked configurations migrate to bounded, snapped,
-independent command values when loaded; saved files are not rewritten. Qualified historical summaries
-remain readable, including explicit older speed fractions in experiment receipts. Changed studies need
-a fresh output directory. Browser settings use `jwst-bc-workbench-v10` rather than obsolete search ranges.
+1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
+0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
+Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
+`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
 
-Step 1 searches all 14 registered controls automatically. The controller search editor has been removed;
-the read-only result table retains initial values, frozen bounds and the selected measured parameter set.
+Step 1 searches all 14 registered controls, including Inspection speed with a 0.50 m/s starting value.
+The read-only result table retains initial values, conditional bounds and the selected measured parameter
+set. Inspection speed stays within the selected ceiling. The controller search editor remains removed.
 Coverage angle uses automatic 1-degree search without a manual BC editor.
 Training search controls in Step 3 remain available. The circled **?** beside Search performance explains
 qualification, ratios and a worked example. The main Step 1 curve shows best qualified evaluation,
@@ -642,14 +668,14 @@ Values rounded to 0.001 tie by tracking/pointing error, then normalized force/to
 Extra safe steps after first completion do not change the recorded completion times. The selected teacher
 and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v7` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v10`, discarding hidden obsolete controller-range overrides.
+New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
+Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
 The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
 search are unchanged. Step 4's existing BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
-Coverage angle (`coverage_half_angle_deg`) is now the 14th teacher search parameter. Scripted and BC
+Coverage angle (`coverage_half_angle_deg`) remains a searched member of the 14-control registry. Scripted and BC
 use 20-60 degrees, default 40, in 1-degree increments. BC has no manual Coverage angle editor;
 AutoML searches its default range like the other controls. The removed Controller search space
 editor stays removed. The selected angle appears in the parameter table and the Step 2 teacher
@@ -678,7 +704,7 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v7 and browser storage v10.
+The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
 
 
 ## Adaptive demonstration collection - 2026-09-30
@@ -757,7 +783,7 @@ their frozen source identity, while completed compatible datasets/checkpoints re
 
 ## BC Dashboard presentation - 2026-09-30
 
-The four stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
+The five stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
 description and automatically updated 50% / 30% / 70% trigger steps. Collect demonstrations shows a
 dynamic scenario/episode table from the selected teacher's tested and validated families, balanced in
 the same order as collection. Without a teacher, the four-family table is explicitly a preview.
@@ -788,3 +814,12 @@ units remain s^-1 / s^-2, as confirmed against the existing controller equations
 - CLI flags, output folders, raw CSV schemas and native Slurm/PhysX execution routes are unchanged.
   Source fingerprints change after this refactor; in-progress studies keep their existing identity guard.
 
+
+
+## Shared services
+
+`../flight_tasks.py`, `../learning_tasks.py` and `../workstation_backend.py` serve both browser and
+terminal callers. `dashboard_workstation.py` only owns CPU API service startup/reuse/shutdown.
+Scripted defaults/ranges live in `../run_config.py`; policy forms consume that shared schema.
+The CLI supports the same run settings through named flags or `--set`, and BC settings through
+named flags or `--learning-set`. Existing history and output paths remain unchanged.

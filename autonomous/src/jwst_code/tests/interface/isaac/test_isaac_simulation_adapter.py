@@ -8,12 +8,76 @@ from interface.isaac.isaac_policy import isaac_ppo, isaac_scripted
 from launchers import run_autonomous as launcher
 from pathlib import Path
 from contextlib import nullcontext
-from tests.helpers import checkpoint_bundle
+from tests.helpers import checkpoint_bundle, native_environment_config_builder
 from types import ModuleType, SimpleNamespace
 import asyncio
 import numpy as np
 import pytest
 import sys
+
+
+def test_manual_photo_initializes_camera_on_demand_with_automatic_capture_off(tmp_path, monkeypatch):
+    """A click uses the current pre-action state and never enables cadence capture or another runtime."""
+    from autonomous.evaluation.artifact_io import read_json
+    from interface.flight_control import FlightControl
+    from interface.group2 import group2_capture
+    from tests.helpers import state
+
+    args = launcher.build_parser().parse_args([])
+    args.run_id, args.out_dir, args.backend = "photo-run", str(tmp_path / "metrics"), "test"
+    config = runner.prepare_run_arguments(args)
+    config["capture"]["enabled"] = False
+    args.group2_factory_root = ""
+    cfg = SimpleNamespace(mission=FreeFlyerConfig(), sim=SimpleNamespace(render_interval=5))
+    current = state()
+    environment = SimpleNamespace(mission_cfg=cfg.mission, step_dt=.1, device="cpu",
+                                  get_scene_metadata=lambda: {}, get_true_state=lambda: current,
+                                  flight_state=lambda: {"phase": "inspect"},
+                                  get_capture_snapshot=lambda: {}, close=lambda: None)
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge",
+                        SimpleNamespace(IsaacInspectionEnv=lambda **kwargs: environment,
+                                        build_environment_config=lambda *args: cfg))
+    monkeypatch.setattr(runner, "select_overview_camera", lambda *args: object())
+    monkeypatch.setattr(runner, "_create_manual_controls", lambda *args, **kwargs: (None, None, None))
+    monkeypatch.setattr(runner, "_create_solar_scene", lambda *args: None)
+    monkeypatch.setattr(runner, "_warmup_overview", lambda *args: True)
+    monkeypatch.setattr(isaac_scripted, "create_controller", lambda *args: (object(), {}))
+    constructed, captured = [], []
+
+    class Capture:
+        def __init__(self, **kwargs):
+            constructed.append(kwargs)
+            assert kwargs["automatic_enabled"] is False
+            self.output, self.storage = tmp_path / "metadata", None
+        def begin_episode(self, **kwargs): pass
+        def end_episode(self, **kwargs): pass
+        def close(self): pass
+        def capture(self, **kwargs):
+            assert kwargs["manual"] and kwargs["true_state"] is current
+            captured.append(kwargs)
+            return {"capture_id": "20261002_153045_27", "captured_at": "2026-10-02T15:30:45-04:00",
+                    "episode_id": kwargs["episode"], "control_step": kwargs["step"],
+                    "sim_time_s": kwargs["step"] * kwargs["dt_s"], "realtime_rgb": "rt.png", "pathtraced_rgb": "pt.png"}
+
+    monkeypatch.setattr(group2_capture, "Group2Capture", Capture)
+    def flight(args, environment, controller, recorder, *, control, on_episode_start, on_step_start,
+               on_episode_end, **kwargs):
+        assert on_episode_start(1, 5)
+        on_step_start(1, 5, 12)
+        assert constructed == []
+        FlightControl.request(control.path.parent, "take_photo")
+        on_step_start(1, 5, 13)
+        on_step_start(1, 5, 100)  # An automatic cadence boundary must still produce no photo.
+        assert len(captured) == 1 and captured[0]["step"] == 13
+        assert captured[0]["context"]["control_mode"] == "automatic"
+        assert read_json(control.path.parent / "capture_status.json")["last_photo"]["control_step"] == 13
+        on_episode_end(True)
+        return recorder.finish(state="completed")
+    monkeypatch.setattr(runner, "run_inspection", flight)
+    runner.run_isaac_simulation(args, run_config=config)
+    assert len(constructed) == 1
+    assert constructed[0]["manual_root"] == tmp_path / "manual_capture"
+    assert not (tmp_path / "auto_capture").exists()
 
 
 @pytest.mark.parametrize('cancel', [False,True])
@@ -93,11 +157,13 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
             self.step_count += 1
             return {"policy": np.zeros((1, 18))}, 0, np.array([False]), np.array([self.step_count == 2]), {}
         def flight_state(self): return {"phase": "inspect"}
+        def note_runtime_failure(self, reason): return {"phase": "inspect", "safety_failed": True}
         def get_last_telemetry(self): return {"step": self.step_count}
         def close(self): events.append("env_close")
     cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig())
     monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge",
-                        SimpleNamespace(IsaacInspectionEnv=Environment, IsaacInspectionEnvCfg=cfg_factory))
+                        SimpleNamespace(IsaacInspectionEnv=Environment,
+                                        build_environment_config=native_environment_config_builder(cfg_factory)))
     class Controller:
         def __init__(self, env, checkpoint, *, mission_cfg):
             assert mission_cfg is env.mission_cfg
@@ -139,8 +205,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
 
     monkeypatch.setattr(runner, "_warmup_overview", warmup)
     from interface.isaac import isaac_camera_display
-    from autonomous.environment import inspection_environment
-    monkeypatch.setattr(inspection_environment, "build_telemetry_row", lambda row, **kwargs: row)
+    from autonomous.environment import flight_loop
+    monkeypatch.setattr(flight_loop, "build_telemetry_row", lambda row, **kwargs: row)
     # This test isolates controller/capture/physics ordering; recorder persistence
     # is exercised separately with full telemetry rows in test_web_runtime.py.
     class Recorder:
@@ -149,6 +215,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
         def begin_episode(self): pass
         def append(self, row): self.rows.append(row)
         def end_episode(self, **kwargs): self.summaries.append({"duration_s": .2, "termination_reason": "timeout"})
+        def note_runtime_failure(self, reason, *, recovery=None):
+            assert reason == "capture failed" and recovery == {"phase": "inspect", "safety_failed": True}
         def finish(self, **kwargs):
             self.closed = True
             if kwargs["state"] == "failed":
@@ -171,6 +239,8 @@ def test_runner_ppo_keeps_episode_capture_and_transition_order(
         return
     result = runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
     assert result["runtime"]["controller"] == "ppo"
+    assert result["runtime"]["simulation_device"] == "cpu"
+    assert result["runtime"]["policy_device"] == "cpu"
     assert result["runtime"]["isaac_sim_version"] == "6.1.0.0"
     assert result["runtime"]["isaac_lab_version"] == "3.0.0"
     episode = ["begin", "reset", "capture", "action", "physics", "transition", "capture", "action", "physics", "transition", "end"] if capture_enabled else ["reset", "action", "physics", "action", "physics"]
@@ -189,9 +259,11 @@ def test_runner_closes_environment_if_ppo_initialization_fails(tmp_path, monkeyp
     path = checkpoint_bundle(tmp_path)
     closed = []
     cfg = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig())
-    env = SimpleNamespace(mission_cfg=FreeFlyerConfig(), get_scene_metadata=lambda: {}, close=lambda: closed.append(True))
+    env = SimpleNamespace(mission_cfg=FreeFlyerConfig(), device="cpu",
+                          get_scene_metadata=lambda: {}, close=lambda: closed.append(True))
     monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge",
-                        SimpleNamespace(IsaacInspectionEnv=lambda **kwargs: env, IsaacInspectionEnvCfg=cfg))
+                        SimpleNamespace(IsaacInspectionEnv=lambda **kwargs: env,
+                                        build_environment_config=native_environment_config_builder(cfg)))
     def fail(*args): raise RuntimeError("invalid weights")
     monkeypatch.setattr(isaac_ppo, "create_controller", fail)
     args = launcher.build_parser().parse_args(["--controller", "ppo", "--checkpoint", str(path)])
@@ -211,12 +283,14 @@ def test_early_setup_failure_closes_created_environment(tmp_path, monkeypatch, f
         raise RuntimeError(failure_stage)
 
     environment = SimpleNamespace(
-        mission_cfg=FreeFlyerConfig(), get_scene_metadata=lambda: {}, close=lambda: closed.append("environment"),
+        mission_cfg=FreeFlyerConfig(), device="cpu",
+        get_scene_metadata=lambda: {}, close=lambda: closed.append("environment"),
     )
     cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
                                          mission=FreeFlyerConfig())
     monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(
-        IsaacInspectionEnv=lambda **kwargs: environment, IsaacInspectionEnvCfg=cfg_factory,
+        IsaacInspectionEnv=lambda **kwargs: environment,
+        build_environment_config=native_environment_config_builder(cfg_factory),
     ))
     if failure_stage == "scene_metadata":
         environment.get_scene_metadata = fail
@@ -231,26 +305,47 @@ def test_early_setup_failure_closes_created_environment(tmp_path, monkeypatch, f
     assert closed == ["environment"]
 
 
-@pytest.mark.parametrize("failure_stage", ["recorder_init", "flight", "control_close", "capture_close"])
-def test_cleanup_attempts_all_created_resources(tmp_path, monkeypatch, failure_stage):
+@pytest.mark.parametrize("failure_stage", [
+    "recorder_init", "flight", "learning_close", "panel_close", "control_close", "capture_close",
+    "panel_close+control_close+capture_close",
+])
+@pytest.mark.parametrize("last_row", [None, {"step": 3, "manual_steps": 2, "automatic_steps": 1}])
+def test_cleanup_attempts_all_created_resources(tmp_path, monkeypatch, failure_stage, last_row):
     """Keep control/capture/environment close order even if initialization, flight or an earlier close fails."""
+    monkeypatch.setattr(runner, "_create_manual_controls", lambda *args, **kwargs:
+                        (SimpleNamespace(status=lambda: {"manual_assisted": True}), None,
+                         SimpleNamespace(close=lambda: close("panel"))))
     closed = []
     finished = []
+    failures = []
+    operators = []
 
     def close(resource):
         """Record a release attempt and fail only at the selected cleanup boundary."""
         closed.append(resource)
-        if failure_stage == resource + "_close":
-            raise RuntimeError(failure_stage)
+        if resource + "_close" in failure_stage.split("+"):
+            raise RuntimeError(resource + "_close")
 
-    environment = SimpleNamespace(mission_cfg=FreeFlyerConfig(), get_scene_metadata=lambda: {},
-                                  close=lambda: close("environment"))
+    class LearningHooks(runner.FlightLearningHooks):
+        def close(self, *, status):
+            """A dataset writer failure still releases every later native resource."""
+            super().close(status=status)
+            close("learning")
+
+    monkeypatch.setattr(runner, "FlightLearningHooks", LearningHooks)
+
+    environment = SimpleNamespace(mission_cfg=FreeFlyerConfig(), device="cpu", get_scene_metadata=lambda: {},
+                                  close=lambda: close("environment"), note_runtime_failure=lambda reason:
+                                  {"recovery_state": "failed", "recovery_failure": reason, "safety_failed": True})
     cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
                                          mission=FreeFlyerConfig())
     monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(
-        IsaacInspectionEnv=lambda **kwargs: environment, IsaacInspectionEnvCfg=cfg_factory,
+        IsaacInspectionEnv=lambda **kwargs: environment,
+        build_environment_config=native_environment_config_builder(cfg_factory),
     ))
-    monkeypatch.setattr(runner, "FlightControl", lambda root: SimpleNamespace(close=lambda: close("control")))
+    monkeypatch.setattr(runner, "FlightControl", lambda root, **options: SimpleNamespace(
+        close=lambda: close("control"), publish_capture=lambda **kwargs: None, operator_status={},
+        publish_operator=lambda state, **kwargs: operators.append(state)))
     monkeypatch.setattr(isaac_scripted, "create_controller", lambda *args: (object(), {}))
     monkeypatch.setattr(runner, "select_overview_camera", lambda metadata: None)
     monkeypatch.setattr(runner, "_create_group2_capture", lambda *args, **kwargs:
@@ -258,6 +353,7 @@ def test_cleanup_attempts_all_created_resources(tmp_path, monkeypatch, failure_s
 
     class Recorder:
         closed = False
+        latest = last_row
 
         def __init__(self, args, cfg):
             """Fail before recorder ownership is transferred when testing incomplete initialization."""
@@ -270,6 +366,9 @@ def test_cleanup_attempts_all_created_resources(tmp_path, monkeypatch, failure_s
             self.closed = True
             return {"state": kwargs["state"]}
 
+        def note_runtime_failure(self, reason, *, recovery=None):
+            failures.append((reason, recovery))
+
     def flight(args, environment, controller, recorder, **kwargs):
         """Exercise normal finalization or a core-loop failure after component creation."""
         if failure_stage == "flight":
@@ -278,15 +377,22 @@ def test_cleanup_attempts_all_created_resources(tmp_path, monkeypatch, failure_s
 
     monkeypatch.setattr(runner, "FlightRunRecorder", Recorder)
     monkeypatch.setattr(runner, "run_inspection", flight)
-    args = launcher.build_parser().parse_args(["--out-dir", str(tmp_path)])
+    args = launcher.build_parser().parse_args(["--out-dir", str(tmp_path), "--no-u2-handoff"])
     args.device = "cpu"
-    with pytest.raises(RuntimeError, match=failure_stage):
+    with pytest.raises(RuntimeError, match=failure_stage.split("+")[-1]):
         runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
-    assert closed == ["control", "capture", "environment"]
+    assert closed == ["learning", "panel", "control", "capture", "environment"]
     expected = [] if failure_stage == "recorder_init" else [
         {"state": "failed", "error": "flight"} if failure_stage == "flight" else {"state": "completed"},
     ]
     assert finished == expected
+    assert failures == ([("flight", {"recovery_state": "failed", "recovery_failure": "flight",
+                                     "safety_failed": True, "manual_assisted": True})]
+                        if failure_stage == "flight" else [])
+    assert operators == ([{"recovery_state": "failed", "recovery_failure": "flight", "safety_failed": True,
+                           "manual_assisted": True, **(last_row or {"step": 0, "manual_steps": 0, "automatic_steps": 0}),
+                           "state": "failed", "active": False, "enabled": False, "available_commands": [],
+                           "error": "flight"}] if failure_stage == "flight" else [])
 
 
 def test_capture_metadata_failure_releases_unreturned_capture(tmp_path, monkeypatch):
@@ -315,3 +421,45 @@ def test_capture_metadata_failure_releases_unreturned_capture(tmp_path, monkeypa
 def test_non_solar_scenes_do_not_create_orbital_runtime(scene, mode):
     """JWST and Simple must run without loading the optional solar/Omniverse presentation."""
     assert runner._create_solar_scene({"scene_source": scene, "group1_scene_mode": mode}) is None
+
+
+@pytest.mark.parametrize("invalid", [None, "missing_background", "old_version", "missing_epoch"])
+def test_solar_scene_uses_authored_v3_contract_without_legacy_data_file(monkeypatch, invalid):
+    """Solar v3 declares source/epoch; its arrays are selected by the pinned reference loader."""
+    import re
+    from interface.group1 import group1_solar_system
+
+    source = Path(group1_solar_system.__file__).with_name("group1_scene") / "solar_system.usda"
+    authored = source.read_text(encoding="utf-8")
+    attributes = dict(re.findall(r'custom string (background:\w+) = "([^"]+)"', authored))
+    assert "background:dataFile" not in attributes
+    if invalid == "old_version":
+        attributes["background:sourceVersion"] = "solar_system_observatory/v2"
+    if invalid == "missing_epoch":
+        attributes.pop("background:epochTdb")
+    background = SimpleNamespace(GetAttribute=lambda name:
+                                 SimpleNamespace(Get=lambda: attributes[name]) if name in attributes else None)
+    paths = []
+    def get_prim(path):
+        paths.append(path)
+        return None if invalid == "missing_background" else background
+    stage = SimpleNamespace(GetPrimAtPath=get_prim)
+    usd = ModuleType("omni.usd")
+    usd.get_context = lambda: SimpleNamespace(get_stage=lambda: stage)
+    omni = ModuleType("omni")
+    omni.usd = usd
+    monkeypatch.setitem(sys.modules, "omni", omni)
+    monkeypatch.setitem(sys.modules, "omni.usd", usd)
+    calls = []
+    monkeypatch.setattr(group1_solar_system, "SolarSystemScene",
+                        lambda *args, **kwargs: calls.append((args, kwargs)) or "solar-runtime")
+    metadata = {"scene_source": "group1", "group1_scene_mode": "solar",
+                "overview_camera_prim": "/World/envs/env_0/OverviewCamera", "visual_target_center_m": [1, 2, 3]}
+    if invalid:
+        with pytest.raises(ValueError, match="Solar composition"):
+            runner._create_solar_scene(metadata)
+        assert calls == []
+    else:
+        assert runner._create_solar_scene(metadata) == "solar-runtime"
+        assert calls == [((stage, "/World/envs/env_0/SpaceBackground"), {"target_center_m": [1, 2, 3]})]
+    assert paths == ["/World/envs/env_0/SpaceBackground"]

@@ -1,21 +1,21 @@
 """Scripted form ownership, legacy parameter preservation and independent descriptions."""
-from interface.dashboard.dashboard_config import defaults, describe_policies, validate_config
+from interface.run_config import defaults, describe_policies, validate_config
 from interface.dashboard.dashboard_policy import dashboard_scripted
-from autonomous.environment.parameter_settings import CONTROL_GRIDS, control_space
-from interface.dashboard.dashboard_config import motion_profiles
+from autonomous.environment.parameter_settings import CONTROL_GRIDS, control_space, control_range
+from interface.run_config import motion_profiles
 
 
 def test_control_ranges_and_defaults_match_backend_validation():
     """Every generated slider maps to the same core default and bounds used by saved configuration."""
     form = dashboard_scripted.describe_controls()
-    config = dashboard_scripted.default_config()
+    config = defaults()
     for section in form["sections"]:
         for field in section["fields"]:
             group, name = field["path"].split(".")
-            assert (field["min"], field["max"]) == dashboard_scripted.PARAMETER_RANGES[group][name]
+            assert (field["min"], field["max"]) == control_range(name, scene="group1")
             assert field["base"] == config[group][name]
             for value in (field["min"], field["max"]):
-                assert validate_config({'scene': 'simple', group: {name: value}})[group][name] == value
+                assert validate_config({'scene': 'group1', group: {name: value}})[group][name] == value
     form["sections"][0]["fields"][0]["name"] = "changed"
     assert dashboard_scripted.describe_controls()["sections"][0]["fields"][0]["name"] == "Distance recovery"
 
@@ -51,7 +51,7 @@ def test_scripted_and_bc_share_names_bounds_steps_and_independent_torque():
         profile = motion_profiles()[scene]
         assert profile['controls'] == search
         assert len(search) == 14 and 'safety_speed_fraction' not in search
-        for section in dashboard_scripted.describe_controls()['sections']:
+        for section in dashboard_scripted.describe_controls(scene=scene)['sections']:
             for field in section['fields']:
                 item = search[field['path'].split('.')[1]]
                 assert (field['name'], field['min'], field['max'], field['step']) == (

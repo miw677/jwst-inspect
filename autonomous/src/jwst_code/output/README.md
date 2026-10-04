@@ -1,27 +1,41 @@
 # Generated output
 
-New runs are grouped by run ID:
+This is the default result directory for local Windows runs. Dashboard and CLI on the workstation
+share `/data/scratch/<user>/jwst_output/`; workstation results are not downloaded here automatically.
+`--output` or `JWST_OUTPUT_ROOT` selects another root. See [How to use](../HOW_TO_USE.md) for commands
+and complete output details.
 
 ```text
-<output-root>/<run-id>/
-|-- logs/                    # worker logs when supplied by the launcher
-|-- metrics/                 # telemetry, summaries, gate, manifest and status
-`-- group2_capture/
-    `-- episode_<key>/
-        |-- episode.json
-        |-- flight_data.csv
-        `-- step_<number>/
-            |-- rgb_rt.png
-            |-- rgb_pt.png
-            `-- frame.json
+<output-root>/
+|-- scripted/
+|   |-- {dashboard,cli}/{headless,webrtc}/<flight-id>/metrics/
+|   `-- validation/<run-id>/              # independent metric checks and plots
+|-- bc/
+|   |-- learning/<task-id>/               # optimize, collect, train, optional dagger, validate
+|   |-- model/<model-id>/                 # reusable model bundles and validation status
+|   `-- flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/metrics/
+|-- ppo/
+|   |-- training/<run-id>/
+|   |-- recovery_tests/<run-id>/
+|   `-- flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/metrics/
+|-- group2/
+|   |-- auto_capture/<scripted-flight-id>/
+|   |-- manual_capture/<scripted-flight-id>/
+|   `-- u2_handoff/{scripted,bc}/<run-id>/  # delivery records, separate from image retention
+|-- gpu/profiles/                        # reusable resource measurements
+`-- service/api/                         # API state and logs
 ```
 
-On a workstation the output root is configured in writable scratch/seat storage;
-it need not be this source-tree directory. Image retention keeps its existing
-per-cadence/per-member scope. Numeric records are not evicted with images.
+Use each task's reported `directory` and `metrics/manifest.json` to locate its actual files.
+Managed worker logs are at the task root as `worker.log`; preparation records use the task's `gpu/` folder.
+Existing result directories, including older `jwst_dashboard/`, `cli/` and capture layouts, remain
+readable in place. New runs do not rename or migrate them; failed or stopped runs retain their saved records.
 
-Downloaded workstation runs keep this same structure. A sampled download can contain all
-numerical records and frame metadata but only selected RT/PT images. Its
-`logs/download_manifest.json` identifies the included files, source paths and SHA-256 hashes.
-Original metadata retains the workstation paths as provenance; absent sample images are not
-new capture failures. Generated results are not committed to Git.
+Automatic image retention counts episodes across runs in the selected output root, separately for
+each capture cadence. Only the oldest automatic image episodes for that cadence are removed when its
+limit is exceeded. Numerical records, manual photos and U2 delivery records are not removed by image rotation.
+Current managed image capture is Scripted-only; existing BC image archives remain readable.
+
+Downloaded samples may contain only selected images. Their download manifests and original metadata
+describe what was copied and retain workstation paths as provenance. Missing sampled images are not
+new capture failures. Generated results are excluded from Git; this README is the tracked exception.

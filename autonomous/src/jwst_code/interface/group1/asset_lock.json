@@ -1,0 +1,1140 @@
+{
+  "schema": "jwst-runtime-assets-v1",
+  "baseline": "g3_assets_20261002_162kg",
+  "root": "/data/groups/autonomous/runs/g3_assets_20261002_162kg",
+  "entries": {
+    "jwst": "files/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+    "roman": "files/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda",
+    "inspector": "files/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
+    "inspector_spec": "files/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+    "jwst_regions": "files/digital_twin/label_zone_contract/versions/v1_r4/run/surface_registry_v2.json",
+    "roman_regions": "files/digital_twin/roman_inspect_scene/versions/v3/semantic_labels_v1.json"
+  },
+  "files": [
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
+      "sha256": "aaadb6eea622497a7a0ba34b58f9b476eb2e7b847969ce1922f78493b2ac0600",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
+      "source_sha256": "2f63bb69e9151cd56b164280ebd78d04e527805a5fd3246a9964532840000862",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+      "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+      "source_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_basecolor.png",
+      "sha256": "3d63fd2d48fef0b4c159e4f9575827323e47120568839178b5021973853c81c2",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_basecolor.png",
+      "source_sha256": "3d63fd2d48fef0b4c159e4f9575827323e47120568839178b5021973853c81c2",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_normal.png",
+      "sha256": "89ae77f36b59809410f6653c09878d577a6532f77c698400832c95d833c49b17",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_normal.png",
+      "source_sha256": "89ae77f36b59809410f6653c09878d577a6532f77c698400832c95d833c49b17",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_roughness.png",
+      "sha256": "1faf143a4d8d899b2ca8fd41fe6ff46b44fd1f3d78d897cb90e7b431007d65e0",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/brushedaluminium_roughness.png",
+      "source_sha256": "1faf143a4d8d899b2ca8fd41fe6ff46b44fd1f3d78d897cb90e7b431007d65e0",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/crimson_ao.png",
+      "sha256": "52094a060a63a84706c83cdd02378e91ec17445475819e046f80a2d70ec0c539",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/crimson_ao.png",
+      "source_sha256": "52094a060a63a84706c83cdd02378e91ec17445475819e046f80a2d70ec0c539",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/crimson_basecolor.png",
+      "sha256": "244dce33fdc2069f00b8a121bbff48fcb8ae6fe1abd4713fb2a9fa7b59739029",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/crimson_basecolor.png",
+      "source_sha256": "244dce33fdc2069f00b8a121bbff48fcb8ae6fe1abd4713fb2a9fa7b59739029",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/crimson_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/crimson_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/crimson_normal.png",
+      "sha256": "4d6e004f413ac0cb7eee0ad1368e664db4a73afc73a4080796ba16c965bb89dc",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/crimson_normal.png",
+      "source_sha256": "4d6e004f413ac0cb7eee0ad1368e664db4a73afc73a4080796ba16c965bb89dc",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/crimson_roughness.png",
+      "sha256": "6dffb8b6347c33a18e881624798f8983fc62ba1d3716a8baf48a202771d4bad6",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/crimson_roughness.png",
+      "source_sha256": "6dffb8b6347c33a18e881624798f8983fc62ba1d3716a8baf48a202771d4bad6",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_ao.png",
+      "sha256": "210dc5d3f3148032aeab4ea8b057a50d179908a93ac9bf3a2cfdf4d8600d232b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_ao.png",
+      "source_sha256": "210dc5d3f3148032aeab4ea8b057a50d179908a93ac9bf3a2cfdf4d8600d232b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_basecolor.png",
+      "sha256": "48018e20b76549d2bacff9a0293da9a7e2b308d737f85a8d22a553cd0f7a61e8",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_basecolor.png",
+      "source_sha256": "48018e20b76549d2bacff9a0293da9a7e2b308d737f85a8d22a553cd0f7a61e8",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_metallic.png",
+      "sha256": "954f898869446819ca5bcac69121aa344a63f28ac8e6c4d0a7bcb4c2c5aef531",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_metallic.png",
+      "source_sha256": "954f898869446819ca5bcac69121aa344a63f28ac8e6c4d0a7bcb4c2c5aef531",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_normal.png",
+      "sha256": "c3d1f401b950f16225df5a4b3933b20d5270a2ec5422cd7952a8b9147f15e45a",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_normal.png",
+      "source_sha256": "c3d1f401b950f16225df5a4b3933b20d5270a2ec5422cd7952a8b9147f15e45a",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_roughness.png",
+      "sha256": "f005959655466d266f51d7fd57cf2ce299bdd07176053e4296e833a102694ea9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/darkanodised_roughness.png",
+      "source_sha256": "f005959655466d266f51d7fd57cf2ce299bdd07176053e4296e833a102694ea9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/displayteal_ao.png",
+      "sha256": "a9863f3fd9cbbba0e1d729c189eb3c03aa9ac70b199ebcc4ba5601f0c2f6dcc3",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/displayteal_ao.png",
+      "source_sha256": "a9863f3fd9cbbba0e1d729c189eb3c03aa9ac70b199ebcc4ba5601f0c2f6dcc3",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/displayteal_basecolor.png",
+      "sha256": "18275f9a1b82fe243a49e67b1f4825883e28b377c8a036b1f20ead9c3c9c91c9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/displayteal_basecolor.png",
+      "source_sha256": "18275f9a1b82fe243a49e67b1f4825883e28b377c8a036b1f20ead9c3c9c91c9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/displayteal_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/displayteal_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/displayteal_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/displayteal_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/displayteal_roughness.png",
+      "sha256": "556c19d605910e00d2b8fcb19e46e95b9d5a6aadd3a3df7d9c6f5357d2c638a8",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/displayteal_roughness.png",
+      "source_sha256": "556c19d605910e00d2b8fcb19e46e95b9d5a6aadd3a3df7d9c6f5357d2c638a8",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_ao.png",
+      "sha256": "90b5abf3fc3c12153b27c5c4013e9f3d0e954fb00ae87cd1162f8124bfdf3ba1",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_ao.png",
+      "source_sha256": "90b5abf3fc3c12153b27c5c4013e9f3d0e954fb00ae87cd1162f8124bfdf3ba1",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_basecolor.png",
+      "sha256": "1c935dd892ac121bfe93ef21747c0d60959c399241e36608967a151e6601cedc",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_basecolor.png",
+      "source_sha256": "1c935dd892ac121bfe93ef21747c0d60959c399241e36608967a151e6601cedc",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_roughness.png",
+      "sha256": "611b4b228a7218a45c7021fecb959d26063894c0b0f4df5894d8bae959322e6a",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodemitter_roughness.png",
+      "source_sha256": "611b4b228a7218a45c7021fecb959d26063894c0b0f4df5894d8bae959322e6a",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_ao.png",
+      "sha256": "3f13c6ae65e04f6ee12f8d7054201700903d0319dd44372d687c613e9d280b0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_ao.png",
+      "source_sha256": "3f13c6ae65e04f6ee12f8d7054201700903d0319dd44372d687c613e9d280b0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_basecolor.png",
+      "sha256": "b933ce93b0d32cb6f107de551b4e4ff2280c5f934be8b593ebc824d81a4189a7",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_basecolor.png",
+      "source_sha256": "b933ce93b0d32cb6f107de551b4e4ff2280c5f934be8b593ebc824d81a4189a7",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_roughness.png",
+      "sha256": "611b4b228a7218a45c7021fecb959d26063894c0b0f4df5894d8bae959322e6a",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodphosphor_roughness.png",
+      "source_sha256": "611b4b228a7218a45c7021fecb959d26063894c0b0f4df5894d8bae959322e6a",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_ao.png",
+      "sha256": "b4ac9c4ea9a7e3ecc3c09ba0148f84c6b88dbcc5f36f35a46ccbd351ab8e5593",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_ao.png",
+      "source_sha256": "b4ac9c4ea9a7e3ecc3c09ba0148f84c6b88dbcc5f36f35a46ccbd351ab8e5593",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_basecolor.png",
+      "sha256": "98def1a81942bf365b87ed6b707096e30bbb10de0be4410e01d97f3dcb81192c",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_basecolor.png",
+      "source_sha256": "98def1a81942bf365b87ed6b707096e30bbb10de0be4410e01d97f3dcb81192c",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_normal.png",
+      "sha256": "13c32fdb790f0d63c235e2e641e3f0d536f79b41250207553f105b78fb50eeb5",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_normal.png",
+      "source_sha256": "13c32fdb790f0d63c235e2e641e3f0d536f79b41250207553f105b78fb50eeb5",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_roughness.png",
+      "sha256": "98059c29f7a1f842b76042bfa010a2e4a456e876527452c6bc4a4c6f75c2a701",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/floodreflector_roughness.png",
+      "source_sha256": "98059c29f7a1f842b76042bfa010a2e4a456e876527452c6bc4a4c6f75c2a701",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_ao.png",
+      "sha256": "31b871ab9d6e880209567fc5f36f669782a2488efd87ba197bfdfb7348d5282a",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_ao.png",
+      "source_sha256": "31b871ab9d6e880209567fc5f36f669782a2488efd87ba197bfdfb7348d5282a",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_basecolor.png",
+      "sha256": "0f623d50c57c8e21857d69c44e5fb8f4477647d818926893b9f73179f96e4ed4",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_basecolor.png",
+      "source_sha256": "0f623d50c57c8e21857d69c44e5fb8f4477647d818926893b9f73179f96e4ed4",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_normal.png",
+      "sha256": "adf0d840b43567d71e23ed0b5c062488eb147cecc206dfb50a0b8a9d72917867",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_normal.png",
+      "source_sha256": "adf0d840b43567d71e23ed0b5c062488eb147cecc206dfb50a0b8a9d72917867",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_roughness.png",
+      "sha256": "5306bc11fcf2210a60bd367d8f496dbe89f1fd6c1a51ac6730dab8c085e44a76",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldanodised_roughness.png",
+      "source_sha256": "5306bc11fcf2210a60bd367d8f496dbe89f1fd6c1a51ac6730dab8c085e44a76",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_ao.png",
+      "sha256": "b52b9ba6063b8c1880a33fcfa813d0c1672726a1122c3279952b6c08a6e4b440",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_ao.png",
+      "source_sha256": "b52b9ba6063b8c1880a33fcfa813d0c1672726a1122c3279952b6c08a6e4b440",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_basecolor.png",
+      "sha256": "012270cdef5f3369637cfe74651a7e9d4338415660f0052a38c968b5d67298fb",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_basecolor.png",
+      "source_sha256": "012270cdef5f3369637cfe74651a7e9d4338415660f0052a38c968b5d67298fb",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_normal.png",
+      "sha256": "7fcf0563b9009b3050f4682b1868657e9a6defd775f63d506fcb2b56d6fd72ce",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_normal.png",
+      "source_sha256": "7fcf0563b9009b3050f4682b1868657e9a6defd775f63d506fcb2b56d6fd72ce",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_roughness.png",
+      "sha256": "09a638e1332c0eb2bb39e3560100448f3606b56eb7b03a4faa6809fa15c677a2",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/goldkapton_roughness.png",
+      "source_sha256": "09a638e1332c0eb2bb39e3560100448f3606b56eb7b03a4faa6809fa15c677a2",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_ao.png",
+      "sha256": "e165cc44b404aa584b538a73cb1fe8c641eda3e693cd3d59473b6ab1a7dbc91d",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_ao.png",
+      "source_sha256": "e165cc44b404aa584b538a73cb1fe8c641eda3e693cd3d59473b6ab1a7dbc91d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_basecolor.png",
+      "sha256": "7c100d03b7acd37a6175a2932b041f7e23198524e02532717f5df9f1cced1210",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_basecolor.png",
+      "source_sha256": "7c100d03b7acd37a6175a2932b041f7e23198524e02532717f5df9f1cced1210",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_normal.png",
+      "sha256": "e2509ecb89d27b23eb5708ced080528d48f723e1bb3319af960fa84970a0fba0",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_normal.png",
+      "source_sha256": "e2509ecb89d27b23eb5708ced080528d48f723e1bb3319af960fa84970a0fba0",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_roughness.png",
+      "sha256": "b8ac8c61ae0b8b4521ee95b931f6abde9d59b39d5bc340a7ade0871a8bcab5bf",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessblack_roughness.png",
+      "source_sha256": "b8ac8c61ae0b8b4521ee95b931f6abde9d59b39d5bc340a7ade0871a8bcab5bf",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_ao.png",
+      "sha256": "db4c0929e8fd48d46064c95e734b34588add7f457ecb7338c3da758747204da6",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_ao.png",
+      "source_sha256": "db4c0929e8fd48d46064c95e734b34588add7f457ecb7338c3da758747204da6",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_basecolor.png",
+      "sha256": "45ecbd792a94ed32275898c0e05a80bcec37c83507fee95b9b942d82d7979976",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_basecolor.png",
+      "source_sha256": "45ecbd792a94ed32275898c0e05a80bcec37c83507fee95b9b942d82d7979976",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_metallic.png",
+      "sha256": "71bcceeffe96214af10f7fa875aa302863e5fb08811d34ab81ea157b2dc901ae",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_metallic.png",
+      "source_sha256": "71bcceeffe96214af10f7fa875aa302863e5fb08811d34ab81ea157b2dc901ae",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_normal.png",
+      "sha256": "d06292e9e7838e78d3bf91d5bd23f0485275f84b639fe5199a29b6df05b6b951",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_normal.png",
+      "source_sha256": "d06292e9e7838e78d3bf91d5bd23f0485275f84b639fe5199a29b6df05b6b951",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_roughness.png",
+      "sha256": "4c7c6260483db6a981111feaee5fb2d0895f102f8956b08cf4fe68f10f1014b7",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/harnessgold_roughness.png",
+      "source_sha256": "4c7c6260483db6a981111feaee5fb2d0895f102f8956b08cf4fe68f10f1014b7",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/label_ao.png",
+      "sha256": "65b978a422f2d3283e4a4113f3786a92950c24f1eb50c567335273c0e3207176",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/label_ao.png",
+      "source_sha256": "65b978a422f2d3283e4a4113f3786a92950c24f1eb50c567335273c0e3207176",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/label_basecolor.png",
+      "sha256": "b168eb146bdedbb728bd5e49536939c7b65ac2a370d97d69818e4c307c82b266",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/label_basecolor.png",
+      "source_sha256": "b168eb146bdedbb728bd5e49536939c7b65ac2a370d97d69818e4c307c82b266",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/label_metallic.png",
+      "sha256": "8a2c6d2ac8c6acff1720f3915a3dc8ab977b3cbbb7db751e28a5c0bc5a9df790",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/label_metallic.png",
+      "source_sha256": "8a2c6d2ac8c6acff1720f3915a3dc8ab977b3cbbb7db751e28a5c0bc5a9df790",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/label_normal.png",
+      "sha256": "118f8fefd44b3547a4204a15cd2b4c826d6c1ffcc407e04764cbe93b5f04e256",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/label_normal.png",
+      "source_sha256": "118f8fefd44b3547a4204a15cd2b4c826d6c1ffcc407e04764cbe93b5f04e256",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/label_roughness.png",
+      "sha256": "cc709ea5bfee5f096cb5ce4b4b12955604cc148d62af85784ec7fd35036a209b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/label_roughness.png",
+      "source_sha256": "cc709ea5bfee5f096cb5ce4b4b12955604cc148d62af85784ec7fd35036a209b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lensglass_ao.png",
+      "sha256": "3ada534a0db0603926217bbdd7cfa92b6923919781ac6f7ad17690cb996cf5e5",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lensglass_ao.png",
+      "source_sha256": "3ada534a0db0603926217bbdd7cfa92b6923919781ac6f7ad17690cb996cf5e5",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lensglass_basecolor.png",
+      "sha256": "dd2a8bd348a0d2cd6a556104ed56eb9cb772c1395c9cf00c0fe8f459ee7824f1",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lensglass_basecolor.png",
+      "source_sha256": "dd2a8bd348a0d2cd6a556104ed56eb9cb772c1395c9cf00c0fe8f459ee7824f1",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lensglass_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lensglass_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lensglass_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lensglass_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lensglass_roughness.png",
+      "sha256": "d613eb32933d59276a020f6731b873ac110684405388ca4ccce7432ad6aefc68",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lensglass_roughness.png",
+      "source_sha256": "d613eb32933d59276a020f6731b873ac110684405388ca4ccce7432ad6aefc68",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_ao.png",
+      "sha256": "19c9c0edaac7142427345aa2e9594c2c9fd38c79d99c637aed8ea33c51f4e88e",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_ao.png",
+      "source_sha256": "19c9c0edaac7142427345aa2e9594c2c9fd38c79d99c637aed8ea33c51f4e88e",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_basecolor.png",
+      "sha256": "4f1d6234ed8d56cdc149c5a44ecce6923d391b9089ee0e3f92fe13d1fb8a88d5",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_basecolor.png",
+      "source_sha256": "4f1d6234ed8d56cdc149c5a44ecce6923d391b9089ee0e3f92fe13d1fb8a88d5",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_roughness.png",
+      "sha256": "88ab12b5dc9ef21877fcc2b6a0d3812391b17ccb81cf348560936b1b5d458361",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/lidarglass_roughness.png",
+      "source_sha256": "88ab12b5dc9ef21877fcc2b6a0d3812391b17ccb81cf348560936b1b5d458361",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_ao.png",
+      "sha256": "4aa4c92444096c67ccbd683137aad0a886e90ea67a195b6407da30e7c3bd5b2d",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_ao.png",
+      "source_sha256": "4aa4c92444096c67ccbd683137aad0a886e90ea67a195b6407da30e7c3bd5b2d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_basecolor.png",
+      "sha256": "ce970658bb0fac0890f00a27974a721281df5cfaedb2b69548c49377c7a223a2",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_basecolor.png",
+      "source_sha256": "ce970658bb0fac0890f00a27974a721281df5cfaedb2b69548c49377c7a223a2",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_normal.png",
+      "sha256": "b73fca5b4a34dac801debc7586e1f1d42e9e614257e18486bec366be1dfb2243",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_normal.png",
+      "source_sha256": "b73fca5b4a34dac801debc7586e1f1d42e9e614257e18486bec366be1dfb2243",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_roughness.png",
+      "sha256": "187d71b33d4f5c40a6c3c1b72fb7b5b3ba633bf6fb3b400433b7971025754b12",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/opticalblack_roughness.png",
+      "source_sha256": "187d71b33d4f5c40a6c3c1b72fb7b5b3ba633bf6fb3b400433b7971025754b12",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_ao.png",
+      "sha256": "4e089d33e3a6c19c5c0dc103bfb2fb05342d4ab8dd25673472601d264b318ad3",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_ao.png",
+      "source_sha256": "4e089d33e3a6c19c5c0dc103bfb2fb05342d4ab8dd25673472601d264b318ad3",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_basecolor.png",
+      "sha256": "6e2e85c9857d05464c8130fa20613cfbb6e0cb9a9c07dc9e79a04805c15cdaf5",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_basecolor.png",
+      "source_sha256": "6e2e85c9857d05464c8130fa20613cfbb6e0cb9a9c07dc9e79a04805c15cdaf5",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_normal.png",
+      "sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_normal.png",
+      "source_sha256": "e8a7c51e5513cb6989ebc7494110b2f6b9a92cf28d24767ea6ee564916d2b568",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_roughness.png",
+      "sha256": "f917ae072e5f58a571f0fb41c0c09a09a44d7aca68ca109ffe21295731b97347",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorholeblack_roughness.png",
+      "source_sha256": "f917ae072e5f58a571f0fb41c0c09a09a44d7aca68ca109ffe21295731b97347",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_ao.png",
+      "sha256": "c93a1d38ad23063523f52f5d64c0975bbb4d13e71ebefc2414a29571dbe8dcb1",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_ao.png",
+      "source_sha256": "c93a1d38ad23063523f52f5d64c0975bbb4d13e71ebefc2414a29571dbe8dcb1",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_basecolor.png",
+      "sha256": "73b14220da01ef90749051cee6b4fa6378c401de89ad23bd064a9b6bc378afa3",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_basecolor.png",
+      "source_sha256": "73b14220da01ef90749051cee6b4fa6378c401de89ad23bd064a9b6bc378afa3",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_normal.png",
+      "sha256": "68199d7baca18d147997f3ca2a74dcfa77b65962714ebc90b2546125c03ea98d",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_normal.png",
+      "source_sha256": "68199d7baca18d147997f3ca2a74dcfa77b65962714ebc90b2546125c03ea98d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_roughness.png",
+      "sha256": "407168552ecdea494de065e59f5d5610dc7be0831044b2e5b93d47ecda36a34b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/radiatorplate_roughness.png",
+      "source_sha256": "407168552ecdea494de065e59f5d5610dc7be0831044b2e5b93d47ecda36a34b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_ao.png",
+      "sha256": "f208be56993d95f4ed4defbe94896d9925a14b923126cb6349916b80f0e4ea5b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_ao.png",
+      "source_sha256": "f208be56993d95f4ed4defbe94896d9925a14b923126cb6349916b80f0e4ea5b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_basecolor.png",
+      "sha256": "07e74f38ab28d99ca49c82dd3452ae9e475936b3b23374322a9ebf7ad9fcbdf6",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_basecolor.png",
+      "source_sha256": "07e74f38ab28d99ca49c82dd3452ae9e475936b3b23374322a9ebf7ad9fcbdf6",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_normal.png",
+      "sha256": "d4590f560735c935b69bcb84e2fec9694a2f0ccc275c6635da854bdf14746fdc",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_normal.png",
+      "source_sha256": "d4590f560735c935b69bcb84e2fec9694a2f0ccc275c6635da854bdf14746fdc",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_roughness.png",
+      "sha256": "49b0df746e2edbfce595ce79df5c21dd334b198943b7d5752ed36990cc78c1fa",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/silverblanket_roughness.png",
+      "source_sha256": "49b0df746e2edbfce595ce79df5c21dd334b198943b7d5752ed36990cc78c1fa",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_ao.png",
+      "sha256": "474bc9ccb35f5a02cf0d91919da358b3b10e7cab27af53ef1ae3e0ce4d2754c7",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_ao.png",
+      "source_sha256": "474bc9ccb35f5a02cf0d91919da358b3b10e7cab27af53ef1ae3e0ce4d2754c7",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_basecolor.png",
+      "sha256": "d7abee42bcf71399eb1bc41c8baf5836e94f6a0e5d13b0fed0cd80fdd3ecf8c7",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_basecolor.png",
+      "source_sha256": "d7abee42bcf71399eb1bc41c8baf5836e94f6a0e5d13b0fed0cd80fdd3ecf8c7",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_normal.png",
+      "sha256": "97c38531b227964313f9ee2f29411f6c398adc94b05985fe6cb79d25985a7837",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_normal.png",
+      "source_sha256": "97c38531b227964313f9ee2f29411f6c398adc94b05985fe6cb79d25985a7837",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_roughness.png",
+      "sha256": "c29bf4faa49baebe9829a6ebaee43e7d58b52d244a8c29529f5e881a3d84d3a5",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarbusbar_roughness.png",
+      "source_sha256": "c29bf4faa49baebe9829a6ebaee43e7d58b52d244a8c29529f5e881a3d84d3a5",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarcell_ao.png",
+      "sha256": "5833dfbb9deca4488fada9eb5ca7034523d81658a1a95d72c6db4f3d37d8a24b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarcell_ao.png",
+      "source_sha256": "5833dfbb9deca4488fada9eb5ca7034523d81658a1a95d72c6db4f3d37d8a24b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarcell_basecolor.png",
+      "sha256": "620549b46d74a71649bb77a2c28b03c472969087a5476bcc6bc8c919c222c352",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarcell_basecolor.png",
+      "source_sha256": "620549b46d74a71649bb77a2c28b03c472969087a5476bcc6bc8c919c222c352",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarcell_metallic.png",
+      "sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarcell_metallic.png",
+      "source_sha256": "e7e746011b4aa5eb384e36b062d5d0689172afe30d3a2e0a40cd35696ea12d0b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarcell_normal.png",
+      "sha256": "54cfd0c69244dee3564024f0c4eea08d9fbe0ed09de5713700859da64d613871",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarcell_normal.png",
+      "source_sha256": "54cfd0c69244dee3564024f0c4eea08d9fbe0ed09de5713700859da64d613871",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/solarcell_roughness.png",
+      "sha256": "18508d0a3f477874016263c216b6da07f54f875ee4b5e062125f8c4be2d25a33",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/solarcell_roughness.png",
+      "source_sha256": "18508d0a3f477874016263c216b6da07f54f875ee4b5e062125f8c4be2d25a33",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/titanium_ao.png",
+      "sha256": "782518edfa05b8244c82dc3dc3602536a7e4378db828607374c310fe93027290",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/titanium_ao.png",
+      "source_sha256": "782518edfa05b8244c82dc3dc3602536a7e4378db828607374c310fe93027290",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/titanium_basecolor.png",
+      "sha256": "69287e3865082b6455383b13e72c6e6fe434dfe93930b5266f69a014c2a293c2",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/titanium_basecolor.png",
+      "source_sha256": "69287e3865082b6455383b13e72c6e6fe434dfe93930b5266f69a014c2a293c2",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/titanium_metallic.png",
+      "sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/titanium_metallic.png",
+      "source_sha256": "169bca061bc03a0f28be7e8e32b8d15aff2daa5def3ce38bf5e27569eb0356b9",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/titanium_normal.png",
+      "sha256": "d369d4e59bb5d71453faa9308a6ca7e9e2bba9aed698ccdbd8febd5279fb9923",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/titanium_normal.png",
+      "source_sha256": "d369d4e59bb5d71453faa9308a6ca7e9e2bba9aed698ccdbd8febd5279fb9923",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/titanium_roughness.png",
+      "sha256": "1e959eb3049baeb9bd8cfbc0a05ae08a8cf86a82cec62ef20652f32302fbf5c7",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/titanium_roughness.png",
+      "source_sha256": "1e959eb3049baeb9bd8cfbc0a05ae08a8cf86a82cec62ef20652f32302fbf5c7",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_ao.png",
+      "sha256": "ac64c430d8244f4ea4dfbca14699bb22f236c628d80fa8600c16b914522cad8b",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_ao.png",
+      "source_sha256": "ac64c430d8244f4ea4dfbca14699bb22f236c628d80fa8600c16b914522cad8b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_basecolor.png",
+      "sha256": "608c4ddf0c8b78cebfb7d8c2c2a8cbfbf3ecbb225825966f31c053872453d0be",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_basecolor.png",
+      "source_sha256": "608c4ddf0c8b78cebfb7d8c2c2a8cbfbf3ecbb225825966f31c053872453d0be",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_metallic.png",
+      "sha256": "334c4a79f661f8f9c215b7fd06284d5fb3fe7fd3822f10dc8842f85f664c9a7f",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_metallic.png",
+      "source_sha256": "334c4a79f661f8f9c215b7fd06284d5fb3fe7fd3822f10dc8842f85f664c9a7f",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_normal.png",
+      "sha256": "ba881d83a0ad873404fe95964048e58d95b9c2e482cd153c12e139b0850bfa30",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_normal.png",
+      "source_sha256": "ba881d83a0ad873404fe95964048e58d95b9c2e482cd153c12e139b0850bfa30",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_roughness.png",
+      "sha256": "88187d2e16a57884ea9f0fde58ce53157700f1e72f604cf623e7c26b4ef2238d",
+      "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/textures/whitepaint_roughness.png",
+      "source_sha256": "88187d2e16a57884ea9f0fde58ce53157700f1e72f604cf623e7c26b4ef2238d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+      "sha256": "a8db3f5cc302722abe71d54a189a3ee5aff596f50e546494d74ab21b2fcfcbd0",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+      "source_sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/appearance_fixes_v1.usdc",
+      "sha256": "a4c7b6b1791d4ac90c505bb0d29382228cad52cfd262b5d610a83d21c8943eda",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/appearance_fixes_v1.usdc",
+      "source_sha256": "017ee3ea6ffe03c908af5caaabcbea8923c596149b6de9c0d35f261b9097ecac",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/bus_surface_v1.usda",
+      "sha256": "24dee5a8c75d372c78367a90b273d63c3c2bc0203b5f4b9267ad3a462901a749",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/bus_surface_v1.usda",
+      "source_sha256": "fe49b15891c1af93d86f2c1d15fa1470ce22bd00e6aad3f9c3b49c6e6a181456",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/component_subtrees.usda",
+      "sha256": "8738bb72b8fb8813d48cf629074fd6dec37980f2790a576e8f36c70b3e7d0b72",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/component_subtrees.usda",
+      "source_sha256": "8738bb72b8fb8813d48cf629074fd6dec37980f2790a576e8f36c70b3e7d0b72",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/environment_epoch.usda",
+      "sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/environment_epoch.usda",
+      "source_sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/lighting_presets_v1.usda",
+      "sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/lighting_presets_v1.usda",
+      "source_sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/material_library_v1.usda",
+      "sha256": "7416bc5b2e80ebde062671f44bb46a738cc768eb402596e0468e25700f635129",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/material_library_v1.usda",
+      "source_sha256": "873fba090b1863a9b61ae99a4b26d74cb04287b94ecb90df4f64d21876435bea",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/measured_materials_v1.usda",
+      "sha256": "f9613a01b59a523647e60a9f2ca18ca05ca8ff8abdb95e5840bccf12fde927b5",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/measured_materials_v1.usda",
+      "source_sha256": "c46488d437d93c9607d89e0749a0e0bdd61c04cac55fe67f57a4d9a3bd9a17da",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/mli_and_truss_v1.usda",
+      "sha256": "4ea28afe8a81921ad38070917941b72c8cfb9714001b16d8407b7c9b9a10b3ee",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/mli_and_truss_v1.usda",
+      "source_sha256": "2c8f45b3e85380199aec71cf3acb44ec9b1327d343e5860bc066a76b8be335a6",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/physics_v1.usda",
+      "sha256": "7d4a4485e47e07ef3c22f9fdbefff2907c8c341d23376b3ed9f4f6c2b30be91d",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/physics_v1.usda",
+      "source_sha256": "7d4a4485e47e07ef3c22f9fdbefff2907c8c341d23376b3ed9f4f6c2b30be91d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/primary_mirror_segments.usda",
+      "sha256": "a90ba6550194f4d296f5098ef30051100bd33ef574b2a5678e37247aef74b631",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/primary_mirror_segments.usda",
+      "source_sha256": "a90ba6550194f4d296f5098ef30051100bd33ef574b2a5678e37247aef74b631",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/residual_labels.usda",
+      "sha256": "ba1eaae89b7297bd260a682faef79e5faa0607d713f644eaa004be83b8f20d49",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/residual_labels.usda",
+      "source_sha256": "ba1eaae89b7297bd260a682faef79e5faa0607d713f644eaa004be83b8f20d49",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/scene_compose_v1.usda",
+      "sha256": "48d023de1bbe15eaebe0c3d72e1922dd052b30e857ae6291b64e948678f6c3aa",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/scene_compose_v1.usda",
+      "source_sha256": "48d023de1bbe15eaebe0c3d72e1922dd052b30e857ae6291b64e948678f6c3aa",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/semantics_and_zones.usda",
+      "sha256": "efbd937a84e566bd3f37dd4bc048d7f7408eef1c20670dd5e644673727828d65",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/semantics_and_zones.usda",
+      "source_sha256": "efbd937a84e566bd3f37dd4bc048d7f7408eef1c20670dd5e644673727828d65",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_brushed02_1k_normal.png",
+      "sha256": "b4020fbfc39959e378f2e672744434267ab84b7471dfdaa4559b6189480394a8",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_brushed02_1k_normal.png",
+      "source_sha256": "b4020fbfc39959e378f2e672744434267ab84b7471dfdaa4559b6189480394a8",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_f1_b_1k_normal.png",
+      "sha256": "3719fa72ab7285887ce17e71589191c6105b1b7bffbd8819fb184f16721d236d",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_f1_b_1k_normal.png",
+      "source_sha256": "3719fa72ab7285887ce17e71589191c6105b1b7bffbd8819fb184f16721d236d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_f3_b_1k_normal.png",
+      "sha256": "477032185843a28901024b47e8cbababbee2e037570b61d668a59f6b666c7c6c",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_f3_b_1k_normal.png",
+      "source_sha256": "477032185843a28901024b47e8cbababbee2e037570b61d668a59f6b666c7c6c",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_sa_b3_normal.png",
+      "sha256": "3575a777e106ddab9226b983b2d70999f39403ff4ee83dd0c7353890b70ff91b",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_sa_b3_normal.png",
+      "source_sha256": "3575a777e106ddab9226b983b2d70999f39403ff4ee83dd0c7353890b70ff91b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_sa_c3.png",
+      "sha256": "d834ca762d13935bcb61a1a206cee0b4078680dd57ea5081f91e6e67eb45ae36",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_sa_c3.png",
+      "source_sha256": "d834ca762d13935bcb61a1a206cee0b4078680dd57ea5081f91e6e67eb45ae36",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_shield_wrinkled_v4_2k_normal.png",
+      "sha256": "d7e75491a6031123f3cae352ebbd8933f5025a69a024bec1b55c796dda5686db",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_shield_wrinkled_v4_2k_normal.png",
+      "source_sha256": "d7e75491a6031123f3cae352ebbd8933f5025a69a024bec1b55c796dda5686db",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_ssm_normal.png",
+      "sha256": "4858332986b11b109d822878d862fc76b604a2c36e1c8ee48dad10d5953e3cd3",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/09_jwst_a_ssm_normal.png",
+      "source_sha256": "4858332986b11b109d822878d862fc76b604a2c36e1c8ee48dad10d5953e3cd3",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/aluminised_kapton_membrane_detail_normal.png",
+      "sha256": "9af7a8e1d27e78ff0ac0116aaf2d518c1e853f3a66c1ddcbbf5e457642b9e45c",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/aluminised_kapton_membrane_detail_normal.png",
+      "source_sha256": "9af7a8e1d27e78ff0ac0116aaf2d518c1e853f3a66c1ddcbbf5e457642b9e45c",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/black_kapton_mli_detail_normal.png",
+      "sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/black_kapton_mli_detail_normal.png",
+      "source_sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/si_coated_kapton_blanket_detail_normal.png",
+      "sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/si_coated_kapton_blanket_detail_normal.png",
+      "source_sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/si_coated_kapton_membrane_detail_normal.png",
+      "sha256": "9af7a8e1d27e78ff0ac0116aaf2d518c1e853f3a66c1ddcbbf5e457642b9e45c",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/si_coated_kapton_membrane_detail_normal.png",
+      "source_sha256": "9af7a8e1d27e78ff0ac0116aaf2d518c1e853f3a66c1ddcbbf5e457642b9e45c",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/silver_mli_detail_normal.png",
+      "sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/textures/silver_mli_detail_normal.png",
+      "source_sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/jwst_inspect_scene/versions/v2/layers/topology_repairs.usdc",
+      "sha256": "fd2eb15b4439bba63af74fcd695d4a3d3b0d748e024ff98def02accbcc8106fe",
+      "source": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/layers/topology_repairs.usdc",
+      "source_sha256": "42e868702999a1b7d9ccbd8df38a2333419d12524dbe41788eda4dcf6560e7df",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/label_zone_contract/versions/v1_r4/run/surface_registry_v2.json",
+      "sha256": "5b109a28c3ec6961fac60c1420d38b2634b34d9b2ceeafbb700605dcd0ad9352",
+      "source": "/data/shared/assets/digital_twin/label_zone_contract/versions/v1_r4/run/surface_registry_v2.json",
+      "source_sha256": "5b109a28c3ec6961fac60c1420d38b2634b34d9b2ceeafbb700605dcd0ad9352",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/appearance_fixes_v1.usdc",
+      "sha256": "ea4c59af6c78c70cc9f27840ce9303374222254754de7d957a56f93cd532b079",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/appearance_fixes_v1.usdc",
+      "source_sha256": "ee71d0106f8e52156972f89d2172c18588bedb6880c579c1b35cc221ed4774c6",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/bus_surface_v1.usda",
+      "sha256": "f0ed85cabc11f0db5d11591574f75eca2d0da90e069c01a4b2f10c07fce409a6",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/bus_surface_v1.usda",
+      "source_sha256": "59ed8067658efaaad408354c14789021c976a7055cadbfff6c6d9316543c1c38",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/component_subtrees.usdc",
+      "sha256": "d3be229b7d155657539099dc4cc467450d2e9cf8130c591459d639d1ebf962e0",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/component_subtrees.usdc",
+      "source_sha256": "ee83ab5bd1a084599bb31ba649b86beee18ea5b03891a57fc08377445757b1cb",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/environment_epoch.usda",
+      "sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/environment_epoch.usda",
+      "source_sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/lighting_presets_v1.usda",
+      "sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/lighting_presets_v1.usda",
+      "source_sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/material_library_v1.usda",
+      "sha256": "146e9b2f2d8c21afde799966b8f0d33464d578875ff9a96b725eb0a07acf94fd",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/material_library_v1.usda",
+      "source_sha256": "146e9b2f2d8c21afde799966b8f0d33464d578875ff9a96b725eb0a07acf94fd",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/measured_materials_v1.usda",
+      "sha256": "4f198b6f834f6ecd44bbba11535b2229981e5c31a509bb00dc88215a5ecc8cdb",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/measured_materials_v1.usda",
+      "source_sha256": "4f198b6f834f6ecd44bbba11535b2229981e5c31a509bb00dc88215a5ecc8cdb",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/mli_and_truss_v1.usda",
+      "sha256": "5513a66fa38a34a561308efc26c8bf6b3316ae1823fbd0508e5ad14e31ab20b9",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/mli_and_truss_v1.usda",
+      "source_sha256": "365a585c72673968cb5aa95e41684667ec9f9b5e683fbbb0645aa531c1d58d5c",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/physics_v1.usda",
+      "sha256": "afa489c545a1904bf664bc6ec6bc39305b3932fd3b1e09c474390038eb4e7945",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/physics_v1.usda",
+      "source_sha256": "afa489c545a1904bf664bc6ec6bc39305b3932fd3b1e09c474390038eb4e7945",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/primary_mirror_segments.usda",
+      "sha256": "a507562e2c1a6db43a5174c2ca2516ee97cdf0bb7a9e58405e86b61cf44f8271",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/primary_mirror_segments.usda",
+      "source_sha256": "20a18badd388c879a849cc68176f8852ba2bddc352bbc7ace07042af5f3af81b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/reference_demuxed.usdc",
+      "sha256": "7e1ff42ba35a5bc630f9db761d7e1bc37c910ccdda3e7a43bb56beae439f5e2c",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/reference_demuxed.usdc",
+      "source_sha256": "e72e0c0b3f5d85f1ef7019c4da87298e475375b7580fd8efa7b9c1bce8e6f748",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/residual_labels.usda",
+      "sha256": "95268994a79267cf5be197c53a070d66231b4a34fb901722ab36268aeb63d33d",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/residual_labels.usda",
+      "source_sha256": "95268994a79267cf5be197c53a070d66231b4a34fb901722ab36268aeb63d33d",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/scene_compose_v1.usda",
+      "sha256": "12697a01f943fd3f6bb8263c69c494274b9306f1def6b6c81f4bb6dfdc3d1b6b",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/scene_compose_v1.usda",
+      "source_sha256": "12697a01f943fd3f6bb8263c69c494274b9306f1def6b6c81f4bb6dfdc3d1b6b",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/semantics_and_zones.usda",
+      "sha256": "d73fd33aeacb62eb54addddd75d63b50a212d618a45ae09ac5fcd9f5e3096e09",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/semantics_and_zones.usda",
+      "source_sha256": "d73fd33aeacb62eb54addddd75d63b50a212d618a45ae09ac5fcd9f5e3096e09",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/textures/silver_mli_detail_normal.png",
+      "sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/textures/silver_mli_detail_normal.png",
+      "source_sha256": "ba539eab513518f97469d75cf3f3570bae9a17ff49264330e068c74ac34864ba",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/textures/solar_cells_cell_grid_colour.png",
+      "sha256": "89bafc7245157e9ac7ef8d65001489778bfd4cda237276a071f4cb28b4012bf2",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/textures/solar_cells_cell_grid_colour.png",
+      "source_sha256": "89bafc7245157e9ac7ef8d65001489778bfd4cda237276a071f4cb28b4012bf2",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/layers/topology_repairs.usdc",
+      "sha256": "73dab4d482c26d9cfe7ad57865dae7c37773696532df826fe53119e78a4dbc29",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/layers/topology_repairs.usdc",
+      "source_sha256": "4270d64397a4c1798dd5420659a1c3a2a319d1f6bd3619cd3499598adef06ff8",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda",
+      "sha256": "d00fe3017f279310eef1d5e199ded3772ff149faa00a1ed2804f0363299cbcc1",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda",
+      "source_sha256": "72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463",
+      "external": false
+    },
+    {
+      "path": "files/digital_twin/roman_inspect_scene/versions/v3/semantic_labels_v1.json",
+      "sha256": "96cb00f0e7ed8f55bb51bfd451f65d76cfb62894fbb056513768345480b66b6c",
+      "source": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/semantic_labels_v1.json",
+      "source_sha256": "96cb00f0e7ed8f55bb51bfd451f65d76cfb62894fbb056513768345480b66b6c",
+      "external": false
+    },
+    {
+      "path": "/data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr",
+      "sha256": "19a1351f00c386a6e5eec4d67af96d5fc71edf6a1189941579b9498b52e7589a",
+      "external": true
+    },
+    {
+      "path": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+      "sha256": "2ef613a2213de7b26a12a6e36ff80e536b4c096fa03d85ceae7e0755f04faf65",
+      "external": true
+    },
+    {
+      "path": "/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr",
+      "sha256": "af8ecc7a8d01bbb547c0f966442175f15f3a2bf63f361c9efcfe01c5d723cc8a",
+      "external": true
+    },
+    {
+      "path": "/data/shared/raw/roman_geometry/nasa-roman-model-a.usdc",
+      "sha256": "3fb1175f184d3f4727c59fbc2de452d8d7c687e202978eb9ec55590cadacaf93",
+      "external": true
+    }
+  ],
+  "native_modules": [
+    "OmniPBR.mdl",
+    "OmniPBR_ClearCoat.mdl",
+    "OmniSurface.mdl",
+    "gltf/pbr.mdl"
+  ]
+}

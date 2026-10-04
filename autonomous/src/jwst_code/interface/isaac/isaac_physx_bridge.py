@@ -5,8 +5,10 @@ navigation and actuator calculations to autonomous.environment.inspection_enviro
 """
 from __future__ import annotations
 
+import argparse
 import os
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import torch
@@ -69,6 +71,44 @@ class IsaacInspectionEnvCfg(DirectRLEnvCfg):
     )
 
 
+def build_environment_config(args: argparse.Namespace, run_config):
+    """Resolve one native environment configuration after the caller starts Isaac.
+
+    Flight and PPO training share this builder. Core configuration owns task rules and timing;
+    display_speed changes only the render interval, and this function creates no environment.
+    """
+    from interface.run_config import mission_config
+    from interface.policy_registry import load_policy_module
+
+    cfg = IsaacInspectionEnvCfg()
+    cfg.scene.num_envs = 1
+    cfg.sim.device = args.device
+    cfg.sim.render_interval = cfg.decimation * args.display_speed
+    cfg.seed = args.seed
+    cfg.scene_source = args.scene_source
+    cfg.group1_scene_mode = args.group1_scene_mode
+    cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
+    if args.scene_source == "group1":
+        from interface.group1.group1_inspector import inspector_mission
+
+        cfg.mission = inspector_mission(cfg.mission)
+    if run_config:
+        cfg.mission = mission_config(cfg.mission, run_config)
+    from autonomous.environment.parameter_settings import experiment_mission
+
+    cfg.mission = experiment_mission(cfg.mission, getattr(args, "experiment_plan", None))
+    policy = load_policy_module(args.controller, "isaac")
+    if hasattr(policy, "configure_mission"):
+        cfg.mission = policy.configure_mission(cfg.mission, args)
+    cfg.episode_length_s = args.max_steps * cfg.mission.dt_s
+    cfg.scene_usd_path = str(Path(args.scene_usd).expanduser().resolve())
+    cfg.group1_scene_usd_path = str(Path(args.group1_scene_usd).expanduser().resolve()) if args.group1_scene_usd else ""
+    cfg.target_usd_path = str(Path(args.target_usd).expanduser().resolve()) if args.target_usd else ""
+    if cfg.scene_source == "group1" and cfg.target_usd_path:
+        raise ValueError("--target-usd is only valid with --scene-source=simple")
+    return cfg
+
+
 class IsaacInspectionEnv(DirectRLEnv):
     """Adapt the native engine lifecycle to a simulator-independent task instance."""
 
@@ -85,6 +125,9 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._loaded_scene = None
         self._mission_origin_offset_m = (0., 0., 0.)
         self._visual_target_center_offset_m = (0., 0., 0.)
+        self.inspection_lighting = None
+        self._contact_monitor = None
+        self._contact_step_id = None
         super().__init__(cfg, render_mode, **kwargs)
 
         # Keep the task's integer episode limit; only adopt the actual engine control interval.
@@ -99,6 +142,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         self.task = InspectionEnvironment(
             self.mission_cfg, self.num_envs, self.device,
             visual_target_relative_m=visual_target_relative_m,
+            survey_geometry=self._loaded_scene.survey_geometry,
         )
 
         # Buffers are (environment, rigid body, XYZ), expressed in world axes and physical N / N*m units.
@@ -106,11 +150,35 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._forces_world_n = torch.zeros(self.num_envs, len(self._body_ids), 3, device=self.device)
         self._torques_world_nm = torch.zeros_like(self._forces_world_n)
         self._explicit_reset = False
+        self.external_dynamics = None
+        self.external_wrench = None
+        self._external_step = 0
 
         # Display reads the composed stage after the engine and task are ready.
         import omni.usd
 
         self._visualization = IsaacFlightVisualization(omni.usd.get_context().get_stage())
+        from interface.isaac.isaac_lighting import InspectionLighting
+
+        self.inspection_lighting = InspectionLighting(
+            omni.usd.get_context().get_stage(), self._loaded_scene.inspector_prim,
+        )
+        if self.sim.is_rendering:
+            self.inspection_lighting.bind_pose()
+        if self._contact_monitor is not None:
+            self._contact_monitor.start()
+
+    def close(self):
+        """Release contact callbacks and restore lamps before the native environment releases its scene."""
+        try:
+            if self._contact_monitor is not None:
+                self._contact_monitor.close()
+        finally:
+            try:
+                if self.inspection_lighting is not None:
+                    self.inspection_lighting.close()
+            finally:
+                super().close()
 
     def _setup_scene(self) -> None:
         """Load the selected USD and register its Inspector rigid body."""
@@ -137,6 +205,15 @@ class IsaacInspectionEnv(DirectRLEnv):
             flush=True,
         )
 
+        # Report API must exist when PhysX parses the body; native subscription starts after initialization.
+        if self.num_envs == 1:
+            from interface.isaac.isaac_contact_monitor import InspectorContactMonitor
+
+            context = omni.usd.get_context()
+            self._contact_monitor = InspectorContactMonitor(
+                context.get_stage(), self._loaded_scene.inspector_prim, stage_id=context.get_stage_id(),
+            )
+
         self._inspector = RigidObject(self.cfg.inspector)
         self.scene.rigid_objects["inspector"] = self._inspector
         self.scene.clone_environments(copy_from_source=False)
@@ -152,10 +229,14 @@ class IsaacInspectionEnv(DirectRLEnv):
         if seed is not None:
             self._pending_episode_seed = int(seed)
         self._explicit_reset = True
+        self._external_step = 0
         try:
             return super().reset(seed=seed, options=options)
         finally:
             self._explicit_reset = False
+            self._contact_step_id = None
+            if self._contact_monitor is not None:
+                self._contact_monitor.reset()
 
     def _reset_idx(self, env_ids):
         """Reset selected task histories and write their initial world poses/velocities into PhysX."""
@@ -191,6 +272,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         forces, torques = self.task.prepare_action(actions, quaternion)
         self._forces_world_n[:] = forces[:, None, :]
         self._torques_world_nm[:] = torques[:, None, :]
+        self._external_step = int(self.task.step_count[0])
 
     def _apply_action(self) -> None:
         """Apply the prepared world-frame wrench to the Inspector rigid body."""
@@ -199,9 +281,25 @@ class IsaacInspectionEnv(DirectRLEnv):
             forces, torques = self.task.physical_wrench(self._read_inspector_state().quaternion_xyzw)
             self._forces_world_n[:] = forces[:, None, :]
             self._torques_world_nm[:] = torques[:, None, :]
+        forces, torques = self._forces_world_n, self._torques_world_nm
+        if self.external_dynamics is not None:
+            import numpy as np
+            from scipy.spatial.transform import Rotation
+
+            state = self._read_inspector_state()
+            position = state.position_m[0].detach().cpu().numpy()
+            quaternion = state.quaternion_xyzw[0].detach().cpu().numpy()
+            # The provider uses the target's visual origin; physics continues in the existing local frame.
+            offset = np.asarray(self._visual_target_center_offset_m) - np.asarray(self._mission_origin_offset_m)
+            force, torque = self.external_dynamics.wrench(position - offset, Rotation.from_quat(quaternion).as_matrix(),
+                                                          self._external_step * self.step_dt)
+            self.external_wrench = {"force_n": force.tolist(), "torque_nm": torque.tolist(),
+                                    "simulation_seconds": self._external_step * self.step_dt}
+            forces = forces + torch.as_tensor(force, dtype=forces.dtype, device=self.device).reshape(1, 1, 3)
+            torques = torques + torch.as_tensor(torque, dtype=torques.dtype, device=self.device).reshape(1, 1, 3)
         self._inspector.permanent_wrench_composer.set_forces_and_torques_index(
-            forces=self._forces_world_n,
-            torques=self._torques_world_nm,
+            forces=forces,
+            torques=torques,
             body_ids=self._body_ids,
             is_global=True,
         )
@@ -275,7 +373,10 @@ class IsaacInspectionEnv(DirectRLEnv):
 
         if self._loaded_scene is None:
             raise RuntimeError("scene has not been loaded")
-        return self._loaded_scene.as_metadata()
+        metadata = self._loaded_scene.as_metadata()
+        metadata["collision_monitor"] = (self._contact_monitor.metadata() if self._contact_monitor is not None
+                                         else {"available": False, "reason": "Native contact monitor requires one environment"})
+        return metadata
 
     def set_abort_trigger_step(self, step):
         """Forward the configured abort schedule to the core task."""
@@ -285,6 +386,26 @@ class IsaacInspectionEnv(DirectRLEnv):
     def set_episode_step_limit(self, steps):
         """Forward an experiment's bounded deadline; core termination still owns native auto-reset."""
         self.task.set_episode_step_limit(steps)
+
+    def compensate_manual_step(self):
+        """Keep native physical time advancing while manual control preserves the automatic budget."""
+        self.task.compensate_manual_step()
+
+    def enable_interactive_recovery(self, enabled=True):
+        """Enable only the runtime's explicitly interactive Scripted recovery mode."""
+        self.task.enable_interactive_recovery(enabled)
+
+    def set_manual_control(self, active):
+        """Tell the core whether commands are manually assisted before its native done callback runs."""
+        self.task.set_manual_control(active)
+
+    def request_manual_recovery(self):
+        """Ask the core to start a bounded recovery from current native kinematics, without moving the body."""
+        return self.task.request_manual_recovery(self._read_inspector_state())
+
+    def note_runtime_failure(self, reason):
+        """Finalize task safety/recovery state without accepting an invalid physical sample."""
+        return self.task.note_runtime_failure(reason)
 
     # ====================================================================================================
     # INTERNAL STATE READING, TASK EVALUATION AND DISPLAY
@@ -310,13 +431,30 @@ class IsaacInspectionEnv(DirectRLEnv):
     def _evaluate_task_step(self):
         """Delegate to the core's step cache; reward/done callbacks must not advance task history twice."""
 
-        return self.task.step(self._read_inspector_state(), self.episode_length_buf, step_id=self.common_step_counter)
+        state = self._read_inspector_state()
+        if self._contact_step_id != self.common_step_counter:
+            # Validate once at the control-step boundary, not once per sensor read or physics substep.
+            components = (state.position_m, state.quaternion_xyzw,
+                          state.linear_velocity_mps, state.angular_velocity_radps)
+            invalid = (~torch.isfinite(torch.cat(components, dim=-1)).all(dim=-1)
+                       | (torch.linalg.vector_norm(state.quaternion_xyzw, dim=-1) < 1e-6))
+            if bool(invalid.any()):
+                reason = "PhysX returned invalid Inspector state; flight stopped"
+                self.task.note_runtime_failure(reason)
+                raise RuntimeError(reason)
+            detected, available = self._contact_monitor.snapshot() if self._contact_monitor is not None else (None, False)
+            self.task.update_collision_observation(detected, available)
+            self._contact_step_id = self.common_step_counter
+        return self.task.step(state, self.episode_length_buf, step_id=self.common_step_counter)
 
     def _update_visualization(self, state: TargetRelativeState) -> None:
         """Forward environment 0's world pose and core-computed camera pointing to the display adapter."""
 
         boresight, _, aligned = self.task.compute_camera_pointing(state)
         position_world_m = self._inspector.data.root_pos_w.torch[0].detach().cpu().tolist()
+        if self.inspection_lighting is not None and self.sim.is_rendering:
+            quaternion = state.quaternion_xyzw[0].detach().cpu().tolist()
+            self.inspection_lighting.sync_pose([*position_world_m, *quaternion])
         camera_boresight_world = boresight[0].detach().cpu().tolist()
         visual_target_world_m = (
             self.scene.env_origins[0] + self._mission_origin_offset[0] + self.task.visual_target[0]

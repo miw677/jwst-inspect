@@ -5,7 +5,7 @@ from interface.isaac.isaac_camera_display import CAMERA_ALIGNED_COLOR
 from interface.isaac.isaac_camera_display import CaptureCamera
 from interface.isaac.isaac_camera_display import IsaacFlightVisualization
 from interface.isaac.isaac_camera_display import OVERVIEW_CAMERA_DISTANCE_SCALE
-from interface.isaac.isaac_camera_display import build_usd_camera_world_matrix
+from interface.isaac.isaac_camera_display import build_usd_attachment_world_matrix
 from interface.isaac.isaac_camera_display import hide_flight_guides
 from interface.isaac.isaac_camera_display import pause_physics_for_rendering
 from interface.isaac.isaac_camera_display import overview_camera_view
@@ -205,7 +205,7 @@ def test_capture_does_not_switch_live_authoring_layer(usd_scene):
 @pytest.mark.parametrize("bad", [[0]*7, [1]*6, [1,2,3,0,0,float('nan'),1]])
 def test_camera_rejects_invalid_physx_pose(usd_scene, bad):
     from pxr import Gf
-    with pytest.raises(ValueError): build_usd_camera_world_matrix(bad, Gf.Matrix4d(1))
+    with pytest.raises(ValueError): build_usd_attachment_world_matrix(bad, Gf.Matrix4d(1))
 
 @pytest.mark.parametrize("fail", [False, True])
 @pytest.mark.parametrize("initial", [None, "inherited", "invisible"])

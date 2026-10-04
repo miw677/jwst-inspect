@@ -41,10 +41,14 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
     (tmp_path / "out").mkdir()
     (tmp_path / "run config.json").write_text('{}')
     root = Path(__file__).resolve().parents[2]
-    env = dict(os.environ, CONTROLLER="ppo", PPO_CHECKPOINT="saved run/model_18.pt",
+    # A CPU Slurm test runner must not donate its allocation/QOS to this fake GPU job.
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.startswith(("SLURM_", "SBATCH_", "SRUN_"))}
+    env = dict(environment, CONTROLLER="ppo", PPO_CHECKPOINT="saved run/model_18.pt",
                INSPECTION_ROOT=project.as_posix(), ISAACLAB_ROOT=lab.as_posix(),
                SCENE_USD=(project / "simple.usd").as_posix(), SCENE_SOURCE="simple",
                OUT_DIR=(tmp_path / "out").as_posix(), SLURM_JOB_ID="local-shell-test",
+               SLURM_JOB_PARTITION="batch",
                RUN_CONFIG="run config.json", RUN_ID="local-web-test",
                KIT_PORTABLE_ROOT=(tmp_path / 'kit-cache').as_posix(),
                JWST_STREAM_PUBLIC_IP="127.0.0.1", VALIDATION_FRAME="", TARGET_USD="",
@@ -90,9 +94,8 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
     output = argv[argv.index('--out-dir')+1]
     images = argv[argv.index('--group2-storage-root')+1]
     retention = argv[argv.index('--group2-retention-root')+1]
-    assert output == retention+'/'+identity+'/metrics'
-    assert images == retention+'/'+identity+'/group2_capture'
-    assert retention.endswith('/'+category)
+    assert output.endswith('/'+category+'/ppo/flights/cli/headless/'+identity+'/metrics')
+    assert images == retention == ''  # Learned-policy runs do not allocate new capture directories.
     assert '--run-config' not in argv
     # Dashboard streaming retains its explicit dashboard scope, never the manual one.
     env.update(OUT_DIR=(tmp_path/'dashboard/test/group1').as_posix(), RUN_ID='dashboard-child',
@@ -119,11 +122,11 @@ def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated)
     result, allocation, step, worker = launch(launcher, allocated=allocated, GPU_SHARDS="8")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not allocation and step
-    assert worker[worker.index("--device") + 1] == "cuda:0"
+    assert "--device" not in worker  # Shared launcher chooses the resolved controller's device.
     assert worker[worker.index("--controller") + 1] == "scripted"
 
 
 @pytest.mark.parametrize('launcher,allocated', [('run_batch.sbatch', 'shard:user:8')])
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
-    result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
+    result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17", CONTINUOUS="1")
     assert result.returncode == 17 and step and worker

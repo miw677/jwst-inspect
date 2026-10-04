@@ -1,0 +1,268 @@
+"""Prepare shared BC requests for Dashboard and CLI; preserve settings, inputs and time budgets."""
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+
+from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, training_space
+from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_HISTORY_STEPS, COLLECTION_ROUNDS
+from autonomous.behavior_cloning.workflow import ARTIFACT_FILES, STAGES, artifact_reference, verify_reference
+from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
+from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, episode_count_plan, validate_episode_count
+from autonomous.evaluation.artifact_io import read_json
+from interface.group1.group1_adapter import GROUP1_SCENE_MODES
+from interface.run_config import validate_config
+
+
+SCENARIOS = SCENARIO_FAMILIES
+EPISODE_COUNT_FIELDS = {"optimize": "validation_episodes", "collect": "episodes",
+                        "dagger": "dagger_episodes", "validate": "validation_episodes"}
+SETTINGS = {
+    "scene": "jwst", "scenarios": list(SCENARIOS), "trials": 1, "episodes": 40, "epochs": 100,
+    "steps": 12000, "seed": 20260904, "validation_episodes": 8,
+    "startup_trials": initial_exploration_sets(1), "history_steps": 4,
+    "parameter_space": {}, "training_space": {},
+    "training_trials": 12, "shortlist": 3, "collection_rounds": 3, "gpu_slices": 4,
+    "training_automl": True, "dagger_enabled": False, "dagger_rounds": 1, "dagger_episodes": 4,
+    "dagger_epochs": 100,
+    "patience": 15, "wall_time_override": False, "wall_minutes": 240, "continuous": True,
+    "survey_mode": "regions", "solar_dynamics": False,
+}
+INTEGER_RANGES = {
+    "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, 864000),
+    "seed": (0, 2000000000), "validation_episodes": (1, 100),
+    "startup_trials": (1, 500), "history_steps": (1, 32),
+    "patience": (1, 200), "training_trials": (1, 200),
+    "shortlist": (1, 10), "collection_rounds": (1, 10), "gpu_slices": (1, 32),
+    "dagger_rounds": (1, 10), "dagger_episodes": (1, 100), "dagger_epochs": (1, 500),
+}
+
+
+def validate_learning_settings(raw):
+    """Bound user-editable workflow options before creating a job or invoking native code."""
+    if not isinstance(raw, dict) or set(raw) - set(SETTINGS):
+        raise ValueError("Unknown learning settings")
+    value = {**deepcopy(SETTINGS), **deepcopy(raw)}
+    for key in ("training_automl", "dagger_enabled"):
+        if type(value[key]) is not bool:
+            raise ValueError(f"{key} must be a boolean")
+    if type(value["continuous"]) is not bool:
+        raise ValueError("continuous must be a boolean")
+    if value["survey_mode"] not in ("directional", "regions"):
+        raise ValueError("survey_mode must be directional or regions")
+    if type(value["solar_dynamics"]) is not bool or value["solar_dynamics"] and value["scene"] != "solar":
+        raise ValueError("solar_dynamics must be a boolean and is available only in Solar")
+    if type(value["wall_time_override"]) is not bool:
+        raise ValueError("wall_time_override must be a boolean")
+    if not value["wall_time_override"]:
+        value["wall_minutes"] = SETTINGS["wall_minutes"]
+    elif type(value["wall_minutes"]) is not int or not 1 <= value["wall_minutes"] <= 43200:
+        raise ValueError("wall_minutes must be an integer between 1 and 43200")
+    # Historical settings may contain a manual count; new runs always derive it from the total budget.
+    value["startup_trials"] = initial_exploration_sets(value["trials"])
+    value.update(history_steps=COLLECTION_HISTORY_STEPS, collection_rounds=COLLECTION_ROUNDS,
+                 patience=SETTINGS["patience"])
+    for key, (low, high) in INTEGER_RANGES.items():
+        if key in EPISODE_COUNT_FIELDS.values():
+            # Bounds and divisibility depend on the scheduled stage's actual artifact lineage.
+            continue
+        if type(value[key]) is not int or not low <= value[key] <= high:
+            raise ValueError(f"{key} must be an integer between {low} and {high}")
+    if value["scene"] not in ("simple", *GROUP1_SCENE_MODES):
+        raise ValueError("Invalid scene")
+    scenarios = value["scenarios"]
+    if (not isinstance(scenarios, list) or not scenarios or any(not isinstance(s, str) for s in scenarios)
+            or len(scenarios) != len(set(scenarios))
+            or any(name not in SCENARIOS for name in scenarios)):
+        raise ValueError("Choose at least one supported scenario")
+    if value["training_automl"] and value["shortlist"] > value["training_trials"]:
+        raise ValueError("Shortlist cannot exceed the training trial budget")
+    teacher_control_space(learning_base_config(value["scene"]), value["parameter_space"])
+    training_space(value["training_space"])
+    return value
+
+
+def learning_base_config(scene):
+    """Resolve the same scene defaults used by the worker without loading Torch, Optuna or Isaac."""
+    return validate_config({"scene": "simple" if scene == "simple" else "group1", "controller": "scripted",
+                            "group1_scene_mode": "solar" if scene == "simple" else scene,
+                            "stream": False, "capture": {"enabled": False}})
+
+
+def plan_learning_episodes(settings, stages, refs, *, study_settings=None):
+    """Resolve scheduled allocations from the artifact entering the pipeline, then its generated successors."""
+    requested = [stage for stage in stages if stage in EPISODE_COUNT_FIELDS]
+    if not requested:
+        return {}
+    if "optimize" in stages:
+        searched = list(settings["scenarios"])
+        validated = searched
+        if study_settings is not None:
+            searched = _scenario_names(study_settings["scenarios"])
+            validated = _scenario_names(study_settings["validation_scenarios"])
+    else:
+        _, teacher = _learning_lineage(stages, refs)
+        if teacher is None:
+            raise ValueError("Episode allocation requires the selected artifact's saved teacher lineage")
+        saved = read_json(verify_reference(teacher) / "settings.json")
+        if not isinstance(saved, dict) or not saved.get("scenarios"):
+            raise ValueError("The saved teacher has no recorded scenario families")
+        searched = _scenario_names(saved["scenarios"])
+        validated = _scenario_names(saved.get("validation_scenarios", saved["scenarios"]))
+    plans = {}
+    for stage in requested:
+        families = ([name for name in searched if name in validated] if stage == "collect"
+                    else validated if stage == "optimize" else searched)
+        plans[stage] = episode_count_plan(families, "validate" if stage == "optimize" else stage)
+    return plans
+
+
+def _scenario_names(cases):
+    """Read unique known families from recorded scenario names, retaining the shared display order."""
+    names = {case["name"].rsplit("_", 1)[0] for case in cases}
+    if not names or names - set(SCENARIOS):
+        raise ValueError("Saved scenario families are missing or unsupported")
+    return [name for name in SCENARIOS if name in names]
+
+
+def _learning_lineage(stages, refs):
+    """Select the entering artifact; irrelevant pickers cannot override a future generated teacher/model."""
+    if "optimize" in stages:
+        return {}, None
+    first = stages[0]
+    kind = "dataset" if first == "train" else "model" if first in ("dagger", "validate") else None
+    context = read_json(verify_reference(refs[kind]) / "learning_context.json", {}) if kind in refs else {}
+    teacher = context.get("teacher") or refs.get("teacher")
+    return context, teacher
+
+
+def estimate_learning_time(settings, stages, refs, history=(), *, study_settings=None):
+    """Plan one allocation from bounded work, input metadata and completed same-resource stage timings.
+
+    Initial rates are conservative planning assumptions, not measured GPU speed. Collection includes its
+    hard episode cap and replacement rounds; validation includes both policies and the final
+    batch. No model weights or dataset arrays are loaded in the CPU API.
+    """
+    context, teacher = _learning_lineage(stages, refs)
+    config = learning_base_config(settings["scene"])
+    if teacher:
+        teacher_path = verify_reference(teacher)
+        config = read_json(teacher_path / "teacher_run_config.json", config)
+    elif stages[0] in ("dagger", "validate") and "model" in refs:
+        config = read_json(verify_reference(refs["model"]) / "bc_run_config.json", config)
+    if study_settings is not None:
+        config = study_settings["base_config"]
+    base_steps = (config["episode_length_steps"] if teacher or stages[0] in ("dagger", "validate")
+                  or study_settings is not None else settings["steps"])
+    scene = config.get("group1_scene_mode") if config.get("scene") == "group1" else config.get("scene")
+    max_collection_steps = min(base_steps * 3, 864000)
+    scheduled_counts = {EPISODE_COUNT_FIELDS[name] for name in stages if name in EPISODE_COUNT_FIELDS}
+    count_settings = {field: settings[field] if field in scheduled_counts else SETTINGS[field]
+                      for field in set(EPISODE_COUNT_FIELDS.values())}
+    samples = count_settings["episodes"] * max_collection_steps
+    dataset = (refs.get("dataset") if "train" in stages and "collect" not in stages
+               else context.get("dataset") if "dagger" in stages and "train" not in stages else None)
+    if dataset is not None:
+        manifest = read_json(verify_reference(dataset) / "manifest.json", {})
+        counts = [episode.get("samples") for episode in manifest.get("episodes", [])
+                  if episode.get("qualified") and episode.get("completed") or (
+                      manifest.get("admission_policy") == "dagger_aggregate"
+                      and episode.get("sample_source") == "bc_rollout_teacher_labels"
+                      and episode.get("training_eligible") is True)]
+        if any(type(count) is not int or count < 1 for count in counts):
+            raise ValueError("Invalid dataset sample counts for automatic time estimation")
+        samples = sum(counts)
+        if samples < 1:
+            raise ValueError("Dataset has no complete training samples for automatic time estimation")
+    trials = settings["training_trials"] if settings.get("training_automl", True) else 1
+    candidates = settings["shortlist"] if settings.get("training_automl", True) else 0
+    if "model" in refs and "train" not in stages:
+        search = read_json(verify_reference(refs["model"]) / "automl_search.json")
+        candidates = len(search.get("shortlist", [])) if search else 0
+    dagger_validation = "dagger" in stages or bool(context.get("dagger", {}).get("original_model"))
+    if "dagger" in stages:
+        candidates = 0  # One selected model is corrected, never every AutoML candidate.
+    validation_policies = 3 if dagger_validation else 2
+    work = {
+        "optimize": (settings["steps"] * (settings["trials"] * len(settings["scenarios"])
+                                           + 2 * count_settings["validation_episodes"]), settings["trials"] + 2),
+        "collect": (max_collection_steps * count_settings["episodes"] * COLLECTION_ROUNDS,
+                    count_settings["episodes"] * COLLECTION_ROUNDS),
+        "train": (samples * settings["epochs"] * trials, trials),
+        "dagger": (base_steps * count_settings["dagger_episodes"] * settings["dagger_rounds"] * 3,
+                   count_settings["dagger_episodes"] * settings["dagger_rounds"]),
+        "validate": (base_steps * count_settings["validation_episodes"] * validation_policies * (candidates + 1),
+                     validation_policies * (candidates + 1)),
+    }
+    if study_settings is not None:
+        study = study_settings
+        work["optimize"] = (config["episode_length_steps"] * (
+            study["budget"] * len(study["scenarios"]) + 2 * len(study["validation_scenarios"])), study["budget"] + 2)
+    for stage in ('optimize', 'validate'):
+        units, launches = work[stage]
+        steps = (config['episode_length_steps'] if study_settings else settings['steps']) if stage == 'optimize' else base_steps
+        work[stage] = (math.ceil(units * min(3, 864000 / steps)), launches)
+    defaults = {"optimize": .02, "collect": .02, "dagger": .02, "validate": .02, "train": .00002}
+    estimates = {}
+    for stage in stages:
+        units, launches = work[stage]
+        rates = []
+        for previous in history:
+            options = previous.get("settings", {})
+            if (options.get("gpu_slices") != settings["gpu_slices"]
+                    or previous.get("time_budget", {}).get("scene") != scene):
+                continue
+            measurement = previous.get("stage_timings", {}).get(stage, {})
+            plan = previous.get("time_budget", {}).get("stages", {}).get(stage, {})
+            seconds, previous_units = measurement.get("elapsed_seconds"), plan.get("work_units")
+            if (stage in previous.get("completed_stages", []) and isinstance(seconds, (int, float))
+                    and math.isfinite(seconds) and seconds > 0 and isinstance(previous_units, (int, float))
+                    and math.isfinite(previous_units) and previous_units > 0):
+                rates.append(seconds / previous_units)
+        rate = max(rates[:10]) if rates else defaults[stage]
+        # DAgger runs real flights and then numerical retraining on the accumulating dataset.
+        training_seconds = (settings["dagger_rounds"] * settings["dagger_epochs"]
+                            * (samples + units) * defaults["train"]) if stage == "dagger" else 0
+        estimates[stage] = {"work_units": units, "unit": "sample_epochs" if stage == "train" else "control_steps",
+                           "launches": launches, "seconds_per_unit": rate,
+                           "rate_source": "completed_stage_timings" if rates else "initial_planning_assumption",
+                           "estimated_seconds": math.ceil(120 * launches + units * rate + training_seconds)}
+    # Round up; a long workload is never silently truncated to the former eight-hour UI maximum.
+    wall_minutes = max(30, math.ceil((sum(item["estimated_seconds"] for item in estimates.values())
+                                     * 1.75 + 600) / 900) * 15)
+    return {"schema": "jwst-learning-time-budget-v1",
+            "wall_minutes": settings["wall_minutes"] if settings["wall_time_override"] else wall_minutes,
+            "estimated_wall_minutes": wall_minutes, "source": "manual" if settings["wall_time_override"] else "automatic",
+            "reserve_factor": 1.75, "startup_seconds_per_launch": 120, "stages": estimates,
+            "scene": scene, "gpu_slices": settings["gpu_slices"]}
+
+
+def prepare_learning_request(body, *, history=()):
+    """Resolve a browser or CLI request once, including artifact identity and automatic time budgeting."""
+    if not isinstance(body, dict) or set(body) - {"stage", "run_all", "settings", "inputs"}:
+        raise ValueError("Invalid learning request")
+    stage = body.get("stage")
+    if stage not in STAGES or type(body.get("run_all", False)) is not bool:
+        raise ValueError("Choose a learning stage")
+    supplied = body.get("settings", {})
+    settings = validate_learning_settings(supplied)
+    inputs = body.get("inputs", {})
+    if not isinstance(inputs, dict) or set(inputs) - set(ARTIFACT_FILES):
+        raise ValueError("Invalid artifact selection")
+    refs = {kind: artifact_reference(kind, path) for kind, path in inputs.items() if path}
+    required = {"optimize": (), "collect": ("teacher",), "train": ("dataset",),
+                "dagger": ("model",), "validate": ("model",)}
+    if any(kind not in refs for kind in required[stage]):
+        raise ValueError("Select the preceding result or import an existing artifact first")
+    stages = list(STAGES[STAGES.index(stage):]) if body.get("run_all") else [stage]
+    if not settings["dagger_enabled"] and stage != "dagger":
+        stages = [name for name in stages if name != "dagger"]
+    plans = plan_learning_episodes(settings, stages, refs)
+    for name, plan in plans.items():
+        field = EPISODE_COUNT_FIELDS[name]
+        if field not in supplied:
+            settings[field] = plan["default"]
+        count = validate_episode_count(settings[field], plan["families"], "validate" if name == "optimize" else name)
+        plan.update(count=count, per_scene_count=count // plan["scenario_count"])
+    return {"settings": settings, "inputs": refs, "stages": stages, "episode_plans": plans,
+            "time_budget": estimate_learning_time(settings, stages, refs, history)}

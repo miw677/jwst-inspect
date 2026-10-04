@@ -7,6 +7,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 import torch
 import pytest
+from tests.helpers import native_environment_config_builder
 
 
 @pytest.mark.parametrize("with_hover", [False, True])
@@ -15,9 +16,9 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
     import csv
     from autonomous.controllers.scripted_controller import ScriptedFlightController
     from autonomous.environment.definitions import MissionPhase
-    from autonomous.environment.inspection_environment import run_inspection
+    from autonomous.environment.flight_loop import run_inspection
     from autonomous.evaluation.metrics import recompute_episode_metrics
-    from interface.dashboard.dashboard_flights import FlightControl
+    from interface.flight_control import FlightControl
     from tests.helpers import recorder
 
     total_steps = 14 if with_hover else 8
@@ -98,7 +99,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
                 elif isinstance(value, (int, float)):
                     assert float(saved[field]) == pytest.approx(value, nan_ok=True)
                 else:
-                    assert saved[field] == str(value)
+                    assert saved[field] == ("" if value is None else str(value))
         with (tmp_path / "telemetry.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         assert len(rows) == total_steps * 2 and {r["episode_id"] for r in rows} == {"1", "2"}
@@ -115,8 +116,8 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
 
 def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path, monkeypatch):
     """A lifecycle pause suspends an active hover; resume does not turn it into a Continue command."""
-    from autonomous.evaluation.recorder import atomic_json
-    from interface.dashboard.dashboard_flights import FlightControl
+    from autonomous.evaluation.artifact_io import atomic_json
+    from interface.flight_control import FlightControl
     from tests.helpers import recorder
 
     cfg = replace(FreeFlyerConfig(), hold_min_steps=1)
@@ -137,7 +138,7 @@ def test_pause_and_resume_keep_hover_target_without_advancing_the_task(tmp_path,
             with pytest.raises(ValueError, match="unavailable"):
                 FlightControl.request(tmp_path, "continue_inspection")
             FlightControl.request(tmp_path, "resume")
-        monkeypatch.setattr("interface.dashboard.dashboard_flights.time.sleep", resume_after_display_poll)
+        monkeypatch.setattr("interface.flight_tasks.time.sleep", resume_after_display_poll)
         assert control.checkpoint(records) and records.state == "running"
         assert environment.flight_state()["phase"] == "hover"
         torch.testing.assert_close(environment._hover_position_m, anchor)
@@ -160,11 +161,14 @@ def test_runtime_capture_every_100_steps_preserves_noisy_policy_inputs(tmp_path,
     import json
     import sys
     from interface.isaac import isaac_simulation_adapter as runtime
+    monkeypatch.setattr(runtime, "_create_manual_controls", lambda *args, **kwargs: (None, None, None))
     from interface.group2 import group2_capture
     from launchers.run_autonomous import build_parser
     captured, transitions, closed, observations, actions = [], [], [], [], []
 
     class Engine:
+        device = 'cpu'
+
         def __init__(self, cfg):
             self.mission_cfg = replace(cfg.mission, sensor_noise_std=.01)
             self.step_dt = self.mission_cfg.dt_s
@@ -224,7 +228,8 @@ def test_runtime_capture_every_100_steps_preserves_noisy_policy_inputs(tmp_path,
 
     config = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig())
     monkeypatch.setitem(sys.modules, 'interface.isaac.isaac_physx_bridge',
-                        SimpleNamespace(IsaacInspectionEnv=Engine, IsaacInspectionEnvCfg=config))
+                        SimpleNamespace(IsaacInspectionEnv=Engine,
+                                        build_environment_config=native_environment_config_builder(config)))
     monkeypatch.setattr(runtime, 'select_overview_camera', lambda scene: None)
     monkeypatch.setattr(group2_capture, 'Group2Capture', Capture)
     results = []

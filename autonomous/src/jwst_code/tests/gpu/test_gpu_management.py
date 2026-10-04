@@ -8,16 +8,177 @@ from types import SimpleNamespace
 
 import pytest
 
-from autonomous.evaluation.recorder import atomic_json, read_json, merge_episode_recordings
+from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.evaluation.recorder import merge_episode_recordings
 from gpu.gpu_limits import account_limits, validate_resources, site_plan_rules
 from gpu.gpu_plan import official_plan_comment, select_plan, source_fingerprint
 from gpu.slurm_jobs import SlurmJobs, current_user
 
 
+def test_u2_profile_tracks_only_enabled_scripted_recording_sources(tmp_path):
+    from gpu.gpu_plan import workload_source_fingerprint
+    from launchers.run_gpu_task import describe_workload
+    from interface.run_config import defaults
+
+    config = defaults()
+    enabled = describe_workload({'kind': 'flight', 'config': config})
+    disabled = describe_workload({'kind': 'flight', 'config': {**config, 'u2_handoff': False}})
+    assert enabled['config']['u2_handoff'] is True
+    assert disabled['config']['u2_handoff'] is False
+    assert config['capture']['enabled'] is True  # Sampling never mutates the submitted config.
+    learning = {**enabled, 'config': {**enabled['config'], 'u2_handoff': False},
+                'identity': {'stage': 'optimize'}}
+    path = tmp_path / 'interface/group2/u2_recording.py'
+    path.parent.mkdir(parents=True)
+    path.write_text('before')
+    before = {name: workload_source_fingerprint(tmp_path, workload)
+              for name, workload in [('enabled', enabled), ('disabled', disabled), ('learning', learning)]}
+    path.write_text('recording implementation changed')
+    assert workload_source_fingerprint(tmp_path, enabled) != before['enabled']
+    assert workload_source_fingerprint(tmp_path, disabled) == before['disabled']
+    assert workload_source_fingerprint(tmp_path, learning) == before['learning']
+
+
+@pytest.mark.parametrize('policy,enabled', [('scripted', False), ('bc', True)])
+def test_learning_resource_sample_matches_actual_controller_recording(tmp_path, monkeypatch, policy, enabled):
+    from launchers.run_gpu_task import describe_workload
+    from autonomous.behavior_cloning import workflow
+
+    request = tmp_path / 'request.json'
+    atomic_json(request, {'settings': {}})
+    monkeypatch.setattr(workflow, 'describe_learning_workload',
+                        lambda *args, **kwargs: {'config': {'controller': policy, 'u2_handoff': True}})
+    actual = describe_workload({'kind': 'learning', 'request_path': str(request)}, stage='optimize')
+    assert actual['config']['u2_handoff'] is enabled
+
+
+def test_parallel_u2_index_retains_missing_and_failed_packages(tmp_path):
+    from launchers.run_autonomous import _headless_handoff_collection
+
+    output = tmp_path / 'flight/metrics'
+    paths = [output / 'parallel' / f'episode_{index:05d}' for index in range(1, 4)]
+    root = tmp_path / 'group2/u2_handoff/flight'
+    with pytest.raises(RuntimeError, match='worker interrupted'):
+        with _headless_handoff_collection({'controller': 'scripted'}, output, paths, 'flight', root) as packages:
+            assert packages == [root / f'episode_{index:05d}' for index in range(1, 4)]
+            atomic_json(packages[0] / 'manifest.json', {'status': 'completed', 'finalized': True})
+            atomic_json(packages[1] / 'manifest.json', {'status': 'running', 'finalized': False})
+            raise RuntimeError('worker interrupted')
+    index = read_json(root / 'manifest.json')
+    assert index['status'] == 'failed' and index['finalized'] is True
+    assert index['members'] == ['episode_00001', 'episode_00002']
+    assert index['failed'] == ['episode_00002'] and index['missing'] == ['episode_00003']
+    assert index['error'] == 'RuntimeError: worker interrupted'
+    with _headless_handoff_collection({'controller': 'scripted', 'u2_handoff': False}, output,
+                                      paths, 'disabled', tmp_path / 'disabled') as packages:
+        assert packages == [None, None, None]
+    assert not (tmp_path / 'disabled').exists()
+
+
+@pytest.mark.parametrize('failure_mode,worker_fails', [
+    ('nonempty', False), ('setup_write', False), ('final_write', False), ('final_write', True),
+])
+def test_parallel_u2_export_failure_preserves_flight_outcome(tmp_path, monkeypatch, capsys,
+                                                            failure_mode, worker_fails):
+    from threading import Lock
+    from autonomous.evaluation import artifact_io
+    from interface.run_config import defaults
+    from launchers import run_autonomous as launcher
+    from tests.helpers import recorder, row
+
+    config = {**defaults(), 'episodes': 2, 'stream': False}
+    output = tmp_path / 'flight/metrics'
+    root = tmp_path / 'group2/u2_handoff/scripted/flight'
+    commands = []
+    if failure_mode == 'nonempty':
+        atomic_json(root / 'manifest.json', {'retained': 'previous flight'})
+        (root / 'previous.csv').write_bytes(b'previous flight evidence\n')
+        retained = {path.name: path.read_bytes() for path in root.iterdir()}
+
+    def export_io(path, value, **kwargs):
+        if Path(path) == root / 'manifest.json' and (
+                failure_mode == 'setup_write' or failure_mode == 'final_write' and value.get('finalized')):
+            raise PermissionError('test export index denied')
+        return atomic_json(path, value, **kwargs)
+
+    class Process:
+        returncode = None
+
+        def __init__(self, command, **kwargs):
+            self.command = command
+            self.directory = Path(command[command.index('--out-dir') + 1])
+            self.wait_lock = Lock()
+            commands.append(command)
+
+        def wait(self, **kwargs):
+            with self.wait_lock:
+                if self.returncode is None:
+                    rec = recorder(self.directory)
+                    rec.begin_episode()
+                    rec.append(row(step=1))
+                    rec.end_episode()
+                    rec.finish()
+                    if '--u2-handoff-root' in self.command:
+                        package = Path(self.command[self.command.index('--u2-handoff-root') + 1])
+                        atomic_json(package / 'manifest.json', {'status': 'completed', 'finalized': True})
+                    self.returncode = 7 if worker_fails else 0
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.wait()
+
+    monkeypatch.setattr(artifact_io, 'atomic_json', export_io)
+    monkeypatch.setattr(launcher.subprocess, 'Popen', Process)
+    if worker_fails:
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            launcher.run_headless_episodes(config, output, workers=2, run_id='flight', u2_handoff_root=root)
+        assert caught.value.returncode == 7  # Final export failure never masks the real worker error.
+    else:
+        launcher.run_headless_episodes(config, output, workers=2, run_id='flight', u2_handoff_root=root)
+        assert len(commands) == 2
+        assert read_json(output / 'status.json')['state'] == 'completed'
+        assert read_json(output / 'manifest.json')['run_id'] == 'flight'
+    assert commands
+    log = capsys.readouterr().err
+    if failure_mode in {'nonempty', 'setup_write'}:
+        assert all('--no-u2-handoff' in command and '--u2-handoff-root' not in command for command in commands)
+        assert 'U2 export disabled for this flight:' in log
+        assert not (output.parent / 'u2_handoff').exists()
+        assert not list(output.rglob('u2_handoff'))
+    else:
+        assert 'U2 collection index could not be finalized' in log and 'test export index denied' in log
+        assert read_json(root / 'manifest.json')['finalized'] is False
+    if failure_mode == 'nonempty':
+        assert {path.name: path.read_bytes() for path in root.iterdir()} == retained
+
+
+@pytest.mark.parametrize('stage_count,maximum,expected', [(0, 1440, 80), (4, 1440, 260), (4, 180, 180)])
+def test_preparation_budget_fits_short_tasks_without_blanket_extra_day(tmp_path, monkeypatch,
+                                                                      stage_count, maximum, expected):
+    calls = []
+    jobs = SlurmJobs(tmp_path, tmp_path,
+                     execute=lambda command, **kwargs: calls.append(command) or SimpleNamespace(stdout='123'))
+    monkeypatch.setattr(jobs, 'needs_plan', lambda: True)
+    monkeypatch.setattr(jobs, 'validate_request', lambda *args: None)
+    monkeypatch.setattr(jobs, 'limits', lambda: {
+        'available': True, 'partitions': {'cpu': {'enabled': True, 'max_wall_minutes': maximum}}})
+    preparation = {'kind': 'flight'}
+    if stage_count:
+        request = tmp_path / 'request.json'
+        atomic_json(request, {'stages': ['optimize', 'collect', 'train', 'validate'][:stage_count]})
+        preparation = {'kind': 'learning', 'request_path': str(request)}
+    jobs.submit_gpu(['sbatch', '--partition=batch'], env={}, record={}, log_path=tmp_path/'worker.log',
+                    slices=4, minutes=20, preparation=preparation)
+    assert f'--time={expected}' in calls[0]
+
+
 @pytest.mark.parametrize('publish_status', [False, True])
 def test_native_startup_timeout_preserves_outputs_but_does_not_limit_started_flight(tmp_path, monkeypatch,
                                                                                  publish_status):
-    from autonomous.behavior_cloning import workflow
+    from interface.isaac import native_flight_runner
 
     clock = [0.0]
     status = tmp_path / 'status.json'
@@ -42,9 +203,9 @@ def test_native_startup_timeout_preserves_outputs_but_does_not_limit_started_fli
             self.terminated = True
 
     process = Process()
-    monkeypatch.setattr(workflow.subprocess, 'Popen', lambda *args, **kwargs: process)
-    monkeypatch.setattr(workflow.time, 'monotonic', lambda: clock[0])
-    runner = workflow.NativeFlightRunner({'timeout_seconds': 60, 'startup_timeout_seconds': 3})
+    monkeypatch.setattr(native_flight_runner.subprocess, 'Popen', lambda *args, **kwargs: process)
+    monkeypatch.setattr(native_flight_runner.time, 'monotonic', lambda: clock[0])
+    runner = native_flight_runner.NativeFlightRunner({'timeout_seconds': 60, 'startup_timeout_seconds': 3})
     if publish_status:
         runner._execute_native(['native'], None, {}, startup_status=status)
         assert clock[0] == 8 and not process.terminated
@@ -168,10 +329,85 @@ def test_profile_fingerprint_ignores_presentation_but_tracks_stage_execution(tmp
     assert workload_source_fingerprint(tmp_path, optimize) != search_before
 
 
+def test_profile_reuses_measurements_after_independent_checks_and_native_ui_edits(tmp_path):
+    from gpu.gpu_plan import workload_source_fingerprint
+
+    optimize = {'identity': {'stage': 'optimize'}}
+    ppo = {'identity': {'stage': 'ppo'}}
+    for name in ('autonomous/evaluation/coverage_validation.py', 'interface/isaac/isaac_flight_controls.py',
+                 'interface/isaac/isaac_ppo_training.py', 'interface/flight_tasks.py'):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('before')
+    before = workload_source_fingerprint(tmp_path, optimize)
+    ppo_before = workload_source_fingerprint(tmp_path, ppo)
+    for name in ('autonomous/evaluation/coverage_validation.py', 'interface/isaac/isaac_flight_controls.py',
+                 'interface/flight_tasks.py'):
+        (tmp_path / name).write_text('presentation or independent validation changed')
+    assert workload_source_fingerprint(tmp_path, optimize) == before
+    assert workload_source_fingerprint(tmp_path, ppo) == ppo_before
+    (tmp_path / 'interface/isaac/isaac_ppo_training.py').write_text('PPO execution changed')
+    assert workload_source_fingerprint(tmp_path, optimize) == before
+    assert workload_source_fingerprint(tmp_path, ppo) != ppo_before
+    for name in ('autonomous/environment/flight_loop.py', 'autonomous/evaluation/recorder.py',
+                 'autonomous/evaluation/artifact_io.py'):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('execution or output contract changed')
+        after = workload_source_fingerprint(tmp_path, optimize)
+        assert after != before
+        before = after
+
+
+def test_profile_tracks_only_the_runtime_components_used_by_its_measurement(tmp_path):
+    from gpu.gpu_plan import workload_source_fingerprint
+
+    path = tmp_path / 'interface/runtime_assets.json'
+    path.parent.mkdir()
+    manifest = {'schema': 'jwst-runtime-dependencies-v1', 'snapshot': 'original', 'root': '/old-snapshot',
+                'group1_baseline_sha256': 'a' * 64,
+                'entries': {'jwst': 'group1/mesh.usd', 'solar': 'solar', 'group2_model': 'group2/model.pt'},
+                'files': [{'path': 'group1/mesh.usd', 'component': 'group1', 'sha256': 'b' * 64},
+                          {'path': 'solar/kernel.bsp', 'component': 'solar', 'sha256': 'c' * 64},
+                          {'path': 'group2/model.pt', 'component': 'group2', 'sha256': 'd' * 64}]}
+    config = {'scene': 'group1', 'group1_scene_mode': 'jwst', 'capture': {'enabled': False}}
+    workloads = {
+        'scripted': {'kind': 'simulation', 'config': config},
+        'bc': {'kind': 'simulation', 'config': config, 'identity': {'stage': 'optimize'}},
+        'solar': {'kind': 'simulation', 'config': {**config, 'group1_scene_mode': 'solar'}},
+        'ppo_solar': {'kind': 'ppo_training', 'identity': {'stage': 'ppo'},
+                      'training': {'run_config': {**config, 'group1_scene_mode': 'solar'}}},
+        'train': {'kind': 'training', 'identity': {'stage': 'train'}},
+        'simple': {'kind': 'simulation', 'config': {'scene': 'simple'}},
+    }
+
+    def identities():
+        path.write_text(json.dumps(manifest))
+        return {name: workload_source_fingerprint(tmp_path, workload) for name, workload in workloads.items()}
+
+    initial = identities()
+    # An unrelated perception update can change both the snapshot's name and Group 2 layout/content.
+    manifest.update(snapshot='with-new-perception', root='/another-snapshot')
+    manifest['files'][2].update(path='group2/model_v2.pt', sha256='e' * 64)
+    manifest['entries']['group2_model'] = 'group2/model_v2.pt'
+    assert identities() == initial
+    manifest['files'][1]['sha256'] = 'f' * 64
+    solar_changed = identities()
+    assert {name for name in workloads if solar_changed[name] != initial[name]} == {'solar', 'ppo_solar'}
+    manifest['files'][0]['sha256'] = '0' * 64
+    scene_changed = identities()
+    assert {name for name in workloads if scene_changed[name] != solar_changed[name]} == {
+        'scripted', 'bc', 'solar', 'ppo_solar'}
+    # Resource evidence follows the actual loader implementation as well as declared asset bytes.
+    (tmp_path / 'interface/runtime_assets.py').write_text('changed dependency loading')
+    loader_changed = identities()
+    assert all(loader_changed[name] != scene_changed[name] for name in workloads)
+
+
 def test_workload_identity_uses_current_stage_settings_and_resources(tmp_path, monkeypatch):
     from copy import deepcopy
     from autonomous.behavior_cloning import workflow
-    from interface.dashboard.dashboard_learning import validate_learning_settings
+    from interface.learning_requests import validate_learning_settings
     from gpu import gpu_plan
     monkeypatch.setattr(gpu_plan.shutil, 'which', lambda _: None)
     options = validate_learning_settings({'trials': 2, 'steps': 6000})
@@ -249,7 +485,7 @@ def test_coordinator_passes_artifacts_between_stages_and_retains_prior_success(t
                                       'inputs': {}, 'time_budget': {'wall_minutes': 100}})
     atomic_json(gpu / 'request.json', {'kind': 'learning', 'root': str(tmp_path), 'project': str(tmp_path),
         'slices': 4, 'minutes': 100, 'request_path': str(task / 'request.json')})
-    described, submitted = [], []
+    described, submitted, stage_requests = [], [], []
 
     class Scheduler:
         """A deterministic scheduler fixture that publishes a worker receipt only after simulated execution."""
@@ -260,10 +496,12 @@ def test_coordinator_passes_artifacts_between_stages_and_retains_prior_success(t
         def submit_recorded(self, command, environment, receipt):
             payload = read_json(command[-1])
             submitted.append(payload)
+            stage_requests.append(read_json(payload['request_path']))
             stage = payload['stage']
             atomic_json(Path(command[-1]).parent / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 2})
             atomic_json(task / 'progress.json', {'state': 'completed', 'completed_stages': [stage],
-                'artifacts': {'teacher' if stage == 'optimize' else 'model': {'path': stage}}})
+                'artifacts': {'teacher' if stage == 'optimize' else 'model': {'path': stage}},
+                'stage_artifacts': {stage: {'teacher' if stage == 'optimize' else 'model': {'path': stage}}}})
             return str(len(submitted))
         def query_job(self, job_id):
             return 'FAILED' if fail_second and job_id == '2' else 'COMPLETED'
@@ -274,7 +512,7 @@ def test_coordinator_passes_artifacts_between_stages_and_retains_prior_success(t
         described.append((stage, dict(inputs)))
         return {}
     monkeypatch.setattr(launcher, 'SlurmJobs', Scheduler)
-    monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda stages: {'test_only': True})
+    monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda stages, **kwargs: {'test_only': True})
     monkeypatch.setattr(launcher, 'describe_workload', describe)
     monkeypatch.setattr(launcher.signal, 'signal', lambda *args: None)
     monkeypatch.setattr(launcher, 'prepare_plan', lambda *args, **kwargs:
@@ -285,9 +523,18 @@ def test_coordinator_passes_artifacts_between_stages_and_retains_prior_success(t
     else:
         launcher.coordinate(gpu / 'request.json')
     assert described[1][1]['teacher']['path'] == 'optimize'
+    assert stage_requests[0]['prior_workflow_progress'] == {}
+    assert stage_requests[1]['prior_workflow_progress'] == {
+        'completed_stages': ['optimize'], 'artifacts': {'teacher': {'path': 'optimize'}},
+        'stage_timings': {'optimize': {'elapsed_seconds': 2}},
+        'stage_artifacts': {'optimize': {'teacher': {'path': 'optimize'}}}}
+    assert stage_requests[1]['stages'] == ['train']
     result = read_json(task / 'progress.json')
     assert result['completed_stages'] == (['optimize'] if fail_second else ['optimize', 'train'])
     assert result['artifacts']['teacher']['path'] == 'optimize'
+    assert result['stage_artifacts']['optimize']['teacher']['path'] == 'optimize'
+    if not fail_second:
+        assert result['stage_artifacts']['train']['model']['path'] == 'train'
     assert read_json(gpu / 'status.json')['state'] == ('failed' if fail_second else 'completed')
 
 
@@ -389,7 +636,7 @@ def test_native_resource_sample_uses_launcher_output_contract(tmp_path, monkeypa
     """Use the actual launcher/path resolver so nested output cannot masquerade as an unfinished flight."""
     from launchers import run_gpu_task as launcher
     from launchers.run_autonomous import build_parser
-    from interface.dashboard.dashboard_config import defaults
+    from interface.run_config import defaults
     from interface.isaac.isaac_simulation_adapter import prepare_run_arguments, _configure_output_paths
 
     clock, outputs = [0.0], []
@@ -402,11 +649,16 @@ def test_native_resource_sample_uses_launcher_output_contract(tmp_path, monkeypa
     def native_flight(command, **kwargs):
         """Stand in for Isaac only; resolve project arguments/output using the real runtime contract."""
         args, native_options = build_parser().parse_known_args(command[command.index('--run-config'):])
-        assert native_options == ['--livestream', '0', '--viz', 'none', '--device', 'cuda:0']
+        assert native_options == ['--livestream', '0', '--viz', 'none']
         args.livestream, args.viz, args.device = 0, 'none', 'cuda:0'
         prepare_run_arguments(args)
+        from launchers.run_autonomous import _resolve_flight_device
+        _resolve_flight_device(args)
+        assert args.device == 'cpu'
         _configure_output_paths(args)
         metrics = Path(args.out_dir)
+        assert Path(args.u2_handoff_root) == metrics.parent / 'u2_handoff'
+        assert args.u2_context == 'resource_profile'
         outputs.append(metrics)
         summaries = [{'steps': rows, 'termination_reason': reason,
                       'episode_status': 'completed', 'partial': partial}] if reason else []
@@ -438,7 +690,7 @@ def test_native_resource_sample_uses_launcher_output_contract(tmp_path, monkeypa
 def test_parallel_demonstration_merge_remains_loadable_and_rejects_modified_shards(tmp_path):
     import numpy as np
     from autonomous.behavior_cloning.p2_dataset import merge_demonstration_batches, load_demonstrations
-    from tests.autonomous.controllers.test_bc_controller import fixture_dataset
+    from tests.autonomous.behavior_cloning.fixtures import fixture_dataset
     sources = [tmp_path / 'first', tmp_path / 'second']
     for source in sources:
         fixture_dataset(source, episodes=2)
@@ -461,7 +713,7 @@ def test_native_parallel_cases_preserve_order_and_use_bounded_cache_slots(tmp_pa
     from dataclasses import replace
     from autonomous.environment.definitions import FreeFlyerConfig
     from threading import Lock
-    from autonomous.behavior_cloning.workflow import NativeFlightRunner
+    from interface.isaac.native_flight_runner import NativeFlightRunner
     from autonomous.behavior_cloning.p1_automl_search import example_settings
     from tests.helpers import recorder, row
     settings = example_settings(scene='simple')
@@ -505,7 +757,7 @@ def test_native_parallel_cases_preserve_order_and_use_bounded_cache_slots(tmp_pa
 
 def test_stopped_headless_batch_does_not_launch_more_episodes(tmp_path, monkeypatch):
     from launchers import run_autonomous as launcher
-    from interface.dashboard.dashboard_config import defaults
+    from interface.run_config import defaults
     from tests.helpers import recorder, row
     config = defaults()
     config.update(episodes=4, stream=False)
@@ -537,3 +789,55 @@ def test_stopped_headless_batch_does_not_launch_more_episodes(tmp_path, monkeypa
     assert len(started) <= 2
     assert read_json(output / 'status.json')['state'] == 'stopped'
     assert read_json(output / 'manifest.json')['run_id'] == 'managed-task'
+
+
+def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retraining(tmp_path, monkeypatch):
+    """Both production paths contribute to the estimate; profiling never changes the configured policy."""
+    from launchers import run_gpu_task as launcher
+    from autonomous.behavior_cloning import p3_train
+
+    clock, commands, trained = [0.0], [], []
+    parameters = {'hidden_sizes': [64, 64], 'batch_size': 32, 'learning_rate': .001,
+                  'history_steps': 2, 'weight_decay': .0001}
+    dataset = tmp_path / 'source_dataset'
+    prepared = SimpleNamespace(manifest={'episodes': [{'samples': 1000}]})
+    monkeypatch.setattr(launcher.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(p3_train, 'PreparedTrainingData',
+                        lambda source, seed: prepared if source == str(dataset) and seed == 7 else None)
+
+    def native(command, **kwargs):
+        commands.append(command)
+        config = read_json(command[command.index('--run-config') + 1])
+        assert config['controller'] == 'bc' and config['checkpoint'] == 'learner.pt'
+        assert config['episode_length_steps'] == 1000
+        assert '--bc-dataset-dir' in command
+        assert command[command.index('--bc-dagger-teacher-config') + 1] == 'teacher.json'
+        metrics = Path(command[command.index('--out-dir') + 1])
+        assert Path(command[command.index('--u2-handoff-root') + 1]) == metrics.parent / 'u2_handoff'
+        assert command[command.index('--u2-context') + 1] == 'resource_profile'
+        atomic_json(metrics / 'status.json', {'state': 'completed', 'saved_rows': 1000})
+        clock[0] += 70
+
+    def numerical(source, output, **kwargs):
+        assert source == str(dataset) and kwargs['training_data'] is prepared
+        assert kwargs['evaluate_test'] is False and kwargs['epochs'] == 3
+        assert {key: kwargs[key] for key in parameters} == parameters
+        trained.append(output)
+        clock[0] += 10
+
+    monkeypatch.setattr(launcher.subprocess, 'run', native)
+    monkeypatch.setattr(p3_train, 'train_candidate', numerical)
+    workload = {'kind': 'simulation', 'recording': True, 'full_steps': 2000, 'unit_factor': 6,
+                'independent_units': 4, 'identity': {'dagger_rounds': 2},
+                'config': {'controller': 'bc', 'checkpoint': 'learner.pt'},
+                'dagger_teacher_config': 'teacher.json',
+                'dagger_training': {'dataset': str(dataset), 'seed': 7, 'epochs': 6, 'parameters': parameters}}
+    output = tmp_path / 'measurement'
+    output.mkdir()
+    launcher.run_measurement_unit(workload, output)
+    receipt = read_json(output / 'unit.json')
+    assert len(commands) == len(trained) == receipt['samples'] == 1
+    assert receipt['flight_samples'][0]['actual_steps'] == 1000
+    assert receipt['training_samples'][0]['elapsed_seconds'] == 10
+    assert receipt['training_samples'][0]['aggregate_row_bound'] == 49000
+    assert receipt['estimated_full_unit_seconds'] == pytest.approx(70 * 2 * 6 + 10 * 2 * 2 * 49)

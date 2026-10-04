@@ -451,3 +451,30 @@ def test_failed_cache_initialization_releases_both_writer_locks(tmp_path):
         assert read_latest(root)["record"]["control_step"] == 100
     finally:
         storage.close()
+
+
+def test_central_retention_only_evicts_owned_automatic_episodes(tmp_path):
+    """A new flight shares automatic retention while manual captures and unowned folders survive."""
+    root = tmp_path / 'group2/auto_capture'
+    manual = tmp_path / 'group2/manual_capture/run_one/photo_20261003_011530_42'
+    manual.mkdir(parents=True)
+    (manual / 'rgb_rt.png').write_bytes(b'manual-photo')
+    foreign = root / 'foreign/episode_00001'
+    foreign.mkdir(parents=True)
+    (foreign / 'unowned.txt').write_text('keep')
+    archives = []
+    for run_id in ('run_one', 'run_two'):
+        storage = Group2Storage(root / run_id, retention_root=root, cadence_steps=100, keep_episodes=1)
+        try:
+            storage.begin_episode(episode=1, seed=17, run_id=run_id)
+            store_pair(storage, 100)
+            archives.append(storage.archive)
+            storage.end_episode()
+        finally:
+            storage.close()
+    assert not archives[0].exists() and (archives[1] / 'flight_data.csv').is_file()
+    assert (manual / 'rgb_rt.png').read_bytes() == b'manual-photo'
+    assert (foreign / 'unowned.txt').read_text() == 'keep'
+    assert [record['run_id'] for _, record in exporter.run_archives(root)] == ['run_two']
+    with pytest.raises(ValueError, match='automatic capture'):
+        Group2Storage(manual.parent, retention_root=root, cadence_steps=100)

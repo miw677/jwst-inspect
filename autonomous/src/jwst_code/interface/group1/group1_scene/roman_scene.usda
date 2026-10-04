@@ -1,0 +1,30 @@
+#usda 1.0
+(
+    "Roman scene composition: published Roman v3 target, labels, safety zones and lighting; shared Inspector and a local overview camera."
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World" (
+    prepend references = @locked:roman@
+)
+{
+    def Xform "Inspector" (
+        prepend references = @./inspector.usda@</Inspector>
+    )
+    {
+    }
+
+    def Camera "OverviewCamera"
+    {
+        float2 clippingRange = (0.1, 100000)
+        float focalLength = 32
+        float focusDistance = 42
+        float horizontalAperture = 20.955
+        float verticalAperture = 15.2908
+        float3 xformOp:rotateXYZ = (65, 0, 45)
+        double3 xformOp:translate = (27, -27, 18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

@@ -1,9 +1,9 @@
 """Dashboard HTTP contracts, paired images and service lifecycle tests."""
 
-from autonomous.evaluation.recorder import atomic_json
+from autonomous.evaluation.artifact_io import atomic_json
 from interface.dashboard import dashboard_web as api
 from interface.dashboard import dashboard_workstation as session
-from interface.dashboard.dashboard_flights import FlightTasks
+from interface.flight_tasks import FlightTasks
 from interface.dashboard.dashboard_web import make_server
 from interface.group2.group2_storage import Group2Storage
 from tests.helpers import add_pair
@@ -17,10 +17,11 @@ import urllib.request
 
 def test_http_security_static_assets_downloads_and_pinned_image_pair(manager):
     """Verify real page/download responses, paired bytes and write-request protection."""
-    item=start(manager,scene='group1');identity=item['id'];folder=manager.root/identity/'metrics'
+    item=start(manager,scene='group1');identity=item['id'];folder=manager.storage.directory(identity, 'flight')/'metrics'
     atomic_json(folder/'manifest.json',{'runtime':{'group2_capture':{'output':'capture_HTTP'}}})
     (folder/'telemetry.csv').write_text('step,reward\n1,10\n')
-    storage=Group2Storage(manager.root/identity/'group2_capture',retention_root=manager.root,cadence_steps=10)
+    images = manager.storage.capture_root(identity)
+    storage=Group2Storage(images,retention_root=images.parent,cadence_steps=10)
     storage.begin_episode(episode=1,seed=1,run_id='capture_HTTP');add_pair(storage,0)
     server=make_server(manager,port=0);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     url='http://127.0.0.1:'+str(server.server_port)
@@ -92,6 +93,20 @@ def http_server(manager):
         thread.join(3)
 
 
+@pytest.mark.parametrize('source', ['legacy', 'custom'])
+def test_capture_defaults_keep_pinned_source_or_explicit_custom_root(http_server, tmp_path, monkeypatch, source):
+    """The HTTP form shares config migration and still permits an explicit reviewed custom Factory."""
+    from interface.runtime_assets import runtime_asset_path
+    custom = tmp_path / 'reviewed_factory'
+    custom.mkdir()
+    requested = '/data/groups/benchmark/source/src/generation' if source == 'legacy' else str(custom)
+    monkeypatch.setenv('GROUP2_FACTORY_ROOT', requested)
+    response = http_request(http_server, 'GET', '/api/config')
+    assert response.status == 200
+    actual = json.loads(response.body)['defaults']['capture']['factory_root']
+    assert actual == (runtime_asset_path('group2_factory').as_posix() if source == 'legacy' else str(custom))
+
+
 def http_request(server, method, path, *, payload=b"", headers=None):
     """Return status, headers and body from one fully closed loopback HTTP connection."""
     import http.client
@@ -109,7 +124,7 @@ def http_request(server, method, path, *, payload=b"", headers=None):
 def test_http_maneuvers_follow_live_phase_and_preserve_lifecycle(http_server, manager):
     """Send actual HTTP commands twice; unavailable phase requests cannot become deferred actions."""
     item = start(manager, scene="group1")
-    folder = manager.root / item["id"] / "metrics"
+    folder = manager.storage.directory(item["id"], "flight") / "metrics"
     control_path = folder / "control.json"
     atomic_json(control_path, {"command": "resume"})
     route = f'/api/runs/{item["id"]}/control'
@@ -134,6 +149,85 @@ def test_http_maneuvers_follow_live_phase_and_preserve_lifecycle(http_server, ma
                 assert saved["command"] == "resume" and saved["flight_request"]["command"] == command
             else:
                 assert control_path.read_bytes() == before
+
+
+def test_http_and_cli_share_one_manual_photo_reservation(http_server, manager, monkeypatch, capsys):
+    """Both entry points reach the same worker; duplicate clicks create no job or second request."""
+    from interface.flight_control import FlightControl
+    from interface import cli_runtime
+
+    item = start(manager, scene="group1", stream=True)
+    folder = manager.storage.directory(item["id"], "flight") / "metrics"
+    atomic_json(folder / "status.json", {"state": "running", "latest": {"phase": "inspect", "episode_id": 1}})
+    control = FlightControl(folder)
+    try:
+        control.publish_capture(force=True, available=True, state="running", episode_id=1)
+        config = json.loads(http_request(http_server, "GET", "/api/config").body)
+        headers = {"X-JWST-Token": config["token"]}
+        route = f'/api/runs/{item["id"]}/control'
+        response = http_request(http_server, "POST", route, payload=b'{"command":"take_photo"}', headers=headers)
+        assert response.status == 200, response.body
+        assert json.loads(response.body)["children"][0]["status"]["capture"]["busy"]
+        first = control.consume_photo_request(1)
+        response = http_request(http_server, "POST", route, payload=b'{"command":"take_photo"}', headers=headers)
+        assert response.status == 400
+        control.finish_photo(error="test render unavailable")
+        monkeypatch.setattr(cli_runtime, "FlightTasks", lambda *args, **kwargs: manager)
+        before = len(manager.calls)
+        assert cli_runtime.execute_cli(["--command", "take_photo", "--run-id", item["id"]]) == 0
+        assert control.consume_photo_request(1)["id"] != first["id"]
+        assert len(manager.calls) == before
+        capsys.readouterr()
+    finally:
+        control.close()
+
+
+def test_http_forwards_operator_values_and_restart_configuration(http_server, manager, monkeypatch):
+    """The browser must deliver vectors/configuration, not only the command name, to the shared backend."""
+    calls = []
+    def record(run_id, command, **values):
+        calls.append((run_id, command, values))
+        return {"id": run_id}
+    monkeypatch.setattr(manager, "control", record)
+    token = json.loads(http_request(http_server, "GET", "/api/config").body)["token"]
+    for command, values in (("manual_input", {"move": [1, 0, 0], "duration_s": .4}),
+                            ("start", {"config": {"episodes": 2}})):
+        response = http_request(http_server, "POST", "/api/runs/current/control",
+                                payload=json.dumps({"command": command, **values}).encode(),
+                                headers={"X-JWST-Token": token})
+        assert response.status == 200, response.body
+        assert calls[-1] == ("current", command, values)
+
+
+@pytest.mark.parametrize("identity_shape", ["current", "legacy"])
+def test_manual_photos_preview_after_stop_and_same_step_pairs_have_distinct_urls(http_server, manager, identity_shape):
+    from interface.group2.manual_capture import ManualCaptureStorage
+    from tests.interface.group2.test_manual_capture import save_photo
+
+    item = start(manager, scene="group1", stream=True)
+    root = manager.storage.directory(item["id"], "flight")
+    storage = ManualCaptureStorage(manager.storage.capture_root(item["id"], "manual_capture"))
+    capture_id = "capture_" + item["id"]
+    atomic_json(root / "metrics/manifest.json", {"runtime": {"group2_capture": {"output": capture_id}}})
+    identity = ({"run_id": capture_id} if identity_shape == "current" else
+                {"flight_context": {"run_id": item["children"][0]["id"]}})
+    first = save_photo(storage, **identity)
+    route = f'/api/runs/{item["id"]}/images'
+    response = http_request(http_server, "GET", route)
+    assert response.status == 200, response.body
+    pair1 = json.loads(response.body)
+    second = save_photo(storage, **identity)
+    storage.close()
+    atomic_json(root / "metrics/status.json", {"state": "completed", "latest": None})
+    pair2 = json.loads(http_request(http_server, "GET", route).body)
+    assert pair1["record"]["capture_id"] == first["capture_id"]
+    assert pair2["record"]["capture_id"] == second["capture_id"]
+    assert pair1["rt"] != pair2["rt"]
+    assert http_request(http_server, "GET", pair1["rt"]).body.startswith(b"\x89PNG")
+    assert http_request(http_server, "GET", pair2["pt"]).body.startswith(b"\x89PNG")
+    if identity_shape == "current":
+        save_photo(storage, run_id="different_capture", flight_context={"run_id": item["children"][0]["id"]})
+        assert "record" not in json.loads(http_request(http_server, "GET", route).body)
 
 
 @pytest.mark.parametrize("method,error_type,status", [

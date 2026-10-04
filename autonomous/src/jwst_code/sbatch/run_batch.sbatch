@@ -37,23 +37,33 @@ if [[ -n "${RUN_CONFIG}" ]]; then
 fi
 export RUN_CONFIG RUN_ID
 OBSERVATION_SOURCE="${OBSERVATION_SOURCE:-truth}"
-EPISODES="${EPISODES:-1}"
-SEED="${SEED:-20260904}"
+# Shared Python defaults or saved JSON supply omitted episode/seed/step controls.
+if [[ -v CONTINUOUS && "${CONTINUOUS}" != "0" && "${CONTINUOUS}" != "1" ]]; then
+    echo "CONTINUOUS must be 0 or 1 when supplied" >&2
+    exit 64
+fi
 ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
-GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
-MAX_STEPS="${MAX_STEPS:-8000}"
+GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES:-1}}"
 DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
 if [[ -z "${OUT_DIR:-}" ]]; then
-    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-/data/scratch/${USER}/jwst_dashboard}}"
-    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
-    if [[ -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
-        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
-        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-${JWST_CLI_ROOT:-/data/scratch/${USER}/jwst_output}}}}"
+    policy_output="${CONTROLLER}"
+    if [[ "${CONTROLLER}" != "scripted" ]]; then policy_output="${CONTROLLER}/flights"; fi
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${policy_output}/cli/headless/${RUN_ID}/metrics"
+    export JWST_OUTPUT_ROOT="${RUN_OUTPUT_ROOT}"
+    if [[ "${CONTROLLER}" == "scripted" && -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
+        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/auto_capture/${RUN_ID}"
+        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}/group2/auto_capture}"
+        export GROUP2_MANUAL_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/manual_capture/${RUN_ID}"
+    fi
+    if [[ "${CONTROLLER}" =~ ^(scripted|bc)$ && -z "${U2_HANDOFF_ROOT:-}" ]]; then
+        U2_HANDOFF_ROOT="${RUN_OUTPUT_ROOT}/group2/u2_handoff/${CONTROLLER}/${RUN_ID}"
     fi
 fi
 GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
+U2_HANDOFF_ROOT="${U2_HANDOFF_ROOT:-}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 
 case "${SCENE_SOURCE}" in
@@ -124,17 +134,21 @@ run_args=(
     # Force physics-only even when the login shell inherits livestream/visualizer settings.
     --livestream 0
     --viz none
-    --device cuda:0
-    --episodes "${EPISODES}"
-    --seed "${SEED}"
+)
+if [[ -v EPISODES ]]; then run_args+=(--episodes "${EPISODES}"); fi
+if [[ -v SEED ]]; then run_args+=(--seed "${SEED}"); fi
+run_args+=(
     --abort-every "${ABORT_EVERY}"
     --abort-trigger-step "${ABORT_TRIGGER_STEP}"
     --gate-min-episodes "${GATE_MIN_EPISODES}"
-    --max-steps "${MAX_STEPS}"
+)
+if [[ -v MAX_STEPS ]]; then run_args+=(--max-steps "${MAX_STEPS}"); fi
+run_args+=(
     --display-speed "${DISPLAY_SPEED}"
     --out-dir "${OUT_DIR}"
     --group2-storage-root "${GROUP2_STORAGE_ROOT}"
     --group2-retention-root "${GROUP2_RETENTION_ROOT}"
+    --u2-handoff-root "${U2_HANDOFF_ROOT}"
     --controller "${CONTROLLER}"
     --observation-source "${OBSERVATION_SOURCE}"
     --scene-source "${SCENE_SOURCE}"
@@ -156,6 +170,9 @@ if [[ -n "${POLICY_CHECKPOINT}" ]]; then
 fi
 if [[ "${REQUIRE_GREEN}" == "1" ]]; then
     run_args+=(--require-green)
+fi
+if [[ -v CONTINUOUS ]]; then
+    run_args+=(--continuous "${CONTINUOUS}")
 fi
 # Pass terminal options as arguments, preserving spaces and avoiding shell re-evaluation.
 run_args+=("$@")

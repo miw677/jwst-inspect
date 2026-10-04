@@ -1,34 +1,34 @@
-"""Group 3 inspection state, actuator processing, reset/step and shared episode execution.
+"""Group 3 inspection state, actuator processing and reset/step evaluation.
 
 PhysX owns the real body. InspectionEnvironment consumes complete kinematic snapshots, maintains task history
 once per control step, and returns task results. It does not advance physics or create images.
-The module-level run_inspection() drives an engine-backed environment and policy; its environment.step(action)
-advances physics, while the core step(state, step_count, step_id=...) evaluates the resulting state.
+The shared autonomous.environment.flight_loop drives the engine and policy. Its environment.step(action) advances
+physics, while this core step(state, step_count, step_id=...) evaluates the resulting state.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
+import math
 
 import torch
 
 from autonomous.environment.definitions import (
     ACTION_SIZE, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY,
     OBS_POSITION, PHASE_NAMES, FreeFlyerConfig, Maneuver, MissionEvaluation, MissionPhase, MissionProgress,
-    TargetRelativeState, build_telemetry,
+    TargetRelativeState, TerminationCode, build_telemetry,
 )
 from autonomous.environment.flight_math import (
     applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
-    orbit_plane_normal, relative_motion_geometry, sample_directions_in_cone,
+    orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, sample_directions_in_cone,
 )
 from autonomous.environment.nbv_planner import NBVPlanner
+from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey
 from autonomous.environment.task_rules import (
     FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M,
     allowed_flight_commands, compute_maneuver_reward, compute_reward,
     compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
     orbit_cruise_complete, update_mission_progress,
 )
-from autonomous.evaluation.recorder import build_telemetry_row
 
 
 class InspectionEnvironment:
@@ -44,6 +44,7 @@ class InspectionEnvironment:
     def __init__(
         self, cfg: FreeFlyerConfig, num_envs: int = 1, device: str | torch.device = "cpu",
         *, visual_target_relative_m: tuple[float, float, float] = (0, 0, 0),
+        survey_geometry=None,
     ) -> None:
         """Allocate task arrays; reset() selects the initial state and navigation goal."""
         self.mission_cfg = cfg
@@ -81,6 +82,9 @@ class InspectionEnvironment:
             (self.num_envs,), self.mission_cfg.abort_trigger_step, dtype=torch.long, device=self.device
         )
         self.planner = NBVPlanner(cfg, self._surface_normals, num_envs, self.device)
+        if cfg.inspection_target != "whole" and survey_geometry is None:
+            raise ValueError("Regional inspection requires labelled survey geometry")
+        self.surface_survey = SurfaceSurvey(survey_geometry, cfg, num_envs) if survey_geometry is not None else None
 
         # Each accepted retreat gets an identity. The latest completion stays true until another retreat starts;
         # completed_count preserves all prior retreats. Event flags describe only one evaluated control step.
@@ -119,6 +123,17 @@ class InspectionEnvironment:
         self._last_evaluated_step_id = -1
         self._last_telemetry: dict[str, Any] = {}
         self._terminal_telemetry: dict[str, Any] | None = None
+        # Runtime-only opt-in. Saved missions and automated evaluation never enable interactive recovery.
+        self._interactive_recovery = False
+        self._manual_control = False
+        self._manual_steps = torch.zeros_like(self.step_count)
+        self._recovery_timeout_s = 1800.
+        self._recovery_state, self._recovery_event, self._recovery_failure = "idle", "", ""
+        self._recovery_id = self._recovery_deadline = self._recovery_hold_steps = 0
+        self._recovery_event_pending = False
+        self._collision_detected = None
+        self._collision_monitor_available = False
+        self._invalid_state = torch.zeros_like(self._had_violation)
 
     # ====================================================================================================
     # EPISODE RESET
@@ -148,7 +163,9 @@ class InspectionEnvironment:
         self._covered[env_ids] = False
         self._unique_covered[env_ids] = False
         self._cycle_id[env_ids] = 1
-        self.planner.goal_reached_event[env_ids] = False
+        self.planner.reset(env_ids)
+        if self.surface_survey is not None:
+            self.surface_survey.reset(env_ids.detach().cpu().numpy())
         self._hold_steps[env_ids] = 0
         self._phase[env_ids] = int(MissionPhase.APPROACH)
         self._inspection_started[env_ids] = False
@@ -164,6 +181,14 @@ class InspectionEnvironment:
         ):
             history[env_ids] = 0
         self._pending_maneuver[env_ids] = int(Maneuver.NONE)
+        self._manual_steps[env_ids] = 0
+        self._invalid_state[env_ids] = False
+        if self.num_envs == 1:
+            self._manual_control = False
+            self._recovery_state, self._recovery_event, self._recovery_failure = "idle", "", ""
+            self._recovery_id = self._recovery_deadline = self._recovery_hold_steps = 0
+            self._recovery_event_pending = False
+            self._collision_detected = None
 
         # Explicit resets discard old results; automatic resets preserve them for reward and telemetry reads.
         if not preserve_terminal:
@@ -210,7 +235,17 @@ class InspectionEnvironment:
 
     def compute_target_direction(self, state: TargetRelativeState) -> torch.Tensor:
         """Return desired camera pointing directions (N, 3) toward the visual target, in world axes."""
-        return direction_to_target(state.position_m, self.visual_target)
+        target = self.visual_target.expand(self.num_envs, -1)
+        if self.surface_survey is not None and self.mission_cfg.survey_mode == "regions":
+            active, _, points = self.surface_survey.guidance(self._phase.detach().cpu().numpy(), pointing=True)
+            mask = torch.as_tensor(active, device=self.device)
+            # Correct camera translation so the optical centre, rather than the body origin, aims at the sample.
+            offset = torch.as_tensor(self.surface_survey.geometry.camera_offset_m,
+                                     dtype=state.position_m.dtype, device=self.device).expand(self.num_envs, -1)
+            points = torch.as_tensor(points, dtype=state.position_m.dtype, device=self.device)
+            points = points - rotate_vectors_xyzw(state.quaternion_xyzw, offset)
+            target = torch.where(mask[:, None], points, target)
+        return direction_to_target(state.position_m, target)
 
     def compute_camera_pointing(
         self, state: TargetRelativeState,
@@ -225,9 +260,14 @@ class InspectionEnvironment:
         """Attach current maneuver, navigation and pointing inputs without changing the supplied observation."""
         observation = observation.clone()
         observation[:, OBS_ABORT_REQUESTED] = self._abort_requested.to(observation)
+        navigation = self.planner.goal_direction.detach().clone()
+        if self.surface_survey is not None and self.mission_cfg.survey_mode == "regions":
+            active, directions, _ = self.surface_survey.guidance(self._phase.detach().cpu().numpy())
+            mask = torch.as_tensor(active, device=self.device)
+            navigation[mask] = torch.as_tensor(directions, dtype=navigation.dtype, device=self.device)[mask]
         return {
             "observation": observation,
-            "navigation_goal": self.planner.goal_direction.detach().clone(),
+            "navigation_goal": navigation,
             "pointing_direction": self.compute_target_direction(state).detach().clone(),
             "inspection_enabled": (self._phase == MissionPhase.INSPECT).detach().clone(),
             "flight_phase": self._phase.detach().clone(),
@@ -248,6 +288,8 @@ class InspectionEnvironment:
         """
         if command not in FLIGHT_COMMAND_PHASES:
             raise ValueError(f"Unknown flight command: {command}")
+        if self._recovery_state in ("retreat", "return"):
+            return {"accepted": False, "command": command, "reason": "Automatic recovery is in progress"}
         eligible = torch.zeros_like(self._phase, dtype=torch.bool)
         for phase in FLIGHT_COMMAND_PHASES[command]:
             eligible |= self._phase == phase
@@ -280,8 +322,77 @@ class InspectionEnvironment:
         phase = PHASE_NAMES[int(self._phase[index])]
         return {
             "phase": phase, "episode_id": int(self._episode_id[index]), "abort_id": int(self._abort_id[index]),
-            "available_commands": list(allowed_flight_commands(phase)),
+            "available_commands": ([] if self._recovery_state in ("retreat", "return")
+                                   else list(allowed_flight_commands(phase))),
+            **self.recovery_status(), "step": int(self.step_count[index]),
+            "dt_s": self.step_dt,
+            "manual_steps": int(self._manual_steps[index]),
+            "automatic_steps": int(self.step_count[index] - self._manual_steps[index]),
+            "safety_failed": bool(self._had_violation[index]),
         }
+
+    def enable_interactive_recovery(self, enabled=True, *, timeout_seconds=1800.) -> None:
+        """Explicitly opt one interactive Scripted body into recovery; this is never a saved mission option."""
+        if type(enabled) is not bool or enabled and self.num_envs != 1:
+            raise ValueError("Interactive recovery requires one vehicle and an explicit boolean mode")
+        if not math.isfinite(timeout_seconds) or not 1 <= timeout_seconds <= 3600:
+            raise ValueError("Recovery timeout must be between 1 and 3600 simulation seconds")
+        self._interactive_recovery, self._recovery_timeout_s = enabled, float(timeout_seconds)
+
+    def set_manual_control(self, active: bool) -> None:
+        """Allow radius/contact safety recovery only during actual manual ownership or requested recovery."""
+        if type(active) is not bool:
+            raise ValueError("Manual ownership must be boolean")
+        if active and self._recovery_state in ("retreat", "return"):
+            raise ValueError("Finish automatic recovery before manual takeover")
+        self._manual_control = active
+
+    def update_collision_observation(self, detected: bool | None, available: bool) -> None:
+        """Receive this control step's real contact observation; absence of a monitor is explicitly unknown."""
+        if type(available) is not bool or detected is not None and type(detected) is not bool:
+            raise ValueError("Collision observation must be boolean or unknown")
+        self._collision_monitor_available = available
+        self._collision_detected = detected if available else None
+
+    def recovery_status(self) -> dict[str, Any]:
+        """Return authoritative interaction state without querying or changing physical state."""
+        return {"recovery_state": self._recovery_state, "recovery_id": self._recovery_id,
+                "recovery_event": self._recovery_event, "recovery_failure": self._recovery_failure,
+                "collision_detected": self._collision_detected,
+                "collision_monitor_available": self._collision_monitor_available}
+
+    def note_runtime_failure(self, reason: str) -> dict[str, Any]:
+        """Latch native failure evidence without inventing a physical step or changing the last valid kinematics."""
+        self._had_violation.fill_(True)
+        if self._recovery_state in ("retreat", "return"):
+            self._fail_recovery(str(reason))
+        return self.flight_state()
+
+    def request_manual_recovery(self, state: TargetRelativeState) -> dict[str, Any]:
+        """Begin one bounded retreat/return from the current real state; never reset body or task history."""
+        if not self._interactive_recovery:
+            return {"accepted": False, "reason": "Interactive Scripted recovery is unavailable"}
+        if self._recovery_state in ("retreat", "return"):
+            return {"accepted": False, "reason": "Automatic recovery is already in progress"}
+        if not self._manual_control:
+            return {"accepted": False, "reason": "Take manual control before requesting automatic recovery"}
+        values = (state.position_m, state.linear_velocity_mps, state.quaternion_xyzw, state.angular_velocity_radps)
+        radius = torch.linalg.norm(state.position_m, dim=1)
+        if (not all(torch.isfinite(value).all() for value in values) or bool((radius < 1e-4).any())
+                or bool((torch.linalg.norm(state.quaternion_xyzw, dim=1) < 1e-6).any())
+                or bool((radius > self.mission_cfg.max_range_m).any())):
+            return {"accepted": False, "reason": "Current physical state cannot be recovered safely"}
+        self._recovery_id += 1
+        self._recovery_state, self._recovery_event, self._recovery_failure = "retreat", "start", ""
+        self._recovery_event_pending = True
+        self._recovery_deadline = int(self.step_count[0]) + math.ceil(self._recovery_timeout_s / self.step_dt)
+        self._recovery_hold_steps = 0
+        self._manual_control = False
+        self._phase.fill_(int(MissionPhase.ABORT))
+        self._abort_requested.fill_(True)
+        self._hold_steps.zero_()
+        self._pending_maneuver.fill_(int(Maneuver.NONE))
+        return {"accepted": True, "recovery_id": self._recovery_id}
 
     def _begin_abort(
         self, selected: torch.Tensor, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
@@ -324,8 +435,6 @@ class InspectionEnvironment:
         torque = self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm
         if self.thrusters is None:
             return force, torque
-        from autonomous.environment.flight_math import rotate_vectors_xyzw
-
         if quaternion_xyzw is None:
             raise ValueError("Physical thrusters require the current body quaternion")
         conjugate = quaternion_xyzw.clone()
@@ -370,6 +479,14 @@ class InspectionEnvironment:
             return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
         self._last_evaluated_step_id = current_step_id
         self.step_count = step_count.clone()
+        if not self._recovery_event_pending:
+            self._recovery_event = ""
+        self._recovery_event_pending = False
+        state_values = (state.position_m, state.linear_velocity_mps, state.quaternion_xyzw,
+                        state.angular_velocity_radps)
+        self._invalid_state = ~torch.stack([torch.isfinite(value).all(dim=1) for value in state_values]).all(dim=0)
+        self._invalid_state |= torch.linalg.norm(state.position_m, dim=1) < 1e-4
+        self._invalid_state |= torch.linalg.norm(state.quaternion_xyzw, dim=1) < 1e-6
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (
@@ -383,6 +500,8 @@ class InspectionEnvironment:
         # Start ordinary scoring on the first INSPECT step; later drift must not disable it again.
         self._inspection_started |= self._phase == MissionPhase.INSPECT
         time_out = self.step_count >= self._episode_step_limit
+        if self._recovery_state in ("retreat", "return") and bool(time_out.any()):
+            self._fail_recovery("Episode budget expired during recovery")
         self._cached_terminated = evaluation.terminated
         self._cached_time_out = time_out
 
@@ -396,12 +515,16 @@ class InspectionEnvironment:
         unique_coverage_fraction = self._unique_covered.float().mean(dim=1)
         self._had_violation |= (
             evaluation.keepout_violation | evaluation.corridor_violation | evaluation.velocity_violation
-            | evaluation.outside_range | metrics["angular_velocity_violation"]
+            | evaluation.outside_range | metrics["angular_velocity_violation"] | self._invalid_state
         )
+        if self._collision_detected is True or self._recovery_state == "failed":
+            self._had_violation.fill_(True)
         evaluation.task_success = episode_success(
             unique_coverage_fraction, self._had_violation,
             self._abort_id, self._abort_completed_count, self.mission_cfg.coverage_target,
         )
+        if self.mission_cfg.inspection_target != "whole":
+            evaluation.task_success.zero_()  # Regional completion is not a qualified whole-target success.
         cycle_completed = cycle_completion_mask(progress, evaluation, self.mission_cfg)
 
         # Assemble every output field once, before clearing cycle history or one-step maneuver events.
@@ -410,6 +533,7 @@ class InspectionEnvironment:
             progress=progress, evaluation=evaluation, time_out=time_out, metrics=metrics,
             unique_coverage_fraction=unique_coverage_fraction, cycle_completed=cycle_completed,
         )
+        self._update_surface_survey(state, unique_coverage_fraction, evaluation.terminated)
         self._update_coverage_cycles(radial_direction, cycle_completed)
         for event in (
             self._abort_event, self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
@@ -423,6 +547,32 @@ class InspectionEnvironment:
                 for key, value in self._last_telemetry.items()
             }
         return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+
+    def _update_surface_survey(self, state, whole_coverage, terminated) -> None:
+        """Measure the current optical view, then select guidance for the next action after scoring this one."""
+        if self.surface_survey is None:
+            return
+        from autonomous.environment.flight_math import rotate_vectors_xyzw
+
+        # Transfer one small state snapshot; target geometry and coverage remain shared CPU-side data.
+        axes = torch.eye(3, dtype=state.position_m.dtype, device=self.device)
+        rotations = torch.stack([rotate_vectors_xyzw(state.quaternion_xyzw, axis.expand(self.num_envs, -1))
+                                 for axis in axes], dim=2).detach().cpu().numpy()
+        positions = state.position_m.detach().cpu().numpy()
+        phases = self._phase.detach().cpu().numpy().copy()
+        phases[terminated.detach().cpu().numpy()] = -1
+        self.surface_survey.observe(positions, rotations, phases, self.step_count.cpu().numpy() * self.step_dt)
+        fractions = self.surface_survey.fractions()
+        for i, name in enumerate(REGION_COLUMNS):
+            self._last_telemetry[name] = torch.as_tensor(fractions[:, i], device=self.device)
+        if self.mission_cfg.survey_mode == "regions":
+            # The CSV identifies the guidance used for this step, before selecting the next sample.
+            active, _, _ = self.surface_survey.guidance(phases)
+            mask = torch.as_tensor(active, device=self.device)
+            sample_ids = torch.as_tensor(self.surface_survey.goal, device=self.device)
+            self._last_telemetry["navigation_goal_index"][mask] = self.mission_cfg.view_candidates + sample_ids[mask]
+            self._last_telemetry["nbv_goal_reached_event"][mask] = False
+            self.surface_survey.plan(positions, phases, whole_coverage.detach().cpu().numpy())
 
     def _advance_task_state(
         self, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
@@ -461,10 +611,59 @@ class InspectionEnvironment:
             radial_velocity_mps=radial_velocity_mps, cfg=cfg,
         )
         self._phase = evaluation.phase
-        self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
+        self._apply_interactive_safety(evaluation)
+        if self._recovery_state in ("retreat", "return"):
+            self._advance_recovery(range_m, speed_mps, radial_direction, evaluation)
+        else:
+            self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
         evaluation.phase = self._phase
         self.planner.update_locked_goal(radial_direction, self._covered, self._phase)
         return range_m, speed_mps, radial_direction, radial_velocity_mps, corridor_angle_deg, progress, evaluation
+
+    def _apply_interactive_safety(self, evaluation: MissionEvaluation) -> None:
+        """Retain violations while selectively preventing native auto-reset during interactive ownership."""
+        recovering = self._recovery_state in ("retreat", "return")
+        tolerant = self._interactive_recovery and (self._manual_control or recovering)
+        evaluation.terminated = (evaluation.outside_range.clone() if tolerant else evaluation.terminated)
+        if self._collision_detected is True and not tolerant:
+            evaluation.terminated.fill_(True)
+        evaluation.terminated |= self._invalid_state
+        if recovering:
+            if bool(evaluation.terminated.any()):
+                self._fail_recovery("Invalid physical state" if bool(self._invalid_state.any()) else "Outside maximum range")
+            elif int(self.step_count[0]) >= self._recovery_deadline:
+                self._fail_recovery("Recovery timed out")
+                evaluation.terminated.fill_(True)
+
+    def _advance_recovery(self, range_m, speed_mps, radial_direction, evaluation) -> None:
+        """Require a stable safe arrival at each sphere before automatically returning and resuming inspection."""
+        cfg = self.mission_cfg
+        if bool((self.step_count >= self._episode_step_limit).any()):
+            self._fail_recovery("Episode budget expired during recovery")
+            return
+        target = cfg.abort_orbit_radius_m if self._recovery_state == "retreat" else cfg.standoff_m
+        stable = (abs(float(range_m[0]) - target) <= cfg.standoff_tolerance_m
+                  and float(speed_mps[0]) <= cfg.settled_speed_tolerance_mps
+                  and not bool(evaluation.keepout_violation[0]) and self._collision_detected is not True)
+        self._recovery_hold_steps = self._recovery_hold_steps + 1 if stable else 0
+        if self._recovery_hold_steps < cfg.hold_min_steps:
+            return
+        self._recovery_hold_steps = 0
+        if self._recovery_state == "retreat":
+            self._recovery_state, self._recovery_event = "return", "return"
+            self._phase.fill_(int(MissionPhase.RETURN))
+            self._abort_requested.fill_(False)
+            self._hold_steps.zero_()
+        else:
+            self._recovery_state, self._recovery_event = "completed", "completed"
+            self._phase.fill_(int(MissionPhase.INSPECT))
+            self._abort_requested.fill_(False)
+            indices = torch.arange(self.num_envs, device=self.device)
+            self.planner.select_and_lock_goal(indices, radial_direction, self._covered)
+
+    def _fail_recovery(self, reason: str) -> None:
+        """Latch an unsuccessful recovery without changing the body or clearing recorded violations."""
+        self._recovery_state, self._recovery_event, self._recovery_failure = "failed", "failed", reason
 
     def _advance_maneuver(
         self, position_m: torch.Tensor, range_m: torch.Tensor, radial_direction: torch.Tensor,
@@ -564,6 +763,14 @@ class InspectionEnvironment:
             maneuver_step=maneuver_step, maneuver_reward=maneuver_reward,
             angular_velocity_violation=angular_velocity_violation,
         )
+        termination = compute_termination_codes(self.step_count, evaluation, time_out)
+        if self._interactive_recovery and (self._manual_control or self._recovery_state in ("retreat", "return")):
+            termination[evaluation.keepout_violation & ~evaluation.terminated & ~time_out] = int(TerminationCode.NONE)
+        if self._collision_detected is True:
+            termination[evaluation.terminated] = int(TerminationCode.COLLISION)
+        if self._recovery_state == "failed":
+            termination[evaluation.terminated | time_out] = int(TerminationCode.RECOVERY_FAILED)
+        termination[self._invalid_state] = int(TerminationCode.INVALID_STATE)
         return {
             "standoff_error_m": standoff_error_m,
             "angular_speed_radps": angular_speed_radps,
@@ -576,7 +783,7 @@ class InspectionEnvironment:
             "reward": reward,
             "maneuver_reward": maneuver_reward,
             "hover_position_error_m": hover_position_error_m,
-            "termination_code": compute_termination_codes(self.step_count, evaluation, time_out),
+            "termination_code": termination,
         }
 
     def _build_step_telemetry(
@@ -621,6 +828,7 @@ class InspectionEnvironment:
                 time_out=time_out.clone(),
             ),
             "cycle_id": self._cycle_id.clone(),
+            "inspection_target": self.mission_cfg.inspection_target,
             "completed_cycles": (self._cycle_id - 1 + cycle_completed.long()),
             "cycle_completed": cycle_completed.clone(),
             "unique_coverage_fraction": unique_coverage_fraction,
@@ -636,6 +844,9 @@ class InspectionEnvironment:
             "maneuver_reward": metrics["maneuver_reward"],
             "hover_position_error_m": metrics["hover_position_error_m"],
             "coverage_target": torch.full_like(range_m, self.mission_cfg.coverage_target),
+            **self.recovery_status(), "safety_failed": self._had_violation.clone(),
+            "manual_steps": self._manual_steps.clone(),
+            "automatic_steps": self.step_count - self._manual_steps,
         }
 
     def _update_coverage_cycles(
@@ -668,118 +879,18 @@ class InspectionEnvironment:
             raise ValueError("Episode deadline must be after the current control step")
         self._episode_step_limit.fill_(steps)
 
+    def compensate_manual_step(self) -> None:
+        """Reserve one manual physics step without consuming the automatic flight budget.
+
+        The real step/time counters and all safety terminations remain unchanged. Episode reset restores
+        the original automatic deadline; only the interactive loop calls this before a manual action.
+        """
+        self._episode_step_limit.add_(1)
+        self._manual_steps.add_(1)
+
     def get_last_telemetry(self) -> dict[str, Any]:
         """Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step."""
         source = self._terminal_telemetry if self._terminal_telemetry is not None else self._last_telemetry
         result = {key: value.clone() if hasattr(value, "clone") else value for key, value in source.items()}
         self._terminal_telemetry = None
         return result
-
-
-# ========================================================================================================
-# SHARED EPISODE EXECUTION
-# ========================================================================================================
-def run_inspection(
-    args: Any, environment: Any, controller: Any, recorder: Any, *, control: Any,
-    on_episode_start: Callable[..., Any] | None = None, on_step_start: Callable[..., Any] | None = None,
-    on_step_end: Callable[..., Any] | None = None, on_episode_end: Callable[..., Any] | None = None,
-    on_action: Callable[..., Any] | None = None, scenario_scheduler: Any = None,
-    action_transform: Callable[..., Any] | None = None,
-) -> dict[str, Any]:
-    """Drive an engine-backed environment through episodes with optional platform callbacks.
-
-    The supplied environment accepts actions and advances physics; its adapter delegates task evaluation to
-    InspectionEnvironment. All callbacks complete synchronously: pre-action capture finishes before policy
-    input and physics, and post-action recording links that image to its resulting state. Callbacks never
-    replace policy observations or navigation history.
-    """
-    stopped = False
-    for episode in range(1, args.episodes + 1):
-        # Check stop/pause before beginning another episode.
-        can_continue = control.command() != "stop"
-        if can_continue and episode > 1:
-            can_continue = control.checkpoint(recorder)
-        if not can_continue:
-            stopped = True
-            break
-
-        # Initialize the engine, platform hooks, abort schedule, policy and recorder in that order.
-        seed = (scenario_scheduler.plan["scenarios"][episode - 1]["seed"]
-                if scenario_scheduler is not None else args.seed + episode - 1)
-        observation, _ = environment.reset(seed=seed)
-        if on_episode_start is not None:
-            ready = on_episode_start(episode, seed)
-            if ready is False:
-                stopped = True
-                break
-        abort_step = -1
-        if args.abort_every > 0 and episode % args.abort_every == 0:
-            abort_step = args.abort_trigger_step
-        environment.set_abort_trigger_step(abort_step)
-        controller.reset()
-        recorder.begin_episode()
-        if scenario_scheduler is not None:
-            scenario_scheduler.begin_episode(episode)
-
-        step = 0
-        while True:
-            # A control checkpoint is a boundary where pause/stop can take effect before the next action.
-            can_continue = control.checkpoint(recorder)
-            if not can_continue:
-                stopped = True
-                break
-            request = control.consume_flight_request()
-            if request is not None:
-                # Public episode IDs belong to this loop; native engines may perform extra automatic resets.
-                if scenario_scheduler is not None:
-                    result = {"accepted": False, "command": request["command"],
-                              "reason": "An automated scenario owns maneuvers; Pause/Stop remain available"}
-                elif int(request["episode_id"]) != episode:
-                    result = {"accepted": False, "command": request["command"], "reason": "Episode changed"}
-                else:
-                    result = environment.request_flight_command(request["command"], abort_id=request["abort_id"])
-                recorder.update_runtime(last_flight_command={"id": request["id"], **result})
-            if scenario_scheduler is not None:
-                scenario_scheduler.before_step(environment, step)
-            if on_step_start is not None:
-                on_step_start(episode, seed, step)
-
-            inputs = environment.get_controller_inputs(observation)
-            action = controller.act(**inputs)
-            if action_transform is not None:
-                teacher_action = action
-                action = action_transform(episode, seed, step, inputs, teacher_action)
-                if on_action is not None:
-                    on_action(episode, seed, step, inputs, teacher_action, executed_action=action)
-            elif on_action is not None:
-                on_action(episode, seed, step, inputs, action)
-            observation, _, terminated, truncated, _ = environment.step(action)
-            step += 1
-
-            row = build_telemetry_row(environment.get_last_telemetry(), backend=args.backend)
-            row.update(episode_id=episode, seed=seed)
-            if scenario_scheduler is not None:
-                scenario_scheduler.after_step(row)
-            if on_step_end is not None:
-                on_step_end(step, action, row)
-            budget = scenario_scheduler.budget_status() if scenario_scheduler is not None else None
-            if budget is None:
-                recorder.append(row)
-            else:
-                recorder.append(row, flight_budget=budget)
-
-            # Finish this episode before reaching the next control boundary.
-            if (bool(terminated[0].item()) or bool(truncated[0].item())
-                    or budget is not None and budget["failure_reason"]):
-                break
-
-        # Preserve partial results on manual stop, otherwise finalize the completed episode.
-        if scenario_scheduler is not None:
-            scenario_scheduler.end_episode(not stopped)
-        if on_episode_end is not None:
-            on_episode_end(not stopped)
-        failure = scenario_scheduler.failure_reason if scenario_scheduler is not None else None
-        recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else failure)
-        if stopped:
-            break
-    return recorder.finish(state="stopped" if stopped else "completed")

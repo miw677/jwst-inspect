@@ -1,0 +1,47 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# Solar inspection composition with the published JWST. Lengths are metres; no visual enlargement.
+def Xform "World" (
+    prepend references = @locked:jwst@</World>
+)
+{
+    # The background starts at the selected epoch; its orbit data is sampled by the display adapter.
+    over "Environment" (active = false)
+    {
+    }
+
+    def Xform "SpaceBackground" (
+        prepend references = @./solar_system.usda@</SpaceBackground>
+    )
+    {
+    }
+
+    def Xform "Inspector" (
+        prepend references = @./inspector.usda@</Inspector>
+    )
+    {
+    }
+
+    def Camera "OverviewCamera"
+    {
+        float2 clippingRange = (0.1, 1e12)
+        # Display brightness is separate from the unchanged inspection camera exposure.
+        float exposure = 1
+        float exposure:iso = 100
+        float exposure:time = 0.004
+        float exposure:fStop = 8
+        float exposure:responsivity = 1
+        float focalLength = 22
+        float focusDistance = 55
+        float horizontalAperture = 20.955
+        float verticalAperture = 15.2908
+        float3 xformOp:rotateXYZ = (65, 0, 45)
+        double3 xformOp:translate = (52, -52, 34)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

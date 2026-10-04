@@ -212,3 +212,17 @@ html,body{margin:0;background:#090b0d}button,input,select{font:inherit}
 #jwst-autonomous-preview-v5 .ja-runtime-summary .ja-help-toggle{border:1px solid currentColor;margin-left:4px;font-size:11px}
 #jwst-autonomous-preview-v5 .ja-retained-chips{flex-wrap:wrap}
 @media(max-width:650px){#jwst-autonomous-preview-v5 .ja-history select{max-width:230px}}
+
+/* Shared native/browser operator groups. */
+#jwst-autonomous-preview-v5 .ja-control-group summary{cursor:pointer;font-weight:600;color:#e6edf3;padding:4px 0 12px}
+#jwst-autonomous-preview-v5 .ja-direction-row{display:flex;justify-content:center;gap:4px;margin:5px 0}
+#jwst-autonomous-preview-v5 .ja-direction-row button{flex:1;min-width:0;padding:8px 3px;touch-action:none;font-size:11px}
+#jwst-autonomous-preview-v5 .ja-direction-row button[aria-pressed=true]{border-color:var(--ja-green);color:var(--ja-green)}
+#jwst-autonomous-preview-v5 .ja-control-error{color:#ef9696}
+#jwst-autonomous-preview-v5 .ja-control-buttons{display:flex;gap:5px;margin:8px 0}
+#jwst-autonomous-preview-v5 .ja-control-group button{border:1px solid #38434a;background:#20272a;color:#e6edf3;border-radius:4px;cursor:pointer}
+#jwst-autonomous-preview-v5 .ja-control-group button:disabled{opacity:.4;cursor:default}
+#jwst-autonomous-preview-v5 .ja-control-group p{font-size:12px;margin:12px 0 6px}
+#jwst-autonomous-preview-v5 .ja-close-session{margin:16px 10px;border:1px solid #9b4141;border-radius:6px;padding:14px}
+#jwst-autonomous-preview-v5 #ja-close-session{width:100%;background:#912e37;color:#fff;border:1px solid #bb6262;border-radius:4px;padding:10px;cursor:pointer}
+#jwst-autonomous-preview-v5 #ja-close-session:disabled{opacity:.4;cursor:default}

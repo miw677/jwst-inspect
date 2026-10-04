@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from autonomous.evaluation.artifact_io import atomic_json
+
 from autonomous.behavior_cloning.bc_model import (
     FEATURE_SCHEMA, FRAME_SIZE, HistoryEncoder, contract_hash, mission_contract,
 )
@@ -45,14 +47,9 @@ def merge_demonstration_batches(sources, output):
             merged['episodes'].append({**entry, 'episode': number, 'file': name})
     if merged is None:
         raise ValueError('No demonstration batches to merge')
-    write_json(output / 'manifest.json', merged)
+    atomic_json(output / 'manifest.json', merged, nonfinite="error", sort_keys=True)
 
 
-def write_json(path: Path, value: dict) -> None:
-    """Publish complete experiment metadata atomically; reject nonfinite JSON numbers."""
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
-    temporary.replace(path)
 
 
 class DemonstrationWriter:
@@ -62,7 +59,7 @@ class DemonstrationWriter:
                  admission_policy="flight_qualification"):
         """Create a fresh dataset; existing files are never appended or overwritten accidentally."""
         self.directory = Path(directory).expanduser().resolve()
-        if admission_policy not in ("flight_qualification", "safe_demonstrations"):
+        if admission_policy not in ("flight_qualification", "safe_demonstrations", "dagger_samples"):
             raise ValueError("Unsupported demonstration admission policy")
         self.directory.mkdir(parents=True, exist_ok=False)
         self.encoder = HistoryEncoder(mission, history_steps)
@@ -133,12 +130,16 @@ class DemonstrationWriter:
                                 steps=np.asarray(current["steps"], dtype=np.int64))
         temporary.replace(target)
         admission = assessment.get("demonstration", {})
+        dagger = self.manifest["admission_policy"] == "dagger_samples"
         accepted = (admission.get("accepted") is True if self.manifest["admission_policy"] == "safe_demonstrations"
                     else assessment.get("feasible") is True)
         self.manifest["episodes"].append({
             "episode": current["episode"], "seed": current["seed"], "file": filename, "samples": len(features),
             "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "completed": completed,
             "qualified": bool(completed and accepted and len(features)), "assessment": assessment,
+            "training_eligible": bool(len(features)) if dagger else bool(completed and accepted and len(features)),
+            "sample_source": "bc_rollout_teacher_labels" if dagger else "scripted_rollout",
+            "teacher_intervention_steps": 0,
             "recovery_perturbation": assessment.get("recovery_perturbation"),
             "rejection_reasons": (admission.get("reasons", ["incomplete_or_unassessed"])
                                   if not completed or not accepted else []),
@@ -155,7 +156,7 @@ class DemonstrationWriter:
 
     def _publish(self) -> None:
         """Replace the manifest only after referenced episode files have been written."""
-        write_json(self.directory / "manifest.json", self.manifest)
+        atomic_json(self.directory / "manifest.json", self.manifest, nonfinite="error", sort_keys=True)
 
 
 def load_demonstrations(directory) -> tuple[dict, list[dict]]:
@@ -165,7 +166,8 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
     if manifest.get("schema") not in DATASET_SCHEMAS or manifest.get("feature_schema") != FEATURE_SCHEMA:
         raise ValueError("Unsupported demonstration schema")
     if (manifest.get("schema") == DATASET_SCHEMA
-            and manifest.get("admission_policy") not in ("flight_qualification", "safe_demonstrations")):
+            and manifest.get("admission_policy") not in (
+                "flight_qualification", "safe_demonstrations", "dagger_samples", "dagger_aggregate")):
         raise ValueError("Unsupported demonstration admission policy")
     if manifest.get("status") == "recording":
         raise ValueError("Freeze the demonstration dataset before training")
@@ -178,7 +180,12 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
         raise ValueError("Invalid dataset feature dimensions")
     episodes, identifiers = [], set()
     for entry in manifest["episodes"]:
-        if not entry["qualified"] or not entry["completed"]:
+        dagger_sample = (manifest.get("admission_policy") in ("dagger_samples", "dagger_aggregate")
+                         and entry.get("sample_source") == "bc_rollout_teacher_labels")
+        if dagger_sample:
+            if entry.get("training_eligible") is not True:
+                continue
+        elif not entry["qualified"] or not entry["completed"]:
             continue
         if manifest.get("admission_policy") == "safe_demonstrations":
             admission = entry.get("assessment", {}).get("demonstration", {})

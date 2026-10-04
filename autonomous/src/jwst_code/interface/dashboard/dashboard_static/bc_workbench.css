@@ -2,12 +2,12 @@
 #jwst-autonomous-preview-v5.ja-bc-mode .ja-layout{grid-template-columns:210px minmax(0,1fr)}
 #jwst-autonomous-preview-v5.ja-bc-mode .ja-nav-items button{border-bottom-color:transparent;color:var(--ja-muted)}
 #jwst-autonomous-preview-v5.ja-bc-mode .ja-nav-items button[data-bc-active=true]{border-bottom-color:var(--ja-green);color:var(--ja-text)}
-#jwst-autonomous-preview-v5.ja-bc-mode .ja-sidebar>.ja-section:not(.ja-policy-section),
+#jwst-autonomous-preview-v5.ja-bc-mode .ja-sidebar>.ja-section:not(.ja-controller-section),
 #jwst-autonomous-preview-v5.ja-bc-mode .ja-reset-row,
 #jwst-autonomous-preview-v5.ja-bc-mode .ja-content>section:not(#bc-workbench),
 #jwst-autonomous-preview-v5.ja-bc-mode #ja-policy-controls,
 #jwst-autonomous-preview-v5.ja-bc-mode #ja-learned-controls{display:none}
-#jwst-autonomous-preview-v5.ja-bc-mode .ja-policy-section>:not(.ja-section-caption):not(:nth-child(2)){display:none}
+#jwst-autonomous-preview-v5.ja-bc-mode .ja-controller-section>:not(.ja-section-caption):not(#ja-policy-buttons){display:none}
 #jwst-autonomous-preview-v5.ja-bc-mode[data-bc-stage=validate] .ja-sidebar>.ja-section-actions{display:block}
 #jwst-autonomous-preview-v5 .bc-sidebar-note{display:none;padding:18px 16px;border-top:1px solid var(--ja-line);color:var(--ja-muted);font-size:12px;line-height:1.8}
 #jwst-autonomous-preview-v5.ja-bc-mode .bc-sidebar-note{display:block}
@@ -19,13 +19,13 @@
 #jwst-autonomous-preview-v5 .bc-heading p{color:var(--ja-muted);margin:8px 0 0;font-size:12px}
 #jwst-autonomous-preview-v5 .bc-badge{border:1px solid #394438;background:#162012;border-radius:4px;color:#b9d997;font-size:9px;letter-spacing:1px;padding:5px 8px;white-space:nowrap}
 #jwst-autonomous-preview-v5 .bc-toolbar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:13px 16px;background:var(--ja-panel);border:1px solid var(--ja-line);border-radius:8px}
-#jwst-autonomous-preview-v5 .bc-pipeline{display:flex;align-items:center;gap:12px}
+#jwst-autonomous-preview-v5 .bc-pipeline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #jwst-autonomous-preview-v5 .bc-pipeline label{display:flex;align-items:center;gap:8px;font-size:10px}
 #jwst-autonomous-preview-v5 .bc-pipeline select{margin:0;width:auto;font-size:11px}
 #jwst-autonomous-preview-v5 .bc-primary{background:var(--ja-green);color:#111808;border:1px solid var(--ja-green);border-radius:5px;padding:10px 14px;font-weight:600;font-size:12px}
 #jwst-autonomous-preview-v5 .bc-secondary{background:#20262a;color:var(--ja-text);border:1px solid #3e474f;border-radius:5px;padding:9px 12px;font-size:12px}
 #jwst-autonomous-preview-v5 .bc-link{border:0;background:none;color:var(--ja-muted);text-decoration:underline;text-underline-offset:3px;padding:0;font-size:11px}
-#jwst-autonomous-preview-v5 .bc-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+#jwst-autonomous-preview-v5 .bc-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
 #jwst-autonomous-preview-v5 .bc-step{position:relative;display:flex;align-items:flex-start;gap:9px;text-align:left;padding:16px 12px 35px;background:var(--ja-panel);color:var(--ja-text);border:1px solid var(--ja-line);border-radius:7px;min-width:0}
 #jwst-autonomous-preview-v5 .bc-step[aria-current=step]{border-color:var(--ja-green);background:#182014;box-shadow:inset 0 2px var(--ja-green)}
 #jwst-autonomous-preview-v5 .bc-step-number{font-size:11px;color:var(--ja-green);padding-top:1px}
@@ -149,3 +149,7 @@
 #jwst-autonomous-preview-v5 .bc-scenario-heading .bc-help{position:static;margin:0}
 #jwst-autonomous-preview-v5 .bc-scenario-heading .bc-help-body{left:0;right:auto;width:min(520px,calc(100vw - 40px))}
 @media(max-width:900px){#jwst-autonomous-preview-v5 .bc-help-body{width:min(500px,80vw)}}
+
+#jwst-autonomous-preview-v5.ja-bc-mode[data-bc-stage=validate] .ja-close-session,
+#jwst-autonomous-preview-v5.ja-bc-mode[data-bc-stage=validate] .ja-content>#ja-imaging,
+#jwst-autonomous-preview-v5.ja-bc-mode[data-bc-stage=validate] .ja-content>#ja-recording{display:block}

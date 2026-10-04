@@ -1,25 +1,52 @@
 # JWST Autonomous Inspection
 
+**Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
+refer to records outside this package. Those records are not included in a `jwst_code` checkout;
+the package documentation and source links remain clickable.
+
 Group 3's autonomous spacecraft inspection package. It brings together the inspection environment,
 flight policies, Isaac simulation, other teams' assets and a Dashboard for running and observing flights.
 
+For a short teammate summary, see [Completed work](code_explain/COMPLETED_WORK.md).
+Current commands are in [How to use](HOW_TO_USE.md); the [execution guide](code_explain/EXECUTION_FLOW_AI_read.md)
+and [Group 2 interface guide](interface/group2/README.md) explain the shared runtime and delivery files.
+
+Native boundary and recovery evidence lives in [tests/native_c5](tests/native_c5/README.md).
+Its test-only runner injects paired velocity faults during Approach and Inspection without changing
+the production controller or safety limits; shared flight records and the test scope are linked there.
+
 Dashboard, standalone headless and WebRTC share Scripted defaults: JWST / Group 1, 8,000 control steps,
 one episode and the same flight/scoring parameters. `run_autonomous.py` exposes all editable flight controls
-and validates them through `dashboard_config.apply_to_args()` before Isaac starts. Both shell wrappers
+and validates them through `run_config.apply_to_args()` before Isaac starts. Both shell wrappers
 forward terminal options; GPU resources are selected at the Slurm allocation boundary. Headless forces
 display off and preserves numerical output. Shared `gpu/` management prepares measured plans
 automatically for new workstation batch jobs; scheduler refusals retain their reason. See
 [terminal arguments](HOW_TO_USE.md#41-terminal-parameter-options) for PowerShell examples and units.
 
+Single-environment Scripted and BC flights now default to CPU simulation and policy inference in both
+Headless and WebRTC. Rendering still uses the GPU, and managed launches still use Slurm GPU allocations.
+PPO playback and BC/PPO training retain CUDA. An explicit native device choice is respected.
+`metrics/manifest.json` records the actual `runtime.simulation_device` and `runtime.policy_device`.
+
+Native and managed CLI share `--continuous [1|0|true|false]` and `--no-continuous`. Explicit
+`--episodes`, `--seed`, `--max-steps` and continuous options override saved JSON; omitted values retain
+the saved settings, and `--set` edits apply last. Both shell wrappers support `CONTINUOUS=0|1` and
+preserve saved episode/seed/step settings when the corresponding environment variables are omitted.
+Native `--require-green` preserves its gate request with saved JSON, finishes the episode batch and
+closes Isaac, including WebRTC; manual takeover is disabled for that gate. Ordinary Live sessions
+remain reusable. See the [bounded gate example](HOW_TO_USE.md#native-bounded-mission-gate) for the
+allocation prerequisites and native diagnostic options. This restores command compatibility with
+Jonathan's workflow while using the current scene, physics and controller settings.
+
 JWST has a static inspection lighting preset in `interface/group1/group1_scene/jwst_scene.usda`:
 six soft fill directions at intensity 5000, the existing Sun at 66050 and the star dome at 2000.
-The stars are visible but contribute no diffuse/specular illumination; the original Inspector lamps are retained.
+The stars are visible but contribute no diffuse/specular illumination; the Inspector lamps use our pinned photometric baseline.
 These are renderer settings for visual inspection, not a calibrated space-lighting model. They apply only to
 JWST, with shared flight physics and camera geometry unchanged. Native RT/PT and WebRTC checks are recorded in
 `outputs/jwst_lighting_2026-10-01/RESULTS.md` at the workspace root.
 
-CLI capture retention uses the selected task's parent directory (for example `cli/webrtc/scripted`),
-so nested CLI output paths and flat Dashboard output paths both satisfy the image storage contract.
+CLI and Dashboard use the same capture layout under `group2/auto_capture/<run-id>/` in the selected
+output root. Retention counts archived episodes across runs, separately for each capture cadence.
 
 GPU resource samples use an explicit run ID so the native launcher's output and the completion check
 both use the sample's `metrics/status.json`. Sample recordings stay separate from production results.
@@ -28,8 +55,10 @@ Scripted and BC share the browser request helper. An explicit token-denial respo
 and retries the request once; network failures and other errors are not automatically resubmitted.
 
 BC dependencies are checked before resource measurements and again at the standalone workflow entry.
-Optuna 4.5.0 uses compatible dependencies from the shared environment or optional personal scratch,
-loaded after the existing Isaac packages. Dashboard and CLI record actual runtime versions. GPU
+The complete AutoML setup declares Optuna 4.5.0 and scikit-learn 1.9.1, including compatible dependencies
+from the shared environment or optional personal scratch loaded after the existing Isaac packages.
+Scripted and BC use the same Isaac Python; another Python minor version's packages are not interchangeable.
+Dashboard and CLI record actual runtime versions. GPU
 measurements track execution sources and current-stage settings, independently of page text/styles
 and unrelated-stage settings. Only effective account limits, not the shared policy revision, affect reuse;
 fresh matching evidence still passes the live plan checker before submission. See
@@ -43,7 +72,7 @@ Maneuver scoring is shared by Dashboard Live and headless runs. Hover, Hover →
 Abort → Inspection each have an independent failure amount (-50 to 0) and success amount (0 to 50),
 defaulting to -10 / +10. The core settles each accepted request once; ordinary maneuver steps score only
 safety violations while retaining coverage and effort measurements. See the
-[execution guide](code_explain/EXECUTION_FLOW_AI_read_V2.md#27-one-time-maneuver-outcomes-and-scoring) for completion rules.
+[execution guide](code_explain/EXECUTION_FLOW_AI_read.md#27-one-time-maneuver-outcomes-and-scoring) for completion rules.
 
 Dashboard score plots use a fixed -20 to +20 Detail range, plus Full range and step-value readouts. Display scaling does not change
 rewards, CSV values or cumulative scores; the shared chart renderer lives in `dashboard_static/charts.js`.
@@ -53,13 +82,88 @@ for small episode counts). Recovery flights use seeded 20-step force bursts duri
 5% of the available thrust norm, at most 5% of inspection steps, at least 100 clean steps between bursts.
 The teacher action remains the supervised label; causal history records the actual command sent to the actuator.
 Episode metadata records actual bursts, including zero-burst cases. Flight admission rules are unchanged.
-This is perturbed teacher collection; no DAgger rollout/retraining loop is implemented.
+This is perturbed teacher collection. Optional DAgger is a separate stage, described below.
 
 Each BC result panel has its own persistent history selector. The workstation API reads the account's
 Dashboard and CLI default roots, marks their source, and preserves task/teacher/dataset/model provenance.
 Viewing results or logs starts no flight. Failed development comparisons remain readable and are labelled
 separately from final assessments. Additional roots can be registered through `JWST_LEARNING_HISTORY_ROOTS`
 (OS path separator); only account-owned managed records are read. Original outputs stay in place.
+
+## BC five-stage workflow and output layout (2026-10-03)
+
+Both Dashboard and CLI use optimize → collect → train → optional DAgger → validate. Stage 3 AutoML is
+on by default; disabling it trains one configuration. DAgger is off by default. The pipeline toggle and
+Stage 4 toggle share one setting; independently launching Stage 4 always executes it.
+
+Flight counts follow the effective scenario count N: collection, DAgger sampling and assessment use
+equal per-scenario quotas and increments of N. Saved teacher/dataset/model lineage controls independent
+later stages. Collection needs at least three seed episodes for the data split; its default is 10 per
+scenario. DAgger defaults to one flight per scenario and assessment to two. Dashboard shows the actual
+remaining-pipeline allocation before submission; CLI prints the same plan and rejects unequal counts.
+DAgger has independent rounds (1–10), flights per round, and maximum epochs per round (1–500,
+default 100, `--dagger-epochs`). Stage 3 `--epochs` does not set DAgger's training budget.
+
+`p4_dagger.py` collects teacher-labelled states from actual BC rollouts and retrains one chosen model per
+round. It records learner action history, preserves finite pre-termination samples from failed flights,
+and leaves safety termination active. New seeds go only into training; original validation/test splits
+remain frozen. Stage 5 compares the original BC, corrected BC and teacher on identical fresh cases when
+DAgger lineage exists. Training/refinement completion alone never means the model passed flight gates.
+
+`TaskStorage` owns the new common `jwst_output/` root: Scripted CSVs under `scripted/<entrypoint>/<mode>`,
+BC stages under `bc/learning`, saved model bundles under `bc/model`, BC playback under `bc/flights`,
+Scripted images directly under `group2/auto_capture` and `group2/manual_capture`, resource profiles under
+`gpu/profiles`, API metadata under `service/api`. Historical roots are read in place; no result migration
+or deletion is performed. See HOW_TO_USE for expanded paths, CLI flags and qualification status.
+
+## Flight delivery packages for Group 2 (2026-10-03)
+
+Ordinary Scripted and BC flights now also write a delivery package under
+`group2/u2_handoff/{scripted,bc}/<run-id>/`. BC validation, model-selection flights and DAgger sampling
+retain their stage/round/case folders beneath the learning task's BC delivery root. Each package contains
+the original flight CSV/configuration/result copies, continuous state/input/action/event streams, source
+identity, and a photo index. BC adds checkpoint identity and the actual encoded model inputs; DAgger stores
+the Scripted teacher's labels separately from the BC actions that actually flew. Training epochs and
+internal Scripted teacher searches/collection do not create additional delivery packages.
+
+This is passive recording shared by Dashboard and CLI. It does not change policy, safety, timing budgets,
+training data selection or original output locations. Images are external references, not copied into the
+package; flights without capture are marked accordingly. Group 2 must have access to those image paths.
+Raw truth and teacher labels are offline labels, not permission to feed ground truth to a perception model.
+
+David Trott's [MR !1](https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/merge_requests/1),
+commit `dc3cf8bedb74a7bca983472346ad0c4e06ac4391`, supplies the separate synthetic temporal-fixture
+workflow. Its `generate`, `validate` and `consume` commands remain available; native flight packages use
+their own schema and validator. Synthetic faults are never injected into ordinary flights by this export.
+See [Group 2 interface guide](interface/group2/README.md) for files and receiver commands. This integration
+is deployed to the personal workstation checkout on `BC_V2`. The workstation regression passed 1,609 tests;
+David's synthetic fixture validator reported 127 passes, no failures and one receiving-acceptance skip.
+All 429 frozen runtime files passed their hash checks. Follow-up lifecycle fixes passed 270 targeted
+workstation tests; the final Solar/launcher checks passed 170 targeted tests. Native WebRTC recording now
+passes the package validator with the original operator,
+capture and photo references intact. Managed CLI BC, ordinary native BC, one short DAgger collection and
+retraining round, paired model comparisons, and Roman runs also passed their delivery
+checks. These 100-step checks verify execution and records, not BC flight qualification or full coverage.
+Group 2 receiving acceptance is still pending.
+
+The Dashboard's Scripted and BC history views show **Flight delivery packages**, including each package's
+actual path and recording/finalization status. Saved means the package was finalized; it does not mean
+the flight passed its gate. See workstation delivery checks (`../outputs/u2_workstation_validation_2026-10-03/RESULTS.md`)
+for the separate format and native runtime results.
+
+## New version contributions
+
+This version adapts the following teammates' work to the current package. These are their original
+source commits, not new integration commits or a claim that their branches were merged unchanged.
+
+| Contributor | Source commits | What was brought into this version |
+| --- | --- | --- |
+| Jonathan Cirone (Jon) | `de836f3` | Bounded Scripted gate runs, `CONTINUOUS` command compatibility, and exit after an automated gate run. Ordinary interactive sessions still allow another Start. |
+| David Trott | `dc3cf8be` | Synthetic U2 trajectory/event and timing-fault fixtures, with generate/validate/consume commands. The actual-flight exporter is a separate extension added during integration. |
+| Christian Coffrant | `f1d7360`, `216961f`; earlier reference `8db07b3` | Independent coverage/trajectory checks and adapted PPO playback, training and checkpoint recovery. The older Isaac task stub was not copied back. |
+
+See [Team contributions in this version](code_explain/COMPLETED_WORK.md#team-contributions-in-this-version)
+for code locations, commands, output folders and what has actually been tested.
 
 ## 1. What the package currently does
 
@@ -68,19 +172,100 @@ separately from final assessments. Additional roots can be registered through `J
 | Inspection | Approach, standoff inspection, next-best-view (NBV) planning, 6-Dof, attitude control, safety checks and abort handling.                |
 | Policies   | Scripted control, compatible saved PPO inference, and BC inference with a checkpoint trained by this package. |
 | Learning   | Optuna TPE teacher search, safe varied demonstrations, BC AutoML and separate final flight tests. |
-| Scenes     | Simple, JWST (original scene) or Solar (JWST plus solar system), using the same inspection environment.                                        |
-| Dashboard  | Shared flight controls/telemetry/WebRTC, plus a four-stage BC workbench with independent jobs, artifact reuse, visible progress and cancellation. |
+| Scenes     | Simple, JWST, Roman v3 or Solar (JWST plus solar system), using the same inspection environment.                                        |
+| Dashboard  | Shared flight controls/telemetry/WebRTC, plus a five-stage BC workbench with independent jobs, artifact reuse, visible progress and cancellation. |
 | Imaging    | Capture paired real-time (RT) and path-traced (PT) images through Group 2's Factory integration; save images and state/camera metadata. |
 | Evaluation | Record step telemetry, episode metrics, coverage cycles, safety events and configured benchmark checks.                                 |
 
 **Current boundaries:** policy observations come from physical ground truth. Capturing images does not yet
-make flight decisions image-driven. Coverage and NBV use sampled directions around the target, not measured
-mesh visibility. PPO training is not implemented here. BC training and playback are implemented, but
-action-prediction accuracy alone does not establish closed-loop flight performance. The new learning
-workflow has local CPU validation; a qualified native teacher and a flight-validated BC checkpoint still
-need to be produced. See [parameter optimization and BC usage](HOW_TO_USE.md#parameter-optimization-and-bc).
+make flight decisions image-driven. Whole-target coverage uses sampled viewing directions. Mirror/sunshield metrics additionally measure
+sampled geometric visibility with occlusion; they do not establish image quality or perception accuracy.
+PPO training and explicit checkpoint continuation passed a small native GPU check; controlled interruption
+and trained-policy flight quality remain separate checks. The October 3 native BC run qualified its teacher,
+collected demonstrations, trained and completed one DAgger round. Its final BC flights failed the safety/coverage
+qualification: low action-prediction loss did not produce a stable closed-loop policy. This retained smoke-test
+model must not be described as flight-qualified. See [parameter optimization and BC usage](HOW_TO_USE.md#parameter-optimization-and-bc).
+
+## Independent validation and PPO training
+
+Christian's analytical validator runs with `python -m autonomous.evaluation.coverage_validation`;
+`--out` retains his explicit output-directory interface. Results default to
+`jwst_output/scripted/validation/<run-id>/`, including numerical evidence and optional plots.
+It checks direction coverage and trajectory arithmetic, not native flight success or region-image quality.
+
+`launchers/run_ppo_training.py` submits new PPO training, continuation from an explicit checkpoint,
+or a controlled interruption/resume check through the existing Slurm/GPU-plan manager.
+`autonomous/ppo/training_config.py` owns the recipe, `autonomous/ppo/recovery.py` owns recovery evidence,
+and `interface/isaac/isaac_ppo_training.py` connects the installed RSL-RL trainer to the current PhysX task.
+The original `controllers/ppo_controller.py` remains the flight inference owner.
+
+Outputs stay under `ppo/training/<run-id>/` and `ppo/recovery_tests/<run-id>/` in the common result root.
+Keep checkpoints beside `params/agent.yaml`; this is also the existing PPO flight-loading contract.
+Training uses 18 true-state observations and six normalized force/torque actions. Current training supports
+Whole-target inspection in Simple, JWST, Roman and the Solar background; Solar orbital dynamics and
+regional-only PPO training are explicitly rejected. Local tests are not native GPU flight qualification.
+See [training and recovery commands](HOW_TO_USE.md#ppo-training-and-interruption-recovery).
+
+## Roman scene
+
+Choose **Roman** in either Dashboard scene selector, or use `run_cli --scene roman` for a flight
+or `run_cli --stage all --scene roman` for BC. Both Headless and WebRTC use the same selection.
+The independent [roman_scene.usda](interface/group1/group1_scene/roman_scene.usda) references published
+Roman v3. It uses Roman's target bounds, safety zones, lighting and semantic labels, with the shared Inspector.
+No JWST/Solar asset or orbital playback is inserted into the Roman composition.
+
+Roman's current keep-out/standoff/outer radii are approximately **8.96 / 12.47 / 18.70 m**. These are read
+from USD, not duplicated as controller constants. Its regional `mirror` includes primary/secondary mirrors;
+`sunshield` means the **Solar Array Sunshield**, using Roman's own published semantic registry.
+CSV columns stay shared; configuration and scene/survey metadata record the actual target and source files.
+BC collection, training and validation retain their selected teacher/dataset/model lineage. Train and
+qualify a Roman teacher/model separately; a JWST checkpoint with different physical normalization is rejected.
+
+The integration has local tests and a read-only server CPU composition/visibility check. Roman native
+flight, RT/PT brightness, WebRTC performance and closed-loop BC qualification remain unverified.
+Fuel accounting is unchanged.
 
 ## 2. Code structure and responsibilities
+
+### Native Flight controls (local implementation, 2026-10-02)
+
+Standalone Scripted flights expose a native Isaac `Flight controls` window and matching Dashboard sidebar
+groups. CLI and both interfaces share `interface/flight_control.py`; session Start/Close goes through
+`interface/flight_session.py`. The window is present in Scripted WebRTC/GUI runs; headless
+uses live CLI commands. BC collection and assessments reject manual takeover.
+
+Dashboard puts Controller first and keeps capture settings below the paired RT/PT images, above Run
+recording. Isaac's Flight controls docks as a tab alongside Property, without a floating viewport overlay.
+The browser viewer releases its previous client before reconnecting, reports SDK error details and stops
+connecting when the owning session closes. Closing a browser connection does not release the GPU session.
+
+The panel provides target-relative translation, camera-relative pitch/yaw/roll, Brake, Look at target, Resume automatic,
+speed controls, mounted Inspector lights and scene fill brightness. Translation clicks latch until Brake;
+rotation is held and stops on release. Lost focus or an expired heartbeat lease commands finite-force braking. The inspection camera is fixed to the vehicle: turning
+the camera uses body torque. Up/Down move inward/outward; Forward/Back and Left/Right follow a tangent
+reference captured at takeover and maintain radius. Resume automatic brakes to the outer observation orbit,
+then returns to inspection using physical forces, preserving the episode, real state, coverage and output.
+
+Manual rates default to 0.10 m/s and 2 deg/s, capped by each mission's limits. Active UI motion renews a
+two-second lease; movement stops after lost focus, hidden controls or an expired heartbeat.
+These are wall-clock input deadlines, independent of the 0.1-second simulation step. Lamps use 0–4 times
+their startup photometric power (or intensity for non-photometric lights) and fills 0–2 times; 0 is off. Missing/zero-intensity lamps are unavailable.
+The six JWST fills, Sun and star preset remain at startup; light edits are session-only and resettable.
+
+Telemetry records `control_mode` and sticky `manual_assisted`; both numerical CSVs include cumulative
+`manual_steps` and `automatic_steps`. Manual physics steps do not consume the automatic episode budget. An assisted episode cannot qualify the autonomous gate, even after returning to automatic.
+`operator_status.json` shows actual worker state and `operator_events.jsonl` records discrete command outcomes
+beside the CSVs. Keep-out entry/contact during manual flight is recorded without forcing a reset or takeover;
+only explicit Resume automatic starts recovery. Violation history remains failed after recovery. Maximum-range
+and invalid-state termination remain active; pure autonomous and BC runs keep strict safety termination.
+Native `isaac_contact_monitor.py` observes actual Inspector/target contact separately from distance violations.
+Isaac Lab's CPU startup disables contact processing by default. The monitor now enables it through
+`settings_manager`, confirms the value, then subscribes to reports. A failed setting or subscription
+leaves contact unavailable; a zero counter from an earlier CPU run does not prove reporting was active.
+Unavailable contact evidence is null. Recovery steps count as automatic; timeout or exhausted allowance fails
+with records retained. Actuator limits, capture and result-preserving stop still run.
+Local CPU/protocol tests do not establish native button rendering, RT/PT brightness or WebRTC responsiveness.
+
 
 `autonomous/` owns Group 3's task and policy logic. `interface/` connects that logic to the simulator,
 other teams' data, the Dashboard and workstation services.
@@ -89,72 +274,105 @@ other teams' data, the Dashboard and workstation services.
 jwst_code/
 ├─ autonomous/                              # Group 3 task, policy and learning core
 │  ├─ environment/
+│  │  ├─ flight_loop.py                    # Shared episode execution and control-step command boundary
 │  │  ├─ parameter_settings.py             # Shared flight controls, ranges, units and application
 │  │  ├─ definitions.py                    # State/configuration and observation/action contracts
 │  │  ├─ flight_math.py                    # Geometry, camera transforms and braking calculations
+│  │  ├─ orbital_dynamics.py               # Target-relative gravity and Solar force/torque math
 │  │  ├─ thruster_actuation.py             # Optional published-valve allocation and fuel accounting
 │  │  ├─ task_rules.py                     # Flight phases, safety, coverage, rewards and termination
 │  │  ├─ nbv_planner.py                    # Inspection goal scoring, retention and reselection
-│  │  └─ inspection_environment.py         # Task state, physical steps and the shared inspection loop
+│  │  ├─ surface_survey.py                 # Regional visibility, coverage and safe-shell goals
+│  │  └─ inspection_environment.py         # Authoritative task state, physical-step evaluation and reset
 │  ├─ controllers/
 │  │  ├─ scripted_controller.py
+│  │  ├─ manual_controller.py              # Temporary physical control, braking and attitude hold
 │  │  ├─ bc_controller.py                 # Online BC inference and episode-local history
 │  │  └─ ppo_controller.py
+│  ├─ ppo/
+│  │  ├─ training_config.py               # Validated training recipe and dependency metadata
+│  │  └─ recovery.py                      # Owned-process interruption and checkpoint recovery evidence
 │  ├─ behavior_cloning/
 │  │  ├─ runtime_dependencies.py           # Personal search add-ons and worker dependency preflight
 │  │  ├─ automl_settings.py                # BC training choices and TPE sampling helpers
-│  │  ├─ workflow.py                      # Stage dispatch, artifact identity and native execution services
+│  │  ├─ workflow.py                      # Stage dispatch and verified artifact identity; injected flight runner
 │  │  ├─ p1_automl_search.py               # Teacher TPE search, baseline comparison and qualification
 │  │  ├─ p2_collect_demonstrations.py      # Case plans, actual maneuver budgets, safe collection and replacement
 │  │  ├─ p2_dataset.py                    # Paired pre-action samples and verified episode shards
 │  │  ├─ p3_automl_search.py               # Stage 3 dispatch, TPE search, pruning and candidate shortlist
 │  │  ├─ p3_train.py                      # One-model training, prepared data and held-out action test
-│  │  ├─ p4_validate_flight.py             # Candidate flight selection and final paired assessment
+│  │  ├─ p4_dagger.py                     # Optional BC rollout, teacher labels and aggregate retraining
+│  │  ├─ p5_validate_flight.py             # Candidate flight selection and final paired assessment
 │  │  ├─ bc_model.py                      # Shared input history, MLP and checkpoint loading
 │  │  ├─ flight_cases.py                  # Shared experiment validation and maneuver scheduling
 │  │  └─ flight_evaluation.py             # Shared flight metrics and fixed acceptance conditions
 │  ├─ evaluation/
+│  │  ├─ artifact_io.py                   # Atomic result JSON and explicit non-finite value handling
+│  │  ├─ coverage_validation.py           # Independent CPU geometry/trajectory checks and artifacts
 │  │  ├─ metrics.py                       # All-policy episode statistics and gate checks
-│  │  └─ recorder.py                      # All-policy CSV/manifest recording and shared JSON IO
+│  │  └─ recorder.py                      # All-policy CSV/manifest recording and one shared run gate
 │  └─ scenes/
 │     └─ simple_scene.usd
 │
 ├─ interface/                               # Engine, data, UI and workstation connections
+│  ├─ flight_tasks.py                     # Shared flight submission, controls and saved results
+│  ├─ learning_tasks.py                   # Learning jobs, ownership checks and registered history
+│  ├─ learning_results.py                 # Shared saved-result readers for CLI and Dashboard
+│  ├─ workstation_backend.py              # GPU worker dispatch and stream-port ownership
+│  ├─ run_config.py                         # Shared run defaults, validation and launcher conversion
+│  ├─ flight_control.py                    # Shared durable commands and expiring manual input
+│  ├─ flight_session.py                    # Durable Start/Close protocol and independent flight records
+│  ├─ learning_requests.py                  # Shared BC settings, input selection and time budgets
 │  ├─ policy_registry.py                    # Register policy names and their integration modules
 │  ├─ task_storage.py                       # Minute task IDs, CLI folders and safe legacy result lookup
+│  ├─ runtime_assets.py                     # Resolve and verify pinned cross-team runtime copies
+│  ├─ runtime_assets.json                   # Complete deployment inventory; original BC baseline stays separate
 │  ├─ isaac/
 │  │  ├─ isaac_scene_loader.py              # Assemble the selected scene, Inspector and camera paths
-│  │  ├─ isaac_physx_bridge.py              # Read rigid-body state, apply actions and advance PhysX
+│  │  ├─ isaac_physx_bridge.py              # Shared native environment config, rigid-body state and PhysX steps
+│  │  ├─ isaac_contact_monitor.py           # Session-only native contact evidence; unknown when unavailable
 │  │  ├─ isaac_camera_display.py            # Manage cameras, guides, display restoration and physics guards
+│  │  ├─ isaac_flight_controls.py           # Native Flight controls panel and input callbacks
+│  │  ├─ isaac_lighting.py                  # Session-only Inspector lamp and scene-fill brightness
 │  │  ├─ isaac_solar_overview.py            # Near/solar views, bottom-right controls, native fill and labels
-│  │  ├─ isaac_simulation_adapter.py        # Assemble environment, policy, recording and capture callbacks
+│  │  ├─ native_flight_runner.py          # Isolated BC native child processes and bounded cleanup
+│  │  ├─ isaac_learning.py                # BC/DAgger sample and assessment callbacks
+│  │  ├─ isaac_ppo_training.py            # Native PPO training environment and runner adaptation
+│  │  ├─ isaac_simulation_adapter.py        # Shared flight assembly, callbacks and reusable native sessions
+│  │  ├─ runtime_bootstrap.py               # Shared Isaac versions/cache setup without early Torch or Kit imports
 │  │  └─ isaac_policy/
 │  │     ├─ isaac_scripted.py               # Construct the core Scripted controller
 │  │     ├─ isaac_ppo.py                    # Connect the Isaac environment to core PPO inference
 │  │     └─ isaac_bc.py                     # Restore checkpoint actuator scaling and attach core BC
 │  ├─ group1/
 │  │  ├─ group1_adapter.py                  # Load the Group 1 composition and read its scene/zone contract
-│  │  ├─ group1_inspector.py                # Pinned mass, inertia, COM, optics and scaled wrench adaptation
-│  │  ├─ group1_solar_system.py             # Sample orbital data around fixed local JWST axes
+│  │  ├─ asset_baseline.py                  # Verify frozen hashes and resolve in-memory USD references
+│  │  ├─ asset_lock.json                    # Original vehicle/content identity for BC compatibility
+│  │  ├─ group1_inspector.py                # Pinned mass, inertia, COM, optics and owned wrench and lighting adaptation
+│  │  ├─ group1_survey.py                   # Semantic mesh remapping and optical calibration
+│  │  ├─ group1_solar_system.py             # Validated Solar v3 reference paths and background
+│  │  ├─ group1_solar_dynamics.py           # Read published Solar inputs and sample forces in the relative frame
 │  │  └─ group1_scene/
 │  │     ├─ jwst_scene.usda                 # Published JWST plus published Inspector and the original overview camera
+│  │     ├─ roman_scene.usda                # Independent Roman v3 target composition
 │  │     ├─ inspector.usda                  # Published visual reference; runtime authors physics and optics
-│  │     ├─ group1_scene.usda               # Compose published JWST, our satellite, cameras and background
+│  │     ├─ solar_scene.usda               # Compose published JWST, our satellite, cameras and background
 │  │     ├─ inspector_profile.json          # Reviewed published specification values and source hash
-│  │     ├─ solar_system.usda               # Background bodies and lighting
-│  │     └─ solar_system_data.usdc          # Group 1 orbital positions, paths, grid and marker data
+│  │     └─ solar_system.usda               # Background bodies and lighting
 │  ├─ group2/
 │  │  ├─ group2_reader.py                   # Read Factory datasets and validate paired frame metadata
 │  │  ├─ group2_adapter.py                  # Convert supplied predictions/snapshots to the shared state contract
 │  │  ├─ group2_capture.py                  # Capture RT/PT pairs at the Inspector's physical pose
-│  │  └─ group2_storage.py                  # Store/retain paired images and export flight_data.csv
+│  │  ├─ manual_capture.py                 # Permanent manual photos and image-linked flight CSV
+│  │  ├─ group2_storage.py                  # Store/retain paired images and export flight_data.csv
+│  │  ├─ u2_recording.py                    # Passive actual-flight streams, original records and photo index
+│  │  ├─ u2_native_validation.py            # Standard-library native flight validation and causal reading
+│  │  ├─ u2_handoff.py                      # David's synthetic fixture generator and generate/validate/consume CLI
+│  │  └─ u2_validation.py                   # Shared provisional contracts and synthetic/collection validation
 │  ├─ cli_runtime.py                       # Map terminal options to shared flight/learning task managers
 │  ├─ dashboard/
 │  │  ├─ dashboard_web.py                   # Serve the page, HTTP controls, telemetry, images and downloads
-│  │  ├─ dashboard_config.py                # Define/validate UI settings and convert them to launch arguments
-│  │  ├─ dashboard_flights.py               # Manage flight records, results and pause/resume/stop requests
-│  │  ├─ dashboard_learning.py              # Validate learning requests, pin inputs, submit jobs and expose results
-│  │  ├─ dashboard_workstation.py           # Manage API sessions and dispatch headless or WebRTC Slurm flights
+│  │  ├─ dashboard_workstation.py           # CPU API session startup, ownership, reuse and shutdown
 │  │  ├─ dashboard_policy/
 │  │  │  ├─ dashboard_scripted.py           # Describe Scripted controls and their parameter ranges
 │  │  │  ├─ dashboard_ppo.py                # Describe PPO checkpoint input and available controls
@@ -168,6 +386,7 @@ jwst_code/
 │
 ├─ launchers/
 │  ├─ run_autonomous.py                     # Start Isaac and launch the selected inspection policy
+│  ├─ run_ppo_training.py                 # Managed PPO training, continuation and recovery-test CLI
 │  ├─ run_bc_workflow.py                    # Run selected learning stages inside one GPU Slurm allocation
 │  ├─ run_gpu_task.py                      # Internal coordinator, resource samples and allocated workers
 │  ├─ run_cli.py                            # Unified SSH/local CLI using shared configuration and Slurm
@@ -185,6 +404,33 @@ jwst_code/
 ```
 
 Package marker files and supporting documentation are omitted from this tree.
+
+Dashboard and CLI share `interface/run_config.py`, `learning_requests.py`, `flight_tasks.py`,
+`learning_tasks.py`, `learning_results.py` and `workstation_backend.py`. HTTP code translates browser requests; CLI code
+translates terminal arguments. Parameter defaults, ranges, submission and result lookup have one owner.
+CLI supports named options plus `--set` for run settings and `--learning-set` for BC settings.
+The native panel uses that same validated run configuration. `flight_session.py` holds durable session
+requests; the native session loop lives with the simulator adapter.
+
+`learning_tasks.py` checks owned history and job state before submitting, cancelling or opening results.
+`learning_results.py` reads saved teacher parameters, training summaries and recorded flight progress.
+Reading results does not start training, and active-job checks do not load old curves or comparisons.
+
+BC owns stage order, labels and training; its launcher injects the isolated native flight runner.
+`isaac_learning.py` attaches those core rules to real simulation callbacks. The PPO and flight adapters
+share `isaac_physx_bridge.build_environment_config()` after Isaac starts. Neither learning adapter
+defines a second set of task rules.
+
+Result JSON lives in `artifact_io.py`: telemetry converts unavailable values to null, while training
+metadata rejects non-finite numbers explicitly. The recorder retains the CSV contract and common gate.
+Independent validation and native-panel layout changes do not invalidate headless GPU measurements;
+actual flight-loop, recorder and relevant workload changes still do.
+
+`autonomous/environment/flight_loop.py` keeps episode execution beside the environment's task state,
+in a separate file. The Isaac adapter's `_IsaacFlightRun` owns resources and callbacks for one flight;
+it prepares them, calls the shared loop, saves partial results on failure and closes them in order.
+Group 2's synthetic U2 validator keeps its metadata/truth, observation, command and event/fault checks
+in separate functions in `u2_validation.py`. These boundaries do not change CSV columns or output folders.
 
 The core keeps one set of task rules and task state. Group 1 supplies the scene; Group 2 supplies imaging
 and data interfaces. Neither group interface implements a second flight policy, coverage history or NBV planner.
@@ -222,12 +468,12 @@ Complete start/stop commands are in HOW_TO_USE.md.
 **User and resource ownership:** Each member starts the API under their own workstation account.
 New batch tasks use a CPU coordinator, bounded GPU preparation and recorded production jobs.
 Live workers reserve their stream ports and publish connection metadata;
-the page connects after overview frames are ready. Stop saves results and lets Isaac exit, releasing the allocation.
-Both modes save under `/data/scratch/<user>/jwst_dashboard/<run-id>/`, with `metrics/` and optional
-`group2_capture/` side by side. Historical results remain readable at their original locations.
+the page connects after overview frames are ready. Stop saves the Live flight; Close session releases its allocation.
+New results use `/data/scratch/<user>/jwst_output/`: numerical Scripted flights are separated by entrypoint/mode;
+Scripted photos use `group2/auto_capture` and `group2/manual_capture`; BC learning and models live under `bc/`. Historical results remain readable at their original locations.
 
 Both routes enter `isaac_simulation_adapter.py`, then the shared `run_inspection()` loop in
-`inspection_environment.py`. Execution is synchronous: capture finishes before the action, and its
+`autonomous/environment/flight_loop.py`. Execution is synchronous: capture finishes before the action, and its
 transition metadata is recorded after physics advances. Direct API launch keeps the same Slurm flight backends.
 Standalone `launchers/run_autonomous.py`, WebRTC and batch entry points also use this shared simulation flow.
 The launcher prepares configuration once and records the actual Sim/Lab versions from the selected Python.
@@ -256,6 +502,11 @@ Abort is accepted while inspecting or hovering; Return is accepted after retreat
 mission center and a fixed plane chosen from the arrival direction and previous tangential motion, with a
 deterministic fallback. Return starts from the current position. NBV resumes during inspection; it does
 not choose outer-orbit targets. A single episode can repeat this sequence without clearing its history.
+
+With continuous inspection disabled, a full survey remains recorded at 100% without a mission-cycle reset.
+NBV keeps a private revisit map for subsequent inspection goals, avoiding the zero-gain nearest-goal fallback.
+This map advances only during Inspection and resets with the episode; it does not change measured coverage,
+automatically trigger Hover/Abort, or relax safety rules. Dashboard and CLI use the same core planner.
 
 **Inspect → Hover → Continue inspection** is a separate repeatable maneuver. The core saves the physical
 position when the command is accepted at a control boundary. Scripted brakes and returns to that fixed point
@@ -291,7 +542,7 @@ Capture does not replace policy observations or overwrite the physical state. A 
 | Group 1 assets or Group 2 data/capture                 | Corresponding`interface/group1/` or `interface/group2/`                   | Asset paths, coordinates, image metadata and shared contracts.                         |
 
 Group 3 members can focus primarily on `autonomous/` for algorithms, environments and future learning work.
-New training workflows still need implementation. Changes to model inputs, actions or engine requirements
+BC and PPO training have their own modules under `autonomous/`. Changes to model inputs, actions or engine requirements
 also need matching interface checks; adding a policy should not require copying the Dashboard or Isaac runtime.
 
 Tests follow the source structure under `tests/autonomous/`, `tests/interface/`, `tests/launchers/` and
@@ -309,7 +560,7 @@ alone does not verify GPU access, rendering or a policy checkpoint.
 New runs use `metrics/telemetry.csv` for complete step records and `metrics/episodes.csv` for one live-updated
 summary per episode. The offline reader and live recorder share the same metric accumulator; every summary
 can be reconstructed from the step CSV. Operational JSON/JSONL and quantile storage remain separate from
-those numerical exports. `group2_capture/` holds images and camera/state metadata for all flight phases;
+those numerical exports. `group2/auto_capture/<run-id>/` holds images and camera/state metadata for all flight phases;
 Dashboard capture defaults to every 100 steps. A Dashboard Slurm diagnostic log, when present, is
 `worker.log` at the run root. The actual run root depends on the launcher and execution backend.
 
@@ -319,56 +570,87 @@ excluded from `abort_steps`. These totals are not repeated as columns in `teleme
 
 CSV columns are grouped entirely by purpose, including coverage cycles, effort, maneuver history and episode
 status. `recorder.py` defines each complete header once; there is no separate trailing-field list. New files use
-telemetry schema `jwst-telemetry-v6` (72 columns) and episode schema `jwst-episode-metrics-v7` (45 columns).
+telemetry schema `jwst-telemetry-v11` (86 columns) and episode schema `jwst-episode-metrics-v12` (61 columns).
+Recovery identity/events, actual contact availability and sticky safety failure are explicit fields. Episode
+summaries count recovery outcomes and observed contact segments; contact segments are not exact impact counts.
 Telemetry includes the Hover position error, one-step success/failure events for all four maneuvers, and the
 signed `maneuver_reward`. Episode summaries contain the corresponding outcome counts and total maneuver score.
 That score is already included in `reward` / `episode_return`; do not add it again. Read columns by name;
 existing result files retain their original schemas. See the
-[output reference](code_explain/EXECUTION_FLOW_AI_read_V2.md#4-output-locations-and-csv-reference) for each field and unit.
+[output reference](code_explain/EXECUTION_FLOW_AI_read.md#4-output-locations-and-csv-reference) for each field and unit.
 
 Episode success requires **cumulative unique direction coverage >95%**, no keep-out, corridor, linear-speed,
 angular-speed or maximum-range violation anywhere in the episode, and successful completion of every
 accepted retreat. Success and termination are separate: the flight continues to its step limit, manual stop
 or safety termination. A later violation or new unfinished retreat can change the current success result.
 
-For module responsibilities and function entries, see the [function guide](code_explain/FUNCTION_GUIDE_AI_read_V2.md).
-For execution order and recording contracts, see the [execution guide](code_explain/EXECUTION_FLOW_AI_read_V2.md).
-The [Dashboard guide](code_explain/DASHBOARD_INTRO_V2.md) covers startup, controls and saved results.
+For module responsibilities and function entries, see the [function guide](code_explain/FUNCTION_GUIDE_AI_read.md).
+For execution order and recording contracts, see the [execution guide](code_explain/EXECUTION_FLOW_AI_read.md).
+The [Dashboard guide](code_explain/DASHBOARD_INTRO.md) covers startup, controls and saved results.
 
-## Published Inspector and Factory integration (local, 2026-09-23)
+## Frozen Inspector and runtime dependencies (2026-10-03)
 
-The published Inspector integration pins deliverable **v2 / engineering v6**, with **144.127184 kg
-initial wet mass**, its matching COM/full inertia tensor and the unchanged PortNavigation camera.
-Source +Y maps to Group 3 body -X; camera up maps to body +Z. The asset and specification use the
-immutable `/data/shared/assets/digital_twin/inspector_microsat/versions/v2/` directory.
+The active runtime snapshot is **`/data/groups/autonomous/runs/g3_runtime_20261003`**. It contains **429 files,
+about 3.94 GB**: 161 Group 1 files, 265 Solar files and 3 Group 2 files. JWST v2, Roman v3,
+Inspector v2 and all their runtime geometry, textures and star maps now resolve inside this snapshot.
+Solar's referenced data and dynamics source are pinned there too; upstream release pointers are not followed.
 
-The default uses **ideal independent world-axis force/torque limits**. Force scales from 0.5 N at
-12 kg to **6.005299 N**; torque scales from 0.05 N m at 0.8 kg m2 to **2.978508 N m**, using the
-largest principal inertia. These are experimental control limits, not published nozzle capabilities.
-X/Y/Z have equal command authority and attitude remains camera-facing. Full-tensor attitude dynamics
-are retained, so equal torque limits do not imply identical angular acceleration about every body axis.
+`interface/runtime_assets.json` records deployment paths, source identities and actual copied-file hashes;
+`interface/runtime_assets.py` resolves and checks them before use. `interface/group1/asset_lock.json`
+remains the original vehicle/content baseline. Its hash and the Inspector physics contract are preserved
+so relocation alone does not invalidate or relabel existing BC datasets/models. A missing or changed
+snapshot file raises an error; there is no fallback to the latest shared file.
 
-Dashboard speed limit is **0.8 m/s** and angular limit **10 deg/s**. Original Scripted approach,
-inspection and Abort requests are **0.6 / 0.5 / 0.8 m/s**; these are requests, not guaranteed actual
-speeds. The four gain starting values remain **0.35 / 0.8 / 0.8 / 1.2**. Braking uses
-`m*v^2/(2*F) + v*delay + 0.1`, with **0.2 s** planning delay and **7.94 m** at Dashboard defaults.
-Changing searched force recalculates braking. Hover/arrival speed tolerance remains **0.1 m/s**.
+This freezes our cross-team runtime inputs, not Git branches, the public Isaac/Python environment,
+drivers or platform services. The snapshot is a retained Group 3 consumer copy, not a new platform release.
 
-The published 28-valve model remains an explicit programmatic reference via
-`inspector_mission(base, use_published_thrusters=True)`. Only that mode uses 0.025 N valve ratings,
-bounded allocation, valve delays, minimum pulses and finite nitrogen. Default flights do not activate
-those constraints. Metadata, study identity and BC physics contracts distinguish the two modes.
-Simple retains its original ideal model. Native flight qualification is still required.
+The Inspector uses **162.098477 kg initial wet mass**, the matching COM/full inertia tensor, collision
+box and PortNavigation camera. Source +Y maps to body -X; camera up maps to body +Z. The conservative
+body collision box is **0.745 x 1.944 x 2.6595 m**, centred at body **(-0.0495, 0, 0) m**.
+Our adapter disables nested bodies, colliders and joints before authoring one PhysX rigid body.
+
+Group 3 owns the default ideal, independent world-axis limits: **8 N force and 6 N m torque**.
+These are simulation control limits, not the tiny published cold-gas nozzle capabilities. Full-tensor
+attitude dynamics remain active. New Approach / inspection / Abort defaults are **0.6 / 0.5 / 0.8 m/s**;
+gain defaults are **0.35 / 0.8 / 1.5 / 0.8**. Safety limits stay **0.8 m/s and 10 deg/s**.
+Braking is recomputed from the selected mass, force and speed:
+`m*v^2/(2*F) + v*delay + 0.1`, giving **6.744 m at the 0.8 m/s limit** with **0.2 s** delay.
+This is a conservative planning distance; instantaneous braking uses the actual flight state.
+Dashboard, CLI, native Isaac and BC's teacher-search starting point consume the same defaults.
+Explicit saved settings retain their choices. Simple retains its original body and controller defaults.
+
+The four camera-facing lamps have a pinned **4000 K / 22-degree cone / 87,951.39 lm per lamp** baseline.
+This owned simulation preset is four times the recorded source flux (21,987.85 lm), not a hardware claim.
+The consumer enables `PhotometricAreaLightAPI`, which the source's numeric power attribute alone lacked.
+Brightness controls scale that photometric power; zero switches off and Reset restores the baseline.
+The environment owns one lighting adapter, shared by both control panels. After each physical state read,
+it updates renderer-only lamp transforms from the actual body pose: Fabric does not reliably update the
+USD parent transform. Local mounts are restored on close; headless runs skip this render work.
+The fixed 16 mm camera, 2464 x 2056 sensor, 5 ms exposure, ISO 100 and f/8 are retained. Lighting changes
+do not alter the force model or camera geometry. Renderer reference:
+[NVIDIA physical lighting](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/lighting.html#physical-lighting).
+
+The 28-valve cold-gas model remains an explicit programmatic reference through
+`inspector_mission(base, use_published_thrusters=True)`; only that mode uses valve allocation, delay,
+minimum pulses and finite nitrogen. Flights, datasets and checkpoints record the asset baseline and
+physical contract. Existing 144 kg models/teachers remain on disk but must be regenerated for this body;
+they are not relabelled as compatible. The earlier native evidence in the workspace's
+`outputs/asset_baseline_2026-10-02/RESULTS.md` used the prior **0.45 m/s** inspection default;
+it does not establish qualification of the new 0.50 m/s setting. Qualification limits remain unchanged.
 
 Group 2 capture loads the reviewed `replicator.py` and `class_labels.py` from
-`/data/groups/benchmark/source/src/generation`, with both hashes checked before execution. Its private
+`/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation`, with both hashes checked before execution.
+The third pinned Group 2 file is `group2/interface/synthetic_schema_v2.json`; its bytes are verified before
+camera resources are created and its fixed path/hash are recorded with each pair. Known old default
+Factory paths migrate to this copy in saved configurations, CLI and Dashboard. Explicit custom paths
+remain available but still require the reviewed executable hashes. Its private
 dependency is isolated from other installed `factory` packages. Default saved images are **2464 x 2056**;
 the WebRTC overview remains 1920 x 1080. The reviewed Factory hash is `e5826747...`; schema v2 and
 class-label bytes are unchanged. The live adapter explicitly selects viewport capture and retains its
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`group2_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
+`auto_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
 **26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
 markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
 provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
@@ -379,12 +661,12 @@ the same serializer; historical records leave unavailable added fields empty.
 
 The supported schema-v2 portions are **camera metadata and CounterfactualPair**. Randomized materials,
 semantic labels, dataset-contract hashes and learned pose estimates are not fabricated, so this is
-explicitly a continuous-flight RGB subset. Our **telemetry.csv (72 columns)** and **episodes.csv
-(45 columns)** retain their current layouts and calculations. Perception PRs are not runtime dependencies for ground-truth BC.
+explicitly a continuous-flight RGB subset. Our **telemetry.csv (75 columns)** and **episodes.csv
+(48 columns)** retain existing calculations and add geometric regional coverage. Perception PRs are not runtime dependencies for ground-truth BC.
 
 ## AutoML workbench
 
-The BC Dashboard retains four independent stages and a sequential pipeline. Teacher search exposes
+The BC Dashboard retains five independent stages and a sequential pipeline with optional DAgger. Teacher search exposes
 all 14 control/planning/actuator parameters as bounded searches. Mass/inertia, baseline safety ceilings, qualification coverage geometry
 and reward coefficients are fixed. Inspector BC thrust/torque searches use 3-12 N and 1.5-6 N m,
 both in 0.05 increments. Initial exploration is derived from the total budget. Collection fills safe demonstration quotas
@@ -403,7 +685,7 @@ BC candidates can train concurrently in isolated processes, with one search disp
 its own measured resource plan. This does not learn an online mission-to-parameter selector. Local Windows preview
 does not submit GPU jobs. Usage and result files: [HOW_TO_USE.md](HOW_TO_USE.md#bc-dashboard-workbench).
 
-### Shared Scripted and BC controls (2026-09-30)
+### Shared Scripted and BC controls (2026-10-02)
 
 GPU resources appear at the top of Scripted and BC with the same layout. **Requested GPU slices**
 uses the account/partition maximum, default 4. **GPU time limit** is optional: unchecked uses measured
@@ -412,14 +694,15 @@ The initial BC `request.json/time_budget` is preliminary; each stage's submitted
 minutes are recorded under `gpu/`. Resource measurements and the official checker precede gated batch
 submissions. Actual workstation timing and scheduler acceptance still require native validation.
 
-Scripted and the BC teacher search use `autonomous/environment/parameter_settings.py` for the same 14
-control names, units, permitted bounds and command grids. Scripted selects a value; BC automatically
-searches its registered default intervals. The four primary Inspector controls now agree:
+Scripted and BC use the same 14-control registry in `autonomous/environment/parameter_settings.py`.
+Scripted exposes scene-specific ranges; BC searches all 14 controls. Inspection speed starts at
+**0.5 m/s** and remains a search dimension, bounded by the selected safety speed ceiling.
+The four primary Inspector controls agree across Dashboard, CLI and native Isaac:
 
 | Parameter | Permitted range | Increment | Default |
 | --- | --- | --- | --- |
-| Available thrust | 3.00-12.00 N | 0.05 N | 6.00 N |
-| Available torque | 1.50-6.00 N m | 0.05 N m | 3.00 N m |
+| Available thrust | 3.00-12.00 N | 0.05 N | 8.00 N |
+| Available torque | 1.50-8.00 N m | 0.05 N m | 6.00 N m |
 | Speed limit | 0.40-0.80 m/s | 0.01 m/s | 0.80 m/s |
 | Angular speed limit | 5.00-10.00 deg/s | 0.01 deg/s | 10.00 deg/s |
 
@@ -428,19 +711,26 @@ braking angle uses selected torque and angular limit, with the existing mass/ine
 All four fields show two decimals. Scripted sliders and AutoML proposals obey the same grids; angular
 flight configuration stays in rad/s. The Simple scene retains its own 0.50-1.00 N / 0.05-0.10 N m scale.
 
-Gain bounds are 0.10-0.70, 0.30-1.50, 0.30-1.50 and 0.60-2.40, using 0.01 / 0.05 / 0.05 / 0.05
-increments respectively. The three speed requests use 0.05-0.80 m/s in 0.01 increments, further limited
-by the selected total speed cap. Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses
-2-8 degrees in 0.5 increments. Their effects on planning remain active.
+Inspector gain bounds are 0.10-0.70, 0.30-1.50, 0.30-2.50 and 0.60-2.40, using
+0.01 / 0.05 / 0.05 / 0.05 increments. Approach and Abort use 0.10-0.80 m/s; Inspection uses
+0.40-0.80 m/s, default 0.50. All three Inspector speed commands use 0.10 m/s increments and must fit
+the selected Speed limit. The UI clamps to the greatest allowed grid value: a 0.55 m/s ceiling allows
+at most 0.50 m/s. CLI/API reject explicitly contradictory settings; omitted defaults fit the selected ceiling.
+Simple retains its 0.05-0.80 m/s command range, 0.01 increments and 1.50 camera-alignment upper bound.
+Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses 2-8 degrees in 0.5 increments.
 
 Speed request margin is absent from the search: current configurations fix `safety_speed_fraction=1`.
 Coverage angle is searched in BC (default 40 degrees), using 20-60 degrees in 1-degree increments.
-Mass/inertia, reward weights and acceptance thresholds remain fixed. Teacher cruise context uses the
-same full speed fraction as its controller, including reduced speed limits. BC playback retains its
-teacher cruise context. Search cannot relax the frozen study safety ceilings.
+Mass/inertia, reward weights and acceptance thresholds remain fixed. BC first selects a safety speed
+ceiling within 0.40-0.80 m/s and the frozen study ceiling, then samples Approach, Inspection and Abort
+within that selected ceiling. Inspector inspection may vary from 0.40 m/s upward on its 0.10 grid; at a
+0.40 ceiling it has only the one legal value. The selected inspection speed is recorded with each candidate.
+Collection and model playback use the selected teacher's actual stored cruise context. Older 0.45 m/s
+teachers remain readable and reusable under their original settings and physical compatibility checks;
+new defaults do not rewrite historical artifacts or change their reported speed.
 
-All four workbench stages show their settings directly. There is no Advanced settings section and the
-training search editor stays expanded; controller search settings are automatic. Run scene defaults to **JWST · Group 1**. The single
+All five workbench stages show their settings directly. There is no Advanced settings section and the
+training result table is read-only; both searches use automatic registered choices. Run scene defaults to **JWST · Group 1**. The single
 **Parameter sets to test** control spans **1-500**, default **1**. One set measures starting values and
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
@@ -452,17 +742,20 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v7`; authored teacher studies use
-`jwst-scripted-tuning-v7` and all 14 bounds. Prior linked configurations migrate to bounded, snapped,
-independent command values when loaded; saved files are not rewritten. Qualified historical summaries
-remain readable, including explicit older speed fractions in experiment receipts. Changed studies need
-a fresh output directory. Browser settings use `jwst-bc-workbench-v10` rather than obsolete search ranges.
+1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
+0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
+Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
+`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
 
-Step 1 searches all 14 registered controls automatically. The controller search editor has been removed;
-the read-only result table retains initial values, frozen bounds and the selected measured parameter set.
+Step 1 searches all 14 registered controls, including Inspection speed starting at 0.50 m/s.
+The read-only table retains initial values, conditional bounds and the selected measured parameter set;
+the controller search editor remains removed.
 Coverage angle uses automatic 1-degree search without a manual BC editor.
 Training search controls in Step 3 remain available. The circled **?** beside Search performance explains
 qualification, ratios and a worked example. The main Step 1 curve shows best qualified evaluation,
@@ -504,14 +797,14 @@ Values rounded to 0.001 tie by tracking/pointing error, then normalized force/to
 Extra safe steps after first completion do not change the recorded completion times. The selected teacher
 and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v7` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v10`, discarding hidden obsolete controller-range overrides.
+New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
+Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
 The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
-search are unchanged. Step 4's existing BC candidate selection remains separate from Step 1 teacher scoring.
+search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
-Coverage angle (`coverage_half_angle_deg`) is now the 14th teacher search parameter. Scripted and BC
+Coverage angle (`coverage_half_angle_deg`) remains a searched member of the 14-control registry. Scripted and BC
 use 20-60 degrees, default 40, in 1-degree increments. BC has no manual Coverage angle editor;
 AutoML searches its default range like the other controls. The removed Controller search space
 editor stays removed. The selected angle appears in the parameter table and the Step 2 teacher
@@ -540,13 +833,14 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v7 and browser storage v10.
+The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
 
 
 ## Adaptive demonstration collection - 2026-09-30
 
-Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, 4-100 in
-increments of four (default 40). It inherits the selected teacher's actual parameters and baseline
+Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, in increments
+of the actual scenario count N (default 10N, at most 100, at least three seed episodes).
+It inherits the selected teacher's actual parameters and baseline
 step budget N. Only families present in both that teacher's search and held-out validation are used.
 All four validated families receive equal quotas: 40 requested demonstrations means 10 per family.
 
@@ -611,7 +905,7 @@ their frozen source identity, while completed compatible datasets/checkpoints re
 
 ## BC Dashboard presentation - 2026-09-30
 
-The four stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
+The five stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
 description and automatically updated 50% / 30% / 70% trigger steps. Collect demonstrations shows a
 dynamic scenario/episode table from the selected teacher's tested and validated families, balanced in
 the same order as collection. Without a teacher, the four-family table is explicitly a preview.
@@ -628,12 +922,12 @@ units remain s^-1 / s^-2, as confirmed against the existing controller equations
 [run_cli.py](launchers/run_cli.py) forwards Windows arguments over SSH or dispatches locally on Linux.
 [cli_runtime.py](interface/cli_runtime.py) resolves saved/explicit settings and calls the same configuration,
 learning and Slurm managers as Dashboard. There is no separate CLI flight loop or BC implementation.
-CLI results default to `/data/scratch/<user>/cli/<headless|webrtc>/<policy>/<task-id>/`; BC learning uses
-`headless/bc/`. Dashboard keeps its existing `jwst_dashboard` root. `interface/task_storage.py` owns
-both layouts and generates `YYYYMMDD_HHMM_policy_operation_NNNN` IDs in America/New_York time,
+CLI and Dashboard results share `/data/scratch/<user>/jwst_output/`. Scripted flights use
+`scripted/<cli|dashboard>/<headless|webrtc>/<task-id>/`; BC learning uses `bc/learning/`.
+`interface/task_storage.py` owns these layouts and generates `YYYYMMDD_HHMM_policy_operation_NNNN` IDs in America/New_York time,
 with collision retries and safe legacy lookup. Slurm IDs, old result directories and artifact paths stay intact.
-`--output` / `JWST_CLI_ROOT` override the CLI root; responses print the absolute task `directory`.
-See [PowerShell and workstation commands](HOW_TO_USE.md#0-unified-powershell--workstation-cli).
+`--output` / `JWST_OUTPUT_ROOT` override the root; older root overrides remain accepted and responses print the absolute task `directory`.
+See [PowerShell and workstation commands](HOW_TO_USE.md#2-unified-cli).
 Fresh continuous inspection is enabled; old explicit choices and teacher/model lineage remain visible.
 `--dry-run` is read-only. Native GPU execution still requires deployment, valid inputs and scheduler approval.
 
@@ -644,7 +938,7 @@ Fresh continuous inspection is enabled; old explicit choices and teacher/model l
   `thruster_actuation.py` remains separate: it implements optional valve allocation/actuation physics.
 - Collection retains variable episode lengths. Assessment uses the teacher's study budget for both policies,
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
-- Stage 1 and stage 4 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
+- Stage 1 and stage 5 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
   Fixed safety/quality/maneuver gates come first; ranking uses equal weights for worst-family and mean-family
   matched time ratios. Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
@@ -663,3 +957,95 @@ initialization; this diagnostic stops once initialization returns. Normal flight
 Resource samples retain normal early safety terminations as measured execution, without accepting the policy.
 They scale from actual saved control steps and repeat short episodes through the measurement window.
 Missing, stopped, partial or zero-row samples remain errors; the flight qualification gates are unchanged.
+
+## Regional survey and current assets (2026-10-02)
+
+Both Group 1 scene wrappers reference the immutable JWST v2 asset. Target render bounds now determine the
+visual centre; authored safety radii are unchanged. `group1_survey.py` uses `label_zone_contract/v1_r4` class
+names and remaps current v2 meshes by inherited `semantic:class`. Old v1.1 mesh coordinates and candidate
+zone radii are not reused. Current extraction finds 19 mirror meshes and 354 sunshield-related meshes.
+
+`unique_coverage_fraction` remains whole-target directional coverage and the gate's floor. Immediately after
+it, both `telemetry.csv` and `episodes.csv` contain `mirror_coverage_fraction` and `sunshield_coverage_fraction`.
+Each estimates area seen from 512 deterministic, area-stratified surface samples. All labelled area remains
+in the denominator, including internally hidden surfaces; the two regions need not reach 100% together.
+Observations require the actual optical frustum, incidence at most 75 degrees, no intervening target triangle,
+and at most 2 cm per physical sensor pixel. Double-sided meshes allow either face. Measurement runs once per
+simulation second in INSPECT/HOVER; coverage accumulates for the episode. These are Group 3 geometric settings,
+not a published optical acceptance claim. They do not prove illumination, recognition or defect detection.
+Old records and Simple leave regional cells blank (unavailable), not zero.
+
+New whole-target Group 1 runs use `survey_mode=regions`: after passing the whole-target floor, select unseen region samples
+and point the camera at them while navigation remains on the existing standoff shell. Goals lock until seen
+or a 120-second attempt expires. Timeout never adds coverage; after available attempts, ordinary NBV continues.
+`directional` preserves ordinary navigation and records passive regional metrics for comparison. Safety gates,
+whole-target thresholds and AutoML ranking are unchanged. Regional sample goal indices are
+`view_candidates + sample_index`, with mirror samples first. Scene metadata records sampling and mesh provenance.
+
+Dashboard and CLI share this mode and core logic. Old saved configs/checkpoints retain directional navigation.
+New BC demonstrations/checkpoints record regional mode without changing the MLP input size. New regional BC
+behavior requires new data/training and paired flight assessment; historical results do not validate it.
+
+Solar now reads the snapshot's hash-verified `solar/attempt/outputs/reference_paths.json` and
+referenced NPZ, copied from `solar_system_observatory/versions/v3`. Positions are SSB ECLIPJ2000 metres, sampled at epoch TDB plus simulation seconds without
+extrapolation. Fixed display axes have +Z away from the epoch Sun and +X projected ecliptic north; positions
+are translated relative to JWST. Our overview controls, sphere visuals, lighting and capture guards remain.
+The observatory controller is not launched. Optional Solar dynamics load the pinned environment-force
+implementation through our adapter; G3-05 qualification remains separate.
+The replaced local Solar binary is archived in this task's `before.zip`, outside the runtime package.
+
+### Scripted inspection target selection
+
+Dashboard **Inspection target** and CLI `--inspection-target whole|mirror|sunshield` share the same
+validated setting. Default/old records use `whole`. Mirror and sunshield begin selecting their own safe-shell
+viewpoints on entering Inspection, without waiting for whole-direction coverage. Camera aim follows the
+selected surface, including Hover. Abort/Return and physical safety limits retain their shared behavior.
+Unseen samples are preferred; when these run out, revisit the selected region without clearing measured coverage.
+Missing labelled geometry or no reachable selected-region viewpoint produces an explicit error.
+
+Both CSVs record `inspection_target` and all three coverage measures. Regional-only flights have no specified
+coverage acceptance threshold: `task_success` is blank/null and the gate is not applicable, while safety
+violations remain recorded. The whole-target floor and normal whole-target gate are unchanged. Regional-only
+BC training/assessment is not enabled; existing BC workflows continue with `whole`. Do not confuse a whole-target
+BC model using regional guidance after the overall floor with a model trained for a regional-only mission.
+
+## Manual photos (implemented October 2; workstation checked October 3)
+
+Dashboard and native Isaac share the `take_photo` CLI/worker command. It saves one synchronized RT/PT pair
+with physical pose, velocity, episode, phase, simulation time and camera metadata in `manual_capture/`.
+The camera is initialized on demand when automatic capture is off. Manual photos have second-resolution
+IDs plus two random digits, are never evicted by automatic retention and remain visible after Stop.
+New automatic images use `auto_capture/`; historical `group2_capture/` roots remain readable.
+`interface/group2/manual_capture.py` owns permanent one-shot storage; `group2_capture.py` shares the same
+physics guard and renderer with automatic images. Control/status is in `interface/flight_control.py`.
+See HOW_TO_USE for commands, directory layout and native validation limits.
+
+## Interactive sessions and optional Solar forces (2026-10-02)
+
+`interface/flight_session.py` owns one live Isaac application and a succession of independent flight
+records. `flight_control.py` carries Start/Stop/Close; Dashboard, native UI and live CLI share the rules.
+Stop saves a flight; Close ends the owned GPU allocation. Headless and automated BC jobs still exit.
+Native fields come from `run_config.native_form_fields`; browser edits use that same validated configuration.
+Scene, manual flight/camera, lighting and capture precede controller settings in both interfaces.
+
+`autonomous/environment/orbital_dynamics.py` owns stable differential point-mass gravity. The optional
+`interface/group1/group1_solar_dynamics.py` adapter loads verified Solar v3 ephemerides, GMs, Earth harmonics,
+solar pressure and eclipse rules. `isaac_physx_bridge.py` adds the resulting force/torque to the actuator
+wrench at each physics substep. PhysX remains the only Inspector integrator; mass, inertia, propulsion
+and relative speed limits stay unchanged. The model uses fixed-orientation axes with a translating JWST
+origin; it subtracts the published target acceleration. It does not run the Group 1 proximity controller.
+
+`solar_dynamics` defaults to false and is rejected outside Solar. BC optimization accepts the same switch;
+later stages inherit the teacher's setting. Checkpoints pin the force model, epoch, geometry and data hashes.
+JWST/Roman and existing BC contracts retain their previous dynamics. See HOW_TO_USE for controls and limits.
+The initial local checks and workstation CPU force probe are recorded in
+`outputs/interactive_sessions_solar_2026-10-02/RESULTS.md` at the workspace root. Later native session,
+capture and recording checks are in
+October 3 workstation evidence (`../outputs/u2_workstation_validation_2026-10-03/RESULTS.md`).
+The Solar adapter now recognizes the frozen v3 schema. Fresh native tests completed 10 steps each in
+background-only and orbital-force modes. Both recorded the v3 ephemeris metadata; only the latter enabled
+`solar-v3-relative-physx-v1` and saved finite, nonzero external forces/torques. Their delivery packages passed
+91 and 96 checks respectively, with no failures and two skips each. The earlier 100-step Solar check had
+loaded the scene without starting its ephemeris updater and is not playback evidence. Longer controller
+stability, station-keeping versus RK4 and full G3-05 acceptance remain unverified. Launcher errors now print
+the real exception and return a nonzero exit status.

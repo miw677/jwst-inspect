@@ -90,6 +90,26 @@ def test_terminal_result_survives_native_auto_reset_until_recorded():
     env.reset(seed=14)
     assert env.get_last_telemetry() == {}
 
+
+def test_single_survey_keeps_inspecting_at_full_coverage_without_a_new_mission_cycle():
+    cfg = replace(FreeFlyerConfig(), continuous_inspection=False, hold_min_steps=1, episode_length_steps=3)
+    env = InspectionEnvironment(cfg)
+    env.reset()
+    env._covered[:] = True
+    env._unique_covered[:] = True
+    supplied = state()
+    for step in range(1, 4):
+        env.step(supplied, torch.tensor([step]), step_id=step)
+        row = env.get_last_telemetry()
+        assert row['phase_id'][0] == int(MissionPhase.INSPECT)
+        assert row['coverage_fraction'][0] == row['unique_coverage_fraction'][0] == 1
+        assert row['cycle_id'][0] == 1 and row['completed_cycles'][0] == 0
+        assert not row['cycle_completed'][0] and not row['abort_requested'][0]
+        assert not row['corridor_violation'][0] and not row['keepout_violation'][0]
+        assert bool(row['time_out'][0]) == (step == 3)
+    assert env._covered.all() and env._unique_covered.all()
+    torch.testing.assert_close(supplied.position_m, torch.tensor([[25., 0., 0.]]))
+
 def test_partial_reset_does_not_clear_other_environment_history():
     env = InspectionEnvironment(FreeFlyerConfig(), num_envs=2)
     env.reset()
