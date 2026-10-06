@@ -19,6 +19,9 @@ from r2p_harness.knobs import knob_str
 # agent1.md section 3.1 verified: the base code pins live as module constants of interface/group2/group2_capture.py.
 PIN_NAMES = ("FACTORY_SHA256", "FACTORY_LABELS_SHA256", "GROUP2_SCHEMA_REFERENCE", "GROUP2_SCHEMA_SHA256")
 CAPTURE_MODULE = Path("interface") / "group2" / "group2_capture.py"
+# the base code may name a pinned path through its runtime snapshot lock instead of a string literal
+RUNTIME_ASSETS_LOCK = Path("interface") / "runtime_assets.json"
+_RUNTIME_ASSET_PIN = r'runtime_asset_path\(\s*"([^"]+)"\s*\)(?:\.as_posix\(\))?'
 SCENE_DIR = Path("interface") / "group1" / "group1_scene"
 PROFILE_FILE = "inspector_profile.json"
 # agent1.md section 4 and group1_adapter.py GROUP1_SCENE_FILES verified: jwst mode composes jwst_scene.usda and inspector.usda; solar mode composes group1_scene.usda with solar_system.usda, solar_system_data.usdc and inspector.usda, never jwst_scene.usda.
@@ -139,6 +142,21 @@ def git_identity(repo_dir) -> dict:
     return result
 
 
+def _runtime_asset_path(base_root, entry: str) -> str:
+    """We resolve runtime_asset_path(ENTRY) as the base code does: the lock's snapshot root joined with its entry."""
+    lock_path = Path(base_root) / RUNTIME_ASSETS_LOCK
+    if not lock_path.is_file():
+        raise FileNotFoundError(f"read_pins: {lock_path} is missing, so runtime_asset_path({entry!r}) cannot be resolved")
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    root, entries = lock.get("root"), lock.get("entries") or {}
+    if not isinstance(root, str) or not root.startswith("/") or entry not in entries:
+        raise ValueError(f"read_pins: {lock_path} has no absolute root or no entry {entry!r}; entries {sorted(entries)}")
+    relative = entries[entry]
+    if not isinstance(relative, str) or relative.startswith("/") or ".." in Path(relative).parts:
+        raise ValueError(f"read_pins: {lock_path} entry {entry!r} is {relative!r}, expected a relative path inside the snapshot")
+    return f"{root.rstrip('/')}/{relative}"
+
+
 def read_pins(base_root) -> dict:
     """We extract the four pin constants of the base code capture module by regex, with their line numbers."""
     capture_path = Path(base_root) / CAPTURE_MODULE
@@ -148,12 +166,17 @@ def read_pins(base_root) -> dict:
     pins = {}
     for name in PIN_NAMES:
         match = re.search(rf'^{name}\s*=\s*"([^"]*)"', text, re.MULTILINE)
+        source = "literal"
+        if match is None:
+            match = re.search(rf'^{name}\s*=\s*{_RUNTIME_ASSET_PIN}\s*$', text, re.MULTILINE)
+            source = "runtime_assets"
         if match is None:
             raise ValueError(f"read_pins: {capture_path} defines no string constant {name}; configured pins {PIN_NAMES}")
-        value = match.group(1)
+        value = match.group(1) if source == "literal" else _runtime_asset_path(base_root, match.group(1))
         if name.endswith("SHA256") and not _HEX64.match(value):
             raise ValueError(f"read_pins: {name} in {capture_path} is {value!r}, expected 64 hex characters")
-        pins[name] = {"value": value, "line": text.count("\n", 0, match.start()) + 1, "path": capture_path.as_posix()}
+        pins[name] = {"value": value, "line": text.count("\n", 0, match.start()) + 1, "path": capture_path.as_posix(),
+                      "source": source}
     print(f"read_pins path={capture_path} pins={len(pins)} factory={pins['FACTORY_SHA256']['value'][:16]} labels={pins['FACTORY_LABELS_SHA256']['value'][:16]} schema={pins['GROUP2_SCHEMA_SHA256']['value'][:16]}", flush=True)
     return pins
 

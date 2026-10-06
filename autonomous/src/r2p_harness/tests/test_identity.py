@@ -96,6 +96,29 @@ def test_read_pins_real_base_returns_listed_hashes():
         assert lines[pin["line"] - 1].startswith(name), (name, pin["line"])
 
 
+def test_read_pins_resolves_a_runtime_asset_reference(tmp_path):
+    # the current base code names the schema through its snapshot lock; the reader resolves it the same way
+    module = tmp_path / identity.CAPTURE_MODULE
+    module.parent.mkdir(parents=True)
+    module.write_text(f'FACTORY_SHA256 = "{PIN_FACTORY}"\nFACTORY_LABELS_SHA256 = "{PIN_LABELS}"\n'
+                      'GROUP2_SCHEMA_REFERENCE = runtime_asset_path("group2_schema").as_posix()\n'
+                      f'GROUP2_SCHEMA_SHA256 = "{PIN_SCHEMA}"\n', encoding="utf-8")
+    lock = tmp_path / identity.RUNTIME_ASSETS_LOCK
+    lock.write_text(json.dumps({"root": "/data/snap", "entries": {"group2_schema": "group2/interface/s_v2.json"}}), encoding="utf-8")
+    pins = identity.read_pins(tmp_path)
+    assert pins["GROUP2_SCHEMA_REFERENCE"]["value"] == "/data/snap/group2/interface/s_v2.json"
+    assert pins["GROUP2_SCHEMA_REFERENCE"]["source"] == "runtime_assets" and pins["GROUP2_SCHEMA_REFERENCE"]["line"] == 3
+    assert pins["FACTORY_SHA256"]["source"] == "literal"
+    for bad in ({"root": "/data/snap", "entries": {}}, {"root": "relative", "entries": {"group2_schema": "a.json"}},
+                {"root": "/data/snap", "entries": {"group2_schema": "../escape.json"}}):
+        lock.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(ValueError, match="read_pins"):
+            identity.read_pins(tmp_path)
+    lock.unlink()
+    with pytest.raises(FileNotFoundError, match="runtime_assets.json"):
+        identity.read_pins(tmp_path)
+
+
 def test_read_pins_refuses_missing_constant(tmp_path):
     # a capture module without every pin is refused with the missing name, and a missing module is refused
     module = tmp_path / identity.CAPTURE_MODULE
