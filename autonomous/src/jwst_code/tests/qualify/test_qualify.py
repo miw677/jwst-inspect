@@ -139,7 +139,8 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
 # =============================================================================
 def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(tmp_path):
     wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
-    assert "run_batch.sbatch" in wrapper.read_text() and shlex.quote(recipe.SET_SURVEY_MODE) in wrapper.read_text()
+    text = wrapper.read_text()
+    assert "run_batch.sbatch" in text and "--set 'survey_mode=\"directional\"'" in text   # two tokens, as the launcher parses them
     jwst = recipe.Flight("jwst-050", "jwst", 50)
     argv, env = slurm.flight_job(wrapper, tmp_path, jwst, tmp_path / "jwst-050", log_path=tmp_path / "l.log",
                                  partition="interactive", time_limit="01:00:00")
@@ -168,6 +169,14 @@ def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path):
     argv = slurm.tests_job_argv(tmp_path, tmp_path / "tests.log")
     assert argv[:4] == ["sbatch", "--parsable", "-p", "cpu"] and "python -B -m pytest" in argv[-1]
     assert str(tmp_path / "autonomous/src/jwst_code") in argv[-1]
+
+
+def test_cli_answers_are_judged():
+    from qualify.cli_check import check_answer
+    assert check_answer("capabilities", {"can_launch": True}) is None and check_answer("capabilities", "text")
+    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}) is None
+    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v7"}})
+    assert check_answer("list", []) is None and check_answer("list", {})
 
 
 def test_slurm_submit_and_states_parse_the_tools_output():
@@ -228,7 +237,15 @@ class FakeSite:
                 script = shlex.split(argv[-1])[-1]   # unwrap "bash -c '<script>'"
                 if "run_drift_check" in script:
                     out = Path(shlex.split(script.split("--out", 1)[1])[0]); out.write_text(json.dumps({"target_class_met": True, "final_drift_m": 0.07}))
-                Path(log).write_text('{"ok": true}\n')
+                if "--capabilities" in script:
+                    answer = '{"can_launch": true, "gpu_limits": {}}'
+                elif "--dry-run" in script:
+                    answer = '{"kind": "flight", "config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}'
+                elif "--list" in script:
+                    answer = "[]"
+                else:
+                    answer = '{"ok": true}'
+                Path(log).write_text(answer + "\n")
                 return subprocess.CompletedProcess(argv, 0, f"Submitted batch job {job}\n", "")
             if name == "qualify-tests":   # the test suite: write the log the tool parses
                 log = next(a for a in argv if a.startswith("--output=")).split("=", 1)[1]

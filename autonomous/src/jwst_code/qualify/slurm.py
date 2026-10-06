@@ -160,7 +160,8 @@ exit 0
 
 def write_flight_wrapper(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FLIGHT_WRAPPER.replace("__SET_SURVEY_MODE__", shlex.quote(recipe.SET_SURVEY_MODE)), encoding="utf-8")
+    survey = " ".join(shlex.quote(token) for token in recipe.SET_SURVEY_MODE_ARGS)
+    path.write_text(FLIGHT_WRAPPER.replace("__SET_SURVEY_MODE__", survey), encoding="utf-8")
     path.chmod(0o750)
     return path
 

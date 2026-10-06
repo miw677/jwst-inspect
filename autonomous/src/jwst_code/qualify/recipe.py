@@ -29,7 +29,7 @@ FLIGHT_ENVIRONMENT = {
     "CONTINUOUS": "0", "EPISODES": "1", "MAX_STEPS": str(MAX_STEPS), "ABORT_TRIGGER_STEP": str(ABORT_TRIGGER_STEP),
     "GATE_MIN_EPISODES": "1", "REQUIRE_GREEN": "0", "RUN_CONFIG": "",
 }
-SET_SURVEY_MODE = f'--set survey_mode="{SURVEY_MODE}"'
+SET_SURVEY_MODE_ARGS = ("--set", f'survey_mode="{SURVEY_MODE}"')   # two tokens, as the launcher parses them
 
 
 def abort_injected(seed: int) -> bool:

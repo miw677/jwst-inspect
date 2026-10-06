@@ -37,6 +37,22 @@ def cli_checks(tree: Path, output_root: Path, *, flight: bool = False, max_steps
     return checks
 
 
+def check_answer(name: str, output: Any) -> str | None:
+    """Return why an answer is wrong, or None when it says what the CLI must say for that check."""
+    if name == "capabilities":
+        return None if isinstance(output, dict) and "can_launch" in output else "no JSON with can_launch"
+    if name == "dry-run-scripted-headless":
+        config = output.get("config", {}) if isinstance(output, dict) else {}
+        if config.get("schema") != "jwst-run-config-v8" or config.get("controller") != "scripted":
+            return "resolved configuration missing or not the scripted flight on schema jwst-run-config-v8"
+        return None
+    if name == "list":
+        return None if isinstance(output, list) else "no JSON list of tasks"
+    if name == "flight-scripted-headless":
+        return None if isinstance(output, dict) else "no task record"
+    return None
+
+
 def _json_or_text(stdout: str) -> Any:
     text = stdout.strip()
     for candidate in (text, text[text.find("{"):] if "{" in text else ""):
@@ -62,9 +78,11 @@ def run_cli_checks(tree: Path, output_root: Path, *, execute: Callable | None = 
         output = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else completed.stdout
         record = {"name": check["name"], "expect": check["expect"], "returncode": completed.returncode,
                   "log": str(log_path), "output": _json_or_text(output), "stderr_tail": (completed.stderr or "")[-600:]}
+        record["problem"] = check_answer(check["name"], record["output"]) if completed.returncode == 0 else None
         results["checks"].append(record)
-        if completed.returncode != 0:
+        if completed.returncode != 0 or record["problem"]:
             results["state"] = "red"
-            results["reason"] = f"{check['name']} exited {completed.returncode}"
+            results["reason"] = (f"{check['name']} exited {completed.returncode}" if completed.returncode
+                                 else f"{check['name']}: {record['problem']}")
             break
     return results
