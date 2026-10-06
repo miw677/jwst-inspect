@@ -56,13 +56,23 @@ def hill_rotation(mission: dict[str, Any]) -> np.ndarray:
     return np.stack((radial, along, np.cross(radial, along)))
 
 
+def relative_motion_terms(mission: dict[str, Any]) -> tuple[float, float]:
+    """Return (n, c2) the run flew with: n = 0 for free space, c2 = 1 for CW and the recorded l2_c2 for L2."""
+    model = mission.get("relative_motion_model", "none")
+    if model == "none":
+        return 0.0, 1.0
+    if model not in ("cw", "l2"):
+        raise ValueError(f"Unknown relative_motion_model {model!r} in the run manifest")
+    c2 = float(mission["l2_c2"]) if model == "l2" else 1.0
+    return float(mission["cw_mean_motion_radps"]), c2
+
+
 def replay_reference(mission: dict[str, Any], rows: list[dict[str, str]]) -> np.ndarray:
     """Integrate the reference from the first recorded state; return world positions with shape (len(rows), 3)."""
     if len(rows) < 2:
         raise ValueError("Need at least two recorded steps")
     mass, thrust = float(mission["mass_kg"]), float(mission["max_thrust_n"])
-    model = mission.get("relative_motion_model", "none")
-    n = float(mission.get("cw_mean_motion_radps", 0.0)) if model == "cw" else 0.0
+    n, c2 = relative_motion_terms(mission)
     rotation = hill_rotation(mission)
     first = rows[0]
     state = np.concatenate((rotation @ np.array([float(first[c]) for c in POSITION]),
@@ -70,7 +80,7 @@ def replay_reference(mission: dict[str, Any], rows: list[dict[str, str]]) -> np.
     positions = [rotation.T @ state[:3]]
     for row in rows[1:]:
         acceleration = rotation @ (np.array([float(row[c]) for c in FORCE]) * thrust / mass)
-        state = rk4_trajectory(state, n=n, dt_s=float(row["dt_s"]), steps=1,
+        state = rk4_trajectory(state, n=n, c2=c2, dt_s=float(row["dt_s"]), steps=1,
                                control=lambda t, s, a=acceleration: a)[-1]
         positions.append(rotation.T @ state[:3])
     return np.asarray(positions)
@@ -84,11 +94,11 @@ def drift_check(run, *, episode_id: int | None = None, drift_limit_m: float = DE
     reference = replay_reference(mission, rows)
     result = compare_trajectories(measured, reference)
     model = mission.get("relative_motion_model", "none")
+    n, c2 = relative_motion_terms(mission)
     result.update(
         schema=DRIFT_SCHEMA_VERSION, run=str(_metrics_dir(run)), episode_id=int(rows[0]["episode_id"]),
         seed=int(rows[0]["seed"]), steps=len(rows), dt_s=float(rows[0]["dt_s"]),
-        relative_motion_model=model,
-        cw_mean_motion_radps=float(mission.get("cw_mean_motion_radps", 0.0)) if model == "cw" else 0.0,
+        relative_motion_model=model, cw_mean_motion_radps=n, relative_motion_c2=c2,
         hill_radial_axis_xyz=list(mission.get("hill_radial_axis_xyz", (1.0, 0.0, 0.0))),
         hill_along_track_axis_xyz=list(mission.get("hill_along_track_axis_xyz", (0.0, 1.0, 0.0))),
         actuation="valves" if mission.get("thruster_model") else "ideal",

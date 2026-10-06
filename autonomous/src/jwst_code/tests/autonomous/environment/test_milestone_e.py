@@ -1,8 +1,10 @@
-"""Milestone E: CW relative motion in the flight loop (E.1) and the PhysX-vs-RK4 drift check (E.3)."""
+"""Milestone E: L2 and CW relative motion in the flight loop (E.1) and the PhysX-vs-RK4 drift check (E.3)."""
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.environment.definitions import TargetRelativeState
 from autonomous.environment.inspection_environment import InspectionEnvironment
+from autonomous.environment.relative_dynamics import SUN_EARTH_L2_C2
+from autonomous.environment.relative_dynamics import SUN_EARTH_L2_MEAN_MOTION_RADPS
 from autonomous.environment.relative_dynamics import cw_acceleration
 from autonomous.environment.relative_dynamics import mean_motion_from_period
 from autonomous.environment.relative_dynamics import rk4_trajectory
@@ -39,10 +41,13 @@ def test_config_validates_the_model_rate_and_hill_axes():
     for bad in ({"relative_motion_model": "j2"}, {"relative_motion_model": "cw"},
                 {"relative_motion_model": "cw", "cw_mean_motion_radps": -1.0},
                 {"hill_radial_axis_xyz": (1.0, 1.0, 0.0)},
-                {"hill_radial_axis_xyz": (1.0, 0.0, 0.0), "hill_along_track_axis_xyz": (1.0, 0.0, 0.0)}):
+                {"hill_radial_axis_xyz": (1.0, 0.0, 0.0), "hill_along_track_axis_xyz": (1.0, 0.0, 0.0)},
+                {"relative_motion_model": "l2"}, {"l2_c2": 1.0}, {"l2_c2": float("nan")}):
         with pytest.raises(ValueError):
             replace(cfg, **bad)
-    assert replace(cfg, relative_motion_model="cw", cw_mean_motion_radps=LEO_N, **TILTED)
+    assert replace(cfg, relative_motion_model="cw", cw_mean_motion_radps=LEO_N, **TILTED).relative_motion_c2 == 1.0
+    l2 = replace(cfg, relative_motion_model="l2", cw_mean_motion_radps=SUN_EARTH_L2_MEAN_MOTION_RADPS)
+    assert cfg.l2_c2 == SUN_EARTH_L2_C2 and l2.relative_motion_c2 == SUN_EARTH_L2_C2
 
 
 def test_cw_toggle_and_rate_are_recorded_in_the_run_manifest(tmp_path):
@@ -53,6 +58,30 @@ def test_cw_toggle_and_rate_are_recorded_in_the_run_manifest(tmp_path):
     assert mission["relative_motion_model"] == "cw"
     assert mission["cw_mean_motion_radps"] == pytest.approx(LEO_N)
     assert mission["hill_radial_axis_xyz"] == [0.0, 0.6, 0.8]
+
+
+def test_l2_model_and_coefficient_are_recorded_in_the_run_manifest(tmp_path):
+    cfg = replace(FreeFlyerConfig(), relative_motion_model="l2",
+                  cw_mean_motion_radps=SUN_EARTH_L2_MEAN_MOTION_RADPS, l2_c2=3.5)
+    args = SimpleNamespace(out_dir=str(tmp_path), run_id="r", backend="test", gate_min_episodes=1, abort_every=0)
+    FlightRunRecorder(args, cfg).finish(state="stopped")
+    mission = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))["mission"]
+    assert mission["relative_motion_model"] == "l2" and mission["l2_c2"] == 3.5
+    assert mission["cw_mean_motion_radps"] == pytest.approx(SUN_EARTH_L2_MEAN_MOTION_RADPS)
+
+
+@pytest.mark.parametrize("axes", [{}, TILTED])
+def test_environment_l2_acceleration_equals_the_hill_frame_equations(axes):
+    """An exaggerated rate makes every L2 term, including the along-track stiffness CW lacks, measurable."""
+    cfg = replace(FreeFlyerConfig(), relative_motion_model="l2", cw_mean_motion_radps=LEO_N, **axes)
+    env = InspectionEnvironment(cfg)
+    rotation = env.hill_rotation().numpy()
+    position, velocity = np.array([24.0, -3.0, 5.0]), np.array([0.05, 0.2, -0.1])
+    hill_state = np.concatenate((rotation @ position, rotation @ velocity))
+    expected_hill = cw_acceleration(hill_state, LEO_N, SUN_EARTH_L2_C2)
+    actual = env.relative_motion_acceleration(state(position, velocity))[0].double().numpy()
+    np.testing.assert_allclose(actual, rotation.T @ expected_hill, rtol=1e-6, atol=1e-12)
+    assert not np.allclose(expected_hill, cw_acceleration(hill_state, LEO_N), rtol=1e-3)  # differs from CW
 
 
 # --- E.1 item 1/4: flight-loop CW terms equal the analytic terms --------------------------------------------------
@@ -136,6 +165,21 @@ def test_launcher_flags_reach_the_mission(monkeypatch):
             build(args, None)
     with pytest.raises(SystemExit):
         build_parser().parse_args(["--cw-mean-motion-radps", "1", "--cw-orbit-period-s", "2"])
+    l2 = build_parser().parse_args(["--scene-source", "simple", "--relative-motion", "l2"])
+    l2.device = "cpu"
+    mission = build(l2, None).mission
+    assert mission.relative_motion_model == "l2" and mission.l2_c2 == SUN_EARTH_L2_C2
+    assert mission.cw_mean_motion_radps == pytest.approx(SUN_EARTH_L2_MEAN_MOTION_RADPS)  # one sidereal year
+    custom = build_parser().parse_args(["--scene-source", "simple", "--relative-motion", "l2", "--l2-c2", "3.19",
+                                        "--cw-orbit-period-s", "5554"])
+    custom.device = "cpu"
+    mission = build(custom, None).mission
+    assert mission.l2_c2 == 3.19 and mission.cw_mean_motion_radps == pytest.approx(LEO_N)
+    for bad in (["--l2-c2", "3.9"], ["--relative-motion", "cw", "--cw-orbit-period-s", "5554", "--l2-c2", "3.9"]):
+        args = build_parser().parse_args(["--scene-source", "simple", *bad])
+        args.device = "cpu"
+        with pytest.raises(ValueError, match="--l2-c2 needs"):
+            build(args, None)
 
 
 # --- E.3: drift comparison on recorded flights -------------------------------------------------------------------
@@ -166,20 +210,29 @@ def _fly(root, cfg, *, steps=1500, substeps=4, recorded_cfg=None):
     return root
 
 
-@pytest.mark.parametrize("model", ["none", "cw"])
+@pytest.mark.parametrize("model", ["none", "cw", "l2"])
 def test_physics_like_flight_matches_the_rk4_replay(tmp_path, model):
     cfg = replace(FreeFlyerConfig(), relative_motion_model=model,
-                  cw_mean_motion_radps=LEO_N if model == "cw" else 0.0, **TILTED)
+                  cw_mean_motion_radps=LEO_N if model != "none" else 0.0, **TILTED)
     result = drift_check(_fly(tmp_path / model, cfg))
     assert result["reference_path_length_m"] > 50
     assert result["final_drift_m"] < 0.05 and result["target_class_met"]
     assert result["relative_motion_model"] == model and result["steps"] == 1500
+    assert result["relative_motion_c2"] == (SUN_EARTH_L2_C2 if model == "l2" else 1.0)
 
 
 def test_wrong_rate_in_the_manifest_is_detected_as_drift(tmp_path):
     cfg = replace(FreeFlyerConfig(), relative_motion_model="cw", cw_mean_motion_radps=4 * LEO_N)
     flown = _fly(tmp_path / "run", cfg, recorded_cfg=replace(cfg, cw_mean_motion_radps=LEO_N))
     assert drift_check(flown)["final_drift_m"] > 1.0
+
+
+def test_wrong_l2_coefficient_or_model_in_the_manifest_is_detected_as_drift(tmp_path):
+    cfg = replace(FreeFlyerConfig(), relative_motion_model="l2", cw_mean_motion_radps=2 * LEO_N)
+    as_cw = _fly(tmp_path / "cw", cfg, recorded_cfg=replace(cfg, relative_motion_model="cw"))
+    assert drift_check(as_cw)["final_drift_m"] > 1.0
+    low_c2 = _fly(tmp_path / "c2", cfg, recorded_cfg=replace(cfg, l2_c2=2.0))
+    assert drift_check(low_c2)["final_drift_m"] > 1.0
 
 
 def test_replay_is_exact_on_rk4_generated_data(tmp_path):
@@ -225,6 +278,9 @@ def test_cw_and_solar_dynamics_cannot_both_be_enabled():
     assert relative_motion_settings(cw)["relative_motion_model"] == "cw"
     off = SimpleNamespace(relative_motion="none")
     assert relative_motion_settings(off, {"solar_dynamics": True}) == {"relative_motion_model": "none"}
+    l2 = SimpleNamespace(relative_motion="l2")
+    with pytest.raises(ValueError, match="--relative-motion l2 cannot be combined"):
+        relative_motion_settings(l2, {"solar_dynamics": True})
 
 
 def test_launcher_refuses_cw_with_solar_dynamics_before_isaac_starts():

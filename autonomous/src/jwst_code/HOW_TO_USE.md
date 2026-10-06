@@ -831,12 +831,17 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
-**Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
-`--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
-`--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
-`manifest.json` under `mission`; the force is environmental, so effort, recorded actions and the ledger
-exclude it. CW cannot be combined with Solar orbital dynamics (`solar_dynamics`); the launcher refuses the pair
-because both model gravity about the target. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
+**Relative motion (E.1) and drift check (E.3).** `--relative-motion l2` adds the linearised Sun-Earth L2
+relative-motion forces about the target: `x'' = (1+2c2) n^2 x + 2n y'`, `y'' = (1-c2) n^2 y - 2n x'`,
+`z'' = -c2 n^2 z`, with n the Sun-Earth rotating-frame rate (one sidereal year, 1.991e-7 rad/s) and
+c2 = 3.9405 (computed from the Sun/Earth+Moon mass ratio). `--cw-mean-motion-radps N`, `--cw-orbit-period-s T`
+and `--l2-c2 C` override them. At L2 these terms are about 1e-11 m/s^2 at 30 m, so they hardly move an
+800 s flight. `--relative-motion cw` is the circular-orbit (Clohessy-Wiltshire) case, c2 = 1, and needs a
+rate; a LEO period such as `--cw-orbit-period-s 5554` makes the forces large enough to test. `--hill-radial-axis X Y Z`
+(anti-sunward at L2) and `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y).
+The settings, including `l2_c2`, are recorded in `manifest.json` under `mission`. The force is environmental, so
+effort, recorded actions and the ledger exclude it. Neither model can be combined with Solar orbital dynamics
+(`solar_dynamics`); the launcher refuses the pair because both model gravity about the target. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
 ~55 m class (exit code 0 when met, 1 when not).
 

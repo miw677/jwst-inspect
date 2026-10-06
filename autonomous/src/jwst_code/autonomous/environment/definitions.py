@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 
 from autonomous.environment.flight_math import angular_braking_angle, array_norm
+from autonomous.environment.relative_dynamics import SUN_EARTH_L2_C2
 
 
 # ========================================================================================================
@@ -216,11 +217,14 @@ class FreeFlyerConfig:
     observation_delay_steps: int = 0
     command_delay_steps: int = 0
 
-    # Relative motion about the target (E.1). "none" keeps free-space dynamics; "cw" adds the Hill/Clohessy-Wiltshire
-    # gravity-gradient and Coriolis acceleration for mean motion cw_mean_motion_radps. The Hill frame's radial and
-    # along-track axes are given in world axes; cross-track completes the right-handed frame (radial x along-track).
+    # Relative motion about the target (E.1). "none" keeps free-space dynamics; "l2" adds the linearised Sun-Earth
+    # L2 gravity-gradient and Coriolis acceleration (coefficient l2_c2); "cw" the Hill/Clohessy-Wiltshire terms of a
+    # circular orbit. cw_mean_motion_radps is the Hill-frame rate n for either model (one sidereal year at L2).
+    # The Hill frame's radial (anti-sunward at L2) and along-track axes are given in world axes; cross-track
+    # completes the right-handed frame (radial x along-track).
     relative_motion_model: str = "none"
     cw_mean_motion_radps: float = 0.0
+    l2_c2: float = SUN_EARTH_L2_C2
     hill_radial_axis_xyz: tuple[float, float, float] = (1.0, 0.0, 0.0)
     hill_along_track_axis_xyz: tuple[float, float, float] = (0.0, 1.0, 0.0)
 
@@ -277,12 +281,14 @@ class FreeFlyerConfig:
                 raise ValueError(f"{name} must be a non-negative integer")
 
         # Relative-motion model and Hill frame.
-        if self.relative_motion_model not in ("none", "cw"):
-            raise ValueError("relative_motion_model must be 'none' or 'cw'")
+        if self.relative_motion_model not in ("none", "cw", "l2"):
+            raise ValueError("relative_motion_model must be 'none', 'cw' or 'l2'")
         if not np.isfinite(self.cw_mean_motion_radps) or self.cw_mean_motion_radps < 0:
             raise ValueError("cw_mean_motion_radps must be finite and non-negative")
-        if self.relative_motion_model == "cw" and self.cw_mean_motion_radps <= 0:
-            raise ValueError("relative_motion_model='cw' needs a positive cw_mean_motion_radps")
+        if self.relative_motion_model != "none" and self.cw_mean_motion_radps <= 0:
+            raise ValueError(f"relative_motion_model={self.relative_motion_model!r} needs a positive cw_mean_motion_radps")
+        if not np.isfinite(self.l2_c2) or self.l2_c2 <= 1:
+            raise ValueError("l2_c2 must be finite and greater than 1")
         radial = np.asarray(self.hill_radial_axis_xyz, dtype=float)
         along = np.asarray(self.hill_along_track_axis_xyz, dtype=float)
         if (radial.shape != (3,) or along.shape != (3,) or not np.isfinite([*radial, *along]).all()
@@ -322,6 +328,11 @@ class FreeFlyerConfig:
         return angular_braking_angle(
             self.inertia_kgm2, omega, self.max_torque_nm * self.braking_reserve,
         ) + omega * self.braking_delay_s
+
+    @property
+    def relative_motion_c2(self) -> float:
+        """Return the relative-motion coefficient c2: l2_c2 for 'l2', 1 for 'cw' (and unused for 'none')."""
+        return self.l2_c2 if self.relative_motion_model == "l2" else 1.0
 
     @property
     def braking_reserve(self) -> float:

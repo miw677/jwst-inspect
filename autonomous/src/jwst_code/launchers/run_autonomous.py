@@ -325,14 +325,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comms delay: Hover/Abort/Return/Continue take effect this many control steps after being sent.",
     )
     parser.add_argument(
-        "--relative-motion", choices=("none", "cw"), default="none",
-        help="E.1: 'cw' adds Hill/Clohessy-Wiltshire relative-motion forces; 'none' keeps free-space dynamics.",
+        "--relative-motion", choices=("none", "l2", "cw"), default="none",
+        help="E.1: 'l2' adds linearised Sun-Earth L2 relative-motion forces; 'cw' Hill/Clohessy-Wiltshire forces "
+             "for a circular orbit; 'none' keeps free-space dynamics.",
     )
     orbit_rate = parser.add_mutually_exclusive_group()
     orbit_rate.add_argument("--cw-mean-motion-radps", type=float, default=None, metavar="RAD_PER_S",
-                            help="Target mean motion n for --relative-motion cw.")
+                            help="Hill-frame rate n for --relative-motion l2|cw (l2 default: one sidereal year).")
     orbit_rate.add_argument("--cw-orbit-period-s", type=float, default=None, metavar="SECONDS",
                             help="Alternative to --cw-mean-motion-radps: n = 2 pi / period.")
+    parser.add_argument("--l2-c2", type=float, default=None, metavar="C2",
+                        help="Collinear-point coefficient for --relative-motion l2 (default 3.9405, Sun-Earth L2).")
     parser.add_argument("--hill-radial-axis", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),
                         help="World-axis unit vector of the Hill radial direction (default +X).")
     parser.add_argument("--hill-along-track-axis", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),

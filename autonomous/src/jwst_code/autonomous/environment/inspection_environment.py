@@ -21,6 +21,7 @@ from autonomous.environment.flight_math import (
     applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
     orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, sample_directions_in_cone,
 )
+from autonomous.environment import relative_dynamics
 from autonomous.environment.nbv_planner import NBVPlanner
 from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey
 from autonomous.environment.task_rules import (
@@ -856,10 +857,10 @@ class InspectionEnvironment:
         return torch.stack((radial, along, torch.linalg.cross(radial, along)))
 
     def relative_motion_acceleration(self, state: TargetRelativeState) -> torch.Tensor:
-        """Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled.
+        """Return world-axis relative-motion acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled.
 
-        Hill frame: x'' = 3n^2 x + 2n y', y'' = -2n x', z'' = -n^2 z (the same terms as
-        relative_dynamics.cw_acceleration, which the offline RK4 reference integrates).
+        Hill frame: x'' = (1 + 2c2) n^2 x + 2n y', y'' = (1 - c2) n^2 y - 2n x', z'' = -c2 n^2 z, with c2 = 1 for
+        CW and l2_c2 for L2 (the same terms as relative_dynamics.cw_acceleration, which the RK4 reference integrates).
         """
         position = torch.as_tensor(state.position_m, device=self.device)
         if self.mission_cfg.relative_motion_model == "none":
@@ -868,11 +869,13 @@ class InspectionEnvironment:
         p = position.double() @ rotation.T
         v = torch.as_tensor(state.linear_velocity_mps, device=self.device).double() @ rotation.T
         n = self.mission_cfg.cw_mean_motion_radps
-        hill = torch.stack((3 * n * n * p[:, 0] + 2 * n * v[:, 1], -2 * n * v[:, 0], -n * n * p[:, 2]), dim=1)
+        kx, ky, kz = relative_dynamics.stiffness(self.mission_cfg.relative_motion_c2)
+        hill = torch.stack((kx * n * n * p[:, 0] + 2 * n * v[:, 1], ky * n * n * p[:, 1] - 2 * n * v[:, 0],
+                            kz * n * n * p[:, 2]), dim=1)
         return (hill @ rotation).to(position.dtype if position.is_floating_point() else torch.float32)
 
     def relative_motion_force(self, state: TargetRelativeState) -> torch.Tensor:
-        """Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass."""
+        """Return the world-axis force (N, 3) in N that produces the relative-motion acceleration on the wet vehicle mass."""
         return self.relative_motion_acceleration(state) * self.mission_cfg.mass_kg
 
     def _ledger_telemetry(self) -> dict[str, torch.Tensor]:

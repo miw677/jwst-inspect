@@ -253,24 +253,32 @@ def mission_config(base, config):
 def relative_motion_settings(args, run_config=None):
     """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults.
 
-    CW forces and Solar orbital dynamics both model gravity about the target (CW as a linearised gravity
-    gradient, Solar as the published differential gravity), so a run may use at most one of them.
+    Relative-motion forces (L2 or CW) and Solar orbital dynamics both model gravity about the target (a
+    linearised gravity gradient versus the published differential gravity), so a run may use at most one.
+    L2 defaults to the Sun-Earth rotating-frame rate (one sidereal year) and the Sun-Earth L2 coefficient.
     """
+    from autonomous.environment.relative_dynamics import SUN_EARTH_L2_MEAN_MOTION_RADPS, mean_motion_from_period
+
     model = getattr(args, "relative_motion", "none") or "none"
     if model != "none" and (run_config or {}).get("solar_dynamics"):
-        raise ValueError("--relative-motion cw cannot be combined with Solar orbital dynamics (solar_dynamics); "
+        raise ValueError(f"--relative-motion {model} cannot be combined with Solar orbital dynamics (solar_dynamics); "
                          "both model gravity about the target, so the run would count it twice")
     rate = getattr(args, "cw_mean_motion_radps", None)
     period = getattr(args, "cw_orbit_period_s", None)
     if period is not None:
-        from autonomous.environment.relative_dynamics import mean_motion_from_period
-
         rate = mean_motion_from_period(period)
+    c2 = getattr(args, "l2_c2", None)
     if model == "none" and rate is not None:
-        raise ValueError("A CW mean motion or period needs --relative-motion cw")
+        raise ValueError("A mean motion or period needs --relative-motion l2 or cw")
+    if model != "l2" and c2 is not None:
+        raise ValueError("--l2-c2 needs --relative-motion l2")
+    if model == "l2" and rate is None:
+        rate = SUN_EARTH_L2_MEAN_MOTION_RADPS
     settings = {"relative_motion_model": model}
     if rate is not None:
         settings["cw_mean_motion_radps"] = float(rate)
+    if c2 is not None:
+        settings["l2_c2"] = float(c2)
     for option, field in (("hill_radial_axis", "hill_radial_axis_xyz"),
                           ("hill_along_track_axis", "hill_along_track_axis_xyz")):
         axis = getattr(args, option, None)
