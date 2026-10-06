@@ -222,6 +222,9 @@ class Group2Capture:
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
             record.update(self._group2_alignment(record))
+            cost = render_cost_record(self.factory)
+            if cost is not None:
+                record["render_cost"] = cost
             record = storage.commit_pair(
                 record,
                 realtime_rgb=Path(self.factory.output_dir) / f"rgb_rt_{frame_id:04d}.png",
@@ -323,6 +326,24 @@ class Group2Capture:
         }
 
 
+def render_cost_record(factory) -> dict | None:
+    """Return the last pair's per-renderer wall seconds with the settings they were measured at, or None.
+
+    Kept as a Group 3 key beside the Group 2 fields, so `flight_data.csv` and the `realtime`/`pathtraced`
+    sections are unchanged; `frame.json` and `frames.jsonl` carry it.
+    """
+    seconds = getattr(factory, "last_render_s", None)
+    if not seconds or set(seconds) != {"realtime", "pathtraced"}:
+        return None
+    return {
+        "clock": "time.perf_counter",
+        "scope": "renderer switch, frame wait, readback and PNG decode with physics frozen",
+        "realtime_s": seconds["realtime"], "pathtraced_s": seconds["pathtraced"],
+        "realtime_renderer": factory.realtime_renderer, "pathtraced_renderer": factory.pathtraced_renderer,
+        "samples_per_pixel": factory.pathtracing_spp, "resolution": [factory.width, factory.height],
+    }
+
+
 # ========================================================================================================
 # FACTORY ADAPTATION: VERIFIED SOURCE, PAIR ORDER AND SINGLE-RENDERER CAPTURE
 # ========================================================================================================
@@ -384,12 +405,19 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             self.initialized = True
 
         def capture_pair_steps(self, frame_id, camera_path):
-            """Capture RT then PT for one frame ID; the outer Isaac guard owns display restoration."""
-            for mode, name, spp in (
-                (self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
-                (self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
+            """Capture RT then PT for one frame ID; the outer Isaac guard owns display restoration.
+
+            Each renderer's wall time (settings switch, frame wait, readback and PNG decode, physics frozen) is kept
+            in `last_render_s` so the frame record can carry the per-frame cost at the configured settings (H.4).
+            """
+            self.last_render_s = {}
+            for label, mode, name, spp in (
+                ("realtime", self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
+                ("pathtraced", self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
+                started = time.perf_counter()
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                self.last_render_s[label] = time.perf_counter() - started
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
             """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG."""

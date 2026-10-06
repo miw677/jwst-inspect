@@ -126,6 +126,7 @@ All tables are CSV with a header, UTF-8, written atomically, and listed in `MANI
 - **`frame_divergence.csv`:** `pair_id, arm, episode_id, control_step, rasterized_sha256, path_traced_sha256, identical_digest, mean_abs_pixel_diff, mean_intensity_rasterized, mean_intensity_path_traced`. Key: `(pair_id, arm, episode_id, control_step)`.
 - **`run_receipt.json`:** `attempt_id, job_identity, sacct_rows, workers_requested, workers_effective, arms: [{pair_id, arm, run_id, wall_s, exit_status, max_rss_kib, gpu_peak_process_mib, accepted}], gpu_summary, probe_path, sampler_path, harness_identity, base_identity`.
 - **`validation_report.json`:** `attempt_id, schema_version, checks: [{name, status, details, evidence}], overall`.
+- **Render cost (H.4, outside the validated export):** capture writes `render_cost` (`realtime_s`, `pathtraced_s`, renderers, `samples_per_pixel`, `resolution`) into each committed frame's `frame.json` and `frames.jsonl`; `flight_data.csv` is unchanged. `python -m r2p_harness.render_cost <arm or capture dirs> --out <dir>` writes `render_cost_frames.csv` (one row per frame) and `render_cost_episodes.csv` (mean, median, `R2P_RENDER_COST_QUANTILE` quantile and total per episode). Each time spans the renderer switch, frame wait, readback and PNG decode with physics frozen.
 
 ## 8. Acceptance Checks
 
