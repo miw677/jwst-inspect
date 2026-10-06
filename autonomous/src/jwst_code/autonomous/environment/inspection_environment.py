@@ -107,6 +107,15 @@ class InspectionEnvironment:
             self.mission_cfg.latency_steps + 1, self.num_envs, ACTION_SIZE, device=self.device
         )
 
+        # Comms path (D.3). Observation history has observation_delay_steps + 1 entries, allocated on first use;
+        # a reset environment refills its history with its first observation instead of reading zeros.
+        # Ground commands wait in a queue keyed by the control step on which they are delivered.
+        self._observation_buffer: torch.Tensor | None = None
+        self._observation_buffer_step: int | None = None
+        self._observation_refill = torch.ones(num_envs, dtype=torch.bool, device=self.device)
+        self._command_queue: list[dict[str, Any]] = []
+        self.delivered_commands: list[dict[str, Any]] = []
+
         self.thrusters = None
         self._applied_body_wrench = None
         self._wrench_sum = torch.zeros_like(self._commanded_actions)
@@ -137,6 +146,9 @@ class InspectionEnvironment:
 
         # Clear only the selected environments' actuator and task histories.
         self._action_buffer[:, env_ids, :] = 0
+        self._observation_refill[env_ids] = True
+        if len(env_ids) == self.num_envs:
+            self._command_queue.clear()
         self._episode_step_limit[env_ids] = self.mission_cfg.episode_length_steps
         self._commanded_actions[env_ids] = 0
         self._applied_actions[env_ids] = 0
@@ -206,7 +218,29 @@ class InspectionEnvironment:
                 observation[:, field_slice] += (
                     torch.randn_like(observation[:, field_slice]) * self.mission_cfg.sensor_noise_std
                 )
-        return observation
+        if self.mission_cfg.observation_delay_steps == 0:
+            return observation
+        return self._delay_observation(observation)
+
+    def _delay_observation(self, observation: torch.Tensor) -> torch.Tensor:
+        """Return the observation from observation_delay_steps control steps ago (comms delay, D.3).
+
+        History shifts once per evaluated control step, so repeated engine calls within one step return the
+        same delayed value. A freshly reset environment sees its first observation until real history exists.
+        """
+        if self._observation_buffer is None:
+            self._observation_buffer = observation.unsqueeze(0).repeat(
+                self.mission_cfg.observation_delay_steps + 1, 1, 1,
+            )
+        elif self._observation_buffer_step != self._last_evaluated_step_id:
+            self._observation_buffer[:-1] = self._observation_buffer[1:].clone()
+            self._observation_buffer[-1] = observation
+        refill = self._observation_refill
+        if refill.any():
+            self._observation_buffer[:, refill] = observation[refill]
+            refill[:] = False
+        self._observation_buffer_step = self._last_evaluated_step_id
+        return self._observation_buffer[0].clone()
 
     def compute_target_direction(self, state: TargetRelativeState) -> torch.Tensor:
         """Return desired camera pointing directions (N, 3) toward the visual target, in world axes."""
@@ -222,7 +256,12 @@ class InspectionEnvironment:
         )
 
     def get_controller_inputs(self, observation: torch.Tensor, state: TargetRelativeState) -> dict[str, Any]:
-        """Attach current maneuver, navigation and pointing inputs without changing the supplied observation."""
+        """Attach current maneuver, navigation and pointing inputs without changing the supplied observation.
+
+        This is the control boundary, so ground commands whose uplink delay has elapsed are delivered first.
+        """
+        if self._command_queue:
+            self._deliver_due_commands(state, self._last_evaluated_step_id)
         observation = observation.clone()
         observation[:, OBS_ABORT_REQUESTED] = self._abort_requested.to(observation)
         return {
@@ -248,6 +287,36 @@ class InspectionEnvironment:
         """
         if command not in FLIGHT_COMMAND_PHASES:
             raise ValueError(f"Unknown flight command: {command}")
+        delay = self.mission_cfg.command_delay_steps
+        if delay > 0:
+            # Uplink delay (D.3): eligibility is judged on arrival, against the state the inspector is in then.
+            # Delivered at the control boundary after step `due`, i.e. exactly `delay` steps later than an
+            # immediate request made now.
+            due = self._last_evaluated_step_id + delay
+            self._command_queue.append(
+                {"command": command, "episode_id": episode_id, "abort_id": abort_id, "due_step_id": due},
+            )
+            return {"accepted": True, "command": command, "queued": True, "delay_steps": delay,
+                    "due_step_id": due}
+        return self._apply_flight_command(command, state, episode_id=episode_id, abort_id=abort_id)
+
+    def _deliver_due_commands(self, state: TargetRelativeState, step_id: int) -> None:
+        """Apply queued ground commands due at or before step_id, oldest first, at a control boundary."""
+        due = [entry for entry in self._command_queue if entry["due_step_id"] <= step_id]
+        if not due:
+            return
+        self._command_queue = [entry for entry in self._command_queue if entry["due_step_id"] > step_id]
+        for entry in due:
+            result = self._apply_flight_command(
+                entry["command"], state, episode_id=entry["episode_id"], abort_id=entry["abort_id"],
+            )
+            self.delivered_commands.append({**entry, "delivered_step_id": step_id, **result})
+
+    def _apply_flight_command(
+        self, command: str, state: TargetRelativeState, *, episode_id: int | None = None,
+        abort_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply an eligible maneuver now; return acceptance, or the reason it no longer applies."""
         eligible = torch.zeros_like(self._phase, dtype=torch.bool)
         for phase in FLIGHT_COMMAND_PHASES[command]:
             eligible |= self._phase == phase
@@ -370,6 +439,9 @@ class InspectionEnvironment:
             return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
         self._last_evaluated_step_id = current_step_id
         self.step_count = step_count.clone()
+        if self._command_queue:
+            # Fallback for callers that skip get_controller_inputs: deliver anything already overdue.
+            self._deliver_due_commands(state, current_step_id - 1)
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (

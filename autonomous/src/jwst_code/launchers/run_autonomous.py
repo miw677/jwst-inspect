@@ -244,6 +244,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
+    parser.add_argument(
+        "--observation-delay-steps", type=_nonnegative_int, default=0,
+        help="Comms delay: the policy sees observations this many control steps late (separate from actuation).",
+    )
+    parser.add_argument(
+        "--command-delay-steps", type=_nonnegative_int, default=0,
+        help="Comms delay: Hover/Abort/Return/Continue take effect this many control steps after being sent.",
+    )
 
     # Output identity and dashboard overrides.
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
