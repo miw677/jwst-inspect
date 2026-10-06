@@ -5,12 +5,15 @@ coding agents. This test extracts every repository path they mention and fails w
 rename or removal must update the index in the same change. Ignored on purpose: absolute workstation paths,
 URLs, placeholders in angle brackets, GitLab branch names, evidence-folder names, the files and folders that
 flights or training produce, and anything under a heading that contains "Pending" (work on branches).
+Paths are resolved through git's index so a sparse checkout (for example one that holds only `autonomous/`) still
+sees the other teams' folders; without git, the tree is walked.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -45,8 +48,25 @@ EXTENSIONS = (".py", ".md", ".json", ".sbatch", ".sh", ".usda", ".usd", ".js", "
 SKIP_DIRS = {".git", "output", "node_modules", "__pycache__", ".pytest_cache"}
 
 
+def _tracked_files() -> tuple[set[str], set[str]] | None:
+    """Return every tracked path and basename from git's index, which lists files a sparse checkout omits."""
+    try:
+        out = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "--full-name"],
+                             capture_output=True, text=True, check=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    files = {line for line in out.splitlines() if line}
+    if not files:
+        return None
+    dirs = {parent.as_posix() for f in files for parent in Path(f).parents if parent.as_posix() != "."}
+    return files | dirs, {Path(f).name for f in files}
+
+
 def _repository_files() -> tuple[set[str], set[str]]:
-    """Return every repository-relative file path and every basename, walking the tree once."""
+    """Return every repository-relative path and basename: from git when available, else by walking the tree."""
+    tracked = _tracked_files()
+    if tracked is not None:
+        return tracked
     paths, names = set(), set()
     for root, dirs, files in os.walk(REPO_ROOT):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]

@@ -81,7 +81,7 @@ def test_external_wrench_updates_from_real_pose_without_accumulating_into_thrust
         return position * .01, np.array([.1, .2, .3])
     env = SimpleNamespace(_read_inspector_state=lambda: state, device="cpu", step_dt=.1, _external_step=10,
         _visual_target_center_offset_m=[0,0,0], _mission_origin_offset_m=[0,0,0], _body_ids=[0],
-        external_dynamics=SimpleNamespace(wrench=wrench), task=SimpleNamespace(thrusters=None),
+        external_dynamics=SimpleNamespace(wrench=wrench), task=SimpleNamespace(thrusters=None, mission_cfg=FreeFlyerConfig()),
         _inspector=SimpleNamespace(permanent_wrench_composer=SimpleNamespace(
             set_forces_and_torques_index=lambda **kw: values.append(kw))),
         _forces_world_n=torch.tensor([[[1.,0.,0.]]]), _torques_world_nm=torch.zeros(1,1,3))
