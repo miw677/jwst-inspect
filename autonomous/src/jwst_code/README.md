@@ -4,6 +4,15 @@
 refer to records outside this package. Those records are not included in a `jwst_code` checkout;
 the package documentation and source links remain clickable.
 
+The shared workstation source is `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`.
+CLI defaults and Dashboard startup commands use this common source; results default to
+`/data/scratch/<executing-account>/jwst_output`. Direct Linux `run_autonomous` runs use the same output
+root when `--out-dir` is omitted. Choose the workstation source once in
+[Select the source once](HOW_TO_USE.md#select-the-source-once); subsequent CLI and Dashboard commands
+reuse that `$project` value. Personal or pre-merge branch tests select the corresponding existing clone
+there, without editing package source defaults. See also
+[shared source and personal outputs](HOW_TO_USE.md#shared-source-and-personal-outputs).
+
 Group 3's autonomous spacecraft inspection package. It brings together the inspection environment,
 flight policies, Isaac simulation, other teams' assets and a Dashboard for running and observing flights.
 
@@ -933,6 +942,10 @@ CLI and Dashboard results share `/data/scratch/<user>/jwst_output/`. Scripted fl
 `interface/task_storage.py` owns these layouts and generates `YYYYMMDD_HHMM_policy_operation_NNNN` IDs in America/New_York time,
 with collision retries and safe legacy lookup. Slurm IDs, old result directories and artifact paths stay intact.
 `--output` / `JWST_OUTPUT_ROOT` override the root; older root overrides remain accepted and responses print the absolute task `directory`.
+CLI history, telemetry, photo archives, allowed result files, BC artifact imports and model playback
+use the same managers/readers as Dashboard. Use `--list`, `--telemetry`, `--archives`, `--images`,
+`--artifact`, `--import-artifact` and `--playback`; [result commands](HOW_TO_USE.md#saved-history-results-and-model-playback)
+also cover learning logs and optional file bytes over SSH.
 See [PowerShell and workstation commands](HOW_TO_USE.md#2-unified-cli).
 Fresh continuous inspection is enabled; old explicit choices and teacher/model lineage remain visible.
 `--dry-run` is read-only. Native GPU execution still requires deployment, valid inputs and scheduler approval.

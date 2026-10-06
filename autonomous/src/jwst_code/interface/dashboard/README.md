@@ -160,21 +160,26 @@ See workstation validation (`../../../outputs/dashboard_validation_2026-09-10/RE
 
 ## Start the interface
 
-The simplified launcher was verified on the personal workstation checkout on
-2026-09-10, including the camera and pause repairs. Once the desired
-version is present in each member's personal checkout, use these three lines in
-PowerShell (replace only the workstation username):
+First run [Select the source once](../../HOW_TO_USE.md#select-the-source-once) in this PowerShell window.
+That block sets the workstation account and `$project`, defaulting to the shared package at
+`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`. CLI and Dashboard reuse that selection.
+See [How to use](../../HOW_TO_USE.md#shared-source-and-personal-outputs) for pinned resources and personal
+outputs. The command below derives the script from the selected source; it does not reset `$project`:
 
 ```powershell
-$ws = "your_username@jwst-ws"
-$apiPort = ssh $ws "bash ~/jwst_inspect/autonomous/src/jwst_code/sbatch/run_dashboard.sh"
-ssh -N -L "8089:127.0.0.1:$apiPort" $ws
+$dashboard = "$project/sbatch/run_dashboard.sh"
+$apiPort = ssh $ws "bash $dashboard"
+$apiExit = $LASTEXITCODE
+$apiPort = "$apiPort".Trim()
+if ($apiExit -ne 0 -or $apiPort -notmatch '^\d+$') {
+    throw "Dashboard API is not ready. Check the startup message before opening the tunnel."
+}
+ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
-Open <http://localhost:8089/> and keep that PowerShell window open. Wait for the
-second command to succeed and return a port before running the third. No local
-`.cmd` or `.ps1` is needed. If laptop port 8089 is occupied, change only the first
-port in the third command and the browser URL. SSH uses the member's existing
+Open <http://localhost:8089/> and keep that PowerShell window open. The API command must succeed and
+return a port before opening the tunnel. No local `.cmd` or `.ps1` is needed. If laptop port 8089 is
+occupied, change only the local port in the tunnel command and browser URL. SSH uses the member's existing
 authentication; the launcher does not store keys.
 
 `run_dashboard.sh` locates the code from its own location, loads the existing
@@ -192,21 +197,21 @@ against the loopback socket opened by the member's SSH forwarding process. The
 real SSH-to-UID check passed through the member's PowerShell SSH tunnel on
 2026-09-10.
 
-Closing the browser/tunnel does not cancel flights. Repeating the first two lines
-reconnects to the same API while its job remains active. The web Stop control stops
+Closing the browser/tunnel does not cancel flights. Repeating the startup block
+reconnects to the same API while its job remains active. A new PowerShell window first needs the source
+selection block again. The web Stop control stops
 the flight cooperatively. To end the API itself, use `scancel <API_JOB_ID>` for the
 API job printed by the launcher; this does not stop separate flight jobs. If the
 API expires, starting it again reads retained run records. API startup does not
 submit a simulation or generate photos.
 
-Merge does not move a personal checkout. The current student guide requires
-running from the member's own clone; publication creates a separate shared,
-read-only generation. If the package stays at `autonomous/src/jwst_code`, the
-command above stays the same after members update their checkout. If a migration
-changes that layout, change the script path in the second line. Discovery inside
-the launcher remains relative to the script. The inspected old GitLab personal
-clone contains the full runtime; the GitTemu Group 3 published generation still
-lacks it. This change performs no migration or Git operation.
+The API and submitted flight/learning workers use the package root selected by
+`run_dashboard.sh`. Starting the script above selects `$project` for the whole
+Dashboard task chain. Group members and other teams can use the shared code and the
+pinned resources with read/traverse permission; each account keeps its own
+output root and API session. To test personal or unmerged branch changes, stop your existing API,
+then choose the corresponding existing development clone in the common selection block and rerun
+startup. No package source paths need to be rewritten. Output roots and pinned resources retain their settings.
 
 Optional workstation-side settings: `JWST_OUTPUT_ROOT` (private outputs; the older `JWST_DASHBOARD_ROOT` override is also accepted),
 `JWST_DASHBOARD_TIME` (CPU wall time), `JWST_DASHBOARD_WAIT_SECONDS` (default 300;
@@ -218,16 +223,17 @@ input. The script installs no environment or software.
 
 Use Python 3.11+ with NumPy. The API does not import Isaac, Torch or a PPO model.
 It binds only to loopback; closing the browser or API does not cancel submitted jobs.
+This advanced example runs directly in a workstation shell already inside the chosen package
+directory. It uses that checkout; PowerShell's `$project` is not a variable in a separate Bash shell.
 
 ```bash
-cd /path/to/jwst_code
 python -m launchers.run_dashboard --port 8088 --out-dir /data/scratch/$USER/jwst_output
 ```
 
 On the laptop, forward the HTTP port using the workstation's existing SSH access:
 
 ```bash
-ssh -N -L 8088:127.0.0.1:8088 hzhang@jwst-ws
+ssh -N -L 8088:127.0.0.1:8088 your_username@jwst-ws
 ```
 
 Open <http://127.0.0.1:8088>. HTTP uses the tunnel; the WebRTC signaling/media
@@ -504,6 +510,11 @@ Flight records are grouped by policy, entry point and mode; BC learning and mode
 `RUN_OUTPUT_ROOT` or `OUT_DIR` values still choose that launcher's output location. Windows local
 previews use the package's `output/` directory when no root is supplied. Older result directories
 remain readable in place.
+
+The unified CLI uses these same task/history readers for telemetry, matching photo pairs, archives,
+allowed result-file exports and learning logs. It also supports the Dashboard's BC artifact import
+and model Live playback actions. See [CLI result commands](../../HOW_TO_USE.md#saved-history-results-and-model-playback)
+for the corresponding options; use the same account and output root to select the same saved records.
 
 Retention counts across runs in this output root, independently for each cadence.
 Only automatic image episode directories are removed; manual photos are retained. One capture writer holds the

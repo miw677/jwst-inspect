@@ -23,20 +23,34 @@ import urllib.request
 
 
 @pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("project_location", ["public/shared/autonomous/src/jwst_code",
+                                             "personal/member/autonomous/src/jwst_code"])
 @pytest.mark.parametrize("scene,mode", [("simple", "solar"), ("group1", "jwst"),
                                       ("group1", "roman"), ("group1", "solar")])
-def test_launch_modes_share_outputs_and_strip_cpu_allocation(manager, monkeypatch, stream, scene, mode):
+def test_launch_modes_share_outputs_and_strip_cpu_allocation(
+        manager, monkeypatch, stream, scene, mode, project_location):
     """One GPU job owns each run; scene, capture, policy settings and controls use the same metrics root."""
+    project, calls = manager.root / project_location, manager.calls
+    stream_client = project / "interface/dashboard/dashboard_static/vendor/stream.js"
+    stream_client.parent.mkdir(parents=True)
+    stream_client.write_text("// Browser client presence fixture.\n", encoding="utf-8")
+    manager = FlightTasks(manager.root, project=project, execute=manager.execute)
+    manager.calls = calls
+    monkeypatch.setattr(manager.backend, "capabilities", lambda: {"slurm": True})
     monkeypatch.setenv("SLURM_JOB_ID", "cpu-api")
     monkeypatch.setenv("SLURM_JOB_PARTITION", "cpu")
     monkeypatch.setenv("SBATCH_GRES", "none")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    monkeypatch.setenv("INSPECTION_ROOT", "/home/hzhang/stale-checkout/autonomous/src/jwst_code")
     item = start(manager, scene=scene, stream=stream, group1_scene_mode=mode)
     child = item["children"][0]
     calls = [call for call in manager.calls if call[0][0] == "sbatch"]
     assert len(calls) == 1 and child["backend"] == "slurm"
     argv, options = calls[0]
     env = options["env"]
+    assert env["INSPECTION_ROOT"] == str(project.resolve())
+    assert options["cwd"] == str(project.resolve())
+    assert env["JWST_OUTPUT_ROOT"] == str(manager.root)
     assert not any(key.startswith(("SLURM_", "SBATCH_", "SRUN_")) for key in env)
     assert "CUDA_VISIBLE_DEVICES" not in env and "GPU_SHARDS" not in env
     assert "--gres=shard:4" in argv

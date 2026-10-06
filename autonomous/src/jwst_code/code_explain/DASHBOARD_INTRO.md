@@ -37,17 +37,13 @@ otherwise a bounded real workload is measured in an interactive GPU allocation. 
 is required for ordinary use. The task's `gpu/` folder retains status, plans, logs and submission receipts;
 resource evidence is cached in `/data/scratch/<user>/jwst_output/gpu/profiles/`. Cancel works during preparation.
 
-Open **Windows PowerShell** and choose the path you want to use:
-
-| Where your code is | Copy this line                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------- |
-| Your own folder    | `$dashboard = "~/jwst_inspect/autonomous/src/jwst_code/sbatch/run_dashboard.sh"`                       |
-| The shared folder  | `$dashboard = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code/sbatch/run_dashboard.sh"` |
-
-Then run these lines. Change `name` to your workstation username:
+Open **Windows PowerShell** and first run
+[Select the source once](../HOW_TO_USE.md#select-the-source-once) in that window. It sets your workstation
+account and `$project`, defaulting to the shared source. The API and submitted workers execute the selected
+package under your account. Run these lines without resetting the source selection:
 
 ```powershell
-$ws = "name@jwst-ws"
+$dashboard = "$project/sbatch/run_dashboard.sh"
 $apiPort = ssh $ws "bash $dashboard"
 $apiExit = $LASTEXITCODE
 $apiPort = "$apiPort".Trim()
@@ -58,6 +54,17 @@ ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
 Open **[http://localhost:8089/](http://localhost:8089/)** and leave PowerShell open. Pick your policy, scene and settings, then click **Start run**. The flight won't start until you click it.
+
+For personal development testing, explicitly set `$project` to your own workstation package before
+starting its Dashboard, after stopping your existing API. For CLI commands forwarded over SSH,
+`--project` or `JWST_CLI_PROJECT` selects the remote source; explicit `--project` takes priority.
+When already on the workstation, enter your development package and use `run_cli --local` instead.
+Normal team use keeps the shared path in the common selection block. A new PowerShell window needs
+that block again. Code selection does not change the pinned resource snapshot or your output root.
+
+The CLI provides saved-task history, telemetry/chart data, photo archives and file exports through the
+same readers, plus BC artifact import and Live model playback. The matching commands are documented
+in [Saved history, results and model playback](../HOW_TO_USE.md#saved-history-results-and-model-playback).
 
 - **Live WebRTC on:** start your own GPU job through Slurm and watch the flight live. Group 1 runs can also capture RT/PT images.
 - **Live WebRTC off:** start a headless GPU job through Slurm. You still get the flight data, but Dashboard camera capture isn't available in this mode.
@@ -77,6 +84,7 @@ To close everything:
 3. In the same window, run this to shut down the separate Dashboard API:
 
    ```powershell
+   $dashboard = "$project/sbatch/run_dashboard.sh"
    ssh $ws "bash $dashboard --stop"
    ```
 

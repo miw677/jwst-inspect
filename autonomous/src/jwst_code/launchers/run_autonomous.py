@@ -28,6 +28,7 @@ from interface.flight_control import CONTROL_COMMANDS, parse_command_parameters
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
 from interface.run_config import defaults, REWARD_RANGES
+from interface.task_storage import default_output_root
 
 from interface.isaac.isaac_scene_loader import (
     DEFAULT_SIMPLE_SCENE_USD, SCENE_SOURCES,
@@ -36,7 +37,6 @@ from interface.isaac.isaac_simulation_adapter import prepare_run_arguments, run_
 from interface.isaac.runtime_bootstrap import prepare_isaac_runtime as _prepare_isaac_runtime
 
 DEFAULT_SCENE_USD = DEFAULT_SIMPLE_SCENE_USD
-DEFAULT_OUT_DIR = PROJECT_ROOT / "output"
 CONTROLLERS = available_policy_names()
 OBSERVATION_SOURCES = ("truth",)
 
@@ -318,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
 
     # Output identity and dashboard overrides.
-    parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
+    parser.add_argument("--out-dir", default=default_output_root(PROJECT_ROOT))
     parser.add_argument(
         "--run-config", default="",
         help="Saved JSON; explicit episodes/seed/max-steps/continuous, controls and --set override its values.",

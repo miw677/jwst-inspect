@@ -4,6 +4,73 @@
 refer to records outside this package. Those records are not included in a `jwst_code` checkout;
 the package documentation and source links remain clickable.
 
+## Select the source once
+
+Run this block first in each new **PowerShell** window. Replace `name` with your workstation username.
+The default below selects the shared source for both Dashboard and remote CLI commands:
+
+```powershell
+$wsUser = "name"
+$ws = "$wsUser@jwst-ws"
+$project = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code"
+```
+
+All later PowerShell examples reuse this selection. For a personal development test, replace only the `$project`
+value above with your own workstation package, for example
+`/home/hzhang/jwst_inspect/autonomous/src/jwst_code`, then run the block. The code defaults do not need
+editing. Stop an existing Dashboard API using its original source selection before changing the path;
+startup and stop commands below derive their script path from the current `$project` each time.
+In a new window, restore the same account, source and any custom output root before controlling an
+existing session. Source selection leaves per-account outputs and pinned resource versions unchanged.
+
+**Dashboard:** the source-selection block, SSH and a browser are sufficient. No laptop code checkout
+or local Python setup is required; continue to [Open and close the page](#11-open-and-close-the-page).
+
+**Laptop CLI only:** also run this once in the same PowerShell window before using CLI examples.
+Replace the local path with your matching package checkout, and `python` with your installed
+interpreter if needed. `$localProject` is the laptop package; `$project` above is the workstation code
+that will execute the request.
+
+```powershell
+$localProject = "C:\path\to\your\GitLab-clone\autonomous\src\jwst_code"
+$python = "python"
+Set-Location $localProject
+```
+
+Keep this package as the working directory when running CLI examples. On the workstation itself,
+enter the intended package and run `python -m launchers.run_cli --local ...`; it uses that local code
+directly, rather than these PowerShell variables or the remote `--project` default.
+Bash examples below run in a separate Linux shell and use its selected package directory; they do not
+inherit PowerShell variables.
+
+## Shared source and personal outputs
+
+The shared workstation package is
+`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`.
+With the default selection, CLI and Dashboard use this source under the account that starts them. Members of our team and
+other teams need read/traverse access to the code and pinned resources; a personal workstation clone
+is not required for normal use. Laptop CLI prerequisites are separate from Dashboard access, as shown
+in [Select the source once](#select-the-source-once).
+
+The Dashboard command below starts `sbatch/run_dashboard.sh` from the selected `$project`. The script,
+API and submitted workers resolve their code from that same package root. CLI uses it by default for
+remote commands. The package must include `autonomous/`, `interface/`, `gpu/`, `launchers/` and `sbatch/`;
+authored resources must contain actual bytes rather than Git LFS pointer text. After the code in this
+directory is updated, restart an existing Dashboard API before using the new version.
+
+New results belong to the executing account: `/data/scratch/<account>/jwst_output` by default.
+Dashboard and CLI use this same root. Numerical flight results are under
+`scripted/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics`, or
+`<policy>/flights/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics` for learned policies.
+BC learning stages use `bc/learning`, reusable models use `bc/model`, resource profiles use
+`gpu/profiles`, and Group 2 images/handoffs use `group2/`. All are below the selected output root.
+The API session remains private to its owner under `service/api`; common source does not share
+another account's live controls or private history. Existing saved results remain in their original
+locations. To share results, explicitly select a team-readable per-account or per-run directory owned by your
+account with `--output` (or `JWST_OUTPUT_ROOT` for both entries); use that same root for later
+status/history/control commands. Dashboard requires its output root to be owned by the executing account.
+Saved dataset, teacher and model paths must also be readable by the executing account.
+
 Choose one of two user entry points:
 
 | Entry | Use it for |
@@ -22,11 +89,9 @@ or `--set FIELD=JSON` for run settings, and named BC options or `--learning-set 
 settings; these go through the same validation as the Dashboard. `--dry-run` prints the resolved request
 without submitting a job.
 
-Use the checkout containing this version on both your computer and the workstation. The CLI does not
-upload source, assets, datasets or models. Restart an existing Dashboard API after deploying changes.
-The October 3 U2 integration is deployed to the personal workstation checkout on `BC_V2` and passed the
-workstation regression. That deployment does not update another user's checkout or Git main. Flight
-qualification still depends on each saved flight's result, not its code or package checks.
+Use the matching package version on your computer and the workstation. The CLI does not upload source,
+assets, datasets or models. Flight qualification still depends on each saved flight's result, not its
+code or package checks.
 
 The workstation also needs the fixed runtime snapshot at
 `/data/groups/autonomous/runs/g3_runtime_20261003`. Dashboard and CLI select it automatically through
@@ -37,7 +102,7 @@ The snapshot contains 429 files, about 3.94 GB, and stays outside the Git source
 on this workstation can use the same readable snapshot. Another workstation needs the matching snapshot
 installed as well as the code and Python dependencies. Missing or changed files stop startup clearly.
 The vehicle baseline in `interface/group1/asset_lock.json` stays unchanged for existing BC contracts;
-this deployment lock does not freeze the shared Isaac/Python environment or other platform services.
+this resource lock does not freeze the shared Isaac/Python environment or other platform services.
 
 New Scripted flights default to **JWST / Group 1, one episode, 8,000 steps, continuous inspection on,
 seed 20260904 and display stride 4**. Physics/control steps are 0.1 seconds; 8,000 steps represent
@@ -53,12 +118,10 @@ as `runtime.simulation_device` and `runtime.policy_device`.
 
 ### 1.1 Open and close the page
 
-Run this complete block in **PowerShell on the computer where you will open the browser**.
-Replace `name` with your workstation username and set `$project` to your deployed package directory:
+After [selecting the source](#select-the-source-once), run this block in the same **PowerShell** window
+on the computer where you will open the browser. It uses the selected `$project`:
 
 ```powershell
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $dashboard = "$project/sbatch/run_dashboard.sh"
 $apiPort = ssh $ws "bash $dashboard"
 $apiExit = $LASTEXITCODE
@@ -69,9 +132,8 @@ if ($apiExit -ne 0 -or $apiPort -notmatch '^\d+$') {
 ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
-If using an authorized shared deployment, replace `$project` in this same block with
-`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`. The selected directory must contain
-`launchers/`, `interface/`, `autonomous/`, `gpu/` and `sbatch/` from the deployed version.
+This common directory must contain
+`launchers/`, `interface/`, `autonomous/`, `gpu/` and `sbatch/` from the matching package version.
 
 Open **http://localhost:8089/** and keep the tunnel window open. If local port 8089 is occupied, change
 that port in both the tunnel command and the browser URL. This starts/reuses the CPU API; a GPU task
@@ -92,8 +154,6 @@ To close everything, use **Close session & release GPU** for a live flight and c
 first. Wait for their recorded status, then press **Ctrl+C** in the tunnel window and run:
 
 ```powershell
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $dashboard = "$project/sbatch/run_dashboard.sh"
 ssh $ws "bash $dashboard --stop"
 ```
@@ -103,14 +163,13 @@ Closing the browser or tunnel alone does not stop a flight or learning job.
 #### If you already closed the browser
 
 You can reopen the Dashboard and use **Close session & release GPU** / **Cancel job**. To shut down without
-the page, open a new **PowerShell** window and follow these steps. Replace `name` with your username.
+the page, open a new **PowerShell** window and first run [Select the source once](#select-the-source-once)
+with the same account and source used at startup. Then follow these steps; CLI local setup is unnecessary.
 
 **1. Stop your Dashboard API.** This stops the page's backend; flight and BC jobs are separate.
 Use the same `$project` as at startup (and the same `JWST_DASHBOARD_ROOT` if you customized it).
 
 ```powershell
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $dashboard = "$project/sbatch/run_dashboard.sh"
 ssh $ws "bash $dashboard --stop"
 ```
@@ -118,8 +177,6 @@ ssh $ws "bash $dashboard --stop"
 **2. List your remaining remote jobs.** This includes running and queued tasks.
 
 ```powershell
-$wsUser = "name"
-$ws = "$wsUser@jwst-ws"
 ssh $ws "squeue -u $wsUser"
 ```
 
@@ -128,7 +185,6 @@ numeric `JOBID` from the list, not the timestamp-based Dashboard/CLI run ID. Rep
 you want to stop; leave unrelated experiments alone. The command is **`scancel`**.
 
 ```powershell
-$ws = "name@jwst-ws"
 $jobId = "JOB_ID"
 ssh $ws "scancel $jobId"
 ```
@@ -342,23 +398,31 @@ time. View log includes the coordinator and current stage worker, so dependency 
 <a id="0-unified-powershell--workstation-cli"></a>
 ## 2. Unified CLI
 
-### 2.1 Copy a complete command block
+### 2.1 Use the selected source
 
-Each remote example below includes the local interpreter, workstation account and deployed package path.
-Replace `name@jwst-ws` and `$project` in the block you use. To use the shared deployment, replace the
-project path with `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code` when authorized.
-Run one example at a time. You do not need to execute a separate setup block first.
+First complete [Select the source once](#select-the-source-once), including its **Laptop CLI only**
+block. Each example below reuses `$python`, `$ws` and `$project` in that PowerShell window.
+Run one example at a time. In a new window, repeat the setup before using the commands.
 
 The local Python process forwards argument data over SSH. The workstation runs the shared task managers
 and submits Slurm automatically. No Dashboard API is required. You can override the destination with
-`--host`, `--project` and `--remote-python`; the default remote interpreter is
+`--host`, `--project` and `--remote-python`. Without `--project`, the CLI selects
+`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`; `JWST_CLI_PROJECT` can override it. The default remote interpreter is
 `/data/shared/env/IsaacLab/env_isaaclab/bin/python` (`JWST_CLI_PYTHON` can override it).
+
+The documented commands explicitly pass the selected `$project`, which takes priority over
+`JWST_CLI_PROJECT`. For a development test, change the single source-selection block above;
+all subsequent CLI and Dashboard commands use that choice. For your own commands that omit
+`--project`, `JWST_CLI_PROJECT` can select the remote source. These settings select the source when
+forwarding from Windows or explicitly using `--host`; they do not switch code for a local Linux invocation.
+On the workstation, enter your personal package and run `python -m launchers.run_cli --local ...`
+to test that code directly. Neither approach requires changing the source defaults.
+For a development Dashboard, invoke that personal package's `sbatch/run_dashboard.sh`; stop your
+previous API before switching code roots, and use the same account/output root to read saved results.
 
 Inspect help and a configuration **locally**, without submitting or creating results:
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
 & $python -m launchers.run_cli --local --help
 & $python -m launchers.run_cli --local --controller scripted --mode headless --dry-run
 ```
@@ -373,30 +437,18 @@ options. This is the same CLI entry, and GPU allocation checks still apply.
 **Headless with the shared defaults.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller scripted --mode headless
 ```
 
 **Headless with explicit flight settings.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller scripted --mode headless --max-steps 8000 --available-thrust 8 --available-torque 4
 ```
 
 **Live WebRTC with a manual 120-minute limit.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller scripted --mode webrtc --gpu-slices 4 --gpu-time-limit 120 --wait
 ```
 
@@ -413,20 +465,12 @@ also view the run in a Dashboard using the same results root.
 **Run the pipeline with Dashboard defaults (AutoML on, DAgger skipped).**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller bc --stage all
 ```
 
-**Use Roman.** Select **Roman** under Run scene in the Dashboard, or run this complete PowerShell block:
+**Use Roman.** Select **Roman** under Run scene in the Dashboard, or run this command in the configured PowerShell window:
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller bc --stage all --scene roman
 ```
 
@@ -438,30 +482,18 @@ select Roman artifacts for Roman. Existing JWST models are not qualified Roman m
 **Optimize the teacher.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage optimize --trials 20 --steps 12000
 ```
 
 **Collect demonstrations from an existing qualified teacher.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage collect --teacher "/path/to/teacher" --episodes 40
 ```
 
 **Train from an existing dataset.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage train --dataset "/path/to/dataset" --training-trials 12 --epochs 100
 ```
 
@@ -479,38 +511,22 @@ $project = "~/jwst_inspect/autonomous/src/jwst_code"
 **Assess an existing model against its teacher.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage validate --model "/path/to/model" --validation-episodes 8
 ```
 
 **Start at collection and run the remaining stages.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage collect --teacher "/path/to/teacher" --episodes 40 --run-remaining
 ```
 
 **Fly a saved model; omit --stage for playback.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller bc --model "/path/to/model" --mode headless
 ```
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --controller bc --model "/path/to/model" --mode webrtc --wait
 ```
 
@@ -555,80 +571,48 @@ and use the same `--output` root if you changed it when submitting:
 **Read flight status.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --status "FLIGHT_RUN_ID"
 ```
 
 **Read BC task status.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --task-type learning --status "LEARNING_RUN_ID"
 ```
 
 **Request Hover during Inspection.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --command hover --run-id "FLIGHT_RUN_ID"
 ```
 
 **Continue inspection from Hover.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --command continue_inspection --run-id "FLIGHT_RUN_ID"
 ```
 
 **Request Abort during Inspection or Hover.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --command abort --run-id "FLIGHT_RUN_ID"
 ```
 
 **Return after retreat completes.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --command return_to_inspect --run-id "FLIGHT_RUN_ID"
 ```
 
 **Close a flight session and release its GPU.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --cancel "FLIGHT_RUN_ID"
 ```
 
 **Cancel a BC task.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --task-type learning --cancel "LEARNING_RUN_ID"
 ```
 
@@ -642,6 +626,48 @@ After a new Slurm submission, **Ctrl+C** during `--wait` stops watching, not the
 stop it. When reusing an existing allocation, the worker runs in the foreground: Ctrl+C interrupts the
 worker, but the CLI does not cancel the borrowed parent allocation. Inspect status before resubmitting
 after an interruption or an uncertain submission response.
+
+#### Saved history, results and model playback
+
+The CLI reads the same saved tasks, telemetry, photo records and learning artifacts as the Dashboard.
+Use the same account and `--output` root as the task. For example, list saved flights:
+
+```powershell
+& $python -m launchers.run_cli --host $ws --project $project --list
+```
+
+To read the numerical records that feed Dashboard charts:
+
+```powershell
+& $python -m launchers.run_cli --host $ws --project $project --telemetry "FLIGHT_RUN_ID" --cursor 0
+```
+
+Replace the final operation in either command with one of these argument groups:
+
+| Dashboard operation | CLI arguments |
+| --- | --- |
+| Available runtime and GPU capabilities | `--capabilities` |
+| Saved flights | `--list` |
+| BC history, teachers, datasets and models | `--task-type learning --list` |
+| Import a saved BC artifact | `--import-artifact teacher /absolute/teacher/directory` (also `dataset` or `model`) |
+| Learning worker log | `--learning-log LEARNING_RUN_ID` |
+| Model Live playback | `--playback /absolute/model/directory` (optional `--u2-handoff` and `--wait`) |
+| Flight chart/telemetry records | `--telemetry FLIGHT_RUN_ID --cursor 0` (optional `--episode N`) |
+| Retained photo archive | `--archives FLIGHT_RUN_ID` |
+| Current matching RT/PT photo pair | `--images FLIGHT_RUN_ID` |
+| Saved numerical file or worker log | `--artifact FLIGHT_RUN_ID --result-file telemetry.csv` |
+
+Playback submits the same one-episode Live model flight as the Dashboard, with capture disabled.
+Queries and imports do not launch a flight. For multi-scene historical results, add `--result-scene SCENE`
+to telemetry or artifact requests; it can be omitted when the selected task has one scene.
+Artifact names are limited to `telemetry.csv`, `episodes.csv`, `gate.json`, `manifest.json` and `worker.log`.
+
+Image and artifact queries return verified server paths by default. Add `--include-data` to include
+file bytes as base64 in the JSON response over SSH: `data_base64` for an artifact, or
+`images.realtime_rgb.data_base64` / `images.pathtraced_rgb.data_base64` for a photo pair.
+Inline exports have a 32 MiB limit; larger files can be copied separately from the returned path.
+This reads existing results without changing their directories. `--dry-run` validates the requested
+operation without reading task data, importing artifacts, creating output directories or submitting work.
 
 
 #### Manual flight and lighting in Isaac
@@ -675,10 +701,6 @@ An unavailable lamp/fill control is disabled. Headless can receive the same comm
 From PowerShell, address an already running Scripted flight; these commands do not submit another Slurm job:
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $run = "YOUR_FLIGHT_RUN_ID"
 & $python -m launchers.run_cli --host $ws --project $project --run-id $run --command manual
 ```
@@ -794,20 +816,12 @@ recording does not inject drops. Existing native v1 packages remain readable wit
 **Preview a saved flight config.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --config "F:\path\flight.json" --mode headless --max-steps 8000 --dry-run
 ```
 
 **Preview saved BC settings.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage all --config "F:\path\learning.json" --dry-run
 ```
 
@@ -834,30 +848,18 @@ To author or resume a teacher study through the same CLI:
 **Create settings on the workstation without submitting a flight.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --init-study "/data/scratch/YOUR_USER/teacher-study" --scene jwst --trials 20
 ```
 
 **Review/edit settings.json, then execute it.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage optimize --study-settings "/data/scratch/YOUR_USER/teacher-study/settings.json"
 ```
 
 **Resume the optimize artifact directory printed by the earlier job.**
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 & $python -m launchers.run_cli --host $ws --project $project --stage optimize --resume-study "/path/to/learning/TASK_ID/optimize"
 ```
 
@@ -874,10 +876,12 @@ weights; no general CLI epoch-resume option is exposed.
 #### Native bounded mission gate
 
 `run_cli` reserves `--abort-every`, `--abort-trigger-step`, `--gate-min-episodes` and `--require-green`
-for the native launcher. Run this example from the deployed package root **inside an existing GPU
+for the native launcher. Run this example from the shared package root **inside an existing GPU
 Slurm allocation approved for this workload**, after satisfying the current required GPU-plan checks
 described [below](#gpu-plan-for-batch-submissions). The command reuses that allocation; it does not
 prepare a plan or submit a job. A login shell or CPU-only job cannot run the batch worker.
+This is a separate Linux/Bash shell: first enter the intended package directory in that shell.
+For development tests, enter your personal package; the command uses `$PWD`, not PowerShell's `$project`.
 
 ```bash
 INSPECTION_ROOT="$PWD" RUN_CONFIG="" \
@@ -1013,6 +1017,11 @@ workstation; they do not download into local `output/`. `--output` or `JWST_OUTP
 root. Existing `JWST_DASHBOARD_ROOT`/`JWST_CLI_ROOT` overrides remain supported. Local Windows uses
 `jwst_code/output/`. The entrypoint and rendering mode stay in the flight path and task metadata.
 
+Direct Linux `python -m launchers.run_autonomous` uses the same personal root when `--out-dir` is
+omitted, including output-root environment overrides. It retains its native layout:
+`<output-root>/<run-id>/metrics/` with capture/handoff files beside `metrics/`. An explicit `--out-dir`
+retains its existing meaning; managed CLI/Dashboard workers still receive their specific task directories.
+
 ```text
 /data/scratch/<user>/jwst_output/
 ├─ scripted/
@@ -1124,7 +1133,8 @@ remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
 ## Independent coverage and trajectory checks
 
-Run this from the package directory using the project's Python environment. It needs no GPU or Slurm job:
+Run this in a Linux/Bash shell from the intended package directory using the project's Python environment.
+It needs no GPU or Slurm job and uses that shell's current directory, not PowerShell's `$project`:
 
 ```bash
 python -m autonomous.evaluation.coverage_validation
@@ -1142,10 +1152,11 @@ not run a spacecraft flight or prove mirror/sunshield image quality.
 
 ## PPO training and interruption recovery
 
-Use the workstation's existing Isaac Python environment, from the current package directory:
+These are advanced commands in a separate workstation Linux/Bash shell. First enter the intended
+package directory in that shell: the shared source for normal use, or your personal package for a
+development test. They use that directory and the existing Isaac Python environment, not PowerShell's `$project`:
 
 ```bash
-cd ~/jwst_inspect/autonomous/src/jwst_code
 source /data/shared/env/IsaacLab/env_isaaclab/bin/activate
 
 # New training. The CLI submits a GPU job and prints its output directory and job ID.
@@ -1251,10 +1262,10 @@ For JWST, Roman or Solar, choose **Inspection target** below **Run scene**:
 | Mirror | Visit mirror observation points and aim at the mirror from the start of Inspection. |
 | Sunshield | Visit sunshield observation points and aim at the sunshield from the start of Inspection. |
 
-The same choice is available from Windows PowerShell through the unified CLI. For example:
+The same choice is available from the configured Windows PowerShell window through the unified CLI:
 
 ```powershell
-python -m launchers.run_cli --controller scripted --scene jwst --mode headless --inspection-target mirror
+& $python -m launchers.run_cli --host $ws --project $project --controller scripted --scene jwst --mode headless --inspection-target mirror
 ```
 
 Replace `mirror` with `sunshield` or `whole`. Replace `headless` with `webrtc` for live viewing, or `jwst`
@@ -1281,10 +1292,6 @@ The first photo can therefore take longer. Subsequent photos reuse the same came
 Both entry points use the same command as CLI. This addresses an existing task and submits no new job:
 
 ```powershell
-Set-Location F:\Harvard\Capstone\jwst_code
-$python = "E:\anaconda\envs\harvard\python.exe"
-$ws = "name@jwst-ws"
-$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $run = "YOUR_FLIGHT_RUN_ID"
 & $python -m launchers.run_cli --host $ws --project $project --run-id $run --command take_photo
 & $python -m launchers.run_cli --host $ws --project $project --status $run
@@ -1352,7 +1359,7 @@ It adds published orbital gravity, Earth harmonics and solar radiation pressure,
 while retaining our Inspector mass, inertia, propulsion and speed limits. Control always uses target-relative
 position/velocity. JWST and Roman standalone scenes do not receive these forces.
 
-The CLI options below can be added to the complete PowerShell launch blocks above:
+The CLI options below can be added to the PowerShell launch commands above after the shared setup:
 
 ```text
 --controller scripted --scene solar --mode headless --set solar_dynamics=true

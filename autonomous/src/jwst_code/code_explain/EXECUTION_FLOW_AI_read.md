@@ -78,15 +78,36 @@ configuration, reward calculation, CSV recording or cumulative-return calculatio
 
 ### 1.2a Standalone CLI dispatch
 
-`launchers/run_cli.py` → SSH JSON stdin on Windows (or direct execution on Linux) →
+`launchers/run_cli.py` → SSH JSON stdin on Windows or with explicit `--host` (otherwise local execution) →
 `interface/cli_runtime.py`. Flight flags resolve through `run_config.apply_to_args(raw_config=...)`;
 learning flags resolve through `learning_requests.prepare_learning_request()`. Both use the existing
 `FlightTasks` / `LearningTasks` and inherited `gpu.slurm_jobs.SlurmJobs.submit_gpu()`. A shared filesystem submission lock
 serializes CLI/API starts that use the same output root. Verified running GPU allocations are reused; otherwise the existing Shell
 workers are submitted with Slurm. `run_bc_workflow.py` dispatches the same five stage implementations.
 
-CLI dry-run creates neither jobs nor output folders. Management commands reuse task records and
-`FlightControl`, with no model loading or new physics process. Native worker entry points remain separate.
+SSH requests default to `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`;
+`--project` overrides `JWST_CLI_PROJECT`. These transport options do not change the source of a local
+Linux invocation: personal development testing uses that package's `run_cli --local`.
+Dashboard starts from the same shared root through `sbatch/run_dashboard.sh`, and its API and
+submitted workers retain that selected code root. Outputs belong to the executing account.
+
+`execute_cli()` validates that at most one management operation is selected. Existing status/control
+commands reuse task records and `FlightControl`. Result operations dispatch through `_result_operation()`:
+
+| CLI operation | Shared owner / result |
+| --- | --- |
+| `--list`, `--capabilities` | `FlightTasks.list()` / `capabilities()`; learning list uses `LearningTasks.overview()`. |
+| `--telemetry` | `_result_scene()` → `FlightTasks.telemetry()`; the same numerical records used by Dashboard charts. |
+| `--archives`, `--images` | `FlightTasks.archives()` / `latest_pair()`; retain matched RT/PT identity, with optional base64 bytes. |
+| `--artifact` | `_result_scene()` → `FlightTasks.artifact_path()` → `_print_artifact()`; the Dashboard's result-file whitelist and path validation apply. |
+| `--import-artifact`, `--learning-log` | `LearningTasks.register()` / `log_tail()`; import references or inspect logs without starting a flight. |
+| `--playback` | `LearningTasks.playback()` → the existing flight submission path; the Dashboard's model playback defaults apply. |
+
+`_result_scene()` infers a single recorded scene and requires an explicit selection for multi-scene
+history. Inline image-pair exports are capped at 32 MiB total; `_print_artifact()` caps a single file
+at 32 MiB and streams 48 KiB chunks inside one JSON response. Metadata-only responses return paths.
+Result options cannot silently become new flight settings. Result-operation dry-run returns before creating a
+manager, importing artifacts, reading task data or submitting work. Native worker entry points remain separate.
 
 ### 1.2b Shared GPU preparation
 
@@ -507,6 +528,7 @@ These are current launcher defaults, not a fresh audit of a running server. Expl
 | Managed CLI Scripted, Headless or WebRTC | `/data/scratch/<user>/jwst_output/scripted/cli/<mode>/<run-id>/` |
 | Ordinary BC flight | `/data/scratch/<user>/jwst_output/bc/flights/<entrypoint>/<mode>/<run-id>/` |
 | Managed BC learning | `/data/scratch/<user>/jwst_output/bc/learning/<learning-id>/` |
+| Direct native `run_autonomous` on Linux | `/data/scratch/<user>/jwst_output/<run-id>/`, retaining native `metrics/` and sibling capture/handoff folders. |
 | Standalone WebRTC/batch scripts | The same personal root, using `<policy>/cli/...` or `<policy>/flights/cli/...`; explicit `OUT_DIR` takes precedence. |
 | Windows local defaults | `<jwst_code>/output`, with the corresponding classified result directories. |
 

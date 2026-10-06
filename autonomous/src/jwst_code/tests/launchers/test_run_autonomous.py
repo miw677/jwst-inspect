@@ -54,6 +54,32 @@ def test_headless_capture_is_disabled_and_model_is_not_faked():
         build_parser().parse_args(["--observation-source", "group2_rt"])
 
 
+@pytest.mark.parametrize("account", ["hzhang", "another_member"])
+def test_native_output_uses_current_account_and_preserves_explicit_override(monkeypatch, account):
+    """Direct native startup shares the CLI/Dashboard root instead of writing into common source."""
+    from interface import cli_runtime, task_storage
+
+    monkeypatch.setattr(task_storage, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(task_storage, "current_user", lambda: account)
+    for name in ("JWST_OUTPUT_ROOT", "JWST_DASHBOARD_ROOT", "JWST_CLI_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    expected = f"/data/scratch/{account}/jwst_output"
+    assert build_parser().parse_args([]).out_dir == expected == cli_runtime.default_cli_output_root()
+    monkeypatch.setenv("JWST_OUTPUT_ROOT", "/custom/personal-results")
+    assert build_parser().parse_args([]).out_dir == "/custom/personal-results"
+    assert build_parser().parse_args(["--out-dir", "/chosen/run"]).out_dir == "/chosen/run"
+
+
+def test_native_windows_default_stays_in_local_package(monkeypatch):
+    """The shared Linux default does not introduce workstation paths into local Windows execution."""
+    from interface import task_storage
+
+    monkeypatch.setattr(task_storage, "sys", SimpleNamespace(platform="win32"))
+    for name in ("JWST_OUTPUT_ROOT", "JWST_DASHBOARD_ROOT", "JWST_CLI_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    assert build_parser().parse_args([]).out_dir == str(launcher.PROJECT_ROOT / "output")
+
+
 def test_checkpoint_preflight_and_explicit_controller_selection(tmp_path):
     """Checkpoint preflight and explicit controller selection."""
     args = launcher.build_parser().parse_args([])

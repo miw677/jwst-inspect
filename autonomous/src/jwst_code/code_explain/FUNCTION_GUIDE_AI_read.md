@@ -1279,6 +1279,10 @@ context decisions, rather than separate Dashboard and CLI rules.
 
 **Responsibility:** Start Isaac and execute one autonomous inspection run.
 
+When `--out-dir` is omitted, `build_parser()` uses the same personal output root as CLI/Dashboard,
+normally `/data/scratch/<user>/jwst_output` on Linux. Native runs retain `<root>/<run-id>/metrics`;
+explicit worker/task output paths retain their existing meaning.
+
 **Reading order:** The table follows source definition order; the entry functions delegate to the stated owners.
 
 **Function reference**
@@ -1505,22 +1509,26 @@ This module contains the policy-neutral form descriptor, with no functions.
 
 ### 3.41. `launchers/run_cli.py`
 
-**Source:** [launchers/run_cli.py](../launchers/run_cli.py) · 87 lines · 2 functions
+**Source:** [launchers/run_cli.py](../launchers/run_cli.py) · 88 lines · 2 functions
 
 **Responsibility:** Standard-library local/SSH transport. User values travel as JSON data; no physics or ML logic.
+
+Remote requests default to `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`.
+Explicit `--project` overrides `JWST_CLI_PROJECT`; these select SSH destinations only. Local Linux
+execution uses the package containing the invoked module.
 
 **Function reference**
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `main` | Function | 17 | Forward Windows requests to the workstation, or execute the shared server-side command handler. |
-| `forward_request` | Function | 59 | Send JSON on SSH stdin; quote only the remote directory and installed interpreter in shell syntax. |
+| `main` | Function | 18 | Forward Windows or explicit `--host` requests to the workstation unless `--local` is set; otherwise execute the shared handler locally. |
+| `forward_request` | Function | 60 | Send JSON on SSH stdin; quote only the remote directory and installed interpreter in shell syntax. |
 
 ### 3.42. `interface/cli_runtime.py`
 
-**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 472 lines · 11 functions
+**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 619 lines · 14 functions
 
-**Responsibility:** Resolve CLI commands through shared Dashboard configuration and task managers; no physics or ML algorithms.
+**Responsibility:** Resolve CLI settings, controls and saved-result operations through shared Dashboard configuration, task managers and readers; no physics or ML algorithms.
 
 **Reading order:** The table follows source definition order; the entry functions delegate to the stated owners.
 
@@ -1528,17 +1536,20 @@ This module contains the policy-neutral form descriptor, with no functions.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `build_parser` | Function | 32 | Reuse native flight options, including continuous booleans, and add workflow/resource operations; omitted values stay omitted and native diagnostics remain excluded from managed submissions. |
-| `execute_cli` | Function | 119 | Validate on the execution host, then submit through the same managers used by the browser. |
-| `default_cli_output_root` | Function | 234 | Use the same result root and explicit environment overrides as the Dashboard. |
-| `flight_config` | Function | 239 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
-| `learning_body` | Function | 309 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
-| `_learning_flight_config` | Function | 358 | Show inherited mission settings without loading datasets or deserializing a model. |
-| `_authored_study` | Function | 386 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
-| `_learning_history` | Function | 412 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
-| `_print_learning_allocation` | Function | 421 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
-| `_watch` | Function | 440 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
-| `_print` | Function | 470 | Emit inspectable JSON for people and AI CLI clients. |
+| `build_parser` | Function | 38 | Reuse native flight options and add workflow/resource and result/history operations; omitted values stay omitted and native diagnostics remain excluded from managed submissions. |
+| `execute_cli` | Function | 153 | Validate exclusive operations on the execution host, then route controls, results or submissions through the browser's shared managers. |
+| `default_cli_output_root` | Function | 273 | Use the same result root and explicit environment overrides as the Dashboard. |
+| `flight_config` | Function | 278 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
+| `learning_body` | Function | 348 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
+| `_learning_flight_config` | Function | 397 | Show inherited mission settings without loading datasets or deserializing a model. |
+| `_authored_study` | Function | 425 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
+| `_result_operation` | Function | 451 | Validate result-specific options, reuse FlightTasks/LearningTasks for history, capabilities, telemetry, photos, artifact import and playback; reject unrelated settings instead of falling through to a new flight. Dry-run returns before manager creation. |
+| `_result_scene` | Function | 526 | Infer the sole recorded scene when omitted; require an explicit scene for multi-scene history and leave its validation to the shared reader. |
+| `_print_artifact` | Function | 536 | Export manager-approved file metadata or one JSON object with base64 bytes; cap inline content at 32 MiB, stream 48 KiB chunks and detect truncation during export. |
+| `_learning_history` | Function | 559 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
+| `_print_learning_allocation` | Function | 568 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
+| `_watch` | Function | 587 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
+| `_print` | Function | 617 | Emit inspectable JSON for people and AI CLI clients. |
 
 ## Published integration contract
 

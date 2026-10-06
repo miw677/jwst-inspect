@@ -15,14 +15,14 @@ import threading
 
 
 @pytest.fixture
-def scheduler(tmp_path, monkeypatch):
+def scheduler(tmp_path, monkeypatch, request):
     # POSIX-specific file locking is tested separately on Linux. Exercise the
     # real state files, loopback HTTP handshake and orchestration on Windows.
     """Provide isolated scheduler responses and local HTTP servers; close them after each test."""
     monkeypatch.setattr(os, "getuid", lambda: tmp_path.stat().st_uid, raising=False)
     if sys.platform != "linux":
         monkeypatch.setattr(session, "exclusive_file", lambda _: nullcontext())
-    project = tmp_path / "relocated code"
+    project = tmp_path / getattr(request, "param", "relocated code")
     (project / "sbatch").mkdir(parents=True)
     (project / "sbatch/run_dashboard.sh").write_text("test source\n")
     root = tmp_path / "private results"
@@ -62,10 +62,13 @@ def scheduler(tmp_path, monkeypatch):
         server.server_close()
         thread.join(3)
 
+@pytest.mark.parametrize("scheduler", ["public/shared/autonomous/src/jwst_code",
+                                       "personal/member/autonomous/src/jwst_code"], indirect=True)
 def test_submit_and_reconnect_same_personal_cpu_api(scheduler, monkeypatch, capsys):
     """Verify submit and reconnect same personal cpu api."""
     monkeypatch.setenv("SLURM_JOB_ID", "old-cpu-job")
     monkeypatch.setenv("SBATCH_PARTITION", "wrong")
+    monkeypatch.setenv("INSPECTION_ROOT", "/home/hzhang/stale-checkout/autonomous/src/jwst_code")
     a = session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
     b = session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
     assert a == b
@@ -77,6 +80,8 @@ def test_submit_and_reconnect_same_personal_cpu_api(scheduler, monkeypatch, caps
     assert not any(arg.startswith("--gres") for arg in argv)
     assert "SLURM_JOB_ID" not in options["env"] and "SBATCH_PARTITION" not in options["env"]
     assert options["env"]["INSPECTION_ROOT"] == str(scheduler.project.resolve())
+    assert options["cwd"] == str(scheduler.project.resolve())
+    assert "--chdir=" + str(scheduler.project.resolve()) in argv
     assert argv[-3] == str(scheduler.project / "sbatch/run_dashboard.sh")
     assert "Reusing API job" in capsys.readouterr().err
 

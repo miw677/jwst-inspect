@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import Counter
 from copy import deepcopy
 import json
@@ -12,7 +13,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.run_config import apply_to_args
-from interface.flight_tasks import FlightTasks, TERMINAL as FLIGHT_FINISHED
+from interface.flight_tasks import DOWNLOAD_ARTIFACTS, FlightTasks, TERMINAL as FLIGHT_FINISHED
 from interface.learning_tasks import FINISHED, STAGES, LearningTasks
 from interface.learning_requests import SETTINGS, estimate_learning_time, prepare_learning_request
 from interface.task_storage import RECORD_NAMES, TaskStorage, default_output_root
@@ -27,12 +28,17 @@ NATIVE_DIAGNOSTICS = {
     "group2_save_mode", "group2_storage_root", "group2_retention_root", "u2_handoff_root", "u2_context",
     "require_green", "control_dir",
 }
+RESULT_OPERATIONS = {
+    "list", "capabilities", "import_artifact", "learning_log", "playback", "telemetry", "archives", "images", "artifact",
+}
+RESULT_OPTIONS = {"result_scene", "cursor", "episode", "result_file", "include_data"}
+MAX_RESULT_EXPORT_BYTES = 32 * 1024 * 1024
 
 
 def build_parser():
     """Reuse native flight options and add workflow/resource operations; omitted values stay omitted."""
     parser = build_flight_parser()
-    parser.description = "Run Scripted/BC on the workstation with shared Dashboard defaults and Slurm submission."
+    parser.description = "Run Scripted/PPO/BC with shared Dashboard defaults, task control and result readers."
     parser.allow_abbrev = False
     for action in parser._actions:
         action.default = argparse.SUPPRESS
@@ -106,6 +112,34 @@ def build_parser():
                         help="Run an authored stage-1 study through the same allocated worker.")
     parser.add_argument("--resume-study", default=argparse.SUPPRESS, metavar="DIRECTORY",
                         help="Resume the existing authored study directory; only stage optimize is allowed.")
+    parser.add_argument("--list", action="store_true", default=argparse.SUPPRESS,
+                        help="List flight history; --task-type learning includes BC tasks and reusable artifacts.")
+    parser.add_argument("--capabilities", action="store_true", default=argparse.SUPPRESS,
+                        help="Read the same execution/resource capabilities as the Dashboard.")
+    parser.add_argument("--import-artifact", nargs=2, default=argparse.SUPPRESS, metavar=("KIND", "DIRECTORY"),
+                        help="Register an existing teacher, dataset or model in the shared BC history.")
+    parser.add_argument("--learning-log", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read the Dashboard's bounded BC coordinator/worker log tail.")
+    parser.add_argument("--playback", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
+                        help="Open the selected BC model with Dashboard live-playback settings; accepts --u2-handoff.")
+    parser.add_argument("--telemetry", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read a flight's telemetry JSON page, with its next byte cursor and more flag.")
+    parser.add_argument("--archives", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="List retained image episodes using the Dashboard's result reader.")
+    parser.add_argument("--images", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read the latest matching RT/PT pair index; --include-data embeds both PNGs as base64.")
+    parser.add_argument("--artifact", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Resolve a downloadable result file; --include-data exports its bytes inside JSON.")
+    parser.add_argument("--result-file", choices=sorted(DOWNLOAD_ARTIFACTS), default=argparse.SUPPRESS,
+                        help="Approved result filename for --artifact.")
+    parser.add_argument("--result-scene", default=argparse.SUPPRESS,
+                        help="Scene recorded in the selected result; omitted for a run with one scene.")
+    parser.add_argument("--cursor", type=int, default=argparse.SUPPRESS,
+                        help="Byte cursor from the previous --telemetry response; default 0.")
+    parser.add_argument("--episode", type=int, default=argparse.SUPPRESS,
+                        help="Restrict --telemetry to this recorded episode.")
+    parser.add_argument("--include-data", action="store_true", default=argparse.SUPPRESS,
+                        help="Embed base64 file bytes for --artifact or --images; JSON remains safe over SSH.")
     parser.epilog = ("Windows forwards to SSH host jwst-ws. Transport: --host ALIAS --project SERVER_PATH "
                      "--remote-python SERVER_PYTHON; --local runs here. Flight defaults: JWST Group 1, "
                      "8000 steps, 1 episode, continuous=true. BC: optimize, collect, train, optional dagger, validate. "
@@ -124,9 +158,14 @@ def execute_cli(argv, *, config=None):
         raise ValueError("Choose one output root using --output or --out-dir")
     explicit_root = "output" in args or "out_dir" in args
     root = Path(args.get("output", args.get("out_dir", default_cli_output_root()))).expanduser().resolve()
-    operations = [name for name in ("status", "cancel", "command", "init_study") if name in args]
+    operations = [name for name in ("status", "cancel", "command", "init_study", *sorted(RESULT_OPERATIONS))
+                  if name in args]
     if len(operations) > 1:
         raise ValueError("Choose one management operation at a time")
+    if operations and operations[0] in RESULT_OPERATIONS:
+        return _result_operation(args, operations[0], root)
+    if RESULT_OPTIONS & args.keys():
+        raise ValueError("Result options require --telemetry, --images or --artifact")
     if {"command_params", "command_arg"} & args.keys() and "command" not in args:
         raise ValueError("--command-params/--command-arg requires --command")
     if operations and operations[0] != "init_study":
@@ -407,6 +446,114 @@ def _authored_study(args, request, *, history=()):
     if directory:
         request["study_output"] = str(directory)
     return request
+
+
+def _result_operation(args, operation, root):
+    """Expose Dashboard result/lifecycle operations through the same managers, with no new task fallback."""
+    operation_options = {
+        "list": set(), "capabilities": set(), "import_artifact": set(), "learning_log": set(),
+        "playback": {"u2_handoff", "wait"}, "telemetry": {"result_scene", "cursor", "episode"},
+        "archives": set(), "images": {"include_data"}, "artifact": {"result_scene", "result_file", "include_data"},
+    }
+    allowed = {operation, "task_type", "output", "out_dir", "dry_run"} | operation_options[operation]
+    if set(args) - allowed:
+        raise ValueError("Result operations do not accept flight/learning settings or unrelated result options")
+    if args["task_type"] != "flight" and operation not in {"list", "learning_log", "import_artifact"}:
+        raise ValueError("--task-type learning applies to --list, --learning-log or --import-artifact")
+    if operation == "import_artifact" and args[operation][0] not in {"teacher", "dataset", "model"}:
+        raise ValueError("--import-artifact requires teacher, dataset or model")
+    if operation == "artifact" and "result_file" not in args:
+        raise ValueError("--artifact requires --result-file")
+    if args.get("cursor", 0) < 0 or args.get("episode", 0) < 0:
+        raise ValueError("Result cursor and episode must be nonnegative")
+    if args.get("dry_run"):
+        _print({"operation": operation, "root": str(root), "options": {
+            key: value for key, value in args.items() if key not in {"output", "out_dir", "dry_run"}
+        }})
+        return 0
+
+    manager = FlightTasks(root, layout="cli")
+    if operation in {"import_artifact", "learning_log", "playback"} or (
+            operation == "list" and args["task_type"] == "learning"):
+        tasks = LearningTasks(manager)
+        if operation == "list":
+            result = tasks.overview()
+        elif operation == "import_artifact":
+            result = tasks.register(*args[operation])
+        elif operation == "learning_log":
+            result = tasks.log_tail(args[operation])
+        else:
+            manager.poll()
+            manager.backend.enable_existing_allocation()
+            result = tasks.playback(args[operation], u2_handoff=args.get("u2_handoff", False))
+        _print(result)
+        if operation == "playback":
+            if args.get("wait"):
+                return _watch(manager, result["id"], learning=False)
+            return 2 if result["children"][0]["state"] in FLIGHT_FINISHED - {"completed"} else 0
+        return 0
+
+    manager.poll()
+    if operation == "list":
+        result = manager.list()
+    elif operation == "capabilities":
+        result = manager.capabilities()
+    elif operation == "telemetry":
+        scene = _result_scene(manager, args[operation], args.get("result_scene"))
+        result = manager.telemetry(args[operation], scene, args.get("cursor", 0), episode=args.get("episode"))
+    elif operation == "archives":
+        result = manager.archives(args[operation])
+    elif operation == "images":
+        pair = manager.latest_pair(args[operation])
+        result = {"available": pair is not None}
+        if pair is not None:
+            if args.get("include_data") and sum(map(len, pair["rgb_bytes"].values())) > MAX_RESULT_EXPORT_BYTES:
+                raise ValueError("Image pair exceeds the 32 MiB JSON export limit; use the returned paths with SCP")
+            result.update(record=pair["record"], images={})
+            for name, content in pair["rgb_bytes"].items():
+                image = {"path": pair["record"][name], "size_bytes": len(content), "content_type": "image/png"}
+                if args.get("include_data"):
+                    image["data_base64"] = base64.b64encode(content).decode("ascii")
+                result["images"][name] = image
+    else:
+        scene = _result_scene(manager, args[operation], args.get("result_scene"))
+        path = manager.artifact_path(args[operation], scene, args["result_file"])
+        return _print_artifact(path, include_data=args.get("include_data", False))
+    _print(result)
+    return 0
+
+
+def _result_scene(manager, run_id, selected):
+    """Infer the sole recorded scene; leave explicit scene validation to the existing result reader."""
+    if selected is not None:
+        return selected
+    scenes = [child["scene"] for child in manager.get(run_id)["children"]]
+    if len(scenes) != 1:
+        raise ValueError("This run has multiple scenes; select one with --result-scene")
+    return scenes[0]
+
+
+def _print_artifact(path, *, include_data):
+    """Export only a manager-approved artifact, with bounded base64 chunks inside one SSH-safe JSON object."""
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        result = {"path": str(path), "filename": path.name, "size_bytes": size}
+        if not include_data:
+            _print(result)
+            return 0
+        if size > MAX_RESULT_EXPORT_BYTES:
+            raise ValueError("Artifact exceeds the 32 MiB JSON export limit; omit --include-data and use its path with SCP")
+        sys.stdout.write(json.dumps(result)[:-1] + ', "data_base64": "')
+        remaining = size
+        while remaining:
+            content = stream.read(min(48 * 1024, remaining))
+            if not content:
+                raise OSError("Artifact changed during export; retry the result request")
+            sys.stdout.write(base64.b64encode(content).decode("ascii"))
+            remaining -= len(content)
+        sys.stdout.write('"}\n')
+        sys.stdout.flush()
+    return 0
 
 
 def _learning_history(root):

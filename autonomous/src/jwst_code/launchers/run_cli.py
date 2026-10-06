@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_PROJECT = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code"
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -20,7 +21,7 @@ def main(argv=None):
     transport = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     transport.add_argument("--host", default=os.environ.get("JWST_CLI_HOST", "jwst-ws"))
     transport.add_argument("--project", default=os.environ.get(
-        "JWST_CLI_PROJECT", "~/jwst_inspect/autonomous/src/jwst_code"))
+        "JWST_CLI_PROJECT", DEFAULT_PROJECT))
     transport.add_argument("--remote-python", default=os.environ.get(
         "JWST_CLI_PYTHON", "/data/shared/env/IsaacLab/env_isaaclab/bin/python"))
     transport.add_argument("--local", action="store_true")

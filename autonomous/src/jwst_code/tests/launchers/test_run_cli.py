@@ -427,6 +427,28 @@ def test_ssh_values_are_data_not_shell_and_local_config_is_embedded(tmp_path):
     assert sent["argv"] == payload["argv"] and sent["config"] == {"continuous": False}
 
 
+@pytest.mark.parametrize("environment,explicit,expected", [
+    (None, None, "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code"),
+    ("/other/deployed/package", None, "/other/deployed/package"),
+    ("/other/deployed/package", "/chosen/package", "/chosen/package"),
+])
+def test_remote_project_uses_team_default_and_preserves_overrides(monkeypatch, environment, explicit, expected):
+    """An account without a personal clone uses team source; explicit project settings remain authoritative."""
+    monkeypatch.delenv("JWST_CLI_PROJECT", raising=False)
+    if environment:
+        monkeypatch.setenv("JWST_CLI_PROJECT", environment)
+    selected = []
+    def forward(options, payload):
+        selected.append((options.project, payload["argv"]))
+        return 0
+    monkeypatch.setattr(run_cli, "forward_request", forward)
+    argv = ["--host", "configured-workstation", "--controller", "scripted", "--dry-run"]
+    if explicit:
+        argv.extend(["--project", explicit])
+    assert run_cli.main(argv) == 0
+    assert selected == [(expected, ["--controller", "scripted", "--dry-run"])]
+
+
 @pytest.mark.parametrize("option,value", [("host", "-oProxyCommand=bad"), ("host", "x y"),
                                           ("project", "relative/path"), ("remote_python", "python")])
 def test_transport_rejects_ambiguous_target(option, value):
