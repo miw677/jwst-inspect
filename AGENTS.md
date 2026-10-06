@@ -40,10 +40,11 @@ autonomous/
                                  group2/, isaac/ (physx bridge, adapter, native flight runner), dashboard/,
                                  flight_tasks/session/control, learning_*, policy_registry, cli_runtime, task_storage
     launchers/                   run_autonomous (native flight), run_cli (unified CLI), run_dashboard, run_bc_workflow,
-                                 run_ppo_training, run_gpu_task
+                                 run_ppo_training, run_gpu_task, run_drift_check, run_qualify (the acceptance recipe)
+    qualify/                     the qualification tool: recipe, baseline.json (pointer + hashes), runs, slurm, cli_check, report
     gpu/                         gpu_plan (measured plans), gpu_limits (account caps), slurm_jobs (owned jobs)
     sbatch/                      run_batch.sbatch (env-driven batch flight wrapper), run_dashboard.sh, run_gpu.sh, run_webrtc.sh
-    tests/                       90 test files; python -m pytest from src/jwst_code
+    tests/                       about 95 test files (tests/qualify and tests/docs included); python -m pytest from src/jwst_code
     code_explain/                the AI-readable references (§5)
     README.md, HOW_TO_USE.md     package overview and the operator manual
   src/r2p_harness/               G3-08 paired RT/PT harness: drives jwst_code as an external program; own README, docs/, tests/

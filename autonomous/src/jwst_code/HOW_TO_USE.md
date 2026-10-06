@@ -1161,6 +1161,24 @@ flight status is published; it does not shorten a flight that has started. Compl
 remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
 
+### 2.9 Qualify a checkout against the baseline
+
+`launchers.run_qualify` runs the team's acceptance recipe on the checkout you are in and compares the result
+with the baseline recorded in `qualify/baseline.json`. Run it on the workstation, under your own account,
+inside the Isaac Lab environment; GPU work goes through Slurm.
+
+```bash
+python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights byte for byte, three smokes (~10-25 min)
+python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
+python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (~5 h)
+```
+
+Outputs land in `/data/scratch/<you>/qualify/<head>_<time>/` (`latest.json`, `summary.md`, one directory per
+flight); the small files are copied to `/data/groups/autonomous/runs/qualify/<head>/` unless `--no-publish`.
+The verdict is GREEN, RED or INCOMPLETE (exit code 0, 1, 2). Open a merge request only with a green run of its
+head, and link the published folder. Details and the baseline rule: `qualify/README.md`.
+
 ## Independent coverage and trajectory checks
 
 Run this in a Linux/Bash shell from the intended package directory using the project's Python environment.
