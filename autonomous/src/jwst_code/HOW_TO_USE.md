@@ -839,6 +839,16 @@ exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
 ~55 m class (exit code 0 when met, 1 when not).
 
+**Close-up inspection (C.4).** During inspection, the `close_up` command (`--command close_up --control-dir <metrics>`,
+the Dashboard control API) or `--close-up-at-step N` flies to a point at `--close-up-radius-m` (default midway between
+the keep-out shell and the standoff) on the line to `--close-up-direction X Y Z` (default the current line of sight).
+It holds there for `--close-up-hold-steps` settled steps (default 50), then retreats to the outer orbit through the
+Abort maneuver; any safety flag retreats at once. A close-up whose straight path would pass within keep-out +
+standoff tolerance of the target is refused with a reason. The hold uses the Hover maneuver, so `telemetry.csv`
+shows `phase = hover` and `hover_completed_event` on arrival, and `abort_trigger_event` at the retreat;
+`telemetry.jsonl` adds `close_up_active`, `close_up_hold_steps` and `close_up_started/completed/aborted/refused_event`
+to separate close-up steps from ordinary hover. Use `return_to_inspect` from the outer orbit to resume.
+
 ### 2.6 Saved settings and reproducible searches
 
 `--config` accepts a saved flight config, or BC settings/workflow JSON when a learning stage is selected:

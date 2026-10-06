@@ -250,6 +250,20 @@ def mission_config(base, config):
     )
 
 
+def close_up_settings(args):
+    """Translate the C.4 launcher options into mission fields; omitted options keep the config defaults."""
+    settings = {}
+    for option, field in (("close_up_at_step", "close_up_trigger_step"), ("close_up_radius_m", "close_up_radius_m"),
+                          ("close_up_hold_steps", "close_up_hold_steps")):
+        value = getattr(args, option, None)
+        if value is not None:
+            settings[field] = value
+    direction = getattr(args, "close_up_direction", None)
+    if direction is not None:
+        settings["close_up_direction_xyz"] = tuple(float(value) for value in direction)
+    return settings
+
+
 def relative_motion_settings(args):
     """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults."""
     model = getattr(args, "relative_motion", "none") or "none"

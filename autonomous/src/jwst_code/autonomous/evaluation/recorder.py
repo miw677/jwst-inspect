@@ -20,6 +20,7 @@ from autonomous.environment.definitions import (
 )
 from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
+from autonomous.environment.definitions import CLOSE_UP_STEP_FIELDS
 from autonomous.evaluation.propellant_ledger import (
     LEDGER_FILE, LEDGER_STEP_FIELDS, EpisodeLedger, ledger_manifest, read_ledger, write_ledger,
 )
@@ -180,6 +181,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
         *LEDGER_STEP_FIELDS,
+        *CLOSE_UP_STEP_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
