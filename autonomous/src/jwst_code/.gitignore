@@ -15,7 +15,7 @@ NvStreamer*.etli
 # Generated benchmark artifacts
 output/**
 !output/**/
-!output/**/README.md
+!output/README.md
 
 # Local editor and environment files
 .vscode/

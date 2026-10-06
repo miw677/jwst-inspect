@@ -5,11 +5,10 @@ import subprocess
 import pytest
 
 from autonomous.behavior_cloning import workflow, p1_automl_search, p2_collect_demonstrations
-from autonomous.evaluation.recorder import atomic_json, read_json
-from interface.dashboard.dashboard_config import validate_config
-from interface.dashboard.dashboard_learning import (
-    LearningTasks, estimate_learning_time, validate_learning_settings,
-)
+from autonomous.evaluation.artifact_io import atomic_json, read_json
+from interface.run_config import validate_config
+from interface.learning_tasks import LearningTasks
+from interface.learning_requests import estimate_learning_time, validate_learning_settings
 from tests.helpers import start
 
 
@@ -22,11 +21,12 @@ def test_work_size_and_stages_drive_time_without_old_eight_hour_clamp():
     assert large['wall_minutes'] > 480 and large['wall_minutes'] > small['wall_minutes']
     assert whole['wall_minutes'] > small['wall_minutes']
     assert all(plan['wall_minutes'] % 15 == 0 for plan in [small, large, whole])
-    assert small['stages']['optimize']['work_units'] == 12000 * (4 + 2 * 8)
+    # Allocation covers the frozen maneuver hard limit (3 x base steps), not just inspection time.
+    assert small['stages']['optimize']['work_units'] == 36000 * (4 + 2 * 8)
 
 
 def test_budget_reads_actual_samples_and_model_flight_length(tmp_path, monkeypatch):
-    monkeypatch.setattr('interface.dashboard.dashboard_learning.verify_reference', lambda ref: tmp_path)
+    monkeypatch.setattr('interface.learning_requests.verify_reference', lambda ref: tmp_path)
     options = validate_learning_settings({'scene': 'simple'})
     atomic_json(tmp_path / 'manifest.json', {'episodes': [
         {'samples': 120, 'qualified': True, 'completed': True},
@@ -39,10 +39,10 @@ def test_budget_reads_actual_samples_and_model_flight_length(tmp_path, monkeypat
                               'episode_length_steps': 24000})
     atomic_json(tmp_path / 'bc_run_config.json', config)
     budget = estimate_learning_time(options, ['validate'], {'model': {}})
-    assert budget['stages']['validate']['work_units'] == 24000 * 8 * 2
+    assert budget['stages']['validate']['work_units'] == 72000 * 8 * 2
     atomic_json(tmp_path / 'automl_search.json', {'shortlist': [{}, {}]})
     budget = estimate_learning_time(options, ['validate'], {'model': {}})
-    assert budget['stages']['validate']['work_units'] == 24000 * 8 * 2 * 3
+    assert budget['stages']['validate']['work_units'] == 72000 * 8 * 2 * 3
 
 
 def test_only_matching_completed_timings_calibrate_estimates():
@@ -133,7 +133,8 @@ def test_automatic_budget_reaches_workers_and_records_elapsed_stage_time(tmp_pat
     request = tmp_path / 'request.json'
     atomic_json(request, {'settings': {'wall_minutes': 1}, 'inputs': {'teacher': {}}, 'stages': ['collect'],
                          'time_budget': {'schema': 'jwst-learning-time-budget-v1', 'wall_minutes': 990}})
-    result = workflow.run_workflow(request, validate_settings=validate_learning_settings)
+    services = workflow.WorkflowServices(runner_factory=lambda *args, **kwargs: pytest.fail("Native runner unused"))
+    result = workflow.run_workflow(request, validate_settings=validate_learning_settings, services=services)
     assert captured[0]['wall_minutes'] == 990 and result['completed_stages'] == ['collect']
     assert result['stage_timings']['collect']['elapsed_seconds'] >= 0
     assert p1_automl_search.optimization_settings(captured[0])['timeout_seconds'] == 990 * 60

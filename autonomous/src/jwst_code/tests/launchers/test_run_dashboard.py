@@ -35,17 +35,19 @@ def test_dashboard_entry_forwards_output_root_and_port(tmp_path, monkeypatch, po
 
 
 @pytest.mark.parametrize("platform,override,expected", [
-    ("linux", None, "/data/scratch/member/jwst_dashboard"),
+    ("linux", None, "/data/scratch/member/jwst_output"),
     ("win32", None, str(launcher.PROJECT_ROOT / "output")),
     ("linux", "/custom/flight-results", "/custom/flight-results"),
 ])
 def test_dashboard_entry_uses_shared_output_default(monkeypatch, platform, override, expected):
     """Direct API startup uses personal scratch on Linux and honors the shared root override."""
-    from interface.dashboard import dashboard_workstation as workstation
+    from interface import task_storage
 
     serve = Mock()
-    monkeypatch.setattr(workstation.sys, "platform", platform)
-    monkeypatch.setattr(workstation, "current_user", lambda: "member")
+    monkeypatch.setattr(task_storage.sys, "platform", platform)
+    monkeypatch.setattr(task_storage, "current_user", lambda: "member")
+    monkeypatch.delenv("JWST_OUTPUT_ROOT", raising=False)
+    monkeypatch.delenv("JWST_CLI_ROOT", raising=False)
     monkeypatch.delenv("JWST_DASHBOARD_ROOT", raising=False)
     if override is not None:
         monkeypatch.setenv("JWST_DASHBOARD_ROOT", override)

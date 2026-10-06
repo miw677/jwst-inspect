@@ -36,7 +36,7 @@ def test_api_policy_discovery_does_not_import_native_or_learning_runtimes():
     package = Path(__file__).resolve().parents[2]
     code = """
 import sys
-from interface.dashboard.dashboard_config import defaults, describe_policies, validate_config
+from interface.run_config import defaults, describe_policies, validate_config
 assert defaults()['controller'] == 'scripted'
 assert len(describe_policies()) == 3
 validate_config({'controller': 'ppo', 'checkpoint': 'example/model.pt'}, check_files=False)

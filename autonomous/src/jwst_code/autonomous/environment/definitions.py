@@ -86,6 +86,9 @@ class TerminationCode(IntEnum):
     KEEPOUT_VIOLATION = 3
     OUTSIDE_MAX_RANGE = 4
     TIMEOUT = 5
+    RECOVERY_FAILED = 6
+    COLLISION = 7
+    INVALID_STATE = 8
 
 
 TERMINATION_NAMES = {
@@ -95,6 +98,9 @@ TERMINATION_NAMES = {
     TerminationCode.KEEPOUT_VIOLATION: "keepout_violation",
     TerminationCode.OUTSIDE_MAX_RANGE: "outside_max_range",
     TerminationCode.TIMEOUT: "timeout",
+    TerminationCode.RECOVERY_FAILED: "recovery_failed",
+    TerminationCode.COLLISION: "collision",
+    TerminationCode.INVALID_STATE: "invalid_state",
 }
 
 
@@ -200,11 +206,21 @@ class FreeFlyerConfig:
     camera_up_axis_body: str = "y"  # Optical forward stays -X; the published Inspector uses +Z up.
 
     thruster_model: dict | None = None  # Verified body-frame valve geometry and allocation certificate.
+    survey_mode: str = "regions"  # Group 1 only; directional retains the original navigation for comparisons.
+    inspection_target: str = "whole"  # Regional missions have descriptive coverage, without a success threshold.
+    external_dynamics: dict | None = None  # Immutable provenance for an optional external force provider.
+    asset_baseline: dict | None = None  # Fixed vehicle/target asset identity for replay and learned policies.
 
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
         # Time and rigid body.
+        if self.survey_mode not in ("directional", "regions"):
+            raise ValueError("survey_mode must be directional or regions")
+        if self.inspection_target not in ("whole", "mirror", "sunshield"):
+            raise ValueError("inspection_target must be whole, mirror or sunshield")
+        if self.inspection_target != "whole" and self.survey_mode != "regions":
+            raise ValueError("Regional inspection requires survey_mode=regions")
         if self.dt_s <= 0:
             raise ValueError("dt_s must be positive")
         if not np.isfinite(self.maneuver_cruise_speed_mps) or self.maneuver_cruise_speed_mps <= 0:

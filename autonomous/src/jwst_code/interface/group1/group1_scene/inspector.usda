@@ -5,7 +5,7 @@
     upAxis = "Z"
 )
 
-# Published Inspector visual shared by JWST and Solar. Runtime applies the pinned wet mass,
+# Frozen Inspector visual shared by JWST, Roman and Solar. Runtime applies the pinned wet mass,
 # full inertia, COM, PortNavigation camera and measured collision bounds before PhysX starts.
 def Xform "Inspector" (
     prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
@@ -18,7 +18,7 @@ def Xform "Inspector" (
 
     # Model +Y optical front becomes our fixed -X inspection camera direction.
     def Xform "Visual" (
-        prepend references = @/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd@</World/VeritasH>
+        prepend references = @locked:inspector@</World/VeritasH>
     )
     {
         float xformOp:rotateZ = 90
@@ -28,7 +28,7 @@ def Xform "Inspector" (
         }
     }
 
-    # Runtime replaces this box using the bounds of the published visual.
+    # Runtime verifies these pinned visual bounds before authoring the owned collider.
     def Cube "Collision" (
         prepend apiSchemas = ["PhysicsCollisionAPI"]
     )
@@ -36,8 +36,8 @@ def Xform "Inspector" (
         bool physics:collisionEnabled = true
         double size = 1
         token visibility = "invisible"
-        double3 xformOp:translate = (-0.07425, 0, 0)
-        double3 xformOp:scale = (0.6955, 1.944, 1.782)
+        double3 xformOp:translate = (-0.04949998856, 0, 0)
+        double3 xformOp:scale = (0.745000004768, 1.94399998617, 2.65950012207)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 

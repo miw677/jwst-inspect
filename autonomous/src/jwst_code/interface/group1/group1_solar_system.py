@@ -1,115 +1,137 @@
-"""Present Group 1 orbital data around a fixed local JWST inspection scene.
+"""Display the published Solar observatory v3 ephemeris around a fixed local inspection scene.
 
-The data stage is sampled explicitly in TDB seconds, never attached to Isaac's timeline. Only background
-bodies, lighting and display guides are written. The Inspector, JWST geometry and physics are not moved.
+Only background bodies, guides and sunlight move. No orbital acceleration, target motion or second controller
+is imported. ET is TDB seconds from J2000; source coordinates are SSB ECLIPJ2000 metres.
 """
 from __future__ import annotations
 
+from datetime import datetime
+import hashlib
+import json
 import math
 from pathlib import Path
 
 import numpy as np
 
+from interface.runtime_assets import runtime_asset_path, verify_runtime_assets
+
 
 SOLAR_GUIDES_PATH = "/World/FlightVisuals/SolarSystem"
 GUIDE_MIN_DISTANCE_M = 100_000.0
-BODY_PATHS = {
-    **{name: f"/World/Bodies/{name}" for name in ("Sun", "Earth", "Moon")},
-    **{name: f"/World/Heliocentric/Bodies/{name}" for name in ("Mercury", "Venus", "Mars", "Jupiter")},
-}
+BODY_PATHS = {name: f"/Bodies/{name}" for name in
+              ("Sun", "Mercury", "Venus", "Earth", "Moon", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune")}
+BODY_RADII_M = dict(Sun=695700000, Mercury=2439700, Venus=6051800, Earth=6371000, Moon=1737400,
+                    Mars=3389500, Jupiter=69911000, Saturn=58232000, Uranus=25362000, Neptune=24622000)
+
+
+class SolarReferencePaths:
+    """Validate one immutable reference package and interpolate positions without extrapolating."""
+
+    def __init__(self, manifest_path=None):
+        if manifest_path is None:
+            # Verify our complete retained package before trusting its rewritten manifest or data paths.
+            verify_runtime_assets("solar")
+            manifest_path = runtime_asset_path("solar_reference")
+        manifest_path = Path(manifest_path)
+        self.manifest = json.loads(manifest_path.read_text())
+        if (self.manifest.get("schema") != "observatory-reference-paths-v2"
+                or self.manifest.get("frame") != "SSB ECLIPJ2000"):
+            raise ValueError("Unsupported Solar v3 ephemeris contract")
+        path = Path(self.manifest["path"])
+        if not path.is_absolute():
+            path = manifest_path.parent / path
+        if hashlib.sha256(path.read_bytes()).hexdigest() != self.manifest["sha256"]:
+            raise ValueError("Solar v3 ephemeris checksum mismatch")
+        with np.load(path, allow_pickle=False) as data:
+            self.data = {key: data[key].copy() for key in data.files
+                         if key in (*BODY_PATHS, "et", "JWST", "JWST_et", "Roman", "Roman_et")
+                         or key.endswith("_cycle")}
+        for name in (*BODY_PATHS, "JWST", "Roman"):
+            times, positions = self.data.get(name + "_et", self.data["et"]), self.data[name]
+            if (times.ndim != 1 or len(times) < 2 or positions.shape != (len(times), 3)
+                    or not np.isfinite(times).all() or not np.isfinite(positions).all()
+                    or not np.all(np.diff(times) > 0)):
+                raise ValueError(f"Invalid Solar ephemeris samples for {name}")
+
+    def position(self, name, et):
+        """Return a linearly interpolated SSB position in metres within this body's recorded interval."""
+        times = self.data.get(name + "_et", self.data["et"])
+        if not math.isfinite(et) or not times[0] <= et <= times[-1]:
+            raise ValueError(f"Time outside published {name} ephemeris")
+        return np.array([np.interp(et, times, self.data[name][:, axis]) for axis in range(3)])
 
 
 class SolarSystemScene:
-    """Sample the packaged orbit data and express it in fixed, JWST-centred local axes."""
+    """Keep existing overview controls while using v3 reference positions and dated orbit curves."""
 
-    def __init__(self, stage, background_path: str, *, target_center_m):
-        """Bind the authored background and build one display curve per source path/chunk."""
-        from pxr import Gf, Usd, UsdGeom
+    def __init__(self, stage, background_path, *, target_center_m, manifest_path=None):
+        from pxr import Gf, UsdGeom
 
-        self.stage = stage
-        self.background_path = background_path
-        self.target_center = np.asarray(target_center_m, dtype=np.float64)
-        background = stage.GetPrimAtPath(background_path)
-        data_asset = background.GetAttribute("background:dataFile").Get()
-        data_path = str(data_asset.resolvedPath or data_asset.path) if data_asset else ""
-        if not data_path or not Path(data_path).is_file():
-            raise FileNotFoundError("Group 1 background needs its packaged solar_system_data.usdc")
-        self.data = Usd.Stage.Open(data_path)
-        root = self.data.GetPrimAtPath("/World")
-        self.epoch_code = float(root.GetAttribute("display:epochCode").Get())
-        self.seconds_per_code = float(root.GetAttribute("astro:secondsPerTimeCode").Get())
-        self.epoch_tdb = str(root.GetAttribute("display:epochTdb").Get())
-        self._fixed_frame = Gf.Matrix4d(root.GetAttribute("display:localToInertial").Get())
-        self._reference_offset = Gf.Vec3d(root.GetAttribute("display:referenceOffsetM").Get())
-        self._body_transforms = {
-            name: self._matrix_attribute(stage.GetPrimAtPath(f"{background_path}/Bodies/{name}"))
-            for name in BODY_PATHS
-        }
-        self._light_transforms = {
-            name: self._matrix_attribute(stage.GetPrimAtPath(f"{background_path}/Lighting/{name}"))
-            for name in ("Sun", "StarDome")
-        }
-        self._sun_intensity = stage.GetPrimAtPath(f"{background_path}/Lighting/Sun").GetAttribute("inputs:intensity")
+        self.stage, self.background_path = stage, background_path
+        self.target_center = np.asarray(target_center_m, dtype=float)
+        self.reference = SolarReferencePaths(manifest_path)
+        self.epoch_tdb = str(stage.GetPrimAtPath(background_path).GetAttribute("background:epochTdb").Get())
+        self.epoch_et = (datetime.fromisoformat(self.epoch_tdb) - datetime(2000, 1, 1, 12)).total_seconds()
+        # Fixed display frame: +Z away from the Sun at epoch; +X is projected ecliptic north.
+        # This is an explicitly constructed visual attitude, not recovered spacecraft attitude telemetry.
+        z = self.reference.position("JWST", self.epoch_et) - self.reference.position("Sun", self.epoch_et)
+        z /= np.linalg.norm(z)
+        x = np.array([0., 0., 1.]) - z[2] * z
+        if np.linalg.norm(x) < 1e-8:
+            x = np.array([1., 0., 0.]) - z[0] * z
+        x /= np.linalg.norm(x)
+        self._rotation = np.column_stack((x, np.cross(z, x), z))
+        self._body_transforms = {}
+        for name in BODY_PATHS:
+            path = f"{background_path}/Bodies/{name}"
+            sphere = UsdGeom.Sphere.Get(stage, path)
+            if not sphere:
+                sphere = UsdGeom.Sphere.Define(stage, path)
+                sphere.CreateRadiusAttr(BODY_RADII_M[name])
+                sphere.CreateDisplayColorAttr([(0.45, 0.65, 0.8)])
+            self._body_transforms[name] = self._matrix_attribute(sphere.GetPrim())
+        self._sun_transform = self._matrix_attribute(stage.GetPrimAtPath(background_path + "/Lighting/Sun"))
+        self._sun_intensity = stage.GetPrimAtPath(background_path + "/Lighting/Sun").GetAttribute("inputs:intensity")
         self._guide_root = UsdGeom.Xform.Define(stage, SOLAR_GUIDES_PATH)
         self._guide_root.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
-        self.positions = {}
-        self._curves = []
-        self._markers = {}
+        self.positions, self._curves, self._markers = {}, [], {}
         self._make_guides()
-        self.update(0.0)
-        # Include the full authored orbit paths, not only the planets' current positions.
-        sun = self.positions["Sun"]
-        self.solar_radius_m = max(
-            float(np.linalg.norm(record["world_points"] - sun, axis=1).max()) for record in self._curves
-        )
+        self.update(0)
+        self.solar_radius_m = max(np.linalg.norm(r["world_points"] - self.positions["Sun"], axis=1).max()
+                                  for r in self._curves)
 
-    def update(self, simulation_seconds: float) -> None:
-        """Advance background time at 1:1 simulation speed; keep local axes and the physical target fixed."""
-        from pxr import Gf, Usd, UsdGeom
+    def update(self, simulation_seconds):
+        """Sample v3 positions at 1:1 simulation time; translate by JWST and keep local axes fixed."""
+        from pxr import Gf
 
         seconds = float(simulation_seconds)
-        code = self.epoch_code + seconds / self.seconds_per_code
-        if not math.isfinite(seconds) or seconds < 0 or not self.data.GetStartTimeCode() <= code <= self.data.GetEndTimeCode():
-            raise ValueError("Orbital display time is outside the packaged Group 1 ephemeris")
-        self.simulation_seconds = seconds
-        self.time_code = code
-        time = Usd.TimeCode(code)
-        cache = UsdGeom.XformCache(time)
-        rotating_to_inertial = cache.GetLocalToWorldTransform(self.data.GetPrimAtPath("/World/Heliocentric")).GetInverse()
-        reference = cache.GetLocalToWorldTransform(self.data.GetPrimAtPath("/World/Spacecraft/JWST"))
-        reference = (reference * rotating_to_inertial).ExtractTranslation() + self._reference_offset
-        local_to_inertial = Gf.Matrix4d(self._fixed_frame)
-        local_to_inertial.SetTranslateOnly(reference)
-        world_to_local = rotating_to_inertial * local_to_inertial.GetInverse()
-        self.local_to_inertial = local_to_inertial
-
-        for name, source_path in BODY_PATHS.items():
-            matrix = cache.GetLocalToWorldTransform(self.data.GetPrimAtPath(source_path)) * world_to_local
-            self._body_transforms[name].Set(matrix)
-            self.positions[name] = np.asarray(matrix.ExtractTranslation(), dtype=np.float64)
-        for name, attribute in self._light_transforms.items():
-            matrix = cache.GetLocalToWorldTransform(self.data.GetPrimAtPath(f"/World/Environment/{name}")) * world_to_local
-            matrix.SetTranslateOnly(Gf.Vec3d(0))
-            attribute.Set(matrix)
-        self._sun_intensity.Set(self.data.GetPrimAtPath("/World/Environment/Sun").GetAttribute("inputs:intensity").Get(time))
-
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("Invalid ephemeris display time")
+        et = self.epoch_et + seconds
+        origin = self.reference.position("JWST", et)
+        positions = {name: (self.reference.position(name, et) - origin) @ self._rotation + self.target_center
+                     for name in (*BODY_PATHS, "JWST", "Roman")}
+        self.simulation_seconds, self.time_code = seconds, et
+        self.positions = positions
+        matrix = np.eye(4)
+        matrix[:3, :3] = self._rotation.T
+        matrix[3, :3] = origin - self.target_center @ self._rotation.T
+        self.local_to_inertial = Gf.Matrix4d(matrix.tolist())
+        for name, attribute in self._body_transforms.items():
+            attribute.Set(Gf.Matrix4d(1).SetTranslate(Gf.Vec3d(*positions[name])))
+        sunlight = positions["Sun"] - self.target_center
+        distance = np.linalg.norm(sunlight)
+        self._sun_transform.Set(Gf.Matrix4d(1).SetRotate(Gf.Rotation(Gf.Vec3d(0, 0, -1),
+                                                                   Gf.Vec3d(*(-sunlight / distance)))))
+        self._sun_intensity.Set(132100.046875 * (149597870700.0 / distance) ** 2)
         for record in self._curves:
-            source = record["source"]
-            matrix = cache.GetLocalToWorldTransform(source) * world_to_local
-            record["transform"].Set(matrix)
-            points = source.GetAttribute("points").Get(time)
-            if record["animated"]:
-                record["points"].Set(points)
-                array = np.asarray(points)
-                record["extent"].Set([Gf.Vec3f(*array.min(axis=0).tolist()), Gf.Vec3f(*array.max(axis=0).tolist())])
-            array = np.asarray(points, dtype=np.float64)
-            transform = np.asarray(matrix)
-            record["world_points"] = array @ transform[:3, :3] + transform[3, :3]
+            record["world_points"] = (record["source_points"] - origin) @ self._rotation + self.target_center
+            transform = np.eye(4)
+            transform[:3, :3] = self._rotation.T
+            transform[3, :3] = self.target_center - origin @ self._rotation
+            record["transform"].Set(Gf.Matrix4d(transform.tolist()))
         for name, record in self._markers.items():
-            matrix = cache.GetLocalToWorldTransform(record["source"]) * world_to_local
-            position = self.target_center if name == "JWST" else np.asarray(matrix.ExtractTranslation())
-            self.positions[name] = np.asarray(position, dtype=np.float64)
-            record["position"].Set(Gf.Vec3d(*position))
+            record["position"].Set(Gf.Vec3d(*positions[name]))
 
     def update_guides(self, eye_m, *, vertical_fov_rad: float, height_px: int) -> set[str]:
         """Size orbit lines and unresolved-body markers for the current overview; return visible marker names."""
@@ -139,83 +161,63 @@ class SolarSystemScene:
                 visible.add(name)
         return visible
 
-    def metadata(self) -> dict:
-        """Describe the display clock and local-frame approximation in the run manifest."""
-        return {
-            "epoch_tdb": self.epoch_tdb, "seconds_per_simulation_second": 1.0,
-            "local_frame": "JWST-centred translation; fixed axes and fixed target attitude",
-            "dynamics": "local inspection only; no differential orbital gravity",
-            "body_names": list(BODY_PATHS), "orbit_curve_chunks": len(self._curves),
-        }
+    def metadata(self):
+        """Record the consumed asset, coordinates, approximation and fixed-frame matrix in run evidence."""
+        return {"asset": "solar_system_observatory/v3", "reference_sha256": self.reference.manifest["sha256"],
+                "epoch_tdb": self.epoch_tdb, "seconds_per_simulation_second": 1.0,
+                "source_frame": "SSB ECLIPJ2000 metres", "local_to_inertial_rotation": self._rotation.tolist(),
+                "local_frame": "JWST-centred fixed visual axes; +Z away from Sun at epoch, +X projected ecliptic north",
+                "dynamics": "local inspection only; no differential orbital gravity",
+                "body_names": list(BODY_PATHS), "orbit_curve_chunks": len(self._curves)}
 
-    def _make_guides(self) -> None:
-        """Build display-only copies of the authored paths, grid and markers; never copy animation onto Isaac's clock."""
-        from pxr import Usd, UsdGeom
+    def _make_guides(self):
+        """Use only published curve coordinates; decimate long display paths without inventing closure."""
+        from pxr import UsdGeom
 
-        time = Usd.TimeCode(self.epoch_code)
-        for source in self.data.Traverse():
-            if not source.IsA(UsdGeom.BasisCurves):
-                continue
-            path = SOLAR_GUIDES_PATH + str(source.GetPath()).removeprefix("/World")
-            curve = UsdGeom.BasisCurves.Define(self.stage, path)
-            for name in ("type", "basis", "wrap", "curveVertexCounts", "points", "extent"):
-                value = source.GetAttribute(name).Get(time)
-                if value is not None:
-                    curve.GetPrim().GetAttribute(name).Set(value)
-            width = curve.CreateWidthsAttr([1.0])
-            curve.SetWidthsInterpolation(UsdGeom.Tokens.constant)
-            self._bind_guide_material(source, curve.GetPrim())
-            self._curves.append({
-                "source": source, "transform": self._matrix_attribute(curve.GetPrim()),
-                "points": curve.GetPointsAttr(), "extent": curve.GetExtentAttr(), "width": width,
-                "animated": source.GetAttribute("points").GetNumTimeSamples() > 1,
-            })
+        for name in (*BODY_PATHS, "JWST", "Roman"):
+            source = self.reference.data.get(name + "_cycle", self.reference.data[name])
+            if not len(source) or not np.isfinite(source).all():
+                raise ValueError(f"Invalid Solar reference curve for {name}")
+            indices = np.unique(np.linspace(0, len(source) - 1, min(len(source), 4096), dtype=int))
+            points = source[indices]
+            curve = UsdGeom.BasisCurves.Define(self.stage, f"{SOLAR_GUIDES_PATH}/Paths/{name}")
+            curve.CreateTypeAttr(UsdGeom.Tokens.linear)
+            curve.CreateWrapAttr(UsdGeom.Tokens.nonperiodic)
+            curve.CreateCurveVertexCountsAttr([len(points)])
+            curve.CreatePointsAttr(points.tolist())
+            curve.CreateExtentAttr([points.min(axis=0).tolist(), points.max(axis=0).tolist()])
+            self._bind_guide_material(curve.GetPrim(), name)
+            self._curves.append({"source_points": points, "world_points": points.copy(),
+                                 "width": curve.CreateWidthsAttr([1.]),
+                                 "transform": self._matrix_attribute(curve.GetPrim())})
+            sphere = UsdGeom.Sphere.Define(self.stage, f"{SOLAR_GUIDES_PATH}/Markers/{name}")
+            self._bind_guide_material(sphere.GetPrim(), name)
+            self._markers[name] = {"body_radius": BODY_RADII_M.get(name, 10), "radius": sphere.CreateRadiusAttr(1),
+                                   "position": sphere.AddTranslateOp(precision=UsdGeom.XformOp.PrecisionDouble),
+                                   "visibility": sphere.CreateVisibilityAttr(UsdGeom.Tokens.invisible)}
 
-        for parent in ("/World/Markers", "/World/Heliocentric/Markers"):
-            for source in self.data.GetPrimAtPath(parent).GetChildren():
-                name = source.GetName()
-                if name in self._markers:
-                    continue
-                sphere = UsdGeom.Sphere.Define(self.stage, f"{SOLAR_GUIDES_PATH}/Markers/{name}")
-                radius = float(source.GetAttribute("demo:bodyRadiusM").Get() or 0)
-                self._bind_guide_material(source, sphere.GetPrim())
-                self._markers[name] = {
-                    "source": source, "body_radius": radius, "radius": sphere.CreateRadiusAttr(1),
-                    "position": sphere.AddTranslateOp(precision=UsdGeom.XformOp.PrecisionDouble),
-                    "visibility": sphere.CreateVisibilityAttr(UsdGeom.Tokens.invisible),
-                }
-
-    def _bind_guide_material(self, source, destination) -> None:
-        """Use each source guide's colour with a shared emissive material for clear overview lines."""
+    def _bind_guide_material(self, prim, name):
+        """Share one emissive material between each orbit line and its unresolved-body marker."""
         from pxr import Gf, Sdf, UsdShade
 
-        material, _ = UsdShade.MaterialBindingAPI(source).ComputeBoundMaterial()
-        colour = (0.4, 0.7, 1.0)
-        material_name = "Guide"
-        if material:
-            material_name = material.GetPrim().GetName()
-            shader = self.data.GetPrimAtPath(str(material.GetPath()) + "/Surface")
-            emission = shader.GetAttribute("inputs:emissiveColor").Get() if shader else None
-            if emission is not None and max(emission) > 0:
-                colour = tuple(float(value) / max(emission) for value in emission)
-        path = f"{SOLAR_GUIDES_PATH}/Looks/{material_name}"
-        output = UsdShade.Material.Get(self.stage, path)
-        if not output:
-            output = UsdShade.Material.Define(self.stage, path)
+        path = f"{SOLAR_GUIDES_PATH}/Looks/{name}"
+        material = UsdShade.Material.Get(self.stage, path)
+        if not material:
+            material = UsdShade.Material.Define(self.stage, path)
             shader = UsdShade.Shader.Define(self.stage, path + "/Surface")
             shader.CreateIdAttr("UsdPreviewSurface")
+            colour = (1., .25, .6) if name == "JWST" else (.4, .7, 1.)
             shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0))
-            shader.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*(v * 10_000 for v in colour)))
-            output.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+            shader.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*(v * 10000 for v in colour)))
             shader.CreateOutput("surface", Sdf.ValueTypeNames.Token)
-        UsdShade.MaterialBindingAPI.Apply(destination).Bind(output)
+            material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+        UsdShade.MaterialBindingAPI.Apply(prim).Bind(material)
 
     @staticmethod
     def _matrix_attribute(prim):
-        """Use one double-precision transform opinion on a background prim."""
+        """Keep one double-precision transform opinion; never animate the physics timeline."""
         from pxr import Gf, UsdGeom
 
-        xform = UsdGeom.Xformable(prim)
-        operation = xform.MakeMatrixXform()
+        operation = UsdGeom.Xformable(prim).MakeMatrixXform()
         operation.Set(Gf.Matrix4d(1))
         return operation

@@ -18,6 +18,7 @@ from autonomous.environment.parameter_settings import CONTROL_PARAMETERS, PARAME
 
 
 EXPERIMENT_SCHEMA = "jwst-flight-experiment-v1"
+SCENARIO_FAMILIES = ("nominal", "hover", "abort_return", "combined")
 # Qualified historical teachers may carry this old multiplier; new searches fix it in the run config.
 HISTORICAL_PARAMETER_RANGES = {
     "safety_speed_fraction": (0.1, 1.0),
@@ -180,6 +181,38 @@ def selected_scenarios(seed, names, count, *, episode_steps=None):
                                                      episode_steps=episode_steps)
               if scenario["name"].rsplit("_", 1)[0] in names]
     return result[:count]
+
+
+def episode_count_plan(families, stage):
+    """Describe equal per-family episode counts for a new collection, DAgger or assessment request."""
+    if (not isinstance(families, (list, tuple)) or not families
+            or any(not isinstance(name, str) for name in families)
+            or len(set(families)) != len(families) or set(families) - set(SCENARIO_FAMILIES)):
+        raise ValueError("Choose supported, distinct episode scenario families")
+    if stage not in ("collect", "dagger", "validate"):
+        raise ValueError("Episode counts apply to collect, dagger or validate")
+    ordered = [name for name in SCENARIO_FAMILIES if name in families]
+    count = len(ordered)
+    minimum = math.ceil(3 / count) * count if stage == "collect" else count
+    maximum = 100 // count * count
+    default = count * {"collect": 10, "dagger": 1, "validate": 2}[stage]
+    return {"families": ordered, "scenario_count": count, "min": minimum, "max": maximum,
+            "step": count, "default": default,
+            "allocations": {str(total): {name: total // count for name in ordered}
+                            for total in range(minimum, maximum + 1, count)}}
+
+
+def validate_episode_count(count, families, stage):
+    """Reject unequal new allocations without changing historical plans or silently rounding user values."""
+    plan = episode_count_plan(families, stage)
+    if type(count) is not int or str(count) not in plan["allocations"]:
+        samples = ", ".join(list(plan["allocations"])[:4])
+        raise ValueError(
+            f"{stage} episodes for {plan['scenario_count']} scenarios ({', '.join(plan['families'])}) "
+            f"must be an integer from {plan['min']} to {plan['max']} in steps of {plan['step']} "
+            f"(for example {samples}); received {count!r}"
+        )
+    return count
 
 
 class ScenarioScheduler:

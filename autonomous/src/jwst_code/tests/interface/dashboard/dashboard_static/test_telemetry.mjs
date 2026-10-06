@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {Series,envelope,chartSeries,simTime,scoreRange,nearestPoint} from '../../../../interface/dashboard/dashboard_static/telemetry.js';
+import {Series,envelope,chartSeries,simTime,scoreRange,nearestPoint,flightSteps,coverageStatus} from '../../../../interface/dashboard/dashboard_static/telemetry.js';
 
 const sample=(step,episode=1)=>({episode_id:episode,step,dt_s:.1,reward:step===2345?900:step===3400?-500:-1,
   episode_return:step*.5,standoff_error_m:Math.sin(step/5),speed_mps:.4,coverage_fraction:(step%100)/100,
@@ -16,6 +16,28 @@ assert.equal(simTime(sample(500)),50);
 const coverage=chartSeries(series.rows,'coverage');assert.ok(coverage.every(p=>p.y>=0&&p.y<=100));
 assert.ok(coverage.some((p,i)=>i&&p.cycle!==coverage[i-1].cycle));
 const small=[sample(1),sample(2)];assert.equal(envelope(small,'reward'),small);
+for(const target of ['mirror','sunshield']) {
+  const rows=[sample(99),sample(100)].map((r,i)=>({...r,inspection_target:target,
+    mirror_coverage_fraction:.2+i*.1,sunshield_coverage_fraction:.5+i*.1}));
+  const points=chartSeries(rows,'coverage');
+  assert.equal(points.length,2);
+  assert.equal(points[0].y,target==='mirror'?20:50);
+  assert.equal(points[0].cycle,points[1].cycle,'Regional coverage does not reset at a whole-direction cycle');
+  assert.equal(chartSeries([{...rows[0],[target+'_coverage_fraction']:null}],'coverage').length,0);
+  const old={...rows[0]};delete old.inspection_target;
+  assert.equal(chartSeries([old],'coverage',target)[0].y,target==='mirror'?20:50);
+  assert.equal(chartSeries([{step:10,dt_s:.1,coverage_fraction:.9}],'coverage',target).length,0,
+    'A regional history without regional measurements must not show whole coverage');
+  assert.equal(coverageStatus(rows[0]).value,rows[0][target+'_coverage_fraction']);
+  assert.equal(coverageStatus(rows[0]).cycle,null);
+  assert.equal(coverageStatus({coverage_fraction:.9},target).value,undefined);
+}
+assert.deepEqual(flightSteps({step:1500,manual_steps:800,automatic_steps:700},1000),
+  {total:1500,manual:800,automatic:700,progress:70});
+assert.deepEqual(flightSteps({step:1500,manual_steps:800},1000),
+  {total:1500,manual:800,automatic:700,progress:70});
+assert.deepEqual(flightSteps({step:1500},1000),{total:1500,manual:null,automatic:null,progress:null});
+assert.equal(coverageStatus({...sample(100),completed_cycles:2}).cycle,2);
 series.ingest({rows:[sample(1,2)],cursor:100001,more:false},'1');assert.equal(series.episode,1);
 series.ingest({rows:[sample(1,2)],cursor:100001,more:false},'live');assert.equal(series.episode,2);assert.equal(series.rows.length,1);
 

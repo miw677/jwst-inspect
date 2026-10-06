@@ -35,7 +35,10 @@ def _read_scalar(record: dict[str, Any], key: str, default: float = 0.0) -> floa
 
 
 def _read_flag(record: dict[str, Any], key: str) -> bool:
-    """Read a telemetry flag through the scalar reader; missing fields default to false."""
+    """Read a telemetry flag; missing/empty optional CSV fields from older producers default to false."""
+    value = record.get(key)
+    if value is None or isinstance(value, str) and not value.strip():
+        return False
     return bool(_read_scalar(record, key, 0.0))
 
 
@@ -106,9 +109,18 @@ class OnlineEpisodeMetrics:
         self.abort_time = None
         self.active_abort_id = 0
         self.completed_abort_id = 0
+        self.recovery_ids = set()
+        self.completed_recovery_ids = set()
+        self.failed_recovery_ids = set()
+        self.previous_contact = False
         self.latest_status = "running"
         self.values = dict(
             episode_id=0, seed=0, duration_s=0.0, termination_reason="running", task_success=False,
+            inspection_target="whole",
+            manual_assisted=False, manual_steps=0, automatic_steps=0,
+            recovery_count=0, recovery_steps=0, recovery_completed_count=0, recovery_failed_count=0,
+            recovery_state="idle", recovery_failure="", collision_count=0, collision_steps=0,
+            collision_monitor_available=False, safety_failed=False,
             final_coverage=0.0, time_to_coverage_target_s=math.nan, nbv_goals_reached=0,
             min_range_m=math.inf, max_speed_mps=0.0, max_angular_speed_radps=0.0, path_length_m=0.0,
             translation_effort_ns=0.0, attitude_effort_nms=0.0,
@@ -119,6 +131,7 @@ class OnlineEpisodeMetrics:
             abort_failed_count=0, return_failed_count=0, maneuver_reward=0.0,
             abort_count=0, abort_steps=0, abort_completed_count=0, return_to_inspect_count=0,
             episode_return=0.0, completed_cycles=0, unique_coverage_fraction=0.0,
+            mirror_coverage_fraction=None, sunshield_coverage_fraction=None,
         )
         for name in ("keepout", "corridor", "velocity", "angular_velocity"):
             self.values[name + "_violation_count"] = 0
@@ -130,6 +143,19 @@ class OnlineEpisodeMetrics:
         self.count += 1
         if self.count == 1:
             metrics.update(episode_id=int(_read_scalar(row, "episode_id")), seed=int(_read_scalar(row, "seed")))
+            metrics["inspection_target"] = row.get("inspection_target") or "whole"
+        if (row.get("inspection_target") or "whole") != metrics["inspection_target"]:
+            raise ValueError("Inspection target cannot change inside an episode")
+        regional = metrics["inspection_target"] != "whole"
+        metrics["manual_assisted"] |= _read_flag(row, "manual_assisted") or row.get("control_mode") == "manual"
+        metrics["manual_steps"] += int(row.get("control_mode") == "manual")
+        metrics["automatic_steps"] = self.count - metrics["manual_steps"]
+        self._record_recovery(row)
+        detected = _read_flag(row, "collision_detected")
+        metrics["collision_monitor_available"] |= _read_flag(row, "collision_monitor_available")
+        metrics["collision_steps"] += int(detected)
+        metrics["collision_count"] += int(detected and not self.previous_contact)
+        self.previous_contact = detected
         metrics["duration_s"] += _read_scalar(row, "dt_s")
         self.set_outcome(row.get("episode_status", "running"), row.get("termination_reason"))
 
@@ -146,6 +172,10 @@ class OnlineEpisodeMetrics:
         # Coverage and events are step facts. Cumulative values are computed here, never copied from UI caches.
         metrics["final_coverage"] = _read_scalar(row, "coverage_fraction")
         metrics["unique_coverage_fraction"] = _read_scalar(row, "unique_coverage_fraction", metrics["final_coverage"])
+        for name in ("mirror_coverage_fraction", "sunshield_coverage_fraction"):
+            value = math.nan if row.get(name) in (None, "") else _read_scalar(row, name)
+            if math.isfinite(value):
+                metrics[name] = value
         metrics["completed_cycles"] += int(_read_flag(row, "cycle_completed"))
         metrics["episode_return"] += _read_scalar(row, "reward")
         metrics["maneuver_reward"] += _read_scalar(row, "maneuver_reward")
@@ -154,8 +184,10 @@ class OnlineEpisodeMetrics:
                                  ("abort", ("failed",)), ("return", ("failed",))):
             for outcome in outcomes:
                 metrics[f"{prefix}_{outcome}_count"] += int(_read_flag(row, f"{prefix}_{outcome}_event"))
-        threshold = _read_scalar(row, "coverage_target", self.coverage_target if self.coverage_target is not None else .95)
-        if metrics["unique_coverage_fraction"] > threshold and not math.isfinite(metrics["time_to_coverage_target_s"]):
+        threshold = (math.nan if regional else _read_scalar(
+            row, "coverage_target", self.coverage_target if self.coverage_target is not None else .95))
+        if (not regional and metrics["unique_coverage_fraction"] > threshold
+                and not math.isfinite(metrics["time_to_coverage_target_s"])):
             metrics["time_to_coverage_target_s"] = metrics["duration_s"]
 
         # Physical extrema and path length use the recorded state, including all maneuver phases.
@@ -199,12 +231,45 @@ class OnlineEpisodeMetrics:
         had_violation = any(metrics[name] for name in (
             "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
             "angular_velocity_violation_count", "outside_range_count",
+            "collision_steps",
         ))
+        metrics["safety_failed"] |= had_violation or _read_flag(row, "safety_failed")
         metrics["task_success"] = bool(episode_success(
-            metrics["unique_coverage_fraction"], had_violation,
+            metrics["unique_coverage_fraction"], metrics["safety_failed"],
             metrics["abort_count"], metrics["abort_completed_count"], threshold,
         ))
+        if regional or metrics["manual_assisted"]:
+            metrics["task_success"] = None  # Regional or assisted flights do not qualify the autonomous gate.
         return pointing if nominal and math.isfinite(pointing) else None
+
+    def _record_recovery(self, row):
+        """Count physical recovery rows and identity-bound outcomes without clearing earlier failures."""
+        metrics = self.values
+        state = row.get("recovery_state") or "idle"
+        event = row.get("recovery_event") or ""
+        # A runtime error can amend the last valid row; never add an unrecorded physics step.
+        recovering = (state in {"retreat", "return", "outer_orbit"} or event == "completed"
+                      or event == "failed" and row.get("phase") in {"abort", "return"})
+        metrics["recovery_steps"] += int(recovering and row.get("control_mode") != "manual")
+        self.record_recovery_outcome(row)
+
+    def record_recovery_outcome(self, row):
+        """Set identity-bound recovery outcomes, including a runtime failure without another valid step."""
+        metrics = self.values
+        state = row.get("recovery_state") or "idle"
+        event = row.get("recovery_event") or ""
+        identity = int(_read_scalar(row, "recovery_id") or 0) if row.get("recovery_id") not in (None, "") else 0
+        metrics["recovery_state"] = state
+        metrics["recovery_failure"] = row.get("recovery_failure") or metrics["recovery_failure"]
+        if identity:
+            self.recovery_ids.add(identity)
+            if event == "completed":
+                self.completed_recovery_ids.add(identity)
+            if event == "failed":
+                self.failed_recovery_ids.add(identity)
+        metrics["recovery_count"] = len(self.recovery_ids)
+        metrics["recovery_completed_count"] = len(self.completed_recovery_ids)
+        metrics["recovery_failed_count"] = len(self.failed_recovery_ids)
 
     def _record_abort_events(self, row):
         """Pair each retreat start with one completion; repeated success flags cannot count twice."""
@@ -266,16 +331,21 @@ def compute_gate_summary(
     """
     if not episodes:
         raise ValueError("episodes cannot be empty")
+    targets = {episode.get("inspection_target") or "whole" for episode in episodes}
+    regional = targets != {"whole"}
+    assisted = any(_read_flag(episode, "manual_assisted") for episode in episodes)
 
     # Split nominal and injected-abort episodes before calculating their respective outcomes.
     nominal = [episode for episode in episodes if not episode["abort_injected"]]
     abort = [episode for episode in episodes if episode["abort_injected"]]
     standoff_values = [
-        float(episode["standoff_mae_m"]) for episode in nominal if math.isfinite(float(episode["standoff_mae_m"]))
+        float(episode["standoff_mae_m"]) for episode in nominal
+        if episode.get("standoff_mae_m") is not None and math.isfinite(float(episode["standoff_mae_m"]))
     ]
     standoff_mae = float(np.mean(standoff_values)) if standoff_values else math.nan
     abort_success_rate = float(np.mean([episode["abort_success"] for episode in abort])) if abort else math.nan
-    nominal_success_rate = float(np.mean([episode["task_success"] for episode in nominal])) if nominal else math.nan
+    nominal_success_rate = (float(np.mean([episode["task_success"] for episode in nominal]))
+                            if nominal and not regional and not assisted else math.nan)
     min_nominal_coverage = min(float(episode["final_coverage"]) for episode in nominal) if nominal else math.nan
 
     # Aggregate flagged steps and descriptive camera statistics.
@@ -284,17 +354,25 @@ def compute_gate_summary(
         for name in ("keepout", "corridor", "velocity", "angular_velocity")
     }
     outside_range_count = sum(episode["outside_range_count"] for episode in episodes)
+    collision_steps = sum(episode.get("collision_steps", 0) for episode in episodes)
+    collision_count = sum(episode.get("collision_count", 0) for episode in episodes)
+    contact_available = any(_read_flag(episode, "collision_monitor_available") for episode in episodes)
+    safety_failed = (any(violation_counts.values()) or bool(outside_range_count or collision_steps)
+                     or any(_read_flag(episode, "safety_failed") for episode in episodes))
     aligned_fractions = [
         float(episode["camera_aligned_fraction"])
-        for episode in nominal if math.isfinite(float(episode["camera_aligned_fraction"]))
+        for episode in nominal if episode.get("camera_aligned_fraction") is not None
+        and math.isfinite(float(episode["camera_aligned_fraction"]))
     ]
     pointing_p95_values = [
         float(episode["p95_pointing_error_deg"])
-        for episode in nominal if math.isfinite(float(episode["p95_pointing_error_deg"]))
+        for episode in nominal if episode.get("p95_pointing_error_deg") is not None
+        and math.isfinite(float(episode["p95_pointing_error_deg"]))
     ]
 
     # Preserve published check keys; the standoff threshold uses the supplied fraction parameter.
     checks = {
+        "no_recorded_safety_failure": not safety_failed,
         "episode_count": len(episodes) >= min_episodes,
         "has_nominal_episode": bool(nominal),
         "has_abort_episode": bool(abort) or not require_abort_episode,
@@ -313,9 +391,19 @@ def compute_gate_summary(
             bool(nominal) and min_nominal_coverage >= coverage_target and nominal_success_rate == 1.0
         ),
     }
+    if regional or assisted:
+        checks["nominal_coverage_floor"] = None
+    if contact_available or collision_steps:
+        checks["zero_detected_collisions"] = collision_steps == 0
 
     return {
-        "gate_green": all(checks.values()),
+        "gate_green": (False if assisted and safety_failed else None if regional or assisted else all(checks.values())),
+        "applicable": not (regional or assisted),
+        "safety_failed": bool(safety_failed), "collision_monitor_available": contact_available,
+        "collision_steps": collision_steps, "collision_count": collision_count,
+        "reason": ("Manual assistance; this run is not an autonomous qualification" if assisted else
+                   "Regional coverage acceptance is not defined; see per-episode coverage and safety" if regional else ""),
+        "inspection_targets": sorted(targets),
         "checks": checks,
         "episode_count": len(episodes),
         "required_episode_count": min_episodes,
@@ -326,7 +414,7 @@ def compute_gate_summary(
         "mean_standoff_mae_m": standoff_mae,
         "standoff_limit_m": standoff_target_m * standoff_fraction_limit,
         "min_nominal_coverage": min_nominal_coverage,
-        "coverage_target": coverage_target,
+        "coverage_target": None if regional else coverage_target,
         "keepout_violation_count": violation_counts["keepout"],
         "corridor_violation_count": violation_counts["corridor"],
         "velocity_violation_count": violation_counts["velocity"],

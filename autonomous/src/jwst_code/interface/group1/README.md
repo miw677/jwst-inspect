@@ -8,16 +8,20 @@ controller, reward, recording, and evaluation.
 
 ## Scene entry
 
-The Dashboard **Run scene** dropdown offers **Simple**, **JWST** and **Solar**. Choose before starting;
+The Dashboard **Run scene** dropdown offers **Simple**, **JWST**, **Roman** and **Solar**. Choose before starting;
 the selection applies to both Live WebRTC and headless and is saved in the run configuration.
 
 | Choice | Composition | Contents |
 | --- | --- | --- |
-| JWST | `group1_scene/jwst_scene.usda` | Published JWST plus the shared stolen_satellite Inspector and the original overview camera. |
-| Solar (default) | `group1_scene/group1_scene.usda` | Published JWST, the new satellite and the solar system with orbital data. |
+| JWST | `group1_scene/jwst_scene.usda` | Pinned JWST v2, Inspector v2 and the independent overview camera. |
+| Roman | `group1_scene/roman_scene.usda` | Pinned Roman v3, the same Inspector and Roman semantic regions. |
+| Solar | `group1_scene/solar_scene.usda` | Published JWST, the Inspector and the solar system with orbital data. |
 
-Both reference `/data/shared/assets/jwst_inspect_scene_v1.usd`. Their authored Inspector/camera assemblies
-are independent of Simple. JWST preserves the JWST environment and overview from main `6655fb1`, replacing its old satellite with stolen_satellite; it does not load solar assets.
+All three use the complete runtime snapshot at `/data/groups/autonomous/runs/g3_runtime_20261003` through
+`../runtime_assets.json`. Raw geometry, textures and stars are pinned inside it as well. The original
+`asset_lock.json` content identity and Inspector physics contract remain unchanged for BC compatibility.
+Their Inspector/camera assemblies are independent of Simple; JWST and Roman do not load Solar playback.
+Startup verifies the selected component's copied bytes and never falls back to a newer shared release.
 
 The same selection reaches both launchers:
 
@@ -27,7 +31,7 @@ SCENE_SOURCE=group1 GROUP1_SCENE_MODE=solar sbatch sbatch/run_batch.sbatch
 ```
 
 Use either mode with either launcher. The Python flags are `--scene-source group1 --group1-scene-mode jwst`
-or `solar`. `GROUP1_SCENE_USD` / `--group1-scene-usd` is an optional explicit override; leave it empty for
+or `roman` / `solar`. `GROUP1_SCENE_USD` / `--group1-scene-usd` is an optional explicit override; leave it empty for
 normal selection. Dashboard clears inherited overrides and passes the selected mode in its saved JSON.
 
 `group1_adapter.py` mounts this composition at `/World/envs/env_0`. It retains
@@ -38,8 +42,8 @@ background and lighting; Simple is independent. The nested Group 1
 the published static collision meshes remain active.
 
 Only Solar creates the background runtime and overview controls. `group1_solar_system.py` samples the packaged orbital data at one ephemeris second per simulation second.
-It keeps fixed JWST-centred axes and updates only background bodies, lights and display guides. It does not
-move the Inspector or rotate JWST. `interface/isaac/isaac_solar_overview.py` owns the near/solar camera presets,
+Its display path keeps fixed JWST-centred axes and updates background bodies, lights and guides.
+Optional Solar dynamics separately consume the pinned force/ephemeris inputs; JWST/Roman remain zero-orbit modes. `interface/isaac/isaac_solar_overview.py` owns the near/solar camera presets,
 logarithmic zoom and labels. See the [scene guide](group1_scene/README.md) for controls and approximation limits.
 
 ## Safety values consumed by the policy
@@ -57,9 +61,8 @@ are listed below; loading uses the actual USD attributes, not this table.
 | `SunshieldSurvey` | future component coverage region | 23.115 m |
 
 All zone centres must coincide; that point becomes the mission origin used by
-the observation, safety rules, reset positions, and controller. The policy
-therefore changes automatically when a compatible versioned Group 1 scene
-changes these radii.
+the observation, safety rules, reset positions, and controller. The policy consumes those measured radii from the pinned composition. An upstream release update
+does not change them; adopting a different scene is an explicit baseline change requiring validation.
 
 Group 1's `ApproachCorridor` is currently a sphere, not Group 3's directional
 corridor. It supplies only the outer range. Group 3 continues to own the

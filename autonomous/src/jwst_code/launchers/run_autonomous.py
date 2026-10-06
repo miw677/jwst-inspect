@@ -8,12 +8,13 @@ from __future__ import annotations
 import argparse
 import faulthandler
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from contextlib import contextmanager
 from copy import deepcopy
-from importlib.metadata import PackageNotFoundError, version
 import os
 from pathlib import Path
 import sys
 import subprocess
+import traceback
 from queue import Queue
 from threading import Event, Lock
 
@@ -23,26 +24,28 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from interface.policy_registry import DEFAULT_POLICY, available_policy_names
-from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES
+from interface.flight_control import CONTROL_COMMANDS, parse_command_parameters
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
-from interface.dashboard.dashboard_config import defaults, REWARD_RANGES
+from interface.run_config import defaults, REWARD_RANGES
+from interface.task_storage import default_output_root
 
 from interface.isaac.isaac_scene_loader import (
     DEFAULT_SIMPLE_SCENE_USD, SCENE_SOURCES,
 )
 from interface.isaac.isaac_simulation_adapter import prepare_run_arguments, run_isaac_simulation
+from interface.isaac.runtime_bootstrap import prepare_isaac_runtime as _prepare_isaac_runtime
 
 DEFAULT_SCENE_USD = DEFAULT_SIMPLE_SCENE_USD
-DEFAULT_OUT_DIR = PROJECT_ROOT / "output"
 CONTROLLERS = available_policy_names()
 OBSERVATION_SOURCES = ("truth",)
 
 
 # APPLICATION LIFECYCLE
-def run_headless_episodes(config, output, *, workers=1, run_id=None):
+def run_headless_episodes(config, output, *, workers=1, run_id=None, u2_handoff_root=None):
     """Execute a managed headless batch with real bounded concurrency and unchanged per-episode physics."""
-    from autonomous.evaluation.recorder import atomic_json, read_json, merge_episode_recordings
+    from autonomous.evaluation.artifact_io import atomic_json, read_json
+    from autonomous.evaluation.recorder import merge_episode_recordings
 
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -74,7 +77,11 @@ def run_headless_episodes(config, output, *, workers=1, run_id=None):
         command = [sys.executable, '-u', '-B', '-m', 'launchers.run_autonomous',
                    '--run-config', str(path / 'gpu_flight_config.json'), '--out-dir', str(path),
                    '--run-id', run_id if workers == 1 else f'{run_id}_episode_{index + 1:05d}',
-                   '--livestream', '0', '--viz', 'none', '--device', 'cuda:0']
+                   '--livestream', '0', '--viz', 'none']
+        if handoff_paths[index] is not None:
+            command += ['--u2-handoff', '--u2-handoff-root', str(handoff_paths[index])]
+        else:
+            command += ['--no-u2-handoff']
         slot = slots.get()
         try:
             with (path / 'worker.log').open('w', encoding='utf-8') as log:
@@ -93,7 +100,8 @@ def run_headless_episodes(config, output, *, workers=1, run_id=None):
             raise subprocess.CalledProcessError(code, command, stderr=f'See {path / "worker.log"}')
 
     last_command = None
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with _headless_handoff_collection(config, output, paths, run_id, u2_handoff_root) as handoff_paths, \
+            ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(execute_episode, index) for index in range(len(paths))]
         pending = set(futures)
         try:
@@ -138,22 +146,83 @@ def run_headless_episodes(config, output, *, workers=1, run_id=None):
         raise RuntimeError('Headless worker did not publish a completed/stopped recording')
 
 
+@contextmanager
+def _headless_handoff_collection(config, output, paths, run_id, supplied_root):
+    """Give concurrent workers independent U2 packages and retain an honest index after failure/Stop."""
+    from autonomous.evaluation.artifact_io import atomic_json, read_json
+
+    enabled = config.get('u2_handoff', False) and config.get('controller') in {'scripted', 'bc'}
+    if not enabled:
+        yield [None] * len(paths)
+        return
+    root = Path(supplied_root).expanduser() if supplied_root else output.parent / 'u2_handoff'
+    if len(paths) == 1:
+        yield [root]
+        return
+    names = [f'episode_{index + 1:05d}' for index in range(len(paths))]
+    index = {'schema': 'group3-u2-collection-v1', 'run_id': run_id, 'status': 'running',
+             'error': '', 'members': [], 'missing': names, 'failed': [], 'finalized': False}
+    try:
+        if root.exists() and any(root.iterdir()):
+            raise FileExistsError(f'U2 collection output already contains files: {root}')
+        root.mkdir(parents=True, exist_ok=True)
+        atomic_json(root / 'manifest.json', index)
+    except (OSError, ValueError) as exc:
+        print(f'U2 export disabled for this flight: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
+        # Workers must not fall back to another export directory. Flight errors still propagate from this yield.
+        yield [None] * len(paths)
+        return
+    error = ''
+    try:
+        yield [root / name for name in names]
+    except BaseException as exc:
+        error = f'{type(exc).__name__}: {exc}'
+        raise
+    finally:
+        try:
+            packages = {name: read_json(root / name / 'manifest.json') for name in names}
+            members = [name for name, manifest in packages.items() if manifest is not None]
+            missing = [name for name in names if name not in members]
+            failed = [name for name in members if not isinstance(packages[name], dict)
+                      or not packages[name].get('finalized')
+                      or packages[name].get('status') not in {'completed', 'stopped'}]
+            stopped = any(read_json(path / 'status.json', {}).get('state') == 'stopped' for path in paths)
+            status = 'failed' if error or failed or (missing and not stopped) else 'stopped' if stopped else 'completed'
+            atomic_json(root / 'manifest.json', {**index, 'status': status, 'error': error,
+                        'members': members, 'missing': missing, 'failed': failed, 'finalized': True})
+        except (OSError, ValueError, AttributeError) as exc:
+            print(f'U2 collection index could not be finalized at {root}: {type(exc).__name__}: {exc}',
+                  file=sys.stderr, flush=True)
+
+
+def _resolve_flight_device(args) -> None:
+    """Use CPU for single-environment Scripted/BC flights unless a native device was explicitly selected.
+
+    Resolve after the saved configuration selects its controller. PPO playback retains Isaac's CUDA default;
+    learning trainers have separate entry points and keep their explicitly configured GPU devices.
+    """
+    if not getattr(args, "device_explicit", False) and args.controller in {"scripted", "bc"}:
+        args.device, args.device_explicit = "cpu", True
+
+
 def main() -> int:
     """Control an existing flight, or launch Isaac and run episodes before closing the application."""
 
     parser = build_parser()
     # Control an existing flight without starting Isaac, allocating a GPU or creating another run.
     if any(argument == "--command" or argument.startswith("--command=") for argument in sys.argv[1:]):
-        from interface.dashboard.dashboard_flights import FlightControl
+        from interface.flight_control import FlightControl
 
         args = parser.parse_args()
         if not args.control_dir:
             parser.error("--command requires --control-dir pointing to the running flight's metrics directory")
         try:
-            FlightControl.request(Path(args.control_dir).expanduser().resolve(strict=True), args.command)
+            parameters = parse_command_parameters(vars(args))
+            FlightControl.request(Path(args.control_dir).expanduser().resolve(strict=True), args.command, **parameters)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
-        print(f"Requested {args.command}; applied at the next control-step boundary.")
+        status_file = "capture_status.json" if args.command == "take_photo" else "operator_status.json"
+        print(f"Requested {args.command}; check {status_file} for the worker's response.")
         return 0
     # Import the launcher once; basic project help remains available without Isaac installed.
     try:
@@ -169,6 +238,7 @@ def main() -> int:
     # Resolve dashboard overrides and validate the selected policy before creating the application.
     try:
         run_config = prepare_run_arguments(args)
+        _resolve_flight_device(args)
         _prepare_isaac_runtime(args)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -181,42 +251,35 @@ def main() -> int:
     finally:
         faulthandler.cancel_dump_traceback_later()
     simulation_app = app_launcher.app
+    exit_code, failure = 0, None
     try:
-        result = run_isaac_simulation(args, run_config=run_config)
-        if args.require_green and not result["gate"]["gate_green"]:
-            return 2
-        return 0
+        interactive = bool(run_config and run_config["stream"] and not args.require_green and not args.experiment_plan
+                           and not args.bc_dataset_dir)
+        if interactive:
+            from interface.isaac.isaac_simulation_adapter import run_interactive_session
+            from interface.isaac.isaac_simulation_adapter import _configure_output_paths
+            _configure_output_paths(args)
+            result = run_interactive_session(args, run_config, simulation_app, run_isaac_simulation)
+        else:
+            result = run_isaac_simulation(args, run_config=run_config)
+        if args.require_green and (result is None or not result["gate"]["gate_green"]):
+            exit_code = 2
+        return exit_code
+    except BaseException as exc:
+        failure = exc
+        exit_code = (exc.code if isinstance(exc.code, int) else 1) if isinstance(exc, SystemExit) else 1
+        # Kit fast shutdown can terminate Python before an unhandled traceback is printed.
+        traceback.print_exc()
+        sys.stderr.flush()
+        raise
     finally:
-        simulation_app.close()
-
-
-# ISAAC RUNTIME CONTRACT
-def _prepare_isaac_runtime(args: argparse.Namespace) -> None:
-    """Record the selected Isaac versions and configure one versioned Kit cache before app startup.
-
-    All flight entry points reach this function. Scheduler/UI code forwards the environment without
-    constructing another cache path. Help and control-only commands never create runtime directories.
-    """
-    try:
-        sim_version, lab_version = version("isaacsim"), version("isaaclab")
-    except PackageNotFoundError as exc:
-        raise ValueError("Select a Python environment containing Isaac Sim and compatible Isaac Lab") from exc
-
-    kit_args = getattr(args, "kit_args", "") or ""
-    if any(value == "--portable-root" or value.startswith("--portable-root=") for value in kit_args.split()):
-        raise ValueError("Set KIT_PORTABLE_ROOT for the cache base instead of passing --portable-root in --kit_args")
-    cache_base = Path(os.environ.get("KIT_PORTABLE_ROOT") or Path.home() / ".cache" / "jwst_inspect")
-    cache = cache_base.expanduser().resolve() / f"isaac-sim-{sim_version}" / args.scene_source
-    # AppLauncher splits Kit arguments on whitespace; reject rather than silently truncate a path.
-    if any(character.isspace() for character in str(cache)):
-        raise ValueError("KIT_PORTABLE_ROOT must resolve to a path without whitespace")
-    cache.mkdir(parents=True, exist_ok=True)
-    args.kit_args = f"{kit_args} --portable-root {cache}".strip()
-    args.runtime_metadata = {
-        "isaac_sim_version": sim_version, "isaac_lab_version": lab_version,
-        "kit_portable_root": str(cache),
-    }
-    print(f"Isaac runtime: Sim {sim_version}; Lab {lab_version}; cache {cache}", flush=True)
+        try:
+            # The workstation runtime preserves this code through its native fast-shutdown path.
+            simulation_app.close(exit_code=exit_code)
+        except BaseException:
+            if failure is not None:
+                raise failure.with_traceback(failure.__traceback__)
+            raise
 
 
 # SHARED PROJECT ARGUMENTS
@@ -224,18 +287,27 @@ def build_parser() -> argparse.ArgumentParser:
     """Build shared project arguments; main adds Isaac options after importing AppLauncher."""
     settings = defaults()
     parser = argparse.ArgumentParser(description="Run autonomous inspection with Isaac/PhysX.")
-    parser.add_argument("--command", choices=(*FLIGHT_COMMAND_PHASES, "pause", "resume", "stop"))
+    parser.add_argument("--command", choices=sorted(CONTROL_COMMANDS))
+    parser.add_argument("--command-params", default="{}", help="Live command parameters as a JSON object.")
+    parser.add_argument("--command-arg", action="append", metavar="KEY=VALUE",
+                        help="Repeat for live values, e.g. move=1,0,0 or duration_s=0.5; PowerShell-safe.")
     parser.add_argument("--control-dir", default="", help="Existing metrics directory for --command; no Isaac launch.")
 
     # Episode execution and display cadence.
-    parser.add_argument("--episodes", type=_positive_int, default=settings["episodes"])
-    parser.add_argument("--seed", type=int, default=settings["seed"])
+    parser.add_argument("--episodes", type=_positive_int, default=None,
+                        help="Flight count; inherits saved JSON or the shared default (1).")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="First episode seed; inherits saved JSON or the shared default.")
+    parser.add_argument("--continuous", nargs="?", const=True, type=_boolean, default=None,
+                        help="Repeat coverage cycles; accepts 1/0 or true/false. Inherits JSON/default when omitted.")
+    parser.add_argument("--no-continuous", dest="continuous", action="store_false", default=None)
     parser.add_argument(
         "--abort-every", type=_nonnegative_int, default=0,
         help="Inject an abort in every Nth episode; zero disables injection.",
     )
     parser.add_argument("--abort-trigger-step", type=_positive_int, default=600)
-    parser.add_argument("--max-steps", type=_positive_int, default=settings["episode_length_steps"])
+    parser.add_argument("--max-steps", type=_positive_int, default=None,
+                        help="Episode step budget; inherits saved JSON or the shared default (8000).")
     parser.add_argument(
         "--display-speed", type=_positive_int, default=settings["display_speed"],
         help=(
@@ -246,11 +318,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
 
     # Output identity and dashboard overrides.
-    parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
+    parser.add_argument("--out-dir", default=default_output_root(PROJECT_ROOT))
     parser.add_argument(
-        "--run-config", default="", help="Dashboard JSON overrides legacy run flags; explicit controls/--set override JSON.",
+        "--run-config", default="",
+        help="Saved JSON; explicit episodes/seed/max-steps/continuous, controls and --set override its values.",
     )
     parser.add_argument("--run-id", default="", help="Manager-assigned identity; use a fresh output directory.")
+    parser.add_argument("--u2-handoff", action=argparse.BooleanOptionalAction, default=None,
+                        help="Save passive U2 records for Scripted/BC flights (default off); no controller changes.")
+    parser.add_argument("--u2-handoff-root", default="",
+                        help="Native U2 output override; managers assign the shared Group 2 run directory.")
+    parser.add_argument("--u2-context", default="", help=argparse.SUPPRESS)
     parser.add_argument("--flight-experiment", default="",
                         help="JSON scenario plan and optional flight-parameter overrides.")
     parser.add_argument("--acceptance-limits", default="", help="Fixed JSON quality limits for experiment assessment.")
@@ -258,6 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="New directory for dense Scripted demonstrations; no images needed.")
     parser.add_argument("--bc-history-steps", type=_positive_int, default=4,
                         help="Causal input history for BC collection.")
+    parser.add_argument("--bc-dagger-teacher-config", default="",
+                        help="Verified Scripted teacher configuration for labels during a BC rollout.")
 
     # Policy selection and state input.
     parser.add_argument(
@@ -284,13 +364,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--group1-scene-mode", choices=GROUP1_SCENE_MODES, default=settings["group1_scene_mode"],
-        help="Group 1 composition: jwst shows JWST plus stolen_satellite; solar adds the solar system.",
+        help="Group 1 target: jwst or roman; solar shows JWST with the solar-system background.",
     )
     parser.add_argument(
         "--group1-scene-usd", default="",
         help="Optional Group 1 USD override; normally the scene mode chooses its own composition.",
     )
     parser.add_argument("--target-usd", default="", help="Optional target-only USD replacement for the simple scene.")
+    parser.add_argument(
+        "--inspection-target", choices=("whole", "mirror", "sunshield"), default=None,
+        help="Scripted survey target; default whole. Regional coverage has no pass/fail threshold yet.",
+    )
 
     # Gate exit status and optional overview diagnostic.
     parser.add_argument(
@@ -357,7 +441,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--group2-storage-root", default="",
-        help="Image directory; default: group2_capture beside this run's metrics directory.",
+        help="Automatic image directory; default: auto_capture beside this run's metrics directory.",
     )
     parser.add_argument(
         "--group2-retention-root", default="",
@@ -376,6 +460,13 @@ def _positive_int(value: str) -> int:
     if parsed < 1:
         raise argparse.ArgumentTypeError("value must be positive")
     return parsed
+
+
+def _boolean(value: str) -> bool:
+    """Parse numeric/JSON booleans for both native and managed flight entry points."""
+    if value.lower() not in ("0", "1", "true", "false"):
+        raise argparse.ArgumentTypeError("Use 1/0 or true/false")
+    return value.lower() in ("1", "true")
 
 
 def _nonnegative_int(value: str) -> int:

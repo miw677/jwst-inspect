@@ -66,6 +66,8 @@ class FlightAssessment:
 
     def __init__(self, limits: AcceptanceLimits | None = None, *, mission=None):
         """Start an independent assessment for one episode."""
+        if mission is not None and mission.inspection_target != "whole":
+            raise ValueError("BC flight assessment currently qualifies whole-target inspection only")
         self.limits = limits or AcceptanceLimits()
         self.metrics = OnlineEpisodeMetrics()
         self.pointing = []
@@ -73,6 +75,7 @@ class FlightAssessment:
         self.hover = None
         self.rows = 0
         self.last_step = 0
+        self.last_termination_reason = None
         self.coverage_seconds = None
         self.abort_started_seconds = None
         self.abort_return_seconds = []
@@ -101,6 +104,7 @@ class FlightAssessment:
             raise ValueError("Invalid control timestep")
         self.last_step = step
         self.rows += 1
+        self.last_termination_reason = row.get("termination_reason")
         force = [row.get(f"applied_force_{axis}_normalized") for axis in "xyz"]
         if self.force_record_complete and all(type(value) in (int, float) and math.isfinite(value) for value in force):
             self.translation_impulse_ns += math.hypot(*force) * self.mission.max_thrust_n * dt
@@ -161,17 +165,24 @@ class FlightAssessment:
         self.qualification_coverage = float(self.reference_covered.mean())
         return self.qualification_coverage
 
-    def finish(self, *, completed: bool, scenario: dict | None = None, schedule: dict | None = None) -> dict:
+    def finish(self, *, completed: bool, scenario: dict | None = None, schedule: dict | None = None,
+               reason: str | None = None) -> dict:
         """Return objective and explicit signed constraints (<=0 feasible), preserving failed-flight evidence."""
+        # Step rows precede recorder finalization. Apply the same lifecycle outcome to this independent
+        # accumulator; completion means the episode ended, not that its flight passed qualification.
+        outcome = "failed" if reason == "error" else "stopped" if not completed else "completed"
+        self.metrics.set_outcome(outcome, reason or self.last_termination_reason or "completed")
         p95 = float(np.percentile(self.pointing, 95)) if self.pointing else math.nan
-        summary = self.metrics.summary(pointing_p95=p95, partial=not completed)
+        summary = self.metrics.summary(pointing_p95=p95)
         if summary is None:
             summary = {**self.metrics.values, "standoff_mae_m": math.nan}
         limits = self.limits
         safety = sum(summary[name] for name in (
             "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
-            "angular_velocity_violation_count", "outside_range_count",
+            "angular_velocity_violation_count", "outside_range_count", "collision_steps",
         ))
+        # The core also latches safety failures without a counted violation, such as invalid/recovery states.
+        safety = max(safety, int(summary["safety_failed"]))
         expected = {"hover": 0, "continue_inspection": 0, "abort": 0, "return_to_inspect": 0}
         for command in (scenario or {}).get("commands", []):
             expected[command["command"]] += 1
@@ -231,9 +242,14 @@ def aggregate_assessments(episodes: list[dict]) -> dict:
     if any(set(episode["constraints"]) != names for episode in episodes):
         raise ValueError("Inconsistent assessment constraints")
     constraints = {name: max(episode["constraints"][name] for episode in episodes) for name in sorted(names)}
+    regional = {}
+    for name in ("mirror_coverage_fraction", "sunshield_coverage_fraction"):
+        values = [episode.get("summary", {}).get(name) for episode in episodes]
+        regional[name] = float(np.mean(values)) if all(v is not None for v in values) else None
     return {"objective": float(np.mean([episode["objective"] for episode in episodes])),
             "worst_reward": min(episode["objective"] for episode in episodes), "constraints": constraints,
-            "feasible": all(value <= 0 for value in constraints.values()), "episode_count": len(episodes)}
+            "feasible": all(value <= 0 for value in constraints.values()), "episode_count": len(episodes),
+            "regional_coverage": regional}
 
 
 def compare_flight_times(candidate: dict, baseline: dict) -> dict:

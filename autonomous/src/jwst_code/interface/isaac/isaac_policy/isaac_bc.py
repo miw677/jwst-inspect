@@ -25,6 +25,9 @@ def configure_mission(mission, args):
 
     payload = read_checkpoint(args.checkpoint)
     contract = payload["mission_contract"]
+    requested_orbits = getattr(args, "resolved_run_config", {}).get("solar_dynamics", False)
+    if bool(contract.get("external_dynamics")) != requested_orbits:
+        raise ValueError("BC checkpoint orbital dynamics differs from the selected flight configuration")
     plan = getattr(args, "experiment_plan", None)
     for name in DYNAMICS_PARAMETER_NAMES:
         if plan and name in plan["parameters"] and plan["parameters"][name] != contract[name]:
@@ -35,7 +38,8 @@ def configure_mission(mission, args):
             raise ValueError("Unknown BC planner parameter")
         if plan and name in plan["parameters"] and plan["parameters"][name] != value:
             raise ValueError("BC experiment differs from the trained planner configuration")
-    configured = replace(mission, **planning, **{name: contract[name] for name in (
+    configured = replace(mission, **planning, survey_mode=contract.get("survey_mode", "directional"),
+                         **{name: contract[name] for name in (
         *DYNAMICS_PARAMETER_NAMES, "maneuver_cruise_speed_mps",
     )})
     args._bc_checkpoint = (Path(args.checkpoint).expanduser().resolve(), payload)

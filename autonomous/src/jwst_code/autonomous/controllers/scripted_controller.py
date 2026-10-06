@@ -244,8 +244,6 @@ class ScriptedFlightController:
         self, observation: torch.Tensor, pointing_direction: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Return (N, 3) normalized world-frame torque; track the sightline or hold identity attitude."""
-        mission = self.mission_cfg
-
         # Normalize current body attitude once and share it with target-attitude construction.
         raw_current = observation[:, OBS_QUATERNION]
         current = raw_current / torch.linalg.norm(raw_current, dim=1, keepdim=True).clamp_min(1e-12)
@@ -254,8 +252,16 @@ class ScriptedFlightController:
             desired[:, 3] = 1.0
         else:
             desired = self._compute_target_body_quaternion(observation, current, pointing_direction)
-        angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * mission.angular_velocity_limit_radps
+        return self.torque_for_attitude(observation, desired, current_quaternion=current)
 
+    def torque_for_attitude(
+        self, observation: torch.Tensor, desired: torch.Tensor, *, current_quaternion: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight."""
+        current = current_quaternion
+        if current is None:
+            raw = observation[:, OBS_QUATERNION]
+            current = raw / torch.linalg.norm(raw, dim=1, keepdim=True).clamp_min(1e-12)
         # q_error = q_desired * inverse(q_current), expressed in world frame.
         desired_vector, desired_scalar = desired[:, :3], desired[:, 3:4]
         current_vector, current_scalar = current[:, :3], current[:, 3:4]
@@ -275,6 +281,19 @@ class ScriptedFlightController:
         )
         desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
 
+        return self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
+
+    def torque_for_angular_velocity(
+        self, observation: torch.Tensor, desired_angular_velocity: torch.Tensor,
+        *, current_quaternion: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Convert a world-frame turn rate to physical torque, including the published inertia tensor."""
+        mission = self.mission_cfg
+        current = current_quaternion
+        if current is None:
+            raw = observation[:, OBS_QUATERNION]
+            current = raw / torch.linalg.norm(raw, dim=1, keepdim=True).clamp_min(1e-12)
+        angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * mission.angular_velocity_limit_radps
         # Angular-velocity feedback -> angular acceleration -> normalized torque.
         angular_acceleration = self.policy_cfg.angular_velocity_gain_per_s * (
             desired_angular_velocity - angular_velocity

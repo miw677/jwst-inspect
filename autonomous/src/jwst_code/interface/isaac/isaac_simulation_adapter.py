@@ -8,15 +8,18 @@ This synchronous execution path owns resource cleanup on completion, failure or 
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 from dataclasses import asdict, replace
-import json
+import os
 from pathlib import Path
+import time
 from typing import Any
 
-from autonomous.environment.inspection_environment import run_inspection
+from autonomous.environment.flight_loop import run_inspection
 from autonomous.evaluation.recorder import FlightRunRecorder
 from interface.policy_registry import load_policy_module
-from interface.dashboard.dashboard_flights import FlightControl
+from interface.flight_control import FlightControl
+from interface.isaac.isaac_learning import FlightLearningHooks, prepare_learning_arguments
 from interface.isaac.isaac_camera_display import (
     capture_viewport_frame, select_overview_camera, warmup_overview_steps,
 )
@@ -32,239 +35,452 @@ def prepare_run_arguments(args: argparse.Namespace) -> dict | None:
     Other callers must also prepare inputs explicitly before execution.
     Each integration delegates model-file checks to its core controller.
     """
-    from interface.dashboard.dashboard_config import apply_to_args
+    from interface.run_config import apply_to_args
 
     run_config = apply_to_args(args)
     policy = load_policy_module(args.controller, "isaac")
     args.checkpoint = policy.resolve_checkpoint(args.checkpoint)
-    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
-    from autonomous.behavior_cloning.flight_cases import load_experiment
-
-    args.experiment_plan = load_experiment(args.flight_experiment) if getattr(args, "flight_experiment", "") else None
-    if args.experiment_plan is not None:
-        args.episodes = len(args.experiment_plan["scenarios"])
-        args.abort_every = 0
-        cases = args.experiment_plan["scenarios"]
-        for case in cases:
-            budget = case.get("base_steps", case.get("episode_steps", args.max_steps))
-            if budget != args.max_steps:
-                raise ValueError("Flight plans must use one matching native run base/fixed step budget")
-    limits_path = getattr(args, "acceptance_limits", "")
-    supplied_limits = json.loads(Path(limits_path).read_text(encoding="utf-8")) if limits_path else {}
-    if not isinstance(supplied_limits, dict) or set(supplied_limits) - set(asdict(AcceptanceLimits())):
-        raise ValueError("Unknown flight acceptance limits")
-    args.assessment_limits = asdict(AcceptanceLimits(**supplied_limits))
-    if getattr(args, "bc_dataset_dir", ""):
-        if args.controller != "scripted" or args.observation_source != "truth":
-            raise ValueError("BC demonstrations require the Scripted teacher with truth observations")
-        if Path(args.bc_dataset_dir).expanduser().exists():
-            raise ValueError("BC dataset directory must be new")
-        if not 1 <= args.bc_history_steps <= 32:
-            raise ValueError("BC history length must be in [1, 32]")
+    prepare_learning_arguments(args, run_config)
     return run_config
 
 
 # ========================================================================================================
 # SHARED RUN: ASSEMBLY, EPISODE CALLBACKS AND RESOURCE CLEANUP
 # ========================================================================================================
-def run_isaac_simulation(args: argparse.Namespace, *, run_config: dict | None) -> dict[str, Any]:
-    """Assemble components, bind synchronous callbacks to the core loop and return the recorded result.
+def run_isaac_simulation(args: argparse.Namespace, *, run_config: dict | None, session=None) -> dict[str, Any]:
+    """Assemble one native flight, run the shared loop and finalize it on completion, failure or cancellation.
 
-    Inputs come from prepare_run_arguments() before app startup. Capture completes before each selected action;
-    failures or cancellation propagate through the same record finalization and resource cleanup path.
+    Inputs come from prepare_run_arguments() before app startup. Per-flight resources and callbacks belong
+    to _IsaacFlightRun; the core loop still owns reset, command, action, physics and telemetry order.
     """
-    from interface.isaac.isaac_physx_bridge import IsaacInspectionEnv
+    from interface.isaac.isaac_physx_bridge import IsaacInspectionEnv, build_environment_config
 
-    cfg = _build_environment_config(args, run_config)
-    control = group2_capture = recorder = solar_view = demonstrations = None
-    dataset_status = "failed"
-    environment = IsaacInspectionEnv(cfg=cfg)
+    cfg = build_environment_config(args, run_config)
+    flight = _IsaacFlightRun(args, run_config, cfg, session)
+    flight.environment = IsaacInspectionEnv(cfg=cfg)
     try:
-        # Protect all setup after native environment creation, including metadata and output directories.
-        args.scene_metadata = environment.get_scene_metadata()
-        args.runtime_metadata = {
-            **getattr(args, "runtime_metadata", {}),
-            "controller": args.controller, "observation_source": args.observation_source,
-            "display_speed": args.display_speed, "render_interval_physics_steps": cfg.sim.render_interval,
-            "coverage_patches": environment.mission_cfg.coverage_patches,
-            "view_candidates": environment.mission_cfg.view_candidates,
-            "camera_pointing_target": "visual_target_center_m",
-            "camera_alignment_tolerance_deg": environment.mission_cfg.camera_alignment_tolerance_deg,
-        }
-        _configure_output_paths(args)
-        control = FlightControl(args.out_dir)
-        policy = load_policy_module(args.controller, "isaac")
-        controller, policy_metadata = policy.create_controller(environment, args)
-        args.runtime_metadata.update(policy_metadata)
-        from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, FlightAssessment, aggregate_assessments
-        from autonomous.behavior_cloning.flight_cases import ScenarioScheduler
-
-        plan = getattr(args, "experiment_plan", None)
-        limits = AcceptanceLimits(**getattr(args, "assessment_limits", {}))
-        scenario_scheduler = ScenarioScheduler(plan, limits) if plan is not None else None
-        assess = plan is not None or bool(getattr(args, "bc_dataset_dir", ""))
-        assessments, assessment = [], None
-        if assess:
-            args.runtime_metadata["flight_experiment"] = plan
-            args.runtime_metadata["acceptance_limits"] = asdict(limits)
-        if hasattr(controller, "policy_cfg"):
-            args.runtime_metadata["effective_scripted_parameters"] = asdict(controller.policy_cfg)
-
-        # Display owns camera/frame synchronization; this adapter publishes readiness and pause hooks.
-        viewport = select_overview_camera(args.scene_metadata)
-        solar_scene = _create_solar_scene(args.scene_metadata)
-        if solar_scene is not None:
-            args.runtime_metadata["solar_system"] = solar_scene.metadata()
-            if viewport is not None:
-                from interface.isaac.isaac_solar_overview import SolarOverview
-
-                solar_view = SolarOverview(viewport, solar_scene, args.scene_metadata)
-        if viewport is not None:
-            from interface.isaac.isaac_camera_display import live_pause
-
-            control.pause_context = lambda: live_pause(
-                viewport, environment.get_capture_snapshot,
-            )
-        args.runtime_metadata.update(
-            viewport_ready=False, viewport_state="warming_up" if viewport is not None else "unavailable",
-        )
-        group2_capture = _create_group2_capture(environment, args, run_config)
-        recorder = FlightRunRecorder(args, environment.mission_cfg)
-        if getattr(args, "bc_dataset_dir", ""):
-            from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter
-
-            demonstrations = DemonstrationWriter(
-                args.bc_dataset_dir, environment.mission_cfg, controller.policy_cfg,
-                history_steps=args.bc_history_steps,
-                admission_policy=("safe_demonstrations" if plan and all(s.get("collection")
-                                  for s in plan["scenarios"]) else "flight_qualification"),
-                provenance={"run_id": args.run_id, "scene": args.scene_metadata,
-                            "experiment": plan, "run_config": run_config, "acceptance_limits": asdict(limits),
-                            "source_sha256": recorder.metadata["source_sha256"], "runtime": args.runtime_metadata},
-            )
-
-        # Callbacks share only the current capture and one-shot diagnostic flag, not policy/task state.
-        captured_frame = None
-        diagnostic_saved = False
-        recovery = None
-
-        def on_episode_start(episode, seed):
-            """Reset background time, warm up the first overview and start capture; return False on warm-up stop."""
-            nonlocal assessment, recovery
-            if solar_scene is not None:
-                solar_scene.update(0.0)
-            if episode == 1 and viewport is not None:
-                ready = _warmup_overview(viewport, environment, recorder, control)
-                if not ready:
-                    return False
-            if assess:
-                assessment = FlightAssessment(limits, mission=cfg.mission)
-            if demonstrations is not None:
-                demonstrations.begin_episode(episode, seed)
-                from autonomous.behavior_cloning.p2_collect_demonstrations import RecoveryPerturbation
-
-                scenario = plan["scenarios"][episode - 1] if plan else {"seed": seed}
-                recovery = RecoveryPerturbation(environment.mission_cfg, scenario)
-            if group2_capture is not None:
-                group2_capture.begin_episode(episode=episode, seed=seed)
-            print(f"ISAAC reset episode={episode}/{args.episodes} seed={seed}", flush=True)
-            return True
-
-        def on_step_start(episode, seed, step):
-            """Capture a pre-action truth-state image at the configured cadence and retain its returned frame."""
-            nonlocal captured_frame
-            captured_frame = None
-            if group2_capture is not None and step % args.group2_capture_every == 0:
-                captured_frame = group2_capture.capture(
-                    episode=episode, seed=seed, step=step, dt_s=environment.step_dt,
-                    true_state=environment.get_true_state(), phase=environment.flight_state()["phase"],
-                )
-
-        def on_step_end(step, action, row):
-            """Assess completed physics, commit its demonstration and link any pre-action image to telemetry."""
-            nonlocal diagnostic_saved
-            if assessment is not None:
-                assessment.append(row)
-            if demonstrations is not None:
-                demonstrations.after_step(step)
-                recovery.after_step()
-            if solar_scene is not None:
-                solar_scene.update(step * environment.step_dt)
-            if args.capture_frame and not diagnostic_saved and step >= 10:
-                capture_viewport_frame(viewport, args.capture_frame)
-                diagnostic_saved = True
-            if captured_frame is not None:
-                action_values = action.detach().cpu().tolist()
-                group2_capture.record_transition(captured_frame, action=action_values, telemetry=row)
-
-        def on_episode_end(completed):
-            """Assess the episode, qualify its demonstration and finalize its optional image archive."""
-            if assessment is not None:
-                assessed = assessment.finish(
-                    completed=completed, scenario=scenario_scheduler.current if scenario_scheduler else None,
-                    schedule=scenario_scheduler.results[-1] if scenario_scheduler else None,
-                )
-                if scenario_scheduler and scenario_scheduler.current.get("collection"):
-                    from autonomous.behavior_cloning.p2_collect_demonstrations import assess_demonstration
-
-                    assessed["demonstration"] = assess_demonstration(assessed, scenario_scheduler.current, limits)
-                assessments.append(assessed)
-                if demonstrations is not None:
-                    assessed["recovery_perturbation"] = recovery.summary()
-                    demonstrations.end_episode(completed=completed, assessment=assessed)
-            if group2_capture is not None:
-                group2_capture.end_episode(completed=completed)
-
-        # Core code retains reset, policy, physics, telemetry and stop ordering for all policies and launch modes.
+        flight.prepare()
+        learning = flight.learning
         result = run_inspection(
-            args, environment, controller, recorder, control=control,
-            on_episode_start=on_episode_start, on_step_start=on_step_start,
-            on_step_end=on_step_end, on_episode_end=on_episode_end,
-            on_action=demonstrations.before_action if demonstrations is not None else None,
-            scenario_scheduler=scenario_scheduler,
-            action_transform=(lambda *values: recovery.apply(*values)) if demonstrations is not None else None,
+            args, flight.environment, flight.controller, flight.recorder, control=flight.control,
+            on_episode_start=flight.on_episode_start, on_step_start=flight.on_step_start,
+            on_step_end=flight.on_step_end, on_episode_end=flight.on_episode_end,
+            on_action=learning.record_action if learning.demonstrations is not None else None,
+            scenario_scheduler=learning.scenario_scheduler,
+            action_transform=(learning.transform_action if learning.demonstrations is not None
+                              and learning.dagger_teacher is None else None),
+            manual_controller=flight.manual_controller, lighting=flight.lighting,
+            on_transition_start=flight.on_transition_start if flight.handoff is not None else None,
         )
-        dataset_status = getattr(recorder, "state", "completed")
-        if assess:
-            report = {"schema": "jwst-flight-assessment-v1", "plan": plan, "limits": asdict(limits),
-                      "mission": asdict(environment.mission_cfg), "episodes": assessments,
-                      "controller_parameters": (asdict(controller.policy_cfg)
-                                                if hasattr(controller, "policy_cfg") else None),
-                      "scenarios": scenario_scheduler.results if scenario_scheduler else [],
-                      "aggregate": aggregate_assessments(assessments) if assessments else None}
-            path = Path(args.out_dir) / "flight_assessment.json"
-            path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-            result["flight_assessment"] = str(path)
+        flight.dataset_status = getattr(flight.recorder, "state", "completed")
+        learning.write_assessment(result, flight.controller, flight.environment.mission_cfg)
         return result
     except BaseException as exc:
-        dataset_status = "failed"
-        if recorder is not None and not recorder.closed:
-            recorder.finish(state="failed", error=str(exc))
+        flight.record_failure(exc)
         raise
     finally:
-        # Release control, capture and overview before the environment; a failed close must not skip later resources.
-        try:
+        flight.close()
+
+
+class _IsaacFlightRun:
+    """Own one flight's native resources and callbacks without duplicating policy or task state."""
+
+    def __init__(self, args, run_config, cfg, session):
+        """Initialize ownership before native creation so any partially prepared flight can be closed."""
+        self.args, self.run_config, self.cfg, self.session = args, run_config, cfg, session
+        self.environment = self.controller = self.control = self.recorder = self.learning = None
+        self.group2_capture = self.manual_controller = self.lighting = self.flight_panel = None
+        self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
+        self.handoff = self.captured_frame = None
+        self.automatic_capture = self.photo_available = self.diagnostic_saved = False
+        self.dataset_status, self.dataset_error = "failed", ""
+
+    def prepare(self):
+        """Build metadata, controls, policy, display and writers in their existing native startup order."""
+        # Protect all setup after native environment creation, including metadata and output directories.
+        self.args.scene_metadata = self.environment.get_scene_metadata()
+        self.args.runtime_metadata = {
+            **getattr(self.args, "runtime_metadata", {}),
+            "controller": self.args.controller, "observation_source": self.args.observation_source,
+            "simulation_device": str(self.environment.device),
+            "display_speed": self.args.display_speed, "render_interval_physics_steps": self.cfg.sim.render_interval,
+            "coverage_patches": self.environment.mission_cfg.coverage_patches,
+            "view_candidates": self.environment.mission_cfg.view_candidates,
+            "camera_pointing_target": "visual_target_center_m",
+            "camera_alignment_tolerance_deg": self.environment.mission_cfg.camera_alignment_tolerance_deg,
+        }
+        _configure_output_paths(self.args)
+        self.control = FlightControl(self.args.out_dir, session=self.session)
+        self.solar_scene = _create_solar_scene(self.args.scene_metadata)
+        self._configure_solar_dynamics()
+        policy = load_policy_module(self.args.controller, "isaac")
+        self.controller, policy_metadata = policy.create_controller(self.environment, self.args)
+        self.args.runtime_metadata.update(policy_metadata)
+        self.args.runtime_metadata["policy_device"] = str(getattr(self.controller, "device", self.environment.device))
+        self.learning = FlightLearningHooks(self.args, self.cfg.mission)
+        if hasattr(self.controller, "policy_cfg"):
+            self.args.runtime_metadata["effective_scripted_parameters"] = asdict(self.controller.policy_cfg)
+
+        # Display owns camera/frame synchronization; this adapter publishes readiness and pause hooks.
+        self.viewport = select_overview_camera(self.args.scene_metadata)
+        if self.solar_scene is not None:
+            self.args.runtime_metadata["solar_system"] = self.solar_scene.metadata()
+            if getattr(self.environment, "external_dynamics", None) is not None:
+                self.args.runtime_metadata["solar_system"]["dynamics"] = "solar-v3-relative-physx-v1"
+            if self.viewport is not None:
+                from interface.isaac.isaac_solar_overview import SolarOverview
+
+                self.solar_view = SolarOverview(self.viewport, self.solar_scene, self.args.scene_metadata)
+        if self.viewport is not None:
+            from interface.isaac.isaac_camera_display import live_pause
+
+            # The pause hook retains only its two inputs, not the whole per-flight resource owner.
+            viewport, environment = self.viewport, self.environment
+            self.control.pause_context = lambda: live_pause(viewport, environment.get_capture_snapshot)
+        self.args.runtime_metadata.update(
+            viewport_ready=False, viewport_state="warming_up" if self.viewport is not None else "unavailable",
+        )
+        self.group2_capture = _create_group2_capture(self.environment, self.args, self.run_config)
+        self.automatic_capture = self.group2_capture is not None
+        self.photo_available = bool(
+            self.viewport is not None and not self.learning.enabled and self.args.controller != "bc"
+            and self.run_config and self.run_config["scene"] == "group1"
+            and self.run_config["capture"]["factory_root"]
+        )
+        self.control.publish_capture(
+            force=True, state="starting", available=False, busy=False,
+            reason="Waiting for flight" if self.photo_available else
+            "Take photo requires a live camera-enabled flight; unavailable in automated assessments",
+        )
+        self.manual_controller, self.lighting, self.flight_panel = _create_manual_controls(
+            self.args, self.environment, self.controller, self.control, self.viewport, automated=self.learning.enabled,
+        )
+        if (self.session is not None and self.viewport is not None
+                and not self.learning.enabled and self.flight_panel is None):
+            from interface.isaac.isaac_flight_controls import IsaacFlightControls
+            self.flight_panel = IsaacFlightControls(self.control, config=self.run_config, session=self.session)
+        self.recorder = FlightRunRecorder(self.args, self.environment.mission_cfg)
+        self.learning.start_recording(
+            self.controller, self.recorder, self.run_config, mission=self.environment.mission_cfg,
+        )
+        self._start_handoff()
+
+    def _configure_solar_dynamics(self):
+        """Attach optional external forces and start their writer before common recording begins."""
+        if self.run_config and self.run_config.get("solar_dynamics"):
+            if self.solar_scene is None:
+                raise ValueError("Solar orbital dynamics requires the published Solar scene")
+            from interface.group1.group1_solar_dynamics import SolarDynamics
+            from pxr import Usd, UsdGeom
+            import omni.usd
+            import csv
+
+            body = omni.usd.get_context().get_stage().GetPrimAtPath(self.args.scene_metadata["inspector_prim"])
+            bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+            box = bounds.ComputeRelativeBound(body.GetChild("Visual"), body).ComputeAlignedRange()
+            self.environment.external_dynamics = SolarDynamics(
+                self.solar_scene, self.environment.mission_cfg, [list(box.GetMin()), list(box.GetMax())],
+            )
+            identity = self.environment.external_dynamics.metadata()
+            self.environment.mission_cfg = replace(self.environment.mission_cfg, external_dynamics=identity)
+            self.environment.task.mission_cfg = self.environment.mission_cfg
+            self.cfg.mission = self.environment.mission_cfg
+            self.args.runtime_metadata["external_dynamics"] = identity
+            # This writer starts before FlightRunRecorder; native --out-dir need not exist yet.
+            Path(self.args.out_dir).mkdir(parents=True, exist_ok=True)
+            self.solar_log = (Path(self.args.out_dir) / "solar_dynamics.csv").open("x", encoding="utf-8", newline="")
+            self.solar_writer = csv.writer(self.solar_log)
+            self.solar_writer.writerow(["episode_id", "step", "et_tdb_s", "force_x_n", "force_y_n", "force_z_n",
+                                        "torque_x_nm", "torque_y_nm", "torque_z_nm"])
+
+    def _start_handoff(self):
+        """Start passive U2 export when eligible; its failure must leave flight execution available."""
+        handoff_enabled = (self.args.controller == "bc"
+                           or self.args.controller == "scripted" and not self.learning.enabled)
+        if handoff_enabled and getattr(self.args, "u2_handoff", False):
             try:
-                if demonstrations is not None:
-                    demonstrations.close(status=dataset_status)
+                from interface.group2.u2_recording import U2FlightRecorder
+
+                purpose = getattr(self.args, "u2_context", "") or (
+                    "dagger_sampling" if self.learning.dagger_teacher is not None else
+                    "bc_validation" if self.args.controller == "bc" and self.learning.enabled
+                    else f"{self.args.controller}_flight")
+                model = {}
+                if self.args.controller == "bc":
+                    from interface.group2.u2_validation import sha256_file
+
+                    model = {"checkpoint": self.args.checkpoint, "sha256": sha256_file(Path(self.args.checkpoint))}
+                self.handoff = U2FlightRecorder(
+                    self.args.u2_handoff_root, run_id=self.args.run_id, mission=self.environment.mission_cfg,
+                    source_metadata={"backend": self.args.backend, "scene": self.args.scene_metadata,
+                                     "controller": self.args.controller, "purpose": purpose, "model": model,
+                                     "experiment": self.learning.plan,
+                                     "run_config": self.run_config, "runtime": dict(self.args.runtime_metadata),
+                                     "source_sha256": self.recorder.metadata["source_sha256"]},
+                )
+                if self.args.controller == "bc":
+                    self.controller.capture_inference = True
+                self.learning.capture_labels = self.learning.dagger_teacher is not None
+                self.recorder.update_runtime(u2_handoff={"path": self.args.u2_handoff_root, "status": "recording"})
+            except Exception as exc:
+                self.recorder.update_runtime(u2_handoff={"path": self.args.u2_handoff_root, "status": "failed",
+                                                        "error": str(exc)})
+                print(f"U2 handoff unavailable: {exc}", flush=True)
+
+    def _record_handoff(self, method, *values, **options):
+        """Disable a failed optional export without changing flight commands, safety or stop handling."""
+        if self.handoff is None:
+            return
+        try:
+            if method == "attach_artifacts" and self.solar_log is not None and not self.solar_log.closed:
+                # Its ordinary cadence flush may leave the last 1-9 physical samples buffered.
+                self.solar_log.flush()
+            getattr(self.handoff, method)(*values, **options)
+        except Exception as exc:
+            failed, self.handoff = self.handoff, None
+            self.learning.capture_labels = False
+            if hasattr(self.controller, "capture_inference"):
+                self.controller.capture_inference = False
+            error = str(exc)
+            try:
+                failed.close(status="failed", error=error)
+            except Exception as close_error:
+                error += f"; handoff close: {close_error}"
+            self.recorder.update_runtime(u2_handoff={"path": self.args.u2_handoff_root,
+                                                    "status": "failed", "error": error})
+            print(f"U2 handoff stopped recording: {error}", flush=True)
+
+    def on_episode_start(self, episode, seed):
+        """Reset background time, warm up the first overview and start capture; return False on warm-up stop."""
+        if self.solar_scene is not None:
+            self.solar_scene.update(0.0)
+        if episode == 1 and self.viewport is not None:
+            ready = _warmup_overview(self.viewport, self.environment, self.recorder, self.control)
+            if not ready:
+                return False
+        self.learning.begin_episode(episode, seed)
+        if self.group2_capture is not None:
+            self.group2_capture.begin_episode(episode=episode, seed=seed)
+        if self.handoff is not None:
+            self._record_handoff("begin_episode", episode, seed, self.environment.get_true_state(),
+                                 self.environment.flight_state()["phase"])
+        print(f"ISAAC reset episode={episode}/{self.args.episodes} seed={seed}", flush=True)
+        if self.session is not None:
+            self.session.publish("running")
+        return True
+
+    def on_step_start(self, episode, seed, step):
+        """Serve one-shot and scheduled photos on the simulation thread at the same pre-action boundary."""
+        self.captured_frame = None
+        self.control.publish_capture(
+            state="running", episode_id=episode, available=self.photo_available,
+            phase=self.environment.flight_state()["phase"] if self.session is not None else "",
+            reason="" if self.photo_available else self.control.capture_status.get("reason", ""),
+        )
+        request = self.control.consume_photo_request(episode) if self.photo_available else None
+        if request is not None:
+            try:
+                if self.group2_capture is None:
+                    self.group2_capture = _create_group2_capture(
+                        self.environment, self.args, self.run_config, automatic=False,
+                    )
+                    self.group2_capture.begin_episode(episode=episode, seed=seed)
+                    self.recorder.update_runtime(**self.args.runtime_metadata)
+                control_mode = "manual" if self.manual_controller and self.manual_controller.active else "automatic"
+                photo = self.group2_capture.capture(
+                    episode=episode, seed=seed, step=step, dt_s=self.environment.step_dt,
+                    true_state=self.environment.get_true_state(), phase=self.environment.flight_state()["phase"],
+                    manual=True, context={"run_id": self.args.run_id, "controller": self.args.controller,
+                                          "control_mode": control_mode,
+                                          "telemetry": str(Path(self.args.out_dir) / "telemetry.csv"),
+                                          "request_id": request["id"]},
+                )
+                self.control.finish_photo(record=photo)
+            except Exception as exc:
+                self.control.finish_photo(error=str(exc))
+                # Freeze/pose validation failures must not be hidden while continuing the physics loop.
+                raise
+        if self.automatic_capture and step % self.args.group2_capture_every == 0:
+            self.control.publish_capture(force=True, busy=True)
+            try:
+                self.captured_frame = self.group2_capture.capture(
+                    episode=episode, seed=seed, step=step, dt_s=self.environment.step_dt,
+                    true_state=self.environment.get_true_state(), phase=self.environment.flight_state()["phase"],
+                )
             finally:
-                if control is not None:
-                    control.close()
+                self.control.publish_capture(force=True, busy=False)
+
+    def on_transition_start(self, episode, seed, step, inputs, action, *, control_mode):
+        """Record the already selected input/command; never rebuild an observation or query a policy."""
+        if self.handoff is None:
+            return
+        inference = getattr(self.controller, "last_inference", None)
+        observed_inputs = {**inputs, "bc_inference": inference} if inference is not None else inputs
+        self._record_handoff("record_action", episode, seed, step, observed_inputs, action, control_mode=control_mode,
+                             teacher_action=self.learning.handoff_teacher_action)
+
+    def on_step_end(self, step, action, row):
+        """Assess completed physics, commit its demonstration and link any pre-action image to telemetry."""
+        self.learning.after_step(step, row)
+        self._record_handoff("after_step", step, action, row)
+        if self.solar_scene is not None:
+            self.solar_scene.update(step * self.environment.step_dt)
+        if self.solar_log is not None and self.environment.external_wrench is not None:
+            wrench = self.environment.external_wrench
+            self.solar_writer.writerow([
+                row["episode_id"], step, self.solar_scene.epoch_et + wrench["simulation_seconds"],
+                *wrench["force_n"], *wrench["torque_nm"],
+            ])
+            if step % 10 == 0:
+                self.solar_log.flush()
+        if self.args.capture_frame and not self.diagnostic_saved and step >= 10:
+            capture_viewport_frame(self.viewport, self.args.capture_frame)
+            self.diagnostic_saved = True
+        if self.captured_frame is not None:
+            action_values = action.detach().cpu().tolist()
+            self.group2_capture.record_transition(self.captured_frame, action=action_values, telemetry=row)
+
+    def on_episode_end(self, completed):
+        """Assess the episode, qualify its demonstration and finalize its optional image archive."""
+        self.learning.end_episode(completed)
+        self._record_handoff("end_episode", completed)
+        if self.group2_capture is not None:
+            self.group2_capture.end_episode(completed=completed)
+
+    def record_failure(self, exc):
+        """Save partial flight/recovery state using only completed physical rows for operator counters."""
+        self.dataset_status = "failed"
+        self.dataset_error = str(exc)
+        if self.recorder is not None and not self.recorder.closed:
+            recovery = self.environment.note_runtime_failure(str(exc))
+            if self.manual_controller is not None:
+                recovery["manual_assisted"] = self.manual_controller.status()["manual_assisted"]
+            self.recorder.note_runtime_failure(str(exc), recovery=recovery)
+            self.recorder.finish(state="failed", error=str(exc))
+            if self.manual_controller is not None and self.control is not None:
+                # A failed native step may have reserved a manual budget slot but produced no physical row.
+                latest = self.recorder.latest or {}
+                if latest.get("episode_id") != recovery.get("episode_id"):
+                    latest = {}
+                counters = {key: latest.get(key, 0) for key in ("step", "manual_steps", "automatic_steps")}
+                self.control.publish_operator({
+                    **self.control.operator_status, **self.manual_controller.status(), **recovery, **counters,
+                    "enabled": False, "active": False, "state": "failed", "available_commands": [], "error": str(exc),
+                }, force=True)
+
+    def close(self):
+        """Close all per-flight writers, copy final U2 artifacts, then release the native environment.
+
+        ExitStack runs callbacks in reverse registration order, continuing after any cleanup exception.
+        Its callbacks cannot suppress failures; later close failures retain their original precedence.
+        """
+        try:
+            with ExitStack() as cleanup:
+                for resource in (self.solar_log, self.solar_view, self.group2_capture, self.control):
+                    if resource is not None:
+                        cleanup.callback(resource.close)
+                if self.control is not None and self.flight_panel is not None:
+                    cleanup.callback(self.flight_panel.close)
+                if self.learning is not None:
+                    cleanup.callback(self.learning.close, status=self.dataset_status)
+        except BaseException as cleanup_error:
+            self.dataset_status = "failed"
+            self.dataset_error = "; ".join(filter(None, [self.dataset_error, f"Cleanup failed: {cleanup_error}"]))
+            raise
         finally:
             try:
-                if group2_capture is not None:
-                    group2_capture.close()
+                if self.handoff is not None:
+                    self.recorder.update_runtime(u2_handoff={"path": self.args.u2_handoff_root,
+                                                           "status": self.dataset_status,
+                                                           "error": self.dataset_error})
+                    self._record_handoff("attach_artifacts", self.args.out_dir,
+                                         capture_roots={"auto_capture": self.args.group2_storage_root,
+                                                        "manual_capture": self.args.runtime_metadata.get(
+                                                            "group2_capture", {}).get("manual_capture_root", "")})
+                    self._record_handoff("close", status=self.dataset_status, error=self.dataset_error)
             finally:
-                try:
-                    if solar_view is not None:
-                        solar_view.close()
-                finally:
-                    environment.close()
+                self.environment.close()
 
 
 # ========================================================================================================
-# OUTPUT LOCATIONS
+# REUSABLE NATIVE SESSION
 # ========================================================================================================
+def run_interactive_session(args, config, application, run_flight):
+    """Keep Isaac alive between flights; closing the native app or receiving a signal ends the session."""
+    from interface.flight_session import FlightSession
+    from interface.isaac.isaac_flight_controls import IsaacFlightControls
+    from interface.run_config import apply_to_args
+
+    session = FlightSession(args, config)
+    result = None
+    try:
+        while application.is_running() and not session.closing():
+            result = run_flight(args, run_config=config, session=session)
+            if session.closing() or not application.is_running():
+                break
+            session.publish("idle")
+            control = FlightControl(args.out_dir, session=session)
+            panel = IsaacFlightControls(control, config=config, session=session)
+            try:
+                config = None
+                while application.is_running() and not session.closing():
+                    config = session.next_config()
+                    if config is not None:
+                        break
+                    application.update()
+                    session.publish("idle")
+                    time.sleep(0.02)
+            finally:
+                panel.close()
+                control.close()
+            if config is None or session.closing():
+                break
+            # Clear explicit first-launch overrides; the shared validated form now owns the settings.
+            from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
+            from interface.run_config import REWARD_RANGES
+            fresh = vars(args).copy()
+            for key in (*CONTROL_PARAMETERS, *("reward_" + name for name in REWARD_RANGES),
+                        "inspection_target", "angular_speed_limit", "capture", "capture_archive",
+                        "episodes", "seed", "max_steps", "continuous"):
+                fresh.pop(key, None)
+            fresh.update(config_edits=[], run_config="", group2_save_mode=None, legacy_capture_storage=False)
+            fresh["runtime_metadata"] = {key: value for key, value in fresh.get("runtime_metadata", {}).items()
+                                         if key in {"isaac_sim_version", "isaac_lab_version", "kit_portable_root"}}
+            args = argparse.Namespace(**fresh)
+            config = apply_to_args(args, raw_config=config)
+            session.new_flight(args, config)
+            import omni.usd
+            omni.usd.get_context().new_stage()
+        return result
+    except BaseException as exc:
+        session.publish("failed", error=str(exc))
+        raise
+    finally:
+        if session.state["state"] != "failed":
+            session.publish("closed")
+
+
+# ========================================================================================================
+# OPTIONAL OPERATOR CONTROLS AND OUTPUT LOCATIONS
+# ========================================================================================================
+def _create_manual_controls(args, environment, controller, control, viewport, *, automated):
+    """Attach manual controls to ordinary Scripted flights; automated assessments and gate jobs stay automatic."""
+    if args.controller != "scripted" or automated or getattr(args, "require_green", False):
+        return None, None, None
+    from autonomous.controllers.manual_controller import ManualFlightController
+
+    environment.enable_interactive_recovery()
+    manual = ManualFlightController(environment.mission_cfg, controller.policy_cfg)
+    lighting = environment.inspection_lighting
+    args.runtime_metadata["manual_controls"] = {**manual.status(), "lighting": lighting.status()}
+    panel = None
+    if viewport is not None:
+        from interface.isaac.isaac_flight_controls import IsaacFlightControls
+
+        panel = IsaacFlightControls(control, config=args.resolved_run_config, session=control.session)
+    return manual, lighting, panel
+
+
 def _configure_output_paths(args: argparse.Namespace) -> None:
     """Set run identity and default metrics/image paths in args; preserve explicit manager/storage paths."""
     if not getattr(args, "run_id", ""):
@@ -274,9 +490,11 @@ def _configure_output_paths(args: argparse.Namespace) -> None:
         args.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex[:8]
         args.out_dir = str(Path(args.out_dir) / args.run_id / "metrics")
     output_dir = Path(args.out_dir).expanduser().resolve()
+    run_dir = output_dir.parent if output_dir.name == "metrics" else output_dir
+    if not getattr(args, "u2_handoff_root", ""):
+        args.u2_handoff_root = str(run_dir / "u2_handoff")
     if not args.group2_storage_root:
-        run_dir = output_dir.parent if output_dir.name == "metrics" else output_dir
-        args.group2_storage_root = str(run_dir / "group2_capture")
+        args.group2_storage_root = str(run_dir / "auto_capture")
         args.group2_retention_root = args.group2_retention_root or str(run_dir.parent)
 
 
@@ -284,7 +502,7 @@ def _configure_output_paths(args: argparse.Namespace) -> None:
 # ENVIRONMENT CONFIGURATION AND OPTIONAL COMPONENTS
 # ========================================================================================================
 def _create_solar_scene(scene_metadata):
-    """Attach orbital presentation only when the selected Group 1 composition declares its data file."""
+    """Attach Solar v3 presentation from its declared epoch and the verified frozen reference package."""
     if scene_metadata.get("scene_source") != "group1" or scene_metadata["group1_scene_mode"] != "solar":
         return None
     import omni.usd
@@ -294,56 +512,25 @@ def _create_solar_scene(scene_metadata):
     mount = scene_metadata["overview_camera_prim"].rsplit("/", 1)[0]
     background_path = mount + "/SpaceBackground"
     background = stage.GetPrimAtPath(background_path)
-    if not background or not background.GetAttribute("background:dataFile"):
-        return None
+    if not background:
+        raise ValueError("Solar composition is missing its SpaceBackground prim")
+    version = background.GetAttribute("background:sourceVersion")
+    epoch = background.GetAttribute("background:epochTdb")
+    if not version or version.Get() != "solar_system_observatory/v3" or not epoch or not epoch.Get():
+        raise ValueError("Solar composition must declare the v3 source version and epoch")
     return SolarSystemScene(stage, background_path, target_center_m=scene_metadata["visual_target_center_m"])
 
 
-def _build_environment_config(args: argparse.Namespace, run_config):
-    """Build one Isaac environment configuration from resolved options without creating the environment.
-
-    Core configuration defines task timing/rules; display_speed changes only the render interval.
-    Import native configuration only after the caller has started Isaac.
-    """
-    from interface.dashboard.dashboard_config import mission_config
-    from interface.isaac.isaac_physx_bridge import IsaacInspectionEnvCfg
-
-    cfg = IsaacInspectionEnvCfg()
-    cfg.scene.num_envs = 1
-    cfg.sim.device = args.device
-    cfg.sim.render_interval = cfg.decimation * args.display_speed
-    cfg.seed = args.seed
-    cfg.scene_source = args.scene_source
-    cfg.group1_scene_mode = args.group1_scene_mode
-    cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
-    if args.scene_source == "group1":
-        from interface.group1.group1_inspector import inspector_mission
-
-        cfg.mission = inspector_mission(cfg.mission)
-    if run_config:
-        cfg.mission = mission_config(cfg.mission, run_config)
-    from autonomous.environment.parameter_settings import experiment_mission
-
-    cfg.mission = experiment_mission(cfg.mission, getattr(args, "experiment_plan", None))
-    policy = load_policy_module(args.controller, "isaac")
-    if hasattr(policy, "configure_mission"):
-        cfg.mission = policy.configure_mission(cfg.mission, args)
-    cfg.episode_length_s = args.max_steps * cfg.mission.dt_s
-    cfg.scene_usd_path = str(Path(args.scene_usd).expanduser().resolve())
-    cfg.group1_scene_usd_path = str(Path(args.group1_scene_usd).expanduser().resolve()) if args.group1_scene_usd else ""
-    cfg.target_usd_path = str(Path(args.target_usd).expanduser().resolve()) if args.target_usd else ""
-    if cfg.scene_source == "group1" and cfg.target_usd_path:
-        raise ValueError("--target-usd is only valid with --scene-source=simple")
-    return cfg
-
-
-def _create_group2_capture(environment, args: argparse.Namespace, run_config):
+def _create_group2_capture(environment, args: argparse.Namespace, run_config, *, automatic=True):
     """Create optional truth-state RT/PT capture and describe it in args.runtime_metadata; otherwise return None.
 
     Group2Capture owns the camera, Factory and image storage. Close it if metadata setup fails before
     returning ownership to the shared run's cleanup block. No observation or flight decision is changed here.
     """
-    if not args.group2_factory_root:
+    if getattr(args, "controller", "scripted") == "bc":
+        return None
+    factory_root = args.group2_factory_root if automatic else run_config["capture"]["factory_root"]
+    if not factory_root:
         return None
     from interface.group2.group2_capture import Group2Capture
 
@@ -352,12 +539,21 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config):
         storage_options = {
             "cadence_steps": args.group2_capture_every, "archive_enabled": run_config["capture"]["archive"],
         }
+    metrics_dir = Path(args.out_dir).expanduser().resolve()
+    run_dir = metrics_dir.parent if metrics_dir.name == "metrics" else metrics_dir
+    manual_root = getattr(args, "group2_manual_storage_root", "") or os.environ.get("GROUP2_MANUAL_STORAGE_ROOT", "")
+    automatic_root = Path(args.group2_storage_root).expanduser() if args.group2_storage_root else None
+    if (automatic_root is not None and automatic_root.parent.name == "auto_capture"
+            and automatic_root.parent.parent.name == "group2"):
+        manual_root = automatic_root.parent.parent / "manual_capture" / automatic_root.name
+    manual_root = Path(manual_root).expanduser() if manual_root else run_dir / "manual_capture"
     capture = Group2Capture(
-        factory_root=args.group2_factory_root, out_dir=args.out_dir,
+        factory_root=factory_root, out_dir=args.out_dir,
         scene_metadata=args.scene_metadata, snapshot=environment.get_capture_snapshot,
         resolution=args.group2_resolution, pt_spp=args.group2_pt_spp,
         storage_root=args.group2_storage_root, save_mode=args.group2_save_mode,
         retention_root=args.group2_retention_root, keep_episodes=args.group2_keep_episodes,
+        automatic_enabled=automatic, manual_root=manual_root,
         **storage_options,
     )
     try:
@@ -368,7 +564,8 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config):
             "backend": "independent_viewport_capture",
             "camera_pose_source": "physx_world_pose_with_fixed_camera_extrinsics",
             "flight_guides_in_rgb": False,
-            "image_storage_root": str(capture.storage.root),
+            "image_storage_root": str(capture.storage.root) if automatic else None,
+            "manual_capture_root": str(manual_root), "automatic_enabled": automatic,
             "image_retention_root": args.group2_retention_root or None,
             "save_mode": args.group2_save_mode, "keep_episodes_per_mode": args.group2_keep_episodes,
         }

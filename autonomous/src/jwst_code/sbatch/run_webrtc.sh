@@ -34,12 +34,15 @@ GROUP2_SAVE_MODE="${GROUP2_SAVE_MODE:-0}"
 GROUP2_KEEP_EPISODES="${GROUP2_KEEP_EPISODES:-5}"
 GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
-EPISODES="${EPISODES:-1}"
-SEED="${SEED:-20260904}"
+U2_HANDOFF_ROOT="${U2_HANDOFF_ROOT:-}"
+# Shared Python defaults or saved JSON supply omitted episode/seed/step controls.
+if [[ -v CONTINUOUS && "${CONTINUOUS}" != "0" && "${CONTINUOUS}" != "1" ]]; then
+    echo "CONTINUOUS must be 0 or 1 when supplied" >&2
+    exit 64
+fi
 ABORT_EVERY="${ABORT_EVERY:-0}"
 ABORT_TRIGGER_STEP="${ABORT_TRIGGER_STEP:-600}"
-GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES}}"
-MAX_STEPS="${MAX_STEPS:-8000}"
+GATE_MIN_EPISODES="${GATE_MIN_EPISODES:-${EPISODES:-1}}"
 DISPLAY_SPEED="${DISPLAY_SPEED:-4}"
 REQUIRE_GREEN="${REQUIRE_GREEN:-0}"
 STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
@@ -73,11 +76,18 @@ VALIDATION_FRAME="${VALIDATION_FRAME:-}"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_ID="${RUN_ID:-${run_stamp}_$$}"
 if [[ -z "${OUT_DIR:-}" ]]; then
-    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-/data/scratch/${USER}/jwst_dashboard}}"
-    OUT_DIR="${RUN_OUTPUT_ROOT}/${RUN_ID}/metrics"
-    if [[ -z "${GROUP2_STORAGE_ROOT}" ]]; then
-        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/${RUN_ID}/group2_capture"
-        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}}"
+    RUN_OUTPUT_ROOT="${RUN_OUTPUT_ROOT:-${JWST_OUTPUT_ROOT:-${JWST_DASHBOARD_ROOT:-${JWST_CLI_ROOT:-/data/scratch/${USER}/jwst_output}}}}"
+    policy_output="${CONTROLLER}"
+    if [[ "${CONTROLLER}" != "scripted" ]]; then policy_output="${CONTROLLER}/flights"; fi
+    OUT_DIR="${RUN_OUTPUT_ROOT}/${policy_output}/cli/webrtc/${RUN_ID}/metrics"
+    export JWST_OUTPUT_ROOT="${RUN_OUTPUT_ROOT}"
+    if [[ "${CONTROLLER}" == "scripted" && -z "${GROUP2_STORAGE_ROOT}" ]]; then
+        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/auto_capture/${RUN_ID}"
+        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}/group2/auto_capture}"
+        export GROUP2_MANUAL_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/manual_capture/${RUN_ID}"
+    fi
+    if [[ "${CONTROLLER}" =~ ^(scripted|bc)$ && -z "${U2_HANDOFF_ROOT}" ]]; then
+        U2_HANDOFF_ROOT="${RUN_OUTPUT_ROOT}/group2/u2_handoff/${CONTROLLER}/${RUN_ID}"
     fi
 fi
 
@@ -182,8 +192,9 @@ export GROUP1_SCENE_MODE GROUP1_SCENE_USD TARGET_USD
 export CONTROLLER OBSERVATION_SOURCE POLICY_CHECKPOINT
 export GROUP2_FACTORY_ROOT GROUP2_CAPTURE_EVERY GROUP2_PT_SPP GROUP2_WIDTH GROUP2_HEIGHT
 export GROUP2_SAVE_MODE GROUP2_KEEP_EPISODES GROUP2_STORAGE_ROOT GROUP2_RETENTION_ROOT
+export U2_HANDOFF_ROOT
 export EPISODES SEED ABORT_EVERY ABORT_TRIGGER_STEP GATE_MIN_EPISODES
-export MAX_STEPS DISPLAY_SPEED REQUIRE_GREEN OUT_DIR
+export MAX_STEPS CONTINUOUS DISPLAY_SPEED REQUIRE_GREEN OUT_DIR
 export JWST_STREAM_PUBLIC_IP JWST_STREAM_SIGNAL_PORT JWST_STREAM_UDP_PORT
 export STREAM_WIDTH STREAM_HEIGHT
 export VALIDATION_FRAME
@@ -199,7 +210,7 @@ Autonomous inspection interactive WebRTC run through Isaac/PhysX
   Local scene:  ${SCENE_USD}
   Group 1 USD:  ${GROUP1_SCENE_USD}
   Target-only:  ${TARGET_USD:-none}
-  Episodes:     ${EPISODES}
+  Episodes:     ${EPISODES:-from run configuration}
   Display speed: ${DISPLAY_SPEED}x render stride
   Output:       ${OUT_DIR}
   Server IP:    ${JWST_STREAM_PUBLIC_IP}
@@ -246,13 +257,16 @@ fi
             --livestream 2
             --viz kit
             --kit_args "${kit_args}"
-            --device cuda:0
-            --episodes "${EPISODES}"
-            --seed "${SEED}"
+        )
+        if [[ -v EPISODES ]]; then run_args+=(--episodes "${EPISODES}"); fi
+        if [[ -v SEED ]]; then run_args+=(--seed "${SEED}"); fi
+        run_args+=(
             --abort-every "${ABORT_EVERY}"
             --abort-trigger-step "${ABORT_TRIGGER_STEP}"
             --gate-min-episodes "${GATE_MIN_EPISODES}"
-            --max-steps "${MAX_STEPS}"
+        )
+        if [[ -v MAX_STEPS ]]; then run_args+=(--max-steps "${MAX_STEPS}"); fi
+        run_args+=(
             --display-speed "${DISPLAY_SPEED}"
             --out-dir "${OUT_DIR}"
             --controller "${CONTROLLER}"
@@ -263,6 +277,7 @@ fi
             --group1-scene-mode "${GROUP1_SCENE_MODE}"
             --group2-storage-root "${GROUP2_STORAGE_ROOT}"
             --group2-retention-root "${GROUP2_RETENTION_ROOT}"
+            --u2-handoff-root "${U2_HANDOFF_ROOT}"
         )
         if [[ -n "${RUN_CONFIG}" ]]; then
             run_args+=(--run-config "${RUN_CONFIG}")
@@ -286,6 +301,9 @@ fi
         fi
         if [[ "${REQUIRE_GREEN}" == "1" ]]; then
             run_args+=(--require-green)
+        fi
+        if [[ -v CONTINUOUS ]]; then
+            run_args+=(--continuous "${CONTINUOUS}")
         fi
         if [[ -n "${VALIDATION_FRAME}" ]]; then
             run_args+=(--capture-frame "${VALIDATION_FRAME}")

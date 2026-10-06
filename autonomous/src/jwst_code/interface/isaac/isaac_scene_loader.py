@@ -12,8 +12,9 @@ from typing import Any, Mapping
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from interface.group1.group1_inspector import configure_inspector, inspector_metadata
+from interface.runtime_assets import runtime_assets_metadata
 from interface.group1.group1_adapter import (
-    DEFAULT_GROUP1_SCENE_MODE, DEFAULT_GROUP1_SCENE_USD, mission_config_from_group1, mount_group1_scene,
+    DEFAULT_GROUP1_SCENE_MODE, mission_config_from_group1, mount_group1_scene,
 )
 
 
@@ -57,6 +58,7 @@ class LoadedScene:
     target_override_usd: str | None = None
     source_metadata: Mapping[str, Any] | None = None
     group1_scene_mode: str = DEFAULT_GROUP1_SCENE_MODE
+    survey_geometry: Any = None
 
     def as_metadata(self) -> dict[str, Any]:
         """Expose source paths, reference points and scene distances for logs and recorded artifacts."""
@@ -114,14 +116,21 @@ def load_scene(
         )
         configured_mission = mission_config_from_group1(mission, group1)
         configure_inspector(stage, MOUNT_PRIM, configured_mission)
+        from interface.group1.group1_survey import read_surface_survey
+
+        survey_geometry = read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
+                                              scene_mode=group1_scene_mode)
         return LoadedScene(
             scene_source="group1",
             source_usd=group1.source_usd,
             mission=configured_mission,
             mission_origin_m=group1.mission_origin_m,
             visual_target_center_m=group1.visual_target_center_m,
-            source_metadata={**group1.as_metadata(), "inspector": inspector_metadata(configured_mission)},
+            source_metadata={**group1.as_metadata(), "inspector": inspector_metadata(configured_mission),
+                             "surface_survey": survey_geometry.provenance,
+                             "runtime_assets": runtime_assets_metadata()},
             group1_scene_mode=group1_scene_mode,
+            survey_geometry=survey_geometry,
         )
 
     from pxr import Sdf, UsdGeom
@@ -170,7 +179,6 @@ def _replace_simple_target(stage: Any, *, target_usd_path: str | Path) -> str:
 
 
 __all__ = [
-    "DEFAULT_GROUP1_SCENE_USD",
     "DEFAULT_SIMPLE_SCENE_USD",
     "INSPECTOR_PRIM_PATTERN",
     "LoadedScene",

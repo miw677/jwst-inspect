@@ -1,7 +1,7 @@
 """Tests corresponding to integration/test_output_layout.py."""
 
-from autonomous.evaluation.recorder import atomic_json
-from interface.dashboard.dashboard_flights import FlightTasks
+from autonomous.evaluation.artifact_io import atomic_json
+from interface.flight_tasks import FlightTasks
 from interface.group2.group2_storage import Group2Storage
 from interface.group2.group2_storage import run_archives
 from interface.isaac.isaac_simulation_adapter import _configure_output_paths
@@ -19,13 +19,13 @@ import subprocess
 def test_new_run_separates_metrics_logs_and_images(manager):
     item = start(manager, scene='simple')
     child = item['children'][0]
-    root = manager.root/item['id']
+    root = manager.storage.directory(item['id'], 'flight')
     assert child['result_layout'] == 'metrics'
     assert manager.backend.output_folder(root, child) == root/'metrics'
     assert not (root/'simple').exists()
     argv, options = next(c for c in manager.calls if c[0][0] == 'sbatch')
     assert options['env']['OUT_DIR'] == str(root/'metrics')
-    assert options['env']['GROUP2_STORAGE_ROOT'] == str(root/'group2_capture')
+    assert options['env']['GROUP2_STORAGE_ROOT'] == str(manager.root/'group2/auto_capture'/item['id'])
     assert '--output='+str(root/'worker.log') in argv
     (root/'worker.log').write_text('worker ready')
     assert manager.artifact_path(item['id'], 'simple', 'worker.log') == root/'worker.log'
@@ -45,8 +45,9 @@ def test_old_scene_directory_remains_readable_without_migration(tmp_path):
     assert not (folder.parent/'metrics').exists()
 
 
-def capture(scope, run, *, cadence=10, keep=3, episode=1, archive=True):
-    storage = Group2Storage(scope/run/'group2_capture', retention_root=scope,
+def capture(scope, run, *, cadence=10, keep=3, episode=1, archive=True, central=False):
+    image_root = scope/run if central else scope/run/'group2_capture'
+    storage = Group2Storage(image_root, retention_root=scope,
                             cadence_steps=cadence, keep_episodes=keep, archive_enabled=archive)
     storage.begin_episode(episode=episode, seed=1, run_id=run)
     store_pair(storage, 0)
@@ -180,18 +181,20 @@ def test_cross_run_eviction_rejects_linked_subtree(tmp_path):
 def test_dashboard_reads_per_run_pairs_before_and_after_cross_run_eviction(manager):
     first = start(manager, scene='group1')
     first_id = first['id']
-    child = manager.root/first_id/'metrics'
+    child = manager.storage.directory(first_id, 'flight')/'metrics'
     (child/'telemetry.csv').write_text('step,reward\n1,10\n')
     atomic_json(child/'manifest.json', {'runtime':{'group2_capture':{'output':first_id}}})
-    storage = capture(manager.root, first_id, keep=1)
+    scope = manager.root/'group2/auto_capture'
+    storage = capture(scope, first_id, keep=1, central=True)
     assert manager.latest_pair(first_id)['record']['run_id'] == first_id
     storage.close()
     assert manager.latest_pair(first_id)['record']['run_id'] == first_id
     manager.poll()
     second = start(manager, scene='group1')
     second_id = second['id']
-    atomic_json(manager.root/second_id/'metrics/manifest.json', {'runtime':{'group2_capture':{'output':second_id}}})
-    storage = capture(manager.root, second_id, keep=1)
+    second_folder = manager.storage.directory(second_id, 'flight')
+    atomic_json(second_folder/'metrics/manifest.json', {'runtime':{'group2_capture':{'output':second_id}}})
+    storage = capture(scope, second_id, keep=1, central=True)
     try:
         assert manager.latest_pair(first_id) is None
         assert manager.latest_pair(second_id)['record']['run_id'] == second_id
@@ -210,7 +213,7 @@ def test_runner_defaults_and_explicit_legacy_root(tmp_path):
     assert Path(args.out_dir).name == 'metrics'
     assert Path(args.out_dir).parent.parent == tmp_path/'out'
     assert not (Path(args.out_dir).parent/'logs').exists()
-    assert Path(args.group2_storage_root) == Path(args.out_dir).parent/'group2_capture'
+    assert Path(args.group2_storage_root) == Path(args.out_dir).parent/'auto_capture'
     assert Path(args.group2_retention_root) == tmp_path/'out'
     args = build_parser().parse_args(['--out-dir',str(tmp_path/'custom'), '--run-id','custom',
                                      '--group2-storage-root',str(tmp_path/'legacy')])
@@ -288,7 +291,7 @@ def test_historical_seat_images_remain_readable_in_original_scene_folder(manager
     folder = archive / 'auto/member/run/group1'
     folder.mkdir(parents=True)
     child.update(backend='seat', output_dir=str(folder))
-    atomic_json(manager.root/item['id']/'comparison.json', item)
+    atomic_json(manager.storage.directory(item['id'], 'flight')/'comparison.json', item)
     atomic_json(folder/'manifest.json', {'runtime': {'group2_capture': {'output': child['id']}}})
     storage = Group2Storage(folder/'group2_capture', retention_root=folder.parent,
                             cadence_steps=100, keep_episodes=1)
@@ -312,10 +315,10 @@ def test_stream_submission_capture_root_matches_layout(manager, monkeypatch, lay
     item = start(manager, scene="group1", stream=True)
     env = [options["env"] for argv, options in manager.calls if argv[0] == "sbatch"][-1]
     image_root = Path(env["GROUP2_STORAGE_ROOT"])
-    expected_scope = manager.root / "webrtc" / "scripted" if layout == "cli" else manager.root
+    expected_scope = manager.root / "group2/auto_capture"
     storage = Group2Storage(image_root, retention_root=env["GROUP2_RETENTION_ROOT"], cadence_steps=100)
     try:
         assert storage.retention_root == expected_scope
-        assert image_root == expected_scope / item["id"] / "group2_capture"
+        assert image_root == expected_scope / item["id"]
     finally:
         storage.close()

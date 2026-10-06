@@ -11,7 +11,7 @@ from autonomous.environment.definitions import FreeFlyerConfig, Maneuver, Missio
 from autonomous.environment.inspection_environment import InspectionEnvironment
 from autonomous.evaluation.metrics import compute_episode_metrics, recompute_episode_metrics
 from autonomous.evaluation.recorder import TELEMETRY_CSV_COLUMNS, build_telemetry_row
-from interface.dashboard.dashboard_config import defaults, mission_config, validate_config
+from interface.run_config import defaults, mission_config, validate_config
 from interface.group2.group2_capture import Group2Capture
 
 
@@ -242,7 +242,7 @@ def test_dashboard_eight_independent_outcomes_and_capped_cruise_target():
     for i, name in enumerate(("hover", "hover_inspect", "abort", "abort_inspect"), 1):
         config["reward"][f"{name}_failure"] = -i * 10
         config["reward"][f"{name}_success"] = i * 10
-    config["scripted"]["orbit_speed_mps"] = .8
+    config["scripted"].update(approach_speed_mps=.5, orbit_speed_mps=.5, abort_speed_mps=.5)
     config["mission"]["velocity_limit_mps"] = .5
     cfg = mission_config(FreeFlyerConfig(), validate_config(config))
     assert cfg.maneuver_cruise_speed_mps == pytest.approx(.5)  # v3 fixes the Scripted cap fraction at 1.0.

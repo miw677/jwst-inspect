@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+from datetime import datetime
 import hashlib
 import importlib.util
 import json
@@ -18,9 +19,10 @@ import uuid
 
 import numpy as np
 
-from autonomous.evaluation.recorder import json_safe
+from autonomous.evaluation.artifact_io import json_safe
 from interface.group2.group2_adapter import serialize_inspector_state
 from interface.group2.group2_storage import Group2Storage
+from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path, verify_runtime_assets
 from interface.isaac.isaac_camera_display import (
     CaptureCamera, hide_flight_guides, pause_physics_for_rendering,
     wait_for_viewport_frames_steps, drive_updates,
@@ -33,7 +35,7 @@ from interface.isaac.isaac_camera_display import (
 # Private Factory hooks were reviewed at this exact revision; refuse silent API drift.
 FACTORY_SHA256 = "e58267475ecbb9a2a659e3ccb6c381ff0793fc4ef389cd0cf1b1e94cedfcc213"
 FACTORY_LABELS_SHA256 = "895377f8c69cc7b26388313dba8d26a134d8a7292028824e6c27fee9e6394f83"
-GROUP2_SCHEMA_REFERENCE = "/data/groups/benchmark/source/interface/synthetic_schema_v2.json"
+GROUP2_SCHEMA_REFERENCE = runtime_asset_path("group2_schema").as_posix()
 GROUP2_SCHEMA_SHA256 = "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b"
 CAPTURE_MAX_UPDATES = 2000
 PNG_WRITE_TIMEOUT_S = 30.0
@@ -49,12 +51,14 @@ class Group2Capture:
         self, *, factory_root, out_dir, scene_metadata, snapshot, storage_root,
         save_mode=0, keep_episodes=3, resolution=(2464, 2056), pt_spp=128,
         cadence_steps=None, archive_enabled=True, retention_root=None,
+        automatic_enabled=True, manual_root=None,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
 
         snapshot supplies uncached physical state for the Isaac guard. Application updates render each pair
         while the guard holds physical time and checks that the body state stays unchanged.
         """
+        self.schema_reference = _verified_schema_path()
         # Native imports belong here: importing this module alone must not require a running Isaac app.
         import carb
         import omni.kit.app
@@ -70,7 +74,7 @@ class Group2Capture:
         self.app = omni.kit.app.get_app()
         self.snapshot = snapshot
         self.scene = scene_metadata
-        self.output = Path(out_dir).expanduser().resolve() / f"group2_capture_{uuid.uuid4().hex[:12]}"
+        self.output = Path(out_dir).expanduser().resolve() / f"capture_{uuid.uuid4().hex[:12]}"
         self.output.mkdir(parents=True, exist_ok=False)
         self.next_frame_id = 0
 
@@ -78,13 +82,16 @@ class Group2Capture:
         self.sensor_camera = None
         self.sensor_widget = None
         self.storage = None
+        self.manual_storage = None
+        self.manual_root = manual_root
         try:
             self._initialize_sensor_viewport(ViewportWidget, resolution)
             self._initialize_factory(base_factory, vp.capture_viewport_to_file, resolution, pt_spp)
-            self.storage = Group2Storage(
-                storage_root, save_mode=save_mode, keep_episodes=keep_episodes,
-                cadence_steps=cadence_steps, archive_enabled=archive_enabled, retention_root=retention_root,
-            )
+            if automatic_enabled:
+                self.storage = Group2Storage(
+                    storage_root, save_mode=save_mode, keep_episodes=keep_episodes,
+                    cadence_steps=cadence_steps, archive_enabled=archive_enabled, retention_root=retention_root,
+                )
         except BaseException:
             self.close()
             raise
@@ -92,12 +99,15 @@ class Group2Capture:
     # --- Public episode and frame operations --------------------------------------------------------------
     def begin_episode(self, *, episode: int, seed: int):
         """Open storage for one episode while retaining stream-wide frame numbering."""
-        self.storage.begin_episode(episode=episode, seed=seed, run_id=self.output.name)
+        if self.storage is not None:
+            self.storage.begin_episode(episode=episode, seed=seed, run_id=self.output.name)
 
-    def capture(self, *, episode: int, seed: int, step: int, dt_s: float, true_state, phase="unknown") -> dict:
+    def capture(self, *, episode: int, seed: int, step: int, dt_s: float, true_state, phase="unknown",
+                manual=False, context=None) -> dict:
         """Synchronously drive one paired capture and return its published frame record."""
         steps = self._capture_frame_steps(
             episode=episode, seed=seed, step=step, dt_s=dt_s, true_state=true_state, phase=phase,
+            manual=manual, context=context,
         )
         return drive_updates(steps, self.app.update)
 
@@ -113,7 +123,8 @@ class Group2Capture:
 
     def end_episode(self, *, completed=True):
         """Finalize the current storage episode, preserving whether it completed or stopped early."""
-        self.storage.end_episode(completed=completed)
+        if self.storage is not None:
+            self.storage.end_episode(completed=completed)
 
     def close(self):
         """Release the sensor widget, camera and storage; attempt later releases even if an earlier one fails."""
@@ -129,8 +140,12 @@ class Group2Capture:
                             self.sensor_camera.close()
                             self.sensor_camera = None
         finally:
-            if self.storage is not None:
-                self.storage.close()
+            try:
+                if self.storage is not None:
+                    self.storage.close()
+            finally:
+                if self.manual_storage is not None:
+                    self.manual_storage.close()
 
     # --- Private initialization and the shared physics guard ----------------------------------------------
     def _initialize_sensor_viewport(self, widget_type, resolution):
@@ -171,17 +186,31 @@ class Group2Capture:
         )
 
     # --- Private shared capture flow ----------------------------------------------------------------------
-    def _capture_frame_steps(self, *, episode: int, seed: int, step: int, dt_s: float, true_state, phase="unknown"):
+    def _capture_frame_steps(self, *, episode: int, seed: int, step: int, dt_s: float, true_state, phase="unknown",
+                             manual=False, context=None):
         """Yield rendering updates, publish only after freeze validation, and record ordinary capture failures."""
         frame_id = self.next_frame_id
         record = self._build_frame_record(
             frame_id=frame_id, episode=episode, seed=seed, step=step, dt_s=dt_s, true_state=true_state,
         )
         record["phase"] = phase
+        record["captured_at"] = datetime.now().astimezone().isoformat(timespec="microseconds")
+        record["capture_kind"] = "manual" if manual else "automatic"
+        if manual:
+            from interface.group2.manual_capture import ManualCaptureStorage
+
+            if not self.manual_root:
+                raise ValueError("Manual photo output directory is not configured")
+            if self.manual_storage is None:
+                self.manual_storage = ManualCaptureStorage(self.manual_root)
+            record["flight_context"] = context or {}
+        storage = self.manual_storage if manual else self.storage
+        if storage is None:
+            raise RuntimeError("Automatic capture is disabled")
         try:
             with self._freeze_physics() as paused:
                 with hide_flight_guides(self.viewport.stage):
-                    self._prepare_sensor_frame(record, true_state, paused.physical_snapshot["pose"][0])
+                    self._prepare_sensor_frame(record, true_state, paused.physical_snapshot["pose"][0], storage=storage)
                     try:
                         self.sensor_viewport.updates_enabled = True
                         yield from self.factory.capture_pair_steps(frame_id, self.camera_path)
@@ -193,7 +222,7 @@ class Group2Capture:
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
             record.update(self._group2_alignment(record))
-            record = self.storage.commit_pair(
+            record = storage.commit_pair(
                 record,
                 realtime_rgb=Path(self.factory.output_dir) / f"rgb_rt_{frame_id:04d}.png",
                 pathtraced_rgb=Path(self.factory.output_dir) / f"rgb_pt_{frame_id:04d}.png",
@@ -211,9 +240,9 @@ class Group2Capture:
             raise
 
     def _build_frame_record(self, *, frame_id: int, episode: int, seed: int, step: int, dt_s: float, true_state):
-        """Build the pre-render record with unchanged fields/order and an isolated single-Inspector truth snapshot."""
+        """Build the pre-render record with capture identity and an isolated single-Inspector truth snapshot."""
         return {
-            "schema_version": "group3-live-capture-v2", "frame_id": frame_id,
+            "schema_version": "group3-live-capture-v2", "frame_id": frame_id, "run_id": self.output.name,
             "episode_id": episode, "seed": seed, "control_step": step,
             "sim_time_s": step * dt_s, "dt_s": dt_s, "state_source": "truth",
             "capture_backend": "independent_viewport_capture", "factory_sha256": FACTORY_SHA256,
@@ -225,7 +254,7 @@ class Group2Capture:
             "units": "m-rad-s", "quaternion_order": "xyzw",
         }
 
-    def _prepare_sensor_frame(self, record: dict, true_state, body_world_pose):
+    def _prepare_sensor_frame(self, record: dict, true_state, body_world_pose, *, storage=None):
         """Check truth/snapshot agreement, synchronize the camera and prepare staging/calibration while frozen."""
         body_world = np.asarray(body_world_pose)
         truth_position = np.asarray(true_state.position_m).reshape(-1, 3)[0]
@@ -240,7 +269,7 @@ class Group2Capture:
         record["camera_in_body_transform"] = [list(row) for row in self.sensor_camera.camera_in_body]
         record["body_world_pose_xyzw_gt"] = body_world.tolist()
         self.factory.initialize(self.camera_path)
-        self.factory.output_dir = str(self.storage.prepare_frame())
+        self.factory.output_dir = str((storage or self.storage).prepare_frame())
         camera = self.sensor_camera.camera
         record["camera_calibration"] = {
             "projection": str(camera.GetProjectionAttr().Get()),
@@ -270,7 +299,7 @@ class Group2Capture:
         inspector = self.scene.get("source_contract", {}).get("inspector", {})
         folder = f"step_{record['control_step']:08d}"
         return {
-            "group2_schema_reference": GROUP2_SCHEMA_REFERENCE, "group2_schema_sha256": GROUP2_SCHEMA_SHA256,
+            "group2_schema_reference": self.schema_reference, "group2_schema_sha256": GROUP2_SCHEMA_SHA256,
             "group2_contract_scope": "continuous_flight_rgb_camera_and_pair_subset",
             "cameras": {self.camera_path: {
                 "strategy": "continuous_physx_flight", "camera_path": self.camera_path,
@@ -299,7 +328,10 @@ class Group2Capture:
 # ========================================================================================================
 def load_verified_factory_class(root: str):
     """Verify both executable files, isolate Factory imports and leave shared source/cache paths untouched."""
-    path = Path(root).expanduser().resolve() / "factory" / "replicator.py"
+    factory_root = Path(canonical_group2_factory_root(root)).expanduser().resolve()
+    if factory_root == runtime_asset_path("group2_factory").resolve():
+        verify_runtime_assets("group2")
+    path = factory_root / "factory" / "replicator.py"
     source = path.read_bytes()
     digest = hashlib.sha256(source).hexdigest()
     if digest != FACTORY_SHA256:
@@ -326,6 +358,14 @@ def load_verified_factory_class(root: str):
     # Execute verified bytes without creating __pycache__ beside the external source.
     exec(compile(source, str(path), "exec"), module.__dict__)
     return module.ReplicatorManager
+
+
+def _verified_schema_path() -> str:
+    """Require the reviewed capture contract before recording its provenance on any new image pair."""
+    path = Path(GROUP2_SCHEMA_REFERENCE).expanduser().resolve()
+    if hashlib.sha256(path.read_bytes()).hexdigest() != GROUP2_SCHEMA_SHA256:
+        raise RuntimeError(f"Group 2 capture schema changed; restore its pinned bytes: {path}")
+    return str(path)
 
 
 def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_view=None):

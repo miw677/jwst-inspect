@@ -26,5 +26,7 @@ cd -- "${INSPECTION_ROOT}"
 dashboard_module="interface.dashboard.dashboard_workstation"
 if [[ "${1:-}" == "--serve" ]]; then
     dashboard_module="launchers.run_dashboard"
+elif [[ "${1:-}" == "--stream-worker" ]]; then
+    dashboard_module="interface.workstation_backend"
 fi
 exec "${dashboard_python}" -u -B -m "${dashboard_module}" "$@"

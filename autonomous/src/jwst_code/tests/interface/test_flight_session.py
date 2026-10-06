@@ -1,0 +1,184 @@
+"""Session lifecycle protects old results, exclusive Start and owned GPU cancellation."""
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from autonomous.evaluation.artifact_io import atomic_json, read_json
+from interface.flight_control import FlightControl
+from interface.flight_session import FlightSession, read_session, request_session
+from interface.run_config import defaults, validate_config
+from interface.task_storage import TaskStorage
+
+
+def make_session(root, layout="dashboard"):
+    store = TaskStorage(root, layout=layout)
+    run_id, directory = store.create("flight", "scripted_webrtc")
+    config = defaults()
+    config["capture"]["enabled"] = False
+    child = {"id": run_id + "_group1", "scene": "group1", "job_id": "123", "backend": "slurm",
+             "owns_allocation": True, "state": "running", "result_layout": "metrics"}
+    atomic_json(directory / "comparison.json", {"id": run_id, "created_at": 1, "config": config,
+                "storage_root": str(root), "storage_layout": layout, "children": [child]})
+    args = SimpleNamespace(run_id=child["id"], out_dir=str(directory / "metrics"))
+    return FlightSession(args, config), args, config
+
+
+@pytest.mark.parametrize("layout", ["dashboard", "cli"])
+def test_restart_has_new_id_keeps_old_csv_and_uses_same_allocation(tmp_path, layout):
+    session, args, config = make_session(tmp_path, layout)
+    original = Path(args.out_dir)
+    (original / "telemetry.csv").write_text("step\n1\n")
+    atomic_json(original / "stream.json", {"run_id": args.run_id, "job_id": "123", "signal_port": 49100})
+    session.publish("idle")
+    requested = deepcopy(config)
+    requested['u2_handoff'] = True
+    requested["episode_length_steps"] = 6000
+    request_session(original, "start", config=requested)
+    with pytest.raises(ValueError, match="already requested"):
+        request_session(original, "start", config=requested)
+    settings = session.next_config()
+    assert session.next_config() is None
+    session.new_flight(args, settings)
+    assert Path(args.out_dir) != original
+    assert (original / "telemetry.csv").read_text() == "step\n1\n"
+    assert read_session(args.out_dir)["current_run_id"] != read_json(original.parent / "comparison.json")["id"]
+    saved = read_json(Path(args.out_dir).parent / "comparison.json")
+    assert saved["config"]["episode_length_steps"] == 6000
+    assert saved["children"][0]["job_id"] == "123"
+    assert read_json(Path(args.out_dir) / "stream.json")["run_id"] == args.run_id
+    assert Path(args.group2_storage_root) == tmp_path / 'group2/auto_capture' / saved['id']
+    assert Path(args.group2_manual_storage_root) == tmp_path / 'group2/manual_capture' / saved['id']
+    assert Path(args.group2_retention_root) == tmp_path / 'group2/auto_capture'
+    assert Path(args.u2_handoff_root) == tmp_path / 'group2/u2_handoff/scripted' / saved['id']
+
+
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_session_restart_respects_u2_choice(tmp_path, enabled):
+    session, args, config = make_session(tmp_path)
+    args.u2_handoff_root = str(tmp_path / 'previous_handoff')
+    config.pop('u2_handoff')
+    if enabled is not None:
+        config['u2_handoff'] = enabled
+    session.new_flight(args, config)
+    assert bool(args.u2_handoff_root) is (enabled is True)
+    assert not (tmp_path / 'group2/u2_handoff').exists()
+
+
+def test_stop_retains_session_but_close_and_signal_end_it(tmp_path):
+    session, args, config = make_session(tmp_path)
+    control = FlightControl(args.out_dir, session=session)
+    try:
+        session.publish("running")
+        FlightControl.request(args.out_dir, "stop")
+        assert control.command() == "stop" and not session.closing()
+        session.publish("idle")
+        request_session(args.out_dir, "close_session")
+        assert session.closing() and control.command() == "stop"
+        with pytest.raises(ValueError, match="Start"):
+            request_session(args.out_dir, "start")
+    finally:
+        control.close()
+    session2, args2, _ = make_session(tmp_path)
+    control2 = FlightControl(args2.out_dir, session=session2)
+    try:
+        control2._request_stop_from_signal()
+        assert session2.closing()
+    finally:
+        control2.close()
+
+
+def test_start_rejects_active_and_resource_changes(tmp_path):
+    session, args, config = make_session(tmp_path)
+    with pytest.raises(ValueError, match="Start"):
+        request_session(args.out_dir, "start")
+    session.publish("idle")
+    config["gpu_slices"] += 1
+    with pytest.raises(ValueError, match="gpu_slices"):
+        request_session(args.out_dir, "start", config=config)
+    assert not (session.directory / "start_request.json").exists()
+
+
+def test_session_pointer_cannot_escape_result_siblings(tmp_path):
+    folder = tmp_path / "flight/metrics"
+    folder.mkdir(parents=True)
+    atomic_json(folder / "session_link.json", {"directory": str(tmp_path.parent / "elsewhere")})
+    with pytest.raises(ValueError, match="Invalid flight session"):
+        read_session(folder)
+
+
+def test_dashboard_reuses_idle_session_without_second_submission(manager, monkeypatch):
+    session, args, config = make_session(manager.root)
+    session.publish("idle")
+    atomic_json(Path(args.out_dir) / "status.json", {"state": "stopped"})
+    monkeypatch.setattr(manager, "capabilities", lambda: {"can_launch": True, "stream_client": True})
+    monkeypatch.setattr(manager.backend, "validate_allocation", lambda *args: None)
+    item = manager.start(config)
+    assert item["id"] == session.state["current_run_id"]
+    assert session.next_config() == validate_config(config)
+    assert not any(call[0][0] == "sbatch" for call in manager.calls)
+
+
+def test_close_cancels_owned_allocation_but_not_borrowed(manager):
+    session, args, config = make_session(manager.root)
+    item_path = Path(args.out_dir).parent / "comparison.json"
+    item = read_json(item_path)
+    item["children"][0]["owns_allocation"] = False
+    atomic_json(item_path, item)
+    manager.control(item["id"], "close_session")
+    assert session.closing()
+    assert not any(call[0][0] == "scancel" for call in manager.calls)
+    item["children"][0]["owns_allocation"] = True
+    atomic_json(item_path, item)
+    manager.control(item["id"], "close_session")
+    assert any(call[0][0] == "scancel" for call in manager.calls)
+
+
+def test_two_flights_in_one_application_keep_results_and_apply_new_settings(tmp_path, monkeypatch):
+    """Exercise the actual session loop, idle command handoff and shared configuration application."""
+    import sys
+    from types import ModuleType
+    from interface.isaac.isaac_simulation_adapter import run_interactive_session
+    import interface.isaac.isaac_flight_controls as ui
+
+    original, args, config = make_session(tmp_path)
+    args.visualizer = ["kit"]
+    args.radial_gain_per_s = 0.5  # Old first-launch overrides must not overwrite the second draft.
+    args.episodes, args.seed, args.max_steps, args.continuous = 1, 50, 8000, True
+    original_metrics = Path(args.out_dir)
+    panels, calls, stages = [], [], []
+    class Panel:
+        def __init__(self, control, *, config, session):
+            panels.append(self)
+            self.control, self.session = control, session
+        def close(self):
+            pass
+    def update():
+        current = panels[-1]
+        if len(calls) == 1:
+            selected = deepcopy(config)
+            selected["episode_length_steps"] = 100
+            selected.update(episodes=2, seed=77, continuous=False)
+            selected["scripted"]["radial_gain_per_s"] = .4
+            request_session(current.control.path.parent, "start", config=selected)
+        else:
+            request_session(current.control.path.parent, "close_session")
+    def fly(arguments, *, run_config, session):
+        calls.append((arguments.out_dir, deepcopy(run_config)))
+        session.publish("running")
+        Path(arguments.out_dir, "telemetry.csv").write_text(f"flight\n{len(calls)}\n")
+        return {"gate": {"gate_green": True}}
+    monkeypatch.setattr(ui, "IsaacFlightControls", Panel)
+    omni, usd = ModuleType("omni"), ModuleType("omni.usd")
+    omni.usd = usd
+    usd.get_context = lambda: SimpleNamespace(new_stage=lambda: stages.append(True))
+    monkeypatch.setitem(sys.modules, "omni", omni)
+    monkeypatch.setitem(sys.modules, "omni.usd", usd)
+    result = run_interactive_session(args, config, SimpleNamespace(is_running=lambda: True, update=update), fly)
+    assert result["gate"]["gate_green"] and len(calls) == 2 and stages == [True]
+    assert calls[1][1]["episode_length_steps"] == 100
+    assert (calls[1][1]["episodes"], calls[1][1]["seed"], calls[1][1]["continuous"]) == (2, 77, False)
+    assert calls[1][1]["scripted"]["radial_gain_per_s"] == .4
+    assert (original_metrics / "telemetry.csv").read_text() == "flight\n1\n"
+    assert read_session(original_metrics)["state"] == "closed"

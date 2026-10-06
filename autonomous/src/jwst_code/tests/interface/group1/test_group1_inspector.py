@@ -8,17 +8,18 @@ from autonomous.environment.definitions import FreeFlyerConfig
 from interface.group1 import group1_inspector as inspector
 
 
-def test_profile_preserves_original_acceleration_with_ideal_actuation_and_applies_once():
+def test_owned_profile_has_stable_authority_and_applies_once():
     old = FreeFlyerConfig()
     new = inspector.inspector_mission(old)
-    assert new.mass_kg == pytest.approx(144.1271844335633)
-    assert new.max_thrust_n / new.mass_kg == pytest.approx(old.max_thrust_n / old.mass_kg)
-    assert new.max_torque_nm / new.inertia_kgm2 == pytest.approx(old.max_torque_nm / old.inertia_kgm2)
+    assert new.mass_kg == pytest.approx(162.0984769557653)
+    assert (new.max_thrust_n, new.max_torque_nm) == (8.0, 6.0)
+    assert new.max_thrust_n / new.mass_kg == pytest.approx(.049352714172)
+    assert new.max_torque_nm / new.inertia_kgm2 == pytest.approx(6. / 70.6948394922)
     assert new.thruster_model is None
     assert inspector.inspector_mission(new) is new
     assert new.velocity_limit_mps == old.velocity_limit_mps
     assert new.angular_velocity_limit_radps == old.angular_velocity_limit_radps
-    assert new.center_of_mass_body_m == pytest.approx((.05721663859869156, 0., 0.))
+    assert new.center_of_mass_body_m == pytest.approx((.048559820991595025, 0., 0.))
     with pytest.raises(ValueError, match="pinned"):
         inspector.inspector_mission(replace(new, mass_kg=56.5067))
     metadata = inspector.inspector_metadata(new)
@@ -31,7 +32,7 @@ def test_profile_preserves_original_acceleration_with_ideal_actuation_and_applie
 def test_published_thrusters_remain_an_explicit_idempotent_reference_mode():
     new = inspector.inspector_mission(FreeFlyerConfig(), use_published_thrusters=True)
     assert new.max_thrust_n == pytest.approx(.0125)
-    assert new.max_torque_nm == pytest.approx(.028167042874533817)
+    assert new.max_torque_nm == pytest.approx(.02884170135295086)
     assert len(new.thruster_model['names']) == 28
     assert new.velocity_limit_mps < .03
     assert inspector.inspector_mission(new) is new
@@ -62,12 +63,12 @@ def test_ideal_search_can_increase_authority_and_braking_tracks_selected_force()
     from autonomous.environment.definitions import ScriptedControllerConfig
     from autonomous.environment.parameter_settings import build_scripted_config
     from autonomous.environment.parameter_settings import control_space
-    from interface.dashboard.dashboard_learning import learning_base_config
+    from interface.learning_requests import learning_base_config
 
     config = learning_base_config('jwst')
     space = control_space(config)
     mission = inspector.inspector_mission(FreeFlyerConfig())
-    for name, lower, upper in (('max_thrust_n', 3., 12.), ('max_torque_nm', 1.5, 6.)):
+    for name, lower, upper in (('max_thrust_n', 3., 12.), ('max_torque_nm', 1.5, 8.)):
         assert space[name]['low'] == space[name]['minimum'] == pytest.approx(lower)
         assert space[name]['high'] == space[name]['maximum'] == pytest.approx(upper)
         assert space[name]['step'] == pytest.approx(.05)
@@ -83,7 +84,7 @@ def test_ideal_search_can_increase_authority_and_braking_tracks_selected_force()
 def test_native_mass_camera_and_collision_authoring(tmp_path, monkeypatch):
     """Use a small fixture visual to check USD APIs, principal axes, optics and repeated configuration."""
     pytest.importorskip("pxr.Usd")
-    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdLux
     from pathlib import Path
 
     visual_path = tmp_path / "visual.usda"
@@ -93,12 +94,18 @@ def test_native_mass_camera_and_collision_authoring(tmp_path, monkeypatch):
     cube = UsdGeom.Cube.Define(visual, "/World/VeritasH/Body")
     cube.CreateSizeAttr(1.)
     UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
+    for lamp in inspector.PROFILE['lamps']:
+        light = UsdLux.SphereLight.Define(visual, '/World/VeritasH/' + lamp['path']).GetPrim()
+        UsdLux.ShapingAPI.Apply(light)
+        light.CreateAttribute('photometric:power', Sdf.ValueTypeNames.Float).Set(999)
+        light.GetAttribute('inputs:radius').Set(.01)
     visual.GetRootLayer().Save()
     spec = tmp_path / "inspector_spec.yaml"
     spec.write_text("fixture version")
     monkeypatch.setattr(inspector, "PROFILE", {
         **inspector.PROFILE, "asset_usd": str(visual_path), "source_spec": str(spec),
         "source_sha256": hashlib.sha256(spec.read_bytes()).hexdigest(),
+        "collision_box_body_m": {'size': [1, 1, 1], 'center': [0, 0, 0]},
     })
     layer = Sdf.Layer.CreateAnonymous()
     layer.TransferContent(Sdf.Layer.FindOrOpen(str(Path(inspector.__file__).with_name("group1_scene") / "inspector.usda")))
@@ -117,6 +124,11 @@ def test_native_mass_camera_and_collision_authoring(tmp_path, monkeypatch):
     np.testing.assert_allclose(reconstructed, inspector.INERTIA_BODY, atol=2e-6)
     assert body.GetAttribute("physxRigidBody:enableGyroscopicForces").Get()
     assert body.GetCustomDataByKey('group3_actuation') == 'ideal-wrench-v1'
+    for lamp in inspector.PROFILE['lamps']:
+        light = stage.GetPrimAtPath('/Inspector/Visual/' + lamp['path'])
+        assert 'PhotometricAreaLightAPI' in light.GetMetadata('apiSchemas').GetAddedOrExplicitItems()
+        assert light.GetAttribute('photometric:power').Get() == pytest.approx(lamp['inputs']['photometric:power'])
+        assert UsdGeom.Imageable(light).ComputeVisibility() == 'inherited'
     assert not UsdPhysics.RigidBodyAPI(stage.GetPrimAtPath("/Inspector/Visual")).GetRigidBodyEnabledAttr().Get()
     assert not UsdPhysics.CollisionAPI(stage.GetPrimAtPath("/Inspector/Visual/Body")).GetCollisionEnabledAttr().Get()
     collision = UsdGeom.Xformable(stage.GetPrimAtPath("/Inspector/Collision"))
@@ -131,6 +143,9 @@ def test_native_mass_camera_and_collision_authoring(tmp_path, monkeypatch):
     assert camera.GetFocalLengthAttr().Get() == pytest.approx(.16)
     assert 2464 * camera.GetFocalLengthAttr().Get() / camera.GetHorizontalApertureAttr().Get() == pytest.approx(4637.68116)
     assert 2056 * camera.GetFocalLengthAttr().Get() / camera.GetVerticalApertureAttr().Get() == pytest.approx(4637.68116)
+    inspector.PROFILE['collision_box_body_m']['size'][0] = 2
+    with pytest.raises(ValueError, match='collision box'):
+        inspector.configure_inspector(stage, '', mission)
     spec.write_text("changed source")
     with pytest.raises(RuntimeError, match="specification changed"):
         inspector.configure_inspector(stage, "", mission)

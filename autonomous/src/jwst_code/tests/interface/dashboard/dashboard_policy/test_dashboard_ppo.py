@@ -1,5 +1,5 @@
 """Common policy descriptors expose compatible checkpoint playback without claiming model quality."""
-from interface.dashboard.dashboard_config import describe_policies
+from interface.run_config import describe_policies
 
 
 def test_learned_policy_checkpoint_requirements_are_described_by_the_backend():

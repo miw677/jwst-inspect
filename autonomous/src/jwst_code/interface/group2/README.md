@@ -1,14 +1,40 @@
 # Group 2 Data Interface
 
+**Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
+refer to records outside this package. Those records are not included in a `jwst_code` checkout;
+the package documentation and source links remain clickable.
+
 This directory owns the boundary between Group 2 sensor/perception outputs and
 the Group 3 mission observation. It does not own the perception model,
 controller, mission rules, coverage state, abort state, or simulator dynamics.
 
+## Fixed capture dependencies
+
+The default Factory root is
+`/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation`.
+The deployment manifest `../runtime_assets.json` pins only the cross-team files this adapter uses:
+`factory/replicator.py` and `factory/class_labels.py` beneath that Factory root, plus
+`group2/interface/synthetic_schema_v2.json` beneath the snapshot root.
+The first two keep their reviewed source hashes; the schema is verified
+before sensor creation and its fixed path/hash appear in image metadata. Capture uses the same renderer
+and settings as before; the change removes mutable upstream file references.
+
+The two historical default roots (`/data/groups/benchmark/source/src/generation` and
+`/data/groups/benchmark/synthetic_data_factory`) resolve to the fixed copy, including old saved run
+configurations. Explicit custom roots keep their meaning and remain strictly hash checked. Other
+offline Factory modules are not imported by live capture.
+
+There is **no Group 2 neural model in the active flight loop**. Scripted and BC still consume truth state;
+BC learning does not initialize this capture adapter. The prediction adapter below is a contract for a
+future supplied model, not an enabled inference pipeline. A later perception integration must pin its
+weights, configuration, labels, preprocessing and inference code together. Public Isaac/Python packages
+remain runtime dependencies outside this cross-team snapshot.
+
 ## Live paired capture
 
-`Group2Capture` keeps a single lifecycle for standalone and resident-seat execution:
+`Group2Capture` keeps a single lifecycle for camera-enabled standalone and workstation flights:
 
-1. Initialize the hidden sensor viewport, verified Factory renderer and storage.
+1. Verify the schema and Factory snapshot, then initialize the hidden sensor viewport and storage.
 2. Begin an episode, retaining stream-wide frame IDs across episodes.
 3. Build the pre-action record and enter the existing Isaac physics/display guard.
 4. Check the physical snapshot against the supplied truth state, synchronize the camera and prepare staging.
@@ -16,7 +42,7 @@ controller, mission rules, coverage state, abort state, or simulator dynamics.
 6. Disable sensor updates, restore guides/display and verify unchanged physics before publishing the pair.
 7. Record the commanded action and next-step telemetry, finalize the episode, then release owned resources.
 
-`capture()` and `capture_async()` drive the same `_capture_frame_steps()` generator with different application
+`capture()` drives the shared `_capture_frame_steps()` generator using synchronous application
 update functions. Physics guarding and camera transforms stay in the Isaac/core interfaces; this module only
 checks that the capture inputs agree. Storage continues to own publication, CSV output and retention.
 
@@ -205,3 +231,126 @@ no compatible Group 2 state estimator or readable published model exists. A
 closed-loop integration additionally needs preprocessing and checkpoint
 versions, camera-to-inspector extrinsics, target-frame conventions, confidence
 handling, and synchronized temporal inputs for velocity.
+
+## Automatic and one-shot storage
+
+New automatic archives use auto_capture; old group2_capture roots remain supported by the reader.
+manual_capture.py owns permanent manual RT/PT pairs and a combined flight_data.csv. group2_capture.py
+selects the destination while sharing the frozen camera/renderer path; no second capture algorithm exists.
+Manual-only initialization creates no automatic archive or retention eviction.
+
+## Our runtime delivery package
+
+Ordinary Scripted and BC flights export a separate package after the flight. Dashboard and CLI use the
+same native callbacks. BC model-selection flights, Step 5 validation and DAgger sampling also export;
+teacher searches/collection and numerical training epochs do not. Nothing moves out of the existing
+flight, learning, model or photo directories.
+
+```text
+jwst_output/group2/
+├─ auto_capture/<flight-id>/                  existing automatic images
+├─ manual_capture/<flight-id>/                existing manual images
+└─ u2_handoff/
+   ├─ scripted/<flight-id>/
+   └─ bc/<flight-or-learning-task-id>/         learning keeps stage/trial/round/case subdirectories
+      └─ <native flight package>/
+         ├─ manifest.json                    source/configuration, model hash, actual status, file hashes
+         ├─ contract.json                    fields, units, timing and permitted use
+         ├─ flight_records/                  original numerical CSVs, configuration and results copied intact
+         ├─ photos_index.json                references to retained images; images are not embedded
+         ├─ tools/                           two standalone standard-library validator modules
+         └─ episode_0001/                    one directory per actual flight episode
+            ├─ episode.json
+            ├─ truth_state.csv               actual reset + post-step states; offline labels
+            ├─ observations.csv              actual pre-step policy observation and simulation timing
+            ├─ commands.csv                  requested command and actual applied actuator wrench
+            ├─ events.csv                    phase, manoeuvre, safety and episode events
+            ├─ controller_inputs.jsonl        navigation/context; BC also records its actual model input
+            └─ teacher_labels.jsonl           DAgger only: teacher suggestions, separate from BC commands
+```
+
+Direct native launches with an explicit output location keep a nearby `u2_handoff/` folder. Managed
+multi-worker Headless flights create separate child packages plus a collection manifest; no concurrent
+writers merge their CSVs. Missing/failed/interrupted children stay visible in that manifest.
+
+The recorder copies existing inputs; it never calls the controller again or rebuilds a noisy observation.
+BC's optional inference snapshot comes from the same encoding and forward pass that generated the action.
+The feature vector is the encoded input before the model's internal normalization, with history order
+and feature layout recorded. A DAgger label is copied from its existing teacher query, not executed as
+the command. Manual/recovery rows retain their control mode and must not be mistaken for demonstrations.
+
+Truth, teacher labels, events and full original records are for offline audit/training/evaluation with
+the appropriate label split. The ordinary observation stream is still truth-derived simulation input;
+this export does not install perception inference. New native v2 records set `receipt_time_s` equal to
+`acquisition_time_s` for every valid observation and declare `sensor_latency_modelled=false` in the
+manifest. This describes immediate simulation availability, not measured sensor/network latency.
+The existing `available_at_sim_time_s` field remains. Native flights do not inject dropped packets;
+synthetic dropout fixtures still use `obs_valid=0` and a blank receipt time. Legacy native v1 packages
+remain readable under their original blank-receipt convention; retained evidence is not rewritten.
+
+Only completed state transitions are committed. Stop or safety termination keeps the valid prefix and
+actual result; a partial export is not a successful mission. Export failure is reported in the original
+run manifest/log without disabling flight or safety. Final hashes are written on clean close; abrupt
+process termination can leave an unfinalized package that the receiver must reject as final evidence.
+
+Photos remain subject to existing retention and filesystem permissions. `photos_index.json` records
+external paths and export-time existence; copying only this package does not copy those images. BC has
+no new capture support from this change, so its photo index can be empty. Checkpoints are identified by
+path/hash rather than duplicated into the handoff.
+
+Inside one completed native package, the receiving team can run without Torch or Isaac:
+
+```bash
+python tools/u2_native_validation.py .
+```
+
+From the repository, the common entry point accepts native, collection and synthetic package roots:
+
+```bash
+python -m interface.group2.u2_handoff validate /path/to/package
+python -m interface.group2.u2_handoff consume /path/to/package/episode_0001 --window 10
+```
+
+New native schema is `group3-u2-native-package-v2`. Passing its checks establishes format/identity/continuity
+only, not flight-gate success or Group 2 acceptance. Check the copied `gate.json` for flight quality.
+The export defaults off. Before a flight, select **Export U2 handoff package** beside Dashboard's capture
+switch, or use CLI `--u2-handoff`; `--no-u2-handoff` explicitly disables it. Managed flight settings also
+accept `--set u2_handoff=true` / `false`. BC learning has the same choice for its eligible sampling and
+validation flights. The choice is independent of image capture and works in Headless and WebRTC.
+Saved explicit settings are retained, so check the switch when reusing an older run configuration.
+Dashboard shows a **Flight delivery packages** list in Scripted and BC history, with paths and status.
+**Saved** means finalized, including a cleanly stopped flight; it does not mean the mission passed.
+See [HOW_TO_USE](../../HOW_TO_USE.md) for entry-point commands.
+
+The original integration and October 4 default-off/native v2 timing update are synchronized to the
+personal workstation's `BC_V2` checkout. The timing update has local regression coverage and server file/syntax
+verification; native flight checks below predate it. The earlier workstation regression
+passed 1,609 tests; 270 targeted tests checked the later lifecycle fixes. All 429 frozen-file hashes matched.
+The synthetic package validator passed 127 checks with no failures and one receiving-acceptance skip.
+Native WebRTC and managed CLI BC packages passed 119 and 95 checks respectively, each with no failures
+and two skips. DAgger sampling/retraining, paired model comparisons and Roman recording
+were exercised in separate short native runs. Finalization preserves the finished operator/capture files
+and external photo links. These execution/format checks do not qualify a BC model or replace receiving-team
+acceptance. See workstation evidence (`../../../outputs/u2_workstation_validation_2026-10-03/RESULTS.md`).
+
+After correcting Solar's v3 adapter, fresh background-only and force-enabled native runs each completed
+10 steps. Their packages passed 91 and 96 checks, with no failures and two skips each. Runtime metadata
+confirms the ephemeris updater, and the enabled case recorded finite, nonzero external forces/torques.
+These are the Solar connection checks; the earlier scene-only test did not start that updater.
+
+## David's separate temporal fault fixtures
+
+Adapted from David Trott's [MR !1](https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/merge_requests/1),
+commit `dc3cf8bedb74a7bca983472346ad0c4e06ac4391`. `u2_handoff.py` retains his command interface:
+
+```bash
+python -m interface.group2.u2_handoff generate --out /path/to/new-fixture-directory
+python -m interface.group2.u2_handoff validate /path/to/new-fixture-directory
+python -m interface.group2.u2_handoff consume /path/to/new-fixture-directory/fault_observation_dropout --window 10
+```
+
+This generator uses a Simple stand-in integrator and deliberately injected timing faults. It is useful
+for testing a temporal reader, but is not a current Inspector/PhysX flight. New fixtures are explicitly
+`v0.2-provisional`, with current vocabulary and stronger file/semantic checks; the original v0.1 package
+remains readable. It includes standalone receiver tools. Native exports never inject these faults.
+Both formats remain provisional until the receiving team agrees and verifies its own consumer.

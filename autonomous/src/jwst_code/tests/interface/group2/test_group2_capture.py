@@ -21,6 +21,27 @@ import sys
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def capture_schema(tmp_path, monkeypatch):
+    """Supply verified contract bytes without depending on any workstation snapshot."""
+    path = tmp_path / 'synthetic_schema_v2.json'
+    path.write_bytes(b'{"fixture": "capture-contract"}')
+    monkeypatch.setattr(capture_module, 'GROUP2_SCHEMA_REFERENCE', str(path))
+    monkeypatch.setattr(capture_module, 'GROUP2_SCHEMA_SHA256', hashlib.sha256(path.read_bytes()).hexdigest())
+    return path
+
+
+def test_capture_schema_provenance_requires_the_reviewed_bytes(capture_schema):
+    """Never label a changed or missing schema as the reviewed contract."""
+    assert capture_module._verified_schema_path() == str(capture_schema.resolve())
+    capture_schema.write_bytes(b'{}')
+    with pytest.raises(RuntimeError, match='schema changed'):
+        capture_module._verified_schema_path()
+    capture_schema.unlink()
+    with pytest.raises(FileNotFoundError):
+        capture_module._verified_schema_path()
+
+
 def test_external_source_is_verified_before_execution(tmp_path, monkeypatch):
     """Reject unreviewed Factory bytes and execute the matching source without writing its cache."""
     folder = tmp_path / "factory"
@@ -40,6 +61,35 @@ def test_external_source_is_verified_before_execution(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="class_labels source changed"):
         capture_module.load_verified_factory_class(str(tmp_path))
     assert not (folder / "__pycache__").exists()
+
+
+def test_pinned_factory_is_verified_before_any_source_execution(tmp_path, monkeypatch):
+    """The snapshot verifier runs before imported code; explicit custom roots still use byte guards."""
+    root = tmp_path / 'frozen'
+    root.mkdir()
+    monkeypatch.setattr(capture_module, 'runtime_asset_path', lambda name: root)
+    monkeypatch.setattr(capture_module, 'canonical_group2_factory_root', lambda value: str(root))
+    def reject_changed_bundle(group):
+        assert group == 'group2'
+        raise RuntimeError('pinned bundle changed')
+    monkeypatch.setattr(capture_module, 'verify_runtime_assets', reject_changed_bundle)
+    with pytest.raises(RuntimeError, match='pinned bundle changed'):
+        capture_module.load_verified_factory_class('/data/groups/benchmark/source/src/generation')
+
+
+def test_factory_cannot_import_unpinned_offline_modules(tmp_path, monkeypatch):
+    """Verified capture bytes still cannot reach mutable offline Factory modules through package imports."""
+    folder = tmp_path / 'factory'
+    folder.mkdir()
+    source = folder / 'replicator.py'
+    source.write_text('from factory.capture_diagnostics import begin\n')
+    labels = folder / 'class_labels.py'
+    labels.write_text('MARKER = 42\n')
+    monkeypatch.setattr(capture_module, 'FACTORY_SHA256', hashlib.sha256(source.read_bytes()).hexdigest())
+    monkeypatch.setattr(capture_module, 'FACTORY_LABELS_SHA256', hashlib.sha256(labels.read_bytes()).hexdigest())
+    with pytest.raises(ImportError, match='Offline Factory hook'):
+        capture_module.load_verified_factory_class(str(tmp_path))
+
 
 def test_viewport_backend_waits_for_complete_png_and_avoids_movie_capture(tmp_path):
     """Wait for delayed PNG completion through both drivers without using Factory movie capture."""
@@ -127,6 +177,7 @@ def test_factory_pair_only_selects_capture_renderers(monkeypatch):
 def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_path):
     """Keep transition identity tied to the captured episode rather than the next auto-reset episode."""
     capture = object.__new__(Group2Capture)
+    capture.manual_storage = None
     capture.output = tmp_path
     frame = {"frame_id": 7, "episode_id": 2, "control_step": 99}
     row = {"episode_id": 2, "step": 100, "termination_reason": "success"}
@@ -157,6 +208,8 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
             return SimpleNamespace(Get=lambda: (.1, 1000.))
     monkeypatch.setattr(capture_module, "hide_flight_guides", lambda stage: nullcontext())
     capture = object.__new__(Group2Capture)
+    capture.schema_reference = capture_module._verified_schema_path()
+    capture.manual_storage = None
     capture.output, capture.next_frame_id = tmp_path, 0
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
     capture.storage = Group2Storage(tmp_path / "images", save_mode=1)
@@ -274,6 +327,8 @@ def capture_rig(tmp_path, monkeypatch):
     """Assemble a single capture with actual storage and traceable camera/physics doubles."""
     events = []
     capture = object.__new__(Group2Capture)
+    capture.schema_reference = capture_module._verified_schema_path()
+    capture.manual_storage = None
     capture.output, capture.next_frame_id = tmp_path, 0
     capture.settings = SimpleNamespace(get=lambda key: "RaytracedLighting")
     capture.scene = {"mission_origin_m": [10, -3, 2], "visual_target_center_m": [10, -3, 2]}
@@ -373,6 +428,29 @@ def capture_rig(tmp_path, monkeypatch):
     capture.storage.close()
 
 
+@pytest.mark.parametrize("failure", [None, "renderer", "guard"])
+def test_manual_pair_uses_the_same_physics_guard_without_auto_archive(capture_rig, tmp_path, failure):
+    rig = capture_rig
+    rig.capture.manual_root = tmp_path / "manual_capture"
+    rig.options["failure"] = failure
+    kwargs = dict(episode=1, seed=42, step=100, dt_s=.1, true_state=state(), phase="hover",
+                  manual=True, context={"run_id": "flight-a", "telemetry": "../metrics/telemetry.csv"})
+    if failure:
+        with pytest.raises(RuntimeError):
+            rig.capture.capture(**kwargs)
+        assert not (rig.capture.manual_root / "latest.json").exists()
+    else:
+        photo = rig.capture.capture(**kwargs)
+        assert photo["freeze_check"] == "passed" and photo["phase"] == "hover"
+        assert photo["body_world_pose_xyzw_gt"] == rig.pose
+        assert photo["flight_context"]["run_id"] == "flight-a"
+        assert photo["run_id"] == rig.capture.output.name
+        assert rig.events.index("rt") < rig.events.index("pt") < rig.events.index("guard_exit")
+        assert read_latest(rig.capture.manual_root)["record"]["capture_id"] == photo["capture_id"]
+        assert read_latest(rig.capture.storage.root) is None
+    rig.capture.manual_storage.close()
+
+
 @pytest.mark.parametrize("failure", [None, "position", "attitude", "renderer", "update", "guard", "commit"])
 def test_shared_capture_flow_retains_order_and_failure_records(capture_rig, failure):
     """Keep the freeze/render/restore/publish order, unchanged IDs and partial-result semantics in both drivers."""
@@ -392,6 +470,8 @@ def test_shared_capture_flow_retains_order_and_failure_records(capture_rig, fail
     if failure is None:
         record = take()
         assert record["freeze_check"] == "passed"
+        assert record['group2_schema_reference'] == capture.schema_reference
+        assert record['group2_schema_sha256'] == capture_module.GROUP2_SCHEMA_SHA256
         assert record["control_step"] == 100 and record["sim_time_s"] == 10
         assert record["phase"] == "abort"
         assert record["body_world_pose_xyzw_gt"] == rig.pose

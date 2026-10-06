@@ -15,8 +15,7 @@ import shutil
 
 import torch
 
-from autonomous.behavior_cloning.p2_dataset import write_json
-from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
 from autonomous.behavior_cloning.automl_settings import require_optuna, suggest_parameters, training_space
 
@@ -26,9 +25,17 @@ def run_training_search(reference, options, folder, *, services):
     dataset = services.verify_reference(reference)
     if not torch.cuda.is_available():
         raise RuntimeError("GPU training requested but CUDA is unavailable in this allocation")
-    tune_bc(dataset, folder, space=options["training_space"], trials=options["training_trials"],
-            epochs=options["epochs"], patience=options["patience"], seed=options["seed"],
-            shortlist=options["shortlist"], device="cuda:0")
+    if options.get("training_automl", True):
+        tune_bc(dataset, folder, space=options["training_space"], trials=options["training_trials"],
+                epochs=options["epochs"], patience=options["patience"], seed=options["seed"],
+                shortlist=options["shortlist"], device="cuda:0")
+    else:
+        parameters = {name: item["value"] for name, item in training_space(options["training_space"]).items()}
+        train_candidate(dataset, folder, epochs=options["epochs"], patience=options["patience"],
+                        seed=options["seed"], split_seed=options["seed"], device="cuda:0", evaluate_test=False,
+                        hidden_sizes=(parameters["hidden_width"],) * parameters["hidden_layers"],
+                        learning_rate=parameters["learning_rate"], batch_size=parameters["batch_size"],
+                        history_steps=parameters["history_steps"], weight_decay=parameters["weight_decay"])
     context = read_json(dataset / "learning_context.json", {})
     context["dataset"] = reference
     dataset_seeds = {episode["seed"] for episode in read_json(dataset / "manifest.json")["episodes"]}
@@ -59,6 +66,7 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
             raise ValueError("BC search configuration changed; use a new result directory")
     else:
         state = {"schema": "jwst-bc-automl-v1", "fingerprint": fingerprint, "settings": settings,
+                 "candidate_root": str(output / "candidates"),
                  "state": "running", "trials": [], "importance": {}, "selected": None}
     study = optuna.create_study(
         study_name="bc-training", storage="sqlite:///" + (output / "training.sqlite3").as_posix(),
@@ -71,7 +79,7 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
     study.set_user_attr("fingerprint", fingerprint)
     if not study.trials:
         study.enqueue_trial({key: item["value"] for key, item in space.items()})
-    write_json(path, state)
+    atomic_json(path, state, nonfinite="error", sort_keys=True)
     workers = min(trials, int(os.environ.get("JWST_GPU_WORKERS", "1")))
     if workers < 1:
         raise ValueError("Measured GPU worker count must be positive")
@@ -99,7 +107,7 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
                             entry['state'] = 'pruned'
                         else:
                             raise ValueError('Cannot resume a failed training trial')
-                        write_json(path, state)
+                        atomic_json(path, state, nonfinite="error", sort_keys=True)
                         index += 1
                         continue
                     trial = optuna.trial.Trial(study, frozen._trial_id)
@@ -115,7 +123,7 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
                 entry['attempts'].append(str(directory))
                 entry.update(state='running', directory=str(directory))
                 state.update(state='running', active_trial=index + 1)
-                write_json(path, state)
+                atomic_json(path, state, nonfinite="error", sort_keys=True)
                 task = {'source': str(source), 'directory': str(directory), 'parameters': entry['parameters'],
                         'epochs': epochs, 'patience': patience, 'seed': seed, 'index': index, 'device': device,
                         'dataset_sha256': settings['dataset_sha256'], 'trial_id': trial._trial_id,
@@ -129,20 +137,20 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
                     result = train_search_candidate(task, training_data=training_data, trial=trial)
                     finish_search_candidate(result, entry, trial, study)
                     state['current'] = read_json(directory / 'training_progress.json')
-                    write_json(path, state)
+                    atomic_json(path, state, nonfinite="error", sort_keys=True)
             if pending:
                 finished, _ = wait(pending, return_when=FIRST_COMPLETED)
                 for future in finished:
                     entry, trial = pending.pop(future)
                     finish_search_candidate(future.result(), entry, trial, study)
                     state['current'] = read_json(Path(entry['directory']) / 'training_progress.json')
-                write_json(path, state)
+                atomic_json(path, state, nonfinite="error", sort_keys=True)
     except BaseException as exc:
         for entry in state['trials']:
             if entry['state'] == 'running':
                 entry.update(state='interrupted', error=str(exc))
         state.update(state='interrupted')
-        write_json(path, state)
+        atomic_json(path, state, nonfinite="error", sort_keys=True)
         if pool:
             for process in pool._processes.values():
                 if process.is_alive():
@@ -164,7 +172,7 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
     publish_candidate(completed[0]["directory"], output)
     state.update(active_trial=completed[0]["index"] + 1,
                  current=json.loads((output / "training_progress.json").read_text(encoding="utf-8")))
-    write_json(path, state)
+    atomic_json(path, state, nonfinite="error", sort_keys=True)
     return state
 
 
@@ -181,7 +189,7 @@ def publish_candidate(source, output):
     if config.is_file():
         value = json.loads(config.read_text(encoding="utf-8"))
         value["checkpoint"] = str(output / "policy.pt")
-        write_json(config, value)
+        atomic_json(config, value, nonfinite="error", sort_keys=True)
 
 
 def candidate_hashes(directory):

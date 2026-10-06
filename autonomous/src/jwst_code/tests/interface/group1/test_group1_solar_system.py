@@ -9,39 +9,36 @@ from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
 from interface.group1.group1_solar_system import BODY_PATHS, SOLAR_GUIDES_PATH, SolarSystemScene
 from interface.isaac.isaac_camera_display import hide_flight_guides
+from tests.interface.group1.test_solar_reference_paths import make_reference
 
 
 SCENES = Path(__file__).resolve().parents[3] / "interface/group1/group1_scene"
 
 
 @pytest.fixture
-def solar():
+def solar(tmp_path):
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.Xform.Define(stage, "/World/FlightVisuals")
     background = UsdGeom.Xform.Define(stage, "/World/Group1/SpaceBackground")
     background.GetPrim().GetReferences().AddReference(str(SCENES / "solar_system.usda"))
-    return SolarSystemScene(stage, str(background.GetPath()), target_center_m=[0, 0, 0])
+    manifest, _ = make_reference(tmp_path)
+    return SolarSystemScene(stage, str(background.GetPath()), target_center_m=[0, 0, 0], manifest_path=manifest)
 
 
-def test_packaged_data_is_self_contained_and_retains_all_orbit_families(solar):
-    assert solar.data.GetRootLayer().subLayerPaths == []
-    assert len(solar._curves) == 63
-    for prim in solar.data.Traverse():
-        assert not prim.HasAuthoredReferences() and not prim.HasAuthoredPayloads()
-        assert not prim.IsA(UsdGeom.Mesh) and not prim.IsA(UsdPhysics.Scene)
-        assert not prim.HasAPI(UsdPhysics.RigidBodyAPI)
-    names = {p.GetName() for p in solar.data.Traverse()}
-    assert {"MoonPath", "JWSTPath", "EarthOrbit", "JWSTOrbit", "MercuryOrbit", "VenusOrbit",
-            "MarsOrbit", "JupiterOrbit", "Grid"} <= names
-    assert not solar.data.GetPrimAtPath("/World/Spacecraft/JWST/State")
+def test_v3_paths_do_not_import_another_simulator_or_controller(solar):
+    assert len(solar._curves) == 12
+    for prim in solar.stage.Traverse():
+        assert not prim.IsA(UsdPhysics.Scene) and not prim.HasAPI(UsdPhysics.RigidBodyAPI)
     # The main stage gets only the current sample; Isaac's frames cannot run the ephemeris 21600x faster.
     assert not any(a.GetNumTimeSamples() for p in solar.stage.Traverse() for a in p.GetAttributes())
 
 
 def test_epoch_matches_verified_background_and_keeps_physical_sizes(solar):
-    # Independently measured from Group 1's composed scene at the selected epoch.
-    np.testing.assert_allclose(solar.positions["Earth"], [272840178.9103627, -115070002.72371294, -1185304099.5879905], atol=.01)
-    np.testing.assert_allclose(solar.positions["Sun"], [273043734.4352143, 347063074.66375005, -151486264466.08527], atol=.01)
+    # Independent source-space distance survives the fixed rigid coordinate transform.
+    expected = np.linalg.norm(solar.reference.position('Earth', solar.epoch_et)
+                              - solar.reference.position('JWST', solar.epoch_et))
+    assert np.linalg.norm(solar.positions['Earth']) == pytest.approx(expected)
+    assert solar.positions['Sun'][2] < 0
     assert solar.metadata()["body_names"] == list(BODY_PATHS)
     assert solar.stage.GetPrimAtPath(solar.background_path + "/Bodies/Earth").GetAttribute("radius").Get() == 6371000
 
@@ -56,8 +53,8 @@ def test_orbital_time_changes_translation_but_not_local_axes_or_physics(solar):
     axes = np.asarray(solar.local_to_inertial)[:3, :3].copy()
     origin = np.asarray(solar.local_to_inertial.ExtractTranslation()).copy()
     solar.update(800)
-    assert solar.time_code == pytest.approx(6913 + 800 / 21600)
-    assert np.linalg.norm(np.asarray(solar.local_to_inertial.ExtractTranslation()) - origin) > 1_000_000
+    assert solar.time_code == pytest.approx(solar.epoch_et + 800)
+    assert np.linalg.norm(np.asarray(solar.local_to_inertial.ExtractTranslation()) - origin) > 1_000
     solar.update(86400)
     np.testing.assert_array_equal(np.asarray(solar.local_to_inertial)[:3, :3], axes)
     np.testing.assert_array_equal(solar.positions["JWST"], [0, 0, 0])
@@ -85,7 +82,7 @@ def test_orbit_guides_hide_near_jwst_and_stay_out_of_capture(solar):
 
 
 def test_overview_brightness_is_separate_from_inspection_exposure():
-    stage = Usd.Stage.Open(str(SCENES / "group1_scene.usda"), load=Usd.Stage.LoadNone)
+    stage = Usd.Stage.Open(str(SCENES / "solar_scene.usda"), load=Usd.Stage.LoadNone)
     for path, exposure in (("/World/OverviewCamera", 1), ("/World/Inspector/InspectionCamera", -1)):
         camera = UsdGeom.Camera(stage.GetPrimAtPath(path))
         assert camera.GetExposureAttr().Get() == exposure

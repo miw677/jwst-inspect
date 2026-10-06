@@ -6,11 +6,47 @@ from types import SimpleNamespace
 
 import pytest
 
-from autonomous.evaluation.recorder import atomic_json
+from autonomous.evaluation.artifact_io import atomic_json
 from interface import cli_runtime as cli, task_storage
-from interface.dashboard.dashboard_flights import FlightTasks
-from interface.dashboard.dashboard_learning import LearningTasks
+from interface.flight_tasks import FlightTasks
+from interface.learning_tasks import LearningTasks
 from interface.task_storage import TaskStorage
+
+
+@pytest.mark.parametrize('schema', ['group3-u2-native-package-v1', 'group3-u2-native-package-v2'])
+def test_handoff_catalog_reads_only_existing_delivery_manifests(tmp_path, schema):
+    store = TaskStorage(tmp_path)
+    task_id = '20261003_1200_bc_pipeline_1234'
+    assert store.handoff_packages(task_id) == [] and not tmp_path.joinpath('group2').exists()
+    root = store.handoff_root(task_id)
+    package = root / 'dagger/round_01/flights/workers/case_00000'
+    atomic_json(package / 'manifest.json', {'package_schema': schema,
+                'status': 'completed', 'finalized': True})
+    atomic_json(package / 'flight_records/manifest.json', {'status': 'not a delivery package'})
+    (root / 'validate').mkdir()
+    (root / 'validate/manifest.json').write_text('{broken', encoding='utf-8')
+    records = store.handoff_packages(task_id)
+    assert len(records) == 2
+    assert records[0] == {'path': str(package), 'relative_path': 'dagger/round_01/flights/workers/case_00000',
+                          'stage': 'dagger', 'status': 'completed', 'finalized': True, 'error': ''}
+    assert records[1]['stage'] == 'validate' and records[1]['status'] == 'unavailable'
+    assert records[1]['error']
+    assert store.handoff_packages('a' * 32) == []
+
+
+@pytest.mark.parametrize('schema', ['group3-u2-native-package-v1', 'group3-u2-native-package-v2'])
+def test_flight_api_exposes_existing_parallel_delivery_index(manager, schema):
+    task_id, directory = manager.storage.create('flight', 'scripted_headless')
+    atomic_json(directory / 'comparison.json', {'id': task_id, 'children': []})
+    assert manager.get(task_id)['handoff_packages'] == []
+    root = manager.storage.handoff_root(task_id)
+    atomic_json(root / 'manifest.json', {'schema': 'group3-u2-collection-v1',
+                'status': 'failed', 'finalized': True, 'error': 'A worker failed'})
+    atomic_json(root / 'episode_00001/manifest.json', {'package_schema': schema,
+                'status': 'completed', 'finalized': True})
+    records = manager.get(task_id)['handoff_packages']
+    assert len(records) == 2 and records[0]['error'] == 'A worker failed'
+    assert records[1]['path'] == str(root / 'episode_00001')
 
 
 def test_minute_ids_retry_collisions_without_overwriting(tmp_path, monkeypatch):
@@ -26,7 +62,7 @@ def test_minute_ids_retry_collisions_without_overwriting(tmp_path, monkeypatch):
     second, other = store.create("learning", "bc_train")
     assert first == "20261001_2130_bc_train_4827"
     assert second == "20261001_2130_bc_train_6193"
-    assert folder.parent == other.parent == store.root / "headless/bc"
+    assert folder.parent == other.parent == store.root / 'bc/learning'
     assert (folder / "marker.txt").read_text() == "keep"
 
 
@@ -38,11 +74,12 @@ def test_classified_and_flat_layouts_share_id_lookup(tmp_path, policy, mode):
     dashboard = TaskStorage(tmp_path)
     task_id, folder = cli_store.create("flight", f"{policy}_{mode}")
     atomic_json(folder / "comparison.json", {"id": task_id})
-    assert folder == tmp_path / mode / policy / task_id
+    prefix = tmp_path / policy if policy == 'scripted' else tmp_path / policy / 'flights'
+    assert folder == prefix / 'cli' / mode / task_id
     assert dashboard.directory(task_id, "flight") == folder
     assert list(dashboard.records("flight")) == [folder / "comparison.json"]
     flat_id, flat = dashboard.create("flight", f"{policy}_{mode}")
-    assert flat == tmp_path / flat_id
+    assert flat == prefix / 'dashboard' / mode / flat_id
     assert cli_store.directory(flat_id, "flight") == flat
 
 
@@ -58,7 +95,8 @@ def test_legacy_records_and_artifact_registries_remain_readable(tmp_path):
     assert store.directory(learning_id, "learning") == tmp_path / "learning" / learning_id
     assert len(list(store.records("learning"))) == 2
     assert [item["id"] for item in cli._learning_history(tmp_path)] == [learning_id, new_id]
-    assert store.artifact_registries() == [tmp_path / "learning/artifacts.json", tmp_path / "headless/bc/artifacts.json"]
+    assert store.artifact_registries() == [tmp_path / 'bc/learning/artifacts.json',
+                                         tmp_path / 'learning/artifacts.json', tmp_path / 'headless/bc/artifacts.json']
 
 
 @pytest.mark.parametrize("value", ["../outside", "/absolute", "a" * 31, "20261001_2130_bc_train_4827/other", None])
@@ -81,7 +119,7 @@ def test_classified_path_rejects_symlink_parent(tmp_path):
     root = tmp_path / "cli"
     root.mkdir()
     try:
-        (root / "headless").symlink_to(outside, target_is_directory=True)
+        (root / 'scripted').symlink_to(outside, target_is_directory=True)
     except OSError:
         pytest.skip("Creating symbolic links is unavailable")
     with pytest.raises(ValueError, match="link"):
@@ -107,13 +145,14 @@ def test_cli_submission_control_and_outputs_follow_classified_layout(manager, tm
     assert cli.execute_cli(["--mode", mode, "--output", str(root), "--group2-factory-root", str(tmp_path)]) == 0
     capsys.readouterr()
     task = created[0].list()[0]
-    folder = root / mode / "scripted" / task["id"]
+    folder = root / 'scripted/cli' / mode / task['id']
     assert Path(task["directory"]) == folder and (folder / "comparison.json").is_file()
     assert not (root / "learning").exists() and not (root / "headless/bc").exists()
     command, options = next(call for call in manager.calls if call[0][0] == "sbatch")
     assert Path(options["env"]["OUT_DIR"]) == folder / "metrics"
-    assert Path(options["env"]["GROUP2_STORAGE_ROOT"]) == folder / "group2_capture"
-    assert Path(options["env"]["GROUP2_RETENTION_ROOT"]) == folder.parent
+    assert Path(options['env']['GROUP2_STORAGE_ROOT']) == root / 'group2/auto_capture' / task['id']
+    assert Path(options['env']['GROUP2_RETENTION_ROOT']) == root / 'group2/auto_capture'
+    assert Path(options['env']['GROUP2_MANUAL_STORAGE_ROOT']) == root / 'group2/manual_capture' / task['id']
     assert "--partition=" + ("interactive" if mode == "webrtc" else "batch") in command
     assert cli.execute_cli(["--output", str(root), "--status", task["id"]]) == 0
     assert json.loads(capsys.readouterr().out)["directory"] == str(folder)
@@ -122,13 +161,13 @@ def test_cli_submission_control_and_outputs_follow_classified_layout(manager, tm
 
 
 @pytest.mark.parametrize("pipeline", [False, True])
-def test_learning_submit_and_registry_use_headless_bc(manager, monkeypatch, capsys, pipeline):
+def test_learning_submit_and_registry_use_shared_bc_learning(manager, monkeypatch, capsys, pipeline):
     manager.storage = TaskStorage(manager.root, layout="cli")
     monkeypatch.setattr(manager.backend, "query_job", lambda _: "PENDING")
     learning = LearningTasks(manager)
     item = learning.start({"stage": "optimize", "run_all": pipeline,
                            "settings": {"wall_time_override": True, "wall_minutes": 60}})
-    folder = manager.root / "headless/bc" / item["id"]
+    folder = manager.root / 'bc/learning' / item['id']
     assert ("_bc_pipeline_" if pipeline else "_bc_optimize_") in item["id"]
     assert item["directory"] == str(folder)
     assert (folder / "request.json").is_file() and not (manager.root / "learning").exists()
@@ -160,14 +199,84 @@ def test_default_roots_and_old_dashboard_status_fallback(tmp_path, monkeypatch, 
     old_root = tmp_path / "jwst_dashboard"
     monkeypatch.setenv("JWST_CLI_ROOT", str(root))
     monkeypatch.setenv("JWST_DASHBOARD_ROOT", str(old_root))
-    assert cli.default_cli_output_root() == str(root)
+    assert cli.default_cli_output_root() == str(old_root)
     legacy_id = "c" * 32
     atomic_json(old_root / legacy_id / "comparison.json", {"id": legacy_id, "created_at": 1, "children": []})
     assert cli.execute_cli(["--status", legacy_id]) == 0
     assert json.loads(capsys.readouterr().out)["directory"] == str(old_root / legacy_id)
     assert not root.exists()
     monkeypatch.delenv("JWST_CLI_ROOT")
+    monkeypatch.delenv('JWST_DASHBOARD_ROOT')
     if cli.sys.platform == "linux":
-        assert cli.default_cli_output_root() == f"/data/scratch/{cli.current_user()}/cli"
+        assert cli.default_cli_output_root() == f'/data/scratch/{task_storage.current_user()}/jwst_output'
     else:
-        assert Path(cli.default_cli_output_root()) == Path(cli.__file__).resolve().parents[1] / "output/cli"
+        assert Path(cli.default_cli_output_root()) == Path(cli.__file__).resolve().parents[1] / 'output'
+
+
+def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_path):
+    """Publishing retains the source/candidates and makes validation metadata independent of model identity."""
+    from autonomous.behavior_cloning.workflow import artifact_reference, verify_reference
+
+    store = TaskStorage(tmp_path)
+    task_id, task = store.create('learning', 'bc_train')
+    source = task / 'train'
+    source.mkdir()
+    (source / 'policy.pt').write_bytes(b'fixture-weights')
+    atomic_json(source / 'training_report.json', {'history': [1, 0.5]})
+    atomic_json(source / 'bc_run_config.json', {'controller': 'bc', 'checkpoint': str(source / 'policy.pt')})
+    atomic_json(source / 'automl_search.json', {'state': 'completed', 'shortlist': []})
+    published = store.publish_model(source, stage='train', task_id=task_id)
+    assert list(store.models()) == [published]
+    assert published.parent == tmp_path / 'bc/model'
+    assert json.loads((published / 'bc_run_config.json').read_text())['checkpoint'] == str(published / 'policy.pt')
+    assert json.loads((published / 'automl_search.json').read_text())['candidate_root'] == str(source / 'candidates')
+    assert (source / 'policy.pt').read_bytes() == b'fixture-weights'
+    assert store.publish_model(source, stage='train', task_id=task_id) == published
+    reference = artifact_reference('model', published)
+    comparison = task / 'validate/comparison.json'
+    atomic_json(comparison, {'qualified': False})
+    store.record_model_validation(published, comparison, False)
+    assert verify_reference(reference) == published
+    assert json.loads((published / 'model_info.json').read_text())['validation_status'] == 'failed'
+    (source / 'policy.pt').write_bytes(b'changed')
+    with pytest.raises(ValueError, match='already owns'):
+        store.publish_model(source, stage='train', task_id=task_id)
+
+
+def test_capture_and_model_paths_reject_escape_and_non_scripted_captures(tmp_path):
+    store = TaskStorage(tmp_path)
+    run_id, _ = store.create('flight', 'scripted_headless')
+    assert store.capture_root(run_id) == tmp_path / 'group2/auto_capture' / run_id
+    assert store.capture_root(run_id, 'manual_capture') == tmp_path / 'group2/manual_capture' / run_id
+    assert store.handoff_root(run_id) == tmp_path / 'group2/u2_handoff/scripted' / run_id
+    bc_id = run_id.replace('scripted', 'bc')
+    assert store.handoff_root(bc_id) == tmp_path / 'group2/u2_handoff/bc' / bc_id
+    learning_id, _ = store.create('learning', 'bc_dagger')
+    assert store.handoff_root(learning_id) == tmp_path / 'group2/u2_handoff/bc' / learning_id
+    for bad in ('../escape', run_id.replace('scripted', 'bc'), run_id + '_group1'):
+        with pytest.raises(ValueError):
+            store.capture_root(bad)
+    for bad in ('../escape', run_id.replace('scripted', 'ppo'), run_id + '_group1'):
+        with pytest.raises(ValueError):
+            store.handoff_root(bad)
+    assert not (tmp_path / 'group2').exists()
+
+
+def test_history_across_old_roots_remains_readable_while_new_tasks_use_shared_root(tmp_path, monkeypatch):
+    """Old Dashboard/CLI records stay in place and are not rewritten or selected as new destinations."""
+    current, dashboard, cli_root = (tmp_path / name for name in ('jwst_output', 'jwst_dashboard', 'cli'))
+    monkeypatch.setattr(TaskStorage, 'history_roots', property(lambda self: [current, dashboard, cli_root]))
+    store = TaskStorage(current, layout='cli')
+    old_dashboard = 'a' * 32
+    old_cli = '20261001_2130_scripted_headless_1234'
+    paths = [dashboard / old_dashboard / 'comparison.json',
+             cli_root / 'headless/scripted' / old_cli / 'comparison.json']
+    for task_id, path in zip((old_dashboard, old_cli), paths, strict=True):
+        atomic_json(path, {'id': task_id})
+    before = {path: path.read_bytes() for path in paths}
+    assert set(store.records('flight')) == set(paths)
+    assert store.directory(old_cli, 'flight') == paths[1].parent
+    assert store.history_boundary(paths[0]) == dashboard
+    new_id, folder = store.create('flight', 'scripted_headless')
+    assert folder == current / 'scripted/cli/headless' / new_id
+    assert {path: path.read_bytes() for path in paths} == before

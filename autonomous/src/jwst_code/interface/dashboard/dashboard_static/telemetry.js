@@ -1,6 +1,19 @@
 // Display decimation only. Exact rows and cumulative returns remain on disk.
 export const fields = {reward:'reward',return:'episode_return',error:'standoff_error_m',speed:'speed_mps',coverage:'coverage_fraction',pointing:'camera_pointing_error_deg'};
 export const simTime = row => row.step * row.dt_s;
+export const coverageField = (row,target='whole') => ({mirror:'mirror_coverage_fraction',sunshield:'sunshield_coverage_fraction'}[row?.inspection_target??target]||'coverage_fraction');
+export function flightSteps(row,limit){
+  const recorded=value=>Number.isFinite(value)&&value>=0?value:null;
+  const total=recorded(row?.step),manual=recorded(row?.manual_steps);
+  const automatic=recorded(row?.automatic_steps)??(total!==null&&manual!==null?Math.max(0,total-manual):null);
+  return {total,manual,automatic,progress:automatic!==null&&limit>0?Math.min(100,100*automatic/limit):null};
+}
+export function coverageStatus(row,target='whole'){
+  target=row?.inspection_target??target;
+  const regional=target==='mirror'||target==='sunshield',name={mirror:'Mirror',sunshield:'Sunshield'}[target]||'Cycle';
+  return {target,regional,name,value:row?.[coverageField(row,target)],
+    cycles:regional?null:row?.completed_cycles,cycle:regional?null:row?.cycle_id};
+}
 export function envelope(rows, field, budget=700) {
   if (rows.length <= budget) return rows;
   const stride=Math.ceil(rows.length/(budget/4)), out=[];
@@ -27,14 +40,17 @@ export class Series {
     }
     if(this.rows.length>8000) {
       const keep=new Map();
-      for(const field of Object.values(fields)) for(const row of envelope(this.rows,field,700)) keep.set(row.step,row);
+      for(const field of [...Object.values(fields),'mirror_coverage_fraction','sunshield_coverage_fraction'])
+        for(const row of envelope(this.rows,field,700)) keep.set(row.step,row);
       this.rows=[...keep.values()].sort((a,b)=>a.step-b.step);
     }
   }
 }
-export function chartSeries(rows,key) {
-  return envelope(rows,fields[key]).filter(r=>Number.isFinite(r[fields[key]])&&Number.isFinite(simTime(r)))
-    .map(r=>({x:simTime(r),y:r[fields[key]]*(key==='coverage'?100:1),step:r.step,cycle:r.cycle_id||1}));
+export function chartSeries(rows,key,target='whole') {
+  const field=key==='coverage'?coverageField(rows.at(-1),target):fields[key];
+  return envelope(rows,field).filter(r=>Number.isFinite(r[field])&&Number.isFinite(simTime(r)))
+    .map(r=>({x:simTime(r),y:r[field]*(key==='coverage'?100:1),step:r.step,
+      cycle:key==='coverage'&&field!=='coverage_fraction'?1:r.cycle_id||1}));
 }
 
 // Display bounds only. Never change scores or reconstruct returns from chart samples.
