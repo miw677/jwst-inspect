@@ -316,6 +316,32 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--gate-min-episodes", type=_positive_int, default=1)
+    parser.add_argument(
+        "--observation-delay-steps", type=_nonnegative_int, default=0,
+        help="Comms delay: the policy sees observations this many control steps late (separate from actuation).",
+    )
+    parser.add_argument(
+        "--command-delay-steps", type=_nonnegative_int, default=0,
+        help="Comms delay: Hover/Abort/Return/Continue take effect this many control steps after being sent.",
+    )
+    parser.add_argument(
+        "--relative-motion", choices=("none", "cw"), default="none",
+        help="E.1: 'cw' adds Hill/Clohessy-Wiltshire relative-motion forces; 'none' keeps free-space dynamics.",
+    )
+    orbit_rate = parser.add_mutually_exclusive_group()
+    orbit_rate.add_argument("--cw-mean-motion-radps", type=float, default=None, metavar="RAD_PER_S",
+                            help="Target mean motion n for --relative-motion cw.")
+    orbit_rate.add_argument("--cw-orbit-period-s", type=float, default=None, metavar="SECONDS",
+                            help="Alternative to --cw-mean-motion-radps: n = 2 pi / period.")
+    parser.add_argument("--hill-radial-axis", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),
+                        help="World-axis unit vector of the Hill radial direction (default +X).")
+    parser.add_argument("--hill-along-track-axis", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),
+                        help="World-axis unit vector of the Hill along-track direction (default +Y).")
+    parser.add_argument(
+        "--published-thrusters", action=argparse.BooleanOptionalAction, default=False,
+        help="Group 1 only: fly the published cold-gas valves (minimum impulse, saturation, valve delay, "
+             "finite propellant) instead of ideal force/torque.",
+    )
 
     # Output identity and dashboard overrides.
     parser.add_argument("--out-dir", default=default_output_root(PROJECT_ROOT))

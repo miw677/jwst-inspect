@@ -463,3 +463,26 @@ def test_solar_scene_uses_authored_v3_contract_without_legacy_data_file(monkeypa
         assert runner._create_solar_scene(metadata) == "solar-runtime"
         assert calls == [((stage, "/World/envs/env_0/SpaceBackground"), {"target_center_m": [1, 2, 3]})]
     assert paths == ["/World/envs/env_0/SpaceBackground"]
+
+
+@pytest.mark.parametrize("scene_source", ["group1", "simple"])
+@pytest.mark.parametrize("with_run_config", [False, True])
+def test_comms_delays_survive_every_mission_transform(scene_source, with_run_config):
+    """D.3: the launcher's delays reach the environment's mission after inspector, run-config and policy setup."""
+    from interface.run_config import apply_to_args
+
+    build = native_environment_config_builder(lambda: SimpleNamespace(
+        scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig()))
+    args = launcher.build_parser().parse_args([
+        "--scene-source", scene_source, "--observation-delay-steps", "3", "--command-delay-steps", "12",
+    ])
+    args.device = "cpu"
+    resolved = apply_to_args(args)  # fills the launcher defaults the parser leaves unset, as the launcher does
+    run_config = resolved if with_run_config else None
+    mission = build(args, run_config).mission
+    assert (mission.observation_delay_steps, mission.command_delay_steps) == (3, 12)
+    args = launcher.build_parser().parse_args(["--scene-source", scene_source])
+    args.device = "cpu"
+    apply_to_args(args)
+    mission = build(args, run_config).mission
+    assert mission.observation_delay_steps == mission.command_delay_steps == 0

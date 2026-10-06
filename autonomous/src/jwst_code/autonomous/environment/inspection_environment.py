@@ -29,6 +29,8 @@ from autonomous.environment.task_rules import (
     compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
     orbit_cruise_complete, update_mission_progress,
 )
+from autonomous.evaluation.propellant_ledger import STANDARD_GRAVITY_MPS2
+from autonomous.evaluation.recorder import build_telemetry_row
 
 
 class InspectionEnvironment:
@@ -111,6 +113,22 @@ class InspectionEnvironment:
             self.mission_cfg.latency_steps + 1, self.num_envs, ACTION_SIZE, device=self.device
         )
 
+        # Comms path (D.3). Observation history has observation_delay_steps + 1 entries, allocated on first use;
+        # a reset environment refills its history with its first observation instead of reading zeros.
+        # Ground commands wait in a queue keyed by the control step on which they are delivered.
+        self._observation_buffer: torch.Tensor | None = None
+        self._observation_buffer_step: int | None = None
+        self._observation_refill = torch.ones(num_envs, dtype=torch.bool, device=self.device)
+        self._command_queue: list[dict[str, Any]] = []
+        self.delivered_commands: list[dict[str, Any]] = []
+
+        # Episode propellant and delta-v ledger (D.4), cumulative and float64. A control step contributes once,
+        # after prepare_action has produced its applied wrench and before step() records it.
+        self._thruster_impulse_ns = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
+        self._propellant_used_kg = torch.zeros_like(self._thruster_impulse_ns)
+        self._delta_v_used_mps = torch.zeros_like(self._thruster_impulse_ns)
+        self._ledger_pending = False
+
         self.thrusters = None
         self._applied_body_wrench = None
         self._wrench_sum = torch.zeros_like(self._commanded_actions)
@@ -152,6 +170,12 @@ class InspectionEnvironment:
 
         # Clear only the selected environments' actuator and task histories.
         self._action_buffer[:, env_ids, :] = 0
+        self._observation_refill[env_ids] = True
+        self._thruster_impulse_ns[env_ids] = 0
+        self._propellant_used_kg[env_ids] = 0
+        self._delta_v_used_mps[env_ids] = 0
+        if len(env_ids) == self.num_envs:
+            self._command_queue.clear()
         self._episode_step_limit[env_ids] = self.mission_cfg.episode_length_steps
         self._commanded_actions[env_ids] = 0
         self._applied_actions[env_ids] = 0
@@ -231,7 +255,29 @@ class InspectionEnvironment:
                 observation[:, field_slice] += (
                     torch.randn_like(observation[:, field_slice]) * self.mission_cfg.sensor_noise_std
                 )
-        return observation
+        if self.mission_cfg.observation_delay_steps == 0:
+            return observation
+        return self._delay_observation(observation)
+
+    def _delay_observation(self, observation: torch.Tensor) -> torch.Tensor:
+        """Return the observation from observation_delay_steps control steps ago (comms delay, D.3).
+
+        History shifts once per evaluated control step, so repeated engine calls within one step return the
+        same delayed value. A freshly reset environment sees its first observation until real history exists.
+        """
+        if self._observation_buffer is None:
+            self._observation_buffer = observation.unsqueeze(0).repeat(
+                self.mission_cfg.observation_delay_steps + 1, 1, 1,
+            )
+        elif self._observation_buffer_step != self._last_evaluated_step_id:
+            self._observation_buffer[:-1] = self._observation_buffer[1:].clone()
+            self._observation_buffer[-1] = observation
+        refill = self._observation_refill
+        if refill.any():
+            self._observation_buffer[:, refill] = observation[refill]
+            refill[:] = False
+        self._observation_buffer_step = self._last_evaluated_step_id
+        return self._observation_buffer[0].clone()
 
     def compute_target_direction(self, state: TargetRelativeState) -> torch.Tensor:
         """Return desired camera pointing directions (N, 3) toward the visual target, in world axes."""
@@ -257,7 +303,12 @@ class InspectionEnvironment:
         )
 
     def get_controller_inputs(self, observation: torch.Tensor, state: TargetRelativeState) -> dict[str, Any]:
-        """Attach current maneuver, navigation and pointing inputs without changing the supplied observation."""
+        """Attach current maneuver, navigation and pointing inputs without changing the supplied observation.
+
+        This is the control boundary, so ground commands whose uplink delay has elapsed are delivered first.
+        """
+        if self._command_queue:
+            self._deliver_due_commands(state, self._last_evaluated_step_id)
         observation = observation.clone()
         observation[:, OBS_ABORT_REQUESTED] = self._abort_requested.to(observation)
         navigation = self.planner.goal_direction.detach().clone()
@@ -288,6 +339,38 @@ class InspectionEnvironment:
         """
         if command not in FLIGHT_COMMAND_PHASES:
             raise ValueError(f"Unknown flight command: {command}")
+        if self._recovery_state in ("retreat", "return"):
+            return {"accepted": False, "command": command, "reason": "Automatic recovery is in progress"}
+        delay = self.mission_cfg.command_delay_steps
+        if delay > 0:
+            # Uplink delay (D.3): eligibility is judged on arrival, against the state the inspector is in then.
+            # Delivered at the control boundary after step `due`, i.e. exactly `delay` steps later than an
+            # immediate request made now.
+            due = self._last_evaluated_step_id + delay
+            self._command_queue.append(
+                {"command": command, "episode_id": episode_id, "abort_id": abort_id, "due_step_id": due},
+            )
+            return {"accepted": True, "command": command, "queued": True, "delay_steps": delay,
+                    "due_step_id": due}
+        return self._apply_flight_command(command, state, episode_id=episode_id, abort_id=abort_id)
+
+    def _deliver_due_commands(self, state: TargetRelativeState, step_id: int) -> None:
+        """Apply queued ground commands due at or before step_id, oldest first, at a control boundary."""
+        due = [entry for entry in self._command_queue if entry["due_step_id"] <= step_id]
+        if not due:
+            return
+        self._command_queue = [entry for entry in self._command_queue if entry["due_step_id"] > step_id]
+        for entry in due:
+            result = self._apply_flight_command(
+                entry["command"], state, episode_id=entry["episode_id"], abort_id=entry["abort_id"],
+            )
+            self.delivered_commands.append({**entry, "delivered_step_id": step_id, **result})
+
+    def _apply_flight_command(
+        self, command: str, state: TargetRelativeState, *, episode_id: int | None = None,
+        abort_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply an eligible maneuver now; return acceptance, or the reason it no longer applies."""
         if self._recovery_state in ("retreat", "return"):
             return {"accepted": False, "command": command, "reason": "Automatic recovery is in progress"}
         eligible = torch.zeros_like(self._phase, dtype=torch.bool)
@@ -431,6 +514,7 @@ class InspectionEnvironment:
         self._action_buffer[:-1] = self._action_buffer[1:].clone()
         self._action_buffer[-1] = self._commanded_actions
         self._applied_actions = self._action_buffer[0].clone()
+        self._ledger_pending = True
         force = self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n
         torque = self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm
         if self.thrusters is None:
@@ -487,6 +571,10 @@ class InspectionEnvironment:
         self._invalid_state = ~torch.stack([torch.isfinite(value).all(dim=1) for value in state_values]).all(dim=0)
         self._invalid_state |= torch.linalg.norm(state.position_m, dim=1) < 1e-4
         self._invalid_state |= torch.linalg.norm(state.quaternion_xyzw, dim=1) < 1e-6
+        if self._command_queue:
+            # Fallback for callers that skip get_controller_inputs: deliver anything already overdue.
+            self._deliver_due_commands(state, current_step_id - 1)
+        self._advance_propellant_ledger()
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (
@@ -735,6 +823,71 @@ class InspectionEnvironment:
         self._abort_succeeded |= abort_completed
         return torch.where(hovering, hover_error, torch.full_like(hover_error, float("nan")))
 
+    def _advance_propellant_ledger(self) -> None:
+        """Add this control step's impulse, propellant and delta-v to the episode ledger (D.4).
+
+        Valve model: impulse is thrust x on-time summed over valves (opposing valves both spend propellant),
+        propellant = impulse / (Isp g0), matching ThrusterActuation's own fuel decrement. Ideal actuation has
+        no propellant; its impulse is |applied net force| x dt. Delta-v divides each step's impulse by the mass
+        at the start of that step, which integrates to the rocket equation as dt -> 0.
+        """
+        if not self._ledger_pending:
+            return
+        self._ledger_pending = False
+        if self.thrusters is not None:
+            impulse = (self.thrusters.on_time_s.double() * self.thrusters.thrust.double()).sum(dim=1)
+            used = impulse / (self.thrusters.model["specific_impulse_s"] * STANDARD_GRAVITY_MPS2)
+        else:
+            force = self._applied_actions[:, :3].double() * self.mission_cfg.max_thrust_n
+            impulse = torch.linalg.norm(force, dim=1) * self.step_dt
+            used = torch.zeros_like(impulse)
+        mass_kg = self.mission_cfg.mass_kg - self._propellant_used_kg
+        self._delta_v_used_mps += impulse / mass_kg
+        self._thruster_impulse_ns += impulse
+        self._propellant_used_kg += used
+
+    # ====================================================================================================
+    # RELATIVE MOTION ABOUT THE TARGET (E.1)
+    # ====================================================================================================
+    def hill_rotation(self) -> torch.Tensor:
+        """Return the (3, 3) world-to-Hill rotation: rows are radial, along-track and cross-track in world axes."""
+        radial = torch.tensor(self.mission_cfg.hill_radial_axis_xyz, dtype=torch.float64, device=self.device)
+        along = torch.tensor(self.mission_cfg.hill_along_track_axis_xyz, dtype=torch.float64, device=self.device)
+        return torch.stack((radial, along, torch.linalg.cross(radial, along)))
+
+    def relative_motion_acceleration(self, state: TargetRelativeState) -> torch.Tensor:
+        """Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled.
+
+        Hill frame: x'' = 3n^2 x + 2n y', y'' = -2n x', z'' = -n^2 z (the same terms as
+        relative_dynamics.cw_acceleration, which the offline RK4 reference integrates).
+        """
+        position = torch.as_tensor(state.position_m, device=self.device)
+        if self.mission_cfg.relative_motion_model == "none":
+            return torch.zeros_like(position, dtype=torch.float32)
+        rotation = self.hill_rotation()
+        p = position.double() @ rotation.T
+        v = torch.as_tensor(state.linear_velocity_mps, device=self.device).double() @ rotation.T
+        n = self.mission_cfg.cw_mean_motion_radps
+        hill = torch.stack((3 * n * n * p[:, 0] + 2 * n * v[:, 1], -2 * n * v[:, 0], -n * n * p[:, 2]), dim=1)
+        return (hill @ rotation).to(position.dtype if position.is_floating_point() else torch.float32)
+
+    def relative_motion_force(self, state: TargetRelativeState) -> torch.Tensor:
+        """Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass."""
+        return self.relative_motion_acceleration(state) * self.mission_cfg.mass_kg
+
+    def _ledger_telemetry(self) -> dict[str, torch.Tensor]:
+        """Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model."""
+        modelled = self.thrusters is not None
+        nan = torch.full_like(self._propellant_used_kg, float("nan"))
+        return {
+            "thruster_impulse_ns": self._thruster_impulse_ns.clone(),
+            "propellant_used_kg": self._propellant_used_kg.clone() if modelled else nan,
+            "propellant_remaining_kg": self.thrusters.fuel_kg.clone() if modelled else nan.clone(),
+            "delta_v_used_mps": self._delta_v_used_mps.clone(),
+            "propellant_exhausted": (self.thrusters.exhausted.clone() if modelled
+                                     else torch.zeros_like(self._propellant_used_kg, dtype=torch.bool)),
+        }
+
     def _calculate_step_metrics(
         self, state: TargetRelativeState, range_m: torch.Tensor, speed_mps: torch.Tensor,
         radial_velocity_mps: torch.Tensor, progress: MissionProgress, evaluation: MissionEvaluation,
@@ -847,6 +1000,7 @@ class InspectionEnvironment:
             **self.recovery_status(), "safety_failed": self._had_violation.clone(),
             "manual_steps": self._manual_steps.clone(),
             "automatic_steps": self.step_count - self._manual_steps,
+            **self._ledger_telemetry(),
         }
 
     def _update_coverage_cycles(
