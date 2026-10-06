@@ -98,6 +98,8 @@ class Qualifier:
     # -- helpers --------------------------------------------------------------------------------------------
     def say(self, message: str) -> None:
         self.log(f"[qualify {datetime.now().strftime('%H:%M:%S')}] {message}")
+        if self.log is print:
+            sys.stdout.flush()   # a batch job's log must show progress while the flights run
 
     def checkpoint(self) -> None:
         if not self.args.dry_run:
