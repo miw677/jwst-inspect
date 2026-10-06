@@ -151,3 +151,16 @@ def test_launcher_exposes_both_delays():
     assert defaults.observation_delay_steps == defaults.command_delay_steps == 0
     with pytest.raises(SystemExit):
         build_parser().parse_args(["--command-delay-steps", "-1"])
+
+
+def test_documented_delay_flags_match_the_launcher():
+    from pathlib import Path
+    import re
+
+    text = (Path(__file__).resolve().parents[3] / "HOW_TO_USE.md").read_text(encoding="utf-8")
+    paragraph = text[text.index("**Comms delay (D.3).**"):]
+    paragraph = paragraph[:paragraph.index("\n\n")]
+    documented = set(re.findall(r"(--[a-z][a-z-]+)", paragraph))
+    assert documented == {"--observation-delay-steps", "--command-delay-steps"}
+    options = build_parser()._option_string_actions
+    assert documented <= set(options)
