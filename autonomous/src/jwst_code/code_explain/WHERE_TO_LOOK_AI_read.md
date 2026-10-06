@@ -1,0 +1,154 @@
+# Where to look: a task-oriented index of the Group 3 code base for agents
+
+Companion to the root `AGENTS.md`. Organised by the question an agent arrives with, not by folder. Every entry names the files and functions to read, the tests that pin the behaviour, and the document section with the detail; it does not re-explain the code. Paths are relative to `autonomous/src/jwst_code/` unless they start with `autonomous/`, `digital_twin/`, `benchmark/` or `/data`. No line numbers on purpose: they rot. Verified against `main` `9f2cc35` (tag `baseline-2026-10-06`) on 2026-10-06; `tests/docs/test_agent_index.py` fails when a path named here stops existing. Edit through a merge request, in the same change that moves or renames what the entry points at.
+
+## 0. Five-minute orientation
+
+1. `autonomous/README.md`: what Group 3 builds and the definition of done.
+2. `README.md` §1–§4 (package): what the package does, code structure, how a flight starts, where to make changes.
+3. `code_explain/EXECUTION_FLOW_AI_read.md` §2: one episode and one control step, the sequence everything else hangs on.
+4. This file for the task at hand; `code_explain/FUNCTION_GUIDE_AI_read.md` for the function-level reference.
+5. `HOW_TO_USE.md` when you need to run something.
+
+## 1. "I want to run …"
+
+| Goal | Entry | Detail |
+| --- | --- | --- |
+| the test suite | `python -m pytest -q -p no:cacheprovider` from the package root, inside the Isaac Lab environment on the workstation CPU lane (`pyproject.toml` sets `pythonpath`, `testpaths`, `--import-mode=importlib`) | §9 below; `AGENTS.md` §6 for the `sbatch` line |
+| one flight, env-driven, headless | `sbatch/run_batch.sbatch` (reads `INSPECTION_ROOT`, `SCENE_SOURCE`, `GROUP1_SCENE_MODE`, `CONTINUOUS`, `EPISODES`, `SEED`, `MAX_STEPS`, `ABORT_EVERY`, `ABORT_TRIGGER_STEP`, `GATE_MIN_EPISODES`, `REQUIRE_GREEN`, `RUN_CONFIG`, `OUT_DIR`; forwards extra arguments to the launcher, so `--set 'survey_mode="directional"'` works) | `README.md` "Unified command entry"; `HOW_TO_USE.md` §2.5 for the shared flight parameters |
+| one flight with a live view | `sbatch/run_webrtc.sh`; the Dashboard's WebRTC session (`interface/flight_session.py`) | `HOW_TO_USE.md` §1.2, §2.2 |
+| the native launcher directly (inside an allocation) | `python -m launchers.run_autonomous --help` (`build_parser` is the single parser the unified CLI reuses) | `code_explain/FUNCTION_GUIDE_AI_read.md` §3.30 |
+| the unified CLI, from the workstation or a laptop | `python -m launchers.run_cli --help` (`interface/cli_runtime.py`; remote default source is the shared clone, `JWST_CLI_PROJECT` overrides) | `HOW_TO_USE.md` "Select the source once", §2 |
+| the Dashboard | `bash sbatch/run_dashboard.sh` (loopback CPU job; `launchers/run_dashboard.py`, `interface/dashboard/dashboard_workstation.py`) | `HOW_TO_USE.md` §1; `code_explain/DASHBOARD_INTRO.md` §1 |
+| the BC five-stage workflow | `python -m launchers.run_cli` with a learning stage, or `python -m launchers.run_bc_workflow`; `autonomous/behavior_cloning/workflow.py` (`run_workflow`) | `HOW_TO_USE.md` §2.3; §6 below |
+| PPO training | `python -m launchers.run_ppo_training` (`--scene`, `--iterations`, `--num-envs`, `--gpu-slices`, `--checkpoint`, `--mode recovery`, `--dry-run`, `--config`, `--run-config`) | `HOW_TO_USE.md` "PPO training and interruption recovery"; §6 below |
+| a gate campaign (100 seeds) | not a package command yet: the lane wrapper and plans live in the evidence folders (`/data/groups/autonomous/runs/g3-02_gate95_30019d1/lane_v2.sbatch`); the recipe is in that folder's README | `AGENTS.md` §2; `autonomous/README.md` "Hard gate" |
+| the R2P paired harness (G3-08) | `python -m r2p_harness.cli plan --scenario jwst_nominal --pairs 1` from `autonomous/src/`, then `autonomous/sbatch/r2p_pairs.sbatch` inside an allocation | `autonomous/src/r2p_harness/README.md` §9 |
+| an offline score of saved runs | `autonomous/evaluation/metrics.py` (`compute_episode_metrics`, `compute_gate_summary`) and `autonomous/evaluation/coverage_validation.py` ("Independent coverage and trajectory checks" in `HOW_TO_USE.md`) | §5 below |
+
+## 2. Where Group 1 enters (scene, zones, vehicle, labels)
+
+| Piece | Their artefact | Our code that takes it | What breaks it |
+| --- | --- | --- | --- |
+| Scene geometry (JWST v2, Roman v3) | published asset versions, frozen for us in the runtime snapshot `/data/groups/autonomous/runs/g3_runtime_20261003` | `interface/group1/group1_adapter.py` (`mount_group1_scene`) through the text wrappers `interface/group1/group1_scene/{jwst,roman,solar}_scene.usda`, whose `@locked:…@` tokens `interface/group1/asset_baseline.py` (`bind_scene_assets`) rewrites in memory | a byte change in any locked file: `interface/runtime_assets.json` (schema `jwst-runtime-dependencies-v1`, 429 files) is bound to the SHA-256 of `interface/group1/asset_lock.json` (161 files); verification in `interface/runtime_assets.py` and `asset_baseline.py`; failure is fatal at start-up |
+| Safety zones (keep-out, standoff, outer range) | five `Zones/*` sphere prims inside the scene | `group1_adapter.py` (`read_group1_scene_spec`, `mission_config_from_group1`) → `autonomous/environment/task_rules.py` (`derive_config_from_scene_zones`); the common centre becomes the mission origin | re-authored prims, missing `zone:derivedRadiusMeters`, offset centres |
+| Inspector vehicle (mass, inertia, actuation, camera) | `inspector_microsat` v2 and its `inspector_spec.yaml` | `interface/group1/group1_scene/inspector_profile.json` (profile `g3-inspector-162kg-v1`, carries the spec hash) → `interface/group1/group1_inspector.py` (`inspector_mission`, idempotent; `configure_inspector`; `PHYSICS_PROFILE` identity consumed by BC checkpoints) | editing the profile without regenerating it from the spec; `inspector_mission` refuses a mode change on a configured mission |
+| Semantic labels and regions | surface registries published with the scene | `interface/group1/group1_survey.py` (`read_surface_survey`, `REGION_CLASSES`) → `autonomous/environment/surface_survey.py`; used by `survey_mode: regions` above 95 % coverage | a renamed class or registry shape |
+| Camera intrinsics | in the spec | applied from the profile in `group1_inspector.py`; the aim point is measured from render bounds in `group1_adapter.py` | a geometry edit moves the aim silently |
+| Solar system (optional) | Group 1 solar data | `interface/group1/group1_solar_system.py`, `group1_solar_dynamics.py`; off for JWST and Roman | |
+
+Tests that pin this: `tests/interface/group1/`, `tests/interface/test_runtime_assets.py`. Documents: `interface/group1/README.md`, `interface/group1/group1_scene/README.md`, `code_explain/EXECUTION_FLOW_AI_read.md` §3.1 and "Pinned runtime resolution". Their side: `digital_twin/README.md`.
+
+## 3. Where Group 2 leaves and enters (capture, handoff, perception slot)
+
+| Piece | Our code | Contract | Switch |
+| --- | --- | --- | --- |
+| Paired rasterized / path-traced captures with truth state | `interface/group2/group2_capture.py` (`Group2Capture`), attached by `interface/isaac/isaac_simulation_adapter.py`; storage and retention in `interface/group2/group2_storage.py`; one-shot photos in `interface/group2/manual_capture.py` | Group 2's generation code pinned in `interface/runtime_assets.json` (`group2_factory`: `factory/replicator.py`, `factory/class_labels.py` under the Factory root) and `synthetic_schema_v2.json`; the hash constants `FACTORY_SHA256`, `FACTORY_LABELS_SHA256`, `GROUP2_SCHEMA_SHA256` sit at the top of `group2_capture.py` | run-config `capture` section; capture needs a viewport (WebRTC or `--viz kit`), headless lanes produce no images |
+| U2 handoff package (flight records for Group 2) | `interface/group2/u2_recording.py` (`U2FlightRecorder`), started from the adapter; validators `interface/group2/u2_validation.py` (pins the telemetry schema) and `u2_native_validation.py`; `interface/group2/u2_handoff.py` | `truth_state.csv`, `observations.csv`, `commands.csv`, `events.csv`, `contract.json`, `manifest.json` | run-config `u2_handoff` (default off) |
+| Inbound perception (the empty slot) | `launchers/run_autonomous.py` `--observation-source {truth, group2_rt, group2_pt}`; `interface/group2/group2_adapter.py` (`PerceptionStateEstimate`, `PERCEPTION_STATE_SCHEMA_VERSION`), not wired into the environment; `sbatch/run_batch.sbatch` refuses `group2_*` sources | nothing produces or consumes an estimate yet; Group 2's `observation_contract_v1.json` is pending Group 3 acceptance | to wire: replace the truth `TargetRelativeState` before `build_policy_observation` (`autonomous/environment/definitions.py`) in the adapter, lift the wrapper guard, record `runtime.observation_source` in the manifest, add fake-estimator tests |
+
+Tests: `tests/interface/group2/`, `tests/integration/test_inspection_capture.py`, `tests/integration/test_u2_flight.py`. Documents: `interface/group2/README.md`, `code_explain/EXECUTION_FLOW_AI_read.md` §3.3. Their side: `benchmark/README.md`; the shared R2P artefact templates `autonomous/interface/failure_taxonomy.md` and `autonomous/interface/raster_vs_path_traced_eval.csv`.
+
+## 4. The flight core: configuration, state, step, phases
+
+| Question | Where |
+| --- | --- |
+| What a run can be configured with | `interface/run_config.py`: schema `jwst-run-config-v8`, defaults (`_build_default_config`), ranges, `validate_config`, `apply_to_args` (saved JSON → explicit CLI → `--set FIELD=JSON`), `mission_config` (config → `FreeFlyerConfig`). New knobs go here first. Tests: `tests/interface/test_run_config.py` |
+| The mission parameters | `autonomous/environment/definitions.py`: `FreeFlyerConfig` (41 fields, validated in `__post_init__`), `RewardWeights`, `MissionPhase`, `PHASE_NAMES`, `OBSERVATION_VERSION` (the 18-value state vector, built by `build_policy_observation`), `TargetRelativeState` |
+| One control step | `autonomous/environment/inspection_environment.py` (`InspectionEnvironment`: `reset`, `build_policy_observation`, `get_controller_inputs`, `prepare_action`, `step`, `request_flight_command`, `flight_state`, manual control and recovery methods); the episode loop and operator-command boundaries in `autonomous/environment/flight_loop.py` (`run_inspection`) |
+| Phases, violations, termination codes, zone geometry | `autonomous/environment/task_rules.py` (`MissionEvaluation`, `compute_termination_codes`, `episode_success`, `FLIGHT_COMMAND_PHASES`, `derive_config_from_scene_zones`) |
+| Where to look next, coverage, patrol after 100 % | `autonomous/environment/nbv_planner.py` (`NBVPlanner`); regional survey `autonomous/environment/surface_survey.py` |
+| Physics of the vehicle: ideal versus valve model | `autonomous/environment/thruster_actuation.py` (28-valve model, `command_delay_s`, propellant); `autonomous/environment/flight_math.py`; optional orbital forces `autonomous/environment/orbital_dynamics.py`; the switch is `use_published_thrusters` in `interface/isaac/isaac_physx_bridge.py` and `group1_inspector.py` |
+| Controllers (all expose `reset(mask=None)` and `act(**inputs)`) | `autonomous/controllers/scripted_controller.py`, `manual_controller.py`, `bc_controller.py`, `ppo_controller.py`; registry `interface/policy_registry.py`; Isaac factories `interface/isaac/isaac_policy/{isaac_scripted,isaac_bc,isaac_ppo}.py`; Dashboard descriptors `interface/dashboard/dashboard_policy/` |
+| Where Isaac is touched (and nowhere else) | `interface/isaac/isaac_physx_bridge.py` (`build_environment_config`, the Isaac Lab env), `isaac_simulation_adapter.py` (`run_isaac_simulation`, Live session, manual controls, capture, U2), `isaac_scene_loader.py`, `isaac_camera_display.py`, `isaac_contact_monitor.py`, `isaac_flight_controls.py`, `native_flight_runner.py` (learning flights), `runtime_bootstrap.py` |
+| Shared control names, units and grids | `autonomous/environment/parameter_settings.py` (`experiment_mission` applies an experiment plan) |
+
+Extension recipes with anchors: a telemetry column, metric and gate check; a controller; a termination code or phase; flying without Isaac in a test (`tests/autonomous/environment/test_inspection_environment.py` shows how): `code_explain/FUNCTION_GUIDE_AI_read.md` §3.1–3.9 and `README.md` §4.
+
+## 5. Reward, scoring, gate and the recorded artefacts
+
+| Question | Where |
+| --- | --- |
+| The reward function | `autonomous/environment/task_rules.py` `compute_reward(gained_patches, standoff_error_m, translation_effort_ns, evaluation, inspection_started, weights, attitude_effort_nms, maneuver_step, maneuver_reward, angular_velocity_violation)`; the per-episode return is recorded as `episode_return` and `maneuver_reward` in `episodes.csv`; schema name `jwst-phase-maneuver-reward-v2` in the manifest (`autonomous/evaluation/recorder.py`) |
+| The weights and their defaults | `RewardWeights` in `autonomous/environment/definitions.py`: coverage 10.0, standoff 0.5, effort 0.05, safety 50.0, speed 0.5, attitude_effort 0.5, and ±10.0 for hover / abort success and failure |
+| Tuning the weights without editing code | the `reward` section of the run configuration (`interface/run_config.py`: default `asdict(RewardWeights())`, ranges `REWARD_RANGES`, applied in `mission_config` as `reward_weights=RewardWeights(**config["reward"])`); Dashboard "07 / Reward & scoring" (`code_explain/DASHBOARD_INTRO.md` §3) and `--set 'reward.coverage=…'` on the CLI. Scoring changes affect reported reward and learning, not the scripted controller's decisions |
+| Per-step and per-episode metrics | `autonomous/evaluation/metrics.py` (`OnlineEpisodeMetrics`, `compute_episode_metrics`, `compute_gate_summary`); independent coverage and trajectory checks `autonomous/evaluation/coverage_validation.py` |
+| The gate | `compute_gate_summary` → `gate.json` (`applicable`, `gate_green`, `reason`, twelve named checks: safety failure, episode count, nominal and abort episodes present, zero keep-out / corridor / velocity / angular / range violations, 100 % abort success, standoff MAE within 5 %, nominal coverage floor, plus collisions when a monitor exists); read `applicable` first, `gate_green` is `None` for regional or assisted runs. The recorded bar: `AGENTS.md` §7 |
+| Recorded files and every column | `autonomous/evaluation/recorder.py` (`FlightRunRecorder`: `telemetry.csv`/`.jsonl` schema `jwst-telemetry-v11`, `episodes.csv` schema `jwst-episode-metrics-v12`, `manifest.json` with `source_sha256`, `status.json` state machine, `gate.json`); field-by-field reference `code_explain/EXECUTION_FLOW_AI_read.md` §4.3–4.4; schema constants to bump when columns change: `TELEMETRY_SCHEMA_VERSION`, `EPISODE_METRICS_SCHEMA_VERSION`, and the Group 2 validator's pin in `interface/group2/u2_validation.py` |
+| Tests that pin scoring | `tests/autonomous/environment/test_task_rules.py`, `tests/autonomous/evaluation/`, `tests/integration/test_maneuver_scoring.py` |
+
+## 6. Learning: data, models, PPO
+
+| Question | Where |
+| --- | --- |
+| Behaviour cloning pipeline | `autonomous/behavior_cloning/workflow.py` (`run_workflow`: p1 teacher search → p2 collect → p3 train / AutoML → p4 DAgger → p5 validate); stage modules `p1_automl_search.py`, `p2_collect_demonstrations.py`, `p2_dataset.py`, `p3_automl_search.py`, `p3_train.py`, `p4_dagger.py`, `p5_validate_flight.py`; settings `automl_settings.py`; acceptance limits `flight_evaluation.py`, scenario cases `flight_cases.py` |
+| Dataset and model contracts | `autonomous/behavior_cloning/bc_model.py`: `FEATURE_SCHEMA` (44-value frame: 18 observation, 8 phase one-hot, 12 guidance, 6 previous action) × history, `CHECKPOINT_SCHEMA`, `mission_contract` and `contract_hash` (a checkpoint refuses a mission with a different vehicle, actuation or asset baseline); datasets are NPZ shards plus a manifest (`p2_dataset.py`) |
+| Where BC data and models land | per-account output root `/data/scratch/<account>/jwst_output` (`interface/task_storage.py`: `default_output_root`, `learning_root` = `bc/learning`, `model_root` = `bc/model`, `profile_root` = `gpu/profiles`, Group 2 roots under `group2/`); flights of learned policies under `<policy>/flights/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics` |
+| PPO training | `launchers/run_ppo_training.py` (`build_parser`, `main`) → `interface/isaac/isaac_ppo_training.py` (`run_training`: Isaac Lab `RslRlVecEnvWrapper` + RSL-RL `OnPolicyRunner`); recipe defaults and request normalisation `autonomous/ppo/training_config.py` (`DEFAULTS`, `normalize_request`, `build_runner_config`, `check_dependencies`); interruption and exact-checkpoint recovery `autonomous/ppo/recovery.py` |
+| PPO checkpoints and how a flight loads them | a run directory holds `model_<n>.pt`, `params/agent.yaml` and `training_manifest.json`; `autonomous/controllers/ppo_controller.py` (`checkpoint_files`, `PPOFlightController`) loads them; `interface/isaac/isaac_policy/isaac_ppo.py` is the factory; the observation is the 18-value state (`OBSERVATION_VERSION`), no images |
+| What PPO optimises | the same `compute_reward` as every controller (§5), through the Isaac Lab environment in `isaac_physx_bridge.py`; a `--run-config` JSON carries the scene, mission and reward weights |
+| Tests | `tests/autonomous/behavior_cloning/`, `tests/autonomous/controllers/`, `tests/autonomous/ppo/`, `tests/launchers/test_run_ppo_training.py`, `tests/integration/test_learning_workflow.py` |
+| Documents | `README.md` "BC five-stage workflow and output layout", `HOW_TO_USE.md` §2.3 and the PPO section, `code_explain/EXECUTION_FLOW_AI_read.md` §5, `autonomous/README.md` (core) |
+
+## 7. The front end and the Dashboard
+
+| Question | Where |
+| --- | --- |
+| Page and scripts | `interface/dashboard/dashboard_static/`: `index.html`, `app.js` (page state and API calls), `parameters.js` (form bounds from the server), `flight_controls.js` (operator commands), `bc_workbench.js` + `bc_workbench.css`, `charts.js`, `telemetry.js` (display decimation only), `handoff_view.js`, `stream_state.js`, `viewer.html` / `viewer.js` (WebRTC client), `style.css`; vanilla JavaScript, no build step |
+| HTTP API | `interface/dashboard/dashboard_web.py` (loopback only, same-uid check, per-process token on POST; `GET /api/health`, `/api/config`, `/api/runs…`, `/api/learning…`; `POST /api/runs`, run control, learning requests) |
+| What the API hands to workers | the file protocol in `interface/flight_tasks.py`, `flight_session.py`, `flight_control.py` (task records, Live session, operator commands as JSON files polled by the worker), `interface/task_storage.py` (roots, task ids `YYYYMMDD_HHMM_<label>_NNNN`), `interface/workstation_backend.py` (submits Slurm jobs), `interface/dashboard/dashboard_workstation.py` (the CPU API job) |
+| Per-controller form descriptors | `interface/dashboard/dashboard_policy/{dashboard_scripted,dashboard_bc,dashboard_ppo}.py` |
+| Adding a setting bound to a run-config field | form binding in `app.js`, descriptor or `native_form_fields` in `run_config.py`, a validation range, the saved-JSON round trip; the Dashboard has no continuous toggle, so it never produces gate flights |
+| Adding a flight command | `flight_control.py` (command names and parameters), the worker side in `inspection_environment.py` (`request_flight_command`, `FLIGHT_COMMAND_PHASES` in `task_rules.py`), a button in `flight_controls.js` |
+| Adding a read-only card (for example qualification status) | one GET route in `dashboard_web.py` reading a fixed JSON file, a `<section>` in `index.html`, a periodic fetch in `app.js`, one test with the HTTP test client in `tests/interface/dashboard/` |
+| Tests | `tests/interface/dashboard/`, `tests/interface/test_flight_tasks.py`, `test_flight_session.py`, `test_flight_control.py`, `test_workstation_backend.py`, `tests/sbatch/test_run_dashboard.py` |
+| Documents | `interface/dashboard/README.md` (module organisation, start-up, files and validation), `code_explain/DASHBOARD_INTRO.md` (every control in page order), `README.md` §3 |
+
+## 8. Operations: wrappers, Slurm, GPU plans, outputs
+
+| Question | Where |
+| --- | --- |
+| The shell doors | `sbatch/run_batch.sbatch` (headless flight, env-driven, `umask 077`), `sbatch/run_webrtc.sh` (Live), `sbatch/run_dashboard.sh`, `sbatch/run_gpu.sh` (coordinate / measure / work modes for the managed path); the wrappers forward variables only when set (`[[ -v VAR ]]`), so an unset variable never overwrites a saved JSON |
+| GPU plans and limits | `gpu/gpu_plan.py` (measurement, `select_plan`, `official_plan_comment` calling the site's `jwst-gpu-plan`), `gpu/gpu_limits.py` (account caps), `gpu/slurm_jobs.py` (`SlurmJobs`: submit and observe owned jobs); `launchers/run_gpu_task.py` | 
+| Unified CLI internals | `interface/cli_runtime.py` (request JSON `{"argv": [...], "config"?: {...}}`, result/history/playback operations, the argument allow-lists), `launchers/run_cli.py` (remote default project) |
+| Output roots and task ids | `interface/task_storage.py`; `HOW_TO_USE.md` "Shared source and personal outputs" (layout: `scripted/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics`, `bc/learning`, `bc/model`, `gpu/profiles`, `group2/`) |
+| Exit codes and the launcher-step fault | the native launcher's gate exit code (`--require-green`) in `launchers/run_autonomous.py`; a Slurm step can end with exit 0 before the flight finishes, so completion is read from `status.json` (`state: completed`) |
+| Tests | `tests/sbatch/` (runs the real wrappers with stub `salloc`/`srun`/`python` through the `launch` fixture), `tests/gpu/test_gpu_management.py`, `tests/launchers/`, `tests/interface/test_task_storage.py`; `tests/integration/test_package_layout.py` asserts literal wrapper lines, update it with the wrapper |
+
+## 9. Tests: layout, fixtures, what is faked
+
+- Run from the package root: `python -m pytest -q -p no:cacheprovider` (1,799 tests on the baseline, about 2.5 minutes on the workstation CPU lane). No test starts Isaac Sim, Slurm, `nvidia-smi` or the site plan tools; all are faked. About 35 files import `torch`; some need `pxr` and skip without it.
+- Layout mirrors the package: `tests/autonomous/{environment,controllers,evaluation,behavior_cloning,ppo}/`, `tests/interface/{dashboard,group1,group2,isaac}/` plus flat interface tests, `tests/launchers/`, `tests/gpu/`, `tests/sbatch/`, `tests/integration/` (CPU end-to-end flights through the real recorder), `tests/docs/` (this index), `tests/native_c5/` (GPU safety cases run by hand, see its README, not pytest).
+- Fixtures: `tests/conftest.py` (`manager`: fake Slurm transport; `launch`: runs the real shell wrappers with stub binaries that log through `G3_FAKE_BIN` and `G3_*_LOG`), `tests/helpers.py` (`row`, `state`, `recorder`, `checkpoint_bundle`, `native_environment_config_builder`).
+- Adding a test: put it next to the module's tests, use the helpers, never touch the network or `/data`; tests hard-code the 44-value BC frame and the schema version strings on purpose, so a schema change must update them in the same merge request.
+- The harness has its own suite: `autonomous/src/r2p_harness/tests/` (skips without real probe artefacts under `R2P_TEST_PROBE_ROOT`).
+
+## 10. Assets, pins and physics model files
+
+| Item | File | Who may change it |
+| --- | --- | --- |
+| Pinned runtime dependencies (429 files, bound to the lock) | `interface/runtime_assets.json`, verified by `interface/runtime_assets.py` | regenerated only when a new frozen baseline is adopted (team decision); `autonomous/behavior_cloning/runtime_dependencies.py` carries the learning-side pins |
+| Group 1 asset lock (161 files) | `interface/group1/asset_lock.json`, `interface/group1/asset_baseline.py` | same |
+| Vehicle profile | `interface/group1/group1_scene/inspector_profile.json` (`g3-inspector-162kg-v1`; regenerated from the spec, never hand-edited; the resolution of the 2026-10-06 merge conflict took this file) | G3-04 / G3-02 leads with Group 1 |
+| Scene wrappers | `interface/group1/group1_scene/{jwst,roman,solar}_scene.usda`, `inspector.usda`, `solar_system.usda` | with Group 1 |
+| Simple scene | `autonomous/scenes/simple_scene.usd` (LFS) and `autonomous/scenes/README.md` | Group 3 |
+| Thruster certificate | the `thruster_model` section of the profile, consumed by `autonomous/environment/thruster_actuation.py` | with Group 1 |
+
+## 11. Evidence, records and comparisons
+
+- Team record: `/data/groups/autonomous/decisions.md` (date first, authority last). Evidence folders: `/data/groups/autonomous/runs/<name>/` with `runs/<scene>-<seed>/{gate.json,episodes.csv,manifest.json,status.json}`, `lane_logs/`, summaries and a README.
+- Current baseline and its evidence: tag `baseline-2026-10-06`; `g3-02_integrate_29caacd/` (qualification of the merged head), `g3-02_gate95_30019d1/` (100 seeds, both scenes), `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
+- First regression check between two heads: `cmp` of `telemetry.csv` and `episodes.csv` for the same seed; they are byte-identical when the flight code is unchanged. Second: `manifest.json` `source_sha256` tables and `mission` fields.
+- Weekly reports and the issue board live on Gwen's GitLab project; the task glossary with owners is in `AGENTS.md` §7.
+
+## 12. Pending on branches (2026-10-06), not on `main`
+
+- `gwen-sarapata/run-report`: `autonomous/evaluation/run_report.py` and `launchers/run_report.py` (safety report with the R2P gap and bootstrap intervals), `autonomous/evaluation/training_provenance.py`, `launchers/record_training_env.py`.
+- `gwen-sarapata/d3-comms-delay`: `observation_delay_steps` and `command_delay_steps` on `FreeFlyerConfig` and the native launcher.
+- `gwen-sarapata/cw-rk4-reference`: `autonomous/environment/relative_dynamics.py`.
+- `jcirone/g3-04-latency-knob` (historical, to be re-implemented on `run_config`): a launcher knob for `latency_steps`.
+- R2P harness fixes (Justin): the pin reader in `autonomous/src/r2p_harness/identity.py` and a pinned `survey_mode`.
+
+## 13. Keeping this index true
+
+Change this file and `AGENTS.md` only through a merge request. When a change moves, renames or removes anything named here, update the entry in the same merge request; `tests/docs/test_agent_index.py` fails on a path that no longer exists. When you add a module, a launcher, a schema or a wrapper variable, add one line to the matching table. Keep entries as pointers; the explanation belongs in the linked document.
