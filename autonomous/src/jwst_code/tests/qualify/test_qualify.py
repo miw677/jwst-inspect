@@ -225,7 +225,7 @@ class FakeSite:
             name = next(a for a in argv if a.startswith("--job-name=")).split("=", 1)[1]
             if "--wait" in argv:   # a blocking CPU job: the CLI checks and the drift check write their outputs
                 log = next(a for a in argv if a.startswith("--output=")).split("=", 1)[1]
-                script = argv[-1]
+                script = shlex.split(argv[-1])[-1]   # unwrap "bash -c '<script>'"
                 if "run_drift_check" in script:
                     out = Path(shlex.split(script.split("--out", 1)[1])[0]); out.write_text(json.dumps({"target_class_met": True, "final_drift_m": 0.07}))
                 Path(log).write_text('{"ok": true}\n')
