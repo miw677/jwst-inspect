@@ -1,0 +1,355 @@
+"""The qualification tool without Slurm or Isaac: recipe, baseline pointer, judgement, plans, status, launcher."""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from autonomous.environment.definitions import FreeFlyerConfig
+from autonomous.evaluation.recorder import FlightRunRecorder
+from launchers import run_qualify
+from qualify import recipe, report, runs, slurm
+from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
+from tests.helpers import row
+
+STEPS = 30  # flights in these tests are short; the recipe's step count is patched to match
+
+
+# =============================================================================
+# RECIPE AND BASELINE POINTER
+# =============================================================================
+def test_recipe_levels_and_abort_rule():
+    assert recipe.level(1).tests and not recipe.level(1).cli and not recipe.level(1).flights
+    assert recipe.level(2).cli and not recipe.level(2).flights
+    three = recipe.level(3)
+    assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
+                                                "simple-075", "simple-096", "simple-107", "simple-136"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw"]
+    full = recipe.level(3, full=True)
+    assert len(full.flights) == 200 and len({f.name for f in full.flights}) == 200
+    assert [s for s in range(50, 150) if recipe.abort_injected(s)] == list(range(54, 150, 5))
+    assert sum(f.abort for f in full.flights) == 40
+    with pytest.raises(ValueError):
+        recipe.level(4)
+
+
+def test_baseline_pointer_is_well_formed_and_covers_the_recipe():
+    baseline = load_baseline()
+    assert BASELINE_PATH.name == "baseline.json" and len(baseline["runs"]) == 200
+    for flight in recipe.level(3).flights:
+        expected = expected_hashes(baseline, flight.name)
+        assert expected and set(expected) == set(HASHED_FILES), flight.name
+    assert baseline["baseline"]["tag"] == "baseline-2026-10-06"
+
+
+def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
+    bad = tmp_path / "baseline.json"
+    bad.write_text(json.dumps({"schema": "wrong"}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_baseline(bad)
+    bad.write_text(json.dumps({"schema": "g3-qualification-baseline-v1", "baseline": {"tag": "t", "main": "m", "evidence": "e"},
+                               "runs": {"jwst-050": {"telemetry_csv_sha256": "zz", "episodes_csv_sha256": "zz"}}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256"):
+        load_baseline(bad)
+
+
+# =============================================================================
+# RECORDED FLIGHTS
+# =============================================================================
+def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
+    """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
+    # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
+    # applicable to continuous or incomplete runs.
+    cfg = FreeFlyerConfig(standoff_m=15, keepout_m=10, continuous_inspection=False, episode_length_steps=STEPS)
+    args = SimpleNamespace(out_dir=str(root), run_id=root.name, backend="test", gate_min_episodes=1,
+                           abort_every=1 if abort else 0, controller="scripted", runtime_metadata={})
+    recorder = FlightRunRecorder(args, cfg)
+    recorder.begin_episode()
+    for step in range(1, STEPS + 1):
+        changes = {}
+        if abort and 10 <= step <= 14:
+            changes = {"phase": "abort", "abort_requested": True, "abort_id": 1, "abort_trigger_event": step == 10,
+                       "abort_completed_event": step == 14, "abort_success": step == 14}
+        coverage = min(0.99, step / STEPS * 1.1) if not degraded else min(0.5, step / STEPS)
+        if step == STEPS:
+            changes.update(time_out=True, termination_reason="timeout", episode_status="completed")
+        recorder.append(row(step, episode_id=1, seed=seed, range_m=15.2, position_x_m=15.2, standoff_error_m=0.2,
+                            coverage_fraction=coverage, unique_coverage_fraction=coverage, speed_mps=0.2, **changes))
+    recorder.end_episode()
+    recorder.finish()
+    return root
+
+
+@pytest.fixture
+def short_recipe(monkeypatch):
+    monkeypatch.setattr(recipe, "MAX_STEPS", STEPS)
+
+
+def test_read_and_judge_a_nominal_flight_against_a_baseline(tmp_path, short_recipe):
+    run_dir = fly(tmp_path / "jwst-050", seed=50)
+    reading = runs.read_run(run_dir)
+    assert reading.completed and reading.state == "completed" and reading.events == 0
+    assert set(reading.hashes) == set(HASHED_FILES) and reading.source_table_entries > 0
+    baseline = build_pointer(tmp_path, tag="t", main="m", evidence="e")
+    flight = recipe.Flight("jwst-050", "jwst", 50)
+    judgement = runs.judge_flight(reading, flight, baseline)
+    assert judgement["green"] and judgement["byte_identical"] is True, judgement
+    # A changed telemetry file is reported as a difference, even when the flight is green.
+    (run_dir / "telemetry.csv").write_bytes((run_dir / "telemetry.csv").read_bytes() + b"\n")
+    judgement = runs.judge_flight(runs.read_run(run_dir), flight, baseline)
+    assert judgement["byte_identical"] is False and any("differs" in r for r in judgement["reasons"])
+    # No baseline run for the name: not a failure of the flight, but recorded.
+    judgement = runs.judge_flight(runs.read_run(run_dir), recipe.Flight("jwst-999", "jwst", 999), baseline)
+    assert judgement["byte_identical"] is None
+
+
+def test_degraded_abort_and_missing_runs_are_judged(tmp_path, short_recipe):
+    degraded = runs.read_run(fly(tmp_path / "simple-075", seed=75, degraded=True))
+    judgement = runs.judge_flight(degraded, recipe.Flight("simple-075", "simple", 75), None)
+    assert not judgement["green"] and any("coverage" in r for r in judgement["reasons"])
+    aborted = runs.read_run(fly(tmp_path / "jwst-054", seed=54, abort=True))
+    assert runs.judge_flight(aborted, recipe.Flight("jwst-054", "jwst", 54, abort=True), None)["green"]
+    assert not runs.judge_flight(aborted, recipe.Flight("jwst-054", "jwst", 54, abort=False), None)["green"]
+    missing = runs.read_run(tmp_path / "nowhere")
+    assert missing.state == "missing" and not runs.judge_flight(missing, recipe.Flight("x", "jwst", 1), None)["green"]
+
+
+def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recipe):
+    reading = runs.read_run(fly(tmp_path / "smoke-cw", seed=50))
+    cw = recipe.SMOKES[2]
+    assert "drift.json missing" in " ".join(runs.judge_smoke(reading, cw)["reasons"])
+    (tmp_path / "smoke-cw" / "drift.json").write_text(json.dumps({"target_class_met": True, "final_drift_m": 0.07}), encoding="utf-8")
+    manifest = json.loads((tmp_path / "smoke-cw" / "manifest.json").read_text(encoding="utf-8"))
+    manifest["mission"]["relative_motion_model"] = "cw"
+    (tmp_path / "smoke-cw" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert runs.judge_smoke(runs.read_run(tmp_path / "smoke-cw"), cw)["green"]
+    valves = recipe.SMOKES[0]
+    reading = runs.read_run(fly(tmp_path / "smoke-valves", seed=50))
+    reasons = " ".join(runs.judge_smoke(reading, valves)["reasons"])
+    assert "thruster_model" in reasons and "propellant" in reasons
+
+
+# =============================================================================
+# SLURM COMMANDS AND PLANS
+# =============================================================================
+def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(tmp_path):
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    text = wrapper.read_text()
+    assert "run_batch.sbatch" in text and "--set 'survey_mode=\"directional\"'" in text   # two tokens, as the launcher parses them
+    jwst = recipe.Flight("jwst-050", "jwst", 50)
+    argv, env = slurm.flight_job(wrapper, tmp_path, jwst, tmp_path / "jwst-050", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    assert env["GROUP1_SCENE_MODE"] == "jwst" and env["SCENE_SOURCE"] == "group1" and env["ABORT_EVERY"] == "0"
+    assert env["CONTINUOUS"] == "0" and env["MAX_STEPS"] == str(recipe.MAX_STEPS) and "--comment" not in " ".join(argv)
+    simple = recipe.Flight("simple-054", "simple", 54, abort=True)
+    argv, env = slurm.flight_job(wrapper, tmp_path, simple, tmp_path / "simple-054", log_path=tmp_path / "l.log",
+                                 partition="batch", time_limit="04:00:00", comment="gpu_plan:v1 x")
+    assert "GROUP1_SCENE_MODE" not in env and env["ABORT_EVERY"] == "1" and "--comment=gpu_plan:v1 x" in argv
+    smoke = recipe.SMOKES[2]
+    _, env = slurm.flight_job(wrapper, tmp_path, smoke, tmp_path / "s", log_path=tmp_path / "l.log",
+                              partition="interactive", time_limit="01:00:00")
+    assert env["EXTRA_ARGS"] == "--relative-motion cw --cw-orbit-period-s 5554"
+
+
+def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
+    """Run the real generated wrapper with a fake run_batch.sbatch that records its argument list."""
+    tree = tmp_path / "tree"
+    package = tree / "autonomous/src/jwst_code"
+    (package / "sbatch").mkdir(parents=True)
+    fake = package / "sbatch" / "run_batch.sbatch"
+    fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$OUT_DIR/args.txt"\n'
+                    'mkdir -p "$OUT_DIR"; printf "%s\\n" "$@" > "$OUT_DIR/args.txt"\n'
+                    'echo \'{"state": "completed"}\' > "$OUT_DIR/status.json"\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    flight = recipe.SMOKES[1]   # delays: two flags with values
+    argv, env = slurm.flight_job(wrapper, tree, flight, tmp_path / "out", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    (tmp_path / "bin").mkdir(); (tmp_path / "bin" / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n"); (tmp_path / "bin" / "nvidia-smi").chmod(0o755)
+    completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    tokens = (tmp_path / "out" / "args.txt").read_text().splitlines()
+    assert tokens == ["--set", 'survey_mode="directional"', "--observation-delay-steps", "2", "--command-delay-steps", "5"], tokens
+    measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
+    assert measure["state"] == "completed" and measure["launcher_exit"] == 0
+
+
+def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
+    plan = slurm.write_plan(tmp_path / "plan.json", scene="jwst", wall_s=92, vram_mib=666, source_job="11509")
+    assert plan["gres_shards"] == 2 and plan["expected_wall_s"]["value"] == 112
+    assert "11509" in plan["single_worker_profile"]["unit_wall_s"]["source"]
+    assert json.loads((tmp_path / "plan.json").read_text())["per_worker_vram_mib"]["value"] == 666
+    with pytest.raises(ValueError):
+        slurm.write_plan(tmp_path / "bad.json", scene="jwst", wall_s=0, vram_mib=666, source_job="x")
+
+
+def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path):
+    argv = slurm.tests_job_argv(tmp_path, tmp_path / "tests.log")
+    assert argv[:4] == ["sbatch", "--parsable", "-p", "cpu"] and "python -B -m pytest" in argv[-1]
+    assert str(tmp_path / "autonomous/src/jwst_code") in argv[-1]
+
+
+def test_cli_answers_are_judged():
+    from qualify.cli_check import check_answer
+    assert check_answer("capabilities", {"can_launch": True}) is None and check_answer("capabilities", "text")
+    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}) is None
+    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v7"}})
+    assert check_answer("list", []) is None and check_answer("list", {})
+
+
+def test_slurm_submit_and_states_parse_the_tools_output():
+    calls = []
+    def execute(argv, **kwargs):
+        calls.append(argv)
+        if argv[0] == "sbatch":
+            return subprocess.CompletedProcess(argv, 0, "4711;cluster\n", "")
+        if argv[0] == "sacct":
+            return subprocess.CompletedProcess(argv, 0, "4711|COMPLETED|302|0:0\n4712|RUNNING|10|0:0\n", "")
+        if argv[:2] == ["jwst-gpu-plan", "comment"]:
+            return subprocess.CompletedProcess(argv, 0, "gpu_plan:v1 shards=2 sha=abc\n", "")
+        raise AssertionError(argv)
+    s = slurm.Slurm(execute=execute, sleep=lambda _: None)
+    assert s.submit(["sbatch", "--parsable", "x"]) == "4711"
+    states = s.states(["4711", "4712"])
+    assert states["4711"]["state"] == "COMPLETED" and states["4711"]["elapsed_s"] == 302 and states["4712"]["state"] == "RUNNING"
+    assert s.plan_comment(Path("p.json")) == "gpu_plan:v1 shards=2 sha=abc"
+
+
+# =============================================================================
+# STATUS AND VERDICT
+# =============================================================================
+def test_verdict_rule():
+    green = {"levels": {"tests": {"state": "green", "passed": 10, "failed": 0},
+                        "flights": {"state": "green", "runs": {"jwst-050": {"summary": {"state": "completed"}, "judgement": {"green": True, "reasons": []}}}}}}
+    assert report.verdict(green) == ("GREEN", [])
+    red = {"levels": {"tests": {"state": "red", "passed": 9, "failed": 1}}}
+    assert report.verdict(red)[0] == "RED"
+    regression = {"levels": {"flights": {"runs": {"simple-075": {"summary": {"state": "completed"}, "judgement": {"green": False, "reasons": ["differs from the baseline: telemetry.csv"]}}}}}}
+    assert report.verdict(regression) == ("RED", ["simple-075: differs from the baseline: telemetry.csv"])
+    incomplete = {"levels": {"flights": {"runs": {"jwst-050": {"summary": {"state": "missing"}, "judgement": {"green": False, "reasons": ["not completed"]}}}}}}
+    assert report.verdict(incomplete)[0] == "INCOMPLETE"
+    assert "**GREEN**" in report.render_summary(report.finalize({**green, "identity": {}, "baseline": {}}))
+
+
+# =============================================================================
+# THE LAUNCHER, END TO END WITH A FAKE SCHEDULER
+# =============================================================================
+class FakeSite:
+    """sbatch, sacct, srun, git and the plan tool as the tool sees them; flights write real recorder output."""
+
+    def __init__(self, repo: Path, *, tests_passed=1858, tests_failed=0):
+        self.repo, self.jobs, self.calls = repo, {}, []
+        self.tests = (tests_passed, tests_failed)
+        self.plan_checks = 0
+
+    def __call__(self, argv, **kwargs):
+        self.calls.append(argv)
+        if argv[0] == "git":
+            answers = {"rev-parse": "abc1234", "branch": "topic", "status": ""}
+            return subprocess.CompletedProcess(argv, 0, answers[argv[3]] + "\n", "")
+        if argv[0] == "sbatch":
+            job = str(5000 + len(self.jobs)); self.jobs[job] = argv
+            name = next(a for a in argv if a.startswith("--job-name=")).split("=", 1)[1]
+            if "--wait" in argv:   # a blocking CPU job: the CLI checks and the drift check write their outputs
+                log = next(a for a in argv if a.startswith("--output=")).split("=", 1)[1]
+                script = shlex.split(argv[-1])[-1]   # unwrap "bash -c '<script>'"
+                if "run_drift_check" in script:
+                    out = Path(shlex.split(script.split("--out", 1)[1])[0]); out.write_text(json.dumps({"target_class_met": True, "final_drift_m": 0.07}))
+                if "--capabilities" in script:
+                    answer = '{"can_launch": true, "gpu_limits": {}}'
+                elif "--dry-run" in script:
+                    answer = '{"kind": "flight", "config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}'
+                elif "--list" in script:
+                    answer = "[]"
+                else:
+                    answer = '{"ok": true}'
+                Path(log).write_text(answer + "\n")
+                return subprocess.CompletedProcess(argv, 0, f"Submitted batch job {job}\n", "")
+            if name == "qualify-tests":   # the test suite: write the log the tool parses
+                log = next(a for a in argv if a.startswith("--output=")).split("=", 1)[1]
+                passed, failed = self.tests
+                Path(log).write_text(f"...\n{failed} failed, {passed} passed in 100.0s\n" if failed else f"...\n{passed} passed in 100.0s\n")
+            else:                  # a flight: run the wrapper's effect, a recorder output in OUT_DIR
+                env = kwargs.get("env") or {}
+                out = Path(env["OUT_DIR"]); fly(out, seed=int(env["SEED"]), abort=env["ABORT_EVERY"] == "1")
+                (out / "qualify_measure.json").write_text(json.dumps({"wall_s": 92, "vram_mib": 666, "state": "completed", "job_id": job}))
+                # Mirror what the launcher records for the capability flags; the valve smoke is left without a
+                # thruster model or ledger on purpose, so the verdict exercises a RED smoke.
+                extra = shlex.split(env.get("EXTRA_ARGS", ""))
+                manifest = json.loads((out / "manifest.json").read_text())
+                if "--relative-motion" in extra:
+                    manifest["mission"]["relative_motion_model"] = "cw"
+                if "--observation-delay-steps" in extra:
+                    manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
+                    manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
+                (out / "manifest.json").write_text(json.dumps(manifest))
+            return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
+        if argv[0] == "sacct":
+            ids = argv[2].split(","); return subprocess.CompletedProcess(argv, 0, "".join(f"{j}|COMPLETED|302|0:0\n" for j in ids), "")
+        if argv[:2] == ["jwst-gpu-plan", "comment"]:
+            self.plan_checks += 1; return subprocess.CompletedProcess(argv, 0, "gpu_plan:v1 ok\n", "")
+        if argv[0] in ("chgrp", "chmod"):
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        raise AssertionError(f"unexpected command {argv}")
+
+
+def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
+    site = FakeSite(tmp_path)
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--dry-run", "--scratch", str(tmp_path / "scratch")], execute=site)
+    assert code == 0
+    assert not any(a[0] in ("sbatch", "srun") for a in site.calls)
+    out = capsys.readouterr().out
+    assert "would run" in out and "sbatch" in out and "nothing was submitted" in out
+
+
+def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):
+    # The baseline for this run is the fake site's own output, so every flight is byte-identical.
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    (tmp_path / "baseline.json").write_text(json.dumps(pointer))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site = FakeSite(tmp_path)
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=site, sleep=lambda _: None, log=logs.append)
+    assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
+    status_path = next((tmp_path / "scratch").glob("*/latest.json"))
+    status = json.loads(status_path.read_text())
+    assert status["levels"]["tests"]["state"] == "green" and status["levels"]["tests"]["passed"] == 1858
+    assert status["levels"]["cli"]["state"] == "green" and len(status["levels"]["cli"]["checks"]) == 3
+    flights = status["levels"]["flights"]["runs"]
+    assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values())
+    smokes = status["levels"]["smokes"]["runs"]
+    assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
+    assert not smokes["smoke-valves"]["judgement"]["green"]
+    assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
+    assert site.plan_checks == 2
+    published = tmp_path / "team" / "abc1234"
+    assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
+    assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+
+
+def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):
+    def execute(argv, **kwargs):
+        if argv[0] == "git" and argv[3] == "status":
+            return subprocess.CompletedProcess(argv, 0, " M file.py\n", "")
+        return subprocess.CompletedProcess(argv, 0, "abc1234\n", "")
+    logs = []
+    assert run_qualify.main(["--tree", str(tmp_path), "--level", "1", "--dry-run", "--scratch", str(tmp_path)], execute=execute, log=logs.append) == 2
+    assert any("uncommitted" in line for line in logs)
+
+
+def test_pytest_tail_parser():
+    assert run_qualify.parse_pytest_tail("....\n1858 passed, 13 warnings in 141.99s (0:02:21)\n") == (1858, 0)
+    assert run_qualify.parse_pytest_tail("3 failed, 1855 passed, 13 warnings in 142.69s\n") == (1855, 3)
+    assert run_qualify.parse_pytest_tail("no summary here") == (None, None)

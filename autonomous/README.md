@@ -75,6 +75,8 @@ On the workstation:
 
 ## Run
 
+Current practice (2026-10-06): the runtime is `src/jwst_code` (see its `README.md` and `HOW_TO_USE.md`), and a change is qualified before its merge request with `python -m launchers.run_qualify --level 3` from that package: the test suite, the unified CLI, the gate flights compared byte for byte with the baseline in `src/jwst_code/qualify/baseline.json`, and one smoke per optional capability (`src/jwst_code/qualify/README.md`). The commands below are the original plan's entry points and are kept for history.
+
 ```bash
 # Hard gate (must pass first):
 /data/shared/env/miniforge3/envs/jwst-rl/bin/python \

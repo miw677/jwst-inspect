@@ -166,6 +166,14 @@ actual path and recording/finalization status. Saved means the package was final
 the flight passed its gate. See workstation delivery checks (`../outputs/u2_workstation_validation_2026-10-03/RESULTS.md`)
 for the separate format and native runtime results.
 
+## Qualify a change before a merge request
+
+`python -m launchers.run_qualify --level 3` runs the team's acceptance recipe on this checkout (the test suite,
+the unified CLI driven as a member would, the nine gate flights compared byte for byte with the baseline in
+`qualify/baseline.json`, and one smoke per optional capability) and writes `latest.json` and a summary; the
+small files are published to `/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder.
+See `qualify/README.md` and HOW_TO_USE.md section 2.9.
+
 ## New version contributions
 
 This version adapts the following teammates' work to the current package. These are their original
