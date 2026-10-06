@@ -205,8 +205,12 @@ class Qualifier:
             if vram < 100:
                 vram = FALLBACK_VRAM_MIB
             plan_path = self.root / f"plan_{flight.scene}.json"
+            if self.args.dry_run:
+                self.say(f"would write {plan_path} from the measured wall and VRAM and validate it with jwst-gpu-plan")
+                comments[flight.scene] = "dry-plan"
+                continue
             write_plan(plan_path, scene=flight.scene, wall_s=wall, vram_mib=vram, source_job=str(jobs[flight.name]))
-            comments[flight.scene] = "dry-plan" if self.args.dry_run else self.slurm.plan_comment(plan_path)
+            comments[flight.scene] = self.slurm.plan_comment(plan_path)
         rest = [f for f in rest if f.scene in comments]
         lanes = self.args.lanes if len(rest) > 12 else 1
         rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments, lanes=lanes)

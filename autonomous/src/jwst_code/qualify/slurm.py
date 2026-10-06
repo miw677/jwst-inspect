@@ -165,13 +165,18 @@ def write_flight_wrapper(path: Path) -> Path:
     return path
 
 
+def bash_wrap(script: str) -> str:
+    """``sbatch --wrap`` runs its command under sh, which has no ``source``; run the script under bash instead."""
+    return f"bash -c {shlex.quote(script)}"
+
+
 def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, job_name: str = "qualify-tests") -> list[str]:
     """The package test suite on the CPU lane; the log keeps pytest's full output."""
     script = (f"source {shlex.quote(activate)} && cd {shlex.quote(str(tree / 'autonomous/src/jwst_code'))} && "
               f"echo \"head=$(git rev-parse --short HEAD) modified=$(git status --short | wc -l)\" && "
               f"python -B -m pytest -q -p no:cacheprovider")
     return ["sbatch", "--parsable", "-p", TESTS_PARTITION, "-c", "4", "--mem=8G", "-t", "00:40:00",
-            f"--job-name={job_name}", f"--output={log_path}", "--wrap", script]
+            f"--job-name={job_name}", f"--output={log_path}", "--wrap", bash_wrap(script)]
 
 
 def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, *, log_path: Path,
@@ -205,7 +210,7 @@ def cpu_step_argv(script: str, log_path: Path, *, activate: str = DEFAULT_ACTIVA
     """
     hours, rest = divmod(minutes, 60)
     return ["sbatch", "--wait", "-p", TESTS_PARTITION, "-c", "2", "--mem=4G", "-t", f"{hours:02d}:{rest:02d}:00",
-            f"--job-name={job_name}", f"--output={log_path}", "--wrap", f"source {shlex.quote(activate)} && {script}"]
+            f"--job-name={job_name}", f"--output={log_path}", "--wrap", bash_wrap(f"source {shlex.quote(activate)} && {script}")]
 
 
 def read_measure(out_dir: Path) -> dict[str, Any] | None:
