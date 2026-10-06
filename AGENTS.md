@@ -10,8 +10,8 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 
 - **Repository of record for Group 3:** `gitlab.com/gwen-sarapata/jwst_inspect-autonomous` (owner Gwen Sarapata; all members Maintainers). Recorded in the team decisions file on 2026-10-04. Root `CONTRIBUTING.md` and `docs/gitlab_workflow.md` describe the sponsor-side layout (`nvidia-harvard/jwst_inspect` and its team forks); for Group 3 they are superseded by that decision. The `nvidia-harvard/jwst_inspect-autonomous` fork is a sponsor-side copy; do not treat its history as the team's.
 - **`main` is protected.** Changes reach it through a merge request on Gwen's repository, never by direct push. Branch names `<username>/<topic>`. One topic per merge request.
-- **Qualification before merge.** The merge-request head is qualified on the workstation: the package test suite (§6), then the gate flight set at the recorded bar (seed 50 on both scenes, then drift seeds 62, 65, 75 JWST and 75, 96, 107, 136 simple), results compared seed by seed with the current baseline. Evidence goes to `/data/groups/autonomous/runs/<run-name>/` with a README and is linked from the merge request. The recipe and the 2026-10-06 example: merge request !2.
-- **Baseline.** Tag `baseline-2026-10-06` on `main` `9f2cc35`; its 100-seed gate evidence on both scenes lives in `/data/groups/autonomous/runs/g3-02_gate95_30019d1/` (flight code identical) and `g3-02_integrate_29caacd/`.
+- **Qualification before merge.** The merge-request head is qualified on the workstation with `python -m launchers.run_qualify --level 3` from the checkout under review (`autonomous/src/jwst_code/qualify/README.md`): the package test suite, Haibin's CLI driven as a member would, the nine gate flights at the recorded bar compared byte for byte with the baseline, and one smoke per optional capability. The tool writes `latest.json` and a summary to `/data/scratch/<you>/qualify/<head>_<time>/` and copies the small files to `/data/groups/autonomous/runs/qualify/<head>/`; the merge request links that folder. Examples done by hand before the tool existed: merge requests !2 and !4.
+- **Baseline.** Tag `baseline-2026-10-06` on `main` `9f2cc35`; its 100-seed gate evidence on both scenes lives in `/data/groups/autonomous/runs/g3-02_gate95_main_9f2cc35/`. The pointer the tool compares against, with the file hashes, is `autonomous/src/jwst_code/qualify/baseline.json`; it moves only through a merge request that links the new evidence.
 - **Team record.** Decisions with authority and date are appended to `/data/groups/autonomous/decisions.md` on the workstation (paragraph per entry, date first). A change of bar, scene, vehicle, default, or practice is not in force until it is there.
 - **Commit identity.** Commits carry the author's own name and e-mail. Push from your own machine with your own GitLab identity; the workstation's preinstalled gitlab.com key is a deploy key that belongs to the fork and logs pushes under the administrator's name.
 - **Git LFS.** Binary assets (`*.usd`, `*.usdc`, `*.png`, `*.jpg`, `*.pdf`, …, see `.gitattributes`) are LFS objects. A laptop clone needs `git-lfs` or `GIT_LFS_SKIP_SMUDGE=1`; flights use the pinned runtime snapshot on the workstation, not the repository's LFS files.
@@ -87,7 +87,10 @@ autonomous/
 Run from `autonomous/src/jwst_code` inside the Isaac Lab environment on the workstation (`source /data/shared/env/IsaacLab/env_isaaclab/bin/activate`), through Slurm.
 
 ```bash
-# Tests (CPU lane, about 2.5 minutes, 1,799 tests on the baseline)
+# Qualify this checkout (tests, CLI, nine gate flights against the baseline, three smokes; ~30 min)
+python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate
+
+# Tests alone (CPU lane, about 2.5 minutes, 1,858 tests on main after the D/E merge)
 sbatch -p cpu -c 4 --mem=8G -t 00:40:00 --wrap 'source /data/shared/env/IsaacLab/env_isaaclab/bin/activate && cd $HOME/<clone>/autonomous/src/jwst_code && python -B -m pytest -q -p no:cacheprovider'
 
 # One bounded gate-style flight (env-driven wrapper; extra arguments go to the launcher)
@@ -130,4 +133,4 @@ Outcome of a flight: `status.json` (`state` must be `completed`), `gate.json` (`
 
 ## 9. Open items at the time of this revision
 
-`survey_mode` default (team decision pending); R2P harness pin reader must accept the non-literal `GROUP2_SCHEMA_REFERENCE` and pin a survey mode; Gwen's `gwen-sarapata/run-report` to be rebased onto the baseline (her D and E work is merged); the new D/E flags are not yet in `run_config`, the Dashboard or the unified CLI; the latency knob (G3-04) to be re-implemented on `run_config`; a repository-level qualification tool (`tools/qualify/`) to replace the hand-run recipe in §2.
+`survey_mode` default (team decision pending); R2P harness pin reader must accept the non-literal `GROUP2_SCHEMA_REFERENCE` and pin a survey mode; Gwen's `gwen-sarapata/run-report` to be rebased onto the baseline (her D and E work is merged); the new D/E flags are not yet in `run_config`, the Dashboard or the unified CLI; the latency knob (G3-04) to be re-implemented on `run_config`; the qualification tool's browser level and extra smokes (Roman scene, `survey_mode=regions`, BC playback, U2 export) and a nightly run.

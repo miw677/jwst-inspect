@@ -22,7 +22,8 @@ Companion to the root `AGENTS.md`. Organised by the question an agent arrives wi
 | the Dashboard | `bash sbatch/run_dashboard.sh` (loopback CPU job; `launchers/run_dashboard.py`, `interface/dashboard/dashboard_workstation.py`) | `HOW_TO_USE.md` §1; `code_explain/DASHBOARD_INTRO.md` §1 |
 | the BC five-stage workflow | `python -m launchers.run_cli` with a learning stage, or `python -m launchers.run_bc_workflow`; `autonomous/behavior_cloning/workflow.py` (`run_workflow`) | `HOW_TO_USE.md` §2.3; §6 below |
 | PPO training | `python -m launchers.run_ppo_training` (`--scene`, `--iterations`, `--num-envs`, `--gpu-slices`, `--checkpoint`, `--mode recovery`, `--dry-run`, `--config`, `--run-config`) | `HOW_TO_USE.md` "PPO training and interruption recovery"; §6 below |
-| a gate campaign (100 seeds) | not a package command yet: the lane wrapper and plans live in the evidence folders (`/data/groups/autonomous/runs/g3-02_gate95_30019d1/lane_v2.sbatch`); the recipe is in that folder's README | `AGENTS.md` §2; `autonomous/README.md` "Hard gate" |
+| the qualification of a checkout (tests, CLI, gate flights byte for byte against the baseline, capability smokes) | `python -m launchers.run_qualify --level 3` (`--dry-run` prints every command; `--full` adds the 100-seed gate); package `qualify/` (`recipe.py` what is flown, `baseline.py` + `baseline.json` the pointer and hashes, `runs.py` reading and judging a flight, `slurm.py` jobs and plans, `cli_check.py`, `report.py` the status file and publication) | `qualify/README.md`; `AGENTS.md` §2 |
+| a gate campaign (100 seeds) | `python -m launchers.run_qualify --level 3 --full` (dependency lanes on `batch`); the hand-run lane wrapper of the earlier campaigns is kept in the evidence folders (`/data/groups/autonomous/runs/g3-02_gate95_30019d1/lane_v2.sbatch`) | `qualify/README.md`; `autonomous/README.md` "Hard gate" |
 | the R2P paired harness (G3-08) | `python -m r2p_harness.cli plan --scenario jwst_nominal --pairs 1` from `autonomous/src/`, then `autonomous/sbatch/r2p_pairs.sbatch` inside an allocation | `autonomous/src/r2p_harness/README.md` §9 |
 | the drift check of a flown trajectory against the Clohessy-Wiltshire reference (E.3) | `python -m launchers.run_drift_check --run <flight directory> --out drift.json` (CPU, reads the recorded applied thrust; exit code 0 when the drift class is met) | §4 below |
 | an offline score of saved runs | `autonomous/evaluation/metrics.py` (`compute_episode_metrics`, `compute_gate_summary`) and `autonomous/evaluation/coverage_validation.py` ("Independent coverage and trajectory checks" in `HOW_TO_USE.md`) | §5 below |
@@ -122,7 +123,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 ## 9. Tests: layout, fixtures, what is faked
 
 - Run from the package root: `python -m pytest -q -p no:cacheprovider` (1,799 tests on the baseline, about 2.5 minutes on the workstation CPU lane). No test starts Isaac Sim, Slurm, `nvidia-smi` or the site plan tools; all are faked. About 35 files import `torch`; some need `pxr` and skip without it.
-- Layout mirrors the package: `tests/autonomous/{environment,controllers,evaluation,behavior_cloning,ppo}/`, `tests/interface/{dashboard,group1,group2,isaac}/` plus flat interface tests, `tests/launchers/`, `tests/gpu/`, `tests/sbatch/`, `tests/integration/` (CPU end-to-end flights through the real recorder), `tests/docs/` (this index), `tests/native_c5/` (GPU safety cases run by hand, see its README, not pytest).
+- Layout mirrors the package: `tests/autonomous/{environment,controllers,evaluation,behavior_cloning,ppo}/`, `tests/interface/{dashboard,group1,group2,isaac}/` plus flat interface tests, `tests/launchers/`, `tests/gpu/`, `tests/sbatch/`, `tests/integration/` (CPU end-to-end flights through the real recorder), `tests/docs/` (this index), `tests/qualify/` (the qualification tool against a fake scheduler), `tests/native_c5/` (GPU safety cases run by hand, see its README, not pytest).
 - Fixtures: `tests/conftest.py` (`manager`: fake Slurm transport; `launch`: runs the real shell wrappers with stub binaries that log through `G3_FAKE_BIN` and `G3_*_LOG`), `tests/helpers.py` (`row`, `state`, `recorder`, `checkpoint_bundle`, `native_environment_config_builder`).
 - Adding a test: put it next to the module's tests, use the helpers, never touch the network or `/data`; tests hard-code the 44-value BC frame and the schema version strings on purpose, so a schema change must update them in the same merge request.
 - The harness has its own suite: `autonomous/src/r2p_harness/tests/` (skips without real probe artefacts under `R2P_TEST_PROBE_ROOT`).
@@ -141,6 +142,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 ## 11. Evidence, records and comparisons
 
 - Team record: `/data/groups/autonomous/decisions.md` (date first, authority last). Evidence folders: `/data/groups/autonomous/runs/<name>/` with `runs/<scene>-<seed>/{gate.json,episodes.csv,manifest.json,status.json}`, `lane_logs/`, summaries and a README.
+- The baseline pointer the tool compares against: `qualify/baseline.json` (tag, `main` commit, evidence folder, per-run SHA-256 of `telemetry.csv` and `episodes.csv`); replaced only through a merge request.
 - Current baseline and its evidence: tag `baseline-2026-10-06`; `g3-02_integrate_29caacd/` (qualification of the merged head), `g3-02_gate95_30019d1/` (100 seeds, both scenes), `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
 - First regression check between two heads: `cmp` of `telemetry.csv` and `episodes.csv` for the same seed; they are byte-identical when the flight code is unchanged. Second: `manifest.json` `source_sha256` tables and `mission` fields.
 - Weekly reports and the issue board live on Gwen's GitLab project; the task glossary with owners is in `AGENTS.md` §7.
@@ -149,6 +151,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 
 - `gwen-sarapata/run-report`: `autonomous/evaluation/run_report.py` and `launchers/run_report.py` (safety report with the R2P gap and bootstrap intervals), `autonomous/evaluation/training_provenance.py`, `launchers/record_training_env.py`.
 - `jcirone/g3-04-latency-knob` (historical, to be re-implemented on `run_config`): a launcher knob for `latency_steps`.
+- Qualification tool follow-ups: the browser level (Dashboard through Playwright from a member's PC), optional smokes for the Roman scene, `survey_mode=regions`, BC playback and U2 export, and a nightly run once the box can read Gwen's repository.
 - R2P harness fixes (Justin): the pin reader in `autonomous/src/r2p_harness/identity.py` and a pinned `survey_mode`.
 - Merged through `integrate/milestones-d-e` (Gwen's D.1, D.3, D.4, D.5, E.1, E.3 work): see §4, §5 and §1; the Dashboard and unified CLI do not expose the new flags yet.
 

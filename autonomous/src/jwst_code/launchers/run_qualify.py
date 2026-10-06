@@ -1,0 +1,276 @@
+"""Qualify one checkout against the team baseline: tests, Haibin's CLI, and the gate flights byte for byte.
+
+Run on the workstation from any clone, under your own account; GPU work goes through Slurm. Examples:
+
+  python -m launchers.run_qualify --level 1                       # the test suite on the CPU lane
+  python -m launchers.run_qualify --level 3                       # + CLI checks + nine flights + three smokes (~25 min)
+  python -m launchers.run_qualify --level 3 --full                # + the 100-seed gate on both scenes
+  python -m launchers.run_qualify --level 3 --dry-run             # print every command, submit nothing
+  python -m launchers.run_qualify --level 3 --tree ~/jwst_inspect_mr --branch jcirone/topic
+
+Outputs: /data/scratch/<you>/qualify/<head>_<time>/ (latest.json, summary.md, one directory per flight);
+small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --no-publish. Exit code 0 GREEN,
+1 RED, 2 INCOMPLETE. The baseline is qualify/baseline.json; change it only through a merge request.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import re
+import shlex
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from qualify import recipe, report, runs  # noqa: E402
+from qualify.baseline import load_baseline  # noqa: E402
+from qualify.cli_check import run_cli_checks  # noqa: E402
+from qualify.slurm import (  # noqa: E402
+    BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
+    flight_job, read_measure, run_command, tests_job_argv, write_flight_wrapper, write_plan,
+)
+
+PYTEST_TAIL = re.compile(r"(?:(?P<failed>\d+) failed, )?(?P<passed>\d+) passed")
+FALLBACK_VRAM_MIB = 666      # the lane campaigns' measured peak when the sampler reads nothing (documented in the plan)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--tree", default=str(PROJECT_ROOT.parents[2]), help="Repository checkout to qualify (default: this one).")
+    parser.add_argument("--level", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument("--full", action="store_true", help="Level 3 also flies the 100-seed gate on both scenes.")
+    parser.add_argument("--scratch", default=None, help="Output root (default /data/scratch/<user>/qualify).")
+    parser.add_argument("--branch", default=None, help="Branch name to record (default: the tree's current branch).")
+    parser.add_argument("--publish", action=argparse.BooleanOptionalAction, default=True,
+                        help="Copy the small files to the team folder when done.")
+    parser.add_argument("--cli-flight", action="store_true", help="Level 2 also lets the CLI submit a real flight.")
+    parser.add_argument("--allow-dirty", action="store_true", help="Qualify a tree with uncommitted changes.")
+    parser.add_argument("--dry-run", action="store_true", help="Print the commands; submit nothing.")
+    parser.add_argument("--poll", type=float, default=30.0, help="Seconds between job polls.")
+    parser.add_argument("--activate", default=DEFAULT_ACTIVATE, help="Isaac Lab environment activate script.")
+    parser.add_argument("--lanes", type=int, default=4, help="Dependency lanes for the 100-seed gate.")
+    return parser
+
+
+def tree_identity(tree: Path, *, execute=None) -> dict:
+    def git(*args):
+        result = run_command(["git", "-C", str(tree), *args], execute=execute)
+        return result.stdout.strip() if result.returncode == 0 else ""
+    return {"tree": str(tree), "head": git("rev-parse", "--short", "HEAD"), "head_full": git("rev-parse", "HEAD"),
+            "branch": git("branch", "--show-current") or "detached",
+            "modified": len([l for l in git("status", "--short").splitlines() if l.strip()])}
+
+
+def parse_pytest_tail(text: str) -> tuple[int | None, int | None]:
+    for line in reversed(text.splitlines()):
+        match = PYTEST_TAIL.search(line)
+        if match:
+            return int(match.group("passed")), int(match.group("failed") or 0)
+    return None, None
+
+
+class Qualifier:
+    """One qualification run; every external call goes through ``execute`` so the whole flow is testable."""
+
+    def __init__(self, args, *, execute=None, sleep=time.sleep, log=print):
+        self.args = args
+        self.execute = execute
+        self.log = log
+        self.slurm = Slurm(execute=execute, sleep=sleep)
+        self.tree = Path(args.tree).expanduser().resolve()
+        self.identity = tree_identity(self.tree, execute=execute)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        scratch = Path(args.scratch) if args.scratch else Path(f"/data/scratch/{getpass.getuser()}/qualify")
+        self.root = scratch / f"{self.identity['head'] or 'unknown'}_{stamp}"
+        self.level = recipe.level(args.level, full=args.full)
+        self.baseline = load_baseline()
+        self.status = {
+            "schema": report.STATUS_SCHEMA, "branch": args.branch or self.identity["branch"], "level": args.level,
+            "full": args.full, "identity": self.identity, "baseline": self.baseline["baseline"],
+            "started_at": report.utc_now(), "output_root": str(self.root), "levels": {}, "verdict": "INCOMPLETE",
+        }
+
+    # -- helpers --------------------------------------------------------------------------------------------
+    def say(self, message: str) -> None:
+        self.log(f"[qualify {datetime.now().strftime('%H:%M:%S')}] {message}")
+
+    def checkpoint(self) -> None:
+        if not self.args.dry_run:
+            report.write_status(self.root, self.status)
+
+    def submit(self, argv, *, env=None) -> str:
+        if self.args.dry_run:
+            shown = " ".join(f"{k}={shlex.quote(v)}" for k, v in (env or {}).items() if k not in recipe.FLIGHT_ENVIRONMENT)
+            self.say(f"would run: {shown + ' ' if shown else ''}{' '.join(shlex.quote(a) for a in argv)}")
+            return "dry"
+        return self.slurm.submit(argv, env=env)
+
+    def wait(self, job_ids, *, timeout_s):
+        if self.args.dry_run or not job_ids:
+            return {}
+        def progress(states):
+            done = sum(1 for j in job_ids if states.get(j, {}).get("state") in ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT"))
+            self.say(f"{done}/{len(job_ids)} jobs finished")
+        return self.slurm.wait(job_ids, poll_s=self.args.poll, timeout_s=timeout_s, progress=progress)
+
+    # -- level 1 --------------------------------------------------------------------------------------------
+    def run_tests(self) -> None:
+        log_path = self.root / "tests.log"
+        job = self.submit(tests_job_argv(self.tree, log_path, activate=self.args.activate))
+        self.say(f"tests submitted: job {job}")
+        self.status["levels"]["tests"] = {"state": "incomplete", "job_id": job, "log": str(log_path)}
+        self.checkpoint()
+        states = self.wait([job], timeout_s=3600)
+        passed = failed = None
+        if log_path.is_file():
+            passed, failed = parse_pytest_tail(log_path.read_text(encoding="utf-8", errors="replace"))
+        state = "green" if failed == 0 and passed else ("red" if failed else "incomplete")
+        self.status["levels"]["tests"].update({"state": state, "passed": passed, "failed": failed,
+                                               "job_state": states.get(job, {}).get("state")})
+        self.say(f"tests: {state} ({passed} passed, {failed} failed)")
+        self.checkpoint()
+
+    # -- level 2 --------------------------------------------------------------------------------------------
+    def run_cli(self) -> None:
+        cli_root = self.root / "cli"
+        if self.args.dry_run:
+            from qualify.cli_check import cli_checks
+            for check in cli_checks(self.tree, cli_root, flight=self.args.cli_flight):
+                self.say(f"would run (cpu step): {check['script']}")
+            return
+        result = run_cli_checks(self.tree, cli_root, execute=self.execute, flight=self.args.cli_flight,
+                                activate=self.args.activate)
+        self.status["levels"]["cli"] = result
+        self.say(f"cli: {result['state']} ({len(result['checks'])} checks)")
+        self.checkpoint()
+
+    # -- level 3 --------------------------------------------------------------------------------------------
+    def fly(self, flights, *, partition, time_limit, comments=None, lanes=1) -> dict[str, str]:
+        wrapper = write_flight_wrapper(self.root / "flight.sbatch") if not self.args.dry_run else self.root / "flight.sbatch"
+        jobs: dict[str, str] = {}
+        previous: list[str | None] = [None] * max(1, lanes)
+        for index, flight in enumerate(flights):
+            out_dir = self.root / flight.directory
+            argv, env = flight_job(wrapper, self.tree, flight, out_dir, log_path=self.root / f"{flight.directory}.log",
+                                   partition=partition, time_limit=time_limit,
+                                   comment=(comments or {}).get(flight.scene))
+            lane = index % max(1, lanes)
+            if lanes > 1 and previous[lane]:
+                argv.insert(1, f"--dependency=afterany:{previous[lane]}")
+            jobs[flight.name] = previous[lane] = self.submit(argv, env=env)
+        return jobs
+
+    def read_flights(self, flights, jobs, *, smoke=False) -> dict:
+        records = {}
+        for flight in flights:
+            reading = runs.read_run(self.root / flight.directory)
+            judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
+            records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
+                                    "judgement": judgement, "measure": read_measure(self.root / flight.directory)}
+        state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
+        return {"state": state, "runs": records}
+
+    def run_flights(self) -> None:
+        reach, rest = recipe.reachability_flights(), [f for f in self.level.flights if f.seed != recipe.REACHABILITY_SEED]
+        # (a) the measurement flights, on the partition exempt from the plan gate
+        jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
+        self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
+        self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
+        self.checkpoint()
+        self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        block = self.read_flights(reach, jobs)
+        self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
+        self.checkpoint()
+        for name, record in block["runs"].items():
+            self.say(f"{name}: {'green' if record['judgement']['green'] else 'NOT green'} "
+                     f"byte-identical={record['judgement']['byte_identical']} {record['judgement']['reasons']}")
+        # (b) plans from the measured walls, then the rest on batch, and the smokes on interactive
+        comments = {}
+        for flight in reach:
+            measure = block["runs"][flight.name]["measure"] or {}
+            wall, vram = int(measure.get("wall_s") or 0), int(measure.get("vram_mib") or 0)
+            if self.args.dry_run:
+                wall, vram = wall or 120, vram or FALLBACK_VRAM_MIB
+            if wall <= 0:
+                self.say(f"no measured wall for {flight.scene}; skipping its batch flights")
+                continue
+            if vram < 100:
+                vram = FALLBACK_VRAM_MIB
+            plan_path = self.root / f"plan_{flight.scene}.json"
+            write_plan(plan_path, scene=flight.scene, wall_s=wall, vram_mib=vram, source_job=str(jobs[flight.name]))
+            comments[flight.scene] = "dry-plan" if self.args.dry_run else self.slurm.plan_comment(plan_path)
+        rest = [f for f in rest if f.scene in comments]
+        lanes = self.args.lanes if len(rest) > 12 else 1
+        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments, lanes=lanes)
+        smoke_jobs = self.fly(list(self.level.smokes), partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
+        self.say(f"submitted {len(rest_jobs)} batch flights ({lanes} lane(s)) and {len(smoke_jobs)} smokes")
+        self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
+        self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
+        self.checkpoint()
+        self.wait(list(rest_jobs.values()) + list(smoke_jobs.values()), timeout_s=(12 if self.args.full else 3) * 3600)
+        # (c) the drift check on the smoke that asks for it, then judge everything
+        for flight in self.level.smokes:
+            if flight.drift_check and not self.args.dry_run:
+                run_dir = self.root / flight.directory
+                script = (f"cd {shlex.quote(str(self.tree / 'autonomous/src/jwst_code'))} && python -m launchers.run_drift_check "
+                          f"--run {shlex.quote(str(run_dir))} --out {shlex.quote(str(run_dir / 'drift.json'))}")
+                result = run_command(cpu_step_argv(script, run_dir / "drift_check.log", activate=self.args.activate,
+                                                   job_name="qualify-drift"), execute=self.execute)
+                self.say(f"drift check on {flight.name}: exit {result.returncode}")
+        all_jobs = {**jobs, **rest_jobs}
+        self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
+        self.status["levels"]["smokes"] = self.read_flights(list(self.level.smokes), smoke_jobs, smoke=True)
+        for section in ("flights", "smokes"):
+            block = self.status["levels"][section]
+            bad = [k for k, r in block["runs"].items() if not r["judgement"]["green"]]
+            self.say(f"{section}: {block['state']}" + (f", not green: {bad}" if bad else ""))
+        self.checkpoint()
+
+    # -- all ------------------------------------------------------------------------------------------------
+    def run(self) -> int:
+        self.say(f"tree {self.tree} head {self.identity['head']} branch {self.status['branch']} "
+                 f"modified {self.identity['modified']} level {self.args.level}{' full' if self.args.full else ''}")
+        if self.identity["modified"] and not self.args.allow_dirty:
+            self.say("the tree has uncommitted changes; commit them or pass --allow-dirty")
+            return 2
+        if not self.args.dry_run:
+            self.root.mkdir(parents=True, exist_ok=True)
+        self.checkpoint()
+        if self.level.tests:
+            self.run_tests()
+        if self.level.cli:
+            self.run_cli()
+        if self.level.flights:
+            self.run_flights()
+        if self.args.dry_run:
+            self.say("dry run complete; nothing was submitted")
+            return 0
+        report.finalize(self.status)
+        if self.args.publish:
+            destination = report.publish(self.root, report.TEAM_ROOT / self.identity["head"], execute=self.execute)
+            self.status["published"] = str(destination)
+            report.write_status(self.root, self.status)
+            report.publish(self.root, destination, execute=self.execute)   # the final status with the publish path
+        else:
+            report.write_status(self.root, self.status)
+        self.say(f"verdict {self.status['verdict']}" + (": " + "; ".join(self.status["reasons"]) if self.status["reasons"] else ""))
+        self.say(f"status {self.root / 'latest.json'}")
+        return {"GREEN": 0, "RED": 1, "INCOMPLETE": 2}[self.status["verdict"]]
+
+
+def main(argv=None, *, execute=None, sleep=time.sleep, log=print) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return Qualifier(args, execute=execute, sleep=sleep, log=log).run()
+    except (OSError, RuntimeError, ValueError) as error:
+        log(f"[qualify] error: {error}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
