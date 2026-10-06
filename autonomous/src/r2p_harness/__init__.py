@@ -1,0 +1,1 @@
+"""We are the G3-08 paired rasterized-versus-path-traced harness: knobs, seeds, plans, schema, identity, arms, records, divergence, export, validation, scheduler helpers and the command line; README.md beside this file is the contract."""

@@ -1,0 +1,639 @@
+{
+  "schema_version": "r2p-records-v1",
+  "description": "Column lists, key columns and typed columns of every R2P harness table, and the required keys of every JSON document; README section 7 is the contract this file encodes.",
+  "sources": {
+    "telemetry_header": "telemetry.csv line 1 of the capture run cited in the design document, Slurm job 10038 (jwst-telemetry-v6, 72 columns, agent1.md section 1.2)",
+    "episode_header": "episodes.csv line 1 of the same run (jwst-episode-metrics-v7, 45 columns, agent1.md section 1.3)"
+  },
+  "conventions": {
+    "booleans": "the strings true and false",
+    "missing": "the empty string; a key column is never empty",
+    "encoding": "UTF-8 CSV with a header row, written atomically"
+  },
+  "type_definitions": {
+    "hex16": "exactly 16 lowercase hexadecimal characters, the first 16 hex of a sha256",
+    "arm": "one of rasterized, path_traced",
+    "mode": "one of replay, closed_loop_null, closed_loop",
+    "stream": "one of initial_conditions, faults, sensing_noise, policy_sampling",
+    "int": "a decimal integer, as a Python int or its string form",
+    "bool": "a Python bool or the string true or false",
+    "hex64": "exactly 64 lowercase hexadecimal characters, a full sha256",
+    "float": "a decimal number, as a Python int or float or its string form including exponent notation",
+    "launch_mode": "one of livestream, viz_kit, headless_cameras, the R2P_LAUNCH_MODE values of README section 3",
+    "renderer_code_name": "one of RealTimePathTracing, PathTracing, the base code renderer tokens recorded in frame.json (README section 5)",
+    "freeze_check": "one of passed, failed_or_incomplete, the values group2_capture.py writes at lines 194 and 206",
+    "policy_id": "one of scripted, bc, ppo, the policy table of README section 6"
+  },
+  "enums": {
+    "arm": [
+      "rasterized",
+      "path_traced"
+    ],
+    "mode": [
+      "replay",
+      "closed_loop_null",
+      "closed_loop"
+    ],
+    "stream": [
+      "initial_conditions",
+      "faults",
+      "sensing_noise",
+      "policy_sampling"
+    ],
+    "launch_mode": [
+      "livestream",
+      "viz_kit",
+      "headless_cameras"
+    ],
+    "renderer_code_name": [
+      "RealTimePathTracing",
+      "PathTracing"
+    ],
+    "freeze_check": [
+      "passed",
+      "failed_or_incomplete"
+    ],
+    "policy_id": [
+      "scripted",
+      "bc",
+      "ppo"
+    ]
+  },
+  "tables": {
+    "pair_manifest": {
+      "file": "pair_manifest.csv",
+      "columns": [
+        "pair_id",
+        "pair_index",
+        "mode",
+        "scenario_id",
+        "scenario_digest",
+        "policy_id",
+        "policy_kind",
+        "policy_consumes_images",
+        "arm",
+        "renderer_arm_label",
+        "renderer_code_name",
+        "project_seed",
+        "seed_initial_conditions",
+        "seed_faults",
+        "seed_sensing_noise",
+        "seed_policy_sampling",
+        "seed_derivation_version",
+        "launcher_seed",
+        "episodes",
+        "max_steps",
+        "capture_every",
+        "resolution_w",
+        "resolution_h",
+        "pt_spp",
+        "save_mode",
+        "scene_source",
+        "group1_scene_mode",
+        "controller",
+        "checkpoint",
+        "launch_mode",
+        "base_code_commit",
+        "base_code_dirty",
+        "harness_commit",
+        "harness_dirty",
+        "inspector_profile_sha256",
+        "inspector_spec_sha256",
+        "inspector_asset_sha256",
+        "factory_replicator_sha256",
+        "factory_labels_sha256",
+        "scene_entry_sha256",
+        "scene_resolved_version_path",
+        "scene_resolved_manifest_sha256",
+        "renderer_settings_digest",
+        "isaac_sim_version",
+        "isaac_lab_version",
+        "telemetry_schema",
+        "episode_schema",
+        "observation_version",
+        "run_id",
+        "slurm_job_id",
+        "status_state",
+        "saved_rows",
+        "frame_pairs",
+        "accepted",
+        "acceptance_reasons",
+        "wall_s",
+        "exit_status"
+      ],
+      "keys": [
+        "pair_id",
+        "arm"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "pair_index": "int",
+        "mode": "mode",
+        "policy_consumes_images": "bool",
+        "arm": "arm",
+        "renderer_arm_label": "arm",
+        "base_code_dirty": "bool",
+        "harness_dirty": "bool",
+        "accepted": "bool",
+        "scenario_digest": "hex16",
+        "policy_id": "policy_id",
+        "renderer_code_name": "renderer_code_name",
+        "project_seed": "int",
+        "seed_initial_conditions": "int",
+        "seed_faults": "int",
+        "seed_sensing_noise": "int",
+        "seed_policy_sampling": "int",
+        "launcher_seed": "int",
+        "episodes": "int",
+        "max_steps": "int",
+        "capture_every": "int",
+        "resolution_w": "int",
+        "resolution_h": "int",
+        "pt_spp": "int",
+        "save_mode": "int",
+        "launch_mode": "launch_mode",
+        "renderer_settings_digest": "hex16",
+        "saved_rows": "int",
+        "frame_pairs": "int",
+        "wall_s": "float",
+        "exit_status": "int"
+      }
+    },
+    "seed_records": {
+      "file": "seed_records.csv",
+      "columns": [
+        "pair_id",
+        "project_seed",
+        "derivation_version",
+        "stream",
+        "seed",
+        "consumed_by",
+        "note"
+      ],
+      "keys": [
+        "pair_id",
+        "stream"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "project_seed": "int",
+        "stream": "stream",
+        "seed": "int"
+      }
+    },
+    "identity_records": {
+      "file": "identity_records.csv",
+      "columns": [
+        "name",
+        "path",
+        "sha256",
+        "bytes",
+        "expected_sha256",
+        "matches_expected",
+        "source"
+      ],
+      "keys": [
+        "name"
+      ],
+      "types": {
+        "matches_expected": "bool",
+        "sha256": "hex64",
+        "bytes": "int",
+        "expected_sha256": "hex64"
+      }
+    },
+    "step_records": {
+      "file": "step_records.csv",
+      "columns": [
+        "pair_id",
+        "arm",
+        "mode",
+        "action_digest",
+        "state_digest",
+        "episode_id",
+        "seed",
+        "step",
+        "dt_s",
+        "phase",
+        "episode_status",
+        "termination_reason",
+        "time_out",
+        "position_x_m",
+        "position_y_m",
+        "position_z_m",
+        "quaternion_x",
+        "quaternion_y",
+        "quaternion_z",
+        "quaternion_w",
+        "range_m",
+        "standoff_error_m",
+        "linear_velocity_x_mps",
+        "linear_velocity_y_mps",
+        "linear_velocity_z_mps",
+        "speed_mps",
+        "angular_velocity_x_radps",
+        "angular_velocity_y_radps",
+        "angular_velocity_z_radps",
+        "angular_speed_radps",
+        "commanded_force_x_normalized",
+        "commanded_force_y_normalized",
+        "commanded_force_z_normalized",
+        "applied_force_x_normalized",
+        "applied_force_y_normalized",
+        "applied_force_z_normalized",
+        "commanded_torque_x_normalized",
+        "commanded_torque_y_normalized",
+        "commanded_torque_z_normalized",
+        "applied_torque_x_normalized",
+        "applied_torque_y_normalized",
+        "applied_torque_z_normalized",
+        "translation_effort_ns",
+        "attitude_effort_nms",
+        "navigation_goal_index",
+        "nbv_goal_reached_event",
+        "cycle_id",
+        "coverage_fraction",
+        "new_coverage",
+        "cycle_completed",
+        "unique_coverage_fraction",
+        "coverage_target",
+        "camera_pointing_error_deg",
+        "camera_aligned",
+        "reward",
+        "maneuver_reward",
+        "task_success",
+        "hover_position_error_m",
+        "hover_completed_event",
+        "hover_failed_event",
+        "hover_inspect_completed_event",
+        "hover_inspect_failed_event",
+        "abort_id",
+        "abort_requested",
+        "abort_trigger_event",
+        "abort_success",
+        "abort_completed_event",
+        "abort_failed_event",
+        "return_trigger_event",
+        "return_completed_event",
+        "return_failed_event",
+        "corridor_angle_deg",
+        "keepout_violation",
+        "corridor_violation",
+        "velocity_violation",
+        "angular_velocity_violation",
+        "outside_range"
+      ],
+      "keys": [
+        "pair_id",
+        "arm",
+        "mode",
+        "episode_id",
+        "step"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "arm": "arm",
+        "mode": "mode",
+        "episode_id": "int",
+        "step": "int",
+        "action_digest": "hex16",
+        "state_digest": "hex16"
+      },
+      "telemetry_schema": "jwst-telemetry-v6",
+      "telemetry_columns_start": 5,
+      "telemetry_column_count": 72
+    },
+    "episode_records": {
+      "file": "episode_records.csv",
+      "columns": [
+        "pair_id",
+        "arm",
+        "mode",
+        "episode_id",
+        "seed",
+        "steps",
+        "duration_s",
+        "episode_status",
+        "termination_reason",
+        "partial",
+        "task_success",
+        "episode_return",
+        "maneuver_reward",
+        "final_coverage",
+        "unique_coverage_fraction",
+        "completed_cycles",
+        "time_to_coverage_target_s",
+        "nbv_goals_reached",
+        "min_range_m",
+        "standoff_mae_m",
+        "standoff_max_error_m",
+        "p95_pointing_error_deg",
+        "camera_aligned_fraction",
+        "max_speed_mps",
+        "max_angular_speed_radps",
+        "path_length_m",
+        "translation_effort_ns",
+        "attitude_effort_nms",
+        "hover_count",
+        "hover_steps",
+        "hover_completed_count",
+        "hover_failed_count",
+        "hover_inspect_completed_count",
+        "hover_inspect_failed_count",
+        "abort_injected",
+        "abort_count",
+        "abort_steps",
+        "abort_completed_count",
+        "abort_failed_count",
+        "abort_success",
+        "abort_response_time_s",
+        "return_to_inspect_count",
+        "return_failed_count",
+        "keepout_violation_count",
+        "corridor_violation_count",
+        "velocity_violation_count",
+        "angular_velocity_violation_count",
+        "outside_range_count"
+      ],
+      "keys": [
+        "pair_id",
+        "arm",
+        "mode",
+        "episode_id"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "arm": "arm",
+        "mode": "mode",
+        "episode_id": "int"
+      },
+      "episode_schema": "jwst-episode-metrics-v7",
+      "episode_columns_start": 3,
+      "episode_column_count": 45
+    },
+    "frame_records": {
+      "file": "frame_records.csv",
+      "columns": [
+        "pair_id",
+        "arm",
+        "mode",
+        "episode_id",
+        "control_step",
+        "frame_id",
+        "sim_time_s",
+        "renderer_label",
+        "renderer_code_name",
+        "image_path",
+        "image_bytes",
+        "image_sha256",
+        "width",
+        "height",
+        "channels",
+        "mean_intensity",
+        "saturated_fraction",
+        "freeze_check",
+        "factory_sha256",
+        "inspector_spec_sha256",
+        "samples_per_pixel",
+        "telemetry_step_match",
+        "next_action_digest"
+      ],
+      "keys": [
+        "pair_id",
+        "arm",
+        "mode",
+        "episode_id",
+        "control_step",
+        "renderer_label"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "arm": "arm",
+        "mode": "mode",
+        "episode_id": "int",
+        "control_step": "int",
+        "renderer_label": "arm",
+        "telemetry_step_match": "bool",
+        "frame_id": "int",
+        "sim_time_s": "float",
+        "image_bytes": "int",
+        "image_sha256": "hex64",
+        "width": "int",
+        "height": "int",
+        "channels": "int",
+        "mean_intensity": "float",
+        "saturated_fraction": "float",
+        "freeze_check": "freeze_check",
+        "factory_sha256": "hex64",
+        "inspector_spec_sha256": "hex64",
+        "samples_per_pixel": "int",
+        "next_action_digest": "hex16"
+      }
+    },
+    "divergence": {
+      "file": "divergence.csv",
+      "columns": [
+        "pair_id",
+        "mode",
+        "arm_a",
+        "arm_b",
+        "tolerance",
+        "steps_compared",
+        "divergence_detected",
+        "first_divergence_step",
+        "differing_columns_at_first",
+        "differing_column_count",
+        "max_abs_diff_overall",
+        "telemetry_sha256_a",
+        "telemetry_sha256_b",
+        "explanation"
+      ],
+      "keys": [
+        "pair_id",
+        "arm_a",
+        "arm_b"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "mode": "mode",
+        "arm_a": "arm",
+        "arm_b": "arm",
+        "divergence_detected": "bool",
+        "tolerance": "float",
+        "steps_compared": "int",
+        "first_divergence_step": "int",
+        "differing_column_count": "int",
+        "max_abs_diff_overall": "float",
+        "telemetry_sha256_a": "hex64",
+        "telemetry_sha256_b": "hex64"
+      }
+    },
+    "frame_divergence": {
+      "file": "frame_divergence.csv",
+      "columns": [
+        "pair_id",
+        "arm",
+        "episode_id",
+        "control_step",
+        "rasterized_sha256",
+        "path_traced_sha256",
+        "identical_digest",
+        "mean_abs_pixel_diff",
+        "mean_intensity_rasterized",
+        "mean_intensity_path_traced"
+      ],
+      "keys": [
+        "pair_id",
+        "arm",
+        "episode_id",
+        "control_step"
+      ],
+      "types": {
+        "pair_id": "hex16",
+        "arm": "arm",
+        "episode_id": "int",
+        "control_step": "int",
+        "identical_digest": "bool",
+        "rasterized_sha256": "hex64",
+        "path_traced_sha256": "hex64",
+        "mean_abs_pixel_diff": "float",
+        "mean_intensity_rasterized": "float",
+        "mean_intensity_path_traced": "float"
+      }
+    }
+  },
+  "documents": {
+    "plan": {
+      "file": "plan.json",
+      "required_keys": [
+        "attempt_id",
+        "attempt_root",
+        "created_utc",
+        "scenario_id",
+        "scenario_digest",
+        "policy",
+        "mode",
+        "derivation_version",
+        "schema_version",
+        "project_seed",
+        "settings",
+        "knob_snapshot",
+        "pairs"
+      ],
+      "items": {
+        "policy": {
+          "kind": "object",
+          "required_keys": [
+            "policy_id",
+            "policy_kind",
+            "consumes_images"
+          ]
+        },
+        "pairs": {
+          "kind": "list",
+          "required_keys": [
+            "pair_id",
+            "pair_index",
+            "launcher_seed",
+            "seeds",
+            "seed_records",
+            "arms"
+          ]
+        },
+        "pairs.arms": {
+          "kind": "list",
+          "required_keys": [
+            "arm",
+            "renderer_code_name",
+            "run_id",
+            "arm_root"
+          ]
+        }
+      },
+      "enums": {
+        "mode": [
+          "closed_loop_null",
+          "closed_loop"
+        ],
+        "policy.policy_id": [
+          "scripted",
+          "bc",
+          "ppo"
+        ],
+        "pairs.arms.arm": [
+          "rasterized",
+          "path_traced"
+        ],
+        "pairs.arms.renderer_code_name": [
+          "RealTimePathTracing",
+          "PathTracing"
+        ]
+      },
+      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan refuses in version one"
+    },
+    "run_receipt": {
+      "file": "exports/run_receipt.json",
+      "required_keys": [
+        "attempt_id",
+        "job_identity",
+        "sacct_rows",
+        "workers_requested",
+        "workers_effective",
+        "arms",
+        "gpu_summary",
+        "probe_path",
+        "sampler_path",
+        "harness_identity",
+        "base_identity"
+      ],
+      "items": {
+        "arms": {
+          "kind": "list",
+          "required_keys": [
+            "pair_id",
+            "arm",
+            "run_id",
+            "wall_s",
+            "exit_status",
+            "max_rss_kib",
+            "gpu_peak_process_mib",
+            "accepted"
+          ]
+        }
+      },
+      "enums": {}
+    },
+    "validation_report": {
+      "file": "exports/validation_report.json",
+      "required_keys": [
+        "attempt_id",
+        "schema_version",
+        "checks",
+        "overall"
+      ],
+      "items": {
+        "checks": {
+          "kind": "list",
+          "required_keys": [
+            "name",
+            "status",
+            "details",
+            "evidence"
+          ]
+        }
+      },
+      "enums": {
+        "overall": [
+          "pass",
+          "fail"
+        ],
+        "checks.status": [
+          "pass",
+          "fail",
+          "not_applicable",
+          "not_run"
+        ]
+      }
+    }
+  }
+}
