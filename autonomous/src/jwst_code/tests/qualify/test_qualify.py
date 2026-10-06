@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -154,6 +155,30 @@ def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(
     _, env = slurm.flight_job(wrapper, tmp_path, smoke, tmp_path / "s", log_path=tmp_path / "l.log",
                               partition="interactive", time_limit="01:00:00")
     assert env["EXTRA_ARGS"] == "--relative-motion cw --cw-orbit-period-s 5554"
+
+
+def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
+    """Run the real generated wrapper with a fake run_batch.sbatch that records its argument list."""
+    tree = tmp_path / "tree"
+    package = tree / "autonomous/src/jwst_code"
+    (package / "sbatch").mkdir(parents=True)
+    fake = package / "sbatch" / "run_batch.sbatch"
+    fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$OUT_DIR/args.txt"\n'
+                    'mkdir -p "$OUT_DIR"; printf "%s\\n" "$@" > "$OUT_DIR/args.txt"\n'
+                    'echo \'{"state": "completed"}\' > "$OUT_DIR/status.json"\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    flight = recipe.SMOKES[1]   # delays: two flags with values
+    argv, env = slurm.flight_job(wrapper, tree, flight, tmp_path / "out", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    (tmp_path / "bin").mkdir(); (tmp_path / "bin" / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n"); (tmp_path / "bin" / "nvidia-smi").chmod(0o755)
+    completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    tokens = (tmp_path / "out" / "args.txt").read_text().splitlines()
+    assert tokens == ["--set", 'survey_mode="directional"', "--observation-delay-steps", "2", "--command-delay-steps", "5"], tokens
+    measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
+    assert measure["state"] == "completed" and measure["launcher_exit"] == 0
 
 
 def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):

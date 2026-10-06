@@ -136,7 +136,8 @@ echo "$(date '+%F %T') job=${SLURM_JOB_ID:-none} head=$(git rev-parse --short HE
 ( max=0; while :; do while IFS=, read -r pid mem; do pid=$(echo "$pid" | tr -d " "); mem=$(echo "$mem" | tr -d " "); if tr "\0" "\n" < /proc/$pid/environ 2>/dev/null | grep -q "^SLURM_JOB_ID=${SLURM_JOB_ID:-x}$"; then [ "$mem" -gt "$max" ] && max=$mem; fi; done < <(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>/dev/null); echo "$max" > "$OUT_DIR/qualify_vram_mib.txt"; sleep 10; done ) &
 SAMPLER=$!
 START=$(date +%s)
-eval "bash sbatch/run_batch.sbatch __SET_SURVEY_MODE__ $EXTRA_ARGS"
+read -r -a EXTRA <<< "$EXTRA_ARGS"          # capability flags: whitespace-separated tokens without embedded spaces
+bash sbatch/run_batch.sbatch __SET_SURVEY_MODE__ "${EXTRA[@]}"
 RC=$?
 WALL=$(( $(date +%s) - START ))
 state() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('state','missing'))" "$OUT_DIR/status.json" 2>/dev/null || echo missing; }
@@ -160,6 +161,7 @@ exit 0
 
 def write_flight_wrapper(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # --set 'survey_mode="directional"': two tokens; the JSON string keeps its double quotes inside single ones.
     survey = " ".join(shlex.quote(token) for token in recipe.SET_SURVEY_MODE_ARGS)
     path.write_text(FLIGHT_WRAPPER.replace("__SET_SURVEY_MODE__", survey), encoding="utf-8")
     path.chmod(0o750)
@@ -186,10 +188,12 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
     """Return (sbatch argv, environment) for one flight through the generated wrapper."""
     scene = recipe.SCENES[flight.scene]
     env = dict(recipe.FLIGHT_ENVIRONMENT)
+    if any(" " in a or "'" in a or '"' in a for a in flight.extra_args):
+        raise ValueError("capability flags must be whitespace-free tokens; the wrapper splits EXTRA_ARGS on spaces")
     env.update({
         "TREE": str(tree), "SCENE_SOURCE": scene["scene_source"], "SEED": str(flight.seed),
         "ABORT_EVERY": "1" if flight.abort else "0", "OUT_DIR": str(out_dir),
-        "EXTRA_ARGS": " ".join(shlex.quote(a) for a in flight.extra_args),
+        "EXTRA_ARGS": " ".join(flight.extra_args),
     })
     if scene["group1_scene_mode"]:
         env["GROUP1_SCENE_MODE"] = scene["group1_scene_mode"]   # never sent for the simple scene
