@@ -125,16 +125,16 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 - Run from the package root: `python -m pytest -q -p no:cacheprovider` (1,799 tests on the baseline, about 2.5 minutes on the workstation CPU lane). No test starts Isaac Sim, Slurm, `nvidia-smi` or the site plan tools; all are faked. About 35 files import `torch`; some need `pxr` and skip without it.
 - Layout mirrors the package: `tests/autonomous/{environment,controllers,evaluation,behavior_cloning,ppo}/`, `tests/interface/{dashboard,group1,group2,isaac}/` plus flat interface tests, `tests/launchers/`, `tests/gpu/`, `tests/sbatch/`, `tests/integration/` (CPU end-to-end flights through the real recorder), `tests/docs/` (this index), `tests/qualify/` (the qualification tool against a fake scheduler), `tests/native_c5/` (GPU safety cases run by hand, see its README, not pytest).
 - Fixtures: `tests/conftest.py` (`manager`: fake Slurm transport; `launch`: runs the real shell wrappers with stub binaries that log through `G3_FAKE_BIN` and `G3_*_LOG`), `tests/helpers.py` (`row`, `state`, `recorder`, `checkpoint_bundle`, `native_environment_config_builder`).
-- Adding a test: put it next to the module's tests, use the helpers, never touch the network or `/data`; tests hard-code the 44-value BC frame and the schema version strings on purpose, so a schema change must update them in the same merge request.
+- Adding a test: put it next to the module's tests, use the helpers, and keep it independent of the network and `/data` so it runs anywhere; tests hard-code the 44-value BC frame and the schema version strings on purpose, so a schema change must update them in the same merge request.
 - The harness has its own suite: `autonomous/src/r2p_harness/tests/` (skips without real probe artefacts under `R2P_TEST_PROBE_ROOT`).
 
 ## 10. Assets, pins and physics model files
 
 | Item | File | Who may change it |
 | --- | --- | --- |
-| Pinned runtime dependencies (429 files, bound to the lock) | `interface/runtime_assets.json`, verified by `interface/runtime_assets.py` | regenerated only when a new frozen baseline is adopted (team decision); `autonomous/behavior_cloning/runtime_dependencies.py` carries the learning-side pins |
+| Pinned runtime dependencies (429 files, bound to the lock) | `interface/runtime_assets.json`, verified by `interface/runtime_assets.py` | regenerated when a new frozen baseline is adopted (a team decision); `autonomous/behavior_cloning/runtime_dependencies.py` carries the learning-side pins |
 | Group 1 asset lock (161 files) | `interface/group1/asset_lock.json`, `interface/group1/asset_baseline.py` | same |
-| Vehicle profile | `interface/group1/group1_scene/inspector_profile.json` (`g3-inspector-162kg-v1`; regenerated from the spec, never hand-edited; the resolution of the 2026-10-06 merge conflict took this file) | G3-04 / G3-02 leads with Group 1 |
+| Vehicle profile | `interface/group1/group1_scene/inspector_profile.json` (`g3-inspector-162kg-v1`; regenerated from the spec rather than hand-edited; the resolution of the 2026-10-06 merge conflict took this file) | G3-04 / G3-02 leads with Group 1 |
 | Scene wrappers | `interface/group1/group1_scene/{jwst,roman,solar}_scene.usda`, `inspector.usda`, `solar_system.usda` | with Group 1 |
 | Simple scene | `autonomous/scenes/simple_scene.usd` (LFS) and `autonomous/scenes/README.md` | Group 3 |
 | Thruster certificate | the `thruster_model` section of the profile, consumed by `autonomous/environment/thruster_actuation.py` | with Group 1 |
@@ -142,7 +142,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 ## 11. Evidence, records and comparisons
 
 - Team record: `/data/groups/autonomous/decisions.md` (date first, authority last). Evidence folders: `/data/groups/autonomous/runs/<name>/` with `runs/<scene>-<seed>/{gate.json,episodes.csv,manifest.json,status.json}`, `lane_logs/`, summaries and a README.
-- The baseline pointer the tool compares against: `qualify/baseline.json` (tag, `main` commit, evidence folder, per-run SHA-256 of `telemetry.csv` and `episodes.csv`); replaced only through a merge request.
+- The baseline pointer the tool compares against: `qualify/baseline.json` (tag, `main` commit, evidence folder, per-run SHA-256 of `telemetry.csv` and `episodes.csv`); the convention is to replace it through a merge request.
 - Current baseline and its evidence: tag `baseline-2026-10-06`; `g3-02_integrate_29caacd/` (qualification of the merged head), `g3-02_gate95_30019d1/` (100 seeds, both scenes), `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
 - First regression check between two heads: `cmp` of `telemetry.csv` and `episodes.csv` for the same seed; they are byte-identical when the flight code is unchanged. Second: `manifest.json` `source_sha256` tables and `mission` fields.
 - Weekly reports and the issue board live on Gwen's GitLab project; the task glossary with owners is in `AGENTS.md` §7.
