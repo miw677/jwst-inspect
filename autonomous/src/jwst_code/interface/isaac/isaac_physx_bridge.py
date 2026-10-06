@@ -93,7 +93,7 @@ def build_environment_config(args: argparse.Namespace, run_config):
         cfg.mission, observation_delay_steps=getattr(args, "observation_delay_steps", 0),
         command_delay_steps=getattr(args, "command_delay_steps", 0),
     )
-    cfg.mission = replace(cfg.mission, **relative_motion_settings(args))
+    cfg.mission = replace(cfg.mission, **relative_motion_settings(args, run_config))
     if args.scene_source == "group1":
         from interface.group1.group1_inspector import inspector_mission
 

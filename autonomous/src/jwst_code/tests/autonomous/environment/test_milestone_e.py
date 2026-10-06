@@ -211,3 +211,45 @@ def test_drift_cli_exit_codes(tmp_path, capsys):
     with pytest.raises(SystemExit) as stop:
         run_drift_check.main(["--run", str(tmp_path / "missing")])
     assert stop.value.code == 2
+
+
+# --- CW and Solar orbital dynamics are mutually exclusive ---------------------------------------------------------
+def test_cw_and_solar_dynamics_cannot_both_be_enabled():
+    from interface.run_config import relative_motion_settings
+
+    cw = SimpleNamespace(relative_motion="cw", cw_mean_motion_radps=None, cw_orbit_period_s=5554.0,
+                         hill_radial_axis=None, hill_along_track_axis=None)
+    with pytest.raises(ValueError, match="Solar orbital dynamics"):
+        relative_motion_settings(cw, {"solar_dynamics": True})
+    assert relative_motion_settings(cw, {"solar_dynamics": False})["relative_motion_model"] == "cw"
+    assert relative_motion_settings(cw)["relative_motion_model"] == "cw"
+    off = SimpleNamespace(relative_motion="none")
+    assert relative_motion_settings(off, {"solar_dynamics": True}) == {"relative_motion_model": "none"}
+
+
+def test_launcher_refuses_cw_with_solar_dynamics_before_isaac_starts():
+    from interface.run_config import apply_to_args
+
+    solar = ["--scene-source", "group1", "--group1-scene-mode", "solar", "--set", "solar_dynamics=true"]
+    args = build_parser().parse_args([*solar, "--relative-motion", "cw", "--cw-orbit-period-s", "5554"])
+    with pytest.raises(ValueError, match="Solar orbital dynamics"):
+        apply_to_args(args)
+    assert apply_to_args(build_parser().parse_args(solar))["solar_dynamics"] is True  # Solar alone still works
+    cw_only = build_parser().parse_args(["--scene-source", "group1", "--relative-motion", "cw",
+                                         "--cw-orbit-period-s", "5554"])
+    assert apply_to_args(cw_only)["solar_dynamics"] is False  # CW alone still works
+
+
+def test_config_builder_refuses_cw_with_solar_dynamics():
+    from interface.run_config import apply_to_args
+    from tests.helpers import native_environment_config_builder
+
+    build = native_environment_config_builder(lambda: SimpleNamespace(
+        scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig()))
+    args = build_parser().parse_args(["--scene-source", "simple", "--relative-motion", "cw",
+                                      "--cw-orbit-period-s", "5554"])
+    args.device = "cpu"
+    resolved = apply_to_args(args)
+    assert build(args, resolved).mission.relative_motion_model == "cw"
+    with pytest.raises(ValueError, match="Solar orbital dynamics"):
+        build(args, {**resolved, "solar_dynamics": True})

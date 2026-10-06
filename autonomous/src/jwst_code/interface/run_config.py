@@ -250,9 +250,16 @@ def mission_config(base, config):
     )
 
 
-def relative_motion_settings(args):
-    """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults."""
+def relative_motion_settings(args, run_config=None):
+    """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults.
+
+    CW forces and Solar orbital dynamics both model gravity about the target (CW as a linearised gravity
+    gradient, Solar as the published differential gravity), so a run may use at most one of them.
+    """
     model = getattr(args, "relative_motion", "none") or "none"
+    if model != "none" and (run_config or {}).get("solar_dynamics"):
+        raise ValueError("--relative-motion cw cannot be combined with Solar orbital dynamics (solar_dynamics); "
+                         "both model gravity about the target, so the run would count it twice")
     rate = getattr(args, "cw_mean_motion_radps", None)
     period = getattr(args, "cw_orbit_period_s", None)
     if period is not None:
@@ -418,6 +425,7 @@ def apply_to_args(args, *, raw_config=None):
     )
     if getattr(args, "group2_save_mode", None) is None:
         args.group2_save_mode = 0
+    relative_motion_settings(args, config)  # refuse CW plus Solar dynamics before Isaac starts
     args.resolved_run_config = config
     return config
 

@@ -835,7 +835,8 @@ rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
 `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
 `manifest.json` under `mission`; the force is environmental, so effort, recorded actions and the ledger
-exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
+exclude it. CW cannot be combined with Solar orbital dynamics (`solar_dynamics`); the launcher refuses the pair
+because both model gravity about the target. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
 ~55 m class (exit code 0 when met, 1 when not).
 
