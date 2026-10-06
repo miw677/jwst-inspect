@@ -30,7 +30,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-l2"]
     full = recipe.level(3, full=True)
     assert len(full.flights) == 200 and len({f.name for f in full.flights}) == 200
     assert [s for s in range(50, 150) if recipe.abort_injected(s)] == list(range(54, 150, 5))
@@ -285,7 +285,7 @@ class FakeSite:
                 extra = shlex.split(env.get("EXTRA_ARGS", ""))
                 manifest = json.loads((out / "manifest.json").read_text())
                 if "--relative-motion" in extra:
-                    manifest["mission"]["relative_motion_model"] = "cw"
+                    manifest["mission"]["relative_motion_model"] = extra[extra.index("--relative-motion") + 1]
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
@@ -331,6 +331,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values())
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
+    assert smokes["smoke-l2"]["judgement"]["green"]
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2

@@ -77,6 +77,9 @@ SMOKES = (
            extra_args=("--observation-delay-steps", "2", "--command-delay-steps", "5"), compare_with_baseline=False),
     Flight("smoke-cw", "jwst", 50, extra_args=("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
            compare_with_baseline=False, drift_check=True),
+    # Sun-Earth L2 relative motion at its own rate (one sidereal year, c2 = 3.9405), then the drift check.
+    Flight("smoke-l2", "jwst", 50, extra_args=("--relative-motion", "l2"), compare_with_baseline=False,
+           drift_check=True),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -84,6 +87,7 @@ SMOKE_EXPECTATIONS = {
     "smoke-valves": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
     "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
     "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
+    "smoke-l2": {"mission": {"relative_motion_model": "l2"}, "drift_class_met": True},
 }
 
 
