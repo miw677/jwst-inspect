@@ -69,3 +69,20 @@ def test_invalid_integrator_settings_are_rejected():
             rk4_trajectory(np.zeros(6), n=LEO_N, **kwargs)
     with pytest.raises(ValueError):
         mean_motion_from_period(0.0)
+
+
+def test_control_callback_receives_stage_times_and_states():
+    """RK4 evaluates the applied acceleration at t, t + dt/2 and t + dt; a ramp a = c t is integrated exactly."""
+    c, dt, steps = 0.003, 0.5, 40
+    calls = []
+
+    def ramp(t, value):
+        calls.append((t, value.copy()))
+        return np.array([c * t, 0.0, 0.0])
+
+    trajectory = rk4_trajectory(np.zeros(6), n=0.0, dt_s=dt, steps=steps, control=ramp)
+    t_end = dt * steps
+    np.testing.assert_allclose(trajectory[-1, [0, 3]], [c * t_end ** 3 / 6, c * t_end ** 2 / 2], rtol=1e-12)
+    assert len(calls) == 4 * steps
+    assert [t for t, _ in calls[:4]] == [0.0, dt / 2, dt / 2, dt]
+    assert all(state.shape == (6,) for _, state in calls)
