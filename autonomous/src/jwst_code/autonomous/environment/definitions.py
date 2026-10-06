@@ -201,6 +201,11 @@ class FreeFlyerConfig:
 
     thruster_model: dict | None = None  # Verified body-frame valve geometry and allocation certificate.
 
+    # Comms path in control steps, separate from actuation latency_steps: policy observations arrive this many
+    # steps late, and ground commands (Hover, Abort, Return, Continue) take effect this many steps after sending.
+    observation_delay_steps: int = 0
+    command_delay_steps: int = 0
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
@@ -243,6 +248,9 @@ class FreeFlyerConfig:
         # Action delay and discrete coverage/candidate counts.
         if self.latency_steps < 0:
             raise ValueError("latency_steps cannot be negative")
+        for name in ("observation_delay_steps", "command_delay_steps"):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:

@@ -523,6 +523,14 @@ Score settings affect reported reward, not the controller's flight decisions. He
 image capture while retaining numerical records. The active capture path uses physical ground truth;
 capturing images does not make the flight perception-driven.
 
+**Comms delay (D.3).** The native worker `launchers.run_autonomous` accepts `--observation-delay-steps N`
+(the policy's 18-value observation arrives N control steps late) and `--command-delay-steps N` (Hover, Abort,
+Return and Continue take effect N steps after they are sent, and are re-checked against the flight phase on
+arrival). Both default to 0, are independent of actuation latency, and are recorded in `manifest.json` under
+`mission`. The Dashboard and unified CLI do not expose them yet. Every controller receives the delayed
+observation (Scripted uses it for attitude, angular rate and position); the navigation goal and pointing
+direction passed alongside it are computed from the current state and are not delayed.
+
 ### 2.6 Saved settings and reproducible searches
 
 `--config` accepts a saved flight config, or BC settings/workflow JSON when a learning stage is selected:

@@ -315,3 +315,27 @@ def test_capture_metadata_failure_releases_unreturned_capture(tmp_path, monkeypa
 def test_non_solar_scenes_do_not_create_orbital_runtime(scene, mode):
     """JWST and Simple must run without loading the optional solar/Omniverse presentation."""
     assert runner._create_solar_scene({"scene_source": scene, "group1_scene_mode": mode}) is None
+
+
+@pytest.mark.parametrize("scene_source", ["group1", "simple"])
+@pytest.mark.parametrize("with_run_config", [False, True])
+def test_comms_delays_survive_every_mission_transform(monkeypatch, scene_source, with_run_config):
+    """D.3: the launcher's delays reach the environment's mission after inspector, run-config and policy setup."""
+    from interface.dashboard.dashboard_config import validate_config
+
+    cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
+                                          mission=FreeFlyerConfig())
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge",
+                        SimpleNamespace(IsaacInspectionEnvCfg=cfg_factory))
+    args = launcher.build_parser().parse_args([
+        "--scene-source", scene_source, "--observation-delay-steps", "3", "--command-delay-steps", "12",
+    ])
+    args.device = "cpu"
+    run_config = validate_config({"scene": "group1" if scene_source == "group1" else "simple"}) \
+        if with_run_config else None
+    mission = runner._build_environment_config(args, run_config).mission
+    assert (mission.observation_delay_steps, mission.command_delay_steps) == (3, 12)
+    args = launcher.build_parser().parse_args(["--scene-source", scene_source])
+    args.device = "cpu"
+    mission = runner._build_environment_config(args, run_config).mission
+    assert mission.observation_delay_steps == mission.command_delay_steps == 0

@@ -316,6 +316,11 @@ def _build_environment_config(args: argparse.Namespace, run_config):
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
+    # Comms delays (D.3) live in the mission config, so the run manifest records them with the other settings.
+    cfg.mission = replace(
+        cfg.mission, observation_delay_steps=getattr(args, "observation_delay_steps", 0),
+        command_delay_steps=getattr(args, "command_delay_steps", 0),
+    )
     if args.scene_source == "group1":
         from interface.group1.group1_inspector import inspector_mission
 
