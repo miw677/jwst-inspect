@@ -1,0 +1,113 @@
+"""The acceptance recipe: which flights are flown at which level, and how each is launched.
+
+Levels: 1 = the package test suite; 2 = Haibin's unified CLI driven as a user would; 3 = the gate flights
+compared byte for byte with the baseline plus one smoke per optional capability; ``--full`` adds the 100-seed gate.
+The numbers here are the team's recorded bar (decisions.md 2026-09-30) and the sign-off set of 2026-10-04.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+# Scene names as the launcher and the evidence folders use them.
+SCENES = {
+    "jwst": {"scene_source": "group1", "group1_scene_mode": "jwst"},
+    "simple": {"scene_source": "simple", "group1_scene_mode": None},
+}
+REACHABILITY_SEED = 50
+DRIFT_SEEDS = {"jwst": (62, 65, 75), "simple": (75, 96, 107, 136)}
+GATE_SEEDS = tuple(range(50, 150))
+MAX_STEPS = 8000
+ABORT_TRIGGER_STEP = 600
+SURVEY_MODE = "directional"
+STANDOFF_MAE_FRACTION = 0.05
+COVERAGE_TARGET = 0.95
+
+# Environment every bounded gate flight carries into sbatch/run_batch.sbatch (the wrapper forwards extra
+# arguments to the launcher, which is how --set and the capability flags reach it).
+FLIGHT_ENVIRONMENT = {
+    "CONTINUOUS": "0", "EPISODES": "1", "MAX_STEPS": str(MAX_STEPS), "ABORT_TRIGGER_STEP": str(ABORT_TRIGGER_STEP),
+    "GATE_MIN_EPISODES": "1", "REQUIRE_GREEN": "0", "RUN_CONFIG": "",
+}
+SET_SURVEY_MODE_ARGS = ("--set", f'survey_mode="{SURVEY_MODE}"')   # two tokens, as the launcher parses them
+
+
+def abort_injected(seed: int) -> bool:
+    """The gate campaigns inject one abort at step 600 on every fifth seed: 54, 59, ..., 149."""
+    return (seed - 49) % 5 == 0
+
+
+@dataclass(frozen=True)
+class Flight:
+    """One bounded flight: a scene, a seed, whether an abort is injected, and extra launcher arguments."""
+
+    name: str
+    scene: str
+    seed: int
+    abort: bool = False
+    extra_args: tuple[str, ...] = ()
+    compare_with_baseline: bool = True
+    drift_check: bool = False
+
+    @property
+    def directory(self) -> str:
+        return self.name
+
+
+def reachability_flights() -> list[Flight]:
+    """Seed 50 on both scenes: the measurement flights whose walls write the plans for the rest."""
+    return [Flight(f"{scene}-{REACHABILITY_SEED:03d}", scene, REACHABILITY_SEED) for scene in SCENES]
+
+
+def drift_flights() -> list[Flight]:
+    """The seven seeds that once carried corridor flags; clean on the baseline, so any flag is a regression."""
+    return [Flight(f"{scene}-{seed:03d}", scene, seed) for scene in SCENES for seed in DRIFT_SEEDS[scene]]
+
+
+def gate_flights(scene: str) -> list[Flight]:
+    """The 100-seed gate at the recorded bar on one scene (``--full``)."""
+    return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed)) for seed in GATE_SEEDS]
+
+
+# One smoke per optional capability merged 2026-10-06 (Gwen's milestones D and E); never compared with the
+# baseline because each changes the flight on purpose. Each shows the path runs and records what it claims.
+SMOKES = (
+    Flight("smoke-valves", "jwst", 50, extra_args=("--published-thrusters",), compare_with_baseline=False),
+    Flight("smoke-delays", "jwst", 54, abort=True,
+           extra_args=("--observation-delay-steps", "2", "--command-delay-steps", "5"), compare_with_baseline=False),
+    Flight("smoke-cw", "jwst", 50, extra_args=("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
+           compare_with_baseline=False, drift_check=True),
+)
+
+# What each smoke must show in its recorded output (manifest mission fields and files).
+SMOKE_EXPECTATIONS = {
+    "smoke-valves": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
+    "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
+    "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
+}
+
+
+@dataclass(frozen=True)
+class Level:
+    """What a level runs; higher levels include the lower ones."""
+
+    number: int
+    tests: bool = False
+    cli: bool = False
+    flights: tuple[Flight, ...] = field(default_factory=tuple)
+    smokes: tuple[Flight, ...] = field(default_factory=tuple)
+
+
+def level(number: int, *, full: bool = False) -> Level:
+    """Build the flight list for a level; ``full`` adds the 100-seed gate on both scenes to level 3."""
+    if number not in (1, 2, 3):
+        raise ValueError("level must be 1, 2 or 3")
+    flights: list[Flight] = []
+    smokes: tuple[Flight, ...] = ()
+    if number >= 3:
+        flights = reachability_flights() + drift_flights()
+        if full:
+            seen = {f.name for f in flights}
+            flights += [f for scene in SCENES for f in gate_flights(scene) if f.name not in seen]
+        smokes = SMOKES
+    return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes)
