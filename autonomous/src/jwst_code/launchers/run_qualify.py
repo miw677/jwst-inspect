@@ -166,6 +166,8 @@ class Qualifier:
         return jobs
 
     def read_flights(self, flights, jobs, *, smoke=False) -> dict:
+        if self.args.dry_run:
+            return {"state": "skipped", "runs": {f.name: {"job_id": jobs.get(f.name), "judgement": {"green": True, "reasons": [], "byte_identical": None}, "summary": {}, "measure": None} for f in flights}}
         records = {}
         for flight in flights:
             reading = runs.read_run(self.root / flight.directory)
@@ -187,8 +189,9 @@ class Qualifier:
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
         self.checkpoint()
         for name, record in block["runs"].items():
-            self.say(f"{name}: {'green' if record['judgement']['green'] else 'NOT green'} "
-                     f"byte-identical={record['judgement']['byte_identical']} {record['judgement']['reasons']}")
+            if not self.args.dry_run:
+                self.say(f"{name}: {'green' if record['judgement']['green'] else 'NOT green'} "
+                         f"byte-identical={record['judgement']['byte_identical']} {record['judgement']['reasons']}")
         # (b) plans from the measured walls, then the rest on batch, and the smokes on interactive
         comments = {}
         for flight in reach:
@@ -228,7 +231,8 @@ class Qualifier:
         for section in ("flights", "smokes"):
             block = self.status["levels"][section]
             bad = [k for k, r in block["runs"].items() if not r["judgement"]["green"]]
-            self.say(f"{section}: {block['state']}" + (f", not green: {bad}" if bad else ""))
+            if not self.args.dry_run:
+                self.say(f"{section}: {block['state']}" + (f", not green: {bad}" if bad else ""))
         self.checkpoint()
 
     # -- all ------------------------------------------------------------------------------------------------
