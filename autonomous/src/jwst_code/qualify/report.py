@@ -76,19 +76,27 @@ def render_summary(status: dict[str, Any]) -> str:
     if "cli" in levels:
         c = levels["cli"]
         lines += [f"**CLI:** {c.get('state')}: " + ", ".join(f"{x['name']} exit {x['returncode']}" for x in c.get("checks", [])), ""]
-    for section, title in (("flights", "Gate flights"), ("smokes", "Capability smokes")):
+    def number(value, digits=3):
+        try:
+            return f"{float(value):.{digits}f}" if value not in (None, "", "nan") and float(value) == float(value) else "n/a"
+        except (TypeError, ValueError):
+            return str(value)
+    for section, title, compared in (("flights", "Gate flights", True), ("smokes", "Capability smokes", False)):
         block = levels.get(section)
         if not block:
             continue
-        lines += [f"**{title}:** {block.get('state')}", "",
-                  "| Run | State | Steps | Coverage | 0.95 at (s) | MAE (m) | Closest (m) | Events | Gate | Byte-identical | Reasons |",
-                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        head = "| Run | State | Steps | Coverage | 0.95 at (s) | MAE (m) | Closest (m) | Events | Gate app./green |"
+        head += " Byte-identical | Reasons |" if compared else " Reasons |"
+        lines += [f"**{title}:** {block.get('state')}", "", head, "| --- |" + " --- |" * (head.count("|") - 2)]
         for name, record in block.get("runs", {}).items():
             s = record.get("summary", {}); j = record.get("judgement", {})
-            gate = f"{s.get('gate_applicable')}/{s.get('gate_green')}"
-            lines.append(f"| {name} | {s.get('state')} | {s.get('steps')} | {s.get('coverage')} | {s.get('time_to_target_s')} | "
-                         f"{s.get('standoff_mae_m')} | {s.get('min_range_m')} | {s.get('events')} | {gate} | "
-                         f"{j.get('byte_identical', '')} | {'; '.join(j.get('reasons', []))} |")
+            cells = [name, str(s.get("state")), str(s.get("steps")), number(s.get("coverage")), number(s.get("time_to_target_s"), 1),
+                     number(s.get("standoff_mae_m"), 4), number(s.get("min_range_m"), 2), str(s.get("events")),
+                     f"{s.get('gate_applicable')}/{s.get('gate_green')}"]
+            if compared:
+                cells.append(str(j.get("byte_identical")))
+            cells.append("; ".join(j.get("reasons", [])))
+            lines.append("| " + " | ".join(cells) + " |")
         lines.append("")
     lines += [f"Outputs: `{status.get('output_root')}`; published: `{status.get('published', '')}`", ""]
     return "\n".join(lines)
