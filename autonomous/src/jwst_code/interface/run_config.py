@@ -225,12 +225,20 @@ def mission_config(base, config):
     if config["scene"] == "group1":
         base = inspector_mission(base)
     parameters = dict(config["mission"])
+    if base.thruster_model is not None:
+        # Published valves fix the actuator authority (D.1): UI force/torque ranges describe the ideal model
+        # only, and requested speed limits are capped at what the valve envelope can brake from in time.
+        parameters.pop("max_thrust_n", None)
+        parameters.pop("max_torque_nm", None)
+        for name in ("velocity_limit_mps", "angular_velocity_limit_radps"):
+            if name in parameters:
+                parameters[name] = min(parameters[name], getattr(base, name))
     # BC retains the teacher's cruise context; PPO's explicit maneuvers use default Scripted settings.
     controller = (
         ScriptedControllerConfig(**config["scripted"])
         if config["controller"] in ("scripted", "bc") else ScriptedControllerConfig()
     )
-    speed_limit = config["mission"].get("velocity_limit_mps", base.velocity_limit_mps)
+    speed_limit = parameters.get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
     return replace(
         base, **parameters, continuous_inspection=config["continuous"],
@@ -240,6 +248,28 @@ def mission_config(base, config):
         reward_weights=RewardWeights(**config["reward"]),
         maneuver_cruise_speed_mps=cruise_speed,
     )
+
+
+def relative_motion_settings(args):
+    """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults."""
+    model = getattr(args, "relative_motion", "none") or "none"
+    rate = getattr(args, "cw_mean_motion_radps", None)
+    period = getattr(args, "cw_orbit_period_s", None)
+    if period is not None:
+        from autonomous.environment.relative_dynamics import mean_motion_from_period
+
+        rate = mean_motion_from_period(period)
+    if model == "none" and rate is not None:
+        raise ValueError("A CW mean motion or period needs --relative-motion cw")
+    settings = {"relative_motion_model": model}
+    if rate is not None:
+        settings["cw_mean_motion_radps"] = float(rate)
+    for option, field in (("hill_radial_axis", "hill_radial_axis_xyz"),
+                          ("hill_along_track_axis", "hill_along_track_axis_xyz")):
+        axis = getattr(args, option, None)
+        if axis is not None:
+            settings[field] = tuple(float(value) for value in axis)
+    return settings
 
 
 def apply_to_args(args, *, raw_config=None):

@@ -36,7 +36,7 @@ PRODUCED_FILES = {
     "policy.pt", "training_env.json", "training_manifest.json", "agent.yaml", "plan.json", "lane_chain.txt",
     "truth_state.csv", "observations.csv", "commands.csv", "events.csv", "contract.json", "comparison.json",
     "synthetic_schema_v2.json", "replicator.py", "class_labels.py", "observation_contract_v1.json",
-    "inspector_spec.yaml", "lane_v2.sbatch", "requirements.txt", "identity.json", "arm_receipt.json",
+    "inspector_spec.yaml", "lane_v2.sbatch", "requirements.txt", "identity.json", "arm_receipt.json", "propellant_ledger.csv", "drift.json",
     # Output-layout folders under a member's result root.
     "bc/learning", "bc/model", "gpu/profiles", "lane_logs", "runs",
 }

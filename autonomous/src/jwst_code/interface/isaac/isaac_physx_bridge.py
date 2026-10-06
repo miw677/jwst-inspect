@@ -77,7 +77,7 @@ def build_environment_config(args: argparse.Namespace, run_config):
     Flight and PPO training share this builder. Core configuration owns task rules and timing;
     display_speed changes only the render interval, and this function creates no environment.
     """
-    from interface.run_config import mission_config
+    from interface.run_config import mission_config, relative_motion_settings
     from interface.policy_registry import load_policy_module
 
     cfg = IsaacInspectionEnvCfg()
@@ -88,10 +88,21 @@ def build_environment_config(args: argparse.Namespace, run_config):
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
+    # Comms delays (D.3) and relative motion (E.1) live in the mission config, so the manifest records them.
+    cfg.mission = replace(
+        cfg.mission, observation_delay_steps=getattr(args, "observation_delay_steps", 0),
+        command_delay_steps=getattr(args, "command_delay_steps", 0),
+    )
+    cfg.mission = replace(cfg.mission, **relative_motion_settings(args))
     if args.scene_source == "group1":
         from interface.group1.group1_inspector import inspector_mission
 
-        cfg.mission = inspector_mission(cfg.mission)
+        # None keeps the existing mode; the flag explicitly opts into the published valve model (D.1-D.4).
+        cfg.mission = inspector_mission(
+            cfg.mission, use_published_thrusters=True if getattr(args, "published_thrusters", False) else None,
+        )
+    elif getattr(args, "published_thrusters", False):
+        raise ValueError("--published-thrusters requires --scene-source=group1")
     if run_config:
         cfg.mission = mission_config(cfg.mission, run_config)
     from autonomous.environment.parameter_settings import experiment_mission
@@ -297,6 +308,11 @@ class IsaacInspectionEnv(DirectRLEnv):
                                     "simulation_seconds": self._external_step * self.step_dt}
             forces = forces + torch.as_tensor(force, dtype=forces.dtype, device=self.device).reshape(1, 1, 3)
             torques = torques + torch.as_tensor(torque, dtype=torques.dtype, device=self.device).reshape(1, 1, 3)
+        if self.task.mission_cfg.relative_motion_model != "none":
+            # E.1: the environmental CW force is added per substep and never stored with thrust, so control
+            # effort, recorded actions and the propellant ledger exclude it.
+            environment = self.task.relative_motion_force(self._read_inspector_state())
+            forces = forces + environment[:, None, :].to(dtype=forces.dtype, device=forces.device)
         self._inspector.permanent_wrench_composer.set_forces_and_torques_index(
             forces=forces,
             torques=torques,

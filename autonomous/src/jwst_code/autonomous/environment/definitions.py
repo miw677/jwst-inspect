@@ -211,6 +211,19 @@ class FreeFlyerConfig:
     external_dynamics: dict | None = None  # Immutable provenance for an optional external force provider.
     asset_baseline: dict | None = None  # Fixed vehicle/target asset identity for replay and learned policies.
 
+    # Comms path in control steps, separate from actuation latency_steps: policy observations arrive this many
+    # steps late, and ground commands (Hover, Abort, Return, Continue) take effect this many steps after sending.
+    observation_delay_steps: int = 0
+    command_delay_steps: int = 0
+
+    # Relative motion about the target (E.1). "none" keeps free-space dynamics; "cw" adds the Hill/Clohessy-Wiltshire
+    # gravity-gradient and Coriolis acceleration for mean motion cw_mean_motion_radps. The Hill frame's radial and
+    # along-track axes are given in world axes; cross-track completes the right-handed frame (radial x along-track).
+    relative_motion_model: str = "none"
+    cw_mean_motion_radps: float = 0.0
+    hill_radial_axis_xyz: tuple[float, float, float] = (1.0, 0.0, 0.0)
+    hill_along_track_axis_xyz: tuple[float, float, float] = (0.0, 1.0, 0.0)
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
@@ -259,6 +272,23 @@ class FreeFlyerConfig:
         # Action delay and discrete coverage/candidate counts.
         if self.latency_steps < 0:
             raise ValueError("latency_steps cannot be negative")
+        for name in ("observation_delay_steps", "command_delay_steps"):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+
+        # Relative-motion model and Hill frame.
+        if self.relative_motion_model not in ("none", "cw"):
+            raise ValueError("relative_motion_model must be 'none' or 'cw'")
+        if not np.isfinite(self.cw_mean_motion_radps) or self.cw_mean_motion_radps < 0:
+            raise ValueError("cw_mean_motion_radps must be finite and non-negative")
+        if self.relative_motion_model == "cw" and self.cw_mean_motion_radps <= 0:
+            raise ValueError("relative_motion_model='cw' needs a positive cw_mean_motion_radps")
+        radial = np.asarray(self.hill_radial_axis_xyz, dtype=float)
+        along = np.asarray(self.hill_along_track_axis_xyz, dtype=float)
+        if (radial.shape != (3,) or along.shape != (3,) or not np.isfinite([*radial, *along]).all()
+                or not np.isclose(np.linalg.norm(radial), 1, atol=1e-9)
+                or not np.isclose(np.linalg.norm(along), 1, atol=1e-9) or abs(radial @ along) > 1e-9):
+            raise ValueError("Hill radial and along-track axes must be orthogonal unit vectors")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:
