@@ -29,6 +29,7 @@ EPISODE_FIELDS = (
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
+    "close_up_trigger_step",
 )
 
 

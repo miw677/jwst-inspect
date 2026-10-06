@@ -77,6 +77,8 @@ SMOKES = (
            extra_args=("--observation-delay-steps", "2", "--command-delay-steps", "5"), compare_with_baseline=False),
     Flight("smoke-cw", "jwst", 50, extra_args=("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
            compare_with_baseline=False, drift_check=True),
+    # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
+    Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -84,6 +86,7 @@ SMOKE_EXPECTATIONS = {
     "smoke-valves": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
     "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
     "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
+    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}},
 }
 
 
