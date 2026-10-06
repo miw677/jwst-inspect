@@ -6,29 +6,11 @@ Flight formulas and decisions remain in autonomous. Common configuration supplie
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import asdict
 
-from autonomous.environment.definitions import ScriptedControllerConfig
-from autonomous.environment.parameter_settings import CONTROL_GRIDS, CONTROL_PARAMETERS
-
-
-# ---- Current and historical form ranges -------------------------------------------------------
-
-LEGACY_RANGES = {
-    "scripted": {
-        "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),
-        "attitude_gain_per_s2": (0.3, 1.5), "angular_velocity_gain_per_s": (0.6, 2.4),
-        "approach_speed_mps": (0.05, 1.8), "orbit_speed_mps": (0.05, 1.8), "abort_speed_mps": (0.05, 1.8),
-    },
-}
-PARAMETER_RANGES = {
-    "scripted": {
-        **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "scripted"},
-        "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
-    },
-}
-LINKED_FIELDS = {"scripted.braking_distance_m": "braking_distance_m"}
-FIXED_LINKED_FIELDS = {"scripted.safety_speed_fraction": 1.0}
+from autonomous.environment.parameter_settings import (
+    CONTROL_PARAMETERS, control_grid, control_range, snap_control_value,
+)
+from interface.run_config import FIXED_SCRIPTED_FIELDS, SCRIPTED_LINKED_FIELDS, scripted_defaults
 
 
 # ---- Shared frontend presentation contract ---------------------------------------------------
@@ -109,22 +91,17 @@ DESCRIPTOR = {
 
 # ---- Configuration defaults and independent UI description -----------------------------------
 
-def default_config() -> dict:
-    """Select supported editable/derived fields from the core dataclass without duplicating defaults."""
-    values = asdict(ScriptedControllerConfig())
-    return {"scripted": {name: values[name] for name in PARAMETER_RANGES["scripted"]}}
-
-
-def describe_controls() -> dict:
+def describe_controls(*, scene="group1", velocity_limit_mps=0.8) -> dict:
     """Return a fresh JSON descriptor, adding limits/defaults from the same tables used by validation."""
     descriptor = deepcopy(DESCRIPTOR)
-    defaults = default_config()
+    defaults = scripted_defaults(scene=scene)
     for section in descriptor["sections"]:
         for field in section["fields"]:
-            group, name = field["path"].split(".")
+            _, name = field["path"].split(".")
             field["name"], field["unit"] = CONTROL_PARAMETERS[name][1:3]
-            field["min"], field["max"] = PARAMETER_RANGES[group][name]
-            field["base"] = defaults[group][name]
-            field["step"] = CONTROL_GRIDS[name]["step"]
-    descriptor.update(linked_fields=LINKED_FIELDS.copy(), fixed_linked_fields=FIXED_LINKED_FIELDS.copy())
+            field["min"], field["max"] = control_range(name, scene=scene, velocity_limit_mps=velocity_limit_mps)
+            field["max"] = snap_control_value(name, field["max"], direction="lower", scene=scene)
+            field["base"] = min(field["max"], max(field["min"], defaults[name]))
+            field["step"] = control_grid(name, scene=scene)["step"]
+    descriptor.update(linked_fields=SCRIPTED_LINKED_FIELDS.copy(), fixed_linked_fields=FIXED_SCRIPTED_FIELDS.copy())
     return descriptor

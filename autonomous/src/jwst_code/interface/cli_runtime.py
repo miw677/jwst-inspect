@@ -1,7 +1,9 @@
-"""Resolve CLI commands through shared Dashboard configuration and task managers; no physics or ML algorithms."""
+"""Resolve CLI commands through shared configuration and task managers; no physics or ML algorithms."""
 from __future__ import annotations
 
 import argparse
+import base64
+from collections import Counter
 from copy import deepcopy
 import json
 import os
@@ -9,29 +11,34 @@ from pathlib import Path
 import sys
 import time
 
-from autonomous.evaluation.recorder import atomic_json, read_json
-from interface.dashboard.dashboard_config import apply_to_args
-from interface.dashboard.dashboard_flights import FlightTasks, TERMINAL as FLIGHT_FINISHED
-from interface.dashboard.dashboard_learning import (
-    FINISHED, STAGES, LearningTasks, SETTINGS, estimate_learning_time, prepare_learning_request,
-)
-from interface.dashboard.dashboard_workstation import default_output_root
-from gpu.slurm_jobs import current_user
-from interface.task_storage import RECORD_NAMES, TaskStorage
+from autonomous.evaluation.artifact_io import atomic_json, read_json
+from interface.run_config import apply_to_args
+from interface.flight_tasks import DOWNLOAD_ARTIFACTS, FlightTasks, TERMINAL as FLIGHT_FINISHED
+from interface.learning_tasks import FINISHED, STAGES, LearningTasks
+from interface.learning_requests import SETTINGS, estimate_learning_time, prepare_learning_request
+from interface.task_storage import RECORD_NAMES, TaskStorage, default_output_root
+from interface.flight_control import parse_command_parameters
+from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from launchers.run_autonomous import build_parser as build_flight_parser
 
 
 NATIVE_DIAGNOSTICS = {
     "abort_every", "abort_trigger_step", "gate_min_episodes", "flight_experiment", "acceptance_limits",
     "bc_dataset_dir", "bc_history_steps", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
-    "group2_save_mode", "group2_storage_root", "group2_retention_root", "require_green", "control_dir",
+    "group2_save_mode", "group2_storage_root", "group2_retention_root", "u2_handoff_root", "u2_context",
+    "require_green", "control_dir",
 }
+RESULT_OPERATIONS = {
+    "list", "capabilities", "import_artifact", "learning_log", "playback", "telemetry", "archives", "images", "artifact",
+}
+RESULT_OPTIONS = {"result_scene", "cursor", "episode", "result_file", "include_data"}
+MAX_RESULT_EXPORT_BYTES = 32 * 1024 * 1024
 
 
 def build_parser():
     """Reuse native flight options and add workflow/resource operations; omitted values stay omitted."""
     parser = build_flight_parser()
-    parser.description = "Run Scripted/BC on the workstation with shared Dashboard defaults and Slurm submission."
+    parser.description = "Run Scripted/PPO/BC with shared Dashboard defaults, task control and result readers."
     parser.allow_abbrev = False
     for action in parser._actions:
         action.default = argparse.SUPPRESS
@@ -41,13 +48,15 @@ def build_parser():
             action.help = "Saved JSON configuration; explicit run_cli flags take precedence."
         elif action.dest == "run_id":
             action.help = "Existing managed flight ID for --command."
+        elif action.dest == "episodes":
+            action.help = ("Flight episodes (default 1); BC collection: total flights, default 10 per scenario. "
+                           "Use a multiple of the effective scenario count N, at least 3 flights and at most 100.")
+        elif action.dest == "config_edits":
+            action.help = "Shared flight FIELD=JSON override; BC learning also accepts u2_handoff=true/false."
     parser.add_argument("--config", dest="run_config", default=argparse.SUPPRESS,
                         help="Saved flight configuration or BC settings/workflow JSON; explicit flags take precedence.")
     parser.add_argument("--mode", choices=("headless", "webrtc"), default=argparse.SUPPRESS)
-    parser.add_argument("--scene", choices=("simple", "jwst", "solar"), default=argparse.SUPPRESS)
-    parser.add_argument("--continuous", nargs="?", const=True, type=_boolean, default=argparse.SUPPRESS,
-                        help="Repeat coverage cycles (default: true). Accepts 1/0 or true/false.")
-    parser.add_argument("--no-continuous", dest="continuous", action="store_false", default=argparse.SUPPRESS)
+    parser.add_argument("--scene", choices=("simple", *GROUP1_SCENE_MODES), default=argparse.SUPPRESS)
     parser.add_argument("--gpu-slices", type=int, default=argparse.SUPPRESS,
                         help="Requested Slurm slices, 1..32; default 4. Allocation remains subject to server limits.")
     time_options = parser.add_mutually_exclusive_group()
@@ -57,17 +66,35 @@ def build_parser():
                               default=argparse.SUPPRESS, help="Clear a saved manual limit; use default/estimated time.")
     parser.add_argument("--gpu-plan", default=argparse.SUPPRESS, help="Existing measured workstation GPU-plan JSON.")
     parser.add_argument("--output", default=argparse.SUPPRESS,
-                        help="CLI root (default /data/scratch/<user>/cli); results are grouped by mode and policy.")
+                        help="Shared output root (default /data/scratch/<user>/jwst_output); flight and BC results stay grouped.")
     parser.add_argument("--stage", choices=(*STAGES, "all"), default=argparse.SUPPRESS)
     parser.add_argument("--run-remaining", action="store_true", default=argparse.SUPPRESS)
     for kind in ("teacher", "dataset", "model"):
         parser.add_argument("--" + kind, default=argparse.SUPPRESS, help=f"Existing workstation {kind} directory.")
+    learning_help = {
+        "epochs": "Stage 3 maximum training epochs per configuration: 1..500, default 100; independent of DAgger.",
+        "validation_episodes": ("Validation cases: default 2 per scenario; a positive multiple of the effective "
+                                "scenario count N, at most 100. Each compared policy flies the same cases."),
+        "dagger_rounds": "DAgger collection/retraining rounds: 1..10, default 1; independent of scenario count.",
+        "dagger_episodes": ("DAgger flights per round: default 1 per scenario; a positive multiple of the effective "
+                            "scenario count N, at most 100, equally allocated among scenarios."),
+        "dagger_epochs": "DAgger maximum retraining epochs per round: 1..500, default 100; independent of --epochs.",
+    }
     for flag, key in (("trials", "trials"), ("steps", "steps"), ("training-trials", "training_trials"),
-                      ("epochs", "epochs"), ("validation-episodes", "validation_episodes"), ("shortlist", "shortlist")):
+                      ("epochs", "epochs"), ("validation-episodes", "validation_episodes"), ("shortlist", "shortlist"),
+                      ("dagger-rounds", "dagger_rounds"), ("dagger-episodes", "dagger_episodes"),
+                      ("dagger-epochs", "dagger_epochs")):
         parser.add_argument("--" + flag, type=int, dest=key, default=argparse.SUPPRESS,
-                            help=f"BC {key}; Dashboard default {SETTINGS[key]}.")
+                            help=learning_help.get(key, f"BC {key}; Dashboard default {SETTINGS[key]}."))
+    parser.add_argument("--training-automl", action=argparse.BooleanOptionalAction, default=argparse.SUPPRESS,
+                        help="Search training configurations (default on); --no-training-automl trains one configuration.")
+    parser.add_argument("--dagger", dest="dagger_enabled", action=argparse.BooleanOptionalAction,
+                        default=argparse.SUPPRESS,
+                        help="Include DAgger in remaining steps (default off). --stage dagger runs it explicitly.")
     parser.add_argument("--scenarios", nargs="+", choices=("nominal", "hover", "abort_return", "combined"),
-                        default=argparse.SUPPRESS, help="Teacher search scenarios; default all four.")
+                        default=argparse.SUPPRESS,
+                        help=("Teacher search scenarios; nominal (Inspection) is always included, default all four. "
+                              "Later stages use their saved teacher/model scenarios."))
     parser.add_argument("--learning-set", action="append", default=argparse.SUPPRESS, metavar="FIELD=JSON",
                         help="Validated BC settings, including parameter_space/training_space when loading studies.")
     parser.add_argument("--keep-capture", action="append", default=argparse.SUPPRESS, metavar="CADENCE=COUNT",
@@ -85,9 +112,40 @@ def build_parser():
                         help="Run an authored stage-1 study through the same allocated worker.")
     parser.add_argument("--resume-study", default=argparse.SUPPRESS, metavar="DIRECTORY",
                         help="Resume the existing authored study directory; only stage optimize is allowed.")
+    parser.add_argument("--list", action="store_true", default=argparse.SUPPRESS,
+                        help="List flight history; --task-type learning includes BC tasks and reusable artifacts.")
+    parser.add_argument("--capabilities", action="store_true", default=argparse.SUPPRESS,
+                        help="Read the same execution/resource capabilities as the Dashboard.")
+    parser.add_argument("--import-artifact", nargs=2, default=argparse.SUPPRESS, metavar=("KIND", "DIRECTORY"),
+                        help="Register an existing teacher, dataset or model in the shared BC history.")
+    parser.add_argument("--learning-log", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read the Dashboard's bounded BC coordinator/worker log tail.")
+    parser.add_argument("--playback", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
+                        help="Open the selected BC model with Dashboard live-playback settings; accepts --u2-handoff.")
+    parser.add_argument("--telemetry", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read a flight's telemetry JSON page, with its next byte cursor and more flag.")
+    parser.add_argument("--archives", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="List retained image episodes using the Dashboard's result reader.")
+    parser.add_argument("--images", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read the latest matching RT/PT pair index; --include-data embeds both PNGs as base64.")
+    parser.add_argument("--artifact", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Resolve a downloadable result file; --include-data exports its bytes inside JSON.")
+    parser.add_argument("--result-file", choices=sorted(DOWNLOAD_ARTIFACTS), default=argparse.SUPPRESS,
+                        help="Approved result filename for --artifact.")
+    parser.add_argument("--result-scene", default=argparse.SUPPRESS,
+                        help="Scene recorded in the selected result; omitted for a run with one scene.")
+    parser.add_argument("--cursor", type=int, default=argparse.SUPPRESS,
+                        help="Byte cursor from the previous --telemetry response; default 0.")
+    parser.add_argument("--episode", type=int, default=argparse.SUPPRESS,
+                        help="Restrict --telemetry to this recorded episode.")
+    parser.add_argument("--include-data", action="store_true", default=argparse.SUPPRESS,
+                        help="Embed base64 file bytes for --artifact or --images; JSON remains safe over SSH.")
     parser.epilog = ("Windows forwards to SSH host jwst-ws. Transport: --host ALIAS --project SERVER_PATH "
                      "--remote-python SERVER_PYTHON; --local runs here. Flight defaults: JWST Group 1, "
-                     "8000 steps, 1 episode, continuous=true. BC defaults match the workbench. "
+                     "8000 steps, 1 episode, continuous=true. BC: optimize, collect, train, optional dagger, validate. "
+                     "Training AutoML is on; DAgger is off unless enabled or selected explicitly. "
+                     "For N=3 scenarios, flight counts use 3, 6, 9, ... 99; epochs/trials/rounds increment by 1. "
+                     "Omit BC flight counts to adapt defaults to selected or inherited scenarios. "
                      "Use --dry-run to inspect every effective value, including inherited artifact settings.")
     return parser
 
@@ -100,11 +158,20 @@ def execute_cli(argv, *, config=None):
         raise ValueError("Choose one output root using --output or --out-dir")
     explicit_root = "output" in args or "out_dir" in args
     root = Path(args.get("output", args.get("out_dir", default_cli_output_root()))).expanduser().resolve()
-    operations = [name for name in ("status", "cancel", "command", "init_study") if name in args]
+    operations = [name for name in ("status", "cancel", "command", "init_study", *sorted(RESULT_OPERATIONS))
+                  if name in args]
     if len(operations) > 1:
         raise ValueError("Choose one management operation at a time")
+    if operations and operations[0] in RESULT_OPERATIONS:
+        return _result_operation(args, operations[0], root)
+    if RESULT_OPTIONS & args.keys():
+        raise ValueError("Result options require --telemetry, --images or --artifact")
+    if {"command_params", "command_arg"} & args.keys() and "command" not in args:
+        raise ValueError("--command-params/--command-arg requires --command")
     if operations and operations[0] != "init_study":
         allowed = {operations[0], "task_type", "run_id", "output", "out_dir", "dry_run"}
+        if operations[0] == "command":
+            allowed.update({"command_params", "command_arg"})
         if set(args) - allowed:
             raise ValueError("Status/control operations do not accept new flight or learning settings")
         operation = operations[0]
@@ -118,6 +185,9 @@ def execute_cli(argv, *, config=None):
             legacy_path = TaskStorage(legacy_root).directory(task_id, kind) / RECORD_NAMES[kind]
             if legacy_path.is_file():
                 root = legacy_root
+        parameters = parse_command_parameters(args)
+        if operation == "command" and args["task_type"] != "flight":
+            raise ValueError("--command controls flight tasks only")
         if args.get("dry_run"):
             _print({"operation": operation, "task_id": task_id, "root": str(root), "task_type": args["task_type"]})
             return 0
@@ -128,11 +198,11 @@ def execute_cli(argv, *, config=None):
                 manager.poll()
             result = owner.get(task_id)
         elif operation == "cancel":
-            result = owner.cancel(task_id) if owner is not manager else manager.control(task_id, "stop")
+            result = owner.cancel(task_id) if owner is not manager else manager.control(task_id, "close_session")
         else:
             if owner is not manager:
                 raise ValueError("--command controls flight tasks only")
-            result = manager.control(task_id, args["command"])
+            result = manager.control(task_id, args["command"], **parameters)
         _print(result)
         return 0
     if config is None and args.get("run_config"):
@@ -176,6 +246,8 @@ def execute_cli(argv, *, config=None):
                               "time_source": prepared["time_budget"]["source"]} if learning else
                              {"gpu_slices": resolved["gpu_slices"], "wall_minutes": resolved["wall_time_minutes"],
                               "time_source": "manual" if resolved["wall_time_override"] else "default"})
+    if learning:
+        _print_learning_allocation(prepared)
     if args.get("dry_run"):
         _print(preview)
         return 0
@@ -199,18 +271,19 @@ def execute_cli(argv, *, config=None):
 
 
 def default_cli_output_root():
-    """Keep CLI results in personal scratch, independently of the Dashboard's root override."""
-    fallback = (f"/data/scratch/{current_user()}/cli" if sys.platform == "linux"
-                else str(Path(__file__).resolve().parents[1] / "output/cli"))
-    return os.environ.get("JWST_CLI_ROOT", fallback)
+    """Use the same result root and explicit environment overrides as the Dashboard."""
+    return default_output_root()
 
 
 def flight_config(args, saved):
     """Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas."""
     if "settings" in saved:
         raise ValueError("A BC settings file requires --stage")
+    if {"command_params", "command_arg"} & args.keys():
+        raise ValueError("--command-params/--command-arg requires --command")
     forbidden = {"trials", "steps", "training_trials", "epochs", "validation_episodes", "shortlist", "scenarios",
-                 "learning_set", "teacher", "dataset", "run_remaining"}
+                 "learning_set", "teacher", "dataset", "run_remaining", "training_automl", "dagger_enabled",
+                 "dagger_rounds", "dagger_episodes", "dagger_epochs"}
     if forbidden & args.keys():
         raise ValueError("BC learning options require --stage")
     if "run_id" in args:
@@ -278,7 +351,8 @@ def learning_body(args, saved):
                "gpu_slices", "gpu_time_limit", "gpu_plan", "continuous", "teacher", "dataset", "model",
                "trials", "steps", "max_steps", "episodes", "training_trials", "epochs", "validation_episodes",
                "shortlist", "scenarios", "learning_set", "dry_run", "wait", "task_type", "study_settings",
-               "resume_study"}
+               "resume_study", "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs",
+               "u2_handoff", "config_edits"}
     if set(args) - allowed:
         raise ValueError("Options do not apply to BC learning: " + ", ".join(sorted(set(args) - allowed)))
     if args.get("controller", "bc") != "bc":
@@ -303,14 +377,19 @@ def learning_body(args, saved):
         if not separator or key not in SETTINGS:
             raise ValueError("--learning-set requires a supported FIELD=JSON")
         settings[key] = json.loads(value)
+    for edit in args.get("config_edits", []):
+        key, separator, value = edit.partition("=")
+        if not separator or key != "u2_handoff":
+            raise ValueError("BC learning --set supports u2_handoff only; use --learning-set for learning settings")
+        settings[key] = json.loads(value)
     for kind in ("teacher", "dataset", "model"):
         if kind in args:
             inputs[kind] = args[kind]
     stage = args.get("stage", "optimize")
     changes_continuous = "continuous" in args or any(
-        edit.partition("=")[0] == "continuous" for edit in args.get("learning_set", []))
+        edit.partition("=")[0] in ("continuous", "survey_mode", "solar_dynamics") for edit in args.get("learning_set", []))
     if stage not in ("all", "optimize") and changes_continuous:
-        raise ValueError("A later stage inherits continuous from its teacher; set it during optimize")
+        raise ValueError("A later stage inherits continuous, survey_mode and solar_dynamics from its teacher; set them during optimize")
     return {"stage": "optimize" if stage == "all" else stage,
             "run_all": stage == "all" or args.get("run_remaining", False), "settings": settings, "inputs": inputs}
 
@@ -321,7 +400,7 @@ def _learning_flight_config(request):
 
     if request["stages"][0] == "optimize":
         study = request.get("study_settings") or optimization_settings(request["settings"])
-        base = {**study["base_config"], "episodes": len(study["scenarios"])}
+        base = {**study["base_config"], "episodes": len(study["scenarios"]), "u2_handoff": False}
         return flight_config(study["initial_parameters"], base)
     refs = request["inputs"]
     for kind in ("model", "dataset"):
@@ -332,10 +411,12 @@ def _learning_flight_config(request):
     if "teacher" in refs:
         directory = Path(refs["teacher"]["path"])
         base = read_json(directory / "teacher_run_config.json")
+        base['u2_handoff'] = False  # This preview describes the internal teacher's inherited mission settings.
         overrides = read_json(directory / "teacher_experiment.json")["parameters"]
         return flight_config(overrides, base)
     if "model" in refs:
-        return read_json(Path(refs["model"]["path"]) / "bc_run_config.json")
+        return {**read_json(Path(refs["model"]["path"]) / "bc_run_config.json"),
+                'u2_handoff': request['settings'].get('u2_handoff', False)}
     if "dataset" in refs:
         return {"source": "dataset has no saved teacher lineage; inspect manifest", "continuous": None}
     raise ValueError("The selected stage is missing its preceding artifact")
@@ -348,13 +429,18 @@ def _authored_study(args, request, *, history=()):
     if request["stages"] != ["optimize"]:
         raise ValueError("Authored studies require --stage optimize alone")
     conflicts = {"trials", "steps", "max_steps", "seed", "scene", "continuous", "scenarios", "learning_set",
-                 "validation_episodes", "episodes", "training_trials", "epochs", "shortlist", "run_config"}
+                 "validation_episodes", "episodes", "training_trials", "epochs", "shortlist", "run_config",
+                 "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs"}
     if conflicts & args.keys():
         raise ValueError("Edit the authored study instead of overriding: " + ", ".join(sorted(conflicts & args.keys())))
     directory = Path(args["resume_study"]).expanduser().resolve(strict=True) if args.get("resume_study") else None
     source = Path(args["study_settings"]).expanduser() if args.get("study_settings") else directory / "settings.json"
     settings = validate_settings(json.loads(source.read_text(encoding="utf-8-sig")))
     request["study_settings"] = settings
+    # Frozen studies retain their original cases, including historical unequal allocations.
+    request["episode_plans"] = {}
+    request["authored_validation_allocations"] = dict(Counter(
+        case["name"].rsplit("_", 1)[0] for case in settings["validation_scenarios"]))
     request["time_budget"] = estimate_learning_time(request["settings"], request["stages"], request["inputs"],
                                                      history, study_settings=settings)
     if directory:
@@ -362,12 +448,140 @@ def _authored_study(args, request, *, history=()):
     return request
 
 
+def _result_operation(args, operation, root):
+    """Expose Dashboard result/lifecycle operations through the same managers, with no new task fallback."""
+    operation_options = {
+        "list": set(), "capabilities": set(), "import_artifact": set(), "learning_log": set(),
+        "playback": {"u2_handoff", "wait"}, "telemetry": {"result_scene", "cursor", "episode"},
+        "archives": set(), "images": {"include_data"}, "artifact": {"result_scene", "result_file", "include_data"},
+    }
+    allowed = {operation, "task_type", "output", "out_dir", "dry_run"} | operation_options[operation]
+    if set(args) - allowed:
+        raise ValueError("Result operations do not accept flight/learning settings or unrelated result options")
+    if args["task_type"] != "flight" and operation not in {"list", "learning_log", "import_artifact"}:
+        raise ValueError("--task-type learning applies to --list, --learning-log or --import-artifact")
+    if operation == "import_artifact" and args[operation][0] not in {"teacher", "dataset", "model"}:
+        raise ValueError("--import-artifact requires teacher, dataset or model")
+    if operation == "artifact" and "result_file" not in args:
+        raise ValueError("--artifact requires --result-file")
+    if args.get("cursor", 0) < 0 or args.get("episode", 0) < 0:
+        raise ValueError("Result cursor and episode must be nonnegative")
+    if args.get("dry_run"):
+        _print({"operation": operation, "root": str(root), "options": {
+            key: value for key, value in args.items() if key not in {"output", "out_dir", "dry_run"}
+        }})
+        return 0
+
+    manager = FlightTasks(root, layout="cli")
+    if operation in {"import_artifact", "learning_log", "playback"} or (
+            operation == "list" and args["task_type"] == "learning"):
+        tasks = LearningTasks(manager)
+        if operation == "list":
+            result = tasks.overview()
+        elif operation == "import_artifact":
+            result = tasks.register(*args[operation])
+        elif operation == "learning_log":
+            result = tasks.log_tail(args[operation])
+        else:
+            manager.poll()
+            manager.backend.enable_existing_allocation()
+            result = tasks.playback(args[operation], u2_handoff=args.get("u2_handoff", False))
+        _print(result)
+        if operation == "playback":
+            if args.get("wait"):
+                return _watch(manager, result["id"], learning=False)
+            return 2 if result["children"][0]["state"] in FLIGHT_FINISHED - {"completed"} else 0
+        return 0
+
+    manager.poll()
+    if operation == "list":
+        result = manager.list()
+    elif operation == "capabilities":
+        result = manager.capabilities()
+    elif operation == "telemetry":
+        scene = _result_scene(manager, args[operation], args.get("result_scene"))
+        result = manager.telemetry(args[operation], scene, args.get("cursor", 0), episode=args.get("episode"))
+    elif operation == "archives":
+        result = manager.archives(args[operation])
+    elif operation == "images":
+        pair = manager.latest_pair(args[operation])
+        result = {"available": pair is not None}
+        if pair is not None:
+            if args.get("include_data") and sum(map(len, pair["rgb_bytes"].values())) > MAX_RESULT_EXPORT_BYTES:
+                raise ValueError("Image pair exceeds the 32 MiB JSON export limit; use the returned paths with SCP")
+            result.update(record=pair["record"], images={})
+            for name, content in pair["rgb_bytes"].items():
+                image = {"path": pair["record"][name], "size_bytes": len(content), "content_type": "image/png"}
+                if args.get("include_data"):
+                    image["data_base64"] = base64.b64encode(content).decode("ascii")
+                result["images"][name] = image
+    else:
+        scene = _result_scene(manager, args[operation], args.get("result_scene"))
+        path = manager.artifact_path(args[operation], scene, args["result_file"])
+        return _print_artifact(path, include_data=args.get("include_data", False))
+    _print(result)
+    return 0
+
+
+def _result_scene(manager, run_id, selected):
+    """Infer the sole recorded scene; leave explicit scene validation to the existing result reader."""
+    if selected is not None:
+        return selected
+    scenes = [child["scene"] for child in manager.get(run_id)["children"]]
+    if len(scenes) != 1:
+        raise ValueError("This run has multiple scenes; select one with --result-scene")
+    return scenes[0]
+
+
+def _print_artifact(path, *, include_data):
+    """Export only a manager-approved artifact, with bounded base64 chunks inside one SSH-safe JSON object."""
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        result = {"path": str(path), "filename": path.name, "size_bytes": size}
+        if not include_data:
+            _print(result)
+            return 0
+        if size > MAX_RESULT_EXPORT_BYTES:
+            raise ValueError("Artifact exceeds the 32 MiB JSON export limit; omit --include-data and use its path with SCP")
+        sys.stdout.write(json.dumps(result)[:-1] + ', "data_base64": "')
+        remaining = size
+        while remaining:
+            content = stream.read(min(48 * 1024, remaining))
+            if not content:
+                raise OSError("Artifact changed during export; retry the result request")
+            sys.stdout.write(base64.b64encode(content).decode("ascii"))
+            remaining -= len(content)
+        sys.stdout.write('"}\n')
+        sys.stdout.flush()
+    return 0
+
+
 def _learning_history(root):
     """Read bounded durable timing records without creating a manager/output directory for dry-run."""
     history = []
-    for path in TaskStorage(root, layout="cli").records("learning"):
-        history.append({**read_json(path, {}), **read_json(path.parent / "progress.json", {})})
+    for historical_root in TaskStorage(root, layout="cli").history_roots:
+        for path in TaskStorage(historical_root, layout="cli", include_history=False).records("learning"):
+            history.append({**read_json(path, {}), **read_json(path.parent / "progress.json", {})})
     return sorted(history, key=lambda item: item.get("created_at", 0), reverse=True)[:50]
+
+
+def _print_learning_allocation(request):
+    """Explain effective shared plans on stderr while preserving machine-readable stdout JSON."""
+    if request.get("authored_validation_allocations"):
+        allocations = request["authored_validation_allocations"]
+        details = ", ".join(f"{family}: {count}" for family, count in allocations.items())
+        print(f"Teacher validation (saved study): {sum(allocations.values())} flights; {details}.", file=sys.stderr)
+    for stage, plan in request.get("episode_plans", {}).items():
+        label = {"optimize": "Teacher validation", "collect": "Collection", "dagger": "DAgger per round",
+                 "validate": "Final validation per policy"}[stage]
+        families = ", ".join(plan["families"])
+        print(f"{label}: {plan['count']} flights = {plan['scenario_count']} scenarios "
+              f"x {plan['per_scene_count']} each ({families}); allowed {plan['min']}..{plan['max']} "
+              f"in steps of {plan['step']}.", file=sys.stderr)
+    if "dagger" in request["stages"]:
+        settings = request["settings"]
+        print(f"DAgger: {settings['dagger_rounds']} rounds, up to {settings['dagger_epochs']} retraining epochs "
+              "per round. Stage 3 --epochs is independent.", file=sys.stderr)
 
 
 def _watch(owner, task_id, *, learning):
@@ -381,7 +595,8 @@ def _watch(owner, task_id, *, learning):
             if learning:
                 state = item["state"]
                 progress = {key: item.get(key) for key in (
-                    "id", "state", "stage", "completed_stages", "error", "train_progress", "collection_progress")}
+                    "id", "state", "stage", "completed_stages", "error", "train_progress", "collection_progress",
+                    "dagger_progress")}
             else:
                 child = item["children"][0]
                 state = child["status"]["state"]
@@ -402,10 +617,3 @@ def _watch(owner, task_id, *, learning):
 def _print(value):
     """Emit inspectable JSON for people and AI CLI clients."""
     print(json.dumps(value, indent=2, ensure_ascii=True), flush=True)
-
-
-def _boolean(value):
-    """Accept human-friendly numeric/JSON boolean spellings without Python's bool('0') trap."""
-    if value.lower() not in ("0", "1", "true", "false"):
-        raise argparse.ArgumentTypeError("Use 1/0 or true/false")
-    return value.lower() in ("1", "true")

@@ -84,6 +84,8 @@ def test_group1_scene_rejects_invalid_zone_order():
 def usd_scene(monkeypatch):
     """Model the used USD calls with a rotated/translated mount; this does not load native USD or assets."""
     counts = Counter()
+    # This fixture isolates authored-zone transforms; native USD tests cover target render bounds separately.
+    monkeypatch.setattr(adapter, "_target_visual_center", lambda stage, mount: (-4.460, 0., 5.229))
     events = []
     mount_path = "/Test/MountedWorld"
     origin = np.array([2.0, -3.0, 4.0])
@@ -250,7 +252,7 @@ def test_zone_reader_retains_authored_contract_errors(usd_scene, problem, messag
 @pytest.mark.parametrize("has_physics_scene", [False, True])
 def test_mount_references_complete_asset_and_only_deactivates_nested_solver(tmp_path, usd_scene, has_physics_scene):
     """Keep reference targets, metadata and mutation order without replacing materials, lights or collision meshes."""
-    source = tmp_path / "group1_scene.usda"
+    source = tmp_path / "solar_scene.usda"
     source.touch()
     root = usd_scene.mount_path
     if not has_physics_scene:
@@ -276,7 +278,7 @@ def test_missing_input_file_does_not_mutate_stage(tmp_path, usd_scene):
 @pytest.mark.parametrize("missing", ["Inspector", "Inspector/InspectionCamera", "OverviewCamera"])
 def test_composition_requires_its_own_inspector_and_cameras(tmp_path, usd_scene, missing):
     """Reject a raw Group 1 world instead of silently pulling objects out of Simple."""
-    source = tmp_path / "group1_scene.usda"
+    source = tmp_path / "solar_scene.usda"
     source.touch()
     del usd_scene.prims[f"{usd_scene.mount_path}/{missing}"]
     with pytest.raises(ValueError, match="composition"):
@@ -284,10 +286,15 @@ def test_composition_requires_its_own_inspector_and_cameras(tmp_path, usd_scene,
 
 
 @pytest.mark.parametrize("mode", ["jwst", "solar"])
-def test_scene_modes_mount_independent_assets(monkeypatch, mode):
+def test_scene_modes_mount_independent_assets(monkeypatch, tmp_path, mode):
     """Both assets provide one physical Inspector; only Solar includes the solar-system composition."""
     pytest.importorskip("pxr.Usd")
     from pxr import Usd, UsdGeom, UsdPhysics
+    from interface.group1 import asset_baseline
+    fixture = tmp_path / "asset.usda"
+    fixture.write_text('#usda 1.0\n(defaultPrim = "World")\ndef Xform "World" {}\n')
+    monkeypatch.setattr(asset_baseline, "verify_assets", lambda: None)
+    monkeypatch.setattr(asset_baseline, "asset_path", lambda name: fixture)
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     UsdGeom.SetStageUpAxis(stage, "Z")
@@ -302,4 +309,4 @@ def test_scene_modes_mount_independent_assets(monkeypatch, mode):
     assert not stage.GetPrimAtPath(mount + "/Inspector/Body")
     assert not stage.GetPrimAtPath(mount + "/Inspector/LeftPanel")
     assert stage.GetPrimAtPath(mount).GetCustomDataByKey("group1_source_usd").endswith(
-        "jwst_scene.usda" if mode == "jwst" else "group1_scene.usda")
+        "jwst_scene.usda" if mode == "jwst" else "solar_scene.usda")

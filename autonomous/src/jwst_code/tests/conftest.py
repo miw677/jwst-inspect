@@ -1,6 +1,8 @@
 """Shared fixtures for isolated scheduler and streamed-worker tests."""
 
-from interface.dashboard.dashboard_flights import FlightTasks
+from interface.flight_tasks import FlightTasks
+from gpu import slurm_jobs
+from gpu.gpu_limits import account_limits
 from pathlib import Path
 from types import SimpleNamespace
 import os
@@ -12,8 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def manager(tmp_path,monkeypatch):
+    """Model a scheduler without the site's policy/checker; preparation tests opt in explicitly."""
     monkeypatch.setenv('JWST_STREAM_PUBLIC_IP','127.0.0.1')
-    monkeypatch.setattr('interface.dashboard.dashboard_learning.learning_history_roots', lambda: [])
+    monkeypatch.setattr('interface.learning_tasks.learning_history_roots', lambda: [])
+    # The command transport is fake, so every manager constructed by this test must
+    # also use the test site's configuration rather than a real workstation account.
+    monkeypatch.setattr(slurm_jobs, 'account_limits',
+                        lambda user: account_limits(user, path=tmp_path / 'no-site-policy.json'))
+    monkeypatch.setattr(slurm_jobs.SlurmJobs, 'needs_plan', staticmethod(lambda: False))
     calls=[]
     def execute(argv,**kwargs):
         calls.append((argv,kwargs))

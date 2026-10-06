@@ -1,0 +1,176 @@
+"""Bind BC sampling, DAgger labels and flight assessments to the shared native flight loop.
+
+The core owns all learning, scheduling and admission rules. This adapter holds their per-flight state;
+it never creates an Isaac application, environment, controller loop or physical reset.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict
+import json
+from pathlib import Path
+
+from autonomous.behavior_cloning.flight_cases import ScenarioScheduler, load_experiment
+from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, FlightAssessment, aggregate_assessments
+
+
+def prepare_learning_arguments(args, run_config):
+    """Validate a flight experiment or recording request before the caller starts Isaac."""
+    args.experiment_plan = load_experiment(args.flight_experiment) if getattr(args, "flight_experiment", "") else None
+    if args.experiment_plan is not None:
+        if args.abort_every > 0:
+            raise ValueError("--flight-experiment owns maneuver timing; do not also supply --abort-every")
+        args.episodes = len(args.experiment_plan["scenarios"])
+        args.abort_every = 0
+        for case in args.experiment_plan["scenarios"]:
+            budget = case.get("base_steps", case.get("episode_steps", args.max_steps))
+            if budget != args.max_steps:
+                raise ValueError("Flight plans must use one matching native run base/fixed step budget")
+    limits_path = getattr(args, "acceptance_limits", "")
+    supplied_limits = json.loads(Path(limits_path).read_text(encoding="utf-8")) if limits_path else {}
+    if not isinstance(supplied_limits, dict) or set(supplied_limits) - set(asdict(AcceptanceLimits())):
+        raise ValueError("Unknown flight acceptance limits")
+    args.assessment_limits = asdict(AcceptanceLimits(**supplied_limits))
+    dagger_teacher = getattr(args, "bc_dagger_teacher_config", "")
+    if dagger_teacher and (not getattr(args, "bc_dataset_dir", "") or args.controller != "bc"):
+        raise ValueError("DAgger requires a BC policy and a new recording directory")
+    if getattr(args, "bc_dataset_dir", ""):
+        if (args.controller != ("bc" if dagger_teacher else "scripted") or args.observation_source != "truth"):
+            raise ValueError("BC demonstrations require the Scripted teacher with truth observations")
+        if dagger_teacher:
+            teacher_config = json.loads(Path(dagger_teacher).read_text(encoding="utf-8"))
+            if teacher_config.get("controller") != "scripted" or run_config is None:
+                raise ValueError("DAgger teacher requires a saved Scripted configuration")
+            if any(teacher_config.get(key) != run_config.get(key) for key in
+                   ("scene", "group1_scene_mode", "mission", "reward", "scripted")):
+                raise ValueError("DAgger teacher and BC playback contracts differ")
+        if Path(args.bc_dataset_dir).expanduser().exists():
+            raise ValueError("BC dataset directory must be new")
+        if not 1 <= args.bc_history_steps <= 32:
+            raise ValueError("BC history length must be in [1, 32]")
+
+
+class FlightLearningHooks:
+    """Keep assessment, dataset and teacher-label state outside the common scene/capture lifecycle."""
+
+    def __init__(self, args, mission):
+        self.args, self.mission = args, mission
+        self.plan = getattr(args, "experiment_plan", None)
+        self.limits = AcceptanceLimits(**getattr(args, "assessment_limits", {}))
+        self.scenario_scheduler = ScenarioScheduler(self.plan, self.limits) if self.plan is not None else None
+        self.enabled = self.plan is not None or bool(getattr(args, "bc_dataset_dir", ""))
+        self.assessments, self.assessment = [], None
+        self.demonstrations = self.dagger_teacher = self.recovery = None
+        self.capture_labels = False
+        self.handoff_teacher_action = None
+        if self.enabled:
+            args.runtime_metadata["flight_experiment"] = self.plan
+            args.runtime_metadata["acceptance_limits"] = asdict(self.limits)
+
+    def start_recording(self, controller, recorder, run_config, *, mission):
+        """Create the optional writer after common recording is ready; the caller retains cleanup ownership."""
+        if not getattr(self.args, "bc_dataset_dir", ""):
+            return
+        from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter
+
+        args = self.args
+        self.recording_mission = mission
+        if getattr(args, "bc_dagger_teacher_config", ""):
+            from autonomous.controllers.scripted_controller import ScriptedFlightController
+            from autonomous.environment.definitions import ScriptedControllerConfig
+            from autonomous.environment.parameter_settings import build_scripted_config
+
+            teacher_path = Path(args.bc_dagger_teacher_config)
+            teacher_config = json.loads(teacher_path.read_text(encoding="utf-8"))
+            teacher_plan = load_experiment(teacher_path.with_name("teacher_experiment.json"))
+            self.dagger_teacher = ScriptedFlightController(mission, build_scripted_config(
+                mission, ScriptedControllerConfig(**teacher_config["scripted"]), teacher_plan))
+            args.runtime_metadata["dagger"] = {
+                "label_source": "scripted_same_state_guidance", "executed_policy": "bc", "teacher_intervention_steps": 0,
+            }
+        self.demonstrations = DemonstrationWriter(
+            args.bc_dataset_dir, mission, (self.dagger_teacher or controller).policy_cfg,
+            history_steps=args.bc_history_steps,
+            admission_policy=("dagger_samples" if self.dagger_teacher is not None else
+                              "safe_demonstrations" if self.plan and all(s.get("collection")
+                              for s in self.plan["scenarios"]) else "flight_qualification"),
+            provenance={"run_id": args.run_id, "scene": args.scene_metadata, "experiment": self.plan,
+                        "run_config": run_config, "acceptance_limits": asdict(self.limits),
+                        "source_sha256": recorder.metadata["source_sha256"], "runtime": args.runtime_metadata},
+        )
+
+    def begin_episode(self, episode, seed):
+        """Reset only learning accumulators after the shared flight loop starts an episode."""
+        self.handoff_teacher_action = None
+        if self.enabled:
+            self.assessment = FlightAssessment(self.limits, mission=self.mission)
+        if self.demonstrations is not None:
+            from autonomous.behavior_cloning.p2_collect_demonstrations import RecoveryPerturbation
+
+            self.demonstrations.begin_episode(episode, seed)
+            if self.dagger_teacher is not None:
+                self.dagger_teacher.reset()
+            scenario = self.plan["scenarios"][episode - 1] if self.plan else {"seed": seed}
+            self.recovery = RecoveryPerturbation(self.recording_mission, scenario)
+
+    def record_action(self, episode, seed, step, inputs, action, *, executed_action=None):
+        """Label BC-visited states with the teacher; retain the actual action for causal input history."""
+        if self.dagger_teacher is not None:
+            label = self.dagger_teacher.act(**inputs)
+            self.demonstrations.before_action(episode, seed, step, inputs, label, executed_action=action)
+            if self.capture_labels:
+                self.handoff_teacher_action = label.detach().clone()
+        else:
+            self.demonstrations.before_action(episode, seed, step, inputs, action, executed_action=executed_action)
+
+    def transform_action(self, *values):
+        """Delegate seeded teacher perturbations; the learner's DAgger action is never replaced."""
+        return self.recovery.apply(*values)
+
+    def after_step(self, step, row):
+        """Assess completed physics and commit its demonstration at the existing post-step boundary."""
+        if self.assessment is not None:
+            self.assessment.append(row)
+        if self.demonstrations is not None:
+            self.demonstrations.after_step(step)
+            if self.dagger_teacher is None:
+                self.recovery.after_step()
+
+    def end_episode(self, completed):
+        """Apply the core's qualification rules without changing safety termination or partial-data retention."""
+        if self.assessment is None:
+            return
+        scheduler = self.scenario_scheduler
+        assessed = self.assessment.finish(
+            completed=completed, scenario=scheduler.current if scheduler else None,
+            schedule=scheduler.results[-1] if scheduler else None,
+            reason="manual_stop" if not completed else scheduler.failure_reason if scheduler else None,
+        )
+        if scheduler and scheduler.current.get("collection"):
+            from autonomous.behavior_cloning.p2_collect_demonstrations import assess_demonstration
+
+            assessed["demonstration"] = assess_demonstration(assessed, scheduler.current, self.limits)
+        self.assessments.append(assessed)
+        if self.demonstrations is not None:
+            if self.dagger_teacher is None:
+                assessed["recovery_perturbation"] = self.recovery.summary()
+            else:
+                assessed["dagger"] = {"executed_policy": "bc", "teacher_intervention_steps": 0}
+            self.demonstrations.end_episode(completed=completed, assessment=assessed)
+
+    def write_assessment(self, result, controller, mission):
+        """Attach the same durable assessment report after the core loop finalizes its recorder."""
+        if not self.enabled:
+            return
+        report = {"schema": "jwst-flight-assessment-v1", "plan": self.plan, "limits": asdict(self.limits),
+                  "mission": asdict(mission), "episodes": self.assessments,
+                  "controller_parameters": asdict(controller.policy_cfg) if hasattr(controller, "policy_cfg") else None,
+                  "scenarios": self.scenario_scheduler.results if self.scenario_scheduler else [],
+                  "aggregate": aggregate_assessments(self.assessments) if self.assessments else None}
+        path = Path(self.args.out_dir) / "flight_assessment.json"
+        path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        result["flight_assessment"] = str(path)
+
+    def close(self, status):
+        """Finalize any writer before the shared adapter releases controls and native resources."""
+        if self.demonstrations is not None:
+            self.demonstrations.close(status=status)

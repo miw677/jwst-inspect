@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import ast
 import numpy as np
+import pytest
 
 
 def test_physics_substeps_rotate_real_valve_wrench_without_advancing_valves_twice():
@@ -27,7 +28,7 @@ def test_physics_substeps_rotate_real_valve_wrench_without_advancing_valves_twic
     records = []
     def receive(**kwargs):
         records.append({key: value.clone() if hasattr(value, 'clone') else value for key, value in kwargs.items()})
-    native = SimpleNamespace(task=task, _read_inspector_state=lambda: state,
+    native = SimpleNamespace(task=task, _read_inspector_state=lambda: state, external_dynamics=None,
                              _forces_world_n=torch.zeros(1, 1, 3), _torques_world_nm=torch.zeros(1, 1, 3),
                              _body_ids=[0], _inspector=SimpleNamespace(permanent_wrench_composer=
                                                                      SimpleNamespace(set_forces_and_torques_index=receive)))
@@ -63,6 +64,36 @@ def test_capture_snapshot_reads_uncached_view_and_current_lab_clock_api():
     assert before["physics_step"] == 35 and before["control_step"] == 7
 
 
+def test_external_wrench_updates_from_real_pose_without_accumulating_into_thrusters():
+    """Two physics substeps add a changed external force exactly once, retaining commanded buffers."""
+    import torch
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_action')
+    namespace = {"torch": torch}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), 'exec'), namespace)
+    state = SimpleNamespace(position_m=torch.tensor([[30., 0., 0.]]),
+                            quaternion_xyzw=torch.tensor([[0., 0., 0., 1.]]))
+    values, inputs = [], []
+    def wrench(position, rotation, seconds):
+        inputs.append((position.copy(), rotation.copy(), seconds))
+        return position * .01, np.array([.1, .2, .3])
+    env = SimpleNamespace(_read_inspector_state=lambda: state, device="cpu", step_dt=.1, _external_step=10,
+        _visual_target_center_offset_m=[0,0,0], _mission_origin_offset_m=[0,0,0], _body_ids=[0],
+        external_dynamics=SimpleNamespace(wrench=wrench), task=SimpleNamespace(thrusters=None),
+        _inspector=SimpleNamespace(permanent_wrench_composer=SimpleNamespace(
+            set_forces_and_torques_index=lambda **kw: values.append(kw))),
+        _forces_world_n=torch.tensor([[[1.,0.,0.]]]), _torques_world_nm=torch.zeros(1,1,3))
+    namespace['_apply_action'](env)
+    state.position_m[0,0] = 31
+    namespace['_apply_action'](env)
+    assert inputs[0][2] == inputs[1][2] == 1.
+    assert values[0]['forces'][0,0,0].item() == pytest.approx(1.30)
+    assert values[1]['forces'][0,0,0].item() == pytest.approx(1.31)
+    assert env._forces_world_n[0,0,0].item() == 1.
+
+
 def test_environment_initialization_preserves_integer_steps_without_seconds_round_trip():
     source=Path(__file__).resolve().parents[3]/'interface/isaac/isaac_physx_bridge.py'
     cls=next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
@@ -77,3 +108,119 @@ def test_environment_initialization_preserves_integer_steps_without_seconds_roun
         exec(compile(ast.Module(body=[assignment],type_ignores=[]),str(source),'exec'),
              {'self':env,'cfg':cfg,'replace':replace})
         assert env.mission_cfg.episode_length_steps==steps
+
+
+def test_contact_snapshot_published_once_before_native_done_and_reward_evaluation():
+    """The two native callbacks see the same contact, including a short contact already consumed from the monitor."""
+    import torch
+
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_evaluate_task_step')
+    namespace = {'torch': torch}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), 'exec'), namespace)
+    events, samples = [], [(True, True), (False, True)]
+    task = SimpleNamespace(update_collision_observation=lambda *args: events.append(('contact', args)),
+                           step=lambda *args, **kw: events.append(('step', kw['step_id'])))
+    state = SimpleNamespace(position_m=torch.zeros(1, 3), quaternion_xyzw=torch.tensor([[0., 0., 0., 1.]]),
+                            linear_velocity_mps=torch.zeros(1, 3), angular_velocity_radps=torch.zeros(1, 3))
+    env = SimpleNamespace(task=task, _contact_step_id=None, common_step_counter=1, episode_length_buf=[1],
+                          _read_inspector_state=lambda: state,
+                          _contact_monitor=SimpleNamespace(snapshot=lambda: samples.pop(0)))
+    namespace['_evaluate_task_step'](env)
+    namespace['_evaluate_task_step'](env)
+    env.common_step_counter = 2
+    namespace['_evaluate_task_step'](env)
+    assert events == [('contact', (True, True)), ('step', 1), ('step', 1),
+                      ('contact', (False, True)), ('step', 2)]
+
+
+@pytest.mark.parametrize('enabled,manual,radius,contact,terminated', [
+    (False, False, 19., None, True), (True, False, 19., None, True), (True, True, 19., None, False),
+    (False, False, 30., True, True), (True, False, 30., True, True), (True, True, 30., True, False),
+])
+def test_native_done_callback_uses_core_manual_safety_boundary(enabled, manual, radius, contact, terminated):
+    """Manual tolerance is decided before Isaac's done callback; enabling the panel alone preserves strict safety."""
+    import torch
+    from autonomous.environment.definitions import TargetRelativeState
+    from autonomous.environment.inspection_environment import InspectionEnvironment
+
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef)
+               and n.name in ('_evaluate_task_step', '_get_dones', '_get_rewards')]
+    native_cls = ast.ClassDef(name='NativeCallbacks', bases=[], keywords=[], body=methods, decorator_list=[])
+    namespace = {'torch': torch}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[native_cls], type_ignores=[])), str(source), 'exec'),
+         namespace)
+    task = InspectionEnvironment(FreeFlyerConfig())
+    task.reset()
+    task.enable_interactive_recovery(enabled)
+    task.set_manual_control(manual)
+    state = TargetRelativeState(torch.tensor([[radius, 0., 0.]]), torch.tensor([[0., 0., 0., 1.]]),
+                                torch.zeros(1, 3), torch.zeros(1, 3))
+    env = namespace['NativeCallbacks']()
+    env.task, env._contact_step_id, env.common_step_counter = task, None, 1
+    env.episode_length_buf, env._read_inspector_state = torch.tensor([1]), lambda: state
+    env._contact_monitor = SimpleNamespace(snapshot=lambda: (contact, contact is not None))
+    done, timeout = env._get_dones()
+    row = task.get_last_telemetry()
+    assert bool(done[0]) is terminated and not bool(timeout[0])
+    assert bool(row['safety_failed'][0])
+    assert row['collision_detected'] is contact and bool(row['keepout_violation'][0]) is (radius < 20.)
+    assert torch.equal(env._get_rewards(), row['reward'])
+    assert task.step_count.item() == 1
+
+
+@pytest.mark.parametrize('bad_field,value', [('position_m', float('nan')), ('linear_velocity_mps', float('inf')),
+                                             ('angular_velocity_radps', float('nan')), ('quaternion_xyzw', 0.)])
+def test_native_invalid_state_stops_before_core_recovery_can_continue(bad_field, value):
+    import torch
+
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_evaluate_task_step')
+    namespace = {'torch': torch}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), 'exec'), namespace)
+    state = SimpleNamespace(position_m=torch.zeros(1, 3), quaternion_xyzw=torch.tensor([[0., 0., 0., 1.]]),
+                            linear_velocity_mps=torch.zeros(1, 3), angular_velocity_radps=torch.zeros(1, 3))
+    calls, failures = [], []
+    env = SimpleNamespace(_read_inspector_state=lambda: state, _contact_step_id=None, common_step_counter=1,
+                          _contact_monitor=None, task=SimpleNamespace(step=lambda *args, **kw: calls.append(True),
+                                                                     note_runtime_failure=failures.append))
+    getattr(state, bad_field)[:] = value
+    with pytest.raises(RuntimeError, match='invalid Inspector state'):
+        namespace['_evaluate_task_step'](env)
+    assert not calls and failures == ['PhysX returned invalid Inspector state; flight stopped']
+
+
+def test_contact_lifecycle_resets_after_native_reset_and_closes_before_scene():
+    """A reset may flush native callbacks; clear their old pair state after reset, not before it."""
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ('reset', 'close')]
+    events = []
+    class Parent:
+        def reset(self, **kwargs):
+            events.append('native reset')
+            assert self._explicit_reset
+            return 'new observation'
+        def close(self): events.append('native close')
+    test_class = ast.ClassDef(name='Bridge', bases=[ast.Name(id='Parent', ctx=ast.Load())],
+                             keywords=[], body=methods, decorator_list=[])
+    namespace = {'Parent': Parent}
+    module = ast.fix_missing_locations(ast.Module(body=[test_class], type_ignores=[]))
+    exec(compile(module, str(source), 'exec'), namespace)
+    bridge = namespace['Bridge']()
+    bridge._contact_monitor = SimpleNamespace(reset=lambda: events.append('contact reset'),
+                                              close=lambda: events.append('contact close'))
+    bridge.inspection_lighting = SimpleNamespace(close=lambda: events.append('lighting close'))
+    bridge._contact_step_id = 100
+    assert bridge.reset(seed=9) == 'new observation'
+    assert not bridge._explicit_reset and bridge._contact_step_id is None and bridge._pending_episode_seed == 9
+    bridge.close()
+    assert events == ['native reset', 'contact reset', 'contact close', 'lighting close', 'native close']

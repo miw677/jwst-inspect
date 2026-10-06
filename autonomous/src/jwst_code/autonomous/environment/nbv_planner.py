@@ -1,7 +1,8 @@
 """NBV candidate scoring, goal locking and reselection for the inspection task.
 
-The environment owns coverage. This planner reads that coverage and owns only the candidate directions, current goal
-and goal-reached event. Goals describe inspection positions around the task origin; camera pointing is independent.
+The environment owns measured coverage. This planner owns navigation goals and, after a non-repeating survey is
+complete, a private revisit map to keep inspection moving without resetting reported coverage or mission cycles.
+Goals describe inspection positions around the task origin; camera pointing is independent.
 """
 from __future__ import annotations
 
@@ -119,8 +120,8 @@ def select_next_view(
 class NBVPlanner:
     """Maintain one locked navigation direction per environment using Torch.
 
-    The environment supplies coverage and phases. This class updates only its own goal state;
-    it does not update coverage or compute force/torque actions.
+    The environment supplies measured coverage and phases. This class updates goals and its private patrol map;
+    it does not change measured coverage or compute force/torque actions.
     """
 
     def __init__(
@@ -139,6 +140,16 @@ class NBVPlanner:
         self.goal_direction = torch.zeros(num_envs, 3, device=device)
         self.goal_index = torch.full((num_envs,), -1, dtype=torch.long, device=device)
         self.goal_reached_event = torch.zeros(num_envs, dtype=torch.bool, device=device)
+        self._patrol_active = torch.zeros(num_envs, dtype=torch.bool, device=device)
+        self._patrol_covered = torch.zeros(num_envs, len(surface_normals), dtype=torch.bool, device=device)
+
+    def reset(self, env_ids: torch.Tensor) -> None:
+        """Clear selected episodes' navigation history; the environment then assigns initial goals."""
+        self.goal_direction[env_ids] = 0
+        self.goal_index[env_ids] = -1
+        self.goal_reached_event[env_ids] = False
+        self._patrol_active[env_ids] = False
+        self._patrol_covered[env_ids] = False
 
     def select_and_lock_goal(
         self, env_ids: torch.Tensor, radial: torch.Tensor, covered: torch.Tensor,
@@ -148,11 +159,19 @@ class NBVPlanner:
         env_ids (K,) indexes the full batch. radial (K, 3) already contains only those environments' unit directions,
         from the task origin to Inspector. covered (N, P) is the full coverage batch and is indexed here.
 
+        A completed single survey uses its private patrol map, including when resuming after a maneuver.
         Used for initial goals, new coverage cycles and per-step reselection. Preserve goal_reached_event:
         a new goal must not erase the old goal's arrival event before the environment records it.
         """
+        import torch
+
+        planning_covered = covered[env_ids]
+        if not self.cfg.continuous_inspection:
+            planning_covered = torch.where(
+                self._patrol_active[env_ids, None], self._patrol_covered[env_ids], planning_covered,
+            )
         selected_indices, selected_directions = select_next_view(
-            current_direction=radial, covered=covered[env_ids], candidate_directions=self.candidate_directions,
+            current_direction=radial, covered=planning_covered, candidate_directions=self.candidate_directions,
             surface_normals=self.surface_normals, half_angle_deg=self.cfg.coverage_half_angle_deg,
             travel_weight=self.cfg.nbv_travel_weight,
         )
@@ -164,7 +183,8 @@ class NBVPlanner:
 
         Inputs cover the full batch: unit radial directions (N, 3), boolean covered patches (N, P), and phase IDs (N,).
         Angles are measured in degrees. Reaching the goal or exhausting its visible patches triggers reselection.
-        Other goals remain locked; supplied coverage and phases remain unchanged.
+        A completed single survey restarts navigation gains in a private map. Other goals remain locked;
+        supplied coverage and phases remain unchanged.
         """
         import torch
 
@@ -173,10 +193,24 @@ class NBVPlanner:
         if not is_inspecting.any():
             self.goal_reached_event.zero_()
             return
+        planning_covered = covered
+        patrol_started = False
+        if not self.cfg.continuous_inspection:
+            # Once official coverage is full, keep fresh navigation gains without changing mission history.
+            # Only INSPECT advances this map; Hover and retreat keep their existing locked target/history.
+            patrol_started = is_inspecting & covered.all(dim=1) & ~self._patrol_active
+            self._patrol_active |= patrol_started
+            patrolling = is_inspecting & self._patrol_active
+            if patrolling.any():
+                visited = visible_patch_mask(radial, self.surface_normals, self.cfg.coverage_half_angle_deg)
+                self._patrol_covered |= visited & patrolling[:, None]
+                finished_pass = patrolling & self._patrol_covered.all(dim=1)
+                self._patrol_covered[finished_pass] = visited[finished_pass]
+                planning_covered = torch.where(self._patrol_active[:, None], self._patrol_covered, covered)
         goal_visible_patches = visible_patch_mask(
             self.goal_direction, self.surface_normals, self.cfg.coverage_half_angle_deg,
         )
-        goal_has_uncovered_patches = torch.any(goal_visible_patches & ~covered, dim=1)
+        goal_has_uncovered_patches = torch.any(goal_visible_patches & ~planning_covered, dim=1)
 
         # Measure arrival against the old goal, before any reselection.
         goal_alignment = torch.sum(radial * self.goal_direction, dim=1).clamp(-1.0, 1.0)
@@ -184,7 +218,7 @@ class NBVPlanner:
         self.goal_reached_event = is_inspecting & (goal_angle_deg <= self.cfg.nbv_goal_tolerance_deg)
 
         # Only active inspection goals can be replaced by this per-step update.
-        needs_replan = is_inspecting & (self.goal_reached_event | ~goal_has_uncovered_patches)
+        needs_replan = is_inspecting & (patrol_started | self.goal_reached_event | ~goal_has_uncovered_patches)
         replan_env_ids = torch.nonzero(needs_replan, as_tuple=False).flatten()
         if replan_env_ids.numel():
             self.select_and_lock_goal(replan_env_ids, radial[replan_env_ids], covered)

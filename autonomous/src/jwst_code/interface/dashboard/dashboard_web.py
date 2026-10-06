@@ -16,11 +16,12 @@ import signal
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from autonomous.evaluation.recorder import json_safe
-from interface.dashboard.dashboard_config import defaults, describe_policies, motion_profiles
-from interface.dashboard.dashboard_flights import FlightTasks
-from interface.dashboard.dashboard_learning import LearningTasks
-from interface.dashboard.dashboard_workstation import connection_uid, read_json, write_json
+from autonomous.evaluation.artifact_io import json_safe, read_json
+from interface.run_config import defaults, describe_policies, motion_profiles
+from interface.flight_tasks import FlightTasks
+from interface.learning_tasks import LearningTasks
+from interface.dashboard.dashboard_workstation import connection_uid, write_json
+from interface.runtime_assets import canonical_group2_factory_root
 
 
 # ---- HTTP and service contracts ----------------------------------------------------------------
@@ -99,7 +100,9 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
                 return self._send_json({"service": "jwst-autonomous-dashboard", **public_identity})
             if url.path == "/api/config":
                 config = defaults()
-                factory_root = os.environ.get("GROUP2_FACTORY_ROOT", "/data/groups/benchmark/source/src/generation")
+                factory_root = canonical_group2_factory_root(
+                    os.environ.get("GROUP2_FACTORY_ROOT", config["capture"]["factory_root"]),
+                )
                 if Path(factory_root).is_dir():
                     config["capture"]["factory_root"] = factory_root
                 return self._send_json({
@@ -147,12 +150,13 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             if self.path == "/api/learning/cancel":
                 return self._send_json(learning.cancel(body["id"]))
             if self.path == "/api/learning/playback":
-                return self._send_json(learning.playback(body["path"]), 201)
+                return self._send_json(learning.playback(body["path"], u2_handoff=body.get("u2_handoff", False)), 201)
             if self.path == "/api/runs":
                 return self._send_json(manager.start(body), 201)
             parts = urlsplit(self.path).path.strip("/").split("/")
             if len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "control":
-                return self._send_json(manager.control(parts[2], body["command"]))
+                return self._send_json(manager.control(parts[2], body["command"],
+                                       **{key: value for key, value in body.items() if key != "command"}))
             raise FileNotFoundError("Route not found")
 
         # ---- Paired images and file responses --------------------------------------------------
@@ -163,7 +167,7 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             if not pair:
                 return self._send_json({"available": False})
             record = pair["record"]
-            pair_key = f"{run_id}_{record['episode_id']}_{record['control_step']}"
+            pair_key = f"{run_id}_{record['episode_id']}_{record['control_step']}_{record.get('capture_id', 'auto')}"
             with pair_lock:
                 pinned_pairs[pair_key] = pair
                 pinned_pairs.move_to_end(pair_key)

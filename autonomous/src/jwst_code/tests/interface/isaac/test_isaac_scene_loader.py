@@ -65,12 +65,13 @@ def test_loaded_scene_exposes_one_common_provenance_contract():
     assert metadata["visual_target_center_m"] == [0.0, 0.0, 0.0]
 
 
-def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["jwst", "roman", "solar"])
+def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch, mode):
     """A valid Group 1 selection must not depend on a missing Simple file."""
     from interface.group1.group1_adapter import Group1SceneSpec
     from interface.isaac import isaac_scene_loader as loader
 
-    expected = Group1SceneSpec("group1_scene.usda", loader.MOUNT_PRIM, (0., 0., 0.), 20., 30., 45., 25., 25.)
+    expected = Group1SceneSpec("solar_scene.usda", loader.MOUNT_PRIM, (0., 0., 0.), 20., 30., 45., 25., 25.)
     calls = []
 
     def mount(stage, *, source_usd_path, scene_mode):
@@ -79,12 +80,19 @@ def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch):
 
     monkeypatch.setattr(loader, "mount_group1_scene", mount)
     monkeypatch.setattr(loader, "configure_inspector", lambda *args: None)
+    from interface.group1 import group1_survey
+    from types import SimpleNamespace
+    def survey(stage, mount, origin, *, scene_mode):
+        assert scene_mode == mode
+        return SimpleNamespace(provenance={"target": "roman" if mode == "roman" else "jwst"})
+    monkeypatch.setattr(group1_survey, "read_surface_survey", survey)
     result = loader.load_scene(object(), scene_source="group1", simple_scene_usd_path=tmp_path / "absent.usd",
-                               group1_scene_usd_path="group1_scene.usda", target_usd_path=None,
-                               mission=FreeFlyerConfig())
-    assert calls == [("group1_scene.usda", "solar")]
+                               group1_scene_usd_path="solar_scene.usda", target_usd_path=None,
+                               mission=FreeFlyerConfig(), group1_scene_mode=mode)
+    assert calls == [("solar_scene.usda", mode)]
     assert result.inspector_prim == loader.INSPECTOR_PRIM
     assert result.mission.standoff_m == 30.0
+    assert result.as_metadata()["group1_scene_mode"] == mode
 
 
 def test_group1_wrappers_preserve_single_body_and_solar_background():

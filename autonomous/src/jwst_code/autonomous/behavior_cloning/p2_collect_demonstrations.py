@@ -8,21 +8,19 @@ from __future__ import annotations
 from copy import deepcopy
 import hashlib
 import math
-from pathlib import Path
 import random
 import shutil
-
-import torch
 
 from autonomous.environment.definitions import MissionPhase
 from autonomous.environment.flight_math import compute_camera_pointing
 
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
-from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, validate_episode_count
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 
 COLLECTION_ROUNDS = 3
 COLLECTION_HISTORY_STEPS = 4
-COLLECTION_FAMILIES = ('nominal', 'hover', 'abort_return', 'combined')
+COLLECTION_FAMILIES = SCENARIO_FAMILIES
 
 
 RECOVERY_POLICY = {"force_fraction": 0.05, "burst_steps": 20, "inspection_fraction": 0.05,
@@ -48,6 +46,9 @@ class RecoveryPerturbation:
 
     def apply(self, episode, seed, step, inputs, action):
         """Return the actual normalized command; original teacher labels remain untouched."""
+        # CPU request validation reads collection constants without loading the training/flight runtime.
+        import torch
+
         if self.pending is not None:
             raise RuntimeError("Commit recovery perturbation after each successful physics step")
         phase = int(torch.as_tensor(inputs["flight_phase"]).reshape(-1)[0])
@@ -130,11 +131,11 @@ def collect_demonstrations(reference, options, folder, *, services):
     names = [name for name in COLLECTION_FAMILIES if name in tested & validated]
     if not names:
         raise ValueError("Teacher has no shared search/validation scenario families")
+    validate_episode_count(options["episodes"], names, "collect")
     folder.mkdir(parents=True, exist_ok=False)
     dataset = folder / "dataset"
     dataset.mkdir()
-    quotas = {name: options["episodes"] // len(names) + (index < options["episodes"] % len(names))
-              for index, name in enumerate(names)}
+    quotas = {name: options["episodes"] // len(names) for name in names}
     counts, manifest = dict.fromkeys(names, 0), None
     recovery_quotas = {}
     extra_perturbed = False
@@ -173,7 +174,7 @@ def collect_demonstrations(reference, options, folder, *, services):
         batch_config = deepcopy(config)
         flight = services.runner_factory({"base_config": batch_config, "limits": limits,
                                 "timeout_seconds": options.get("wall_minutes", 240) * 60},
-                               runtime_args=("--device=cuda:0", "--bc-dataset-dir", str(batch / "dataset"),
+                               runtime_args=("--bc-dataset-dir", str(batch / "dataset"),
                                              "--bc-history-steps", str(COLLECTION_HISTORY_STEPS)))
         atomic_json(folder / "collection_progress.json", {"state": "running", "round": round_index + 1,
                     "quotas": quotas, "qualified": counts, "base_steps": base_steps, "episode_steps": base_steps,

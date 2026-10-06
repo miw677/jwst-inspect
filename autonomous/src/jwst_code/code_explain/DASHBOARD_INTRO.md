@@ -1,33 +1,70 @@
 # JWST Autonomous — Dashboard Guide
 
+Dashboard and native Isaac share Manual flight & camera direction, Lighting and Camera & capture groups.
+They sit after Scene and before Controller. Both send the same commands to the active worker.
+Start/Pause/Resume follows session state. Stop saves one flight and leaves Live Isaac open;
+Close session & release GPU closes Isaac and releases its GPU job, while the Dashboard API stays open.
+Start can launch another session without logging in again. Each subsequent Start creates a new saved run.
+Automated BC batches remain separate and reject manual takeover. See HOW_TO_USE for CLI control.
+
+Move buttons keep their positions. Forward/Back and Left/Right follow the target-relative tangent plane;
+**Up = Closer** moves inward and **Down = Farther** moves outward. Click once to keep moving until Brake.
+Hold a turn button to rotate and release it to stop turning. Losing focus or an expired input lease stops
+motion. The panel shows the worker's actual mode and direction, with a separate pending-request or rejection
+message. After an expired or rejected input, click again to retry.
+
+**Resume automatic** starts retreat and return recovery. During recovery, movement and mode buttons are
+disabled; Pause and Stop remain available. Recovery completion does not erase an earlier **Safety failed**
+result. Automatic steps consume the configured budget; manual steps, total actual steps and actual simulation
+time are shown separately. Saved records without these counters show unknown values.
+
+The progress block and main coverage curve follow the selected target. Whole shows its direction-coverage
+cycle and completed-cycle count. Mirror and Sunshield show their cumulative surface coverage across cycles.
+Missing historical regional measurements are shown as unknown, never replaced with Whole coverage.
+
 ## 1. Start and stop
 
 **GPU resources:** Scripted and BC share top-row slices/time controls. Slices default to 4; the page
 shows the current account/partition maximum. An unchecked time limit uses automatic batch estimates
 or the Live WebRTC 60-minute default. Check it to enter minutes manually. Slurm remains authoritative.
 
+Scripted/BC flight simulation and policy inference default to CPU. Rendering still uses the GPU;
+PPO playback and BC/PPO training keep CUDA. The same Slurm resource controls still apply.
+
 Headless/BC submissions automatically prepare a measured GPU plan when the workstation requires one.
 The task may show Preparing, Measuring or Queued before Running. Fresh matching evidence is reused;
 otherwise a bounded real workload is measured in an interactive GPU allocation. No manual JSON path
 is required for ordinary use. The task's `gpu/` folder retains status, plans, logs and submission receipts;
-resource evidence is cached in `/data/scratch/<user>/gpu/profiles/`. Cancel works during preparation.
+resource evidence is cached in `/data/scratch/<user>/jwst_output/gpu/profiles/`. Cancel works during preparation.
 
-Open **Windows PowerShell** and choose the path you want to use:
-
-| Where your code is | Copy this line                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------- |
-| Your own folder    | `$dashboard = "~/jwst_inspect/autonomous/src/jwst_code/sbatch/run_dashboard.sh"`                       |
-| The shared folder  | `$dashboard = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code/sbatch/run_dashboard.sh"` |
-
-Then run these lines. Change `name` to your workstation username:
+Open **Windows PowerShell** and first run
+[Select the source once](../HOW_TO_USE.md#select-the-source-once) in that window. It sets your workstation
+account and `$project`, defaulting to the shared source. The API and submitted workers execute the selected
+package under your account. Run these lines without resetting the source selection:
 
 ```powershell
-$ws = "name@jwst-ws"
+$dashboard = "$project/sbatch/run_dashboard.sh"
 $apiPort = ssh $ws "bash $dashboard"
+$apiExit = $LASTEXITCODE
+$apiPort = "$apiPort".Trim()
+if ($apiExit -ne 0 -or $apiPort -notmatch '^\d+$') {
+    throw "Dashboard API is not ready. Check the startup message and retry before opening the tunnel."
+}
 ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
 ```
 
 Open **[http://localhost:8089/](http://localhost:8089/)** and leave PowerShell open. Pick your policy, scene and settings, then click **Start run**. The flight won't start until you click it.
+
+For personal development testing, explicitly set `$project` to your own workstation package before
+starting its Dashboard, after stopping your existing API. For CLI commands forwarded over SSH,
+`--project` or `JWST_CLI_PROJECT` selects the remote source; explicit `--project` takes priority.
+When already on the workstation, enter your development package and use `run_cli --local` instead.
+Normal team use keeps the shared path in the common selection block. A new PowerShell window needs
+that block again. Code selection does not change the pinned resource snapshot or your output root.
+
+The CLI provides saved-task history, telemetry/chart data, photo archives and file exports through the
+same readers, plus BC artifact import and Live model playback. The matching commands are documented
+in [Saved history, results and model playback](../HOW_TO_USE.md#saved-history-results-and-model-playback).
 
 - **Live WebRTC on:** start your own GPU job through Slurm and watch the flight live. Group 1 runs can also capture RT/PT images.
 - **Live WebRTC off:** start a headless GPU job through Slurm. You still get the flight data, but Dashboard camera capture isn't available in this mode.
@@ -36,15 +73,25 @@ Both modes may wait for a GPU allocation before the flight starts.
 
 ### Stop
 
-1. Click **Stop & keep results** and wait for saving to finish.
-2. Press **Ctrl+C** in PowerShell to close the connection.
-3. In the same window, run this to shut down the Dashboard API too:
+**Stop & keep results** ends and saves the current flight. In Live mode, Isaac stays open so you can
+click **Start run** again. It does not release that live session's GPU or stop the Dashboard API.
+
+To close everything:
+
+1. Click **Close session & release GPU** for a live flight, and **Cancel job** for active learning jobs.
+   Wait for their recorded status. You can use Close session even before pressing Stop.
+2. Press **Ctrl+C** in PowerShell to close the tunnel.
+3. In the same window, run this to shut down the separate Dashboard API:
 
    ```powershell
+   $dashboard = "$project/sbatch/run_dashboard.sh"
    ssh $ws "bash $dashboard --stop"
    ```
 
-Closing the browser or connection doesn't shut down the API. Use the same account and path to stop it. After updating the code, restart the API. If you're switching code folders, stop the old API first.
+Closing the browser or tunnel alone stops neither the API nor remote jobs. Reopen the page to close/cancel
+them, or follow [If you already closed the browser](../HOW_TO_USE.md#if-you-already-closed-the-browser)
+to stop the API and cancel the selected Slurm jobs. Use the same account and code path. After updating
+the code, restart the API. If you're switching code folders, stop the old API first.
 
 ## 2. What we can see and save
 
@@ -62,37 +109,67 @@ Here's what you'll see, from top to bottom:
 
 Overview brightness uses Isaac's own **Property** panel: select `OverviewCamera` for **Exposure**, or `/World/FlightVisuals/OverviewLighting/Fill` for the fill light's **Intensity/Exposure**. Keep **Stage Lights** to show the star background. The fill follows your view and is hidden during RT/PT capture.
 
-**Coverage and success:** coverage tracks which directions we've viewed JWST from, rather than the exact surface area seen. Cycle coverage starts again at 0% after reaching 100%, but total episode coverage keeps its history without counting the same direction twice.
+**Coverage and success:** whole-target coverage tracks viewing directions; regional coverage uses the selected surface samples. With continuous inspection on, completed cycles restart while total episode coverage retains each unique observation. With it off, inspection still continues after 100%, but the completed cycle is not reset or incremented again. Step limits, safety stops and operator Stop still apply.
 
 `task_success` is true when total coverage is **above 95%**, there have been no safety violations in the episode, and every accepted abort has finished successfully. The flight keeps going even after success, until the step limit, a manual stop or a safety stop.
 
 ### Recorded files
 
-| File inside your run folder                     | What's in it                                                                                                                               |
+| Saved file / location                     | What's in it                                                                                                                               |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `metrics/telemetry.csv` | The full flight record, one row per step: movement, actions, coverage, safety, control effort, scores and maneuver outcomes. |
 | `metrics/episodes.csv` | One summary per episode: coverage, safety, flight quality, maneuver counts and total scores. It updates during the flight and keeps the final result. |
-| `group2_capture/episode_<id>/flight_data.csv` | One row per saved capture, with the image's actual simulation state, episode and phase.                                                    |
-| `group2_capture/episode_<id>/step_<index>/`   | The saved images, `rgb_rt.png` and `rgb_pt.png`, plus information about that capture.                                                   |
+| `group2/auto_capture/<flight-id>/episode_<id>/flight_data.csv` | One row per saved automatic capture, with the image's actual simulation state, episode and phase. |
+| `group2/auto_capture/<flight-id>/episode_<id>/step_<index>/` | The saved images, `rgb_rt.png` and `rgb_pt.png`, plus information about that capture. |
+| `group2/manual_capture/<flight-id>/` | One-shot photos and their separate `flight_data.csv`; automatic image rotation does not remove them. |
 
-Download **telemetry.csv** and **episodes.csv** from the Dashboard. Find the images and `flight_data.csv` in your run folder. `manifest.json` tells you where the data came from and where it's saved. `gate.json` has separate run checks; it isn't the episode's `task_success`. `worker.log`, if present, is for troubleshooting.
+Download **telemetry.csv** and **episodes.csv** from the Dashboard. The `metrics/` paths above are inside
+the flight directory; the `group2/` paths are under the common output root. `manifest.json` tells you where
+the data came from and where it's saved. `gate.json` has separate run checks; it isn't the episode's
+`task_success`. `worker.log`, if present, is for troubleshooting.
 
-These paths are for flights started from the Dashboard using the startup commands above.
+Dashboard and CLI share `/data/scratch/<user>/jwst_output/` by default. These paths are relative to that root:
 
-| Dashboard setting | Flight results on the workstation |
+| Results | Folder |
 | --- | --- |
-| Live WebRTC on or off | `/data/scratch/<user>/jwst_dashboard/<run-id>/` |
+| Scripted flights | `scripted/{dashboard,cli}/{headless,webrtc}/<flight-id>/` |
+| BC learning and reusable models | `bc/learning/<task-id>/` and `bc/model/<model-id>/` |
+| BC / PPO playback | `{bc,ppo}/flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/` |
+| Scripted pictures | `group2/auto_capture/<flight-id>/` and `group2/manual_capture/<flight-id>/` |
+| Scripted / BC delivery packages | `group2/u2_handoff/{scripted,bc}/<flight-or-learning-id>/` |
+| GPU measurements / API logs | `gpu/profiles/` and `service/api/` |
 
-Both modes save CSVs in `metrics/`. When camera capture and image saving are enabled, pictures go in `group2_capture/`.
-Choose Simple, JWST or Solar before starting. JWST and Solar share the Group 1 recording format and both support Live WebRTC or headless. Each run gets its own ID.
+Both flight modes save CSVs in `metrics/` inside their flight directory. Managed pictures use the separate
+Group 2 folders above; new BC flights keep numerical/model records and do not create Group 2 pictures.
+Choose Simple, JWST, Roman or Solar before starting. JWST, Roman and Solar share the Group 1 recording format and all support Live WebRTC or headless. Each run gets its own ID.
 The workstation writes to personal scratch; no link in the source folder's `output/` is needed.
 Use `metrics/manifest.json` to find exact CSV paths. Older runs remain at their original locations.
 New task IDs use `YYYYMMDD_HHMM_policy_operation_NNNN` (America/New_York time and four random digits).
 Directory creation retries collisions. Both flight and BC learning records retain precise creation times
-and separate Slurm job numbers. Older 32-character IDs still work. Unified CLI results are separate by
-default under `/data/scratch/<user>/cli/<mode>/<policy>/`; BC learning uses `headless/bc/`.
+and separate Slurm job numbers. Older 32-character IDs still work. `JWST_OUTPUT_ROOT` or an explicit output
+root can change the shared root. History still reads this account's older `jwst_dashboard/` and `cli/`
+locations without moving their files.
 
-The charts show fewer points to keep the page fast, but **telemetry.csv keeps every recorded step**. Removing old images doesn't remove the flight CSVs. For all CSV columns, see [EXECUTION_FLOW_AI_read_V2.md, Section 4](EXECUTION_FLOW_AI_read_V2.md#4-output-locations-and-csv-reference).
+Scripted records and BC history show **Flight delivery packages** when the selected run produced them.
+Expand the list to see each package's actual path and status. **Recording** means it is still being written;
+**Saved** means finalized, including a cleanly stopped run. An incomplete package or a package finalized
+with errors shows its error for follow-up. This status is separate from flight success and the gate result.
+Opening the list starts no job and does not copy or delete records.
+
+A live Stop finalizes the flight's records and delivery package while the Isaac session returns to idle.
+Close session can then release the GPU without deleting those files. The October 3 native checks covered
+Pause/Resume, manual photo capture, stopping and closing, and opening a new flight from an existing page
+after an API restart. These are session/recording checks, separate from a full autonomous flight gate.
+
+When opening an active CLI flight, the page loads that flight's submitted settings into its form. Shared
+angular-speed limits display rounded values such as 10 degrees/s, rather than floating-point artifacts.
+Saved runs include both CLI and Dashboard flights for the selected policy. The BC playback area does
+not display a Scripted history result as a BC flight. Failed launches preserve the actual exception and
+return failure status so a clean Isaac shutdown does not hide a startup error.
+Twelve browser-code tests passed after these fixes; the live BC page was also checked against its actual
+saved 100-step CLI flight and delivery path. This confirms the displayed result's identity, not BC flight quality.
+
+The charts show fewer points to keep the page fast, but **telemetry.csv keeps every recorded step**. Removing old images doesn't remove the flight CSVs. For all CSV columns, see [EXECUTION_FLOW_AI_read.md, Section 4](EXECUTION_FLOW_AI_read.md#4-output-locations-and-csv-reference).
 
 **Step policy score** opens in **Detail range**, fixed at **-20 to +20**, to make small changes and
 maneuver rewards easier to see. Triangles mark points outside this range. Choose **Full range** to show the full score range. Hover over the plot or a triangle to see
@@ -112,7 +189,7 @@ Choose your settings **before Start run**. You can't change them during a flight
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **Policy**                 | Start with **Scripted**. **PPO** plays a compatible saved model. **BC** plays a checkpoint from our offline BC trainer; it learns actions in every phase, including requested maneuvers. |
 | **Checkpoint** — PPO | Enter the model's workstation path and keep adjacent `params/agent.yaml`. BC uses the model selector in its own workbench. |
-| **Run scene**              | Choose **JWST** for JWST + published Inspector, **Solar** for JWST + solar system + the new satellite, or **Simple** for the basic test scene. JWST is the Dashboard default; selection is locked during a run.                                           |
+| **Run scene**              | Choose **JWST** for JWST + published Inspector, **Roman** for Roman + published Inspector, **Solar** for JWST + solar system, or **Simple** for the basic test scene. JWST is the Dashboard default; selection is locked during a run.                                           |
 | **Live WebRTC**            | On by default. Turn it on to watch the flight live.                                                                                     |
 | **Seed**                   | Default **20260904**. Use the same seed and settings to repeat the starting conditions.                                            |
 
@@ -144,8 +221,8 @@ Travel penalty and waypoint tolerance are only adjustable for Scripted.
 
 | Setting                            | Default              | What it does                                                                                         |
 | ---------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Available thrust**         | **6.005299 N (Group 1)**     | Ideal force limit on each world axis, scaled from the original acceleration.                                                                       |
-| **Available torque**         | **2.978508 N·m (Group 1)** | Ideal torque limit on each world axis. The manual form links fractions; AutoML searches both independently. |
+| **Available thrust**         | **8 N (Group 1)**     | Ideal force limit on each world axis, measured with the frozen Inspector.                                                                       |
+| **Available torque**         | **6 N·m (Group 1)** | Ideal torque limit on each world axis. Manual controls and AutoML can adjust both independently. |
 | **Speed limit**              | **0.8 m/s**   | The flight speed limit.                                                                              |
 | **Angular speed limit**      | **10°/s**     | How fast the inspector is allowed to turn.                                                           |
 | **Braking distance / angle** | Calculated           | How much distance or rotation is needed to stop. Updates when you change the motion settings.        |
@@ -156,8 +233,8 @@ Travel penalty and waypoint tolerance are only adjustable for Scripted.
 | --------------------------- | ------------------- | --------------------------------------------------------------------- |
 | **Distance recovery** | **0.35 /s**   | How strongly it moves back toward the right inspection distance.      |
 | **Speed response**    | **0.80 /s**   | How strongly it speeds up or slows down to match the requested speed. |
-| **Camera alignment**  | **0.80 /s²** | How strongly it turns to point the camera at JWST.                    |
-| **Turn braking**      | **1.20 /s**   | How strongly it slows down its rotation.                              |
+| **Camera alignment**  | **1.50 /s²** | How strongly it turns to point the camera at JWST.                    |
+| **Turn braking**      | **0.80 /s**   | How strongly it slows down its rotation.                              |
 
 If you choose PPO, this section shows information about the saved model instead.
 
@@ -169,7 +246,9 @@ If you choose PPO, this section shows information about the saved model instead.
 | **Inspection speed** | **0.5 m/s** | Flying around JWST during inspection. |
 | **Abort speed**      | **0.8 m/s** | Moving out to the farther orbit.      |
 
-These are target speeds for Scripted. The speed limit and thrust still apply, so the inspector takes time to speed up or slow down.
+These are target speeds for Scripted. Inspector uses 0.1 m/s increments: Approach/Abort start at 0.1,
+Inspection starts at 0.4, and all stop at the selected Speed limit rounded down to that grid. Lowering
+the limit also lowers commands that no longer fit. Thrust still limits how quickly actual speed changes.
 
 ### 07 / Reward & scoring
 
@@ -216,7 +295,8 @@ The Abort and Hover buttons **change their labels depending on what the inspecto
 | **Hover**                      | Inspecting                                  | Save the current position, slow down, return to that point and stay there while watching JWST.                                               |
 | **Continue inspection**        | Hovering                                    | Leave the hover point and continue the same episode.                                                                                         |
 | **Start run / Pause / Resume** | Depends on the run state                    | Start the flight, pause the simulation or carry on.                                                                                          |
-| **Stop & keep results**        | During a flight                             | Stop the flight and keep what's been recorded so far. The API stays open.                                                                    |
+| **Stop & keep results**        | During a flight                             | Save and end this flight. Live Isaac stays ready for another Start; the API stays open. |
+| **Close session & release GPU** | While a live session exists | Close Isaac and release its GPU job. The Dashboard API stays open; Start can launch another session. |
 
 **Hover holds the inspector in place while time, steps, pictures and scores keep going. Pause freezes the simulation.** You can't use Hover or Abort while paused. Once you're inspecting again, you can use them again without losing the episode history.
 
@@ -224,7 +304,9 @@ Button requests take effect at the **next control-step boundary**. A step or pic
 
 ### Imaging controls — below Inspector camera
 
-Set **External Group 2 Factory directory** to the Factory folder on the workstation, then turn on **RT / PT capture**. You'll need Group 1 and Live WebRTC. Pictures are taken throughout the flight, including while approaching, hovering, retreating and returning.
+Keep **External Group 2 Factory directory** at its pinned default, then turn on **RT / PT capture**.
+You'll need a Scripted Group 1 flight with Live WebRTC. Pictures are taken throughout the flight,
+including while approaching, hovering, retreating and returning.
 
 | How often to take pictures      | Steps per pair | Pairs in 8,000 steps | Episodes kept by default |
 | ------------------------------- | -------------- | -------------------- | ------------------------ |
@@ -241,38 +323,58 @@ Turn on **Save every capture** to keep all pairs and their `flight_data.csv`. Wi
 
 ## Inspector profile and capture fields (2026-09-23)
 
-The published Inspector integration pins deliverable **v2 / engineering v6**, with **144.127184 kg
-initial wet mass**, its matching COM/full inertia tensor and the unchanged PortNavigation camera.
-Source +Y maps to Group 3 body -X; camera up maps to body +Z. The asset and specification use the
-immutable `/data/shared/assets/digital_twin/inspector_microsat/versions/v2/` directory.
+The active snapshot is `/data/groups/autonomous/runs/g3_runtime_20261003`. It keeps **JWST v2, Roman v3
+and Inspector v2**, including their geometry, textures and star maps. Solar's data/code and the three
+Group 2 capture files are pinned there too. No runtime asset still relies on the old external raw files.
+`interface/runtime_assets.json` names and hashes the copied files; `asset_lock.json` keeps the original
+vehicle identity for existing BC contracts. Startup rejects missing or changed files instead of following
+an upstream `current` link. This is our retained consumer copy; the shared Python/Isaac environment and
+platform services are not frozen by it.
 
-The default uses **ideal independent world-axis force/torque limits**. Force scales from 0.5 N at
-12 kg to **6.005299 N**; torque scales from 0.05 N m at 0.8 kg m2 to **2.978508 N m**, using the
-largest principal inertia. These are experimental control limits, not published nozzle capabilities.
-X/Y/Z have equal command authority and attitude remains camera-facing. Full-tensor attitude dynamics
-are retained, so equal torque limits do not imply identical angular acceleration about every body axis.
+The Inspector uses **162.098477 kg initial wet mass**, the matching COM/full inertia tensor, collision
+box and PortNavigation camera. Source +Y maps to body -X; camera up maps to body +Z. The conservative
+body collision box is **0.745 x 1.944 x 2.6595 m**, centred at body **(-0.0495, 0, 0) m**.
+Our adapter disables nested bodies, colliders and joints before authoring one PhysX rigid body.
 
-Dashboard speed limit is **0.8 m/s** and angular limit **10 deg/s**. Original Scripted approach,
-inspection and Abort requests are **0.6 / 0.5 / 0.8 m/s**; these are requests, not guaranteed actual
-speeds. The four gain starting values remain **0.35 / 0.8 / 0.8 / 1.2**. Braking uses
-`m*v^2/(2*F) + v*delay + 0.1`, with **0.2 s** planning delay and **7.94 m** at Dashboard defaults.
-Changing searched force recalculates braking. Hover/arrival speed tolerance remains **0.1 m/s**.
+Group 3 owns the default ideal, independent world-axis limits: **8 N force and 6 N m torque**.
+These are simulation control limits, not the tiny published cold-gas nozzle capabilities. Full-tensor
+attitude dynamics remain active. New Approach / inspection / Abort defaults are **0.6 / 0.5 / 0.8 m/s**;
+gain defaults are **0.35 / 0.8 / 1.5 / 0.8**. Safety limits stay **0.8 m/s and 10 deg/s**.
+Braking is recomputed from the selected mass, force and speed:
+`m*v^2/(2*F) + v*delay + 0.1`, giving **6.744 m at the 0.8 m/s limit** with **0.2 s** delay.
+This is a conservative planning distance; instantaneous braking uses the actual flight state.
+Dashboard, CLI, native Isaac and BC's teacher-search starting point consume the same defaults.
+Explicit saved settings retain their choices. Simple retains its original body and controller defaults.
 
-The published 28-valve model remains an explicit programmatic reference via
-`inspector_mission(base, use_published_thrusters=True)`. Only that mode uses 0.025 N valve ratings,
-bounded allocation, valve delays, minimum pulses and finite nitrogen. Default flights do not activate
-those constraints. Metadata, study identity and BC physics contracts distinguish the two modes.
-Simple retains its original ideal model. Native flight qualification is still required.
+The four camera-facing lamps have a pinned **4000 K / 22-degree cone / 87,951.39 lm per lamp** baseline.
+This owned simulation preset is four times the recorded source flux (21,987.85 lm), not a hardware claim.
+The consumer enables `PhotometricAreaLightAPI`, which the source's numeric power attribute alone lacked.
+Brightness controls scale that photometric power; zero switches off and Reset restores the baseline.
+The environment owns one lighting adapter, shared by both control panels. After each physical state read,
+it updates renderer-only lamp transforms from the actual body pose: Fabric does not reliably update the
+USD parent transform. Local mounts are restored on close; headless runs skip this render work.
+The fixed 16 mm camera, 2464 x 2056 sensor, 5 ms exposure, ISO 100 and f/8 are retained. Lighting changes
+do not alter the force model or camera geometry. Renderer reference:
+[NVIDIA physical lighting](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/lighting.html#physical-lighting).
+
+The 28-valve cold-gas model remains an explicit programmatic reference through
+`inspector_mission(base, use_published_thrusters=True)`; only that mode uses valve allocation, delay,
+minimum pulses and finite nitrogen. Flights, datasets and checkpoints record the asset baseline and
+physical contract. Existing 144 kg models/teachers remain on disk but must be regenerated for this body;
+they are not relabelled as compatible. The earlier native evidence in the workspace's
+`outputs/asset_baseline_2026-10-02/RESULTS.md` used the prior **0.45 m/s** inspection default;
+it does not establish qualification of the new 0.50 m/s setting. Qualification limits remain unchanged.
 
 Group 2 capture loads the reviewed `replicator.py` and `class_labels.py` from
-`/data/groups/benchmark/source/src/generation`, with both hashes checked before execution. Its private
+`/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation`, with both hashes checked before execution.
+The copied schema is checked too. Known old default paths migrate to this snapshot. Its private
 dependency is isolated from other installed `factory` packages. Default saved images are **2464 x 2056**;
 the WebRTC overview remains 1920 x 1080. The reviewed Factory hash is `e5826747...`; schema v2 and
 class-label bytes are unchanged. The live adapter explicitly selects viewport capture and retains its
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`group2_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
+`group2/auto_capture/<flight-id>/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
 **26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
 markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
 provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
@@ -283,34 +385,41 @@ the same serializer; historical records leave unavailable added fields empty.
 
 The supported schema-v2 portions are **camera metadata and CounterfactualPair**. Randomized materials,
 semantic labels, dataset-contract hashes and learned pose estimates are not fabricated, so this is
-explicitly a continuous-flight RGB subset. Our **telemetry.csv (72 columns)** and **episodes.csv
-(45 columns)** retain their current layouts and calculations. Perception PRs are not runtime dependencies for ground-truth BC.
+explicitly a continuous-flight RGB subset. Read **telemetry.csv** and **episodes.csv** by their named headers;
+the manifest identifies their schema, including current regional/manual-control fields. See the execution
+reference for column meanings. Perception PRs are not runtime dependencies for ground-truth BC.
 
 
 ## BC learning workspace
 
 Choose **BC**, or open `?policy=bc`. All labels are English. Each stage can run independently using a
 saved result. **Run remaining steps** starts at the selected stage and advances only after its predecessor
-produces a qualified reusable artifact. Opening the page never starts an experiment.
+produces the required reusable artifact. A trained model is not flight-qualified until validation passes.
+Opening the page never starts an experiment. The five stages are Optimize, Collect, Train, DAgger and Validate.
+**Include DAgger** defaults off; its top-toolbar checkbox and Step 4 checkbox stay synchronized.
+Remaining-step runs skip DAgger while it is off. Starting Step 4 directly still runs DAgger.
 
 | Stage | Normal controls | Additional settings and results |
 | --- | --- | --- |
-| Optimize parameters | Scene, mission scenarios, total parameter sets; automatic exploration/TPE | All 14 parameters use automatic registered ranges. The read-only result table shows initial values, bounds and selected values. The curve and matrices show time-ratio evaluation, qualification and separate coverage/quality results; the circled ? explains selection. |
-| Collect demonstrations | Teacher source, target qualified episode count | Read-only teacher summary: saved scene, scenarios and all 14 effective parameter values. History length and collection rounds remain configurable; quotas use the teacher's tested scenarios. |
-| Train model | Dataset, model trials, shortlist size, maximum epochs; always AutoML | All six training parameters use automatic candidates. **Selected training configuration** is read-only: initial values, recorded ranges/candidates and selected values. Early stopping is fixed at 15 epochs. |
-| Validate flight | Model and assessment episodes per policy/batch | AutoML first flies the shortlist on development seeds, selects by qualified matched-scenario time ratios, and then tests that winner against its teacher on a separate final seed set. Matrix/curves show final flight results; the candidate table shows selection results. |
+| Optimize parameters | Scene, mission scenarios, total parameter sets; automatic exploration/TPE | All 14 controls are searched, including inspection speed starting at 0.5 m/s. The table shows initial values, bounds and selections. Curves and matrices show time-ratio evaluation, qualification and separate coverage/quality results; the circled ? explains selection. |
+| Collect demonstrations | Teacher source, target qualified episode count | Read-only teacher summary: saved scene, scenarios and all 14 effective parameter values. Quotas use the teacher's tested scenarios; collection history and retry limits remain shared internal settings. |
+| Train model | Dataset, AutoML switch (on by default), model trials, shortlist size, maximum epochs | AutoML searches six parameters. Turning it off trains one configuration using the displayed initial values and disables trial/shortlist controls. **Selected training configuration** shows recorded values; early stopping is fixed at 15 epochs. |
+| Improve with DAgger | Starting model, pipeline inclusion switch, rounds (1-10, default 1), episodes per round (multiples of its scenario count N, default N), maximum epochs per round (1-500, default 100) | Inherits the model's teacher and dataset, collects teacher-labelled BC states, then retrains on accumulated examples. Flights are balanced across inherited scenarios. DAgger epochs are independent of Step 3. Shows round, collection/training phase, sample count, saved model, cancel and independent history. |
+| Validate flight | Model and assessment episodes per policy/batch | An AutoML shortlist first flies development seeds, then the chosen model and teacher fly separate final seeds. Single/refined models use final validation directly. A DAgger result additionally flies its original BC model on the same final cases, displaying Teacher, Refined BC and Original BC in metrics and curves. Qualification applies to the refined BC result. |
 
-All fourteen teacher parameters and all six BC hyperparameters participate in search; there are no
-Search/Fixed switches. Acceptance criteria, spacecraft mass/inertia and reward coefficients remain
-fixed experiment conditions. Each starting value must lie inside its range or candidate list; discrete
-lists require at least two candidates. Initial exploration is automatic and included in the total budget.
+All fourteen teacher controls, including inspection speed, participate in teacher search. When training
+AutoML is enabled, all six BC hyperparameters participate; there are no per-parameter Search/Fixed switches.
+Acceptance criteria, spacecraft mass/inertia and reward
+coefficients remain fixed. Starting values must lie inside their ranges; a conditional range with only
+one legal grid value is recorded as such. Initial exploration stays inside the total budget.
 
 The selected parameter table describes one measured configuration, not independent maxima or a
 guaranteed global optimum. A feasible search winner remains provisional until independent validation
 passes. Constraint margins must all be <=0. Step 2 reads the verified teacher export, including its
 actual thrust and torque; editing Step 1 cannot change that saved teacher. Missing historical scores
 remain blank. Older qualified artifacts are readable, but old GP/fixed-mode study settings must be
-re-created as a new all-parameter study. Browser settings use a new storage version to discard obsolete modes.
+re-created as a new v8 study with current scene grids and conditional speed bounds. Browser preferences use storage v12 and
+history v1; obsolete parameter overrides are discarded without changing saved artifact summaries.
 
 When viewing a recorded collection, **Teacher used by displayed dataset** retains that run's original
 teacher summary independently of the source selected for the next collection.
@@ -324,9 +433,11 @@ qualification. If no candidate qualifies, final tests are not evaluated. Final r
 as tuning data while continuing to claim that the same seeds are held out.
 
 The normal training path requires CUDA and never silently falls back to CPU. Optuna proposal logic runs
-on CPU; native flights and neural-network training use the GPU allocation. **Requested GPU slices** is a
-Slurm resource request, not a promise of an entire dedicated GPU. This version executes trials
-sequentially within one allocation. The wall-time limit covers every stage in the submitted job.
+on CPU; native flights and neural-network training use GPU jobs. **Requested GPU slices** is a Slurm
+resource request, not a promise of an entire dedicated GPU. Stages follow their data dependencies, and
+the shared scheduler prepares a measured plan/allocation for each stage. Independent flights or model
+candidates can run in parallel when that plan allows it. The selected time limit applies to the submitted
+GPU worker job; the whole pipeline is not one permanent allocation.
 
 Under **Artifact locations & reuse**, import a complete result directory on the Dashboard host. Results
 are referenced in place; metadata and weights are pinned by hash at submission. Keep `learning_context.json`
@@ -337,14 +448,26 @@ Each Dashboard submission creates a new result directory. Low-level teacher/Auto
 identical frozen settings and source hashes; an unfinished neural trial restarts from its initial weights,
 not its last epoch. Completed and pruned trials are retained.
 
-| Output beneath `<dashboard-root>/learning/<job-id>/` | Meaning |
+Each of the five stages has an independent History selector and preserves its original artifact reference.
+The model selectors include published models under `<output-root>/bc/model/` and registered historical models.
+Labels distinguish Training, DAgger, Flight selection and older saved models, with separate unvalidated,
+qualified or failed validation status. A low training loss alone never changes that status.
+Dashboard and CLI share `/data/scratch/<user>/jwst_output` by default; `JWST_OUTPUT_ROOT` or an explicit
+output root overrides it. Existing old-root records remain readable without moving them.
+
+| Output beneath `<output-root>/bc/learning/<job-id>/` | Meaning |
 | --- | --- |
 | `optimize/search.json`, `search.sqlite3` | Search settings, persistent Optuna study, measured trials and estimated importance |
 | `collect/batch_*/`, `collect/dataset/`, `collection_progress.json` | Native attempts, immutable combined episode shards, per-scenario qualification quotas |
 | `train/automl_search.json`, `training.sqlite3`, `candidates/` | Trial settings, epoch progress, hashes, completed/pruned candidates and shortlist |
 | `train/policy.pt`, `training_report.json`, `bc_run_config.json` | Best validation-loss checkpoint, awaiting flight selection; AutoML test errors are still reserved |
+| `dagger/dagger_progress.json`, `round_*/flights`, `round_*/dataset`, `round_*/round_model`, `result.json` | Real BC rollout records, aggregated teacher labels, retrained round models and refinement progress |
 | `validate/candidate_selection.json`, `candidate_*/` | Paired development flight results and the frozen candidate choice |
 | `validate/model/`, `final/`, `comparison.json` | Selected model, reserved action test, separate final paired flights and comparison curves |
+
+Complete reusable model bundles are also published separately to
+`<output-root>/bc/model/<job-id>_<train|dagger|validate>/`. Their `model_info.json` records source stage and
+validation status without changing the original checkpoint or training report.
 
 Failed/cancelled jobs retain prior completed artifacts and partial attempt files. They are never shown as
 successful flights. The final flight receipt remains separate from the original immutable checkpoint.
@@ -358,16 +481,17 @@ tests validate orchestration, actual small numerical training and UI behavior, n
 Both BC optimization scenes use 0.1 m/s settling tolerance and default to 12,000 steps.
 The training search starts at **0.0003**, with **0.0001-0.001** in **0.0001** increments.
 
-### Shared Scripted and BC controls (2026-09-30)
+### Shared Scripted and BC controls (2026-10-02)
 
-Scripted and the BC teacher search use `autonomous/environment/parameter_settings.py` for the same 14
-control names, units, permitted bounds and command grids. Scripted selects a value; BC automatically
-searches its registered default intervals. The four primary Inspector controls now agree:
+Scripted and BC use the same 14-control registry in `autonomous/environment/parameter_settings.py`.
+Scripted exposes scene-specific ranges; BC searches all 14 controls. Inspection speed starts at
+**0.5 m/s** and remains a search dimension, bounded by the selected safety speed ceiling.
+The four primary Inspector controls agree across Dashboard, CLI and native Isaac:
 
 | Parameter | Permitted range | Increment | Default |
 | --- | --- | --- | --- |
-| Available thrust | 3.00-12.00 N | 0.05 N | 6.00 N |
-| Available torque | 1.50-6.00 N m | 0.05 N m | 3.00 N m |
+| Available thrust | 3.00-12.00 N | 0.05 N | 8.00 N |
+| Available torque | 1.50-8.00 N m | 0.05 N m | 6.00 N m |
 | Speed limit | 0.40-0.80 m/s | 0.01 m/s | 0.80 m/s |
 | Angular speed limit | 5.00-10.00 deg/s | 0.01 deg/s | 10.00 deg/s |
 
@@ -376,19 +500,26 @@ braking angle uses selected torque and angular limit, with the existing mass/ine
 All four fields show two decimals. Scripted sliders and AutoML proposals obey the same grids; angular
 flight configuration stays in rad/s. The Simple scene retains its own 0.50-1.00 N / 0.05-0.10 N m scale.
 
-Gain bounds are 0.10-0.70, 0.30-1.50, 0.30-1.50 and 0.60-2.40, using 0.01 / 0.05 / 0.05 / 0.05
-increments respectively. The three speed requests use 0.05-0.80 m/s in 0.01 increments, further limited
-by the selected total speed cap. Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses
-2-8 degrees in 0.5 increments. Their effects on planning remain active.
+Inspector gain bounds are 0.10-0.70, 0.30-1.50, 0.30-2.50 and 0.60-2.40, using
+0.01 / 0.05 / 0.05 / 0.05 increments. Approach and Abort use 0.10-0.80 m/s; Inspection uses
+0.40-0.80 m/s, default 0.50. All three Inspector speed commands use 0.10 m/s increments and must fit
+the selected Speed limit. The UI clamps to the greatest allowed grid value: a 0.55 m/s ceiling allows
+at most 0.50 m/s. CLI/API reject explicitly contradictory settings; omitted defaults fit the selected ceiling.
+Simple retains its 0.05-0.80 m/s command range, 0.01 increments and 1.50 camera-alignment upper bound.
+Travel penalty uses 0-0.10 in 0.005 increments; Waypoint tolerance uses 2-8 degrees in 0.5 increments.
 
 Speed request margin is absent from the search: current configurations fix `safety_speed_fraction=1`.
 Coverage angle is searched in BC (default 40 degrees), using 20-60 degrees in 1-degree increments.
-Mass/inertia, reward weights and acceptance thresholds remain fixed. Teacher cruise context uses the
-same full speed fraction as its controller, including reduced speed limits. BC playback retains its
-teacher cruise context. Search cannot relax the frozen study safety ceilings.
+Mass/inertia, reward weights and acceptance thresholds remain fixed. BC first selects a safety speed
+ceiling within 0.40-0.80 m/s and the frozen study ceiling, then samples Approach, Inspection and Abort
+within that selected ceiling. Inspector inspection may vary from 0.40 m/s upward on its 0.10 grid; at a
+0.40 ceiling it has only the one legal value. The selected inspection speed is recorded with each candidate.
+Collection and model playback use the selected teacher's actual stored cruise context. Older 0.45 m/s
+teachers remain readable and reusable under their original settings and physical compatibility checks;
+new defaults do not rewrite historical artifacts or change their reported speed.
 
-All four workbench stages show their settings directly. There is no Advanced settings section and the
-training search editor stays expanded; controller search settings are automatic. Run scene defaults to **JWST · Group 1**. The single
+All five workbench stages show their settings directly. There is no Advanced settings section and the
+training result table is read-only; enabled searches use registered choices. Run scene defaults to **JWST · Group 1**. The single
 **Parameter sets to test** control spans **1-500**, default **1**. One set measures starting values and
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
@@ -400,17 +531,20 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v7`; authored teacher studies use
-`jwst-scripted-tuning-v7` and all 14 bounds. Prior linked configurations migrate to bounded, snapped,
-independent command values when loaded; saved files are not rewritten. Qualified historical summaries
-remain readable, including explicit older speed fractions in experiment receipts. Changed studies need
-a fresh output directory. Browser settings use `jwst-bc-workbench-v10` rather than obsolete search ranges.
+1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
+0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
+Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
+`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
 
-Step 1 searches all 14 registered controls automatically. The controller search editor has been removed;
-the read-only result table retains initial values, frozen bounds and the selected measured parameter set.
+Step 1 searches all 14 registered controls, including Inspection speed with a 0.50 m/s starting value.
+The read-only result table retains initial values, conditional bounds and the selected measured parameter
+set. Inspection speed stays within the selected ceiling. The controller search editor remains removed.
 Coverage angle uses automatic 1-degree search without a manual BC editor.
 Training search controls in Step 3 remain available. The circled **?** beside Search performance explains
 qualification, ratios and a worked example. The main Step 1 curve shows best qualified evaluation,
@@ -447,14 +581,14 @@ Values rounded to 0.001 tie by tracking/pointing error, then normalized force/to
 Extra safe steps after first completion do not change the recorded completion times. The selected teacher
 and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v7` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v10`, discarding hidden obsolete controller-range overrides.
+New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
+Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
 The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
-search are unchanged. Step 4's existing BC candidate selection remains separate from Step 1 teacher scoring.
+search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
-Coverage angle (`coverage_half_angle_deg`) is now the 14th teacher search parameter. Scripted and BC
+Coverage angle (`coverage_half_angle_deg`) remains a searched member of the 14-control registry. Scripted and BC
 use 20-60 degrees, default 40, in 1-degree increments. BC has no manual Coverage angle editor;
 AutoML searches its default range like the other controls. The removed Controller search space
 editor stays removed. The selected angle appears in the parameter table and the Step 2 teacher
@@ -483,15 +617,16 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v7 and browser storage v10.
+The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v12.
 
 
 ## Adaptive demonstration collection - 2026-09-30
 
-Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, 4-100 in
-increments of four (default 40). It inherits the selected teacher's actual parameters and baseline
+Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, in increments
+of the teacher's actual scenario count N (default 10N, at most 100, at least three seed episodes).
+It inherits the selected teacher's actual parameters and baseline
 step budget N. Only families present in both that teacher's search and held-out validation are used.
-All four validated families receive equal quotas: 40 requested demonstrations means 10 per family.
+The validated families receive equal quotas: all four and 40 demonstrations means 10 per family.
 
 | Collection family | Seeded episode plan |
 | --- | --- |
@@ -523,7 +658,7 @@ family must still contain at least one completed cycle of each required type to 
 including safe Inspection flights. Safety violations, distance/pointing failures, unstable Hover,
 failed/incomplete issued cycles, excessive Abort response time and interrupted runs are excluded.
 Ordinary braking or low speed alone is not a rejection. The original coverage/flight assessment is
-saved alongside this admission decision; Stage 1/4 still require their fixed coverage threshold.
+saved alongside this admission decision; Stages 1 and 5 still require their fixed coverage threshold.
 More time helps preserve inspection opportunities but does not guarantee high coverage or BC success.
 
 Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
@@ -541,7 +676,9 @@ MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime l
 
 ### Automatic BC training configuration (2026-09-30)
 
-Step 3 exposes Dataset source, Training trials, Candidates for flight selection and Maximum epochs.
+Step 3 exposes Dataset source, **Search training configurations with AutoML** (on by default),
+Training trials, Candidates for flight selection and Maximum epochs. Turning AutoML off trains one model
+using the table's initial values; trial and shortlist controls are disabled and the table says Fixed value.
 The manual training search editor is removed. Old browser search overrides are discarded while other
 workflow preferences survive migration. Early stopping is internal and fixed at 15 epochs; Maximum
 epochs remains a shared adjustable upper bound (default 100), not an AutoML search parameter.
@@ -562,7 +699,7 @@ checkpoint reader support five hidden layers; existing smaller checkpoints remai
 
 The read-only Selected training configuration table uses actual saved receipts. It shows dashes before
 a completed candidate exists, a provisional leader during search, the validation-error selection after
-training, and the development-flight winner during Step 4. Final flight pass/fail remains explicit.
+training, and the development-flight winner during Step 5. Final flight pass/fail remains explicit.
 Recorded ranges stay attached to old searches and final model reports; imported older models without
 search metadata show their actual model values and Not recorded ranges. Selected means observed
 selection, not a proven global optimum. Loss curves and candidate ranking remain available.
@@ -578,7 +715,7 @@ as a preview; unavailable or changed lineage is not replaced with a fabricated s
 
 | Main flight metric | Result / criterion |
 | --- | --- |
-| Safety violations | Zero required |
+| Safety violations | All five violation counts and collision steps must be zero; `safety_failed` must remain false |
 | Unique coverage | Lowest episode coverage, above the recorded minimum |
 | Standoff MAE | Worst episode MAE, within the recorded limit |
 | Pointing error (95th percentile) | Largest episode P95, within the recorded degree limit |
@@ -620,10 +757,10 @@ their frozen source identity, while completed compatible datasets/checkpoints re
 
 ## BC Dashboard presentation - 2026-09-30
 
-The four stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
+The five stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
 description and automatically updated 50% / 30% / 70% trigger steps. Collect demonstrations shows a
 dynamic scenario/episode table from the selected teacher's tested and validated families, balanced in
-the same order as collection. Without a teacher, the four-family table is explicitly a preview.
+the same order as collection. Without a teacher, the table previews the current Step 1 selection.
 Its circled help lists no Inspection maneuvers, 1-3 Hover cycles, 1-2 Abort/Return cycles and 1-2 of each
 for Combined. Validate's circled help explains paired candidate batches and the separate final test.
 Training's early-stop/resume paragraphs and Validate's long inline explanations are removed.
@@ -637,7 +774,24 @@ units remain s^-1 / s^-2, as confirmed against the existing controller equations
 The workstation CLI uses the same settings, validation, artifact references, resource/time rules and
 task managers as this page. See [unified CLI usage](../HOW_TO_USE.md#0-unified-powershell--workstation-cli).
 CLI and Dashboard share the result-root active-job guard; each keeps one role in the common worker lifecycle.
-No frontend controls or flight/model algorithms were changed by the CLI integration.
+`--training-automl` / `--no-training-automl` match the Step 3 switch. `--dagger` / `--no-dagger`,
+`--dagger-rounds`, `--dagger-episodes` and `--dagger-epochs` match the pipeline and Step 4 controls. `--stage dagger`
+runs refinement explicitly even when the pipeline switch is off. `--dry-run` shows the effective stage
+list and inherited settings without starting a job.
+
+### Scenario-dependent counts (2026-10-03)
+
+Collection, DAgger and assessment totals increase by the effective scenario count N. One family uses
+1/2/3/...; three use 3/6/9/...; four use 4/8/12/.... Collection additionally needs at least three seed
+episodes, so its minimum for one/two/three/four families is 3/4/3/4. The largest total is the largest
+multiple of N at or below 100. Defaults are 10, 1 and 2 flights per family respectively.
+
+Number fields and sliders update together and display the equal allocation. Standalone stages follow
+their saved teacher/model; unrelated Optimize selections cannot replace that lineage. Before **Run
+remaining steps**, the pipeline preview shows the entering source and actual counts for later stages,
+including future artifacts. Missing saved sources are shown as unavailable. CLI reports the same
+allocation, leaves stdout as JSON and rejects explicit counts outside the actual range or increment.
+DAgger rounds and epochs are independent training controls; their increments remain one.
 
 ### BC execution and selection consistency (2026-09-30)
 
@@ -646,7 +800,7 @@ No frontend controls or flight/model algorithms were changed by the CLI integrat
   `thruster_actuation.py` remains separate: it implements optional valve allocation/actuation physics.
 - Collection retains variable episode lengths. Assessment uses the teacher's study budget for both policies,
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
-- Stage 1 and stage 4 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
+- Stages 1 and 5 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
   Fixed safety/quality/maneuver gates come first; ranking uses equal weights for worst-family and mean-family
   matched time ratios. Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
@@ -661,7 +815,27 @@ No frontend controls or flight/model algorithms were changed by the CLI integrat
 ### BC internal call direction
 
 Dashboard and CLI still use the same workflow. Stage 1 receives its flight runner from the workflow.
-Stage 3 uses `run_training_search()` in `p3_automl_search.py` to check CUDA, run TPE and record dataset lineage;
-`train_candidate()` in `p3_train.py` trains one configuration. Flight parameters are built by
+Stage 3 uses `run_training_search()` in `p3_automl_search.py` to check CUDA, run optional TPE and record dataset lineage;
+`train_candidate()` in `p3_train.py` trains one configuration. Stage 4 uses `p4_dagger.py` for model-driven
+rollouts and aggregated teacher labels; Stage 5 uses `p5_validate_flight.py` for independent flight validation.
+Flight parameters are built by
 `environment/parameter_settings.build_scripted_config()` before controller construction.
 This cleanup changes no Dashboard controls, CLI arguments, output schemas or selection rules.
+
+### Scripted target selector — 2026-10-02
+
+Choose **Whole target**, **Mirror** or **Sunshield** below Run scene. The last two change both the observation
+positions and camera aim. They work on JWST, Roman and Solar. Simple and BC keep whole-target missions.
+The main coverage card follows this choice; the footer shows all three coverage values. Regional-only runs
+show no acceptance threshold. Their records keep the target name and safety results; they cannot be counted
+as a passed whole-target gate. CLI uses the same setting with `--inspection-target`.
+
+## Take photo
+
+Click Take photo in the imaging section to save one RT/PT pair during a live flight. It works even when
+automatic capture is off. Wait while the button says Capturing; the saved ID appears beside it.
+The same button is in Isaac. For managed Scripted flights, pictures and their flight_data.csv go into
+`<output-root>/group2/manual_capture/<flight-id>/`. They are kept when automatic pictures rotate out.
+Automatic pictures use `<output-root>/group2/auto_capture/<flight-id>/`; older group2_capture records remain
+readable. Explicit native output paths follow that run's recorded capture paths. Opening a saved run can show its latest
+manual picture after the worker has stopped. A photo does not change who controls the spacecraft.

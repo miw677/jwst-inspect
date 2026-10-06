@@ -1,13 +1,13 @@
 #usda 1.0
 (
-    "JWST scene composition: published JWST and overview from main 6655fb1, with the shared stolen_satellite Inspector. Flight logic is shared."
+    "JWST scene composition: published JWST v2 and the local overview camera, with the shared stolen_satellite Inspector. Flight logic is shared."
     defaultPrim = "World"
     metersPerUnit = 1
     upAxis = "Z"
 )
 
 def Xform "World" (
-    prepend references = @/data/shared/assets/jwst_inspect_scene_v1.usd@
+    prepend references = @locked:jwst@
 )
 {
     def Xform "Inspector" (

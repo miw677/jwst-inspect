@@ -12,7 +12,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from interface.dashboard.dashboard_web import run_server
-from interface.dashboard.dashboard_workstation import default_output_root, open_api_session
+from interface.dashboard.dashboard_workstation import open_api_session
+from interface.task_storage import default_output_root
 
 
 def main():

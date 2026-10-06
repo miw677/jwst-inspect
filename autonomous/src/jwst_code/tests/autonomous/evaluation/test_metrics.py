@@ -154,7 +154,8 @@ def test_gate_checks_range_after_a_completed_abort(outside_range):
     assert summary["outside_range_count"] == int(outside_range)
     assert summary["checks"]["zero_outside_range_violations"] is not outside_range
     assert summary["gate_green"] is not outside_range
-    assert all(value for key, value in summary["checks"].items() if key != "zero_outside_range_violations")
+    assert all(value for key, value in summary["checks"].items()
+               if key not in {"zero_outside_range_violations", "no_recorded_safety_failure"})
 
 
 def test_episode_metrics_measure_abort_response_time():
@@ -188,3 +189,37 @@ def test_episode_metrics_measure_abort_response_time():
     assert metrics["abort_injected"]
     assert metrics["abort_success"]
     assert metrics["abort_response_time_s"] == pytest.approx(0.1)
+
+
+
+def test_recovery_failure_and_contact_only_failure_survive_later_success():
+    from autonomous.evaluation.metrics import OnlineEpisodeMetrics
+    metrics = OnlineEpisodeMetrics(standoff_target_m=25.)
+    for step, facts in enumerate([
+        dict(control_mode="manual", collision_detected=True, collision_monitor_available=True),
+        dict(recovery_id=1, recovery_state="retreat", recovery_event="start"),
+        dict(recovery_id=1, recovery_state="failed", recovery_event="failed", recovery_failure="timeout"),
+        dict(recovery_id=2, recovery_state="retreat", recovery_event="start"),
+        dict(recovery_id=2, recovery_state="completed", recovery_event="completed"),
+    ], 1):
+        metrics.append(_record(step, 25., .96, **facts))
+    summary = metrics.summary()
+    assert summary["manual_assisted"] and summary["safety_failed"]
+    assert summary["keepout_violation_count"] == 0 and summary["collision_count"] == 1
+    assert summary["recovery_count"] == 2
+    assert summary["recovery_failed_count"] == summary["recovery_completed_count"] == 1
+    assert summary["recovery_failure"] == "timeout"
+    gate = compute_gate_summary([summary], standoff_target_m=25., min_episodes=1, require_abort_episode=False)
+    assert gate["gate_green"] is False and gate["applicable"] is False
+
+
+def test_independent_safety_failure_cannot_qualify_an_automatic_run():
+    from tests.helpers import row
+    from autonomous.evaluation.metrics import compute_episode_metrics, compute_gate_summary
+
+    episode = compute_episode_metrics([
+        row(1, coverage_fraction=1., unique_coverage_fraction=1., standoff_error_m=0.,
+            safety_failed=True, termination_reason="invalid_state", episode_status="failed")])
+    assert not episode["task_success"] and episode["safety_failed"]
+    gate = compute_gate_summary([episode], standoff_target_m=15., min_episodes=1, require_abort_episode=False)
+    assert gate["gate_green"] is False and not gate["checks"]["no_recorded_safety_failure"]

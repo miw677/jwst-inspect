@@ -1,11 +1,10 @@
 """Train a small BC MLP from qualified episode shards with seed-disjoint validation and test sets.
 
-This CPU/GPU numerical training entry point never starts Isaac. Held-out action errors are diagnostics;
+This CPU/GPU numerical training module never starts Isaac. Held-out action errors are diagnostics;
 only a separate physical rollout can establish closed-loop flight quality.
 """
 from __future__ import annotations
 
-import argparse
 import copy
 import hashlib
 import math
@@ -15,7 +14,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, TensorDataset, WeightedRandomSampler
 
-from autonomous.behavior_cloning.p2_dataset import load_demonstrations, reframe_demonstrations, write_json
+from autonomous.evaluation.artifact_io import atomic_json
+from autonomous.behavior_cloning.p2_dataset import load_demonstrations, reframe_demonstrations
 from autonomous.behavior_cloning.bc_model import BCNetwork, CHECKPOINT_SCHEMA, FEATURE_SCHEMA, FRAME_SIZE
 from autonomous.behavior_cloning.automl_settings import DEFAULT_LEARNING_RATE
 
@@ -47,7 +47,18 @@ class PreparedTrainingData:
             entry["features"] = entry["features"][:, -FRAME_SIZE:].copy()
             for name in ("features", "actions", "phases", "steps"):
                 entry[name].setflags(write=False)
-        self.splits = split_episodes(episodes, split_seed)
+        frozen = self.manifest.get("frozen_splits")
+        if frozen is None:
+            self.splits = split_episodes(episodes, split_seed)
+        else:
+            if set(frozen) != {"train", "validation", "test"}:
+                raise ValueError("Aggregated demonstrations require all three frozen seed splits")
+            assigned = [seed for seeds in frozen.values() for seed in seeds]
+            if (len(assigned) != len(set(assigned)) or set(assigned) != {entry["seed"] for entry in episodes}
+                    or any(not seeds for seeds in frozen.values())):
+                raise ValueError("Frozen dataset splits must be disjoint and cover every admitted episode")
+            self.splits = {name: [entry for entry in episodes if entry["seed"] in seeds]
+                           for name, seeds in frozen.items()}
         self.split_report = {}
         for name, selected in self.splits.items():
             phases = np.concatenate([entry["phases"] for entry in selected])
@@ -132,10 +143,10 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
             best_epoch, stale = epoch, 0
         else:
             stale += 1
-        write_json(output / "training_progress.json", {
+        atomic_json(output / "training_progress.json", {
             "state": "running", "epoch": epoch, "epochs": epochs, "device": str(device),
             "best_epoch": best_epoch, "best_validation_mse": best_loss, "history": history,
-        })
+        }, nonfinite="error", sort_keys=True)
         if on_epoch is not None:
             on_epoch(epoch, history[-1])
         if stale >= patience:
@@ -146,7 +157,8 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
         "schema": CHECKPOINT_SCHEMA, "feature_schema": FEATURE_SCHEMA, "frame_size": FRAME_SIZE,
         "history_steps": history_steps, "hidden_sizes": list(hidden_sizes), "state_dict": best_state,
         "mission_contract": manifest["mission_contract"], "contract_hash": manifest["contract_hash"],
-        "training_source": "scripted_truth_demonstrations", "dataset_manifest_sha256": data.manifest_sha256,
+        "training_source": ("dagger_aggregated_demonstrations" if manifest.get("frozen_splits")
+                            else "scripted_truth_demonstrations"), "dataset_manifest_sha256": data.manifest_sha256,
         "teacher": manifest["teacher"], "best_epoch": best_epoch, "splits": copy.deepcopy(data.split_report),
         "planning_parameters": manifest.get("planning_parameters", {}),
         "closed_loop_validation": "not_run",
@@ -159,16 +171,16 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
                   test_status="evaluated" if evaluate_test else "reserved_for_final_selection",
                   learning_rate=learning_rate, batch_size=batch_size,
                   balance_phases=balance_phases, best_validation_mse=best_loss, test=test, history=history)
-    write_json(output / "training_report.json", report)
-    write_json(output / "training_progress.json", {
+    atomic_json(output / "training_report.json", report, nonfinite="error", sort_keys=True)
+    atomic_json(output / "training_progress.json", {
         "state": "completed", "epoch": epoch, "epochs": epochs, "device": str(device),
         "best_epoch": best_epoch, "best_validation_mse": best_loss, "history": history,
-    })
+    }, nonfinite="error", sort_keys=True)
     source_config = manifest.get("provenance", {}).get("run_config")
     if source_config is not None:
         replay = copy.deepcopy(source_config)
         replay.update(controller="bc", checkpoint=str(output / "policy.pt"))
-        write_json(output / "bc_run_config.json", replay)
+        atomic_json(output / "bc_run_config.json", replay, nonfinite="error", sort_keys=True)
     return report
 
 
@@ -202,30 +214,3 @@ def evaluate_final_test(dataset, checkpoint, *, device="cpu", batch_size=256):
     tensors = tuple(torch.from_numpy(np.concatenate([entry[key] for entry in selected]))
                     for key in ("features", "actions", "phases"))
     return evaluate_actions(model, tensors, device=device, batch_size=batch_size)
-
-
-def main(argv=None) -> int:
-    """Parse offline training options; use a fresh output directory for each reproducible training run."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--epochs", type=int, default=100)
-    parser.add_argument("--batch-size", type=int, default=256)
-    parser.add_argument("--learning-rate", type=float, default=DEFAULT_LEARNING_RATE)
-    parser.add_argument("--patience", type=int, default=15)
-    parser.add_argument("--seed", type=int, default=20260904)
-    parser.add_argument("--hidden-sizes", type=int, nargs="+", default=[128, 128])
-    parser.add_argument("--device", default="cpu")
-    parser.add_argument("--no-phase-balancing", action="store_true")
-    args = parser.parse_args(argv)
-    report = train_candidate(args.dataset, args.output, epochs=args.epochs, batch_size=args.batch_size,
-                             learning_rate=args.learning_rate, patience=args.patience, seed=args.seed,
-                             hidden_sizes=tuple(args.hidden_sizes), device=args.device,
-                             balance_phases=not args.no_phase_balancing)
-    print(f"Saved {Path(args.output) / 'policy.pt'}; test action MSE={report['test']['mse']:.6g}; "
-          "closed-loop flight pending")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

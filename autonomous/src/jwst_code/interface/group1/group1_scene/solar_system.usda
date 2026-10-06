@@ -8,7 +8,7 @@
 def Xform "SpaceBackground"
 {
     custom string background:epochTdb = "2026-09-19 00:00:00"
-    custom asset background:dataFile = @./solar_system_data.usdc@
+    custom string background:sourceVersion = "solar_system_observatory/v3"
 
     def Scope "Looks"
     {
@@ -219,7 +219,7 @@ def Xform "SpaceBackground"
             float inputs:intensity = 2000
             bool inputs:normalize = 0
             float inputs:specular = 0
-            asset inputs:texture:file = @/data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr@
+            asset inputs:texture:file = @locked:starmap@
             token inputs:texture:format = "automatic"
             matrix4d xformOp:transform = ( (-6.446902408049872e-7, -0.07162078921276539, -0.9974319337940442, 0), (-0.3977879375472878, -0.9151212265507828, 0.06571071037560718, 0), (-0.9174773875913562, 0.396766434150789, -0.028489296056731086, 0), (0, 0, 0, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]

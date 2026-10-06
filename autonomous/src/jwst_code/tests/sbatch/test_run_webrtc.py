@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tests.helpers import checkpoint_bundle
+import json
 import os
 import pytest
 import shutil
@@ -91,9 +92,8 @@ def test_launcher_forwards_checkpoint_after_changing_directory(tmp_path, launche
     output = argv[argv.index('--out-dir')+1]
     images = argv[argv.index('--group2-storage-root')+1]
     retention = argv[argv.index('--group2-retention-root')+1]
-    assert output == retention+'/'+identity+'/metrics'
-    assert images == retention+'/'+identity+'/group2_capture'
-    assert retention.endswith('/'+category)
+    assert output.endswith('/'+category+'/ppo/flights/cli/webrtc/'+identity+'/metrics')
+    assert images == retention == ''  # Learned-policy runs do not allocate new capture directories.
     assert '--run-config' not in argv
     # Dashboard streaming retains its explicit dashboard scope, never the manual one.
     env.update(OUT_DIR=(tmp_path/'dashboard/test/group1').as_posix(), RUN_ID='dashboard-child',
@@ -121,7 +121,7 @@ def test_gpu_step_inherits_awarded_shard_allocation(launch, launcher, allocated)
     result, allocation, step, worker = launch(launcher, allocated=allocated, GPU_SHARDS="8")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not allocation and step
-    assert worker[worker.index("--device") + 1] == "cuda:0"
+    assert "--device" not in worker  # Shared launcher chooses the resolved controller's device.
     assert worker[worker.index("--controller") + 1] == "scripted"
 
 @pytest.mark.parametrize("scene,shards", [("simple", "4"), ("group1", "4")])
@@ -156,7 +156,7 @@ def test_allocation_failure_does_not_start_a_worker(launch):
 
 @pytest.mark.parametrize('launcher,allocated', [('run_webrtc.sh', None), ('run_webrtc.sh', 'shard:user:8')])
 def test_worker_failure_reaches_the_caller(launch, launcher, allocated):
-    result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17")
+    result, _, step, worker = launch(launcher, allocated=allocated, G3_WORKER_EXIT="17", CONTINUOUS="1")
     assert result.returncode == 17 and step and worker
 
 
@@ -186,18 +186,12 @@ def test_scene_mode_reaches_worker_without_explicit_usd(launch, launcher, mode):
 @pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
 def test_terminal_options_survive_real_shell_transport(launch, launcher):
     """The real script forwards values as data through srun, including spaces and shell metacharacters."""
-    from launchers.run_autonomous import build_parser
-    from interface.isaac.isaac_simulation_adapter import prepare_run_arguments
     arguments = ["--max-steps", "8100", "--available-thrust", "8.05", "--angular-speed-limit", "8.15",
                  "--set", 'capture.factory_root="a directory;$(not-a-command)"']
     result, _, _, worker = launch(launcher, allocated="shard:user:4", args=arguments, SCENE_SOURCE="group1")
     assert result.returncode == 0, result.stdout + result.stderr
     assert worker[-len(arguments):] == arguments
-    # Native switches are checked separately; parse the actual transported project options.
-    project_args = worker[worker.index("--episodes"):]
-    args = build_parser().parse_args(project_args)
-    args.livestream = 2 if launcher == "run_webrtc.sh" else 0
-    config = prepare_run_arguments(args)
+    args, config = _resolve_worker_run(worker)
     assert args.max_steps == 8100 and config["mission"]["max_thrust_n"] == 8.05
     assert config["capture"]["factory_root"] == "a directory;$(not-a-command)"
     if launcher == "run_batch.sbatch":
@@ -214,12 +208,137 @@ def test_webrtc_resource_flags_change_allocation_and_never_reach_python(launch):
     assert worker[-2:] == ["--coverage-angle", "41"]
 
 
-def test_scripts_start_with_dashboard_run_defaults(launch):
-    """No optional scene or episode environment values revert standalone scripts to the old baseline."""
+def test_scripts_start_with_dashboard_run_defaults(launch, monkeypatch):
+    """Shared Python defaults supply omitted controls for standalone scripts without a saved JSON."""
+    for key in ("EPISODES", "SEED", "MAX_STEPS", "CONTINUOUS"):
+        monkeypatch.delenv(key, raising=False)
     for script in ("run_batch.sbatch", "run_webrtc.sh"):
         result, _, _, worker = launch(script, allocated="shard:user:4", SCENE_SOURCE="", GROUP1_SCENE_MODE="",
                                       GROUP1_SCENE_USD="")
         assert result.returncode == 0, result.stdout + result.stderr
         values = [worker[worker.index(flag) + 1] for flag in
-                  ("--scene-source", "--group1-scene-mode", "--episodes", "--max-steps", "--display-speed")]
-        assert values == ["group1", "jwst", "1", "8000", "4"]
+                  ("--scene-source", "--group1-scene-mode", "--display-speed")]
+        assert values == ["group1", "jwst", "4"]
+        for flag in ("--episodes", "--seed", "--max-steps", "--continuous"):
+            assert flag not in worker
+        args, config = _resolve_worker_run(worker)
+        assert (args.episodes, args.seed, args.max_steps, config["continuous"]) == (1, 20260904, 8000, True)
+
+
+@pytest.fixture
+def saved_run_config(tmp_path, monkeypatch):
+    """Give each shell case non-default saved controls and no inherited environment overrides."""
+    from interface.run_config import defaults
+
+    for key in ("EPISODES", "SEED", "MAX_STEPS", "CONTINUOUS"):
+        monkeypatch.delenv(key, raising=False)
+    config = defaults()
+    config.update(episodes=3, seed=73, episode_length_steps=9200, continuous=False)
+    path = tmp_path / "saved run config.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+
+def _resolve_worker_run(worker, config_file=None):
+    """Resolve the real transported arguments on the host without importing or starting Isaac."""
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    parser = build_parser()
+    for flag in ("--viz", "--device", "--kit_args"):
+        parser.add_argument(flag)
+    parser.add_argument("--livestream", type=int)
+    args = parser.parse_args(worker[worker.index("launchers.run_autonomous") + 1:])
+    if config_file is not None:
+        assert Path(args.run_config).name == config_file.name
+        # Git Bash transports a POSIX path; Python on the Windows host uses the original host path.
+        args.run_config = str(config_file)
+    return args, apply_to_args(args)
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+def test_saved_run_controls_survive_omitted_environment(launch, launcher, saved_run_config):
+    """An absent environment option cannot become a default CLI override of the saved JSON."""
+    result, _, _, worker = launch(launcher, allocated="shard:user:4", RUN_CONFIG=saved_run_config.name)
+    assert result.returncode == 0, result.stdout + result.stderr
+    for flag in ("--episodes", "--seed", "--max-steps", "--continuous"):
+        assert flag not in worker
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert (args.episodes, args.seed, args.max_steps, config["continuous"]) == (3, 73, 9200, False)
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("equals_form", [False, True])
+def test_terminal_run_config_keeps_saved_controls(launch, launcher, equals_form, saved_run_config):
+    """Both terminal config spellings preserve a path with spaces and receive no implicit control overrides."""
+    arguments = (["--run-config=" + saved_run_config.as_posix()] if equals_form
+                 else ["--run-config", saved_run_config.as_posix()])
+    result, _, _, worker = launch(launcher, allocated="shard:user:4", args=arguments)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert worker[-len(arguments):] == arguments
+    for flag in ("--episodes", "--seed", "--max-steps", "--continuous"):
+        assert flag not in worker
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert (args.episodes, args.seed, args.max_steps, config["continuous"]) == (3, 73, 9200, False)
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("environment,expected", [
+    ({"EPISODES": "5"}, (5, 73, 9200)),
+    ({"SEED": "91"}, (3, 91, 9200)),
+    ({"MAX_STEPS": "9400"}, (3, 73, 9400)),
+])
+def test_one_environment_override_preserves_other_saved_controls(
+        launch, launcher, environment, expected, saved_run_config):
+    """Each saved control independently survives when a different environment option is supplied."""
+    result, _, _, worker = launch(
+        launcher, allocated="shard:user:4", RUN_CONFIG=saved_run_config.name, **environment,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert (args.episodes, args.seed, args.max_steps) == expected
+    assert config["continuous"] is False and "--continuous" not in worker
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("continuous", ["0", "1"])
+def test_explicit_environment_overrides_saved_run(launch, launcher, continuous, saved_run_config):
+    """Explicit controls and abort/gate diagnostics survive the wrappers and native JSON resolution."""
+    result, _, _, worker = launch(
+        launcher, allocated="shard:user:4", RUN_CONFIG=saved_run_config.name,
+        EPISODES="5", SEED="91", MAX_STEPS="9400", CONTINUOUS=continuous,
+        ABORT_EVERY="2", ABORT_TRIGGER_STEP="700", GATE_MIN_EPISODES="4", REQUIRE_GREEN="1",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert (args.episodes, args.seed, args.max_steps, config["continuous"]) == (5, 91, 9400, continuous == "1")
+    assert (args.abort_every, args.abort_trigger_step, args.gate_min_episodes, args.require_green) == (2, 700, 4, True)
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("with_final_edit", [False, True])
+def test_terminal_controls_override_environment_and_set_applies_last(
+        launch, launcher, with_final_edit, saved_run_config):
+    """Terminal flags follow generated environment arguments, and shared --set edits keep final priority."""
+    arguments = ["--continuous", "1", "--episodes", "7", "--seed", "111", "--max-steps", "9500"]
+    if with_final_edit:
+        arguments.extend(["--set", "continuous=false"])
+    result, _, _, worker = launch(
+        launcher, allocated="shard:user:4", args=arguments, RUN_CONFIG=saved_run_config.name,
+        EPISODES="5", SEED="91", MAX_STEPS="9400", CONTINUOUS="0",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert worker[-len(arguments):] == arguments
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert (args.episodes, args.seed, args.max_steps) == (7, 111, 9500)
+    assert config["continuous"] is not with_final_edit
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("continuous", ["", "2", "true", "yes", "-1", "1 "])
+def test_invalid_continuous_environment_stops_before_worker(launch, launcher, continuous):
+    """An explicitly empty or invalid value fails before allocation or a Python worker starts."""
+    allocated = "shard:user:4" if launcher == "run_batch.sbatch" else None
+    result, allocation, step, worker = launch(launcher, allocated=allocated, CONTINUOUS=continuous)
+    assert result.returncode == 64 and "CONTINUOUS must be 0 or 1" in result.stderr
+    assert not allocation and not step and not worker

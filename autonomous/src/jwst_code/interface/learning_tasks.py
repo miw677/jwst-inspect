@@ -1,0 +1,375 @@
+"""Manage owned learning jobs and history; requests and recorded-result readers live in sibling modules."""
+from __future__ import annotations
+
+from copy import deepcopy
+from itertools import combinations
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.behavior_cloning.workflow import (
+    FINISHED, STAGES, artifact_reference, verify_reference,
+)
+from autonomous.behavior_cloning.flight_cases import episode_count_plan
+from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
+from autonomous.behavior_cloning.automl_settings import training_space
+from interface import learning_results
+from interface.learning_requests import (
+    INTEGER_RANGES, SCENARIOS, SETTINGS, learning_base_config, prepare_learning_request,
+)
+from interface.task_storage import TaskStorage, default_output_root
+from interface.group1.group1_adapter import GROUP1_SCENE_MODES
+from gpu.slurm_jobs import TERMINAL, clean_job_environment
+
+
+def assessment_allocations(names):
+    """Expose balanced per-policy counts from the worker's shared scenario-count contract."""
+    return episode_count_plan(names, "validate")
+
+
+def scenario_episode_previews():
+    """Publish every selectable scenario set so browser ranges use the same rules as submissions."""
+    return {",".join(names): {stage: episode_count_plan(names, stage)
+                             for stage in ("collect", "dagger", "validate")}
+            for count in range(1, len(SCENARIOS) + 1) for names in combinations(SCENARIOS, count)}
+
+
+def learning_history_roots():
+    """List this account's default and explicitly registered roots without creating directories."""
+    roots = TaskStorage(default_output_root()).history_roots
+    roots.extend(Path(value) for value in os.environ.get("JWST_LEARNING_HISTORY_ROOTS", "").split(os.pathsep) if value)
+    return roots
+
+
+class LearningTasks:
+    """Persist independent stages or a sequential pipeline, using the flight backend's Slurm transport."""
+
+    def __init__(self, flights, *, history_roots=None):
+        """Share the API's ownership lock, root and scheduler rather than creating a second service."""
+        self.flights = flights
+        self.backend = flights.backend
+        self.root = flights.storage.learning_root
+        flights.learning = self
+        if history_roots is None:
+            history_roots = learning_history_roots()
+        current = TaskStorage(flights.storage.root, layout=flights.storage.layout, include_history=False)
+        self.storages = {self._root_key(current): current}
+        for root in history_roots:
+            storage = TaskStorage(root, include_history=False)
+            self.storages.setdefault(self._root_key(storage), storage)
+
+    @staticmethod
+    def _root_key(storage):
+        """Namespace result IDs by registered root, including rare cross-root ID collisions."""
+        return hashlib.sha256(str(storage.root).encode()).hexdigest()[:16]
+
+    def _history_records(self):
+        """Read managed records only from registered roots and this account's owned request files."""
+        for key, storage in self.storages.items():
+            for path in storage.records("learning"):
+                if hasattr(os, "getuid") and path.stat().st_uid != os.getuid():
+                    continue
+                yield key, storage, path
+
+    def overview(self):
+        """Return actual job history and registered results; no synthetic progress or metrics."""
+        tasks, errors = [], []
+        try:
+            for key, storage, path in self._history_records():
+                try:
+                    tasks.append(self.get(f"{key}:{path.parent.name}"))
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    errors.append(f"{path.parent}: {exc}")
+        except (OSError, ValueError) as exc:
+            errors.append(str(exc))
+        tasks.sort(key=lambda task: task["created_at"], reverse=True)
+        artifacts = []
+        for task in tasks:
+            saved = [*task.get("artifacts", {}).values(),
+                     *(ref for stage in task.get("stage_artifacts", {}).values() for ref in stage.values())]
+            for ref in saved:
+                if ref not in artifacts:
+                    artifacts.append(deepcopy(ref))
+        for storage in self.storages.values():
+            for registry in storage.artifact_registries():
+                if registry.exists() and hasattr(os, "getuid") and registry.stat().st_uid != os.getuid():
+                    continue
+                try:
+                    for ref in read_json(registry, []):
+                        if ref not in artifacts:
+                            artifacts.append(ref)
+                except (OSError, ValueError, TypeError) as exc:
+                    errors.append(f"{registry}: {exc}")
+            for directory in storage.models():
+                try:
+                    ref = artifact_reference("model", directory)
+                    if not any(item["kind"] == "model" and item["path"] == ref["path"] for item in artifacts):
+                        artifacts.append(ref)
+                except (OSError, ValueError, TypeError) as exc:
+                    errors.append(f"{directory}: {exc}")
+        teachers, models, plans, dagger_plans, dataset_plans = {}, {}, {}, {}, {}
+        for ref in artifacts:
+            if ref["kind"] == "teacher":
+                try:
+                    teachers[ref["path"]] = learning_results.optimization_summary(verify_reference(ref), teacher=True)
+                    teachers[ref["path"]]["assessment_plan"] = assessment_allocations(
+                        teachers[ref["path"]]["scenarios"])
+                    teachers[ref["path"]]["collection_plan"] = episode_count_plan(
+                        teachers[ref["path"]]["collection_families"], "collect")
+                    teachers[ref["path"]]["dagger_plan"] = episode_count_plan(
+                        teachers[ref["path"]]["scenarios"], "dagger")
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    teachers[ref["path"]] = {"error": str(exc)}
+            elif ref["kind"] == "model":
+                try:
+                    directory = verify_reference(ref)
+                    models[ref["path"]] = learning_results.training_summary(directory)
+                    info = read_json(directory / "model_info.json", {})
+                    report = read_json(directory / "training_report.json", {})
+                    source = info.get("stage") or ("dagger" if report.get("dagger") else
+                              "train" if report.get("training_source") else "legacy")
+                    status = info.get("validation_status")
+                    if status is None:
+                        qualified = report.get("training_final_qualified")
+                        status = "qualified" if qualified is True else "failed" if qualified is False else "unvalidated"
+                    ref.update(source_kind=source, validation_status=status)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    models[ref["path"]] = {"error": str(exc)}
+                    plans[ref["path"]] = {"error": str(exc)}
+                    dagger_plans[ref["path"]] = {"error": str(exc)}
+                    continue
+                try:
+                    inherited = learning_results.artifact_episode_plans(directory)
+                    plans[ref["path"]] = inherited["validate"] if inherited else None
+                    dagger_plans[ref["path"]] = inherited["dagger"] if inherited else None
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    plans[ref["path"]] = {"error": str(exc)}
+                    dagger_plans[ref["path"]] = {"error": str(exc)}
+            elif ref["kind"] == "dataset":
+                try:
+                    dataset_plans[ref["path"]] = learning_results.artifact_episode_plans(verify_reference(ref))
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    dataset_plans[ref["path"]] = {"error": str(exc)}
+        return {"settings": deepcopy(SETTINGS), "can_launch": self.backend.capabilities()["slurm"],
+                "gpu_limits": self.backend.limits(),
+                "tasks": tasks, "history_errors": errors, "artifacts": artifacts, "teacher_summaries": teachers, "model_summaries": models,
+                "assessment_plans": plans, "assessment_preview": assessment_allocations(SCENARIOS),
+                "dagger_plans": dagger_plans, "dataset_plans": dataset_plans,
+                "scenario_previews": scenario_episode_previews(), "setting_ranges": deepcopy(INTEGER_RANGES),
+                "search_catalog": {"control": {scene: teacher_control_space(learning_base_config(scene))
+                                                for scene in ("simple", *GROUP1_SCENE_MODES)},
+                                   "training": training_space()}}
+
+    def status_history(self):
+        """Read owned task states and timing receipts; malformed records block unsafe new submissions."""
+        tasks, errors = [], []
+        try:
+            for key, _storage, path in self._history_records():
+                try:
+                    tasks.append(self.status(f"{key}:{path.parent.name}"))
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    errors.append(f"{path.parent}: {exc}")
+        except (OSError, ValueError) as exc:
+            errors.append(str(exc))
+        if errors:
+            raise ValueError("Cannot verify existing learning jobs: " + "; ".join(errors))
+        return sorted(tasks, key=lambda task: task["created_at"], reverse=True)
+
+    def has_active_job(self):
+        """Check lifecycle state without assembling historical models, curves or native flight summaries."""
+        return any(task["state"] not in FINISHED for task in self.status_history())
+
+    def register(self, kind, path):
+        """Register an existing teacher/dataset/model without copying data or loading a model in the API."""
+        ref = artifact_reference(kind, path)
+        with self.flights.lock:
+            refs = read_json(self.root / "artifacts.json", [])
+            refs = [item for item in refs if (item["kind"], item["path"]) != (kind, ref["path"])]
+            atomic_json(self.root / "artifacts.json", [ref, *refs][:100])
+        return ref
+
+    def start(self, body, *, prepared=None):
+        """Freeze inputs and submit one managed task; prepare each GPU workload before execution."""
+        prepared = prepared or prepare_learning_request(body, history=self.status_history())
+        settings, refs, stages = (prepared[key] for key in ("settings", "inputs", "stages"))
+        stage = stages[0]
+        if not self.backend.capabilities()["slurm"]:
+            raise ValueError("Local preview: GPU jobs can only start on the workstation through Slurm")
+        with self.flights.lock, self.backend.submission_guard():
+            if self.has_active_job():
+                raise ValueError("Finish or cancel the current learning job first")
+            if any(run.get("session", {}).get("state") in {"starting", "running", "paused", "idle", "closing"}
+                   or any(c["state"] not in FINISHED | {"stopped"} for c in run["children"])
+                   for run in self.flights.list()):
+                raise ValueError("Stop the active flight before starting learning")
+            time_budget = prepared["time_budget"]
+            self.backend.validate_allocation(settings["gpu_slices"], time_budget["wall_minutes"])
+            maximum = None if self.backend.allocation else self.backend.partition_time_limit("batch")
+            automatic_preparation = self.backend.needs_plan() and not self.backend.allocation
+            time_budget.update(partition_max_minutes=maximum, partition_limit_checked=maximum is not None)
+            if maximum and time_budget["wall_minutes"] > maximum and not automatic_preparation:
+                raise ValueError(f"Job requests {time_budget['wall_minutes']} minutes, but batch allows "
+                                 f"{maximum}. Run stages separately or reduce the trial/episode/epoch count.")
+            label = stages[0] if len(stages) == 1 else "pipeline"
+            task_id, folder = self.flights.storage.create("learning", f"bc_{label}")
+            request = {"id": task_id, "created_at": time.time(), "settings": settings, "inputs": refs,
+                       "stages": stages, "state": "submitting", "job_id": None, "time_budget": time_budget,
+                       "entrypoint": self.flights.storage.layout, "storage_layout": self.flights.storage.layout,
+                       "storage_root": str(self.flights.storage.root)}
+            for key in ("study_settings", "study_output"):
+                if key in prepared:
+                    request[key] = prepared[key]
+            atomic_json(folder / "request.json", request)
+            env = clean_job_environment()
+            env.update(INSPECTION_ROOT=str(self.backend.project), BC_WORKFLOW_REQUEST=str(folder / "request.json"),
+                       RUN_CONFIG="", POLICY_CHECKPOINT="", PPO_CHECKPOINT="", SCENE_SOURCE="simple",
+                       SCENE_USD=str(self.backend.project / "autonomous/scenes/simple_scene.usd"),
+                       CONTROLLER="scripted", OBSERVATION_SOURCE="truth", TARGET_USD="", OUT_DIR=str(folder))
+            command = self.backend.job_command("jwst-bc-" + stage, partition="batch",
+                slices=settings["gpu_slices"], minutes=1 if automatic_preparation else time_budget["wall_minutes"],
+                log_path=folder / "worker.log", script=self.backend.project / "sbatch/run_batch.sbatch")
+            try:
+                result = self.backend.submit_gpu(
+                    command, env=env, record=request, log_path=folder / "worker.log",
+                    slices=settings["gpu_slices"], minutes=time_budget["wall_minutes"],
+                    persist=lambda: atomic_json(folder / "request.json", request),
+                    preparation={"kind": "learning", "request_path": str(folder / "request.json")})
+                job_id = result.stdout.strip().split(";")[0]
+                if not re.fullmatch(r"\d+", job_id):
+                    raise RuntimeError("Slurm submission returned no unambiguous job ID")
+                state = (read_json(folder / "progress.json", {}).get("state", "interrupted")
+                         if getattr(result, "inline", False) else "queued")
+                request.update(state=state, job_id=job_id)
+            except subprocess.CalledProcessError as exc:
+                request.update(state="failed", error=(exc.stderr or str(exc)).strip())
+                atomic_json(folder / "request.json", request)
+                exc.run_id = task_id
+                raise
+            except BaseException as exc:
+                state = "interrupted" if request.get("owns_allocation") is False else "submission_unknown"
+                request.update(state=state, error=str(exc))
+                atomic_json(folder / "request.json", request)
+                exc.run_id = task_id
+                raise
+            atomic_json(folder / "request.json", request)
+            return self.get(task_id)
+
+    def status(self, task_id):
+        """Read lifecycle receipts and Slurm state without loading model summaries or flight result trees."""
+        folder = self._folder(task_id)
+        request = read_json(folder / "request.json")
+        if request is None:
+            raise FileNotFoundError("Learning job not found")
+        progress = read_json(folder / "progress.json", {})
+        item = {**request, **progress}
+        item["directory"] = str(folder)
+        storage = self.storages[task_id.split(":", 1)[0]] if ":" in task_id else self.flights.storage
+        item["history_id"] = f"{self._root_key(storage)}:{request['id']}"
+        entrypoint = request.get("entrypoint", request.get("storage_layout"))
+        item["source"] = ("CLI" if entrypoint == "cli" or
+                          entrypoint is None and folder.parent == storage.root / "headless/bc" else "Dashboard")
+        gpu = read_json(folder / "gpu/status.json", {})
+        if request.get('gpu_request') and gpu:
+            item['gpu_preparation'] = gpu
+            item['stage'] = gpu.get('stage') or item.get('stage') or request['stages'][0]
+            if gpu.get('state') in {'failed', 'cancelled', 'submission_unknown'}:
+                item.update(state=gpu['state'], error=gpu.get('error'))
+            elif gpu.get('state') != 'completed':
+                # A coordinator's queued receipt can outlive the child worker's startup.
+                worker_started = progress.get('stage') == item['stage'] and progress.get('state') == 'running'
+                item.update(state='running' if gpu['state'] == 'queued' and worker_started else gpu['state'])
+            receipt = read_json(folder / 'gpu' / item['stage'] / 'worker_receipt.json', {})
+            if item['state'] == 'failed' and receipt.get('error'):
+                item['error'] = receipt['error']
+        item.setdefault('stage', request['stages'][0])
+        if (item["state"] not in FINISHED | {'submission_unknown'} and request.get("job_id")
+                and self.backend.capabilities()["slurm"]):
+            scheduler = self.backend.query_job(request["job_id"])
+            item["scheduler_state"] = scheduler
+            if scheduler in TERMINAL:
+                item.update(state="cancelled" if scheduler.startswith("CANCELLED") else "interrupted",
+                            error="GPU worker ended before a final receipt. Completed artifacts are retained.")
+            elif gpu.get('active_job_id'):
+                child_state = self.backend.query_job(gpu['active_job_id'])
+                item['worker_scheduler_state'] = child_state
+                if child_state == 'PENDING':
+                    item['state'] = 'queued'
+                elif child_state == 'RUNNING' and item['state'] == 'queued':
+                    item['state'] = 'starting'
+        cancellation = read_json(folder / 'cancellation.json', {})
+        if cancellation and item['state'] not in FINISHED:
+            item['state'] = 'cancelling'
+        stamps = [path.stat().st_mtime for path in (folder / 'progress.json', folder / 'gpu/status.json')
+                  if path.is_file()]
+        finished_at = max(stamps, default=request['created_at'])
+        item['elapsed_seconds'] = max(0, (finished_at if item['state'] in FINISHED else time.time())
+                                      - request['created_at'])
+        return item
+
+    def get(self, task_id):
+        """Combine owned lifecycle state with recorded results for Dashboard and CLI inspection."""
+        item = self.status(task_id)
+        storage = self.storages[task_id.split(":", 1)[0]] if ":" in task_id else self.flights.storage
+        item["handoff_packages"] = storage.handoff_packages(Path(item["directory"]).name)
+        return learning_results.read_learning_results(item)
+
+    def cancel(self, task_id):
+        """Cancel this owned allocation; already completed artifacts remain reusable."""
+        with self.flights.lock:
+            item = self.status(task_id)
+            if item['state'] == 'cancelling':
+                return self.get(task_id)
+            if item["state"] not in FINISHED:
+                if item.get("owns_allocation") is False:
+                    raise ValueError("This workflow uses an existing allocation; interrupt its foreground CLI, not Slurm")
+                if not item.get("job_id"):
+                    raise ValueError("Submission outcome is unknown; inspect Slurm before retrying")
+                if not self.backend.request_preparation_stop(item):
+                    self.backend.cancel_job(item['job_id'])
+                atomic_json(self._folder(task_id) / 'cancellation.json', {'requested_at': time.time()})
+            return self.get(task_id)
+
+    def log_tail(self, task_id):
+        """Include the current stage's actual error, with a bounded coordinator/worker log tail."""
+        folder = self._folder(task_id)
+        item = self.get(task_id)
+        paths = [folder / 'worker.log', folder / 'gpu' / item['stage'] / 'worker.log']
+        chunks = []
+        for path in paths:
+            if path.is_file() and path.resolve().is_relative_to(folder.resolve()):
+                with path.open('rb') as handle:
+                    handle.seek(max(0, path.stat().st_size - 30000))
+                    chunks.append(str(path.relative_to(folder)) + '\n' + handle.read(30000).decode('utf-8', errors='replace'))
+        return {'text': '\n\n'.join(chunks) or 'The GPU worker has not written a log yet.'}
+
+    def playback(self, path, *, u2_handoff=False):
+        """Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment."""
+        ref = artifact_reference("model", path)
+        config = read_json(Path(ref["path"]) / "bc_run_config.json")
+        if type(u2_handoff) is not bool:
+            raise ValueError("u2_handoff must be boolean")
+        config.update(checkpoint=str(Path(ref["path"]) / "policy.pt"), stream=True, episodes=1,
+                      u2_handoff=u2_handoff)
+        config["capture"]["enabled"] = False
+        if self.has_active_job():
+            raise ValueError("Finish the learning job before opening a live flight")
+        return self.flights.start(config)
+
+    def _folder(self, task_id):
+        """Resolve only current or explicitly registered history roots, never caller-supplied paths."""
+        if ":" in task_id:
+            key, task_id = task_id.split(":", 1)
+            if key not in self.storages:
+                raise ValueError("Unknown learning history root")
+            storage = self.storages[key]
+        else:
+            storage = self.storages[self._root_key(self.flights.storage)]
+        folder = storage.directory(task_id, "learning")
+        request = folder / "request.json"
+        if request.exists() and hasattr(os, "getuid") and request.stat().st_uid != os.getuid():
+            raise PermissionError("Learning history belongs to another account")
+        return folder

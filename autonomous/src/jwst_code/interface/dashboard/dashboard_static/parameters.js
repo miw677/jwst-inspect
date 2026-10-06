@@ -1,3 +1,12 @@
+// Use the server's scene bounds; cruise ceilings always round down to a reachable command step.
+export function controlSliderState(item, value, speedLimit=null) {
+  const step=item.step,min=item.minimum;
+  const ceiling=item.group==='speeds'&&speedLimit!==null?Math.min(item.maximum,speedLimit):item.maximum;
+  const max=Number((Math.floor((ceiling+1e-10)/step)*step).toPrecision(12));
+  const snapped=Number((Math.round(value/step+1e-9)*step).toPrecision(12));
+  return {min,max,step,value:Math.max(min,Math.min(max,snapped))};
+}
+
 // Preview of the core braking formulas, using the active scene's server-supplied physical profile.
 export function motionParameters(thrust, speed, angularSpeedRadps=10*Math.PI/180, profile=null, torqueNm=null) {
   const mass=profile?.mass_kg??12, inertia=profile?.inertia_kgm2??.8;

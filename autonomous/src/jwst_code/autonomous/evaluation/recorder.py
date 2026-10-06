@@ -18,14 +18,19 @@ from typing import Any
 from autonomous.environment.definitions import (
     MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
 )
+from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
 
 
 # =============================================================================
 # OUTPUT SCHEMAS AND CSV COLUMN ORDER
 # =============================================================================
-TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v6"
-EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v7"
+TELEMETRY_SCHEMA_VERSION = "jwst-telemetry-v11"
+EPISODE_METRICS_SCHEMA_VERSION = "jwst-episode-metrics-v12"
+INTERACTIVE_TELEMETRY_DEFAULTS = {
+    "recovery_state": "idle", "recovery_id": 0, "recovery_event": "", "recovery_failure": "",
+    "collision_detected": None, "collision_monitor_available": False, "safety_failed": False,
+}
 
 SCALAR_TELEMETRY_FIELDS = (
     "episode_id", "seed", "step", "dt_s",
@@ -59,6 +64,7 @@ VECTOR_TELEMETRY_COLUMNS = (
 TELEMETRY_CSV_GROUPS = (
     ("Episode and phase", (
         "episode_id", "seed", "step", "dt_s", "phase", "episode_status", "termination_reason", "time_out",
+        "inspection_target",
     )),
     ("Pose", (
         "position_x_m", "position_y_m", "position_z_m",
@@ -82,10 +88,12 @@ TELEMETRY_CSV_GROUPS = (
         "applied_torque_x_normalized", "applied_torque_y_normalized", "applied_torque_z_normalized",
     )),
     ("Control effort", ("translation_effort_ns", "attitude_effort_nms")),
+    ("Control ownership", ("control_mode", "manual_assisted", "manual_steps", "automatic_steps")),
+    ("Manual recovery", ("recovery_state", "recovery_id", "recovery_event", "recovery_failure")),
     ("Navigation", ("navigation_goal_index", "nbv_goal_reached_event")),
     ("Coverage", (
         "cycle_id", "coverage_fraction", "new_coverage", "cycle_completed",
-        "unique_coverage_fraction", "coverage_target",
+        "unique_coverage_fraction", "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
     )),
     ("Camera", ("camera_pointing_error_deg", "camera_aligned")),
     ("Task result", ("reward", "maneuver_reward", "task_success")),
@@ -100,16 +108,24 @@ TELEMETRY_CSV_GROUPS = (
     ("Safety", (
         "corridor_angle_deg", "keepout_violation", "corridor_violation", "velocity_violation",
         "angular_velocity_violation", "outside_range",
+        "collision_detected", "collision_monitor_available", "safety_failed",
     )),
 )
 
 EPISODE_CSV_GROUPS = (
     ("Episode and status", (
         "episode_id", "seed", "steps", "duration_s", "episode_status", "termination_reason", "partial",
+        "inspection_target",
     )),
     ("Task result", ("task_success", "episode_return", "maneuver_reward")),
+    ("Control ownership", ("manual_assisted", "manual_steps", "automatic_steps")),
+    ("Manual recovery", (
+        "recovery_count", "recovery_steps", "recovery_completed_count", "recovery_failed_count",
+        "recovery_state", "recovery_failure",
+    )),
     ("Coverage", (
-        "final_coverage", "unique_coverage_fraction", "completed_cycles", "time_to_coverage_target_s",
+        "final_coverage", "unique_coverage_fraction", "mirror_coverage_fraction", "sunshield_coverage_fraction",
+        "completed_cycles", "time_to_coverage_target_s",
     )),
     ("Navigation", ("nbv_goals_reached",)),
     ("Distance control", ("min_range_m", "standoff_mae_m", "standoff_max_error_m")),
@@ -128,6 +144,7 @@ EPISODE_CSV_GROUPS = (
     ("Safety violations", (
         "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
         "angular_velocity_violation_count", "outside_range_count",
+        "collision_count", "collision_steps", "collision_monitor_available", "safety_failed",
     )),
 )
 
@@ -156,11 +173,17 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
     for source, columns in VECTOR_TELEMETRY_COLUMNS:
         row.update(dict(zip(columns, _extract_env_vector(telemetry, source, index), strict=True)))
     for key in (
-        "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "coverage_target",
+        "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction",
+        "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
+    row["inspection_target"] = telemetry.get("inspection_target", "whole")
+    for key, default in INTERACTIVE_TELEMETRY_DEFAULTS.items():
+        row[key] = _extract_env_value(telemetry.get(key, default), index)
+    if row["inspection_target"] != "whole":
+        row.update(task_success=None, coverage_target=None)
     return row
 
 
@@ -195,18 +218,8 @@ def _as_numpy(value: Any) -> Any:
 
 
 # =============================================================================
-# SHARED FILE SERIALIZATION
+# MERGING INDEPENDENT EPISODE RECORDINGS
 # =============================================================================
-def json_safe(value: Any) -> Any:
-    """Replace non-finite floats in dictionaries and lists so the result is strict JSON."""
-
-    if isinstance(value, dict):
-        return {key: json_safe(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [json_safe(item) for item in value]
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
 
 
 def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_budget=False):
@@ -235,6 +248,19 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
         number = 0
         for source, status, source_manifest in zip(sources, statuses, manifests, strict=True):
             remap = {}
+
+            def normalize_control_row(row, counts):
+                """Upgrade older assisted-flight rows consistently in both merged CSV and JSONL."""
+                row['episode_id'] = remap[int(row['episode_id'])]
+                row.setdefault('control_mode', 'automatic')
+                key = row['episode_id']
+                total, manual = counts.get(key, (0, 0))
+                counts[key] = total + 1, manual + int(row['control_mode'] == 'manual')
+                row.setdefault('manual_assisted', counts[key][1] > 0)
+                row.setdefault('manual_steps', counts[key][1])
+                row.setdefault('automatic_steps', counts[key][0] - counts[key][1])
+                return row
+
             for summary in status.get('summaries', []):
                 number += 1
                 remap[int(summary['episode_id'])] = number
@@ -245,15 +271,30 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                 summaries.append({**summary, 'episode_id': number})
             with (source / 'telemetry.csv').open(newline='', encoding='utf-8') as rows:
                 reader = csv.DictReader(rows)
-                if tuple(reader.fieldnames or ()) != TELEMETRY_CSV_COLUMNS:
+                previous_columns = tuple(c for c in TELEMETRY_CSV_COLUMNS
+                                         if c not in INTERACTIVE_TELEMETRY_DEFAULTS)
+                manual_columns = tuple(c for c in previous_columns
+                                       if c not in ("manual_steps", "automatic_steps"))
+                prior_columns = tuple(c for c in manual_columns
+                                      if c not in ("control_mode", "manual_assisted"))
+                legacy_columns = tuple(c for c in prior_columns
+                                       if c not in ("mirror_coverage_fraction", "sunshield_coverage_fraction"))
+                if tuple(reader.fieldnames or ()) not in (
+                        TELEMETRY_CSV_COLUMNS, previous_columns, manual_columns, prior_columns, legacy_columns):
                     raise ValueError('Parallel telemetry columns differ from the current CSV contract')
+                manual_counts = {}
                 for row in reader:
-                    row['episode_id'] = remap[int(row['episode_id'])]
-                    writer.writerow(row)
+                    writer.writerow(normalize_control_row(row, manual_counts))
+            for summary in summaries:
+                if summary['episode_id'] in manual_counts:
+                    total, manual = manual_counts[summary['episode_id']]
+                    summary.setdefault('manual_assisted', manual > 0)
+                    summary.setdefault('manual_steps', manual)
+                    summary.setdefault('automatic_steps', total - manual)
             with (source / 'telemetry.jsonl').open(encoding='utf-8') as rows:
+                json_counts = {}
                 for line in rows:
-                    row = json.loads(line)
-                    row['episode_id'] = remap[int(row['episode_id'])]
+                    row = normalize_control_row(json.loads(line), json_counts)
                     offsets.setdefault(str(row['episode_id']), json_file.tell())
                     json_file.write(json.dumps(row, allow_nan=False) + '\n')
                     count += 1
@@ -265,6 +306,7 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
     complete = all(status.get('state') == 'completed' for status in statuses)
     state = 'completed' if complete else 'stopped'
     manifest = {**first, 'run_id': run_id or output.parent.name, 'parallel_sources': list(map(str, sources)),
+                'telemetry_schema': TELEMETRY_SCHEMA_VERSION, 'episode_schema': EPISODE_METRICS_SCHEMA_VERSION,
                 'arguments': {**first['arguments'], 'episodes': len(summaries)},
                 'telemetry_path': str(output / 'telemetry.csv'), 'episode_metrics_path': str(output / 'episodes.csv'),
                 'gate_path': str(output / 'gate.json')}
@@ -273,43 +315,37 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
         manifest.update(per_episode_step_budgets=budgets,
                         mission={**first['mission'], 'episode_length_steps': maximum},
                         arguments={**manifest['arguments'], 'max_steps': maximum})
-    mission = first['mission']
-    applicable = complete and not mission['continuous_inspection'] and not any(s['partial'] for s in summaries)
-    gate = (compute_gate_summary(summaries, min_episodes=first['arguments'].get('gate_min_episodes', 1),
-                standoff_target_m=mission['standoff_m'], coverage_target=mission['coverage_target'],
-                require_abort_episode=first['arguments'].get('abort_every', 0) > 0)
-            if applicable else {'gate_green': False, 'reason': 'continuous inspection or incomplete run'})
+    gate = _build_run_gate(summaries, mission=manifest['mission'], arguments=manifest['arguments'],
+                           completed=complete, metadata=manifest)
     atomic_json(output / 'manifest.json', manifest)
-    atomic_json(output / 'gate.json', {**gate, 'applicable': applicable, 'run_id': manifest['run_id'],
-        'artifact_schemas': {'telemetry': TELEMETRY_SCHEMA_VERSION, 'episode_metrics': EPISODE_METRICS_SCHEMA_VERSION},
-        'scene': manifest.get('scene', {}), 'runtime': manifest.get('runtime', {})})
+    atomic_json(output / 'gate.json', gate)
     atomic_json(output / 'status.json', {'state': state, 'saved_rows': count, 'latest': latest,
                 'summaries': summaries, 'episode_offsets': offsets, 'flight_budgets': flight_budgets,
                 'updated_at': time.time(), 'error': None})
 
 
-def read_json(path, default=None):
-    """Read JSON, using the default only for a missing file; malformed records remain errors."""
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return default
-
-
-def atomic_json(path: Path, value: Any) -> None:
-    """Write and sync a temporary JSON file, then replace the destination for concurrent readers."""
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
-    try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            json.dump(json_safe(value), stream, allow_nan=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+def _build_run_gate(summaries, *, mission, arguments, completed, metadata):
+    """Apply one qualification contract to a recorded flight or a merged set of episode records."""
+    eligible = (completed and not mission['continuous_inspection'] and bool(summaries)
+                and not any(summary['partial'] for summary in summaries))
+    regional = mission.get('inspection_target', 'whole') != 'whole'
+    assisted = any(summary.get('manual_assisted', False) for summary in summaries)
+    if eligible or ((regional or assisted) and summaries):
+        gate = compute_gate_summary(summaries, min_episodes=arguments.get('gate_min_episodes', 1),
+            standoff_target_m=mission['standoff_m'], coverage_target=mission['coverage_target'],
+            require_abort_episode=arguments.get('abort_every', 0) > 0)
+    else:
+        gate = {'gate_green': False, 'reason': 'continuous inspection or incomplete run'}
+    if regional:
+        gate.update(gate_green=False if assisted and gate.get('safety_failed') else None,
+                    reason='Regional coverage acceptance is not defined')
+    if assisted:
+        gate.update(gate_green=False if gate.get('safety_failed') else None,
+                    reason='Manual assistance; this run is not an autonomous qualification')
+    gate.update(applicable=eligible and not regional and not assisted, run_id=metadata['run_id'],
+        artifact_schemas={'telemetry': TELEMETRY_SCHEMA_VERSION, 'episode_metrics': EPISODE_METRICS_SCHEMA_VERSION},
+        scene=metadata.get('scene', {}), runtime=metadata.get('runtime', {}))
+    return gate
 
 
 # =============================================================================
@@ -391,6 +427,17 @@ class FlightRunRecorder:
         row.setdefault("completed_cycles", 0)
         row.setdefault("unique_coverage_fraction", row["coverage_fraction"])
         row.setdefault("coverage_target", self.cfg.coverage_target)
+        row.setdefault("inspection_target", self.cfg.inspection_target)
+        row.setdefault("control_mode", "automatic")
+        row.setdefault("manual_assisted", False)
+        for key, default in INTERACTIVE_TELEMETRY_DEFAULTS.items():
+            row.setdefault(key, default)
+        if row["manual_assisted"]:
+            row["task_success"] = None
+        if row["inspection_target"] != self.cfg.inspection_target:
+            raise ValueError("Recorded inspection_target differs from the mission configuration")
+        if self.cfg.inspection_target != "whole":
+            row.update(task_success=None, coverage_target=None)
         row.setdefault("episode_status", "running")
         # Current environments supply maneuver events. Older/synthetic producers are assigned one legacy abort.
         row.setdefault("abort_id", int(bool(row.get("abort_requested"))))
@@ -404,6 +451,12 @@ class FlightRunRecorder:
 
         # Metrics selects eligible camera errors; SQLite retains them for the episode's exact P95.
         pointing_error = self.episode_metrics.append(row)
+        row["manual_assisted"] = self.episode_metrics.values["manual_assisted"]
+        row["manual_steps"] = self.episode_metrics.values["manual_steps"]
+        row["automatic_steps"] = self.episode_metrics.values["automatic_steps"]
+        row["safety_failed"] = self.episode_metrics.values["safety_failed"]
+        if row["manual_assisted"]:
+            row["task_success"] = None
         row["episode_return"] = self.episode_metrics.values["episode_return"]
         row["completed_cycles"] = self.episode_metrics.values["completed_cycles"]
         if pointing_error is not None:
@@ -417,6 +470,27 @@ class FlightRunRecorder:
         if time.monotonic() - self.last_flush >= 1:
             self.flush(state="running")
         return row
+
+    def note_runtime_failure(self, reason: str, *, recovery=None) -> None:
+        """Annotate the last valid step after a runtime error; never invent another physics sample."""
+        if self.closed or self.episode_metrics is None or not self.episode_metrics.count:
+            return
+        status = dict(recovery or {})
+        active = status.get("recovery_state", self.latest.get("recovery_state")) in {"retreat", "return", "failed"}
+        if active:
+            status.update(recovery_state="failed", recovery_event="failed",
+                          recovery_failure=status.get("recovery_failure") or reason)
+            for key in ("recovery_state", "recovery_id", "recovery_event", "recovery_failure"):
+                if key in status:
+                    self.latest[key] = status[key]
+            self.episode_metrics.record_recovery_outcome(self.latest)
+        values = self.episode_metrics.values
+        values["manual_assisted"] |= bool(status.get("manual_assisted"))
+        values["safety_failed"] |= active or bool(status.get("safety_failed"))
+        values["task_success"] = None if values["manual_assisted"] else False
+        self.latest.update(manual_assisted=values["manual_assisted"], safety_failed=values["safety_failed"],
+                           task_success=values["task_success"])
+        # end_episode() rewrites this final CSV row and failed lifecycle, preserving live JSONL offsets.
 
     def end_episode(self, *, partial: bool = False, reason: str | None = None) -> None:
         """Save a completed or interrupted episode; an empty episode produces no summary."""
@@ -481,26 +555,8 @@ class FlightRunRecorder:
         try:
             self.end_episode(partial=True, reason="error" if error else "manual_stop")
 
-            # Continuous inspection, partial episodes and interrupted runs do not qualify for the mission gate.
-            gate_applicable = (
-                state == "completed" and not self.cfg.continuous_inspection
-                and bool(self.summaries) and not any(summary["partial"] for summary in self.summaries)
-            )
-            if gate_applicable:
-                gate = compute_gate_summary(
-                    self.summaries, min_episodes=self.args.gate_min_episodes,
-                    standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
-                    require_abort_episode=self.args.abort_every > 0,
-                )
-            else:
-                gate = {"gate_green": False, "applicable": False, "reason": "continuous inspection or incomplete run"}
-            gate.update(
-                applicable=gate_applicable, run_id=self.run_id,
-                artifact_schemas={
-                    "telemetry": TELEMETRY_SCHEMA_VERSION, "episode_metrics": EPISODE_METRICS_SCHEMA_VERSION,
-                },
-                scene=self.metadata["scene"], runtime=self.metadata["runtime"],
-            )
+            gate = _build_run_gate(self.summaries, mission=asdict(self.cfg), arguments=vars(self.args),
+                                   completed=state == "completed", metadata=self.metadata)
             atomic_json(Path(self.paths["gate_path"]), gate)
             self.flush(state=state, error=error)
             return dict(self.metadata, gate=gate)

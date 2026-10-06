@@ -13,7 +13,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 from gpu.gpu_limits import account_limits, validate_resources
 
 TERMINAL = {
@@ -129,7 +129,11 @@ class SlurmJobs:
                 if persist:
                     persist()
                 maximum = self.limits()['partitions'].get('cpu', {}).get('max_wall_minutes')
-                coordinator_minutes = minutes + 1440  # Queue/profile allowance; no GPU held while waiting.
+                # A blanket extra day can prevent even a short task fitting before scheduled maintenance.
+                # Bound queue/profiling allowance to one hour per requested stage; GPU time stays unchanged.
+                stages = (json.loads(Path(preparation['request_path']).read_text()).get('stages', [])
+                          if preparation.get('kind') == 'learning' else ['flight'])
+                coordinator_minutes = minutes + 60 * max(1, len(stages))
                 if maximum:
                     coordinator_minutes = min(coordinator_minutes, maximum)
                 command = self.job_command('jwst-gpu-prepare', partition='cpu', slices=0,

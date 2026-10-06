@@ -31,8 +31,18 @@ CONTRACT_FIELDS = (
 
 def mission_contract(mission) -> dict:
     """Freeze physics, action scaling and observation units; omit reward weights and episode duration."""
+    if mission.inspection_target != "whole":
+        raise ValueError("BC currently requires whole-target inspection; regional training is not qualified")
     values = asdict(mission)
-    return json.loads(json.dumps({name: values[name] for name in CONTRACT_FIELDS}, allow_nan=False))
+    contract = {name: values[name] for name in CONTRACT_FIELDS}
+    # Absence means historical directional guidance. Keep old checkpoint fingerprints valid.
+    if mission.survey_mode == "regions":
+        contract["survey_mode"] = "regions"
+    if mission.external_dynamics is not None:
+        contract["external_dynamics"] = mission.external_dynamics
+    if mission.asset_baseline is not None:
+        contract["asset_baseline"] = mission.asset_baseline
+    return json.loads(json.dumps(contract, allow_nan=False))
 
 
 def contract_hash(value: dict) -> str:
@@ -160,8 +170,14 @@ def read_checkpoint(path: str | Path) -> dict:
     if type(history_steps) is not int or not 1 <= history_steps <= 32:
         raise ValueError("Invalid checkpoint history length")
     contract = payload.get("mission_contract")
-    if not isinstance(contract, dict) or set(contract) != set(CONTRACT_FIELDS):
+    if (not isinstance(contract, dict)
+            or set(contract) - {"survey_mode", "external_dynamics", "asset_baseline"} != set(CONTRACT_FIELDS)
+            or contract.get("survey_mode", "directional") not in ("directional", "regions")):
         raise ValueError("Incomplete BC physics/normalization contract")
+    if "external_dynamics" in contract and not isinstance(contract["external_dynamics"], dict):
+        raise ValueError("Invalid BC external dynamics contract")
+    if "asset_baseline" in contract and not isinstance(contract["asset_baseline"], dict):
+        raise ValueError("Invalid BC asset baseline contract")
     if payload.get("contract_hash") != contract_hash(contract):
         raise ValueError("BC contract fingerprint mismatch")
     weights = payload.get("state_dict")

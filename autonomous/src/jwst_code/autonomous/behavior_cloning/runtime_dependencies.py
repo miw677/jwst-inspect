@@ -29,7 +29,7 @@ def enable_learning_packages():
     return directory
 
 
-def check_learning_dependencies(stages):
+def check_learning_dependencies(stages, *, training_automl=True):
     """Check direct pins and installed packages' declared requirements; record resolved runtime versions."""
     directory = enable_learning_packages()
     versions, locations = {}, {}
@@ -38,7 +38,7 @@ def check_learning_dependencies(stages):
             module = importlib.import_module(name)
             versions[name] = module.__version__
             locations[name] = str(module.__file__)
-        if set(stages) & {"optimize", "train"}:
+        if "optimize" in stages or "train" in stages and training_automl:
             from packaging.requirements import Requirement
             from packaging.utils import canonicalize_name
 
@@ -58,10 +58,13 @@ def check_learning_dependencies(stages):
                 locations[name] = str(distribution.locate_file(""))
                 if name not in visited:
                     visited.add(name)
+                    # Metadata can exist while a native extension cannot load (for example, a
+                    # different Python/NumPy ABI). Check the declared analysis package itself too.
+                    module_name = {"optuna": "optuna", "scikit-learn": "sklearn"}.get(name)
+                    if module_name:
+                        importlib.import_module(module_name)
                     pending.extend(Requirement(value) for value in (distribution.requires or []))
-            # Import catches native/linker failures that installed distribution metadata cannot detect.
-            importlib.import_module("optuna")
-    except (ImportError, OSError, RuntimeError, metadata.PackageNotFoundError) as exc:
+    except (ImportError, OSError, RuntimeError, ValueError, metadata.PackageNotFoundError) as exc:
         target = str(directory) if directory else "a directory selected with JWST_LEARNING_PACKAGES"
         raise RuntimeError(
             f"BC dependency preflight failed in {sys.executable}: {exc}. "

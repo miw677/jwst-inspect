@@ -2,7 +2,7 @@
 
 Group 1 owns the target geometry, materials, labels, collision meshes, lights and authored zone radii.
 The local composition adds the Inspector, cameras and space background without using Simple.
-Zone radii come from the composed USD; the visual target center remains the documented v1.1 constant.
+Zone radii and the target's visual bounding centre come from the composed USD.
 USD imports stay inside scene functions so configuration conversion works without Isaac installed.
 """
 
@@ -20,9 +20,10 @@ from interface.group1.group1_inspector import inspector_mission
 # ========================================================================================================
 # PUBLISHED ASSET, MOUNT LOCATION AND ZONE NAMES
 # ========================================================================================================
-DEFAULT_GROUP1_SCENE_USD = Path(__file__).with_name("group1_scene") / "group1_scene.usda"
+DEFAULT_GROUP1_SCENE_USD = Path(__file__).with_name("group1_scene") / "solar_scene.usda"
 GROUP1_SCENE_FILES = {
     "jwst": DEFAULT_GROUP1_SCENE_USD.with_name("jwst_scene.usda"),
+    "roman": DEFAULT_GROUP1_SCENE_USD.with_name("roman_scene.usda"),
     "solar": DEFAULT_GROUP1_SCENE_USD,
 }
 GROUP1_SCENE_MODES = tuple(GROUP1_SCENE_FILES)
@@ -33,8 +34,7 @@ GROUP1_ZONE_NAMES = (
     ("outer", "ApproachCorridor"), ("keepout", "KeepOutShell"), ("standoff", "StandoffShell"),
     ("mirror", "MirrorSurvey"), ("sunshield", "SunshieldSurvey"),
 )
-# Documented v1.1 center in the mounted world's local axes, in metres; it is not measured at load time.
-# Keep it separate from the authored safety-zone origin and review it when the published asset changes.
+# Default only for programmatically constructed specs; mounted scenes measure their actual render geometry.
 GROUP1_VISUAL_TARGET_CENTER_M = (-4.460, 0.000, 5.229)
 
 
@@ -43,7 +43,7 @@ GROUP1_VISUAL_TARGET_CENTER_M = (-4.460, 0.000, 5.229)
 # ========================================================================================================
 @dataclass(frozen=True, slots=True)
 class Group1SceneSpec:
-    """Authored zone measurements plus the version-specific visual center, in metres and mount-local axes."""
+    """Authored zones and measured visual centre, in metres and mount-local axes."""
 
     # Source identity and the shared safety-zone center.
     source_usd: str
@@ -57,7 +57,7 @@ class Group1SceneSpec:
     mirror_survey_m: float
     sunshield_survey_m: float
 
-    # Visual pointing uses the documented target center, independently of the safety origin.
+    # Visual pointing uses the target centre, independently of the safety origin.
     visual_target_center_m: tuple[float, float, float] = GROUP1_VISUAL_TARGET_CENTER_M
 
     def __post_init__(self) -> None:
@@ -84,7 +84,7 @@ def mount_group1_scene(
 ) -> Group1SceneSpec:
     """Reference the composed Group 1 scene, validate its Inspector/cameras and return its zone contract.
 
-    Select the independent JWST or Solar composition before loading. An explicit USD path
+    Select the independent JWST, Roman or Solar composition before loading. An explicit USD path
     overrides that default. Isaac Lab owns the solver; geometry and lighting come from the chosen file.
     """
     if scene_mode not in GROUP1_SCENE_MODES:
@@ -103,7 +103,10 @@ def mount_group1_scene(
 
     # Reference the published default world, including its asset hierarchy and relative dependencies.
     mounted_world = stage.DefinePrim(mount_prim, "Xform")
-    mounted_world.GetReferences().AddReference(source_usd)
+    from interface.group1.asset_baseline import bind_scene_assets
+
+    bound_source, bound_layers = bind_scene_assets(source_usd)
+    mounted_world.GetReferences().AddReference(bound_source)
     mounted_world.SetCustomDataByKey("group1_source_usd", source_usd)
 
     # Each composition owns its Inspector model and cameras.
@@ -130,7 +133,7 @@ def read_group1_scene_spec(
 
     Centers are converted from world coordinates to the mount's local axes. Radii retain the published
     metre-valued sphere attributes; the compatible asset supplies their derived-radius provenance.
-    The visual target center comes from the version constant, independently of these measured centers.
+    The visual target centre is measured independently from target render bounds.
     """
     from pxr import Usd, UsdGeom
 
@@ -157,7 +160,7 @@ def read_group1_scene_spec(
         keepout_m=measurements["keepout"][0], standoff_m=measurements["standoff"][0],
         outer_range_m=measurements["outer"][0],
         mirror_survey_m=measurements["mirror"][0], sunshield_survey_m=measurements["sunshield"][0],
-        visual_target_center_m=GROUP1_VISUAL_TARGET_CENTER_M,
+        visual_target_center_m=_target_visual_center(stage, mount_prim),
     )
 
 
@@ -219,3 +222,22 @@ def _read_zone_radius_and_center(
     center_world_m = zone_to_world.ExtractTranslation()
     center_mount_m = world_to_mount.Transform(center_world_m)
     return radius_m, tuple(float(center_mount_m[index]) for index in range(3))
+
+
+def _target_visual_center(stage, mount_prim):
+    """Measure only target render geometry; cameras, Inspector, lights and safety zones are excluded."""
+    from pxr import Gf, Usd, UsdGeom
+
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+    bounds = Gf.Range3d()
+    root = stage.GetPrimAtPath(mount_prim)
+    for child in root.GetChildren():
+        if child.GetName() in ("Inspector", "Zones", "InspectionZonesV2", "SpaceBackground", "Environment"):
+            continue
+        if any(prim.IsA(UsdGeom.Mesh) for prim in Usd.PrimRange(child)):
+            box = cache.ComputeRelativeBound(child, root).ComputeAlignedRange()
+            if not box.IsEmpty():
+                bounds.UnionWith(box)
+    if bounds.IsEmpty():
+        raise ValueError("Group 1 scene has no target render bounds")
+    return tuple(bounds.GetMidpoint())

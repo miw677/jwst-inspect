@@ -4,7 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 import math
 
-from autonomous.environment.parameter_settings import CONTROL_GRIDS, snap_control_value
+from autonomous.environment.parameter_settings import CONTROL_GRIDS
 
 
 DEFAULT_LEARNING_RATE = 0.0003
@@ -72,19 +72,19 @@ def training_space(overrides=None):
     return result
 
 
-def suggest_parameters(trial, space):
+def suggest_parameters(trial, space, *, resolution=None):
     """Sample continuous, quantized or categorical choices and return values in native control units."""
     result = {}
     for name, item in space.items():
         if item["kind"] == "categorical":
             result[name] = trial.suggest_categorical(name, item["choices"])
         else:
-            grid = CONTROL_GRIDS.get(name)
+            grid = (CONTROL_GRIDS if resolution is None else resolution).get(name)
             if grid:
                 # Degree distributions avoid floating-point radian steps truncating the upper endpoint.
                 low, high = (round(item[key] * grid["scale"], 12) for key in ("low", "high"))
                 chosen = trial.suggest_float(name, low, high, step=grid["step"])
-                result[name] = snap_control_value(name, chosen / grid["scale"])
+                result[name] = round(round(chosen / grid["step"]) * grid["step"], 12) / grid["scale"]
             else:
                 options = {"step": item["step"]} if item.get("step") else {"log": item.get("log", False)}
                 result[name] = trial.suggest_float(name, item["low"], item["high"], **options)

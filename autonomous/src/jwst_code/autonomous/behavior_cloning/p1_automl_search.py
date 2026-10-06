@@ -17,18 +17,21 @@ from autonomous.behavior_cloning.flight_cases import (
     EXPERIMENT_SCHEMA,
     scenario_suite,
     selected_scenarios,
+    validate_episode_count,
     validate_experiment,
 )
-from autonomous.environment.parameter_settings import PARAMETER_NAMES, CONTROL_GRIDS, control_space, snap_control_value
+from autonomous.environment.parameter_settings import (
+    PARAMETER_NAMES, CONTROL_GRIDS, control_grid, control_space, snap_control_value,
+)
 from autonomous.environment.definitions import FreeFlyerConfig
-from autonomous.evaluation.recorder import atomic_json
+from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, require_optuna, suggest_parameters
-from interface.dashboard.dashboard_config import mission_config, validate_config
+from interface.run_config import VERSION as RUN_CONFIG_SCHEMA, mission_config, validate_config
 from interface.group1.group1_inspector import PHYSICS_PROFILE
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SETTINGS_SCHEMA = "jwst-scripted-tuning-v7"
+SETTINGS_SCHEMA = "jwst-scripted-tuning-v8"
 SETTINGS_FIELDS = frozenset({
     "schema", "base_config", "actuator_assumption", "physical_profile", "bounds", "limits",
     "budget", "startup_trials", "seed", "initial_parameters", "scenarios", "validation_scenarios",
@@ -37,16 +40,34 @@ SETTINGS_FIELDS = frozenset({
 SIMPLE_PHYSICS_PROFILE = "simple-isotropic-v1"
 
 
+TEACHER_SPEED_DEPENDENCIES = {
+    name: "velocity_limit_mps" for name in ("approach_speed_mps", "orbit_speed_mps", "abort_speed_mps")
+}
+
+
+def teacher_control_space(config, overrides=None):
+    """Validate searched teacher speeds against their shared, sampled safety ceiling."""
+    space = control_space(config, overrides)
+    ceiling = space["velocity_limit_mps"]
+    for name in TEACHER_SPEED_DEPENDENCIES:
+        if space[name]["value"] > ceiling["value"]:
+            raise ValueError(f"{name} starting value must not exceed the starting speed limit")
+        if space[name]["low"] > ceiling["low"]:
+            raise ValueError(f"{name} lower search bound must not exceed the speed-limit lower bound")
+    return space
+
+
 def example_settings(*, scene="group1", seed=20260904) -> dict:
-    """Build an ideal-wrench study with scene-specific mass/inertia-scaled actuator ranges."""
+    """Build a teacher search with scene-specific speed, ideal force and torque ranges."""
     config = validate_config({"scene": scene, "controller": "scripted", "stream": False,
                               "capture": {"enabled": False}, "seed": seed, "episodes": 4,
                               "episode_length_steps": 12000})
+    space = teacher_control_space(config)
     return {
         "schema": SETTINGS_SCHEMA, "base_config": config,
         "actuator_assumption": "Ideal independent world-axis force and torque; no nozzle or fuel constraints",
         "physical_profile": PHYSICS_PROFILE if scene == "group1" else SIMPLE_PHYSICS_PROFILE,
-        "bounds": {name: [item["low"], item["high"]] for name, item in control_space(config).items()},
+        "bounds": {name: [item["low"], item["high"]] for name, item in space.items()},
         "limits": asdict(AcceptanceLimits.for_mission(mission_config(FreeFlyerConfig(), config))),
         "budget": 24, "startup_trials": initial_exploration_sets(24), "seed": seed,
         "initial_parameters": {},
@@ -63,13 +84,17 @@ def validate_settings(raw: dict) -> dict:
     settings = deepcopy(raw)
     settings["startup_trials"] = initial_exploration_sets(settings["budget"])
     config = validate_config(settings["base_config"])
+    if config["schema"] != RUN_CONFIG_SCHEMA:
+        raise ValueError("New teacher studies require a current run configuration; preserve historical studies separately")
+    if config["inspection_target"] != "whole":
+        raise ValueError("Teacher search currently qualifies whole-target inspection only")
     if config["controller"] != "scripted" or config["capture"]["enabled"] or config["stream"]:
         raise ValueError("Tuning requires Scripted, headless numerical flights with capture disabled")
     settings["base_config"] = config
     expected_profile = PHYSICS_PROFILE if config["scene"] == "group1" else SIMPLE_PHYSICS_PROFILE
     if settings["physical_profile"] != expected_profile:
         raise ValueError("Physics profile changed; create and qualify a new teacher study")
-    permitted = control_space(config)
+    permitted = teacher_control_space(config)
     if (not isinstance(settings["bounds"], dict)
             or set(settings["bounds"]) != set(PARAMETER_NAMES)):
         raise ValueError("Search bounds must include all and only registered control/planning/actuator parameters")
@@ -79,7 +104,8 @@ def validate_settings(raw: dict) -> dict:
                        or not math.isfinite(value)
                        or not permitted[name]["minimum"] <= value <= permitted[name]["maximum"]
                        for value in bounds)
-                or bounds[0] >= bounds[1]):
+                or bounds[0] > bounds[1]
+                or (bounds[0] == bounds[1] and permitted[name]["minimum"] != permitted[name]["maximum"])):
             raise ValueError(f"Invalid bounds for {name}")
     initial = settings["initial_parameters"]
     if not isinstance(initial, dict) or set(initial) - set(settings["bounds"]):
@@ -88,7 +114,7 @@ def validate_settings(raw: dict) -> dict:
         if type(value) not in (int, float) or not settings["bounds"][name][0] <= value <= settings["bounds"][name][1]:
             raise ValueError("Starting values must lie inside search bounds")
     # One registry validates the API, authored studies and the native-unit quantization contract.
-    control_space(config, {name: {"low": bounds[0], "high": bounds[1],
+    teacher_control_space(config, {name: {"low": bounds[0], "high": bounds[1],
                                  "value": initial.get(name, permitted[name]["value"])}
                            for name, bounds in settings["bounds"].items()})
     AcceptanceLimits(**settings["limits"])
@@ -110,14 +136,17 @@ def validate_settings(raw: dict) -> dict:
 
 def optimization_settings(options):
     """Resolve UI search choices into a frozen study while preserving physical and acceptance requirements."""
+    validate_episode_count(options["validation_episodes"], options["scenarios"], "validate")
     settings = example_settings(scene="simple" if options["scene"] == "simple" else "group1", seed=options["seed"])
     settings["base_config"].update(episode_length_steps=options["steps"],
-                                    group1_scene_mode="jwst" if options["scene"] == "jwst" else "solar",
-                                    continuous=options.get("continuous", True))
+                                    group1_scene_mode="solar" if options["scene"] == "simple" else options["scene"],
+                                    continuous=options.get("continuous", True),
+                                    survey_mode=options.get("survey_mode", "regions"),
+                                    solar_dynamics=options.get("solar_dynamics", False))
     settings.update(budget=options["trials"], startup_trials=initial_exploration_sets(options["trials"]))
     if "wall_minutes" in options:
         settings["timeout_seconds"] = options["wall_minutes"] * 60
-    space = control_space(settings["base_config"], options["parameter_space"])
+    space = teacher_control_space(settings["base_config"], options["parameter_space"])
     settings["bounds"] = {name: [item["low"], item["high"]] for name, item in space.items()}
     # Starting values may differ from the scene defaults; the native plan always overrides linked UI fields.
     settings["initial_parameters"] = {name: item["value"] for name, item in space.items()}
@@ -132,7 +161,7 @@ def run_study(settings: dict, output, *, runner) -> dict:
     """Search and qualify a teacher using the caller's runner; retain resumable measured artifacts."""
     settings = validate_settings(settings)
     output = Path(output).expanduser().resolve()
-    baseline = {name: item["value"] for name, item in control_space(settings["base_config"]).items()}
+    baseline = {name: item["value"] for name, item in teacher_control_space(settings["base_config"]).items()}
     baseline.update(settings["initial_parameters"])
     source_hashes = {
         path.relative_to(PROJECT_ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -143,7 +172,8 @@ def run_study(settings: dict, output, *, runner) -> dict:
     source_hashes[profile_path.relative_to(PROJECT_ROOT).as_posix()] = hashlib.sha256(profile_path.read_bytes()).hexdigest()
     search = ParameterSearch(output / "search.json", settings["bounds"], baseline, budget=settings["budget"],
                             startup_trials=settings["startup_trials"], seed=settings["seed"],
-                            experiment_identity={"settings": settings, "source_sha256": source_hashes})
+                            experiment_identity={"settings": settings, "source_sha256": source_hashes},
+                            dependencies=TEACHER_SPEED_DEPENDENCIES, scene=settings["base_config"]["scene"])
     atomic_json(output / "settings.json", settings)
     baseline_path = output / "baseline.json"
     baseline_failure = {
@@ -246,30 +276,41 @@ class ParameterSearch:
     """
 
     def __init__(self, path, bounds, baseline, *, budget=24, startup_trials=None, seed=20260904,
-                 experiment_identity=None):
+                 experiment_identity=None, dependencies=None, scene="simple"):
         """Open an identical study or create a fresh one with the current controller as its first trial."""
         if startup_trials is None:
             startup_trials = initial_exploration_sets(budget)
         if (type(budget) is not int or budget < 1 or type(startup_trials) is not int
                 or not 1 <= startup_trials <= budget):
             raise ValueError("Initial exploration must fit within the positive set budget")
+        dependencies = {} if dependencies is None else dict(dependencies)
         if not bounds or set(bounds) != set(baseline):
-            raise ValueError("Baseline must name every searched parameter")
-        baseline = {name: snap_control_value(name, value) for name, value in baseline.items()}
+            raise ValueError("Baseline must name every searched parameter exactly once")
+        if any(name not in bounds or parent not in bounds or name == parent
+               or parent in dependencies for name, parent in dependencies.items()):
+            raise ValueError("Speed dependencies need independent searched ceiling parameters")
+        baseline = {name: snap_control_value(name, value, scene=scene) for name, value in baseline.items()}
         for name, interval in bounds.items():
             if (len(interval) != 2 or not all(math.isfinite(x) for x in interval)
-                    or not interval[0] < interval[1] or not interval[0] <= baseline[name] <= interval[1]):
+                    or interval[0] > interval[1] or not interval[0] <= baseline[name] <= interval[1]):
                 raise ValueError(f"Invalid search interval for {name}")
             if name in CONTROL_GRIDS and any(
-                not math.isclose(value, snap_control_value(name, value), rel_tol=1e-10, abs_tol=1e-12)
+                not math.isclose(value, snap_control_value(name, value, scene=scene), rel_tol=1e-10, abs_tol=1e-12)
                 for value in interval
             ):
                 raise ValueError(f"{name} bounds must align with the control grid")
+        for name, parent in dependencies.items():
+            parent_low = bounds[parent][0]
+            if bounds[name][0] > parent_low or baseline[name] > baseline[parent]:
+                raise ValueError("Target speed must fit every selected speed ceiling")
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         settings = {"bounds": bounds, "baseline": baseline, "budget": budget, "startup_trials": startup_trials,
                     "seed": seed, "sampler": "tpe", "experiment": experiment_identity or {},
-                    "resolution": {name: dict(CONTROL_GRIDS[name]) for name in bounds if name in CONTROL_GRIDS}}
+                    "resolution": {name: dict(control_grid(name, scene=scene))
+                                   for name in bounds if name in CONTROL_GRIDS}}
+        if dependencies or scene != "simple":
+            settings.update(dependencies=dependencies, scene=scene)
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest()
         fresh = not self.path.exists()
         if fresh:
@@ -312,7 +353,19 @@ class ParameterSearch:
         live = self.optuna.trial.Trial(self.study, running[-1]._trial_id) if running else self.study.ask()
         space = {name: {"kind": "float", "low": interval[0], "high": interval[1]}
                  for name, interval in sorted(settings["bounds"].items())}
-        parameters = suggest_parameters(live, space)
+        dependencies = settings.get("dependencies", {})
+        parameters = {}
+        # Sample ceilings first, then construct legal conditional target-speed ranges on the same grid.
+        parents = sorted(set(dependencies.values()))
+        order = parents + [name for name in space if name not in parents]
+        for name in order:
+            item = dict(space[name])
+            if name in dependencies:
+                item["high"] = snap_control_value(
+                    name, min(item["high"], parameters[dependencies[name]]), direction="lower",
+                    scene=settings.get("scene", "simple"),
+                )
+            parameters.update(suggest_parameters(live, {name: item}, resolution=settings.get("resolution")))
         trial = {"index": len(trials), "number": live.number, "parameters": parameters,
                  "method": ("baseline" if not trials else "random" if len(trials) < settings["startup_trials"]
                             else "optuna_" + settings["sampler"]),
@@ -367,8 +420,12 @@ class ParameterSearch:
             try:
                 self.state["importance"] = self.optuna.importance.get_param_importances(
                     self.study, evaluator=self.optuna.importance.FanovaImportanceEvaluator(seed=0))
-            except (ValueError, RuntimeError):
+                self.state.pop("importance_error", None)
+            except (ImportError, ValueError, RuntimeError) as exc:
+                # Parameter importance is optional analysis, not a qualification condition.
+                # Optuna's fANOVA extra may be absent from an otherwise valid Isaac environment.
                 self.state["importance"] = {}
+                self.state["importance_error"] = str(exc)
             self._save()
         return max(feasible, key=lambda t: candidate_rank(t["result"])) if feasible else None
 

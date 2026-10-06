@@ -7,8 +7,9 @@ from autonomous.environment.definitions import TargetRelativeState
 from autonomous.environment.task_rules import evaluate_safety_and_outcome
 from autonomous.evaluation.recorder import FlightRunRecorder
 from autonomous.evaluation.recorder import TELEMETRY_CSV_GROUPS
-from interface.dashboard.dashboard_config import defaults
-from interface.dashboard.dashboard_config import validate_config
+from autonomous.evaluation.recorder import INTERACTIVE_TELEMETRY_DEFAULTS
+from interface.run_config import defaults
+from interface.run_config import validate_config
 from interface.group2.group2_adapter import serialize_inspector_state
 from pathlib import Path
 from types import SimpleNamespace
@@ -87,7 +88,8 @@ def store_pair(storage, step, *, frame_id=None, true_state=None):
 
 def row(step, **changes):
     # Leave optional cycle fields absent so the recorder can supply its legacy/configuration defaults.
-    optional_cycle_fields = {"cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target"}
+    optional_cycle_fields = {"cycle_id", "cycle_completed", "unique_coverage_fraction", "coverage_target", "inspection_target"}
+    optional_cycle_fields.update(INTERACTIVE_TELEMETRY_DEFAULTS)
     value = {field: 0 for _, fields in TELEMETRY_CSV_GROUPS for field in fields if field not in optional_cycle_fields}
     value.update(episode_id=1,seed=22,step=step,dt_s=.1,phase='inspect',backend='cpu-test',observation_version='test',
                  range_m=15+step*.001,position_x_m=15+step*.001,standoff_error_m=step*.001,
@@ -146,3 +148,23 @@ def install_loader_doubles(monkeypatch, *, load_error=None):
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def native_environment_config_builder(config_factory):
+    """Use the real native config builder with a lightweight config type, without starting/importing Kit.
+
+    Only this production function is compiled. Its task, policy and physical-configuration imports remain
+    real, so moving the function cannot turn configuration integration tests into copied implementations.
+    """
+    import argparse
+    import ast
+    from dataclasses import replace
+
+    source = Path(__file__).resolve().parents[1] / "interface/isaac/isaac_physx_bridge.py"
+    module = ast.parse(source.read_text(encoding="utf-8"))
+    function = next(node for node in module.body
+                    if isinstance(node, ast.FunctionDef) and node.name == "build_environment_config")
+    namespace = {"argparse": argparse, "Path": Path, "replace": replace,
+                 "IsaacInspectionEnvCfg": config_factory}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), "exec"), namespace)
+    return namespace["build_environment_config"]
