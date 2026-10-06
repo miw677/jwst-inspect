@@ -199,8 +199,14 @@ class IsaacInspectionEnv(DirectRLEnv):
             forces, torques = self.task.physical_wrench(self._read_inspector_state().quaternion_xyzw)
             self._forces_world_n[:] = forces[:, None, :]
             self._torques_world_nm[:] = torques[:, None, :]
+        forces = self._forces_world_n
+        if self.task.mission_cfg.relative_motion_model != "none":
+            # E.1: the environmental CW force is added per substep and never stored with thrust, so control
+            # effort, recorded actions and the propellant ledger exclude it.
+            environment = self.task.relative_motion_force(self._read_inspector_state())
+            forces = forces + environment[:, None, :].to(dtype=forces.dtype, device=forces.device)
         self._inspector.permanent_wrench_composer.set_forces_and_torques_index(
-            forces=self._forces_world_n,
+            forces=forces,
             torques=self._torques_world_nm,
             body_ids=self._body_ids,
             is_global=True,

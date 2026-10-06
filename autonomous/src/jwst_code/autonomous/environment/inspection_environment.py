@@ -28,6 +28,7 @@ from autonomous.environment.task_rules import (
     compute_termination_codes, cycle_completion_mask, episode_success, evaluate_safety_and_outcome,
     orbit_cruise_complete, update_mission_progress,
 )
+from autonomous.evaluation.propellant_ledger import STANDARD_GRAVITY_MPS2
 from autonomous.evaluation.recorder import build_telemetry_row
 
 
@@ -116,6 +117,13 @@ class InspectionEnvironment:
         self._command_queue: list[dict[str, Any]] = []
         self.delivered_commands: list[dict[str, Any]] = []
 
+        # Episode propellant and delta-v ledger (D.4), cumulative and float64. A control step contributes once,
+        # after prepare_action has produced its applied wrench and before step() records it.
+        self._thruster_impulse_ns = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
+        self._propellant_used_kg = torch.zeros_like(self._thruster_impulse_ns)
+        self._delta_v_used_mps = torch.zeros_like(self._thruster_impulse_ns)
+        self._ledger_pending = False
+
         self.thrusters = None
         self._applied_body_wrench = None
         self._wrench_sum = torch.zeros_like(self._commanded_actions)
@@ -147,6 +155,9 @@ class InspectionEnvironment:
         # Clear only the selected environments' actuator and task histories.
         self._action_buffer[:, env_ids, :] = 0
         self._observation_refill[env_ids] = True
+        self._thruster_impulse_ns[env_ids] = 0
+        self._propellant_used_kg[env_ids] = 0
+        self._delta_v_used_mps[env_ids] = 0
         if len(env_ids) == self.num_envs:
             self._command_queue.clear()
         self._episode_step_limit[env_ids] = self.mission_cfg.episode_length_steps
@@ -389,6 +400,7 @@ class InspectionEnvironment:
         self._action_buffer[:-1] = self._action_buffer[1:].clone()
         self._action_buffer[-1] = self._commanded_actions
         self._applied_actions = self._action_buffer[0].clone()
+        self._ledger_pending = True
         force = self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n
         torque = self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm
         if self.thrusters is None:
@@ -442,6 +454,7 @@ class InspectionEnvironment:
         if self._command_queue:
             # Fallback for callers that skip get_controller_inputs: deliver anything already overdue.
             self._deliver_due_commands(state, current_step_id - 1)
+        self._advance_propellant_ledger()
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (
@@ -608,6 +621,71 @@ class InspectionEnvironment:
         self._abort_succeeded |= abort_completed
         return torch.where(hovering, hover_error, torch.full_like(hover_error, float("nan")))
 
+    def _advance_propellant_ledger(self) -> None:
+        """Add this control step's impulse, propellant and delta-v to the episode ledger (D.4).
+
+        Valve model: impulse is thrust x on-time summed over valves (opposing valves both spend propellant),
+        propellant = impulse / (Isp g0), matching ThrusterActuation's own fuel decrement. Ideal actuation has
+        no propellant; its impulse is |applied net force| x dt. Delta-v divides each step's impulse by the mass
+        at the start of that step, which integrates to the rocket equation as dt -> 0.
+        """
+        if not self._ledger_pending:
+            return
+        self._ledger_pending = False
+        if self.thrusters is not None:
+            impulse = (self.thrusters.on_time_s.double() * self.thrusters.thrust.double()).sum(dim=1)
+            used = impulse / (self.thrusters.model["specific_impulse_s"] * STANDARD_GRAVITY_MPS2)
+        else:
+            force = self._applied_actions[:, :3].double() * self.mission_cfg.max_thrust_n
+            impulse = torch.linalg.norm(force, dim=1) * self.step_dt
+            used = torch.zeros_like(impulse)
+        mass_kg = self.mission_cfg.mass_kg - self._propellant_used_kg
+        self._delta_v_used_mps += impulse / mass_kg
+        self._thruster_impulse_ns += impulse
+        self._propellant_used_kg += used
+
+    # ====================================================================================================
+    # RELATIVE MOTION ABOUT THE TARGET (E.1)
+    # ====================================================================================================
+    def hill_rotation(self) -> torch.Tensor:
+        """Return the (3, 3) world-to-Hill rotation: rows are radial, along-track and cross-track in world axes."""
+        radial = torch.tensor(self.mission_cfg.hill_radial_axis_xyz, dtype=torch.float64, device=self.device)
+        along = torch.tensor(self.mission_cfg.hill_along_track_axis_xyz, dtype=torch.float64, device=self.device)
+        return torch.stack((radial, along, torch.linalg.cross(radial, along)))
+
+    def relative_motion_acceleration(self, state: TargetRelativeState) -> torch.Tensor:
+        """Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled.
+
+        Hill frame: x'' = 3n^2 x + 2n y', y'' = -2n x', z'' = -n^2 z (the same terms as
+        relative_dynamics.cw_acceleration, which the offline RK4 reference integrates).
+        """
+        position = torch.as_tensor(state.position_m, device=self.device)
+        if self.mission_cfg.relative_motion_model == "none":
+            return torch.zeros_like(position, dtype=torch.float32)
+        rotation = self.hill_rotation()
+        p = position.double() @ rotation.T
+        v = torch.as_tensor(state.linear_velocity_mps, device=self.device).double() @ rotation.T
+        n = self.mission_cfg.cw_mean_motion_radps
+        hill = torch.stack((3 * n * n * p[:, 0] + 2 * n * v[:, 1], -2 * n * v[:, 0], -n * n * p[:, 2]), dim=1)
+        return (hill @ rotation).to(position.dtype if position.is_floating_point() else torch.float32)
+
+    def relative_motion_force(self, state: TargetRelativeState) -> torch.Tensor:
+        """Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass."""
+        return self.relative_motion_acceleration(state) * self.mission_cfg.mass_kg
+
+    def _ledger_telemetry(self) -> dict[str, torch.Tensor]:
+        """Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model."""
+        modelled = self.thrusters is not None
+        nan = torch.full_like(self._propellant_used_kg, float("nan"))
+        return {
+            "thruster_impulse_ns": self._thruster_impulse_ns.clone(),
+            "propellant_used_kg": self._propellant_used_kg.clone() if modelled else nan,
+            "propellant_remaining_kg": self.thrusters.fuel_kg.clone() if modelled else nan.clone(),
+            "delta_v_used_mps": self._delta_v_used_mps.clone(),
+            "propellant_exhausted": (self.thrusters.exhausted.clone() if modelled
+                                     else torch.zeros_like(self._propellant_used_kg, dtype=torch.bool)),
+        }
+
     def _calculate_step_metrics(
         self, state: TargetRelativeState, range_m: torch.Tensor, speed_mps: torch.Tensor,
         radial_velocity_mps: torch.Tensor, progress: MissionProgress, evaluation: MissionEvaluation,
@@ -708,6 +786,7 @@ class InspectionEnvironment:
             "maneuver_reward": metrics["maneuver_reward"],
             "hover_position_error_m": metrics["hover_position_error_m"],
             "coverage_target": torch.full_like(range_m, self.mission_cfg.coverage_target),
+            **self._ledger_telemetry(),
         }
 
     def _update_coverage_cycles(

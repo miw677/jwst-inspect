@@ -531,6 +531,28 @@ arrival). Both default to 0, are independent of actuation latency, and are recor
 observation (Scripted uses it for attitude, angular rate and position); the navigation goal and pointing
 direction passed alongside it are computed from the current state and are not delayed.
 
+**Published valves (D.1).** `--published-thrusters` (Group 1 only) flies the published cold-gas valves:
+minimum impulse, saturation, valve delay and finite propellant. Force and torque then come from the valve
+envelope, and requested speed limits are capped at what it can brake from. The deadband is visible in
+`telemetry.csv`: a non-zero `commanded_*` column with a zero `applied_*` column on the same step.
+
+**Propellant and delta-v ledger (D.4).** Every run writes `metrics/propellant_ledger.csv`, one row per episode:
+`thruster_impulse_ns`, `propellant_used_kg`, `propellant_remaining_kg`, `delta_v_used_mps`, `propellant_exhausted`.
+`telemetry.jsonl` carries the same running values per step, and `manifest.json` describes them under
+`propellant_ledger` with their units. Propellant fields are empty under ideal actuation, which has no tank.
+The ledger lives in its own file so `telemetry.csv` / `episodes.csv` keep the exact column sets the R2P
+harness checks. Delta-v divides each step's impulse by the mass at the start of the step; it matches the
+rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
+`impulse / wet mass`, slightly below the rocket equation.
+
+**Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
+`--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
+`--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
+`manifest.json` under `mission`; the force is environmental, so effort, recorded actions and the ledger
+exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
+thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
+~55 m class (exit code 0 when met, 1 when not).
+
 ### 2.6 Saved settings and reproducible searches
 
 `--config` accepts a saved flight config, or BC settings/workflow JSON when a learning stage is selected:

@@ -299,6 +299,28 @@ def _create_solar_scene(scene_metadata):
     return SolarSystemScene(stage, background_path, target_center_m=scene_metadata["visual_target_center_m"])
 
 
+def relative_motion_settings(args: argparse.Namespace) -> dict[str, Any]:
+    """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults."""
+    model = getattr(args, "relative_motion", "none") or "none"
+    rate = getattr(args, "cw_mean_motion_radps", None)
+    period = getattr(args, "cw_orbit_period_s", None)
+    if period is not None:
+        from autonomous.environment.relative_dynamics import mean_motion_from_period
+
+        rate = mean_motion_from_period(period)
+    if model == "none" and rate is not None:
+        raise ValueError("A CW mean motion or period needs --relative-motion cw")
+    settings: dict[str, Any] = {"relative_motion_model": model}
+    if rate is not None:
+        settings["cw_mean_motion_radps"] = float(rate)
+    for option, field in (("hill_radial_axis", "hill_radial_axis_xyz"),
+                          ("hill_along_track_axis", "hill_along_track_axis_xyz")):
+        axis = getattr(args, option, None)
+        if axis is not None:
+            settings[field] = tuple(float(value) for value in axis)
+    return settings
+
+
 def _build_environment_config(args: argparse.Namespace, run_config):
     """Build one Isaac environment configuration from resolved options without creating the environment.
 
@@ -321,10 +343,16 @@ def _build_environment_config(args: argparse.Namespace, run_config):
         cfg.mission, observation_delay_steps=getattr(args, "observation_delay_steps", 0),
         command_delay_steps=getattr(args, "command_delay_steps", 0),
     )
+    cfg.mission = replace(cfg.mission, **relative_motion_settings(args))
     if args.scene_source == "group1":
         from interface.group1.group1_inspector import inspector_mission
 
-        cfg.mission = inspector_mission(cfg.mission)
+        # None keeps the existing mode; the flag explicitly opts into the published valve model (D.1-D.4).
+        cfg.mission = inspector_mission(
+            cfg.mission, use_published_thrusters=True if getattr(args, "published_thrusters", False) else None,
+        )
+    elif getattr(args, "published_thrusters", False):
+        raise ValueError("--published-thrusters requires --scene-source=group1")
     if run_config:
         cfg.mission = mission_config(cfg.mission, run_config)
     from autonomous.environment.parameter_settings import experiment_mission

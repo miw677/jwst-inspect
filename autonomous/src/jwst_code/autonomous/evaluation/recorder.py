@@ -19,6 +19,9 @@ from autonomous.environment.definitions import (
     MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
 )
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
+from autonomous.evaluation.propellant_ledger import (
+    LEDGER_FILE, LEDGER_STEP_FIELDS, EpisodeLedger, ledger_manifest, read_ledger, write_ledger,
+)
 
 
 # =============================================================================
@@ -158,6 +161,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
     for key in (
         "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
+        *LEDGER_STEP_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
@@ -262,6 +266,17 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
         writer = csv.DictWriter(file, fieldnames=EPISODE_CSV_COLUMNS, extrasaction='ignore')
         writer.writeheader()
         writer.writerows(summaries)
+    ledger_rows, number = [], 0
+    for source, status in zip(sources, statuses, strict=True):
+        remap = {}
+        for summary in status.get('summaries', []):
+            number += 1
+            remap[str(int(summary['episode_id']))] = number
+        if (source / LEDGER_FILE).is_file():
+            ledger_rows += [{**row, 'episode_id': remap[row['episode_id']]}
+                            for row in read_ledger(source / LEDGER_FILE) if row['episode_id'] in remap]
+    if ledger_rows:
+        write_ledger(output / LEDGER_FILE, ledger_rows)
     complete = all(status.get('state') == 'completed' for status in statuses)
     state = 'completed' if complete else 'stopped'
     manifest = {**first, 'run_id': run_id or output.parent.name, 'parallel_sources': list(map(str, sources)),
@@ -338,6 +353,7 @@ class FlightRunRecorder:
         self.episode_offsets = {}
         self.flight_budgets = {}
         self.episode_metrics = None
+        self.ledger = EpisodeLedger(cfg)
         self.closed = False
         self.last_flush = time.monotonic()
 
@@ -404,6 +420,7 @@ class FlightRunRecorder:
 
         # Metrics selects eligible camera errors; SQLite retains them for the episode's exact P95.
         pointing_error = self.episode_metrics.append(row)
+        self.ledger.observe(row)
         row["episode_return"] = self.episode_metrics.values["episode_return"]
         row["completed_cycles"] = self.episode_metrics.values["completed_cycles"]
         if pointing_error is not None:
@@ -435,6 +452,7 @@ class FlightRunRecorder:
         self.telemetry_writer.writerow(self.latest)
         self.telemetry_csv.truncate()
         self.episode_metrics.set_outcome(outcome, self.latest["termination_reason"])
+        self.ledger.end_episode(partial=partial)
         summary = self.episode_metrics.summary(pointing_p95=self._compute_pointing_p95(episode_id))
         self.summaries.append(summary)
         self.episode_metrics = None
@@ -459,6 +477,7 @@ class FlightRunRecorder:
             )
             summaries.append(current)
         self._write_episode_metrics(summaries)
+        self.ledger.write(self.root)
 
         atomic_json(self.root / "status.json", {
             "run_id": self.run_id,
@@ -525,6 +544,7 @@ class FlightRunRecorder:
             "runtime": getattr(self.args, "runtime_metadata", {}),
             "mission": asdict(self.cfg),
             "config": getattr(self.args, "resolved_run_config", None),
+            "propellant_ledger": {**ledger_manifest(self.cfg), "path": str(self.root / LEDGER_FILE)},
             **self.paths,
         }
         project = Path(__file__).resolve().parents[2]
