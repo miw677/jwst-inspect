@@ -325,7 +325,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comms delay: Hover/Abort/Return/Continue take effect this many control steps after being sent.",
     )
     parser.add_argument(
-        "--relative-motion", choices=("none", "l2", "cw"), default="none",
+        "--relative-motion", choices=("none", "l2", "cw"), default=None,
         help="E.1: 'l2' adds linearised Sun-Earth L2 relative-motion forces; 'cw' Hill/Clohessy-Wiltshire forces "
              "for a circular orbit; 'none' keeps free-space dynamics.",
     )

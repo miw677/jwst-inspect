@@ -77,7 +77,7 @@ def build_environment_config(args: argparse.Namespace, run_config):
     Flight and PPO training share this builder. Core configuration owns task rules and timing;
     display_speed changes only the render interval, and this function creates no environment.
     """
-    from interface.run_config import mission_config, relative_motion_settings
+    from interface.run_config import mission_config
     from interface.policy_registry import load_policy_module
 
     cfg = IsaacInspectionEnvCfg()
@@ -88,12 +88,12 @@ def build_environment_config(args: argparse.Namespace, run_config):
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
-    # Comms delays (D.3) and relative motion (E.1) live in the mission config, so the manifest records them.
+    # Comms delays (D.3) live in the mission config, so the manifest records them; relative motion (E.1) comes
+    # from the run config's relative_motion section through mission_config below.
     cfg.mission = replace(
         cfg.mission, observation_delay_steps=getattr(args, "observation_delay_steps", 0),
         command_delay_steps=getattr(args, "command_delay_steps", 0),
     )
-    cfg.mission = replace(cfg.mission, **relative_motion_settings(args, run_config))
     if args.scene_source == "group1":
         from interface.group1.group1_inspector import inspector_mission
 

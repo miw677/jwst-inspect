@@ -839,7 +839,7 @@ and `--l2-c2 C` override them. At L2 these terms are about 1e-11 m/s^2 at 30 m, 
 800 s flight. `--relative-motion cw` is the circular-orbit (Clohessy-Wiltshire) case, c2 = 1, and needs a
 rate; a LEO period such as `--cw-orbit-period-s 5554` makes the forces large enough to test. `--hill-radial-axis X Y Z`
 (anti-sunward at L2) and `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y).
-The settings, including `l2_c2`, are recorded in `manifest.json` under `mission`. The force is environmental, so
+The flags fill the run configuration's `relative_motion` section (`model`, `mean_motion_radps`, null for the model's own rate, `l2_c2`, `hill_radial_axis_xyz`, `hill_along_track_axis_xyz`), so a saved JSON or `--set relative_motion.model="l2"` sets the same fields; the resolved values, including `l2_c2`, are recorded in `manifest.json` under `mission`. The force is environmental, so
 effort, recorded actions and the ledger exclude it. Neither model can be combined with Solar orbital dynamics
 (`solar_dynamics`); the launcher refuses the pair because both model gravity about the target. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /

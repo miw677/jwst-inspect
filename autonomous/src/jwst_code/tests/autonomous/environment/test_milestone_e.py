@@ -146,8 +146,8 @@ def test_launcher_flags_reach_the_mission(monkeypatch):
         scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5, mission=FreeFlyerConfig()))
 
     def build(args, run_config):
-        apply_to_args(args)  # the parser leaves defaults unset; the config layer fills them
-        return builder(args, run_config)
+        resolved = apply_to_args(args)  # the parser leaves defaults unset; the config layer fills them
+        return builder(args, resolved if run_config is None else run_config)  # as the flight adapter passes it
     args = build_parser().parse_args(["--scene-source", "simple", "--relative-motion", "cw",
                                       "--cw-orbit-period-s", "5554", "--hill-radial-axis", "0", "0.6", "0.8",
                                       "--hill-along-track-axis", "0", "0.8", "-0.6"])
@@ -266,21 +266,66 @@ def test_drift_cli_exit_codes(tmp_path, capsys):
     assert stop.value.code == 2
 
 
-# --- CW and Solar orbital dynamics are mutually exclusive ---------------------------------------------------------
-def test_cw_and_solar_dynamics_cannot_both_be_enabled():
-    from interface.run_config import relative_motion_settings
+# --- Relative motion in the run-config schema; L2/CW and Solar orbital dynamics are mutually exclusive ---------
+def _solar(model, **section):
+    from interface.run_config import defaults
 
-    cw = SimpleNamespace(relative_motion="cw", cw_mean_motion_radps=None, cw_orbit_period_s=5554.0,
-                         hill_radial_axis=None, hill_along_track_axis=None)
+    config = defaults()
+    config.update(scene="group1", group1_scene_mode="solar", solar_dynamics=True)
+    config["relative_motion"].update(model=model, **section)
+    return config
+
+
+@pytest.mark.parametrize("model,section", [("cw", {"mean_motion_radps": LEO_N}), ("l2", {})])
+def test_relative_motion_and_solar_dynamics_cannot_both_be_enabled(model, section):
+    from interface.run_config import validate_config
+
+    with pytest.raises(ValueError, match=f"relative motion '{model}' cannot be combined with Solar orbital dynamics"):
+        validate_config(_solar(model, **section))
+    assert validate_config(_solar("none"))["solar_dynamics"] is True  # Solar alone still works
+    alone = validate_config({**_solar(model, **section), "solar_dynamics": False})
+    assert alone["relative_motion"]["model"] == model  # each model alone still works
+
+
+def test_relative_motion_section_defaults_validation_and_mission_fields():
+    from interface.run_config import defaults, mission_config, relative_motion_settings, validate_config
+
+    config = defaults()
+    assert config["relative_motion"] == {"model": "none", "mean_motion_radps": None, "l2_c2": SUN_EARTH_L2_C2,
+                                         "hill_radial_axis_xyz": [1.0, 0.0, 0.0],
+                                         "hill_along_track_axis_xyz": [0.0, 1.0, 0.0]}
+    assert relative_motion_settings(config)["relative_motion_model"] == "none"
+    l2 = validate_config({**config, "relative_motion": {**config["relative_motion"], "model": "l2"}})
+    mission = mission_config(FreeFlyerConfig(), l2)
+    assert mission.relative_motion_model == "l2" and mission.l2_c2 == SUN_EARTH_L2_C2
+    assert mission.cw_mean_motion_radps == pytest.approx(SUN_EARTH_L2_MEAN_MOTION_RADPS)  # null = sidereal year
+    for bad in ({"model": "j2"}, {"model": "cw"}, {"model": "none", "mean_motion_radps": 0.001},
+                {"model": "l2", "mean_motion_radps": -1.0}, {"model": "l2", "l2_c2": 1.0},
+                {"model": "l2", "l2_c2": True}, {"hill_radial_axis_xyz": [1.0, 1.0, 0.0]},
+                {"hill_along_track_axis_xyz": [1.0, 0.0, 0.0]}, {"hill_radial_axis_xyz": [1.0, 0.0]}):
+        with pytest.raises(ValueError, match="relative_motion|mean motion"):
+            validate_config({**config, "relative_motion": {**config["relative_motion"], **bad}})
+    with pytest.raises(ValueError, match="Unknown|unknown"):
+        validate_config({**config, "relative_motion": {**config["relative_motion"], "j2": True}})
+
+
+def test_saved_config_and_set_edits_carry_relative_motion(tmp_path):
+    """A saved JSON keeps its model unless a flag overrides it; --set reaches the section like any field."""
+    from interface.run_config import apply_to_args, defaults
+
+    saved = defaults()
+    saved["relative_motion"].update(model="cw", mean_motion_radps=LEO_N)
+    path = tmp_path / "flight.json"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    args = build_parser().parse_args(["--run-config", str(path)])
+    assert apply_to_args(args)["relative_motion"]["model"] == "cw"  # no parser default overrides the file
+    args = build_parser().parse_args(["--run-config", str(path), "--relative-motion", "l2",
+                                      "--set", "relative_motion.mean_motion_radps=null", "--l2-c2", "3.19"])
+    resolved = apply_to_args(args)["relative_motion"]
+    assert resolved["model"] == "l2" and resolved["mean_motion_radps"] is None and resolved["l2_c2"] == 3.19
+    solar = ["--scene-source", "group1", "--group1-scene-mode", "solar", "--set", "solar_dynamics=true"]
     with pytest.raises(ValueError, match="Solar orbital dynamics"):
-        relative_motion_settings(cw, {"solar_dynamics": True})
-    assert relative_motion_settings(cw, {"solar_dynamics": False})["relative_motion_model"] == "cw"
-    assert relative_motion_settings(cw)["relative_motion_model"] == "cw"
-    off = SimpleNamespace(relative_motion="none")
-    assert relative_motion_settings(off, {"solar_dynamics": True}) == {"relative_motion_model": "none"}
-    l2 = SimpleNamespace(relative_motion="l2")
-    with pytest.raises(ValueError, match="--relative-motion l2 cannot be combined"):
-        relative_motion_settings(l2, {"solar_dynamics": True})
+        apply_to_args(build_parser().parse_args([*solar, "--set", 'relative_motion.model="l2"']))
 
 
 def test_launcher_refuses_cw_with_solar_dynamics_before_isaac_starts():
@@ -296,8 +341,8 @@ def test_launcher_refuses_cw_with_solar_dynamics_before_isaac_starts():
     assert apply_to_args(cw_only)["solar_dynamics"] is False  # CW alone still works
 
 
-def test_config_builder_refuses_cw_with_solar_dynamics():
-    from interface.run_config import apply_to_args
+def test_config_builder_applies_the_section_and_refuses_an_unvalidated_solar_pair():
+    from interface.run_config import apply_to_args, validate_config
     from tests.helpers import native_environment_config_builder
 
     build = native_environment_config_builder(lambda: SimpleNamespace(
@@ -308,4 +353,4 @@ def test_config_builder_refuses_cw_with_solar_dynamics():
     resolved = apply_to_args(args)
     assert build(args, resolved).mission.relative_motion_model == "cw"
     with pytest.raises(ValueError, match="Solar orbital dynamics"):
-        build(args, {**resolved, "solar_dynamics": True})
+        validate_config({**resolved, "scene": "group1", "group1_scene_mode": "solar", "solar_dynamics": True})

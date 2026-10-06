@@ -14,6 +14,11 @@ from pathlib import Path
 
 from autonomous.environment.definitions import MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig
 from autonomous.environment.flight_math import compute_torque_and_braking
+from autonomous.environment.relative_dynamics import (
+    SUN_EARTH_L2_C2,
+    SUN_EARTH_L2_MEAN_MOTION_RADPS,
+    mean_motion_from_period,
+)
 from autonomous.environment.parameter_settings import (
     CONTROL_GRIDS,
     CONTROL_PARAMETERS,
@@ -154,6 +159,7 @@ def validate_config(raw, *, check_files=False):
         config["reward"]["attitude_effort"] = 0.0
 
     _validate_run_settings(config)
+    _validate_relative_motion(config)
     _validate_parameter_sections(config, legacy=legacy)
     if not legacy:
         # Recompute after supplied values pass validation, even when their derived fields are stale.
@@ -241,7 +247,7 @@ def mission_config(base, config):
     speed_limit = parameters.get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
     return replace(
-        base, **parameters, continuous_inspection=config["continuous"],
+        base, **parameters, **relative_motion_settings(config), continuous_inspection=config["continuous"],
         survey_mode=config["survey_mode"], inspection_target=config["inspection_target"],
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
@@ -250,41 +256,40 @@ def mission_config(base, config):
     )
 
 
-def relative_motion_settings(args, run_config=None):
-    """Translate the E.1 launcher options into mission fields; omitted options keep the config defaults.
+def relative_motion_settings(config):
+    """Return the mission fields of the validated `relative_motion` section (E.1); empty when it is absent.
 
-    Relative-motion forces (L2 or CW) and Solar orbital dynamics both model gravity about the target (a
-    linearised gravity gradient versus the published differential gravity), so a run may use at most one.
-    L2 defaults to the Sun-Earth rotating-frame rate (one sidereal year) and the Sun-Earth L2 coefficient.
+    mean_motion_radps null means the model's own rate: one sidereal year for L2 (CW has none, so it must be set).
     """
-    from autonomous.environment.relative_dynamics import SUN_EARTH_L2_MEAN_MOTION_RADPS, mean_motion_from_period
+    section = config.get("relative_motion")
+    if section is None:
+        return {}
+    model, rate = section["model"], section["mean_motion_radps"]
+    if rate is None:
+        rate = SUN_EARTH_L2_MEAN_MOTION_RADPS if model == "l2" else 0.0
+    return {
+        "relative_motion_model": model, "cw_mean_motion_radps": float(rate), "l2_c2": float(section["l2_c2"]),
+        "hill_radial_axis_xyz": tuple(float(v) for v in section["hill_radial_axis_xyz"]),
+        "hill_along_track_axis_xyz": tuple(float(v) for v in section["hill_along_track_axis_xyz"]),
+    }
 
-    model = getattr(args, "relative_motion", "none") or "none"
-    if model != "none" and (run_config or {}).get("solar_dynamics"):
-        raise ValueError(f"--relative-motion {model} cannot be combined with Solar orbital dynamics (solar_dynamics); "
-                         "both model gravity about the target, so the run would count it twice")
-    rate = getattr(args, "cw_mean_motion_radps", None)
-    period = getattr(args, "cw_orbit_period_s", None)
-    if period is not None:
-        rate = mean_motion_from_period(period)
-    c2 = getattr(args, "l2_c2", None)
-    if model == "none" and rate is not None:
-        raise ValueError("A mean motion or period needs --relative-motion l2 or cw")
-    if model != "l2" and c2 is not None:
-        raise ValueError("--l2-c2 needs --relative-motion l2")
-    if model == "l2" and rate is None:
-        rate = SUN_EARTH_L2_MEAN_MOTION_RADPS
-    settings = {"relative_motion_model": model}
-    if rate is not None:
-        settings["cw_mean_motion_radps"] = float(rate)
-    if c2 is not None:
-        settings["l2_c2"] = float(c2)
+
+def _relative_motion_from_args(args, config):
+    """Write explicitly supplied E.1 launcher options into the `relative_motion` section."""
+    section = config["relative_motion"]
+    if getattr(args, "relative_motion", None) is not None:
+        section["model"] = args.relative_motion
+    if getattr(args, "cw_mean_motion_radps", None) is not None:
+        section["mean_motion_radps"] = args.cw_mean_motion_radps
+    if getattr(args, "cw_orbit_period_s", None) is not None:
+        section["mean_motion_radps"] = mean_motion_from_period(args.cw_orbit_period_s)
+    if getattr(args, "l2_c2", None) is not None:
+        section["l2_c2"] = args.l2_c2
     for option, field in (("hill_radial_axis", "hill_radial_axis_xyz"),
                           ("hill_along_track_axis", "hill_along_track_axis_xyz")):
         axis = getattr(args, option, None)
         if axis is not None:
-            settings[field] = tuple(float(value) for value in axis)
-    return settings
+            section[field] = [float(value) for value in axis]
 
 
 def apply_to_args(args, *, raw_config=None):
@@ -357,6 +362,7 @@ def apply_to_args(args, *, raw_config=None):
         value = getattr(args, "reward_" + name, None)
         if value is not None:
             config["reward"][name] = value
+    _relative_motion_from_args(args, config)
     for edit in getattr(args, "config_edits", []):
         field, separator, encoded = edit.partition("=")
         if not separator:
@@ -404,6 +410,8 @@ def apply_to_args(args, *, raw_config=None):
             if config["scripted"][name] > config["mission"]["velocity_limit_mps"] + 1e-12:
                 raise ValueError(f"scripted.{name} must not exceed mission.velocity_limit_mps")
     config = validate_config(config)
+    if getattr(args, "l2_c2", None) is not None and config["relative_motion"]["model"] != "l2":
+        raise ValueError("--l2-c2 needs --relative-motion l2")
     if config["inspection_target"] != "whole" and getattr(args, "require_green", False):
         raise ValueError("--require-green applies to whole-target inspection; regional acceptance is not defined")
 
@@ -433,7 +441,6 @@ def apply_to_args(args, *, raw_config=None):
     )
     if getattr(args, "group2_save_mode", None) is None:
         args.group2_save_mode = 0
-    relative_motion_settings(args, config)  # refuse CW plus Solar dynamics before Isaac starts
     args.resolved_run_config = config
     return config
 
@@ -464,6 +471,11 @@ def _build_default_config(*, legacy, scene="group1"):
         "inspection_target": "whole",
         "solar_dynamics": False,
         "u2_handoff": False,
+        # E.1 relative motion about the target; mean_motion_radps null uses the model's own rate.
+        "relative_motion": {
+            "model": "none", "mean_motion_radps": None, "l2_c2": SUN_EARTH_L2_C2,
+            "hill_radial_axis_xyz": [1.0, 0.0, 0.0], "hill_along_track_axis_xyz": [0.0, 1.0, 0.0],
+        },
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -600,6 +612,42 @@ def _validate_run_settings(config):
             raise ValueError("Regional inspection currently requires Scripted with a Group 1 scene")
         if config["survey_mode"] != "regions":
             raise ValueError("Regional inspection requires survey_mode=regions")
+
+
+def _validate_relative_motion(config):
+    """Check the E.1 section; L2 or CW forces and Solar orbital dynamics both model gravity about the target."""
+    section = config["relative_motion"]
+    if not isinstance(section, dict):
+        raise ValueError("relative_motion must be an object")
+    model = section["model"]
+    if model not in ("none", "l2", "cw"):
+        raise ValueError("relative_motion.model must be none, l2 or cw")
+    if model != "none" and config["solar_dynamics"]:
+        raise ValueError(f"relative motion '{model}' cannot be combined with Solar orbital dynamics (solar_dynamics); "
+                         "both model gravity about the target, so the run would count it twice")
+    rate = section["mean_motion_radps"]
+    if rate is not None:
+        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= 0:
+            raise ValueError("relative_motion.mean_motion_radps must be null or a positive number (rad/s)")
+        if model == "none":
+            raise ValueError("A mean motion or period needs --relative-motion l2 or cw (relative_motion.model)")
+        section["mean_motion_radps"] = float(rate)
+    elif model == "cw":
+        raise ValueError("relative_motion.model 'cw' needs mean_motion_radps (--cw-mean-motion-radps or --cw-orbit-period-s)")
+    c2 = section["l2_c2"]
+    if isinstance(c2, bool) or not isinstance(c2, (int, float)) or not math.isfinite(c2) or c2 <= 1:
+        raise ValueError("relative_motion.l2_c2 must be a number greater than 1")
+    section["l2_c2"] = float(c2)
+    for name in ("hill_radial_axis_xyz", "hill_along_track_axis_xyz"):
+        axis = section[name]
+        if (not isinstance(axis, (list, tuple)) or len(axis) != 3
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in axis)):
+            raise ValueError(f"relative_motion.{name} must be three finite numbers")
+        section[name] = [float(v) for v in axis]
+    radial, along = section["hill_radial_axis_xyz"], section["hill_along_track_axis_xyz"]
+    if (abs(math.hypot(*radial) - 1) > 1e-9 or abs(math.hypot(*along) - 1) > 1e-9
+            or abs(sum(r * a for r, a in zip(radial, along))) > 1e-9):
+        raise ValueError("relative_motion Hill radial and along-track axes must be orthogonal unit vectors")
 
 
 def _validate_parameter_sections(config, *, legacy):
