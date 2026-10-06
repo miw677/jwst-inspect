@@ -41,7 +41,7 @@ PRODUCED_FILES = {
     "synthetic_schema_v2.json", "replicator.py", "class_labels.py", "observation_contract_v1.json",
     "inspector_spec.yaml", "lane_v2.sbatch", "requirements.txt", "identity.json", "arm_receipt.json", "propellant_ledger.csv", "drift.json",
     # Output-layout folders under a member's result root.
-    "bc/learning", "bc/model", "gpu/profiles", "lane_logs", "runs",
+    "bc/learning", "bc/model", "gpu/profiles", "lane_logs", "runs", "latest.json", "summary.md", "tests.log",
 }
 EXTENSIONS = (".py", ".md", ".json", ".sbatch", ".sh", ".usda", ".usd", ".js", ".html", ".css", ".csv", ".toml",
               ".txt", ".yaml")
@@ -49,9 +49,9 @@ SKIP_DIRS = {".git", "output", "node_modules", "__pycache__", ".pytest_cache"}
 
 
 def _tracked_files() -> tuple[set[str], set[str]] | None:
-    """Return every tracked path and basename from git's index, which lists files a sparse checkout omits."""
+    """Return every tracked or new path and basename from git, which lists files a sparse checkout omits."""
     try:
-        out = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "--full-name"],
+        out = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "--full-name", "--cached", "--others", "--exclude-standard"],
                              capture_output=True, text=True, check=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return None

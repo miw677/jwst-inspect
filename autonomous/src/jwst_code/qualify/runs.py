@@ -1,0 +1,200 @@
+"""Read one recorded flight and judge it: completed, at the bar, and (when it should be) byte-identical.
+
+Completion is read from ``status.json``, never from a job's exit code: a Slurm step can end with exit 0 before
+the flight finishes (the launcher-step fault seen on 2026-09-30). Every number comes from the files the
+recorder wrote; nothing here runs a policy or a simulator.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from qualify import recipe
+from qualify.baseline import HASHED_FILES, expected_hashes, sha256_of
+
+EVENT_FIELDS = (
+    "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
+    "angular_velocity_violation_count", "outside_range_count", "collision_count",
+)
+EPISODE_FIELDS = (
+    "steps", "final_coverage", "time_to_coverage_target_s", "standoff_mae_m", "min_range_m",
+    "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
+    "termination_reason", "safety_failed", *EVENT_FIELDS,
+)
+MISSION_FIELDS = (
+    "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
+    "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
+)
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _as_float(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return math.nan
+
+
+def _as_bool(value: Any) -> bool:
+    return str(value).strip().lower() == "true"
+
+
+@dataclass
+class RunReading:
+    """Everything the judgement needs from one run directory."""
+
+    name: str
+    directory: Path
+    state: str = "missing"
+    error: str = ""
+    episode: dict[str, Any] = field(default_factory=dict)
+    gate_applicable: bool | None = None
+    gate_green: bool | None = None
+    failed_checks: list[str] = field(default_factory=list)
+    mission: dict[str, Any] = field(default_factory=dict)
+    thruster_model: bool = False
+    source_table_entries: int = 0
+    hashes: dict[str, str] = field(default_factory=dict)
+    ledger: dict[str, Any] | None = None
+    drift: dict[str, Any] | None = None
+
+    @property
+    def completed(self) -> bool:
+        return self.state == "completed" and bool(self.episode)
+
+    @property
+    def events(self) -> int:
+        return sum(int(_as_float(self.episode.get(k, 0)) or 0) for k in EVENT_FIELDS)
+
+
+def read_run(directory: Path) -> RunReading:
+    """Read status, gate, the last episode row, the manifest's mission, hashes, the ledger and a drift check."""
+    reading = RunReading(name=directory.name, directory=directory)
+    status = _read_json(directory / "status.json")
+    if status is None:
+        return reading
+    reading.state = str(status.get("state", "missing"))
+    reading.error = str(status.get("error") or "")
+    try:
+        with (directory / "episodes.csv").open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        if rows:
+            reading.episode = {k: rows[-1].get(k) for k in EPISODE_FIELDS}
+    except OSError:
+        pass
+    gate = _read_json(directory / "gate.json")
+    if gate is not None:
+        reading.gate_applicable = gate.get("applicable")
+        reading.gate_green = gate.get("gate_green")
+        reading.failed_checks = [k for k, v in (gate.get("checks") or {}).items() if v is False]
+    manifest = _read_json(directory / "manifest.json")
+    if manifest is not None:
+        mission = manifest.get("mission") or {}
+        reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
+        reading.thruster_model = mission.get("thruster_model") is not None
+        reading.source_table_entries = len(manifest.get("source_sha256") or {})
+    for name in HASHED_FILES:
+        if (directory / name).is_file():
+            reading.hashes[name] = sha256_of(directory / name)
+    ledger_path = directory / "propellant_ledger.csv"
+    if ledger_path.is_file():
+        try:
+            with ledger_path.open(newline="", encoding="utf-8") as handle:
+                ledger_rows = list(csv.DictReader(handle))
+            reading.ledger = ledger_rows[-1] if ledger_rows else {}
+        except OSError:
+            reading.ledger = None
+    reading.drift = _read_json(directory / "drift.json")
+    return reading
+
+
+def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
+    """Judge a gate flight: completed, at the recorded bar, and byte-identical to the baseline when expected."""
+    reasons: list[str] = []
+    if not reading.completed:
+        reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
+        return {"green": False, "byte_identical": None, "reasons": reasons}
+    episode = reading.episode
+    if int(_as_float(episode.get("steps"))) != recipe.MAX_STEPS:
+        reasons.append(f"steps {episode.get('steps')} != {recipe.MAX_STEPS}")
+    if reading.events:
+        reasons.append(f"{reading.events} safety event(s): " + ", ".join(
+            f"{k}={episode[k]}" for k in EVENT_FIELDS if _as_float(episode.get(k, 0)) > 0))
+    if _as_bool(episode.get("safety_failed")):
+        reasons.append("safety_failed")
+    if flight.abort:
+        if not _as_bool(episode.get("abort_injected")) or not _as_bool(episode.get("abort_success")):
+            reasons.append("injected abort missing or not completed")
+    else:
+        if _as_float(episode.get("final_coverage")) < recipe.COVERAGE_TARGET:
+            reasons.append(f"coverage {episode.get('final_coverage')} below {recipe.COVERAGE_TARGET}")
+        if reading.gate_applicable is not True or reading.gate_green is not True:
+            reasons.append(f"gate applicable={reading.gate_applicable} green={reading.gate_green} "
+                           f"failed={reading.failed_checks}")
+    byte_identical: bool | None = None
+    if flight.compare_with_baseline and baseline is not None:
+        expected = expected_hashes(baseline, flight.name)
+        if expected is None:
+            byte_identical = None
+            reasons.append("no baseline run to compare with")
+        else:
+            differing = [f for f in HASHED_FILES if reading.hashes.get(f) != expected[f]]
+            byte_identical = not differing
+            if differing:
+                reasons.append("differs from the baseline: " + ", ".join(differing))
+    return {"green": not reasons, "byte_identical": byte_identical, "reasons": reasons}
+
+
+def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
+    """Judge a capability smoke: it completed, and the output records what the capability claims."""
+    reasons: list[str] = []
+    if not reading.completed:
+        reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
+        return {"green": False, "reasons": reasons}
+    if int(_as_float(reading.episode.get("steps"))) != recipe.MAX_STEPS:
+        reasons.append(f"steps {reading.episode.get('steps')} != {recipe.MAX_STEPS}")
+    if reading.events:
+        reasons.append(f"{reading.events} safety event(s)")
+    expectation = recipe.SMOKE_EXPECTATIONS.get(flight.name, {})
+    for key, value in expectation.get("mission", {}).items():
+        if key == "thruster_model":
+            if not reading.thruster_model:
+                reasons.append("manifest mission has no thruster_model")
+        elif reading.mission.get(key) != value:
+            reasons.append(f"manifest mission.{key} = {reading.mission.get(key)!r}, expected {value!r}")
+    if expectation.get("ledger") == "propellant_used":
+        used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
+        if not (used > 0):
+            reasons.append("propellant ledger shows no propellant used")
+    if expectation.get("abort_success") and not _as_bool(reading.episode.get("abort_success")):
+        reasons.append("injected abort did not complete")
+    if expectation.get("drift_class_met"):
+        if reading.drift is None:
+            reasons.append("drift.json missing (drift check not run)")
+        elif not reading.drift.get("target_class_met"):
+            reasons.append(f"drift class not met: final {reading.drift.get('final_drift_m')} m")
+    return {"green": not reasons, "reasons": reasons}
+
+
+def summary_row(reading: RunReading) -> dict[str, Any]:
+    """Compact numbers for the report."""
+    e = reading.episode
+    return {
+        "state": reading.state, "steps": e.get("steps"), "coverage": e.get("final_coverage"),
+        "time_to_target_s": e.get("time_to_coverage_target_s"), "standoff_mae_m": e.get("standoff_mae_m"),
+        "min_range_m": e.get("min_range_m"), "events": reading.events if e else None,
+        "abort_injected": e.get("abort_injected"), "abort_success": e.get("abort_success"),
+        "gate_applicable": reading.gate_applicable, "gate_green": reading.gate_green,
+        "telemetry_sha256": reading.hashes.get("telemetry.csv"), "episodes_sha256": reading.hashes.get("episodes.csv"),
+    }
