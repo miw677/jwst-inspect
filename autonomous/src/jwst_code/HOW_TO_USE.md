@@ -847,7 +847,8 @@ Abort maneuver; any safety flag retreats at once. A close-up whose straight path
 standoff tolerance of the target is refused with a reason. The hold uses the Hover maneuver, so `telemetry.csv`
 shows `phase = hover` and `hover_completed_event` on arrival, and `abort_trigger_event` at the retreat;
 `telemetry.jsonl` adds `close_up_active`, `close_up_hold_steps` and `close_up_started/completed/aborted/refused_event`
-to separate close-up steps from ordinary hover. Use `return_to_inspect` from the outer orbit to resume.
+to separate close-up steps from ordinary hover. The flags fill the run configuration's `close_up` section (`trigger_step`,
+`radius_m`, `direction_xyz`, `hold_steps`), so a saved JSON or `--set close_up.trigger_step=900` sets the same fields. Use `return_to_inspect` from the outer orbit to resume.
 
 ### 2.6 Saved settings and reproducible searches
 

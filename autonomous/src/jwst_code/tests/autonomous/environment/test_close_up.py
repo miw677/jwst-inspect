@@ -210,3 +210,31 @@ def test_close_up_command_respects_the_comms_delay():
     rows, _, _ = fly(env, supplied, before_step=hold_inspect, steps=8, stop_at_orbit=False)
     assert env.delivered_commands[-1]["command"] == "close_up" and env.delivered_commands[-1]["accepted"]
     assert any(r["close_up_started_event"] for r in rows)
+
+
+def test_close_up_section_defaults_validation_set_and_saved_config(tmp_path):
+    """The close-up options live in the run-config schema: defaults, validation, --set and saved JSON."""
+    import json
+    from interface.run_config import apply_to_args, close_up_settings, defaults, mission_config, validate_config
+
+    config = defaults()
+    assert config["close_up"] == {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50}
+    assert close_up_settings(config)["close_up_trigger_step"] == -1
+    for bad in ({"trigger_step": -2}, {"trigger_step": 1.5}, {"hold_steps": 0}, {"radius_m": -1.0},
+                {"radius_m": True}, {"direction_xyz": [0, 0, 0]}, {"direction_xyz": [1, 0]}):
+        with pytest.raises(ValueError, match="close_up"):
+            validate_config({**config, "close_up": {**config["close_up"], **bad}})
+    with pytest.raises(ValueError, match="Unknown|unknown"):
+        validate_config({**config, "close_up": {**config["close_up"], "speed": 1}})
+    scheduled = validate_config({**config,
+                                 "close_up": {**config["close_up"], "trigger_step": 900, "direction_xyz": [1, 0, 0]}})
+    mission = mission_config(FreeFlyerConfig(), scheduled)
+    assert mission.close_up_trigger_step == 900 and mission.close_up_direction_xyz == (1.0, 0.0, 0.0)
+    saved = {**scheduled, "close_up": {**scheduled["close_up"], "hold_steps": 70}}
+    path = tmp_path / "flight.json"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    resolved = apply_to_args(build_parser().parse_args(["--run-config", str(path)]))
+    assert resolved["close_up"]["hold_steps"] == 70 and resolved["close_up"]["trigger_step"] == 900
+    edited = apply_to_args(build_parser().parse_args(["--run-config", str(path), "--close-up-hold-steps", "90",
+                                                      "--set", "close_up.trigger_step=1200"]))
+    assert edited["close_up"]["hold_steps"] == 90 and edited["close_up"]["trigger_step"] == 1200
