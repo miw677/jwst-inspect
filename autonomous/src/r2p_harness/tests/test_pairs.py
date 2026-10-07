@@ -24,6 +24,8 @@ SCENARIO_KNOBS = [
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
     # launcher_argv reads these when the tests build the arm argvs the base validator judges
     "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT",
+    # the survey pin and the condition flags of version 1.2
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 ]
 # a scratch-shaped attempt root that build_plan accepts without creating anything on disk
 SCRATCH_ROOT = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness")
@@ -43,6 +45,11 @@ V1_LAUNCHER_SEEDS = (194284856, 1793652487, 360475905)
 BASE_SEED_RANGE = [0, 2147483647]
 ABOVE_RANGE_SEED_MAX = 4294967295
 DIRECTIONAL_SET = 'survey_mode="directional"'
+# an R2P_CONFIG_SET edit of a field neither pinned nor passed by flag, and a second one to show that edit order is part of the scenario
+TARGET_SET = 'inspection_target="whole"'
+KEEP_50_SET = "capture.keep_by_cadence.50=2"
+# the knob values of the non-neutral condition plans; the qualification smokes fly the same values (jwst_code qualify/recipe.py smoke-delays and smoke-cw)
+NON_NEUTRAL_KNOBS = {"R2P_OBSERVATION_DELAY_STEPS": "2", "R2P_COMMAND_DELAY_STEPS": "5", "R2P_RELATIVE_MOTION": "cw", "R2P_CW_ORBIT_PERIOD_S": "5554", "R2P_PUBLISHED_THRUSTERS": "1"}
 # O and N run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
 UNKNOWN_FIELD_TEXT = "Unknown configuration field"
 
@@ -330,24 +337,73 @@ def test_dry_validation_refuses_an_undone_pin_and_another_device(probed, block, 
 def test_config_set_enters_the_digest_only_when_set(monkeypatch, block):
     # an R2P_CONFIG_SET edit joins the scenario, changing the digest and pair ids, and edit order is part of the scenario
     default = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
-    directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-    assert directional["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
-    assert directional["scenario_digest"] != default["scenario_digest"]
-    assert directional["pairs"][0]["pair_id"] != default["pairs"][0]["pair_id"]
-    monkeypatch.setenv("R2P_CONFIG_SET", 'survey_mode="directional";inspection_target="whole"')
+    monkeypatch.setenv("R2P_CONFIG_SET", TARGET_SET)
+    targeted = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    assert targeted["settings"][pairs.CONFIG_SET_KEY] == [["inspection_target", "whole"]]
+    assert targeted["scenario_digest"] != default["scenario_digest"]
+    assert targeted["pairs"][0]["pair_id"] != default["pairs"][0]["pair_id"]
+    monkeypatch.setenv("R2P_CONFIG_SET", f"{TARGET_SET};{KEEP_50_SET}")
     forward = pairs.scenario_settings()
-    monkeypatch.setenv("R2P_CONFIG_SET", 'inspection_target="whole";survey_mode="directional"')
+    monkeypatch.setenv("R2P_CONFIG_SET", f"{KEEP_50_SET};{TARGET_SET}")
     reverse = pairs.scenario_settings()
     assert streams.scenario_digest(forward) != streams.scenario_digest(reverse)
     # the edits reach the argv as --set FIELD=JSON_VALUE after the harness pins
-    assert arms.config_set_edits(forward) == ['survey_mode="directional"', 'inspection_target="whole"']
+    assert arms.config_set_edits(forward) == [TARGET_SET, KEEP_50_SET]
+
+
+def test_survey_pin_and_neutral_conditions_keep_the_v1_digest(monkeypatch, block):
+    # the directional pin and the neutral condition values stay out of the settings, so the v1 digest, pair ids and seeds hold whether the knobs are unset or set to their defaults; any other value joins the digest
+    default = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert default["scenario_digest"] == V1_SCENARIO_DIGEST and tuple(p["pair_id"] for p in default["pairs"]) == V1_PAIR_IDS
+    assert tuple(p["launcher_seed"] for p in default["pairs"]) == V1_LAUNCHER_SEEDS
+    assert pairs.SURVEY_MODE_KEY not in default["settings"] and not set(base.CONDITION_KEYS) & set(default["settings"])
+    explicit = {"R2P_SURVEY_MODE": "directional", "R2P_OBSERVATION_DELAY_STEPS": "0", "R2P_COMMAND_DELAY_STEPS": "0", "R2P_RELATIVE_MOTION": "none", "R2P_CW_MEAN_MOTION_RADPS": "", "R2P_CW_ORBIT_PERIOD_S": "", "R2P_PUBLISHED_THRUSTERS": "0"}
+    for name, value in explicit.items():
+        monkeypatch.setenv(name, value)
+    assert pairs.scenario_settings() == default["settings"]
+    # the inline knob defaults are the base's neutral values, so an unset knob and the base default never disagree
+    for name in explicit:
+        monkeypatch.delenv(name)
+    assert pairs.condition_knobs() == base.CONDITION_NEUTRAL
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    regions = pairs.scenario_settings()
+    assert regions[pairs.SURVEY_MODE_KEY] == "regions" and streams.scenario_digest(regions) != V1_SCENARIO_DIGEST
+    monkeypatch.delenv("R2P_SURVEY_MODE")
+    digests = {V1_SCENARIO_DIGEST}
+    for name, value in NON_NEUTRAL_KNOBS.items():
+        monkeypatch.setenv(name, value)
+        settings = pairs.scenario_settings()
+        key = name.removeprefix("R2P_").lower()
+        assert settings[key] == pairs.condition_knobs()[key] != base.CONDITION_NEUTRAL[key]
+        digests.add(streams.scenario_digest(settings))
+        monkeypatch.delenv(name)
+    assert len(digests) == len(NON_NEUTRAL_KNOBS) + 1
+    for name, value, message in (("R2P_CW_ORBIT_PERIOD_S", "long", "is not a number"), ("R2P_CW_MEAN_MOTION_RADPS", "nan", "is not finite"), ("R2P_OBSERVATION_DELAY_STEPS", "two", "does not cast to int")):
+        monkeypatch.setenv(name, value)
+        with pytest.raises(ValueError, match=message):
+            pairs.scenario_settings()
+        monkeypatch.delenv(name)
+
+
+def test_config_set_survey_edit_is_refused_against_the_pin(monkeypatch):
+    # the harness owns the survey field through R2P_SURVEY_MODE, so an edit of it conflicts with the pin or repeats it, and neither is a second route to the same navigation
+    monkeypatch.setenv("R2P_CONFIG_SET", 'survey_mode="regions"')
+    with pytest.raises(ValueError, match=re.escape("""edit survey_mode="regions" conflicts with the survey pin R2P_SURVEY_MODE='directional'""")):
+        pairs.scenario_settings()
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    with pytest.raises(ValueError, match=re.escape("""edit survey_mode="directional" repeats the survey pin R2P_SURVEY_MODE='directional'""")):
+        pairs.scenario_settings()
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    monkeypatch.setenv("R2P_CONFIG_SET", f"{TARGET_SET};{DIRECTIONAL_SET}")
+    with pytest.raises(ValueError, match=re.escape("""edit survey_mode="directional" conflicts with the survey pin R2P_SURVEY_MODE='regions'""")):
+        pairs.scenario_settings()
 
 
 def test_base_block_from_real_probes(probed, block):
-    # the draft block carries every schema key but the dry validation, read from the real tree digest, profile and storage guard
+    # the draft block carries every schema key but the planned conditions and the dry validation, read from the real tree digest, profile and storage guard
     required = schema.load_schema()["documents"]["plan"]["items"]["base"]["required_keys"]
-    assert list(block) == [key for key in required if key != pairs.DRY_VALIDATION_KEY]
+    assert list(block) == [key for key in required if key not in (pairs.CONDITIONS_KEY, pairs.DRY_VALIDATION_KEY)]
+    assert {key: block[key] for key in pairs.CAPABILITY_KEYS} == base.condition_capabilities(probed["profile"])
     root = probed["root"]
     assert block["contract_version"] == base.BASE_CONTRACT_VERSION
     assert block["root"] == root.path.as_posix() and block["root_source"] == root.source
@@ -397,8 +453,10 @@ def test_build_plan_structure_and_identifiers(block):
     assert draft["seed_max"] == pairs.SEED_MAX_DEFAULT
     assert draft["scenario_digest"] == streams.scenario_digest(draft["settings"])
     assert draft["knob_snapshot"] == snapshot
-    assert draft["base"] == block and draft["base"] is not block
-    assert draft[pairs.BASE_BLOCK_DIGEST_KEY] == pairs.base_block_digest(block)
+    # build_plan adds the planned conditions it derives from the settings and the block's capabilities, and copies everything else
+    assert {key: value for key, value in draft["base"].items() if key != pairs.CONDITIONS_KEY} == block and draft["base"] is not block
+    assert pairs.CONDITIONS_KEY not in block and draft["base"][pairs.CONDITIONS_KEY] == pairs.planned_conditions(block, draft["settings"])
+    assert draft[pairs.BASE_BLOCK_DIGEST_KEY] == pairs.base_block_digest(draft["base"]) != pairs.base_block_digest(block)
     assert pairs.DRY_VALIDATION_KEY not in draft["base"]
     assert list(draft)[list(draft).index("project_seed") + 1] == "seed_max"
     modulus = streams.seed_modulus(draft["seed_max"], draft["settings"]["episodes"])
@@ -692,19 +750,67 @@ def test_flag_config_paths_cover_every_launch_flag_and_follow_the_real_base(monk
         assert result["results"][name]["ok"] is False and UNKNOWN_FIELD_TEXT in result["results"][name]["error"], result["results"][name]
 
 
-def test_config_set_edit_judged_by_the_base(monkeypatch, probed, block, plan):
-    # a navigation edit is applied by a base whose config holds the field and refused verbatim by one that does not (DEC-7)
-    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
-    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-    result = _validate(draft, probed["root"])
-    if plan["base"][pairs.DRY_VALIDATION_KEY]["survey_mode"] is None:
-        with pytest.raises(ValueError, match=UNKNOWN_FIELD_TEXT):
-            pairs.dry_validation_block(draft, result)
+def test_survey_pin_judged_by_the_base(monkeypatch, probed, block, plan):
+    # the survey pin passes as --set when the base's run-config defaults carry the field, which its own validator then resolves, and is the inherent directional navigation on a base without it; a validator that resolves another value is refused
+    survey = plan["base"][pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]
+    dry = plan["base"][pairs.DRY_VALIDATION_KEY]
+    if not block["survey_mode_offered"]:
+        assert survey["route"] == base.SURVEY_ROUTE_INHERENT and survey["edit"] is None and dry["survey_mode"] is None
         return
-    dry = pairs.dry_validation_block(draft, result)
-    assert dry["survey_mode"] == "directional"
-    completed = pairs.attach_dry_validation(draft, dry)
-    assert completed["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
+    assert survey == {"value": "directional", "route": base.SURVEY_ROUTE_SET, "offered": True, "base_default": block["survey_mode_base_default"], "edit": DIRECTIONAL_SET}
+    assert dry["survey_mode"] == "directional" and all(DIRECTIONAL_SET in argv for argv in _argvs(plan).values())
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    regions_result = _validate(draft, probed["root"])
+    regions = pairs.dry_validation_block(draft, regions_result)
+    assert regions["survey_mode"] == "regions" and draft["settings"][pairs.SURVEY_MODE_KEY] == "regions"
+    # a verdict resolved under another survey value than the plan pins is refused by name
+    monkeypatch.delenv("R2P_SURVEY_MODE")
+    directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    regions_verdicts = copy.deepcopy(regions_result["results"])
+    renamed = {run_id: regions_verdicts[other] for run_id, other in zip(sorted(pairs._planned_arms(directional)), sorted(regions_verdicts))}
+    for verdict, run_id in zip(renamed.values(), sorted(renamed)):
+        verdict["seed"] = pairs._planned_arms(directional)[run_id]
+    with pytest.raises(ValueError, match=r"the base resolves survey_mode='regions' for .* detected against the planned 'directional' the arm passes as --set survey_mode=\"directional\""):
+        pairs.dry_validation_block(directional, {"base_root": probed["root"].path.as_posix(), "results": renamed})
+    monkeypatch.setenv("R2P_SURVEY_MODE", "spiral")
+    spiral = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="survey_mode must be directional or regions"):
+        pairs.dry_validation_block(spiral, _validate(spiral, probed["root"]))
+
+
+def test_conditions_pass_offered_flags_and_the_base_judges_them(monkeypatch, probed, block, plan):
+    # every condition flag the parser offers is passed at its neutral value, which the base parses and composes into its mission; non-neutral values the base accepts pass dry validation unflown, and values it refuses fail with its own text
+    conditions = plan["base"][pairs.CONDITIONS_KEY]
+    dry = plan["base"][pairs.DRY_VALIDATION_KEY]
+    offered = set(block["condition_flags_offered"])
+    for key, flags, _kind, neutral in base.CONDITION_FLAGS:
+        entry = conditions["flags"][key]
+        assert entry["value"] == neutral and entry["offered"] is (entry["flag"] in offered)
+        assert entry["passed"] is (entry["offered"] and neutral is not None)
+        if entry["offered"]:
+            assert dry[pairs.CONDITIONS_KEY]["parsed"][key] == neutral
+    if not offered:
+        assert dry[pairs.CONDITIONS_KEY]["parsed"] == {} and dry[pairs.CONDITIONS_KEY]["mission"] is None
+        return
+    assert dry[pairs.CONDITIONS_KEY]["mission"] == {"command_delay_steps": 0, "observation_delay_steps": 0, "relative_motion_model": "none"}
+    for name, value in NON_NEUTRAL_KNOBS.items():
+        monkeypatch.setenv(name, value)
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    moved = pairs.dry_validation_block(draft, _validate(draft, probed["root"]))
+    assert moved[pairs.CONDITIONS_KEY]["parsed"] == {"observation_delay_steps": 2, "command_delay_steps": 5, "relative_motion": "cw", "cw_mean_motion_radps": None, "cw_orbit_period_s": 5554.0, "published_thrusters": True}
+    mission = moved[pairs.CONDITIONS_KEY]["mission"]
+    assert (mission["observation_delay_steps"], mission["command_delay_steps"], mission["relative_motion_model"]) == (2, 5, "cw") and mission["cw_mean_motion_radps"] > 0
+    assert draft["base"][pairs.CONDITIONS_KEY]["non_neutral"] == ["observation_delay_steps", "command_delay_steps", "relative_motion", "cw_orbit_period_s", "published_thrusters"]
+    monkeypatch.delenv("R2P_CW_ORBIT_PERIOD_S")
+    no_rate = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match=r"at stage 'conditions' \(ValueError\): relative_motion_model='cw' needs a positive cw_mean_motion_radps"):
+        pairs.dry_validation_block(no_rate, _validate(no_rate, probed["root"]))
+    monkeypatch.setenv("R2P_CW_ORBIT_PERIOD_S", "5554")
+    monkeypatch.setenv("R2P_CW_MEAN_MOTION_RADPS", "0.001")
+    both = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="not allowed with argument --cw-mean-motion-radps"):
+        pairs.dry_validation_block(both, _validate(both, probed["root"]))
 
 
 def test_attach_and_write_refuse_drafts_and_edited_blocks(block, plan, tmp_path):
@@ -947,6 +1053,26 @@ def test_load_plan_refuses_edited_seed_max(plan, tmp_path):
 
     with pytest.raises(ValueError, match="R2P_SEED_MAX='max' does not cast to int"):
         pairs.load_plan(_tampered(path, bad_snapshot))
+
+
+def test_load_plan_holds_the_survey_and_condition_knobs_of_the_snapshot_to_the_settings(plan, tmp_path):
+    # every survey and condition knob the snapshot records must read back as the value the settings carry, so a plan whose snapshot names another delay, motion model, orbit period or valve switch than it flies is refused by name
+    path = tmp_path / "plan.json"
+    pairs.write_plan(plan, path)
+    neutral = {"R2P_SURVEY_MODE": "directional", "R2P_OBSERVATION_DELAY_STEPS": 0, "R2P_COMMAND_DELAY_STEPS": 0, "R2P_RELATIVE_MOTION": "none", "R2P_CW_MEAN_MOTION_RADPS": "", "R2P_CW_ORBIT_PERIOD_S": "", "R2P_PUBLISHED_THRUSTERS": False}
+
+    def recorded(values):
+        """We return a mutation that records VALUES in the knob snapshot."""
+        def mutate(doc):
+            doc["knob_snapshot"].update(values)
+        return mutate
+
+    assert pairs.load_plan(_tampered(path, recorded(neutral)))["settings"] == plan["settings"]
+    for name, value, reads_as in (("R2P_COMMAND_DELAY_STEPS", 5, "5"), ("R2P_RELATIVE_MOTION", "cw", "'cw'"), ("R2P_CW_ORBIT_PERIOD_S", "5554", "5554.0"), ("R2P_PUBLISHED_THRUSTERS", "true", "True")):
+        with pytest.raises(ValueError, match=re.escape(f"the knob snapshot resolves {name} to {value!r}, which reads as {reads_as}")):
+            pairs.load_plan(_tampered(path, recorded({**neutral, name: value})))
+    with pytest.raises(ValueError, match="knob snapshot R2P_PUBLISHED_THRUSTERS='maybe' does not read as a bool condition value"):
+        pairs.load_plan(_tampered(path, recorded({**neutral, "R2P_PUBLISHED_THRUSTERS": "maybe"})))
 
 
 def test_load_plan_refuses_edited_base_block(plan, tmp_path):
@@ -1229,7 +1355,7 @@ def test_load_plan_refuses_version_and_snapshot_edits(plan, tmp_path):
 def test_load_plan_accepts_project_seed_and_config_set_from_snapshot(tmp_path, monkeypatch, probed, plan):
     # a plan built with JWST_PROJECT_SEED and R2P_CONFIG_SET set records both and loads when the snapshot carries the same values
     monkeypatch.setenv("JWST_PROJECT_SEED", "7")
-    edits = DIRECTIONAL_SET if plan["base"][pairs.DRY_VALIDATION_KEY]["survey_mode"] is not None else ""
+    edits = TARGET_SET if plan["base"][pairs.DRY_VALIDATION_KEY]["inspection_target"] is not None else ""
     monkeypatch.setenv("R2P_CONFIG_SET", edits)
     draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {"JWST_PROJECT_SEED": "7", "R2P_CONFIG_SET": edits, "R2P_SEED_MAX": None}, _block(probed))
     assert draft["project_seed"] == 7
@@ -1281,7 +1407,22 @@ def test_plan_flow_on_the_gitlab_base(old_base_root, tmp_path, monkeypatch):
     dry = completed["base"][pairs.DRY_VALIDATION_KEY]
     assert dry["capture_enabled"] is True and dry["survey_mode"] is None and dry["u2_handoff"] is None
     assert pairs.load_plan(pairs.write_plan(completed, tmp_path / "plan.json")) == completed
-    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
-    directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
+    conditions = completed["base"][pairs.CONDITIONS_KEY]
+    assert conditions[base.SURVEY_MODE_FIELD]["route"] == base.SURVEY_ROUTE_INHERENT and base.condition_argv(conditions) == []
+    assert not any(entry["offered"] for entry in conditions["flags"].values())
+    monkeypatch.setenv("R2P_CONFIG_SET", TARGET_SET)
+    targeted = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
     with pytest.raises(ValueError, match=UNKNOWN_FIELD_TEXT):
-        pairs.dry_validation_block(directional, _validate(directional, root))
+        pairs.dry_validation_block(targeted, _validate(targeted, root))
+    monkeypatch.delenv("R2P_CONFIG_SET")
+    # the GitLab base flies the inherent directional navigation and offers no condition flag, so any other survey mode or condition value is refused before any argv exists
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    with pytest.raises(ValueError, match="R2P_SURVEY_MODE='regions' needs the run-config field 'survey_mode', which the base at .* does not offer"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
+    monkeypatch.delenv("R2P_SURVEY_MODE")
+    for name, value in NON_NEUTRAL_KNOBS.items():
+        monkeypatch.setenv(name, value)
+        key = name.removeprefix("R2P_").lower()
+        with pytest.raises(ValueError, match=f"R2P_{key.upper()}=.* needs the launcher flag --.*, which the base at .* does not offer"):
+            pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
+        monkeypatch.delenv(name)

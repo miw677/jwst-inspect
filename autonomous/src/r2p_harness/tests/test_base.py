@@ -36,6 +36,8 @@ EXPECTED = {
         "device_without_flag": "cpu",
         "missing_config_fields": [],
         "session_role": True,
+        # G interface/run_config.py:447 and launchers/run_autonomous.py:319-344: the run-config defaults carry survey_mode and the parser offers every condition flag
+        "capabilities": {"survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": ["--observation-delay-steps", "--command-delay-steps", "--relative-motion", "--cw-mean-motion-radps", "--cw-orbit-period-s", "--published-thrusters", "--no-published-thrusters"]},
     },
     "old": {
         "session_close_supported": False,
@@ -56,15 +58,19 @@ EXPECTED = {
         "device_without_flag": "cuda:0",
         "missing_config_fields": ["survey_mode", "inspection_target", "u2_handoff"],
         "session_role": False,
+        "capabilities": {"survey_mode_offered": False, "survey_mode_base_default": None, "condition_flags_offered": []},
     },
 }
 LOCKED_NAMES = ("jwst", "roman", "inspector", "inspector_spec", "starmap")
 # O interface/dashboard/dashboard_config.py:61 / N interface/run_config.py:79
 SEED_RANGE = [0, 2147483647]
-# git show f03af5e1^:<base>/interface/group1/group1_scene/jwst_scene.usda is the LFS pointer committed before the content moved into Git
-LFS_REVISION = "f03af5e1^"
-LFS_REPO_PREFIX = "autonomous/src/jwst_code"
+# a file every base tree holds, removed from a copy to show tree_diff names it
 LFS_RELATIVE = "interface/group1/group1_scene/jwst_scene.usda"
+# the commit whose stored blobs the LFS pointer test reads; Git keeps the pointer of an LFS-tracked file as the blob and the smudge filter replaces it only on checkout
+LFS_REVISION = "HEAD"
+# git check-attr -z prints path, attribute and value separated by NUL; the .gitattributes filter value of an LFS-tracked path is lfs
+LFS_ATTRIBUTE = "filter"
+LFS_FILTER_VALUE = "lfs"
 # capture gating per launch mode found by the base's own validator on both bases (F/compat_evidence/dry_validate_modes.out)
 CAPTURE_BY_MODE = {"livestream": True, "viz_kit": True, "headless_cameras": False}
 # the published JWST v2 version the lock chain must reach (change plan W05 acceptance)
@@ -317,19 +323,42 @@ def test_tree_digest_is_stable_location_independent_and_names_changes(case, scra
             assert repr(sorted(bad)) in str(refused.value)
 
 
+def _lfs_pointer_blob(root: Path) -> tuple[str, bytes, str]:
+    """We read the stored blob of a Git LFS tracked file from the repository that holds ROOT, choosing the tracked paths through .gitattributes with git check-attr, preferring one under ROOT, and return its path relative to ROOT, its bytes and the repository path, skipping by name when the repository holds none."""
+    if shutil.which("git") is None:
+        pytest.skip("git not on PATH, so no stored LFS pointer can be read")
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        pytest.skip(f"real artifact absent: {root} is not inside a git clone ({top.stderr.decode().strip()})")
+    repo = Path(top.stdout.decode().strip())
+    prefix = Path(os.path.realpath(root)).relative_to(Path(os.path.realpath(repo))).as_posix()
+    listed = _git(repo, "ls-tree", "-r", "-z", "--name-only", LFS_REVISION)
+    paths = [path for path in listed.stdout.decode().split("\0") if path]
+    checked = subprocess.run(["git", "-C", repo.as_posix(), "check-attr", "-z", "--stdin", LFS_ATTRIBUTE], input="".join(f"{path}\0" for path in paths).encode(), capture_output=True, check=False)
+    fields = checked.stdout.decode().split("\0")
+    tracked = [fields[index] for index in range(0, len(fields) - 2, 3) if fields[index + 2] == LFS_FILTER_VALUE]
+    # a path under the base lands in the copy at its own place, and any other tracked path at its repository path inside the copy
+    ordered = sorted(tracked, key=lambda path: (not path.startswith(f"{prefix}/"), path))
+    print(f"lfs pointer search repo={repo} revision={LFS_REVISION} files={len(paths)} lfs_tracked={len(tracked)} under_base={sum(1 for path in tracked if path.startswith(prefix + '/'))}", flush=True)
+    for path in ordered:
+        blob = _git(repo, "cat-file", "blob", f"{LFS_REVISION}:{path}")
+        if blob.returncode == 0 and blob.stdout.startswith(base.LFS_POINTER_PREFIX):
+            relative = path[len(prefix) + 1:] if path.startswith(f"{prefix}/") else path
+            return relative, blob.stdout, path
+    pytest.skip(f"real artifact absent: none of the {len(tracked)} LFS-tracked paths at {LFS_REVISION} in {repo} stores a blob opening with {base.LFS_POINTER_PREFIX!r}")
+
+
 def test_tree_digest_refuses_a_real_lfs_pointer(base_root, scratch_tmp_root):
-    """We refuse a base tree that holds the real LFS pointer committed before f03af5e1, naming the file."""
-    repo = base.HARNESS_SRC.parents[1]
-    shown = _git(repo, "show", f"{LFS_REVISION}:{LFS_REPO_PREFIX}/{LFS_RELATIVE}")
-    if shown.returncode != 0:
-        pytest.skip(f"real artifact absent: {LFS_REVISION}:{LFS_REPO_PREFIX}/{LFS_RELATIVE} in {repo} ({shown.stderr.decode().strip()})")
-    assert shown.stdout.startswith(base.LFS_POINTER_PREFIX)
-    copy = scratch_tmp_root / "base_at_lfs_revision"
+    """We refuse a base tree that holds a real LFS pointer, the stored blob of an LFS-tracked file of this repository written where its content belongs, naming the file."""
+    relative, pointer, repo_path = _lfs_pointer_blob(base_root.path)
+    print(f"lfs pointer blob {LFS_REVISION}:{repo_path} bytes={len(pointer)} placed_at={relative}", flush=True)
+    copy = scratch_tmp_root / "base_with_lfs_pointer"
     shutil.copytree(base_root.path, copy, symlinks=True, ignore=shutil.ignore_patterns(*base.TREE_SKIP_DIRS))
-    (copy / LFS_RELATIVE).write_bytes(shown.stdout)
+    (copy / relative).parent.mkdir(parents=True, exist_ok=True)
+    (copy / relative).write_bytes(pointer)
     with pytest.raises(ValueError, match="Git LFS pointers") as refused:
         base.tree_digest(copy)
-    assert LFS_RELATIVE in str(refused.value)
+    assert relative in str(refused.value)
 
 
 def test_profile_reports_the_acceptance_values(case):
@@ -358,6 +387,11 @@ def test_profile_reports_the_acceptance_values(case):
     assert all(Path(entry).is_file() for entry in profile["scene_files"].values())
     assert all(profile["inspector"][field] for field in base.ROLES["inspector"]["profile_fields"])
     assert profile["run_config"]["VERSION"] == expected["config_schema"]
+    defaults = profile[base.RUN_CONFIG_DEFAULTS_SECTION]
+    assert base.condition_capabilities(profile) == expected["capabilities"]
+    assert (base.SURVEY_MODE_FIELD in defaults["fields"]) is expected["capabilities"]["survey_mode_offered"] and {"seed", "episodes", "capture"} <= set(defaults["fields"])
+    # both run-config modules import the mission dataclass; only the in-tree one offers the relative-motion translation the probe's condition stage calls
+    assert defaults["conditions_call"] is bool(expected["capabilities"]["condition_flags_offered"]) and defaults["mission_class"] is True
     if expected["runtime_assets"]:
         locked = profile["runtime_assets"]["locked_paths"]
         assert set(LOCKED_NAMES) <= set(locked), sorted(locked)
@@ -366,6 +400,39 @@ def test_profile_reports_the_acceptance_values(case):
     else:
         assert profile["runtime_assets"] is None and profile["asset_baseline"] is None
         assert sorted(profile["absent"]) == ["asset_baseline", "runtime_assets", "session"]
+
+
+def test_manifest_base_root_and_base_relative_paths_on_real_manifests(v1_arm_roots, probe_arm_roots):
+    """We read the base root each real arm's manifest records through its --scene-usd default, express its scene entry relative to that root, and match it by suffix against the same relative path, from two different clones."""
+    roots = {}
+    for label, arm_root in (("v1", v1_arm_roots["rasterized"]), ("v11", probe_arm_roots["livestream"])):
+        manifest = json.loads((_metrics(arm_root) / base.MANIFEST_FILE).read_text(encoding="utf-8"))
+        recorded = base.manifest_base_root(manifest)
+        entry = base.manifest_field(manifest, "scene_source_usd")
+        assert recorded and Path(base.manifest_field(manifest, "arguments_scene_usd")) == Path(recorded).joinpath(*base.BASE_ROOT_ANCHOR)
+        relative, root = base.base_relative(entry, ["", "/data/shared/assets", recorded])
+        assert (relative, root) == (LFS_RELATIVE, recorded)
+        assert base.path_suffix_matches(entry, relative) and not base.path_suffix_matches(entry, relative.replace("jwst", "roman"))
+        roots[label] = recorded
+    # the two runs flew from different clones, which is why the cross-checks compare base-relative paths
+    assert roots["v1"] != roots["v11"]
+    assert base.manifest_base_root({"arguments": {"scene_usd": "/elsewhere/scene.usd"}}) is None and base.manifest_base_root({}) is None
+    assert base.base_relative("relative/path", ["/x"]) == (None, None)
+
+
+def test_condition_checks_on_real_manifests(v1_arm_roots, probe_arm_roots):
+    """We judge the survey mode and condition fields real manifests record against directional, neutral conditions: the v1.1 probe flew regions, neither base writes the delay or motion fields, both fly without the valve model, and a survey pin passed to the GitLab base, which records no survey, is missing rather than accepted."""
+    offered = {"survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": []}
+    inherent = {"survey_mode_offered": False, "survey_mode_base_default": None, "condition_flags_offered": []}
+    for label, arm_root, capabilities, survey in (("v1", v1_arm_roots["rasterized"], inherent, base.CONDITION_NOT_RECORDED), ("v1_pinned", v1_arm_roots["rasterized"], offered, base.CONDITION_MISSING), ("v11", probe_arm_roots["livestream"], offered, base.CONDITION_DIFFERS)):
+        neutral, problems = base.resolve_conditions(capabilities, base.SURVEY_MODE_INHERENT, dict(base.CONDITION_NEUTRAL), "/x")
+        assert problems == {} and base.condition_argv(neutral) == []
+        manifest = json.loads((_metrics(arm_root) / base.MANIFEST_FILE).read_text(encoding="utf-8"))
+        checks = base.condition_checks(manifest, neutral)
+        assert checks[base.SURVEY_MODE_FIELD]["status"] == survey, (label, checks)
+        assert checks["published_thrusters"] == {"field": "mission.thruster_model", "planned": False, "detected": None, "rule": "present", "passed": False, "status": base.CONDITION_MATCHED}
+        assert all(checks[key]["status"] == base.CONDITION_NOT_RECORDED for key in ("observation_delay_steps", "command_delay_steps", "relative_motion")), (label, checks)
+        assert (checks[base.SURVEY_MODE_FIELD]["status"] in base.CONDITION_FAILING) is (label != "v1")
 
 
 def test_profile_columns_match_the_real_run_on_that_base(case, v1_arm_roots, probe_arm_roots):
@@ -405,7 +472,9 @@ def test_check_profile_passes_the_v1_scenario_in_every_launch_mode(case, v1_sett
         assert {finding.status for finding in findings} <= {"pass", "absent", "warn"}
     absent = sorted(finding.item for finding in base.check_profile(case["profile"], v1_settings, "livestream") if finding.status == "absent")
     if case["label"] == "old":
-        assert absent == ["asset_baseline", "optional_pin:--no-u2-handoff", "role:asset_baseline", "role:runtime_assets", "role:session", "runtime_assets", "session_close"]
+        # the GitLab base offers none of the condition flags, so each neutral value is recorded as not offered rather than failed
+        conditions = [f"condition:{key}" for key in base.CONDITION_KEYS]
+        assert absent == sorted(["asset_baseline", "optional_pin:--no-u2-handoff", "role:asset_baseline", "role:runtime_assets", "role:session", "runtime_assets", "session_close", *conditions])
     else:
         assert absent == []
         statuses = {finding.item: finding.status for finding in base.check_profile(case["profile"], v1_settings, "livestream")}

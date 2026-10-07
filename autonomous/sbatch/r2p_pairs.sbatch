@@ -130,21 +130,25 @@ allocation_gres() {
   printf '%s\n' "${alloc_tres_flat}" "${alloc_source}"
 }
 
-# We read the sizing inputs and the planned base root from plan.json with the harness itself and print them one per line: frames per process, resolution, samples per pixel, base root, base root source.
+# We read the sizing inputs and the planned base root from plan.json with the harness itself and print them one per line: frames per process, resolution, samples per pixel, base root, base root source; the planned survey pin and condition flags go to stderr for the job log.
 plan_inputs() {
   local py="$1" harness_src="$2" plan_path="$3"
   (cd "${harness_src}" && "${py}" -B - "${plan_path}" <<'EOF'
 import contextlib, json, sys
-from r2p_harness import arms
+from r2p_harness import arms, base, pairs
 plan_path = sys.argv[1]
 try:
     with open(plan_path, encoding="utf-8") as handle:
         plan = json.load(handle)
     settings = plan["settings"]
-    block = arms.plan_base(plan, ("root", "root_source", "save_intervals"))
+    block = arms.plan_base(plan, ("root", "root_source", "save_intervals", pairs.CONDITIONS_KEY))
     # expected_frame_pairs prints its own evidence line, which belongs in the job log and not among the values read back
     with contextlib.redirect_stdout(sys.stderr):
         frames = arms.expected_frame_pairs(plan)
+    conditions = block[pairs.CONDITIONS_KEY]
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    # the planned survey pin and condition flags go to the job log beside the base root, so the log names the navigation and conditions every arm flies
+    print(f"r2p_pairs planned {base.SURVEY_MODE_FIELD}={survey['value']} route={survey['route']} condition_argv={base.condition_argv(conditions)} non_neutral={conditions['non_neutral']}", file=sys.stderr, flush=True)
     values = (frames, f"{settings['resolution_w']}x{settings['resolution_h']}", settings["pt_spp"], block["root"], block["root_source"])
 except (OSError, ValueError, KeyError, TypeError) as exc:
     print(f"r2p_pairs plan inputs refused plan={plan_path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)

@@ -12,8 +12,8 @@ import re
 import secrets
 from pathlib import Path
 
-from r2p_harness import base, schema, streams
-from r2p_harness.knobs import knob_int, knob_str
+from r2p_harness import base, knobs, schema, streams
+from r2p_harness.knobs import knob_bool, knob_int, knob_str
 
 POLICIES = {
     "scripted": {"policy_kind": "scripted", "consumes_images": False},
@@ -32,6 +32,11 @@ CONFIG_SET_KEY = "config_set"
 SEED_MAX_KEY = "seed_max"
 BASE_KEY = "base"
 DRY_VALIDATION_KEY = "dry_validation"
+# the base block key holding the planned survey pin and condition flags, which build_plan derives from the scenario settings and the capability keys base_block records from the probe profile
+CONDITIONS_KEY = "conditions"
+CAPABILITY_KEYS = ("survey_mode_offered", "survey_mode_base_default", "condition_flags_offered")
+# the scenario key holding R2P_SURVEY_MODE, present only when it leaves the inherent directional navigation
+SURVEY_MODE_KEY = base.SURVEY_MODE_FIELD
 # sha256 of the canonical base block, so a hand edit of any recorded base fact is refused at load
 BASE_BLOCK_DIGEST_KEY = "base_block_sha256"
 # the seed range both bases reported when v1.1 was planned; build_plan refuses a value above the range the probe discovers
@@ -140,6 +145,13 @@ def scenario_settings() -> dict:
     seed_max = knob_int("R2P_SEED_MAX", SEED_MAX_DEFAULT)
     if seed_max != SEED_MAX_DEFAULT:
         settings[SEED_MAX_KEY] = seed_max
+    # the survey pin and the condition flags join the settings, and so the scenario digest, only when they leave the directional navigation and the neutral values, so default scenarios keep their v1 digests
+    survey_mode = knob_str("R2P_SURVEY_MODE", "directional")
+    if survey_mode != base.SURVEY_MODE_INHERENT:
+        settings[SURVEY_MODE_KEY] = survey_mode
+    for key, value in condition_knobs().items():
+        if value != base.CONDITION_NEUTRAL[key]:
+            settings[key] = value
     if settings["controller"] not in POLICIES:
         raise ValueError(f"R2P_CONTROLLER={settings['controller']!r} is not a known policy; known {sorted(POLICIES)}")
     _check_supported(settings["controller"], "R2P_CONTROLLER")
@@ -153,8 +165,37 @@ def scenario_settings() -> dict:
     if settings["episodes"] > settings["keep_episodes"]:
         raise ValueError(f"R2P_EPISODES={settings['episodes']} exceeds R2P_KEEP_EPISODES={settings['keep_episodes']}: the base retention keeps only the newest keep_episodes episode archives per arm run, so verify_arm would find fewer frame pairs than {settings['episodes']} episodes produce; raise R2P_KEEP_EPISODES within the range the base storage guard accepts or plan more pairs with fewer episodes each")
     _check_config_set_paths(settings, "scenario_settings")
-    print(f"scenario_settings scene={settings['scene_source']}/{settings['group1_scene_mode']} controller={settings['controller']} episodes={settings['episodes']} keep_episodes={settings['keep_episodes']} max_steps={settings['max_steps']} capture_every={settings['capture_every']} resolution={settings['resolution_w']}x{settings['resolution_h']} pt_spp={settings['pt_spp']} save_mode={settings['save_mode']} device={settings['device']!r} config_set={settings.get(CONFIG_SET_KEY, [])} seed_max={settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)}", flush=True)
+    _check_config_set_survey(settings, "scenario_settings")
+    non_neutral = {key: settings[key] for key in base.CONDITION_KEYS if key in settings}
+    print(f"scenario_settings scene={settings['scene_source']}/{settings['group1_scene_mode']} controller={settings['controller']} episodes={settings['episodes']} keep_episodes={settings['keep_episodes']} max_steps={settings['max_steps']} capture_every={settings['capture_every']} resolution={settings['resolution_w']}x{settings['resolution_h']} pt_spp={settings['pt_spp']} save_mode={settings['save_mode']} device={settings['device']!r} config_set={settings.get(CONFIG_SET_KEY, [])} seed_max={settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)} survey_mode={settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT)} non_neutral_conditions={non_neutral}", flush=True)
     return settings
+
+
+def condition_knobs() -> dict:
+    """We read the operational-condition knobs, each defaulting to the base's neutral value, where an empty orbit rate or period means the flag is omitted."""
+    values = {
+        "observation_delay_steps": knob_int("R2P_OBSERVATION_DELAY_STEPS", 0),
+        "command_delay_steps": knob_int("R2P_COMMAND_DELAY_STEPS", 0),
+        "relative_motion": knob_str("R2P_RELATIVE_MOTION", "none"),
+        "cw_mean_motion_radps": _optional_float("R2P_CW_MEAN_MOTION_RADPS"),
+        "cw_orbit_period_s": _optional_float("R2P_CW_ORBIT_PERIOD_S"),
+        "published_thrusters": knob_bool("R2P_PUBLISHED_THRUSTERS", False),
+    }
+    if list(values) != list(base.CONDITION_KEYS):
+        raise ValueError(f"condition_knobs reads {list(values)}, detected against the base flag table keys {list(base.CONDITION_KEYS)}")
+    return values
+
+
+def planned_conditions(block: dict, settings: dict) -> dict:
+    """We derive the survey pin and the condition flags every arm of the plan passes from the scenario SETTINGS and the capabilities the base BLOCK records, refusing a value that base cannot fly with every reason named."""
+    capabilities = {key: block[key] for key in CAPABILITY_KEYS}
+    values = {key: settings.get(key, neutral) for key, neutral in base.CONDITION_NEUTRAL.items()}
+    record, problems = base.resolve_conditions(capabilities, settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT), values, block["root"])
+    if problems:
+        raise ValueError(f"planned conditions refused on the base at {block['root']}: " + "; ".join(problems[key] for key in sorted(problems)))
+    survey = record[SURVEY_MODE_KEY]
+    print(f"planned_conditions survey_mode={survey['value']} route={survey['route']} base_default={survey['base_default']} passed={[key for key, entry in record['flags'].items() if entry['passed']]} omitted_not_offered={[key for key, entry in record['flags'].items() if not entry['offered']]} non_neutral={record['non_neutral']} argv={base.condition_argv(record)}", flush=True)
+    return record
 
 
 def default_run_root() -> Path:
@@ -244,8 +285,9 @@ def base_block(root, tree: dict, profile: dict, storage: dict, git: dict, profil
         # JSON object keys are strings, so the save modes are stored as strings and the block digests the same after a round trip
         "save_intervals": {str(mode): interval for mode, interval in sorted(base.save_intervals(profile).items())},
         "optional_pins": base.optional_pins(profile),
+        **base.condition_capabilities(profile),
     }
-    print(f"base_block root={block['root']} source={block['root_source']} tree_sha256={block['tree_sha256'][:16]} tree_files={block['tree_files']} profile_digest={block['profile_digest'][:16]} seed_range={block['seed_range']} session_close_supported={block['session_close_supported']} storage_dir_name={block['storage_dir_name']} optional_pins={block['optional_pins']} interpreter={block['interpreter']}", flush=True)
+    print(f"base_block root={block['root']} source={block['root_source']} tree_sha256={block['tree_sha256'][:16]} tree_files={block['tree_files']} profile_digest={block['profile_digest'][:16]} seed_range={block['seed_range']} session_close_supported={block['session_close_supported']} storage_dir_name={block['storage_dir_name']} optional_pins={block['optional_pins']} survey_mode_offered={block['survey_mode_offered']} survey_mode_base_default={block['survey_mode_base_default']} condition_flags_offered={block['condition_flags_offered']} interpreter={block['interpreter']}", flush=True)
     return block
 
 
@@ -263,6 +305,8 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     block = _check_base_block(_json_copy(base_block, "build_plan base_block"), "build_plan", require_dry=False)
     if DRY_VALIDATION_KEY in block:
         raise ValueError(f"build_plan takes the draft base block without {DRY_VALIDATION_KEY}: the dry validation judges this plan's own arm argvs, so attach_dry_validation adds it after the build")
+    if CONDITIONS_KEY in block:
+        raise ValueError(f"build_plan takes the base block without {CONDITIONS_KEY}: the planned survey pin and condition flags follow from this plan's scenario settings, so build_plan derives them")
     policy = {"policy_id": policy_id, **POLICIES[policy_id]}
     mode = plan_mode(policy)
     if mode == "closed_loop":
@@ -275,6 +319,7 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     project_seed = knob_int(_PROJECT_SEED_KNOB, _PROJECT_SEED_DEFAULT)
     seed_max = settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)
     _check_seed_max(seed_max, block["seed_range"], block["root"], "build_plan")
+    block[CONDITIONS_KEY] = planned_conditions(block, settings)
     modulus = streams.seed_modulus(seed_max, settings["episodes"])
     if attempt_root is None:
         run_root = check_run_root(default_run_root())
@@ -362,11 +407,13 @@ def dry_validation_block(plan: dict, result: dict) -> dict:
         for flag, (field, pinned) in base.OPTIONAL_PIN_FIELDS.items():
             if flag in plan[BASE_KEY]["optional_pins"] and verdict.get(field) != pinned:
                 raise ValueError(f"the base resolves {field}={verdict.get(field)!r} for {run_id}, detected against {pinned!r}, the value the plan pins with {flag}; an edit or flag undoes a harness pin")
+        _check_verdict_conditions(plan, verdict, run_id)
         config = verdict.get(CONFIG_KEY)
         if not isinstance(config, dict):
             raise ValueError(f"the verdict for {run_id} carries no resolved config dict, detected {type(config).__name__}")
         normalized[run_id] = _set_path(config, seed_path, SEED_TOKEN)
         fields[run_id] = {name: verdict.get(name) for name in base.CONFIG_FIELDS if name != _SEED_FIELD}
+        fields[run_id][CONDITIONS_KEY] = copy.deepcopy(verdict.get(CONDITIONS_KEY))
         arms[run_id] = {key: copy.deepcopy(verdict.get(key)) for key in ARM_VERDICT_KEYS}
         arms[run_id][NORMALIZED_DIGEST_KEY] = _digest(normalized[run_id])
     first = sorted(planned)[0]
@@ -379,8 +426,39 @@ def dry_validation_block(plan: dict, result: dict) -> dict:
             keys = sorted(_differing_keys(normalized[run_id], normalized[first]))
             raise ValueError(f"the resolved config of {run_id} differs from {first} beyond the seed at {keys[:10]}; every arm of a plan flies one configuration")
     block = {**copy.deepcopy(fields[first]), "config_sha256": arms[first][NORMALIZED_DIGEST_KEY], CONFIG_KEY: normalized[first], "arms": arms}
-    print(f"dry_validation_block attempt_id={plan.get('attempt_id')} arms={len(arms)} config_schema={block.get('config_schema')} stream={block.get('stream')} capture_enabled={block.get('capture_enabled')} survey_mode={block.get('survey_mode')} continuous={block.get('continuous')} u2_handoff={block.get('u2_handoff')} factory_root_effective={block.get('factory_root_effective')} config_sha256={block['config_sha256'][:16]}", flush=True)
+    print(f"dry_validation_block attempt_id={plan.get('attempt_id')} arms={len(arms)} config_schema={block.get('config_schema')} stream={block.get('stream')} capture_enabled={block.get('capture_enabled')} survey_mode={block.get('survey_mode')} continuous={block.get('continuous')} u2_handoff={block.get('u2_handoff')} factory_root_effective={block.get('factory_root_effective')} conditions_parsed={(block.get(CONDITIONS_KEY) or {}).get('parsed')} conditions_mission={(block.get(CONDITIONS_KEY) or {}).get('mission')} config_sha256={block['config_sha256'][:16]}", flush=True)
     return block
+
+
+def _check_verdict_conditions(plan: dict, verdict: dict, run_id: str) -> None:
+    """We refuse a validator verdict whose resolved survey mode, parsed condition flags or composed mission fields differ from the conditions the plan pins, naming the value the base resolved and the planned one."""
+    conditions = plan[BASE_KEY].get(CONDITIONS_KEY)
+    if not isinstance(conditions, dict):
+        raise ValueError(f"plan {plan.get('attempt_id')!r} base block carries no {CONDITIONS_KEY}; build_plan derives the planned survey pin and condition flags, so plan again")
+    survey = conditions[SURVEY_MODE_KEY]
+    resolved = verdict.get(base.SURVEY_MODE_FIELD)
+    if survey["route"] == base.SURVEY_ROUTE_SET and resolved != survey["value"]:
+        raise ValueError(f"the base resolves {base.SURVEY_MODE_FIELD}={resolved!r} for {run_id}, detected against the planned {survey['value']!r} the arm passes as {base.SET_FLAG} {survey['edit']}; an edit or flag undoes the survey pin")
+    if survey["route"] == base.SURVEY_ROUTE_INHERENT and resolved is not None:
+        raise ValueError(f"the base resolves {base.SURVEY_MODE_FIELD}={resolved!r} for {run_id}, but the plan recorded its run config as offering no such field and the survey as the inherent {base.SURVEY_MODE_INHERENT!r}; the probe profile and the validator disagree, so plan again")
+    found = verdict.get(CONDITIONS_KEY)
+    if not isinstance(found, dict):
+        raise ValueError(f"the verdict for {run_id} carries no {CONDITIONS_KEY} record from the probe's condition stage, detected {type(found).__name__}; the probe and the harness are of different versions, so plan again")
+    parsed = found.get("parsed") or {}
+    for key, entry in conditions["flags"].items():
+        if not entry["offered"]:
+            continue
+        detected = parsed.get(key)
+        # an offered flag the arm omits keeps the parser's own default, None for the orbit rate and period
+        if detected != entry["value"]:
+            raise ValueError(f"the base parsed {key}={detected!r} for {run_id} from {entry['argv'] or 'no flag'}, detected against the planned {entry['value']!r}; the arm argv does not carry the planned condition")
+    mission = found.get("mission")
+    if isinstance(mission, dict):
+        for key, (path, rule) in base.CONDITION_MISSION_CHECKS.items():
+            if rule != "equal" or path[-1] not in mission:
+                continue
+            if mission[path[-1]] != conditions["flags"][key]["value"]:
+                raise ValueError(f"the base composes mission.{path[-1]}={mission[path[-1]]!r} for {run_id}, detected against the planned {key}={conditions['flags'][key]['value']!r}")
 
 
 def attach_dry_validation(plan: dict, dry_validation: dict) -> dict:
@@ -484,6 +562,24 @@ def load_plan(path: Path) -> dict:
         if snapshot_edits != settings.get(CONFIG_SET_KEY, []):
             raise ValueError(f"load_plan {source}: settings {CONFIG_SET_KEY} {settings.get(CONFIG_SET_KEY, [])} differ from the knob snapshot {_CONFIG_SET_KNOB}={snapshot[_CONFIG_SET_KNOB]!r}, which parses to {snapshot_edits}")
     _check_config_set_paths(settings, f"load_plan {source}")
+    _check_config_set_survey(settings, f"load_plan {source}")
+    for key, neutral in ((SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT), *base.CONDITION_NEUTRAL.items()):
+        # the digest covers a survey mode or condition only when it leaves the directional navigation or the neutral value, so a recorded default would name a scenario the digest rule never writes
+        if key in settings and settings[key] == neutral:
+            raise ValueError(f"load_plan {source}: settings carry {key}={neutral!r}, the default, which scenario_settings leaves out so default scenarios keep their digests")
+    if isinstance(snapshot, dict) and snapshot.get("R2P_SURVEY_MODE") not in (None, "") and snapshot["R2P_SURVEY_MODE"] != settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT):
+        raise ValueError(f"load_plan {source}: settings give survey_mode {settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT)!r} but the knob snapshot resolves R2P_SURVEY_MODE to {snapshot['R2P_SURVEY_MODE']!r}")
+    for key, _flags, kind, neutral in base.CONDITION_FLAGS:
+        knob_name = f"R2P_{key.upper()}"
+        if not isinstance(snapshot, dict) or knob_name not in snapshot or snapshot[knob_name] is None:
+            continue
+        recorded = _snapshot_condition(snapshot[knob_name], kind, neutral, knob_name, source)
+        if recorded != settings.get(key, neutral):
+            raise ValueError(f"load_plan {source}: settings give {key} {settings.get(key, neutral)!r} but the knob snapshot resolves {knob_name} to {snapshot[knob_name]!r}, which reads as {recorded!r}")
+    derived = planned_conditions(block, settings)
+    if block[CONDITIONS_KEY] != derived:
+        differing = sorted(_differing_keys(block[CONDITIONS_KEY], derived))
+        raise ValueError(f"load_plan {source}: base block {CONDITIONS_KEY} differ from the conditions the settings and the recorded capabilities derive at {differing[:10]}; the plan was edited after it was built, so plan again")
     modulus = streams.seed_modulus(seed_max, settings["episodes"])
     root = check_run_root(Path(plan["attempt_root"]))
     if root.as_posix() != plan["attempt_root"]:
@@ -524,9 +620,9 @@ def load_plan(path: Path) -> dict:
 
 
 def _base_required_keys(require_dry: bool) -> list[str]:
-    """We read the base block keys the schema requires, leaving out the dry validation for a draft."""
+    """We read the base block keys the schema requires, leaving out the dry validation and the planned conditions for the block base_block composes, which build_plan and attach_dry_validation complete."""
     keys = list(schema.load_schema()["documents"]["plan"]["items"][BASE_KEY]["required_keys"])
-    return keys if require_dry else [key for key in keys if key != DRY_VALIDATION_KEY]
+    return keys if require_dry else [key for key in keys if key not in (DRY_VALIDATION_KEY, CONDITIONS_KEY)]
 
 
 def _check_base_block(block, label: str, require_dry: bool) -> dict:
@@ -703,6 +799,29 @@ def _json_copy(obj, label: str):
         raise ValueError(f"{label} must be plain JSON: {exc}") from exc
 
 
+def _optional_float(name: str):
+    """We read an optional float knob, returning None for an empty or unset value so the flag it feeds is omitted, and refusing text that is not a finite number."""
+    raw = knob_str(name, "")
+    if raw == "":
+        return None
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name}={raw!r} is not a number; leave it empty to omit the flag or give a finite float") from exc
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"{name}={raw!r} is not finite; leave it empty to omit the flag or give a finite float")
+    return value
+
+
+def _check_config_set_survey(settings: dict, label: str) -> None:
+    """We refuse an R2P_CONFIG_SET edit of the survey field, which the harness pins itself from R2P_SURVEY_MODE and passes before the edits, so one knob owns the navigation and the scenario digest names it once."""
+    planned = settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT)
+    for field, value in settings.get(CONFIG_SET_KEY, []):
+        if _overlaps(field, base.SURVEY_MODE_FIELD):
+            relation = "conflicts with" if value != planned else "repeats"
+            raise ValueError(f"{label}: {_CONFIG_SET_KNOB} edit {field}={json.dumps(value)} {relation} the survey pin R2P_SURVEY_MODE={planned!r}; the harness passes {base.SURVEY_MODE_FIELD} itself from R2P_SURVEY_MODE, so set the navigation there and drop the edit")
+
+
 def _device_setting() -> str:
     """We read R2P_DEVICE, keeping an explicitly empty value empty so the launcher omits --device and the base chooses the physics device (DEC-8)."""
     # knobs.knob reads an empty value as unset and would return the default, so the explicit empty choice is taken from the environment before the knob is read
@@ -710,6 +829,20 @@ def _device_setting() -> str:
         print(f"knob {_DEVICE_KNOB}='' source=env: --device is omitted and the base chooses the physics device", flush=True)
         return ""
     return knob_str("R2P_DEVICE", "cuda:0")
+
+
+def _snapshot_condition(raw, kind: str, neutral, name: str, source: Path):
+    """We read one condition knob as the knob snapshot recorded it, the resolved value condition_knobs returned, back into the value scenario_settings compares, an empty orbit rate or period being the omitted neutral None."""
+    try:
+        if kind == "bool":
+            return raw if isinstance(raw, bool) else knobs.cast_value(name, str(raw), bool)
+        if kind == "int":
+            return int(raw)
+        if kind == "float":
+            return None if raw == "" else float(raw)
+        return neutral if raw == "" else str(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"load_plan {source}: knob snapshot {name}={raw!r} does not read as a {kind} condition value: {exc}") from exc
 
 
 def _snapshot_int(knob_snapshot: dict, name: str, default: int, source: Path) -> int | None:

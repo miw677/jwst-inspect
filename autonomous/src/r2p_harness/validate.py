@@ -51,6 +51,11 @@ IDENTITY_INPUTS_KEY = "inputs"
 SCENE_KEY = "scene"
 SCENE_SOURCE_KEY = "scene_source"
 SCENE_MAIN_ENTRY_KEY = "main_entry"
+SCENE_MAIN_SHA_KEY = "main_entry_sha256"
+# identity.input_identity records the base root it hashed under this key, the root the main entry is made base-relative against
+IDENTITY_BASE_ROOT_KEY = "base_root"
+# the plan-time tree sidecar cli plan writes beside plan.json, whose per-file entries give the content of the base the arms flew by base-relative path
+BASE_TREE_FILE = "base_tree.json"
 SCENE_POINTERS_KEY = "pointers"
 FACTORY_EFFECTIVE_KEY = "factory_root_effective"
 SCENE_VERSION_KEY = "scene_resolved_version_path"
@@ -710,7 +715,7 @@ def _header_digest_problems(inputs: AttemptInputs, table: str, launcher: list[st
 
 
 def check_inputs_pinned(inputs: AttemptInputs) -> dict:
-    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, and every arm's manifest to name the identity's main scene entry and effective Factory root, flagging a retired version or a team snapshot copy without failing it."""
+    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode and conditions, flagging a retired version or a team snapshot copy without failing it."""
     name = "inputs_pinned"
     missing = _missing_inputs(inputs, plan=True, tables=("identity_records",))
     if not inputs.identity_path().is_file():
@@ -744,6 +749,19 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     first = pointers[0] if pointers else {}
     version = str(doc.get(SCENE_VERSION_KEY) or first.get(POINTER_VERSION_KEY) or "")
     main_entry = str(scene.get(SCENE_MAIN_ENTRY_KEY) or "")
+    entry_sha = str(scene.get(SCENE_MAIN_SHA_KEY) or "")
+    identity_root = str(doc.get(IDENTITY_BASE_ROOT_KEY) or (inputs.identity_document() or {}).get(IDENTITY_BASE_ROOT_KEY) or "")
+    plan_root = str(inputs.plan["base"].get("root") or "")
+    main_relative, _root = base.base_relative(main_entry, [identity_root])
+    tree_entries, tree_problem = _plan_tree_entries(inputs)
+    if tree_problem:
+        problems.append(tree_problem)
+    elif main_relative and entry_sha and tree_entries.get(main_relative) != entry_sha:
+        problems.append(f"the identity hashes its main entry {main_relative!r} as sha256 {entry_sha}, detected against {tree_entries.get(main_relative) or 'no entry'} in the plan's {BASE_TREE_FILE}; the identity describes another base than the plan validated")
+    conditions = inputs.plan["base"].get(pairs.CONDITIONS_KEY)
+    if not isinstance(conditions, dict):
+        problems.append(f"plan base block carries no {pairs.CONDITIONS_KEY}; the planned survey mode and condition flags cannot be held to the arms' manifests")
+    condition_counts: dict[str, int] = {}
     factory = str(doc.get(FACTORY_EFFECTIVE_KEY) or "")
     if not version:
         problems.append(f"{SCENE_VERSION_KEY} is empty in {inputs.identity_path()}; the scene target did not resolve to a published version through the lock chain or the legacy pointer")
@@ -754,6 +772,7 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     if not factory:
         problems.append(f"{inputs.identity_path()} records no {FACTORY_EFFECTIVE_KEY}; the Factory cross-check needs the root the base loaded its Factory from")
     arms_checked = 0
+    entry_methods: dict[str, int] = {}
     for pair in inputs.plan["pairs"]:
         for arm in pair["arms"]:
             manifest = inputs.manifest(arm)
@@ -764,8 +783,18 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
             evidence.append(inputs.outputs(arm)["manifest"].as_posix())
             arms_checked += 1
             source_usd = base.manifest_field(manifest, "scene_source_usd")
-            if main_entry and not _same_path(main_entry, source_usd):
-                problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['scene_source_usd'])} detected {source_usd!r} expected the identity's main scene entry {main_entry}")
+            if main_entry:
+                arm_roots, root_problems = _arm_base_roots(arm, manifest)
+                problems.extend(f"{where}: {line}" for line in root_problems)
+                found, method = _scene_entry_problem(where, main_entry, main_relative, [identity_root, plan_root], source_usd, arm_roots, tree_entries, manifest.get(base.MANIFEST_SOURCES_KEY))
+                entry_methods[method] = entry_methods.get(method, 0) + 1
+                problems.extend(found)
+            if isinstance(conditions, dict):
+                for key, check in base.condition_checks(manifest, conditions).items():
+                    condition_counts[check["status"]] = condition_counts.get(check["status"], 0) + 1
+                    if check["status"] in base.CONDITION_FAILING:
+                        detected = "absent although the arm passed it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
+                        problems.append(f"{where}: planned condition {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} (rule {check['rule']}, {check['status']})")
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
                 problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
@@ -776,7 +805,7 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     details = (
         f"rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} matching={matching} pin_check_mismatches={len(pin_lines)}"
         f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
-        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} problems={len(problems)}"
+        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} problems={len(problems)}"
     ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
 
@@ -890,6 +919,85 @@ def _scene_flags(pointers: list[dict]) -> list[str]:
             documents = [hop.get(HOP_DOCUMENT_KEY) for hop in chain]
             flags.append(f"flag: the run composed {target}, a team snapshot copy outside the published version {version}, which it reaches through {len(chain)} lock hop(s) {documents}; {len(rewritten)} of them are rewritten copies whose lock entry sha256 differs from their source_sha256 (README section 12 snapshot provenance)")
     return flags
+
+
+def _plan_tree_entries(inputs: AttemptInputs) -> tuple[dict, str | None]:
+    """We read the per-file entries of the attempt's plan-time base tree sidecar, the content of the base the plan validated keyed by base-relative path, returning a named problem instead when the sidecar is absent, unreadable or not the plan's tree."""
+    path = inputs.root / BASE_TREE_FILE
+    planned = (inputs.plan or {}).get("base", {}).get("tree_sha256")
+    if not path.is_file():
+        return {}, f"{BASE_TREE_FILE} is absent from the attempt root; plan writes it beside plan.json with the per-file sha256 of the base it validated, so the code the arms flew cannot be compared with it"
+    try:
+        tree = _read_json(path)
+    except (OSError, ValueError) as exc:
+        return {}, f"{path} is unreadable: {type(exc).__name__}: {exc}; the code the arms flew cannot be compared with the planned base"
+    entries = tree.get(base.TREE_ENTRIES_KEY) if isinstance(tree, dict) else None
+    if not isinstance(entries, dict) or tree.get("sha256") != planned:
+        detected = tree.get("sha256") if isinstance(tree, dict) else type(tree).__name__
+        return {}, f"{BASE_TREE_FILE} records tree {detected} with {len(entries) if isinstance(entries, dict) else 'no'} entries, detected against the plan's tree_sha256 {planned}; the sidecar does not describe the base the plan validated"
+    return entries, None
+
+
+def _arm_base_roots(arm: dict, manifest: dict) -> tuple[list[tuple[str, str]], list[str]]:
+    """We list the base roots one arm recorded for itself, the one its manifest's --scene-usd default names and the one its launcher.argv.json names, each with where it came from, and a named problem for an argv record that cannot be read."""
+    roots, problems = [], []
+    recorded = base.manifest_base_root(manifest)
+    if recorded:
+        roots.append((recorded, f"manifest {'.'.join(base.MANIFEST_FIELDS['arguments_scene_usd'])}"))
+    argv = Path(arm["arm_root"]) / arms.ARGV_NAME
+    if argv.is_file():
+        try:
+            doc = _read_json(argv)
+        except (OSError, ValueError) as exc:
+            doc = None
+            problems.append(f"{argv} is unreadable: {type(exc).__name__}: {exc}")
+        if isinstance(doc, dict):
+            # v1.1 records base_root; v1 launched from the base root, so its cwd names it
+            for key in ("base_root", "cwd"):
+                if isinstance(doc.get(key), str) and doc[key]:
+                    roots.append((doc[key], f"{arms.ARGV_NAME} {key}"))
+                    break
+    return roots, problems
+
+
+def _scene_entry_problem(where: str, main_entry: str, main_relative, planned_roots: list[str], source_usd, arm_roots: list, tree_entries: dict, sources) -> tuple[list[str], str]:
+    """We compare the scene entry an arm's manifest names with the identity's main entry, as the same path, else relative to the base root each side used, else by suffix only when the arm recorded no root at all, and we compare the arm's own per-file source hashes with the plan's base tree, which an arm flown from another root must pass; we return every named problem and the method used."""
+    field = ".".join(base.MANIFEST_FIELDS["scene_source_usd"])
+    head = f"{where}: manifest {field} detected {source_usd!r} expected the identity's main scene entry {main_entry}"
+    planned = [root for root in planned_roots if root]
+    shown_planned = planned[0] if planned else "unrecorded"
+    if not isinstance(source_usd, str) or not source_usd:
+        return [f"{head}; the manifest names no scene entry"], "missing"
+    recorded = [root for root, _label in arm_roots]
+    arm_relative, arm_root = base.base_relative(source_usd, recorded)
+    how = next((label for root, label in arm_roots if root == arm_root), "")
+    same_root = arm_root is not None and any(_same_path(arm_root, root) for root in planned)
+    if _same_path(main_entry, source_usd):
+        method = "same_path"
+    elif main_relative is None:
+        return [f"{head}; the identity's entry lies outside its base root {shown_planned}, so only the absolute paths compare and they differ"], "absolute"
+    elif arm_relative is not None:
+        method = "base_relative"
+        if arm_relative != main_relative:
+            return [f"{head}; base-relative {arm_relative!r} under the arm's base root {arm_root} ({how}) against {main_relative!r} under the identity's base root {shown_planned}"], method
+    elif recorded:
+        return [f"{head}; the path lies under none of the base roots the arm recorded {[f'{root} ({label})' for root, label in arm_roots]}, so it is not compared by suffix"], "unrooted"
+    else:
+        method = "suffix"
+        if not base.path_suffix_matches(source_usd, main_relative):
+            return [f"{head}; the arm recorded no base root and the path does not end in the identity's base-relative {main_relative!r} under {shown_planned}"], method
+    flown_from = f"{arm_root} ({how})" if arm_root else "an unrecorded base root"
+    if isinstance(sources, dict) and sources:
+        if not tree_entries:
+            # the absent or foreign tree is named once at the check level
+            return [], method
+        differing = sorted(relative for relative, sha in sources.items() if tree_entries.get(relative) != sha)
+        if differing:
+            return [f"{head}; the arm flew from {flown_from} and its manifest {base.MANIFEST_SOURCES_KEY} lists {len(differing)} of {len(sources)} files whose sha256 differs from the plan's {BASE_TREE_FILE} of {shown_planned}: {differing[:8]}"], f"{method}+content"
+        return [], f"{method}+content"
+    if same_root or (method == "same_path" and arm_root is None):
+        return [], method
+    return [f"{head}; the arm flew from {flown_from}, not the planned {shown_planned}, and its manifest records no {base.MANIFEST_SOURCES_KEY}, so nothing shows it flew the planned code"], method
 
 
 def _same_path(expected: str, detected) -> bool:

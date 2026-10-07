@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import getpass
+import hashlib
 import json
 import os
 import shutil
@@ -21,6 +22,8 @@ SCENARIO_KNOBS = (
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
     "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_DIVERGENCE_TOLERANCE", "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL",
     "R2P_REPLAY_SOURCE_ARM", "R2P_HASH_CHUNK_BYTES", "R2P_HARNESS_REPO",
+    # the survey pin and the condition flags of version 1.2
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 # the only run roots the harness accepts are the member's private scratch and the team run folder
 SCRATCH_TEST_BASE = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_pytest")
@@ -92,6 +95,8 @@ def _write_plan(attempt_root: Path, probed: dict, scenario: str) -> dict:
     plan = pairs.attach_dry_validation(draft, pairs.dry_validation_block(draft, verdicts))
     pairs.write_plan(plan, attempt_root / validate.PLAN_FILE)
     export.atomic_write_json(attempt_root / PROFILE_FILE, probed["profile"])
+    # the plan step writes the base's per-file tree beside the plan, which inputs_pinned holds every arm's own source hashes to
+    export.atomic_write_json(attempt_root / validate.BASE_TREE_FILE, probed["tree"])
     for sub in (validate.JOB_DIR, validate.EXPORTS_DIR):
         (attempt_root / sub).mkdir(exist_ok=True)
     return pairs.load_plan(attempt_root / validate.PLAN_FILE)
@@ -133,7 +138,7 @@ def _link_metrics(plan: dict, label: str, metrics: Path) -> dict:
 
 
 def _write_verified_receipt(plan: dict, arm: dict, source) -> dict:
-    """We judge a linked arm with the real verifier and write its receipt; wall clock and exit status stay None because the harness launched none of these runs."""
+    """We judge a linked arm's outputs with the real verifier, without the planned conditions run_arm also holds it to, so the validation checks alone must catch a survey mode or condition the plan does not pin; wall clock and exit status stay None because the harness launched none of these runs."""
     arm_root = Path(arm["arm_root"])
     arm_root.mkdir(parents=True, exist_ok=True)
     verdict = arms.verify_arm(arm_root, plan["settings"], plan["base"]["save_intervals"])
@@ -188,6 +193,8 @@ def _pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, re
         **{name: base.manifest_field(manifest, name, "") for name in ("config_schema", "survey_mode", "inspection_target", "continuous", "simulation_device", "policy_device", "factory_root_effective", "runtime_assets_manifest_sha256")},
         "telemetry_header_sha256": step.header_sha256, "episode_header_sha256": episode.header_sha256,
         "effective_conditions_sha256": conditions["sha256"], "lifecycle": receipt.get("lifecycle", ""), "control_ownership": receipt["control_ownership"],
+        "survey_mode_planned": block[pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]["value"],
+        **{key: "" if entry["value"] is None else entry["value"] for key, entry in block[pairs.CONDITIONS_KEY]["flags"].items()},
     }
     return row
 
@@ -303,10 +310,8 @@ def probed(base_root, module_scratch) -> dict:
 
 
 @pytest.fixture(scope="module")
-def v11_attempt(base_root, probe_arm_roots, probed, module_scratch) -> dict:
-    """We arrange the v1.1 livestream probe arm (job 11103) on the in-tree base as both arms of its own pair, with the job's real accounting when sacct answers."""
-    if base_root.source != base.SOURCE_IN_TREE:
-        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not the in-tree base the v1.1 probe flew")
+def v11_attempt(v11_base_root, probe_arm_roots, module_scratch) -> dict:
+    """We arrange the v1.1 livestream probe arm (job 11103) as both arms of its own pair on the base it flew, the GitTemu in-tree base, with the job's real accounting when sacct answers; it flew that base's default regional survey, which the directional pin of a version 1.2 plan names as a failure."""
     source = probe_arm_roots["livestream"]
     source_plan = json.loads((source.parents[2] / validate.PLAN_FILE).read_text(encoding="utf-8"))
     sacct_text = (source.parents[2] / PROBE_SACCT_FILE).read_text(encoding="utf-8").splitlines()
@@ -314,9 +319,11 @@ def v11_attempt(base_root, probe_arm_roots, probed, module_scratch) -> dict:
     sacct_rows = slurm.sacct_rows(job_id)
     with pytest.MonkeyPatch.context() as mp:
         _clear(mp)
+        mp.setenv("R2P_BASE_ROOT", v11_base_root.path.as_posix())
         mp.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
         assert pairs.scenario_settings() == source_plan["settings"], "the v1.1 probe flew settings the knobs here do not reproduce"
-        attempt = _arranged_attempt(module_scratch, probed, {label: source for label in pairs.ARMS}, sacct_rows, "v11_livestream_both_arms")
+        probed_v11 = _probe(v11_base_root, module_scratch)
+        attempt = _arranged_attempt(module_scratch, probed_v11, {label: source for label in pairs.ARMS}, sacct_rows, "v11_livestream_both_arms")
     attempt["source_plan"] = source_plan
     attempt["job_id"] = job_id
     return attempt
@@ -336,23 +343,41 @@ def v1_attempt(old_base_root, v1_arm_roots, module_scratch) -> dict:
     return attempt
 
 
-def _assert_all_nine_pass(report: dict, accounting: bool = True) -> dict:
-    """We require every check to pass or be not applicable, the accounting check to wait provisionally when ACCOUNTING is false, and no evidence path to name the private tree the attempt ran in."""
+def _assert_all_nine_pass(report: dict, accounting: bool = True, failing: dict | None = None) -> dict:
+    """We require every check to pass or be not applicable, except each check FAILING names, which must fail with exactly the named problems, the accounting check to wait provisionally when ACCOUNTING is false, and no evidence path to name the private tree the attempt ran in."""
     checks = _by_name(report)
+    failing = failing or {}
     assert [check["name"] for check in report["checks"]] == list(validate.CHECK_NAMES)
     for name, check in checks.items():
+        if name in failing:
+            assert check["status"] == validate.STATUS_FAIL and f"problems={len(failing[name])}" in check["details"], check["details"]
+            for line in failing[name]:
+                assert line in check["details"], (line, check["details"])
+            continue
         expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
         if name == "clean_headless_export" and not accounting:
             assert check["status"] == validate.STATUS_NOT_RUN and "provisional" in check["details"], check["details"]
             continue
         assert check["status"] == expected, f"{name}: {check['details']}"
     if accounting:
-        assert report["overall"] == validate.OVERALL_PASS
-        assert report["counts"] == {"pass": 8, "fail": 0, "not_applicable": 1, "not_run": 0}
+        assert report["overall"] == (validate.OVERALL_FAIL if failing else validate.OVERALL_PASS)
+        assert report["counts"] == {"pass": 8 - len(failing), "fail": len(failing), "not_applicable": 1, "not_run": 0}
     private = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
     leaks = [(check["name"], prefix) for check in report["checks"] for prefix in private if prefix in check["details"] or any(prefix in path for path in check["evidence"])]
     assert leaks == [], leaks
     return checks
+
+
+def _published_lines(lines: list[str], root: Path) -> list[str]:
+    """We render each expected problem line the way the published report renders details."""
+    return [_published(line, root) for line in lines]
+
+
+def _flown_survey_lines(plan: dict, flown: str) -> list[str]:
+    """We name the inputs_pinned problem of every arm of PLAN whose manifest records the FLOWN survey mode against the plan's pin."""
+    planned = plan["base"][pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]["value"]
+    field = ".".join(base.MANIFEST_FIELDS["survey_mode"])
+    return [f"pair {pair['pair_id']} arm {arm['arm']}: planned condition survey_mode: manifest {field} detected {flown!r} expected the planned {planned!r} (rule equal, {base.CONDITION_DIFFERS})" for pair in plan["pairs"] for arm in pair["arms"]]
 
 
 def _published(text: str, root: Path) -> str:
@@ -480,13 +505,14 @@ def test_effective_conditions_refuses_a_run_without_its_manifest(tmp_path):
         validate.effective_conditions(tmp_path, base.output_map(metrics))
 
 
-def test_v11_arranged_attempt_passes_every_check(v11_attempt):
-    # the in-tree base's livestream run stands for both arms: every check passes, the launcher headers are v11 and v12, and the scene is pinned through the lock chain from the team snapshot
+def test_v11_arranged_attempt_fails_only_on_the_survey_it_flew(v11_attempt):
+    # the GitTemu in-tree base's livestream run stands for both arms on the base it flew: every check passes but inputs_pinned, which names the regional survey the arm flew against the directional pin; the launcher headers are v11 and v12, the arms' own source hashes equal the planned tree, and the scene is pinned through the lock chain from the team snapshot
     root, plan, doc = v11_attempt["root"], v11_attempt["plan"], v11_attempt["identity"]
     source_pair = v11_attempt["source_plan"]["pairs"][0]
     assert plan["pairs"][0]["pair_id"] == source_pair["pair_id"] and plan["pairs"][0]["launcher_seed"] == source_pair["launcher_seed"]
     accounting = bool(v11_attempt["sacct_rows"])
-    checks = _assert_all_nine_pass(validate.run_checks(root), accounting)
+    # a version 1.2 plan that pinned regions would name survey_mode in its digest and so derive other seeds than the probe flew, so the arranged plan keeps the pin and the check names the difference
+    checks = _assert_all_nine_pass(validate.run_checks(root), accounting, {"inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
     modulus = streams.seed_modulus(plan["seed_max"], plan["settings"]["episodes"])
     assert f"manifests_compared=1 manifest_keys_differing=0 seed_modulus={modulus} problems=0" in checks["matching_start"]["details"]
     # every pair_manifest conditions cell collect wrote was recomputed from its arm's own manifest
@@ -508,11 +534,12 @@ def test_v11_arranged_attempt_passes_every_check(v11_attempt):
     assert pointer["resolution_method"] == base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is True and rewritten >= 1
     assert f"scene_version={pointer['version_path']} scene_method={base.METHOD_LOCK_CHAIN} scene_hops={len(chain)} scene_is_current=true" in pinned
     assert _published(f"main_entry={doc['inputs']['scene']['main_entry']} factory_root_effective={doc['inputs']['factory_root_effective']} arms_cross_checked=2", root) in pinned
+    assert "scene_entry_compared={'same_path+content': 2}" in pinned and f"base_tree={validate.BASE_TREE_FILE}" in pinned
     assert "profile_pins=4 " in pinned and "pin_check_mismatches=0" in pinned
     assert f"flag: the run composed {pointer['pointer_path']}, a team snapshot copy outside the published version {pointer['version_path']}, which it reaches through {len(chain)} lock hop(s)" in pinned
     assert f"{rewritten} of them are rewritten copies" in pinned and "retired asset version" not in pinned
     if not accounting:
-        pytest.skip(f"sacct returned no rows for job {v11_attempt['job_id']}, so the accounting verdict stays provisional; the other eight checks passed above")
+        pytest.skip(f"sacct returned no rows for job {v11_attempt['job_id']}, so the accounting verdict stays provisional; the other checks were judged above")
     export_check = checks["clean_headless_export"]["details"]
     assert f"sacct_rows={len(v11_attempt['sacct_rows'])} states=['{validate.SACCT_COMPLETED}']" in export_check and "accepted=2" in export_check
 
@@ -537,6 +564,10 @@ def test_v1_arranged_attempt_passes_every_check(v1_attempt):
     assert f"scene_version={pointer['version_path']} scene_method={pointer['resolution_method']} scene_hops=0 scene_is_current=false current_version={pointer['current_version_path']}" in pinned
     assert f"flag: the legacy scene pointer resolved {pointer['pointer_path']} to {pointer['version_path']} while current is {pointer['current_version_path']}" in pinned
     assert "team snapshot copy" not in pinned and "lock_pins=0 " in pinned and "pin_check_mismatches=0" in pinned
+    # the v1 arms flew from the GitLab clone at e62cbf7 while the plan and identity describe the worktree of that commit: the entry agrees relative to each root and every source hash the arms recorded equals the planned tree
+    assert "scene_entry_compared={'base_relative+content': 2}" in pinned and f"base_tree={validate.BASE_TREE_FILE}" in pinned
+    # the GitLab base writes no survey or delay field and records no valve model, so the inherent directional pin and the neutral values are not recorded or matched
+    assert "conditions_compared={'matched': 2, 'not_recorded': 8}" in pinned
     assert _published(f"main_entry={doc['inputs']['scene']['main_entry']} factory_root_effective={doc['inputs']['factory_root_effective']} arms_cross_checked=2", root) in pinned
     assert f"sacct_rows={len(v1_attempt['sacct_rows'])} states=['{validate.SACCT_COMPLETED}']" in checks["clean_headless_export"]["details"]
 
@@ -674,11 +705,123 @@ def test_inputs_pinned_cross_checks_the_effective_factory_root_and_scene_entry(v
         identity.write_identity(path, other)
         check = _by_name(validate.run_checks(root))["inputs_pinned"]
     field = ".".join(base.MANIFEST_FIELDS["scene_source_usd"])
-    flown = v11_attempt["identity"]["inputs"]["scene"]["main_entry"]
+    # the probe arm flew from another clone, so its manifest names the entry under that clone's base root, which it records through its --scene-usd default
+    manifest = json.loads(Path(records.find_run_dir(v11_attempt["sources"]["rasterized"])["manifest"]).read_text(encoding="utf-8"))
+    flown, flown_root = base.manifest_field(manifest, "scene_source_usd"), base.manifest_base_root(manifest)
+    other_entry, other_root = other["inputs"]["scene"]["main_entry"], other["inputs"]["base_root"]
+    flown_relative, other_relative = Path(flown).relative_to(flown_root).as_posix(), Path(other_entry).relative_to(other_root).as_posix()
+    assert flown_relative != other_relative
     assert check["status"] == validate.STATUS_FAIL
-    assert _published(f"arm rasterized: manifest {field} detected '{flown}' expected the identity's main scene entry {other['inputs']['scene']['main_entry']}", root) in check["details"]
+    assert _published(f"arm rasterized: manifest {field} detected '{flown}' expected the identity's main scene entry {other_entry}; base-relative '{flown_relative}' under the arm's base root {flown_root} (manifest arguments.scene_usd) against '{other_relative}' under the identity's base root {other_root}", root) in check["details"]
     assert f"/home/{getpass.getuser()}" not in check["details"]
-    assert _by_name(validate.run_checks(root))["inputs_pinned"]["status"] == validate.STATUS_PASS
+    # with the identity restored only the survey the probe flew remains
+    restored = _by_name(validate.run_checks(root))["inputs_pinned"]
+    assert restored["status"] == validate.STATUS_FAIL and f"problems={len(pairs.ARMS)}" in restored["details"]
+    assert all(line in restored["details"] for line in _published_lines(_flown_survey_lines(plan, "regions"), root))
+
+
+def test_inputs_pinned_holds_each_arms_own_source_hashes_to_the_planned_tree(probed, base_root, probe_arm_roots, module_scratch, monkeypatch):
+    # the v1.1 probe arm flew the GitTemu in-tree base; arranged under a plan, identity and tree of this clone's in-tree base its scene entry agrees relative to each base root, but the source hashes its own manifest recorded differ from the planned tree in real files, which inputs_pinned names with both roots
+    if base_root.source != base.SOURCE_IN_TREE:
+        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not this clone's in-tree base")
+    source = probe_arm_roots["livestream"]
+    source_plan = json.loads((source.parents[2] / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    manifest = json.loads((_source_metrics(source) / base.MANIFEST_FILE).read_text(encoding="utf-8"))
+    flown_root, sources = base.manifest_base_root(manifest), manifest[base.MANIFEST_SOURCES_KEY]
+    differing = sorted(relative for relative, sha in sources.items() if probed["tree"][base.TREE_ENTRIES_KEY].get(relative) != sha)
+    if not differing:
+        pytest.skip(f"the base the probe flew, {flown_root}, holds the same sources as {base_root.path}, so no difference exists to name")
+    _clear(monkeypatch)
+    monkeypatch.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
+    attempt = _arranged_attempt(module_scratch, probed, {label: source for label in pairs.ARMS}, [], "v11_on_this_clone")
+    check = _by_name(validate.run_checks(attempt["root"]))["inputs_pinned"]
+    assert check["status"] == validate.STATUS_FAIL
+    assert "scene_entry_compared={'base_relative+content': 2}" in check["details"]
+    field = ".".join(base.MANIFEST_FIELDS["scene_source_usd"])
+    entry = base.manifest_field(manifest, "scene_source_usd")
+    for pair in attempt["plan"]["pairs"]:
+        for arm in pair["arms"]:
+            line = f"pair {pair['pair_id']} arm {arm['arm']}: manifest {field} detected {entry!r} expected the identity's main scene entry {attempt['identity']['inputs']['scene']['main_entry']}; the arm flew from {flown_root} (manifest arguments.scene_usd) and its manifest {base.MANIFEST_SOURCES_KEY} lists {len(differing)} of {len(sources)} files whose sha256 differs from the plan's {validate.BASE_TREE_FILE} of {base_root.path.as_posix()}: {differing[:8]}"
+            assert _published(line, attempt["root"]) in check["details"]
+
+
+def test_inputs_pinned_names_an_absent_foreign_or_unreadable_base_tree(v11_attempt, base_root):
+    # the plan-time tree is the only record of the code the plan validated, so its absence, a real tree of another base, or a truncated copy each fail inputs_pinned by name instead of passing or raising
+    root, plan = v11_attempt["root"], v11_attempt["plan"]
+    sidecar = root / validate.BASE_TREE_FILE
+    with _restored(sidecar):
+        original = sidecar.read_bytes()
+        sidecar.unlink()
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+        assert check["status"] == validate.STATUS_FAIL and f"{validate.BASE_TREE_FILE} is absent from the attempt root" in check["details"]
+        other = base.tree_digest(base_root)
+        assert other["sha256"] != plan["base"]["tree_sha256"]
+        export.atomic_write_json(sidecar, other)
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+        assert check["status"] == validate.STATUS_FAIL
+        assert f"{validate.BASE_TREE_FILE} records tree {other['sha256']} with {other['files']} entries, detected against the plan's tree_sha256 {plan['base']['tree_sha256']}" in check["details"]
+        # a copy cut short in transfer
+        sidecar.write_bytes(original[: len(original) // 2])
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+        assert check["status"] == validate.STATUS_FAIL and "is unreadable: ValueError:" in check["details"]
+
+
+def test_inputs_pinned_matches_by_suffix_only_without_a_recorded_root(v1_attempt, v11_base_root):
+    # an arm that recorded no base root is matched by the suffix of its entry; one whose recorded root does not hold its entry is refused naming that root rather than matched by suffix; an argv record cut short is named, never raised
+    root = v1_attempt["root"]
+    field = ".".join(base.MANIFEST_FIELDS["arguments_scene_usd"])
+    entry = base.manifest_field(json.loads((_source_metrics(v1_attempt["sources"]["rasterized"]) / base.MANIFEST_FILE).read_text(encoding="utf-8")), "scene_source_usd")
+
+    def without_root(_label, manifest):
+        """We drop the --scene-usd default the root is read from."""
+        manifest["arguments"].pop("scene_usd")
+        return manifest
+
+    def elsewhere(_label, manifest):
+        """We record the GitTemu clone's base as the arm's root, a real base root that does not hold the entry the arm names."""
+        manifest["arguments"]["scene_usd"] = v11_base_root.path.joinpath(*base.BASE_ROOT_ANCHOR).as_posix()
+        return manifest
+
+    replaced = _with_edited_manifests(v1_attempt, without_root)
+    try:
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+    finally:
+        _restore_links(replaced)
+    assert check["status"] == validate.STATUS_PASS, check["details"]
+    assert "scene_entry_compared={'suffix+content': 2}" in check["details"]
+    replaced = _with_edited_manifests(v1_attempt, elsewhere)
+    try:
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+    finally:
+        _restore_links(replaced)
+    assert check["status"] == validate.STATUS_FAIL and "scene_entry_compared={'unrooted': 2}" in check["details"]
+    assert _published(f"; the path lies under none of the base roots the arm recorded ['{v11_base_root.path.as_posix()} (manifest {field})'], so it is not compared by suffix", root) in check["details"]
+    assert entry and _published(entry, root) in check["details"]
+    # the real argv record of the source arm, cut short in transfer, beside each arranged arm
+    real = (v1_attempt["sources"]["rasterized"] / arms.ARGV_NAME).read_bytes()
+    written = []
+    try:
+        for arm in v1_attempt["plan"]["pairs"][0]["arms"]:
+            target = Path(arm["arm_root"]) / arms.ARGV_NAME
+            target.write_bytes(real[: len(real) // 2])
+            written.append(target)
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+    finally:
+        for target in written:
+            target.unlink(missing_ok=True)
+    assert check["status"] == validate.STATUS_FAIL and check["details"].count(f"{arms.ARGV_NAME} is unreadable: ValueError:") == len(pairs.ARMS)
+
+
+def test_validate_command_refuses_unreadable_inputs_in_one_line(v1_attempt, capsys):
+    # an accounting file cut short in transfer stops the checks, which the validate command reports as one refusal line with exit 3, never a traceback
+    root = v1_attempt["root"]
+    sacct = root / validate.JOB_DIR / validate.SACCT_FILE
+    with _restored(sacct):
+        sacct.write_bytes(sacct.read_bytes()[:40])
+        assert cli.main(["validate", "--attempt", root.as_posix()]) == cli.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert f"validate refuses attempt={root}: the acceptance checks could not read their inputs: ValueError: {sacct} is not valid JSON" in out
+    assert "Traceback" not in out
 
 
 @needs_sacct
@@ -942,7 +1085,7 @@ def test_published_report_names_a_private_factory_root_by_token(v11_attempt, mod
     scratch = [(root_path, name) for root_path, name in tokens if name == cli.SCRATCH_TOKEN]
     assert scratch and private.as_posix().startswith(scratch[0][0] + "/")
     assert (plan["base"]["root"], validate.BASE_ROOT_TOKEN) in tokens
-    checks = _assert_all_nine_pass(report, bool(v11_attempt["sacct_rows"]))
+    checks = _assert_all_nine_pass(report, bool(v11_attempt["sacct_rows"]), {"inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
     assert f"factory_root_effective=${{{cli.SCRATCH_TOKEN}}}/{private.relative_to(scratch[0][0]).as_posix()} arms_cross_checked=2" in checks["inputs_pinned"]["details"]
     written = (root / validate.EXPORTS_DIR / validate.REPORT_FILE).read_text(encoding="utf-8")
     assert private.as_posix() not in written and f"/data/scratch/{getpass.getuser()}" not in written and f"/home/{getpass.getuser()}" not in written

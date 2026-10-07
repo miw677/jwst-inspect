@@ -49,6 +49,11 @@ def snapshot(names: list[str]) -> dict:
     return {name: _resolved[name] if name in _resolved else os.environ.get(name) for name in names}
 
 
+def cast_value(name: str, raw: str, like):
+    """We cast RAW text recorded for knob NAME to the type of LIKE with the rules knob applies, for readers of a recorded knob snapshot."""
+    return _cast(name, raw, like)
+
+
 def _cast(name: str, raw: str, like):
     """We cast RAW to the type of LIKE, failing loudly on a value the type refuses."""
     target = like if isinstance(like, type) else type(like)

@@ -27,6 +27,7 @@ SCENARIO_KNOBS = [
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_REPLAY_SOURCE_ARM", "R2P_DIVERGENCE_TOLERANCE",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", "R2P_SEED_MAX", "R2P_CONFIG_SET", "R2P_FACTORY_ROOT", cli.ARM_WORKERS_KNOB,
     "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 ]
 # the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
 DEFERRED_KNOB_READERS = {
@@ -64,8 +65,13 @@ ABOVE_RANGE_SEED_MAX = "4294967295"
 DIRECTIONAL_SET = 'survey_mode="directional"'
 # both run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
 UNKNOWN_FIELD_TEXT = "Unknown configuration field"
-# N interface/run_config.py:417: the in-tree base flies the regional survey unless a plan pins another
+# N interface/run_config.py:417 / G interface/run_config.py:447: the in-tree base defaults to the regional survey, which the v1.1 probe flew; version 1.2 pins the directional navigation unless R2P_SURVEY_MODE names another
 IN_TREE_SURVEY_DEFAULT = "regions"
+PINNED_SURVEY = "directional"
+# the condition flag items every arm passes on the in-tree base, each at its neutral value; the orbit rate and period stay omitted
+IN_TREE_CONDITION_ARGV = ["--observation-delay-steps", "0", "--command-delay-steps", "0", "--relative-motion", "none", "--no-published-thrusters"]
+# an R2P_CONFIG_SET edit of a field the in-tree run config holds and the GitLab base's does not
+TARGET_SET = 'inspection_target="whole"'
 HEADLESS_MODE = "headless_cameras"
 OTHER_STREAMED_MODE = "viz_kit"
 FINDING_STATUSES = ("pass", "fail", "warn", "absent")
@@ -233,7 +239,11 @@ def test_plan_shows_the_section_12_values_on_the_in_tree_base(scratch_tmp_root, 
     dry = block[pairs.DRY_VALIDATION_KEY]
     assert block["root_source"] == base.SOURCE_IN_TREE and block["session_close_supported"] is True
     assert block["seed_range"] == BASE_SEED_RANGE and plan["seed_max"] == BASE_SEED_RANGE[1]
-    assert dry["stream"] is True and dry["capture_enabled"] is True and dry["survey_mode"] == IN_TREE_SURVEY_DEFAULT
+    assert dry["stream"] is True and dry["capture_enabled"] is True and dry["survey_mode"] == PINNED_SURVEY
+    conditions = block[pairs.CONDITIONS_KEY]
+    assert conditions[base.SURVEY_MODE_FIELD] == {"value": PINNED_SURVEY, "route": base.SURVEY_ROUTE_SET, "offered": True, "base_default": IN_TREE_SURVEY_DEFAULT, "edit": DIRECTIONAL_SET}
+    assert base.condition_argv(conditions) == IN_TREE_CONDITION_ARGV and conditions["non_neutral"] == []
+    assert dry[pairs.CONDITIONS_KEY]["mission"] == {"command_delay_steps": 0, "observation_delay_steps": 0, "relative_motion_model": "none"}
     profile = json.loads((root / cli.BASE_PROFILE_FILE).read_text(encoding="utf-8"))
     snapshot_root = Path(profile["runtime_assets"]["root"])
     assert snapshot_root in Path(dry["factory_root_effective"]).parents, (dry["factory_root_effective"], snapshot_root)
@@ -296,22 +306,40 @@ def test_plan_refuses_an_arm_worker_count_run_would_refuse(scratch_tmp_root, mon
         assert not fresh.exists()
 
 
-def test_plan_refuses_the_directional_survey_on_the_gitlab_base(scratch_tmp_root, monkeypatch, capsys, old_base_root):
-    # change plan W10 and DEC-7: the GitLab base's own validator refuses the survey_mode edit with its own text
+def test_plan_refuses_a_survey_or_condition_the_gitlab_base_cannot_fly(scratch_tmp_root, monkeypatch, capsys, old_base_root):
+    # the GitLab base has no survey field and no condition flag: its default plan keeps the v1 digest with the inherent directional navigation, a regions pin or a non-neutral condition exits 3 naming what the base lacks, and an edit of a field its run config lacks is refused with the base's own text
     monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
-    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    _root, plan = _plan_under(scratch_tmp_root / "default", monkeypatch, capsys)
+    conditions = plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY]
+    assert plan["scenario_digest"] == V1_SCENARIO_DIGEST and conditions[base.SURVEY_MODE_FIELD]["route"] == base.SURVEY_ROUTE_INHERENT
+    assert base.condition_argv(conditions) == [] and plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] is None
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=survey_mode" in out and "R2P_SURVEY_MODE='regions' needs the run-config field 'survey_mode'" in out
+    monkeypatch.delenv("R2P_SURVEY_MODE")
+    monkeypatch.setenv("R2P_OBSERVATION_DELAY_STEPS", "2")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=condition:observation_delay_steps" in out and "R2P_OBSERVATION_DELAY_STEPS=2 differs from the neutral 0 and needs the launcher flag --observation-delay-steps" in out
+    monkeypatch.delenv("R2P_OBSERVATION_DELAY_STEPS")
+    monkeypatch.setenv("R2P_CONFIG_SET", TARGET_SET)
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert "plan refuses item=dry_validation" in out and UNKNOWN_FIELD_TEXT in out
 
 
-def test_plan_records_the_directional_survey_on_the_in_tree_base(scratch_tmp_root, monkeypatch, capsys, base_root):
-    # DEC-7: the in-tree base accepts the edit that reproduces the v1 navigation, and the plan records the edit and the survey mode the base resolved
+def test_plan_pins_the_survey_mode_and_refuses_a_conflicting_edit(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # the in-tree plan passes the directional pin by default and the plan prints what the base resolved; an R2P_CONFIG_SET edit of the survey field is refused before any probe, and R2P_SURVEY_MODE=regions joins the digest
     _require_in_tree(base_root)
-    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
-    _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
-    assert plan["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
-    assert plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] == "directional"
-    assert plan["scenario_digest"] != V1_SCENARIO_DIGEST
+    _root, plan = _plan_under(scratch_tmp_root / "default", monkeypatch, capsys)
+    assert pairs.CONFIG_SET_KEY not in plan["settings"] and plan["scenario_digest"] == V1_SCENARIO_DIGEST
+    assert plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] == PINNED_SURVEY
+    monkeypatch.setenv("R2P_CONFIG_SET", 'survey_mode="regions"')
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert """plan refuses: ValueError: scenario_settings: R2P_CONFIG_SET edit survey_mode="regions" conflicts with the survey pin R2P_SURVEY_MODE='directional'""" in out
+    monkeypatch.delenv("R2P_CONFIG_SET")
+    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
+    _root, regions = _plan_under(scratch_tmp_root / "regions", monkeypatch, capsys)
+    assert regions["settings"][pairs.SURVEY_MODE_KEY] == "regions" and regions["scenario_digest"] != V1_SCENARIO_DIGEST
+    assert regions[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] == "regions"
 
 
 def test_plan_module_entry_point_prints_attempt_root(scratch_tmp_root):
@@ -934,6 +962,8 @@ def test_pair_manifest_row_from_the_real_v11_run(scratch_tmp_root, monkeypatch, 
     for column in cli.MANIFEST_COLUMNS:
         assert row[column] == base.manifest_field(manifest, column, ""), column
     assert row["continuous"] is True and row["simulation_device"] == plan["settings"]["device"] and row["survey_mode"] == IN_TREE_SURVEY_DEFAULT
+    # the probe arm flew the base default, so the row shows it beside the directional pin a version 1.2 plan records
+    assert row[cli.SURVEY_PLANNED_COLUMN] == PINNED_SURVEY and {key: row[key] for key in base.CONDITION_KEYS} == {key: "" if value is None else value for key, value in base.CONDITION_NEUTRAL.items()}
     assert row["factory_root_effective"] == block[pairs.DRY_VALIDATION_KEY]["factory_root_effective"]
     assert row["telemetry_header_sha256"] == step.header_sha256 and len(step.header) > len(base.TELEMETRY_ROLES)
     assert row[cli.CONDITIONS_COLUMN] == conditions and row["lifecycle"] == "" and row["control_ownership"] == ""

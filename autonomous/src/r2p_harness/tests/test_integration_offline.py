@@ -16,6 +16,8 @@ SCENARIO_KNOBS = (
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
     "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_DIVERGENCE_TOLERANCE", "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_REPLAY_SOURCE_ARM",
+    # the survey pin and the condition flags of version 1.2
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 PRIVATE_PREFIXES = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
 # the real receipt fields a finished harness job recorded for an arm, carried into the arranged receipt beside the verifier's own verdict
@@ -51,9 +53,9 @@ def _link_run(arm: dict, source_arm_root: Path) -> None:
 
 
 def _write_receipt(plan: dict, pair: dict, arm: dict, real_receipt) -> dict:
-    """We judge a linked arm with the real verifier and write its receipt, carrying the wall clock, exit status, pid and job of the real receipt when the job left one and naming who ended the launcher from its own status.json."""
+    """We judge a linked arm with the real verifier as run_arm does, holding it to the plan's survey pin and condition flags, and write its receipt, carrying the wall clock, exit status, pid and job of the real receipt when the job left one and naming who ended the launcher from its own status.json."""
     arm_root = Path(arm["arm_root"])
-    verdict = arms.verify_arm(arm_root, plan["settings"], plan[pairs.BASE_KEY]["save_intervals"])
+    verdict = arms.verify_arm(arm_root, plan["settings"], plan[pairs.BASE_KEY]["save_intervals"], plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY])
     flight = arms.flight_state_at_exit(Path(verdict["paths"]["status_json"]))
     receipt = {
         "pair_id": pair["pair_id"], "arm": arm["arm"], "run_id": arm["run_id"],
@@ -181,11 +183,15 @@ def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_ar
         expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
         assert check["status"] == expected, f"{name}: {check['details']}"
     assert "manifest_keys_differing=0" in checks["matching_start"]["details"]
+    # the v1 arms flew from the GitLab clone while the identity hashes the GitLab base at another path, so the entry agrees relative to each base root and by content through the plan's tree
+    assert "scene_entry_compared={'base_relative+content': 2}" in checks["inputs_pinned"]["details"] and f"base_tree={validate.BASE_TREE_FILE}" in checks["inputs_pinned"]["details"]
     found = _assert_pass_through_tables(root, v1_arm_roots, plan)
     assert len(found["headers"]["step_records"]) > len(base.TELEMETRY_ROLES)
     manifest_rows = found["manifest_rows"]
     assert {row["lifecycle"] for row in manifest_rows} == {arms.LIFECYCLE_EXITED} and {row["control_ownership"] for row in manifest_rows} == {base.CONTROL_NOT_RECORDED}
     assert {row["slurm_job_id"] for row in manifest_rows} == {job_id} and {row["base_root_source"] for row in manifest_rows} == {base.SOURCE_KNOB}
+    # the GitLab base writes no survey field and offers no condition flag, so the rows record the inherent directional pin and the neutral values beside an empty recorded survey mode
+    assert {(row["survey_mode"], row["survey_mode_planned"], row["observation_delay_steps"], row["relative_motion"], row["published_thrusters"]) for row in manifest_rows} == {("", "directional", "0", "none", "false")}
     exports = root / cli.EXPORTS_DIR
     assert _exports_leaks(exports) == {}
     receipt_doc = json.loads((exports / cli.RUN_RECEIPT_FILE).read_text(encoding="utf-8"))
@@ -198,43 +204,42 @@ def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_ar
     assert cli.main(["validate", "--attempt", root.as_posix()]) == cli.EXIT_OK
 
 
-def test_offline_v11_attempt_collects_with_pass_through_tables(base_root, probe_arm_roots, scratch_tmp_root, monkeypatch):
-    # change plan W10: the in-tree livestream arm (job 11103) stands for both arms of its own pair under a plan the in-tree base validated; collect writes the 86-column telemetry pass-through, the new pair_manifest columns and passes every check, the accounting one with the job's live sacct rows when sacct answers
-    if base_root.source != base.SOURCE_IN_TREE:
-        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not the in-tree base the v1.1 probe flew")
+def test_offline_v11_attempt_is_refused_for_the_survey_it_flew(v11_base_root, probe_arm_roots, scratch_tmp_root, monkeypatch):
+    # the in-tree livestream arm (job 11103) stands for both arms of its own pair under a plan the GitTemu base it flew validated; the probe flew that base's default regional survey, so the receipts run_arm would write reject both arms by name, collect exits 1, and inputs_pinned names the survey of every arm from its own manifest
+    monkeypatch.setenv("R2P_BASE_ROOT", v11_base_root.path.as_posix())
     source = probe_arm_roots["livestream"]
     source_root = source.parents[2]
     source_plan = json.loads((source_root / cli.PLAN_FILE).read_text(encoding="utf-8"))
     monkeypatch.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
     root, plan = _plan(scratch_tmp_root, monkeypatch, "v11_offline")
     pair = plan["pairs"][0]
+    # pinning regions instead would name survey_mode in the digest, so the plan could not reproduce the seeds the probe flew
     assert plan["settings"] == source_plan["settings"] and pair["pair_id"] == source_plan["pairs"][0]["pair_id"]
+    field = ".".join(base.MANIFEST_FIELDS["survey_mode"])
+    survey_reason = f"planned condition survey_mode: manifest {field} detected 'regions' expected the planned 'directional' (rule equal); the base flew another survey_mode than the plan pins"
     for arm in pair["arms"]:
         _link_run(arm, source)
         receipt = _write_receipt(plan, pair, arm, None)
-        assert receipt["accepted"] is True, receipt["reasons"]
+        assert receipt["accepted"] is False and receipt["reasons"] == [survey_reason], receipt["reasons"]
     job_id = (source_root / PROBE_SACCT_FILE).read_text(encoding="utf-8").splitlines()[1].split(SACCT_SEPARATOR)[0]
     _identity(root, plan, job_id)
     export.atomic_write_json(root / cli.JOB_DIR / cli.JOB_IDENTITY_FILE, {"job_id": job_id})
     sacct_rows = slurm.sacct_rows(job_id)
     if sacct_rows:
         export.atomic_write_json(root / cli.JOB_DIR / cli.SACCT_FILE, sacct_rows)
-    assert cli.main(["collect", "--attempt", root.as_posix()]) == cli.EXIT_OK
+    assert cli.main(["collect", "--attempt", root.as_posix()]) == cli.EXIT_VALIDATION_FAILED
     checks = _checks(root)
-    for name, check in checks.items():
-        if name == "clean_headless_export" and not sacct_rows:
-            assert check["status"] == validate.STATUS_NOT_RUN, check["details"]
-            continue
-        expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
-        assert check["status"] == expected, f"{name}: {check['details']}"
-    found = _assert_pass_through_tables(root, {"rasterized": source}, plan)
-    manifest = json.loads(Path(records.find_run_dir(source)["manifest"]).read_text(encoding="utf-8"))
-    for row in found["manifest_rows"]:
-        for column in cli.MANIFEST_COLUMNS:
-            assert row[column] == export._cell(base.manifest_field(manifest, column, "")), column
-        assert row["control_ownership"] == base.CONTROL_AUTOMATIC and row["factory_root_effective"] == plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["factory_root_effective"]
-    frames = records.read_csv_rows(root / cli.EXPORTS_DIR / "frame_records.csv")
-    assert frames and all(row["captured_at"] and row["capture_kind"] == "automatic" for row in frames)
+    export_check = checks["clean_headless_export"]
+    assert export_check["status"] == validate.STATUS_FAIL and "accepted=0" in export_check["details"] and survey_reason in export_check["details"]
+    pinned = checks["inputs_pinned"]
+    assert pinned["status"] == validate.STATUS_FAIL and f"problems={len(pairs.ARMS)}" in pinned["details"]
+    assert "scene_entry_compared={'same_path+content': 2}" in pinned["details"]
+    for arm in pair["arms"]:
+        assert f"pair {pair['pair_id']} arm {arm['arm']}: planned condition survey_mode: manifest {field} detected 'regions' expected the planned 'directional' (rule equal, {base.CONDITION_DIFFERS})" in pinned["details"]
+    manifest_rows = records.read_csv_rows(root / cli.EXPORTS_DIR / "pair_manifest.csv")
+    assert len(manifest_rows) == len(pairs.ARMS)
+    for row in manifest_rows:
+        assert row["accepted"] == "false" and survey_reason in row["acceptance_reasons"]
+        assert (row["survey_mode"], row["survey_mode_planned"]) == ("regions", "directional")
+    assert records.read_csv_rows(root / cli.EXPORTS_DIR / "step_records.csv") == []
     assert _exports_leaks(root / cli.EXPORTS_DIR) == {}
-    if not sacct_rows:
-        pytest.skip(f"sacct returned no rows for job {job_id}, so the accounting verdict stayed provisional; every other check passed above")

@@ -19,6 +19,7 @@ from pathlib import Path
 from r2p_harness.knobs import knob_float, knob_int, knob_str
 
 BASE_CONTRACT_VERSION = "r2p-base-contract-v1"
+# evidence labels: O is the GitLab base e62cbf7 that v1 flew, N the GitTemu in-tree base v1.1 was proven on, G the in-tree base of GitLab main 1093fe5 that v1.2 drives
 # r2p_harness -> src: the directory that holds both the harness package and the in-tree base
 HARNESS_SRC = Path(__file__).resolve().parents[1]
 IN_TREE_BASE_NAME = "jwst_code"
@@ -39,8 +40,8 @@ RECORDER_EPISODE_ATTR = "EPISODE_CSV_COLUMNS"
 ROLES = {
     # O launchers/run_autonomous.py:39,223 / N launchers/run_autonomous.py:41,286; device_resolver: O :167-180 hands the parsed args to AppLauncher, N :198-205,241 resolves the device after prepare_run_arguments
     "launcher": {"modules": ("launchers.run_autonomous",), "section": "launcher", "attrs": ("OBSERVATION_SOURCES",), "info_attrs": (), "parser_factory": "build_parser", "device_resolver": "_resolve_flight_device", "optional": False},
-    # O interface/dashboard/dashboard_config.py:30,42,59,172 / N interface/run_config.py:35,48,77,245
-    "run_config": {"modules": ("interface.run_config", "interface.dashboard.dashboard_config"), "section": "run_config", "attrs": ("RUN_INTEGER_RANGES", "CADENCES"), "info_attrs": ("VERSION",), "apply": "apply_to_args", "optional": False},
+    # O interface/dashboard/dashboard_config.py:30,42,59,172 / N interface/run_config.py:35,48,77,245; defaults_call: O interface/dashboard/dashboard_config.py:68 / G interface/run_config.py:86; conditions_call and mission_class: G interface/run_config.py:15,253 and interface/isaac/isaac_physx_bridge.py:91-96, absent on O
+    "run_config": {"modules": ("interface.run_config", "interface.dashboard.dashboard_config"), "section": "run_config", "attrs": ("RUN_INTEGER_RANGES", "CADENCES"), "info_attrs": ("VERSION",), "apply": "apply_to_args", "defaults_call": "defaults", "conditions_call": "relative_motion_settings", "mission_class": "FreeFlyerConfig", "optional": False},
     # O autonomous/evaluation/recorder.py:27-28,135-136 / N autonomous/evaluation/recorder.py:28-29,152-153
     "recorder": {"modules": ("autonomous.evaluation.recorder",), "section": "recorder", "attrs": (RECORDER_TELEMETRY_ATTR, RECORDER_EPISODE_ATTR), "info_attrs": ("TELEMETRY_SCHEMA_VERSION", "EPISODE_METRICS_SCHEMA_VERSION"), "optional": False},
     # O interface/group2/group2_storage.py:23-50,55,62-64,208 / N interface/group2/group2_storage.py:23-50,55,62-64,211; guard_kwargs maps the probe payload key to the constructor keyword it fills
@@ -59,7 +60,9 @@ ROLES = {
     "session": {"modules": ("interface.flight_session",), "section": "session", "attrs": ("SESSION_COMMANDS",), "info_attrs": ("SESSION_OPEN",), "optional": True},
 }
 # role keys that name a module member the probe calls or reads; a loaded role missing one is reported under missing_attrs as required
-ROLE_MEMBER_KEYS = ("parser_factory", "apply", "guard_class", "profile_attr", "metadata_call", "path_call", "lock_attr")
+ROLE_MEMBER_KEYS = ("parser_factory", "apply", "defaults_call", "guard_class", "profile_attr", "metadata_call", "path_call", "lock_attr")
+# the profile section holding the run-config defaults: their top-level field names, the survey mode they default to and whether the module offers the condition translation
+RUN_CONFIG_DEFAULTS_SECTION = "run_config_defaults"
 # Isaac Lab adds --livestream, --viz, --device, --kit_args and --enable_cameras to the base parser: O launchers/run_autonomous.py:167 / N launchers/run_autonomous.py:236
 APP_LAUNCHER_MODULE = "isaaclab.app"
 APP_LAUNCHER_CLASS = "AppLauncher"
@@ -113,6 +116,38 @@ OPTIONAL_PINS = ("--no-u2-handoff",)
 OPTIONAL_PIN_FIELDS = {"--no-u2-handoff": ("u2_handoff", False)}
 # the run-config fields every pinned flag or --set pin of the harness owns; an R2P_CONFIG_SET edit may not touch them
 PINNED_CONFIG_FIELDS = (*(pin.partition("=")[0] for pin in HARNESS_SET_PINS), *(field for field, _value in OPTIONAL_PIN_FIELDS.values()))
+# G interface/run_config.py:447,578-579 / N interface/run_config.py (regions default), absent on O: the run-config field that selects the navigation, which the harness passes as --set when the base's run-config defaults carry it
+SURVEY_MODE_FIELD = "survey_mode"
+# G autonomous/environment/definitions.py:209: directional retains the original navigation, the one O flies without the field; the scenario settings carry survey_mode only when it differs from this value
+SURVEY_MODE_INHERENT = "directional"
+SURVEY_ROUTE_SET = "set"
+SURVEY_ROUTE_INHERENT = "inherent"
+# G launchers/run_autonomous.py:319-344 (Gwen, merged in 3f4d7c1), absent on O: the operational-condition flags in argv order as (settings key, flags, kind, neutral value); a bool switch names its on and off forms, a float whose neutral is None is omitted, and the scenario settings carry a key only when its value differs from the neutral one
+CONDITION_FLAGS = (
+    ("observation_delay_steps", ("--observation-delay-steps",), "int", 0),
+    ("command_delay_steps", ("--command-delay-steps",), "int", 0),
+    ("relative_motion", ("--relative-motion",), "choice", "none"),
+    ("cw_mean_motion_radps", ("--cw-mean-motion-radps",), "float", None),
+    ("cw_orbit_period_s", ("--cw-orbit-period-s",), "float", None),
+    ("published_thrusters", ("--published-thrusters", "--no-published-thrusters"), "bool", False),
+)
+CONDITION_KEYS = tuple(key for key, _flags, _kind, _neutral in CONDITION_FLAGS)
+CONDITION_NEUTRAL = {key: neutral for key, _flags, _kind, neutral in CONDITION_FLAGS}
+# G interface/isaac/isaac_physx_bridge.py:91-96: the delay flags become mission fields of the same name and relative_motion_settings maps the motion flags, so the probe composes the base's mission dataclass from these and the base's own translation
+CONDITION_MISSION_INPUTS = ("observation_delay_steps", "command_delay_steps")
+# G autonomous/environment/definitions.py:216-223 and interface/isaac/isaac_physx_bridge.py:91-104 with interface/group1/group1_inspector.py:43-45: the mission key path each condition lands at in manifest.json and how a flight's value is judged, equal to the planned value or present exactly when the planned switch is on
+CONDITION_MISSION_CHECKS = {
+    "observation_delay_steps": (("mission", "observation_delay_steps"), "equal"),
+    "command_delay_steps": (("mission", "command_delay_steps"), "equal"),
+    "relative_motion": (("mission", "relative_motion_model"), "equal"),
+    "published_thrusters": (("mission", "thruster_model"), "present"),
+}
+# the verdicts of a recorded condition field: matched, differs, not_recorded for an item the arm did not pass and the base did not write, missing for an item the arm passed that the manifest does not record; differs and missing fail an arm
+CONDITION_NOT_RECORDED = "not_recorded"
+CONDITION_MATCHED = "matched"
+CONDITION_DIFFERS = "differs"
+CONDITION_MISSING = "missing"
+CONDITION_FAILING = (CONDITION_DIFFERS, CONDITION_MISSING)
 # O interface/dashboard/dashboard_config.py:193-211,252-270 / N interface/run_config.py:286-287,366-384: the dotted run-config path the base records each flag-carried scenario setting at, the same on both bases (checked against the real bases by tests/test_pairs.py); keep_by_cadence takes the planned cadence
 SETTING_CONFIG_PATHS = {
     "episodes": "episodes",
@@ -223,7 +258,13 @@ MANIFEST_FIELDS = {
     "manual_controls": ("runtime", "manual_controls"),
     # O autonomous/evaluation/recorder.py:539-542 / N autonomous/evaluation/recorder.py:595-598: the parsed launcher arguments, where out_dir is the --out-dir dest
     "arguments_out_dir": ("arguments", "out_dir"),
+    # the --scene-usd default the launcher derives from its own base root, read by manifest_base_root
+    "arguments_scene_usd": ("arguments", "scene_usd"),
 }
+# O autonomous/evaluation/recorder.py:530-535 / G autonomous/evaluation/recorder.py:606-613: the manifest key holding the sha256 of every *.py file under autonomous, interface and launchers of the base the run flew, keyed by path relative to that base root, the same keys as tree_digest entries
+MANIFEST_SOURCES_KEY = "source_sha256"
+# O interface/isaac/isaac_scene_loader.py:23-24 and launchers/run_autonomous.py:36 / G interface/isaac/isaac_scene_loader.py:24-25 and launchers/run_autonomous.py:39,388: the --scene-usd default is the resolved base root joined with these parts, and the manifest records it under arguments.scene_usd because the harness never passes --scene-usd
+BASE_ROOT_ANCHOR = ("autonomous", "scenes", "simple_scene.usd")
 # the run-config fields dry validation reads from the resolved config, the same table as the manifest reads
 CONFIG_FIELDS = tuple(name for name, path in MANIFEST_FIELDS.items() if path[0] == MANIFEST_CONFIG_KEY)
 # the fields the plan gate cannot judge without, written by both bases (V1 and v1.1 probe manifests); survey_mode, inspection_target and u2_handoff are absent on O
@@ -287,7 +328,7 @@ BASE_READ_ENV = ("KIT_PORTABLE_ROOT",)
 # Kit accepts its license and privacy prompts only from these variables, run-verified in v1 job 10451
 KIT_EULA_ENV = {"OMNI_KIT_ACCEPT_EULA": "Y", "ACCEPT_EULA": "Y", "PRIVACY_CONSENT": "Y"}
 
-# git show f03af5e1^:autonomous/src/jwst_code/interface/group1/group1_scene/jwst_scene.usda: a Git LFS pointer committed in place of content
+# git cat-file blob HEAD:autonomous/src/jwst_code/autonomous/scenes/simple_scene.usd on GitLab main 1093fe5: the stored blob of an LFS-tracked file, the pointer a checkout without git-lfs leaves in place of content
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 TREE_SKIP_DIRS = ("__pycache__", ".pytest_cache", ".git", ".mypy_cache", ".ruff_cache")
 TREE_SKIP_SUFFIXES = (".pyc", ".pyo")
@@ -303,6 +344,8 @@ METHOD_LOCK_CHAIN = "lock_chain"
 METHOD_UNRESOLVED = "unresolved"
 VOLATILE_PROFILE_KEYS = ("elapsed_s", "probe_run", "written_utc", "role_elapsed_s")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# marks a manifest field the base did not write, distinct from one it wrote as null
+_ABSENT = object()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -610,8 +653,27 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
         add(Finding("runtime_assets", _optional_status("runtime_assets", failed_imports), None, "optional runtime inventory", failed_imports.get("runtime_assets", f"base without {ROLES['runtime_assets']['modules'][0]}")))
     baseline = profile.get("asset_baseline")
     add(Finding("asset_baseline", "pass" if baseline else _optional_status("asset_baseline", failed_imports), (baseline or {}).get("baseline"), "optional asset baseline", (baseline or {}).get("lock_path", failed_imports.get("asset_baseline", f"base without {ROLES['asset_baseline']['modules'][0]}"))))
+    findings.extend(condition_findings(profile, settings))
     failed = [finding.item for finding in findings if finding.status == "fail"]
     print(f"check_profile base_root={profile.get('base_root')} launch_mode={launch_mode} findings={len(findings)} failed={len(failed)} first_failed={failed[:5]}", flush=True)
+    return findings
+
+
+def condition_findings(profile: dict, settings: dict) -> list[Finding]:
+    """We check the survey pin and every condition flag of SETTINGS against the capabilities the profile shows, one finding each: pass when passed, absent for a neutral value the base lacks, fail for any other value the base lacks."""
+    try:
+        capabilities = condition_capabilities(profile)
+    except ValueError as exc:
+        return [Finding(SURVEY_MODE_FIELD, "fail", str(exc), f"the {RUN_CONFIG_DEFAULTS_SECTION} profile section", f"run_config {ROLES['run_config']['defaults_call']}()")]
+    values = {key: settings.get(key, neutral) for key, neutral in CONDITION_NEUTRAL.items()}
+    record, problems = resolve_conditions(capabilities, settings.get(SURVEY_MODE_FIELD, SURVEY_MODE_INHERENT), values, profile.get("base_root"))
+    survey = record[SURVEY_MODE_FIELD]
+    findings = [Finding(SURVEY_MODE_FIELD, "fail" if SURVEY_MODE_FIELD in problems else "pass", {key: survey[key] for key in ("value", "route", "base_default")}, f"passed as {SET_FLAG} when the run-config defaults carry {SURVEY_MODE_FIELD}, else the inherent {SURVEY_MODE_INHERENT!r} navigation", problems.get(SURVEY_MODE_FIELD) or f"run_config {ROLES['run_config']['defaults_call']}() fields")]
+    for key, entry in record["flags"].items():
+        status = "fail" if key in problems else ("pass" if entry["passed"] or entry["offered"] else "absent")
+        detected = {name: entry[name] for name in ("value", "flag", "offered", "passed")}
+        expected = f"{entry['flag']} omitted while unset; a value only through an offered flag" if entry["neutral"] is None else f"the neutral {entry['neutral']!r} passed when the parser offers {entry['flag']}, omitted otherwise; another value only through an offered flag"
+        findings.append(Finding(f"condition:{key}", status, detected, expected, problems.get(key) or "base.CONDITION_FLAGS"))
     return findings
 
 
@@ -996,6 +1058,101 @@ def harness_header(header, roles: dict, reserved=()) -> list[str]:
     return [mapping[column] for column in header]
 
 
+def condition_capabilities(profile: dict) -> dict:
+    """We read from a probe profile whether the base's run-config defaults carry the survey field, which survey mode they default to and which condition flags its parser offers, the facts the plan base block records."""
+    defaults = profile.get(RUN_CONFIG_DEFAULTS_SECTION)
+    if not isinstance(defaults, dict) or not isinstance(defaults.get("fields"), list):
+        raise ValueError(f"profile of {profile.get('base_root')} has no {RUN_CONFIG_DEFAULTS_SECTION} section with the run-config default fields; detected {defaults!r}; the probe reads them through {ROLES['run_config']['defaults_call']}() of the run_config role")
+    flags = profile.get("flags") or {}
+    offered = [name for _key, names, _kind, _neutral in CONDITION_FLAGS for name in names if name in flags]
+    survey_offered = SURVEY_MODE_FIELD in defaults["fields"]
+    return {
+        "survey_mode_offered": survey_offered,
+        "survey_mode_base_default": defaults.get(SURVEY_MODE_FIELD) if survey_offered else None,
+        "condition_flags_offered": offered,
+    }
+
+
+def resolve_conditions(capabilities: dict, survey_mode: str, values: dict, root) -> tuple[dict, dict[str, str]]:
+    """We derive the survey pin and the condition flags every arm passes from the CAPABILITIES a base offers, passing each offered flag at its value, omitting a neutral one the base lacks, and returning the record with one named problem per item whose value the base at ROOT cannot fly."""
+    problems: dict[str, str] = {}
+    offered = set(capabilities["condition_flags_offered"])
+    survey_offered = capabilities["survey_mode_offered"] is True
+    if survey_offered:
+        survey = {"value": survey_mode, "route": SURVEY_ROUTE_SET, "offered": True, "base_default": capabilities.get("survey_mode_base_default"), "edit": f"{SURVEY_MODE_FIELD}={json.dumps(survey_mode)}"}
+    else:
+        survey = {"value": survey_mode, "route": SURVEY_ROUTE_INHERENT, "offered": False, "base_default": None, "edit": None}
+        if survey_mode != SURVEY_MODE_INHERENT:
+            problems[SURVEY_MODE_FIELD] = f"R2P_SURVEY_MODE={survey_mode!r} needs the run-config field {SURVEY_MODE_FIELD!r}, which the base at {root} does not offer (its run-config defaults lack it), so that base flies the inherent {SURVEY_MODE_INHERENT!r} navigation only; set R2P_SURVEY_MODE={SURVEY_MODE_INHERENT} or plan against a base whose run config offers {SURVEY_MODE_FIELD}"
+    flags = {}
+    for key, names, kind, neutral in CONDITION_FLAGS:
+        value = values.get(key, neutral)
+        flag = (names[0] if value else names[-1]) if kind == "bool" else names[0]
+        available = flag in offered
+        passed = value is not None and available
+        items = ([flag] if kind == "bool" else [flag, str(value)]) if passed else []
+        flags[key] = {"value": value, "neutral": neutral, "flag": flag, "offered": available, "passed": passed, "argv": items}
+        if value != neutral and not available:
+            problems[key] = f"R2P_{key.upper()}={value!r} differs from the neutral {neutral!r} and needs the launcher flag {flag}, which the base at {root} does not offer; a neutral value is omitted on such a base, any other value is refused because the base would fly without it"
+    record = {SURVEY_MODE_FIELD: survey, "flags": flags, "non_neutral": [key for key in CONDITION_KEYS if flags[key]["value"] != flags[key]["neutral"]]}
+    return record, problems
+
+
+def condition_argv(conditions: dict) -> list[str]:
+    """We list the condition flag items a conditions record passes, in the order of CONDITION_FLAGS."""
+    return [item for key in CONDITION_KEYS for item in conditions["flags"][key]["argv"]]
+
+
+def condition_checks(manifest: dict, conditions: dict) -> dict:
+    """We hold the survey mode and the mission condition fields a run manifest records to the planned CONDITIONS, giving per item the planned and detected values and matched, differs, missing when the arm passed the item but the manifest does not record it, or not_recorded when the arm did not pass it and the base wrote no such field."""
+    checks = {}
+    survey = conditions[SURVEY_MODE_FIELD]
+    detected = _get_path(manifest or {}, MANIFEST_FIELDS["survey_mode"], _ABSENT)
+    checks[SURVEY_MODE_FIELD] = _condition_verdict(survey["value"], detected, "equal", ".".join(MANIFEST_FIELDS["survey_mode"]), survey["route"] == SURVEY_ROUTE_SET)
+    for key, (path, rule) in CONDITION_MISSION_CHECKS.items():
+        entry = conditions["flags"][key]
+        checks[key] = _condition_verdict(entry["value"], _get_path(manifest or {}, path, _ABSENT), rule, ".".join(path), entry["passed"] is True)
+    return checks
+
+
+def manifest_base_root(manifest: dict):
+    """We read the base root a run manifest records through the launcher's --scene-usd default, returning None when the recorded path does not end in BASE_ROOT_ANCHOR."""
+    recorded = manifest_field(manifest or {}, "arguments_scene_usd")
+    if not isinstance(recorded, str) or not recorded.startswith("/"):
+        return None
+    parts = Path(recorded).parts
+    if len(parts) <= len(BASE_ROOT_ANCHOR) or parts[-len(BASE_ROOT_ANCHOR):] != BASE_ROOT_ANCHOR:
+        return None
+    return Path(*parts[:-len(BASE_ROOT_ANCHOR)]).as_posix()
+
+
+def base_relative(path, roots) -> tuple[str | None, str | None]:
+    """We return PATH relative to the first of ROOTS it lies under, as written or with symlinks resolved on either side, with the root that matched, or None twice."""
+    if not isinstance(path, str) or not path:
+        return None, None
+    candidates = (Path(path), Path(os.path.realpath(path)))
+    for root in roots:
+        if not root:
+            continue
+        for top in (Path(str(root)), Path(os.path.realpath(str(root)))):
+            for candidate in candidates:
+                try:
+                    relative = candidate.relative_to(top)
+                except ValueError:
+                    continue
+                if relative.parts:
+                    return relative.as_posix(), str(root)
+    return None, None
+
+
+def path_suffix_matches(path, relative) -> bool:
+    """We say whether PATH ends with every component of the base-relative path RELATIVE."""
+    if not isinstance(path, str) or not path or not relative:
+        return False
+    tail = Path(relative).parts
+    return Path(path).parts[-len(tail):] == tail
+
+
 def _tree_entries(digest, label: str) -> dict:
     """We return the per-file entry map of a tree_digest result, refusing a summary or any other shape with the keys detected and the key expected."""
     entries = digest.get(TREE_ENTRIES_KEY) if isinstance(digest, dict) else None
@@ -1003,6 +1160,19 @@ def _tree_entries(digest, label: str) -> dict:
         detected = sorted(digest) if isinstance(digest, dict) else type(digest).__name__
         raise ValueError(f"tree_diff: the {label} digest has no {TREE_ENTRIES_KEY!r} mapping; detected keys {detected}, expected a tree_digest result whose {TREE_ENTRIES_KEY!r} maps each relative path to its sha256; a summary such as sha256 and files, or tree_sha256 and tree_files, cannot name the differing paths, so the plan must keep the entries or a sidecar of them")
     return entries
+
+
+def _condition_verdict(planned, detected, rule: str, field: str, passed: bool) -> dict:
+    """We judge one recorded condition field against its planned value: equal for a value, present for a switch whose record exists exactly when it is on, and an absent field as missing when the arm PASSED the item, since a base that took the flag or edit must record what it flew."""
+    if detected is _ABSENT:
+        return {"field": field, "planned": planned, "detected": None, "rule": rule, "passed": passed, "status": CONDITION_MISSING if passed else CONDITION_NOT_RECORDED}
+    if rule == "present":
+        matched = (detected is not None) == bool(planned)
+        shown = None if detected is None else "present"
+    else:
+        matched = detected == planned
+        shown = detected
+    return {"field": field, "planned": planned, "detected": shown, "rule": rule, "passed": passed, "status": CONDITION_MATCHED if matched else CONDITION_DIFFERS}
 
 
 def _optional_status(role: str, failed_imports: dict) -> str:

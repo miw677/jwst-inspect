@@ -92,7 +92,7 @@ def _header(path: Path) -> list[str]:
 
 
 def _v1_classifier(v1_arm_root: Path):
-    """We rebuild classify_column exactly as the v1 proof ran it, from the harness commit its identity recorded, checked against the module digest it recorded."""
+    """We rebuild classify_column exactly as the v1 proof ran it, from the harness commit its identity recorded or, when that commit lives only in another forge, from any commit of this clone whose module bytes hash to the digest the identity recorded."""
     # arm root is <attempt>/pairs/<pair_id>/<arm>, and identity.json sits at the attempt root
     identity_path = v1_arm_root.parents[2] / "identity.json"
     if not identity_path.is_file():
@@ -108,7 +108,18 @@ def _v1_classifier(v1_arm_root: Path):
     relative = module.relative_to(Path(top.stdout.strip()).resolve()).as_posix()
     shown = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"{commit}:{relative}"], capture_output=True)
     if shown.returncode != 0:
-        pytest.skip(f"v1 harness commit {commit} is not in this clone: {shown.stderr.decode(errors='replace').strip()}")
+        # the recorded commit names the forge v1 ran from; the same bytes reached this clone under another commit, found by the digest the v1 identity recorded
+        listed = subprocess.run(["git", "-C", top.stdout.strip(), "log", "--all", "--format=%H", "--", relative], capture_output=True, text=True)
+        candidates = listed.stdout.split()
+        print(f"v1 harness commit {commit} absent from this clone; searching {len(candidates)} commits that touch {relative} for sha256 {recorded}", flush=True)
+        for candidate in candidates:
+            blob = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"{candidate}:{relative}"], capture_output=True)
+            if blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == recorded:
+                shown, commit = blob, candidate
+                print(f"v1 harness source found at commit {candidate}: {relative} hashes to the recorded {recorded}", flush=True)
+                break
+        else:
+            pytest.skip(f"v1 harness source absent: neither the recorded commit nor any of the {len(candidates)} commits of this clone that touch {relative} holds a module hashing to the recorded {recorded}")
     digest = hashlib.sha256(shown.stdout).hexdigest()
     assert digest == recorded, f"{commit}:{relative} hashes to {digest} but the v1 identity recorded {recorded}"
     tree = ast.parse(shown.stdout.decode("utf-8"), filename=f"{commit}:{relative}")

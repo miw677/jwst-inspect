@@ -163,7 +163,14 @@
         "episode_header_sha256",
         "effective_conditions_sha256",
         "lifecycle",
-        "control_ownership"
+        "control_ownership",
+        "survey_mode_planned",
+        "observation_delay_steps",
+        "command_delay_steps",
+        "relative_motion",
+        "cw_mean_motion_radps",
+        "cw_orbit_period_s",
+        "published_thrusters"
       ],
       "keys": [
         "pair_id",
@@ -209,7 +216,12 @@
         "episode_header_sha256": "hex64",
         "effective_conditions_sha256": "hex64",
         "lifecycle": "lifecycle",
-        "control_ownership": "control_ownership"
+        "control_ownership": "control_ownership",
+        "observation_delay_steps": "int",
+        "command_delay_steps": "int",
+        "cw_mean_motion_radps": "float",
+        "cw_orbit_period_s": "float",
+        "published_thrusters": "bool"
       }
     },
     "seed_records": {
@@ -548,6 +560,10 @@
             "storage_dir_name",
             "save_intervals",
             "optional_pins",
+            "survey_mode_offered",
+            "survey_mode_base_default",
+            "condition_flags_offered",
+            "conditions",
             "dry_validation"
           ]
         },
@@ -580,7 +596,7 @@
         ],
         "base.root_source": "base_root_source"
       },
-      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan still refuses; an enumeration given as a string names an entry of the top-level enums; base is the plan-time record of the base adapter (plan section 5.4) and seed_max the ceiling the launcher seeds were derived under"
+      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan still refuses; an enumeration given as a string names an entry of the top-level enums; base is the plan-time record of the base adapter (plan section 5.4) and seed_max the ceiling the launcher seeds were derived under; from version 1.2 the base block also records whether the base's run-config defaults carry survey_mode, the survey mode they default to, the condition flags its parser offers, and conditions, the survey pin and condition flags every arm passes (README section 2)"
     },
     "run_receipt": {
       "file": "exports/run_receipt.json",

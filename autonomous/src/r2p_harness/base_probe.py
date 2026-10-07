@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import importlib
 import importlib.metadata
@@ -97,6 +98,10 @@ def collect_profile(root: Path) -> dict:
             _section(doc, spec["section"], lambda module=loaded[role], role=role: _attrs_section(doc, role, module))
         else:
             doc[spec["section"]] = None
+    if "run_config" in loaded and callable(getattr(loaded["run_config"], base.ROLES["run_config"]["defaults_call"], None)):
+        _section(doc, base.RUN_CONFIG_DEFAULTS_SECTION, lambda: _run_config_defaults(loaded["run_config"]))
+    else:
+        doc[base.RUN_CONFIG_DEFAULTS_SECTION] = None
     spec = base.ROLES["inspector"]
     if "inspector" in loaded and not doc["missing_attrs"].get("inspector"):
         _section(doc, spec["section"], lambda: {field: _plain(getattr(loaded["inspector"], spec["profile_attr"]).get(field)) for field in spec["profile_fields"]})
@@ -158,6 +163,16 @@ def validate_argvs(root: Path, payload: dict) -> dict:
             results[label] = result
             print(f"base_probe validate label={label} ok=False stage=apply error_type={type(exc).__name__} error={str(exc)!r}", flush=True)
             continue
+        result["stage"] = "conditions"
+        try:
+            conditions = _conditions_stage(config_module, parser, args)
+        except Exception as exc:
+            # the launcher composes these after Kit starts, so the flight would fail inside the app rather than at parser.error
+            result.update(error=str(exc), error_type=type(exc).__name__, launcher_refusal=False)
+            results[label] = result
+            print(f"base_probe validate label={label} ok=False stage=conditions error_type={type(exc).__name__} error={str(exc)!r}", flush=True)
+            continue
+        result["conditions"] = conditions
         plain = _plain(config)
         fields, missing = {}, []
         for name in base.CONFIG_FIELDS:
@@ -181,7 +196,7 @@ def validate_argvs(root: Path, payload: dict) -> dict:
             print(f"base_probe validate label={label} ok=False stage=fields missing_required={missing_required} missing={missing}", flush=True)
         else:
             result.update(ok=True, stage="done", launcher_refusal=False)
-            print(f"base_probe validate label={label} ok=True schema={result['config_schema']} stream={result['stream']} capture_enabled={result['capture_enabled']} survey_mode={result['survey_mode']} seed={result['seed']} factory_root_effective={result['factory_root_effective']} device_parsed={device_parsed} device_effective={result['device_effective']} device_resolver={result['device_resolver']} missing_fields={missing} config_sha256={result['config_sha256'][:16]} elapsed_s={time.monotonic() - started:.2f}", flush=True)
+            print(f"base_probe validate label={label} ok=True schema={result['config_schema']} stream={result['stream']} capture_enabled={result['capture_enabled']} survey_mode={result['survey_mode']} seed={result['seed']} factory_root_effective={result['factory_root_effective']} device_parsed={device_parsed} device_effective={result['device_effective']} device_resolver={result['device_resolver']} missing_fields={missing} conditions_parsed={conditions['parsed']} conditions_mission={conditions['mission']} config_sha256={result['config_sha256'][:16]} elapsed_s={time.monotonic() - started:.2f}", flush=True)
         results[label] = result
     return {"base_root": root.as_posix(), "launcher_module": launcher_name, "run_config_module": config_name, "results": results}
 
@@ -252,6 +267,34 @@ def _attrs_section(doc: dict, role: str, module) -> dict:
         known += [name for name in missing if name not in known]
         print(f"base_probe role={role} missing_attrs={missing} informational={[name for name in missing if name in spec.get('info_attrs', ())]}", flush=True)
     return out
+
+
+def _run_config_defaults(module) -> dict:
+    """We read the top-level fields of the base's own run-config defaults, the survey mode they carry and whether the module offers the condition translation."""
+    spec = base.ROLES["run_config"]
+    config = _plain(getattr(module, spec["defaults_call"])())
+    if not isinstance(config, dict):
+        raise TypeError(f"{module.__name__}.{spec['defaults_call']}() returned {type(config).__name__}, expected the default run-config dict")
+    out = {"fields": sorted(config), base.SURVEY_MODE_FIELD: config.get(base.SURVEY_MODE_FIELD), "conditions_call": callable(getattr(module, spec["conditions_call"], None)), "mission_class": isinstance(getattr(module, spec["mission_class"], None), type)}
+    print(f"base_probe run_config_defaults fields={len(out['fields'])} {base.SURVEY_MODE_FIELD}={out[base.SURVEY_MODE_FIELD]!r} conditions_call={out['conditions_call']} mission_class={out['mission_class']}", flush=True)
+    return out
+
+
+def _conditions_stage(config_module, parser, args) -> dict:
+    """We pass the parsed condition flags through the base's own relative-motion translation and its mission dataclass checks, the steps the launcher runs after Kit starts, returning the parsed values and the mission fields they produce."""
+    spec = base.ROLES["run_config"]
+    dests = {key: _dest(parser, flags[0]) for key, flags, _kind, _neutral in base.CONDITION_FLAGS}
+    parsed = {key: _plain(getattr(args, dest, None)) for key, dest in dests.items() if dest is not None}
+    translate = getattr(config_module, spec["conditions_call"], None)
+    mission_class = getattr(config_module, spec["mission_class"], None)
+    if not callable(translate) or not isinstance(mission_class, type) or any(dests[name] is None for name in base.CONDITION_MISSION_INPUTS):
+        return {"parsed": parsed, "translated": None, "mission": None}
+    translated = translate(args)
+    inputs = {name: getattr(args, dests[name]) for name in base.CONDITION_MISSION_INPUTS}
+    # dataclasses.replace runs the base dataclass's own __post_init__ checks on the composed fields
+    mission = dataclasses.replace(mission_class(), **inputs, **translated)
+    fields = sorted({*inputs, *translated})
+    return {"parsed": parsed, "translated": _plain(translated), "mission": {name: _plain(getattr(mission, name)) for name in fields}}
 
 
 def _runtime_assets_section(module) -> dict:

@@ -24,6 +24,8 @@ SCENARIO_KNOBS = [
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_CONFIG_SET", "R2P_SEED_MAX",
+    # the survey pin and the condition flags of version 1.2
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 ]
 LAUNCH_KNOBS = [
     "R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP",
@@ -48,13 +50,16 @@ OTHER_SIGNAL_PORT = "49101"
 FLAG = re.compile(r"^--[A-Za-z]")
 # a member shell that set Isaac Lab and scene variables must not reach the launcher (base.SCRUBBED_ENV)
 MEMBER_SHELL = {"ENABLE_CAMERAS": "1", "LIVESTREAM": "2", "HEADLESS": "1", "GROUP1_SCENE_MODE": "solar"}
-DIRECTIONAL = {"survey_mode": "directional"}
+# an R2P_CONFIG_SET edit of a field the harness neither pins nor passes by flag; the survey field is pinned through R2P_SURVEY_MODE and refused as an edit
+WHOLE_TARGET = {"inspection_target": "whole"}
 UNKNOWN_FIELD_TEXT = "Unknown configuration field"
 # dry validation of every launch mode: the base grants capture only to a visualized launch, on both bases (F/compat_evidence/dry_validate_modes.out)
 CAPTURE_BY_MODE = {"livestream": True, "viz_kit": True, "headless_cameras": False}
 EXPECTED = {
-    "in_tree": {"optional_pins": ["--no-u2-handoff"], "session_close_supported": True, "u2_handoff": False, "config_set_accepted": True, "device_without_flag": "cpu", "capture_prefix": "capture_"},
-    "old": {"optional_pins": [], "session_close_supported": False, "u2_handoff": None, "config_set_accepted": False, "device_without_flag": "cuda:0", "capture_prefix": "group2_capture_"},
+    "in_tree": {"optional_pins": ["--no-u2-handoff"], "session_close_supported": True, "u2_handoff": False, "config_set_accepted": True, "device_without_flag": "cpu", "capture_prefix": "capture_",
+                "survey_route": base.SURVEY_ROUTE_SET, "condition_argv": ["--observation-delay-steps", "0", "--command-delay-steps", "0", "--relative-motion", "none", "--no-published-thrusters"]},
+    "old": {"optional_pins": [], "session_close_supported": False, "u2_handoff": None, "config_set_accepted": False, "device_without_flag": "cuda:0", "capture_prefix": "group2_capture_",
+            "survey_route": base.SURVEY_ROUTE_INHERENT, "condition_argv": []},
 }
 
 
@@ -129,6 +134,7 @@ def _base_block(root: base.BaseRoot, profile: dict, storage: dict) -> dict:
         "storage_dir_name": base.storage_choice(storage),
         "save_intervals": json.loads(json.dumps(base.save_intervals(profile))),
         "optional_pins": base.optional_pins(profile),
+        **base.condition_capabilities(profile),
     }
 
 
@@ -207,6 +213,8 @@ def case(request) -> dict:
         _use(patch, root)
         patch.setenv("R2P_STREAM_PUBLIC_IP", TEST_STREAM_IP)
         settings = pairs.scenario_settings()
+        # build_plan derives the planned survey pin and condition flags from the settings and the block's capabilities
+        block[pairs.CONDITIONS_KEY] = pairs.planned_conditions(block, settings)
         plan = _plan(settings, block)
         pair = plan["pairs"][0]
         argvs, specs = {}, {}
@@ -293,7 +301,12 @@ def test_launcher_argv_follows_the_base_flag_table(use_case_base, no_subprocess,
     assert "--group2-factory-root" not in flags and "--checkpoint" not in flags and "--enable_cameras" not in flags
     assert spec["omitted_flags"] == ["--checkpoint", base.FACTORY_ROOT_FLAG]
     tail = argv[argv.index("--group2-retention-root") + 2:]
-    assert tail == [base.SET_FLAG, "continuous=true", *case["expected"]["optional_pins"]]
+    conditions = block[pairs.CONDITIONS_KEY]
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    survey_items = [base.SET_FLAG, f'{base.SURVEY_MODE_FIELD}="directional"'] if case["label"] == "in_tree" else []
+    assert tail == [*case["expected"]["condition_argv"], base.SET_FLAG, "continuous=true", *case["expected"]["optional_pins"], *survey_items]
+    assert spec["condition_argv"] == base.condition_argv(conditions) == case["expected"]["condition_argv"]
+    assert (spec["survey_mode"], spec["survey_route"]) == ("directional", case["expected"]["survey_route"]) == (survey["value"], survey["route"])
     assert spec["optional_pins"] == case["expected"]["optional_pins"] == block["optional_pins"]
     assert ("--no-u2-handoff" in argv) is (case["label"] == "in_tree")
     assert spec["cwd"] == spec["base_root"] == case["root"].path.as_posix() and spec["base_root_source"] == case["root"].source
@@ -349,19 +362,22 @@ def test_device_factory_root_and_config_set_reach_the_base(use_case_base, no_sub
     assert _flags(factory["argv"])[base.FACTORY_ROOT_FLAG] == [effective] and factory["factory_root_requested"] == effective
     argvs["factory_root"] = factory["argv"]
     monkeypatch.delenv("R2P_FACTORY_ROOT")
-    directional = dict(settings, config_set=dict(DIRECTIONAL))
-    plan = _plan(directional, block)
-    edited = arms.launcher_argv(plan, plan["pairs"][0], "rasterized", directional)
-    assert edited["argv"][-2:] == [base.SET_FLAG, 'survey_mode="directional"'] and edited["config_set"] == ['survey_mode="directional"']
-    assert edited["argv"][-2 - len(block["optional_pins"]) - 2:-2] == [base.SET_FLAG, "continuous=true", *block["optional_pins"]]
-    argvs["directional"] = edited["argv"]
+    targeted = dict(settings, config_set=dict(WHOLE_TARGET))
+    plan = _plan(targeted, block)
+    edited = arms.launcher_argv(plan, plan["pairs"][0], "rasterized", targeted)
+    survey = block[pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]
+    survey_items = [base.SET_FLAG, survey["edit"]] if survey["route"] == base.SURVEY_ROUTE_SET else []
+    assert edited["argv"][-2:] == [base.SET_FLAG, 'inspection_target="whole"'] and edited["config_set"] == ['inspection_target="whole"']
+    # the edits follow the --set pins, the optional pins and the survey pin, so an edit can never precede a pin it might be mistaken for
+    assert edited["argv"][-2 - len(block["optional_pins"]) - 2 - len(survey_items):-2] == [base.SET_FLAG, "continuous=true", *block["optional_pins"], *survey_items]
+    argvs["targeted"] = edited["argv"]
     verdicts = base.run_probe(case["root"], "validate", {"argvs": argvs})["results"]
     assert verdicts["no_device"]["ok"] is True and verdicts["no_device"]["device_effective"] == case["expected"]["device_without_flag"]
     assert verdicts["factory_root"]["ok"] is True and verdicts["factory_root"]["factory_root_arg"] == effective == verdicts["factory_root"]["factory_root_effective"]
     if case["expected"]["config_set_accepted"]:
-        assert verdicts["directional"]["ok"] is True and verdicts["directional"]["survey_mode"] == "directional"
+        assert verdicts["targeted"]["ok"] is True and verdicts["targeted"]["inspection_target"] == "whole" and verdicts["targeted"]["survey_mode"] == "directional"
     else:
-        assert verdicts["directional"]["ok"] is False and UNKNOWN_FIELD_TEXT in verdicts["directional"]["error"]
+        assert verdicts["targeted"]["ok"] is False and UNKNOWN_FIELD_TEXT in verdicts["targeted"]["error"]
 
 
 def test_config_set_edits_accept_three_shapes_and_refuse_others():
@@ -654,6 +670,38 @@ def test_verify_arm_names_device_and_early_end(probe_arm_roots, in_tree_interval
     early = [reason for reason in short["reasons"] if reason.startswith("saved_rows detected 300 expected ")]
     assert len(early) == 1 and "'termination_reason': 'timeout'" in early[0]
     assert any(reason.startswith("frame pairs detected 3 expected 4") for reason in short["reasons"]) and len(short["reasons"]) == 2
+
+
+def test_verify_arm_holds_the_recorded_survey_and_conditions_to_the_plan(probe_arm_roots, v1_arm_roots, in_tree_intervals, base_root):
+    # the v1.1 livestream arm flew the regional survey on a base that offers no condition flag: conditions pinning directional reject it by name, conditions pinning regions with the flags that base lacks accept it, and a flag passed to a base whose manifest does not record it is missing, never accepted; without planned conditions nothing is held
+    all_flags = [flag for _key, flags, _kind, _neutral in base.CONDITION_FLAGS for flag in flags]
+    gittemu_like = {"survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": []}
+    arm_root = probe_arm_roots["livestream"]
+    settings = _attempt_settings(arm_root)
+    directional, problems = base.resolve_conditions(gittemu_like, "directional", dict(base.CONDITION_NEUTRAL), base_root.path)
+    assert problems == {}
+    pinned = arms.verify_arm(arm_root, settings, in_tree_intervals, directional)
+    assert pinned["accepted"] is False and pinned["reasons"] == ["planned condition survey_mode: manifest config.survey_mode detected 'regions' expected the planned 'directional' (rule equal); the base flew another survey_mode than the plan pins"]
+    statuses = {key: check["status"] for key, check in pinned["conditions"]["planned_checks"].items()}
+    assert statuses == {"survey_mode": base.CONDITION_DIFFERS, "observation_delay_steps": base.CONDITION_NOT_RECORDED, "command_delay_steps": base.CONDITION_NOT_RECORDED, "relative_motion": base.CONDITION_NOT_RECORDED, "published_thrusters": base.CONDITION_MATCHED}
+    assert pinned["conditions"]["survey_mode"] == "regions" and pinned["conditions"]["survey_mode_planned"] == "directional"
+    regions, _problems = base.resolve_conditions(gittemu_like, "regions", dict(base.CONDITION_NEUTRAL), base_root.path)
+    assert arms.verify_arm(arm_root, settings, in_tree_intervals, regions)["accepted"] is True
+    # had the plan passed the condition flags, a manifest without the delay and motion fields could not show the flight took them
+    offered, _problems = base.resolve_conditions({**gittemu_like, "condition_flags_offered": all_flags}, "regions", dict(base.CONDITION_NEUTRAL), base_root.path)
+    missing = arms.verify_arm(arm_root, settings, in_tree_intervals, offered)
+    assert missing["accepted"] is False and [reason.split(":")[0] for reason in missing["reasons"]] == [f"planned condition {key}" for key in ("observation_delay_steps", "command_delay_steps", "relative_motion")]
+    assert all("is absent although the arm passed" in reason for reason in missing["reasons"])
+    valves, _problems = base.resolve_conditions({**gittemu_like, "condition_flags_offered": ["--published-thrusters", "--no-published-thrusters"]}, "regions", {**base.CONDITION_NEUTRAL, "published_thrusters": True}, base_root.path)
+    assert arms.verify_arm(arm_root, settings, in_tree_intervals, valves)["reasons"] == ["planned condition published_thrusters: manifest mission.thruster_model detected None expected the planned True (rule present); the base flew another published_thrusters than the plan pins"]
+    unplanned = arms.verify_arm(arm_root, settings, in_tree_intervals)
+    assert unplanned["accepted"] is True and unplanned["conditions"]["planned_checks"] is None
+    # the GitLab base writes no survey field and passes no flag, so the inherent directional pin and the neutral values are not recorded there and the arm stays accepted
+    inherent, _problems = base.resolve_conditions({"survey_mode_offered": False, "survey_mode_base_default": None, "condition_flags_offered": []}, "directional", dict(base.CONDITION_NEUTRAL), base_root.path)
+    v1_root = v1_arm_roots["rasterized"]
+    v1 = arms.verify_arm(v1_root, _attempt_settings(v1_root), in_tree_intervals, inherent)
+    assert v1["accepted"] is True, v1["reasons"]
+    assert {key: check["status"] for key, check in v1["conditions"]["planned_checks"].items()} == {**{key: base.CONDITION_NOT_RECORDED for key in ("survey_mode", "observation_delay_steps", "command_delay_steps", "relative_motion")}, "published_thrusters": base.CONDITION_MATCHED}
 
 
 def test_verify_arm_older_probe_layouts(tmp_path, latest_run_root, headless_run_root, monkeypatch, in_tree_intervals):

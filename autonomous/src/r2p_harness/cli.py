@@ -27,6 +27,7 @@ PLAN_KNOBS = (
     "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
     "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS",
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
 IDENTITY_SUMMARY_COLUMNS = (
@@ -132,7 +133,9 @@ _PACKAGE_DIR = Path(__file__).resolve().parent
 # the repository that holds this package: identity describes the code that ran, so no knob may point it elsewhere
 _HARNESS_REPO = _PACKAGE_DIR.parents[2]
 # the plan base block facts the run receipt republishes so G3-09 can tell two bases' attempts apart
-RECEIPT_BASE_KEYS = ("contract_version", "root", "root_source", "tree_sha256", "tree_files", "profile_digest", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins")
+RECEIPT_BASE_KEYS = ("contract_version", "root", "root_source", "tree_sha256", "tree_files", "profile_digest", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins", *pairs.CAPABILITY_KEYS, pairs.CONDITIONS_KEY)
+# README section 7: the pair_manifest columns that name the planned survey mode and condition flags of the plan base block, empty for an orbit rate or period the plan omits
+SURVEY_PLANNED_COLUMN = "survey_mode_planned"
 RECEIPT_DRY_KEYS = ("config_schema", "stream", "capture_enabled", "factory_root_effective", "survey_mode", "inspection_target", "continuous", "u2_handoff", "config_sha256")
 
 
@@ -292,6 +295,12 @@ def cmd_plan(args) -> int:
     block = plan[pairs.BASE_KEY]
     dry = block[pairs.DRY_VALIDATION_KEY]
     print(f"plan base root={block['root']} root_source={block['root_source']} tree_sha256={block['tree_sha256'][:16]} tree_files={block['tree_files']} session_close_supported={block['session_close_supported']} storage_dir_name={block['storage_dir_name']} optional_pins={block['optional_pins']} seed_range={block['seed_range']} config_schema={dry['config_schema']} stream={dry['stream']} capture_enabled={dry['capture_enabled']} factory_root_effective={dry['factory_root_effective']} survey_mode={dry['survey_mode']} inspection_target={dry['inspection_target']} continuous={dry['continuous']} u2_handoff={dry['u2_handoff']}", flush=True)
+    conditions = block[pairs.CONDITIONS_KEY]
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    print(f"plan survey_mode planned={survey['value']} route={survey['route']} base_default={survey['base_default']} resolved_by_dry_validation={dry['survey_mode']}", flush=True)
+    for key, entry in conditions["flags"].items():
+        print(f"plan condition {key} value={entry['value']!r} neutral={entry['neutral']!r} flag={entry['flag']} offered={entry['offered']} passed={entry['passed']} argv={entry['argv']} parsed_by_base={((dry.get(pairs.CONDITIONS_KEY) or {}).get('parsed') or {}).get(key, 'not offered')!r}", flush=True)
+    print(f"plan condition mission composed_by_base={(dry.get(pairs.CONDITIONS_KEY) or {}).get('mission')} non_neutral={conditions['non_neutral']}", flush=True)
     for pair in plan["pairs"]:
         print(f"plan pair index={pair['pair_index']} pair_id={pair['pair_id']} launcher_seed={pair['launcher_seed']} run_ids={[arm['run_id'] for arm in pair['arms']]}", flush=True)
     warned = [finding.item for finding in findings if finding.status != STATUS_PASS]
@@ -491,7 +500,9 @@ def cmd_collect(args) -> int:
     receipt_doc = build_run_receipt(root, plan, identity_doc, job_identity, sacct_rows, arms, slurm)
     receipt_path = export.atomic_write_json(exports / RUN_RECEIPT_FILE, receipt_doc)
     written.append((receipt_path, f"arms={len(receipt_doc['arms'])} sacct_rows={len(sacct_rows)}"))
-    validation = validate.run_checks(root)
+    validation = checks_or_refusal(validate, root, "collect")
+    if validation is None:
+        return EXIT_REFUSED
     written.append((exports / VALIDATION_FILE, f"checks={len(validation['checks'])} overall={validation['overall']}"))
     written.append((export.write_package_readme(exports, plan, validation), "readme"))
     manifest_path = export.write_manifest(exports)
@@ -540,7 +551,9 @@ def cmd_receipt(args) -> int:
     receipt_doc = build_run_receipt(root, plan, identity_doc, job_identity, rows, arms, slurm)
     exports = root / EXPORTS_DIR
     export.atomic_write_json(exports / RUN_RECEIPT_FILE, receipt_doc)
-    report = validate.run_checks(root)
+    report = checks_or_refusal(validate, root, "receipt")
+    if report is None:
+        return EXIT_REFUSED
     for check in report["checks"]:
         print(f"receipt check name={check['name']} status={check['status']} details={check.get('details')}", flush=True)
     export.write_package_readme(exports, plan, report)
@@ -557,7 +570,9 @@ def cmd_validate(args) -> int:
     root, plan = loaded
     from r2p_harness import validate
     print(f"validate start attempt={root}", flush=True)
-    report = validate.run_checks(root)
+    report = checks_or_refusal(validate, root, "validate")
+    if report is None:
+        return EXIT_REFUSED
     for check in report["checks"]:
         print(f"validate check name={check['name']} status={check['status']} details={check.get('details')}", flush=True)
     exports = root / EXPORTS_DIR
@@ -566,6 +581,15 @@ def cmd_validate(args) -> int:
         export.write_manifest(exports)
     print(f"validate done attempt={root} checks={len(report['checks'])} overall={report['overall']}", flush=True)
     return EXIT_OK if report["overall"] == "pass" else EXIT_VALIDATION_FAILED
+
+
+def checks_or_refusal(validate, root: Path, label: str):
+    """We run the acceptance checks of the attempt ROOT and turn an unreadable or malformed input they raise on into one refusal line naming it, returning the report or None."""
+    try:
+        return validate.run_checks(root)
+    except ATTEMPT_REFUSALS as exc:
+        print(f"{label} refuses attempt={root}: the acceptance checks could not read their inputs: {type(exc).__name__}: {exc}; repair or remove the named file and rerun {label}", flush=True)
+        return None
 
 
 def probe_base(settings: dict, launch_mode, scratch_parent: Path, findings: list) -> dict:
@@ -663,7 +687,7 @@ def doctor_profile_findings(profile: dict, settings, launch_mode, findings: list
 def settings_profile_items(profile: dict) -> set[str]:
     """We name the base.check_profile items that read the scenario settings for PROFILE: PROFILE_SETTINGS_ITEMS, one range per base.RANGE_SETTINGS key and the parser-choice flag of each single settings key in base.LAUNCH_FLAGS."""
     flags = profile.get("flags") or {}
-    items = set(PROFILE_SETTINGS_ITEMS) | {f"range:{key}" for key in base.RANGE_SETTINGS}
+    items = set(PROFILE_SETTINGS_ITEMS) | {f"range:{key}" for key in base.RANGE_SETTINGS} | {base.SURVEY_MODE_FIELD} | {f"condition:{key}" for key in base.CONDITION_KEYS}
     for source, flag in base.LAUNCH_FLAGS:
         if len(source.split()) == 1 and not source.startswith(HARNESS_SOURCE_PREFIX) and (flags.get(flag) or {}).get("choices"):
             items.add(f"flag:{flag}")
@@ -1349,6 +1373,9 @@ def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, rec
     row.update({column: public_value(base.manifest_field(manifest, column, ""), attempt_root, tokens) for column in MANIFEST_COLUMNS})
     row.update(header_digests)
     row.update(identity_summary(identity_doc))
+    conditions = block[pairs.CONDITIONS_KEY]
+    row[SURVEY_PLANNED_COLUMN] = conditions[base.SURVEY_MODE_FIELD]["value"]
+    row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in conditions["flags"].items()})
     expected = schema.columns("pair_manifest")
     unknown = sorted(set(row) - set(expected))
     missing = [column for column in expected if column not in row]

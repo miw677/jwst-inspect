@@ -30,6 +30,8 @@ SCRATCH_TEST_BASE = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_har
 V1_ATTEMPT = Path(os.environ.get("R2P_TEST_V1_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/r2p_20261004T204910Z_f57f67f2")
 V11_PROBE_ROOT = Path(os.environ.get("R2P_TEST_V11_PROBE_ROOT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v11")
 V11_PROBE_ROUTES = ("livestream", "headless_cameras")
+# the base the v1.1 probes and proof flew, the in-tree base of the member's GitTemu clone, built from HOME at run time so no account name is written here
+V11_BASE_ROOT_DEFAULT = Path.home() / "jwst_inspect_gittemu" / "autonomous" / "src" / "jwst_code"
 V11_PROBE_ARM = "rasterized"
 
 
@@ -112,6 +114,18 @@ def old_base_root() -> base.BaseRoot:
     except (FileNotFoundError, ValueError) as exc:
         pytest.fail(f"R2P_TEST_OLD_BASE_ROOT={configured!r} is not usable: {exc}")
     print(f"old_base_root fixture path={root.path}", flush=True)
+    return root
+
+
+@pytest.fixture(scope="session")
+def v11_base_root() -> base.BaseRoot:
+    """We point at the base the v1.1 probe arms flew, named by R2P_TEST_V11_BASE_ROOT, skipping by name when it is absent so attempts arranged from those arms are planned on the code they ran."""
+    configured = knob_str("R2P_TEST_V11_BASE_ROOT", V11_BASE_ROOT_DEFAULT.as_posix())
+    try:
+        root = base.base_root_from(configured, base.SOURCE_KNOB)
+    except FileNotFoundError as exc:
+        pytest.skip(f"real artifact absent: the base the v1.1 probes flew, R2P_TEST_V11_BASE_ROOT={configured!r}: {exc}")
+    print(f"v11_base_root fixture path={root.path}", flush=True)
     return root
 
 

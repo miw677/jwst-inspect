@@ -44,7 +44,7 @@ SETTINGS_KEYS = (
 # the optional scenario key holding R2P_CONFIG_SET edits (plan W04), present only when non-empty
 CONFIG_SET_KEY = "config_set"
 # the keys of the plan's base block that launching, closing and counting frames read; the plan's dry validation is not among them because plan builds the argvs before it validates them
-PLAN_BASE_KEYS = ("root", "interpreter", "storage_dir_name", "optional_pins", "save_intervals", "session_close_supported")
+PLAN_BASE_KEYS = ("root", "interpreter", "storage_dir_name", "optional_pins", "save_intervals", "session_close_supported", pairs.CONDITIONS_KEY)
 # a run launches only argvs the base validated at plan time, so run_arm also requires the dry validation
 RUN_BASE_KEYS = (*PLAN_BASE_KEYS, pairs.DRY_VALIDATION_KEY)
 # the knobs besides the scenario settings that shape a launcher argv, named when a run's argv differs from the validated one
@@ -305,9 +305,15 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
         argv += _flag_items(flag, value, settings, harness, literal=True)
     for source, flag in base.LAUNCH_FLAGS:
         argv += _flag_items(flag, source, settings, harness, literal=False)
+    conditions = block[pairs.CONDITIONS_KEY]
+    condition_items = base.condition_argv(conditions)
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    survey_items = [base.SET_FLAG, survey["edit"]] if survey["route"] == base.SURVEY_ROUTE_SET else []
+    argv += condition_items
     edits = config_set_edits(settings)
     argv += [item for pin in base.HARNESS_SET_PINS for item in (base.SET_FLAG, pin)]
     argv += optional
+    argv += survey_items
     argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
     env, env_subset = base.child_env(root)
     omitted = [flag for flag in base.OMIT_WHEN_EMPTY if flag not in argv]
@@ -319,7 +325,7 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
             snapshot = plan.get("knob_snapshot") or {}
             planned_knobs = {name: snapshot.get(name) for name in ARGV_KNOBS}
             raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
-    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
+    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
     return {
         "pair_id": pair["pair_id"],
         "arm": label,
@@ -335,6 +341,9 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "base_root_source": root.source,
         "storage_dir_name": storage_dir_name,
         "optional_pins": optional,
+        "survey_mode": survey["value"],
+        "survey_route": survey["route"],
+        "condition_argv": condition_items,
         "config_set": edits,
         "factory_root_requested": factory_root,
         "device": device,
@@ -352,7 +361,7 @@ def argv_sha256(argv) -> str:
 
 def write_argv(arm_root: Path, spec: dict) -> Path:
     """We record the exact argv, cwd, base root and environment subset of a launch, including the scrubbed names, before it starts."""
-    keys = ("pair_id", "arm", "run_id", "launch_mode", "seed", "argv", "argv_sha256", "argv_sha256_planned", "cwd", "env_subset", "interpreter", "base_root", "base_root_source", "storage_dir_name", "optional_pins", "config_set", "factory_root_requested", "device", "omitted_flags", "paths")
+    keys = ("pair_id", "arm", "run_id", "launch_mode", "seed", "argv", "argv_sha256", "argv_sha256_planned", "cwd", "env_subset", "interpreter", "base_root", "base_root_source", "storage_dir_name", "optional_pins", "survey_mode", "survey_route", "condition_argv", "config_set", "factory_root_requested", "device", "omitted_flags", "paths")
     doc = {key: spec[key] for key in keys}
     doc["written_utc"] = _utc_now()
     path = _atomic_write_json(Path(arm_root) / ARGV_NAME, doc)
@@ -431,7 +440,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         session_at_exit = _session_read(paths["out_dir"])
     resolved_by = close_resolution(session_close, session_at_exit)
     lifecycle = lifecycle_of(termination, session_close, flight_at_exit, session_at_exit)
-    verdict = verify_arm(arm_root, settings, block["save_intervals"])
+    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY])
     reasons = list(verdict["reasons"])
     if termination is not None:
         reasons.append(f"harness terminated the launcher after {termination['stall_s']:.0f} s without a log, status or image change (stall window {stall_window_s} s)")
@@ -492,8 +501,8 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
     return receipt
 
 
-def verify_arm(arm_root: Path, settings: dict, save_intervals=None) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, and return the verdict with every reason, path, count and condition."""
+def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None) -> dict:
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions of the plan base block when given, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
@@ -532,6 +541,7 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None) -> dict:
         "config_schema": None, "stream": None, "capture_enabled": None, "capture_runtime_present": None, "survey_mode": None,
         "planned_device": planned_device or None, "simulation_device": None, "policy_device": None, "sensor_noise_std": None,
         "manual_controls_attached": None, "episode_termination": None,
+        "survey_mode_planned": None if planned is None else planned[base.SURVEY_MODE_FIELD]["value"], "planned_checks": None,
     }
     print(f"verify_arm start arm_root={root} run_id={run_id} expected_rows={expected_rows} expected_episodes={episodes} expected_frame_pairs={expected_pairs} resolution={width}x{height} save_intervals={intervals} planned_device={planned_device or 'base default'}", flush=True)
     if expected_pairs < 1:
@@ -566,6 +576,8 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None) -> dict:
         reasons.append(f"manifest.json missing or unreadable under {paths['out_dir']} (found {outputs['found'].get('manifest')})")
     else:
         _manifest_conditions(manifest, planned_device, conditions, reasons)
+        if planned is not None:
+            conditions["planned_checks"] = _planned_checks(manifest, planned, reasons)
     telemetry_header, telemetry_rows = None, None
     if outputs["telemetry"] is None:
         reasons.append(f"telemetry table missing under {paths['out_dir']} (found {outputs['found'].get('telemetry')})")
@@ -1013,6 +1025,19 @@ def _manifest_conditions(manifest: dict, planned_device: str, conditions: dict, 
         # the sensing_noise stream is recorded as not consumed (streams.seed_records), which holds only while the base adds no noise
         if value is not None and value > 0:
             reasons.append(f"mission.sensor_noise_std detected {value} is positive; the sensing_noise seed stream is recorded as not consumed, so a noisy flight would break that claim")
+
+
+def _planned_checks(manifest: dict, planned: dict, reasons: list) -> dict:
+    """We hold the survey mode and condition fields one arm's manifest records to the planned conditions, adding a named reason for every recorded value that differs and leaving a field the base does not write as not recorded."""
+    checks = base.condition_checks(manifest, planned)
+    for key, check in checks.items():
+        if check["status"] == base.CONDITION_DIFFERS:
+            reasons.append(f"planned condition {key}: manifest {check['field']} detected {check['detected']!r} expected the planned {check['planned']!r} (rule {check['rule']}); the base flew another {key} than the plan pins")
+        elif check["status"] == base.CONDITION_MISSING:
+            reasons.append(f"planned condition {key}: manifest {check['field']} is absent although the arm passed {key}={check['planned']!r}; a base that took the flag or edit records what it flew, so the flight cannot be shown to match the plan")
+    statuses = {key: check["status"] for key, check in checks.items()}
+    print(f"verify_arm planned conditions {statuses}", flush=True)
+    return checks
 
 
 def _control_ownership(manifest, header, rows, reasons: list) -> dict:

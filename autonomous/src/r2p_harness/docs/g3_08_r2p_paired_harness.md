@@ -1,6 +1,6 @@
 # G3-08 R2P Paired Harness Design
 
-This document is the construction plan for task card G3-08 in `project_alignment.md` section 15, covering harness version 1 and its version 1.1 move onto the in-tree base code. It states what we build, what we reuse, how the two renderer arms stay comparable, which files we export, and which questions block us. It is a design, not a result: it cites runs by Slurm job id and quotes no measured value, and nothing here is evidence for any benchmark claim; the evidence lives in each attempt's exports. The implementation contract is `autonomous/src/r2p_harness/README.md`.
+This document is the construction plan for task card G3-08 in `project_alignment.md` section 15, covering harness version 1, its version 1.1 move onto the in-tree base code and the version 1.2 pins of section 12. It states what we build, what we reuse, how the two renderer arms stay comparable, which files we export, and which questions block us. It is a design, not a result: it cites runs by Slurm job id and quotes no measured value, and nothing here is evidence for any benchmark claim; the evidence lives in each attempt's exports. The implementation contract is `autonomous/src/r2p_harness/README.md`.
 
 ## Contents
 
@@ -15,6 +15,7 @@ This document is the construction plan for task card G3-08 in `project_alignment
 - [9. Validation & Acceptance](#9-validation--acceptance)
 - [10. Build Order & Handoffs](#10-build-order--handoffs)
 - [11. Risks & Open Questions](#11-risks--open-questions)
+- [12. Version 1.2](#12-version-12)
 
 ## 1. Purpose & Scope
 
@@ -28,7 +29,7 @@ The harness produces a trustworthy comparison in which the renderer can change w
 
 We build on the Group 3 package `jwst_code`. We drive it as an external program through its own launcher, and at plan time we ask it about itself through a probe that imports its modules in the Isaac Lab interpreter without starting Kit; the harness process itself imports nothing from it. We do not edit it; changes we need are requested from its owner.
 
-- **Base code:** version 1.1 runs against the in-tree `autonomous/src/jwst_code` of this repository, copied from the team branch `BC_V2`, and stays compatible through `R2P_BASE_ROOT` with the GitLab base that version 1 ran on. Every fact the harness relies on about a base lives in one adapter module (section 7).
+- **Base code:** since version 1.1 the harness runs against the in-tree `autonomous/src/jwst_code` of this repository, on GitLab main the team's code as merged, and stays compatible through `R2P_BASE_ROOT` with the GitLab base that version 1 ran on. Every fact the harness relies on about a base lives in one adapter module (section 7).
 - **Simulation core:** the inspection environment, scripted and PPO controllers, action delay, safety rules, and episode loop in `jwst_code`.
 - **Recorder and metrics:** the telemetry and episode-metrics writers, which share one accumulator between live recording and offline recomputation. G3-03 and G3-08 must produce identical metrics for the same rollout, so we pass the launcher's own tables through and never reimplement the accumulator.
 - **Paired capture:** the existing Group 2 capture path that renders the real-time and path-traced image at the same pre-action physical state. Both bases enable it only for a visualized launch, so the harness uses the livestream launch with no client connected.
@@ -210,10 +211,20 @@ The order below gates each step on evidence from the previous one. Dates come fr
 - **Specification dependency:** G3-16 freezes the scenario and observation contract. We adopt its fields when frozen and version the change.
 - **Metric parity:** we must confirm that the G3-03 accumulator in `jwst_code` is the frozen version-one metric definition. Owner: Haibin Zhang.
 - **Overdue initial harness:** the Sep 25, 2026 initial-harness date passed. We record a revised date with the group lead.
-- **Survey mode comparability:** the in-tree base defaults to the regional survey, so version 1 and version 1.1 flights differ even with equal seeds. We follow the base default because the team's Scripted baseline flies it (decision D-jwei-007), and a run that needs the version 1 navigation sets it through `R2P_CONFIG_SET`. The pair that exists in both versions is compared knowingly, never as the same flight.
+- **Survey mode comparability:** the in-tree base defaults to the regional survey while the team's gate flies the directional one, and the base default is an open team decision. Version 1.2 pins the survey mode through `R2P_SURVEY_MODE`, directional by default, superseding decision D-jwei-007 under which version 1.1 followed the base default (decision D-jwei-011); version 1.1 in-tree flights with the default digest are regional flights and are compared knowingly, never as the same flight (section 12).
 - **Snapshot provenance:** the in-tree base composes the scene from a group-writable team snapshot in which some files were rewritten on copy. The lock chain names the published version, so the pinned version path is met through that chain rather than by loading the published files directly. Publishing the snapshot as a versioned asset is a request to its owner, Haibin Zhang.
 - **Decision-log permission:** the group `decisions.md` belongs to another member inside a sticky directory, so the decision helper is refused there; the harness decisions sit in `autonomous/src/r2p_harness/decisions.md` until the owner, Haibin Zhang, restores append access.
 - **Consumer column reading:** step and episode tables now carry each base's own header, so their columns differ between bases. G3-09 and G3-12 must read them by column name and check the header digest in the pair manifest.
 - **Unseen per-arm manifest fields:** only one in-tree arm per launch route has been observed. A legitimate per-arm manifest field outside the arm root would fail the matching-start comparison; the fix is one entry in the volatile-key list, and the version 1.1 proof run is the first test.
 - **Session close generality:** the close was verified once, with no stream client connected; the behaviour with a connected viewer is unknown, and a viewer that takes manual control is rejected by the operator guard.
 - **Policies beyond Scripted:** BC flights capture nothing on the in-tree base and PPO has no verified run, so version 1.1 plans Scripted only.
+
+## 12. Version 1.2
+
+Version 1.2 keeps the version 1.1 architecture and changes what every arm is pinned to and how attempts are read back.
+
+- **Survey pin:** every arm flies the survey mode `R2P_SURVEY_MODE` names, directional by default, the gate's navigation and the one version 1 flew on a base without the field. It is passed as a run-config edit when the probed run-config defaults carry the field, so the base's own validator judges it at plan time, and it is recorded as the inherent directional navigation on a base without it, where any other value is refused. The scenario digest names it only when it is not directional, so the version 1 digest and pair identifiers hold.
+- **Operational-condition pins:** the observation and command delays, the relative-motion model with its orbit rate or period and the published-thruster switch merged on main are passed explicitly at their neutral values whenever the probed parser offers the flag, omitted and recorded as not offered otherwise, and refused at plan time when a non-neutral value meets a base without the flag. Non-neutral values join the scenario digest and pass the base's parser, run-config validator, relative-motion translation and mission dataclass checks at plan time, but no arm has flown them yet.
+- **Post-flight checks:** each arm's manifest is held to the planned survey mode and condition fields; a recorded value other than the plan's fails, and so does a pinned item the manifest does not record, while an item neither passed nor written is recorded as such. The pair manifest carries the planned values beside the recorded survey mode.
+- **Cross-clone reading:** an attempt collected or validated from another clone, or one whose identity was hashed from another checkout, compares the scene entry relative to the base root each side used, by suffix only when the arm recorded no root, and holds the per-file source hashes each arm's own manifest recorded to the plan-time base tree, so a moved checkout passes while a different entry or different code fails by name. Validation also repeats the post-flight survey and condition comparison for every arm, so an arm accepted without it is still caught.
+- **Tests in any clone:** the tests that need a Git LFS pointer or the version 1 harness source find them in the clone they run in, by the attribute file and by the module digest the version 1 identity recorded.
