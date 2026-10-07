@@ -1,9 +1,11 @@
-"""We build, supervise and verify one renderer arm of a pair as an external launcher process, judging it by its outputs and never by its exit code."""
+"""We build, supervise, close and verify one renderer arm of a pair as an external launcher process, judging it by its outputs and never by its exit code."""
 
 from __future__ import annotations
 
+import collections
 import csv
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -17,62 +19,58 @@ from pathlib import Path
 from PIL import Image  # decode and size check of every archived PNG
 from tqdm import tqdm  # progress over the archived step folders
 
-from r2p_harness import pairs, slurm, streams
+from r2p_harness import base, pairs, slurm, streams
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
-LAUNCH_MODES = ("livestream", "viz_kit", "headless_cameras")
-LAUNCHER_MODULE = "launchers.run_autonomous"
+# the launch modes are the heads the base adapter knows how to build
+LAUNCH_MODES = tuple(base.LAUNCH_MODE_FLAGS)
 ARGV_NAME = "launcher.argv.json"
 LOG_NAME = "launcher.log"
 RECEIPT_NAME = "arm_receipt.json"
+SESSION_CLOSE_LOG_NAME = "session_close.log"
 RUN_DIR = "run"
 METRICS_DIR = "metrics"
-STORAGE_DIR = "group2_capture"
-STATUS_NAME = "status.json"
-EPISODES_NAME = "episodes.csv"
-EPISODE_PREFIX = "episode_"
-STEP_PREFIX = "step_"
-FRAME_FILES = ("rgb_rt.png", "rgb_pt.png", "frame.json")
-COMPLETED_STATE = "completed"
-# agent4.md (question set 1, launcher) section 2: truth is the launcher's only observation-source choice, and the run-verified template of section 10 passes it explicitly.
-OBSERVATION_SOURCE = "truth"
+# both bases' storage guards accept this folder name (F/compat_evidence/storage_guard.out); a launch takes the plan's storage_dir_name, this default only names where a prior arm's images sit
+STORAGE_DIR = base.STORAGE_DIR_CANDIDATES[0]
+# the frame.json of every archived step names the two images verify_arm decodes, through the paired renderer keys of base.RENDERERS
+FRAME_FILE = base.FRAME_FILE
+COMPLETED_STATE = base.FLIGHT_COMPLETED_STATE
 RECEIPT_REQUIRED = ("pair_id", "arm", "run_id", "wall_s", "exit_status", "started_utc", "ended_utc", "accepted", "reasons", "paths")
-# agent0.md (question set 2, record schemas) section 3.1: the base code archives a captured step when step % SAVE_INTERVALS[save_mode] == 0, and save mode 0 archives nothing.
-SAVE_INTERVAL_STEPS = {0: None, 1: 1, 2: 10, 3: 100}
 SETTINGS_KEYS = (
     "scene_source", "group1_scene_mode", "controller", "checkpoint", "episodes", "max_steps", "abort_every",
     "abort_trigger_step", "display_speed", "capture_every", "resolution_w", "resolution_h", "pt_spp", "save_mode",
     "keep_episodes", "device",
 )
+# the optional scenario key holding R2P_CONFIG_SET edits (plan W04), present only when non-empty
+CONFIG_SET_KEY = "config_set"
+# the keys of the plan's base block that launching, closing and counting frames read; the plan's dry validation is not among them because plan builds the argvs before it validates them
+PLAN_BASE_KEYS = ("root", "interpreter", "storage_dir_name", "optional_pins", "save_intervals", "session_close_supported", pairs.CONDITIONS_KEY)
+# a run launches only argvs the base validated at plan time, so run_arm also requires the dry validation
+RUN_BASE_KEYS = (*PLAN_BASE_KEYS, pairs.DRY_VALIDATION_KEY)
+# the knobs besides the scenario settings that shape a launcher argv, named when a run's argv differs from the validated one
+ARGV_KNOBS = ("R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT")
+# schema r2p-records-v2 enum lifecycle: who ended the launcher process
+LIFECYCLE_EXITED = "exited_after_flight"
+LIFECYCLE_CLOSED = "session_closed_by_harness"
+LIFECYCLE_TERMINATED = "terminated_by_harness"
+# close outcomes of base.close_session that mean the base accepted our close request
+CLOSE_ACCEPTED_OUTCOMES = ("requested", "unconfirmed")
+# close outcomes that leave open whether the base received the request, settled only by read-only session evidence
+CLOSE_UNSETTLED_OUTCOMES = ("unknown", "error")
+# the outcome we record when the launcher had exited before the close decision, so no close was sent
+CLOSE_NOT_SENT = "not_sent"
+# what a malformed session_link.json, session.json or status.json raises inside the base readers; supervision reports it and carries on
+_SESSION_READ_ERRORS = (ValueError, TypeError, AttributeError, OSError)
+_HARNESS_PREFIX = "harness."
 _LIVESTREAM_PREFIX = "--/exts/omni.kit.livestream.app/primaryStream/"
-_EULA_ENV = {"OMNI_KIT_ACCEPT_EULA": "Y", "ACCEPT_EULA": "Y", "PRIVACY_CONSENT": "Y"}
-_PASSTHROUGH_ENV = ("KIT_PORTABLE_ROOT",)
 _TAILSCALE_INTERFACE = "tailscale0"
 _INET_PATTERN = re.compile(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/\d+")
 _HEX16 = re.compile(r"^[0-9a-f]{16}$")
-
-
-def base_root() -> Path:
-    """We resolve the jwst_code package directory of README section 2 and refuse one that lacks the launcher module."""
-    default = os.environ.get("INSPECTION_ROOT") or str(Path.home() / "jwst_inspect" / "autonomous" / "src" / "jwst_code")
-    root = Path(knob_str("R2P_BASE_ROOT", default)).expanduser()
-    launcher = root.joinpath(*LAUNCHER_MODULE.split(".")).with_suffix(".py")
-    if not launcher.is_file():
-        raise FileNotFoundError(f"base root {root} has no {launcher.relative_to(root)}; set R2P_BASE_ROOT to the jwst_code directory")
-    return root
-
-
-def interpreter() -> Path:
-    """We resolve the Isaac Lab interpreter under R2P_ISAACLAB_ROOT and refuse a missing one."""
-    root = Path(knob_str("R2P_ISAACLAB_ROOT", "/data/shared/env/IsaacLab"))
-    python = root / "env_isaaclab" / "bin" / "python"
-    if not python.is_file():
-        raise FileNotFoundError(f"Isaac Lab interpreter missing at {python}; detected R2P_ISAACLAB_ROOT={root}")
-    return python
+_PROBED_INTERVALS: dict[str, dict] = {}
 
 
 def launch_mode() -> str:
-    """We read the launch mode knob and refuse a value outside the three modes of README section 3."""
+    """We read the launch mode knob and refuse a value outside the modes the base adapter builds."""
     mode = knob_str("R2P_LAUNCH_MODE", "livestream")
     if mode not in LAUNCH_MODES:
         raise ValueError(f"R2P_LAUNCH_MODE={mode!r} is not one of {LAUNCH_MODES}")
@@ -119,8 +117,10 @@ def kit_args() -> str:
     return " ".join(parts)
 
 
-def arm_paths(arm_root: Path, run_id: str) -> dict:
-    """We derive every path of README section 4 for one arm from its root and run id."""
+def arm_paths(arm_root: Path, run_id: str, storage_dir_name: str = STORAGE_DIR) -> dict:
+    """We derive the arm paths of README section 4 from its root, run id and the storage folder name the plan chose."""
+    if storage_dir_name not in base.STORAGE_DIR_CANDIDATES:
+        raise ValueError(f"storage folder name {storage_dir_name!r} is not one of the base candidates {base.STORAGE_DIR_CANDIDATES}")
     root = Path(arm_root)
     run_dir = root / RUN_DIR / run_id
     return {
@@ -128,12 +128,12 @@ def arm_paths(arm_root: Path, run_id: str) -> dict:
         "argv_json": root / ARGV_NAME,
         "launcher_log": root / LOG_NAME,
         "receipt": root / RECEIPT_NAME,
+        "session_close_log": root / SESSION_CLOSE_LOG_NAME,
         "retention_root": root / RUN_DIR,
         "run_dir": run_dir,
         "out_dir": run_dir / METRICS_DIR,
-        "status_json": run_dir / METRICS_DIR / STATUS_NAME,
-        "episodes_csv": run_dir / METRICS_DIR / EPISODES_NAME,
-        "storage_root": run_dir / STORAGE_DIR,
+        "status_json": run_dir / METRICS_DIR / base.STATUS_FILE,
+        "storage_root": run_dir / storage_dir_name,
     }
 
 
@@ -147,23 +147,122 @@ def arm_run_id(arm_root: Path) -> str:
     return f"{pair_id}_{arm}"
 
 
-def archived_steps(max_steps: int, capture_every: int, save_mode: int) -> list[int]:
-    """We list the control steps whose frame pair the base code archives under one episode for these settings."""
-    if save_mode not in SAVE_INTERVAL_STEPS:
-        raise ValueError(f"save_mode={save_mode!r} is not one of {sorted(SAVE_INTERVAL_STEPS)}")
+def plan_base(plan: dict, keys=PLAN_BASE_KEYS) -> dict:
+    """We return the plan's base block, refusing a plan without one or one that lacks any of KEYS."""
+    block = plan.get("base")
+    if not isinstance(block, dict):
+        raise ValueError(f"plan {plan.get('attempt_id')!r} has no base block (schema_version {plan.get('schema_version')!r}, derivation_version {plan.get('derivation_version')!r}); this harness launches only plans that recorded the base they were validated against, so plan again")
+    missing = [key for key in keys if key not in block]
+    if missing:
+        raise ValueError(f"plan {plan.get('attempt_id')!r} base block lacks {missing}; detected keys {sorted(block)}, required {list(keys)}")
+    return block
+
+
+def save_intervals_from(raw) -> dict:
+    """We turn recorded save intervals, whose JSON keys are strings, into integer save modes mapped to an interval or None, refusing an empty or malformed table."""
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"save intervals must be a non-empty mapping of save mode to archive interval, detected {raw!r}")
+    try:
+        intervals = {int(mode): (None if interval is None else int(interval)) for mode, interval in raw.items()}
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"save intervals {raw!r} do not cast to integer modes and intervals") from exc
+    bad = {mode: interval for mode, interval in intervals.items() if interval is not None and interval < 1}
+    if bad:
+        raise ValueError(f"save intervals {bad} are below 1; expected None for a mode that archives nothing or a positive step interval")
+    return intervals
+
+
+def recorded_base_root(arm_root: Path):
+    """We return the base root an arm was launched against, read from its launcher.argv.json, and None when the arm has no argv record."""
+    path = Path(arm_root) / ARGV_NAME
+    if not path.is_file():
+        return None
+    doc = _read_json(path)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path} is not a readable JSON object, detected {type(doc).__name__}; expected the argv record write_argv leaves before a launch")
+    if doc.get("base_root"):
+        recorded, source = doc["base_root"], doc.get("base_root_source") or base.SOURCE_KNOB
+    elif doc.get("cwd"):
+        # the v1 harness recorded no base_root but launched from the base root, so its cwd names the base
+        recorded, source = doc["cwd"], base.SOURCE_KNOB
+    else:
+        raise ValueError(f"{path} records neither base_root nor cwd; detected keys {sorted(doc)}")
+    try:
+        root = base.base_root_from(recorded, source)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"the arm's argv record {path} names base root {recorded} (source {source}), which is no longer usable: {exc}; pass the save intervals from the attempt's plan.json to verify this arm without that base") from exc
+    print(f"recorded_base_root arm_root={arm_root} base_root={root.path} source={root.source} record={path}", flush=True)
+    return root
+
+
+def probed_save_intervals(base_root=None) -> dict:
+    """We ask a base, the configured one when BASE_ROOT is None, for its storage save intervals through the profile probe, once per base root, for callers that hold no plan."""
+    root = base.resolve_base_root() if base_root is None else (base_root if isinstance(base_root, base.BaseRoot) else base.base_root_from(base_root, base.SOURCE_KNOB))
+    key = root.path.as_posix()
+    if key in _PROBED_INTERVALS:
+        print(f"probed_save_intervals hit base_root={key} intervals={_PROBED_INTERVALS[key]}", flush=True)
+        return dict(_PROBED_INTERVALS[key])
+    print(f"probed_save_intervals miss base_root={key} source={root.source}: running the profile probe because the caller passed no plan save intervals", flush=True)
+    intervals = base.save_intervals(base.run_probe(root, "profile"))
+    _PROBED_INTERVALS[key] = intervals
+    print(f"probed_save_intervals stored base_root={key} intervals={intervals}", flush=True)
+    return dict(intervals)
+
+
+def archived_steps(max_steps: int, capture_every: int, save_mode: int, save_intervals) -> list[int]:
+    """We list the control steps whose frame pair the base archives under one episode, from the settings and the base's save intervals."""
+    intervals = save_intervals_from(save_intervals)
+    if save_mode not in intervals:
+        raise ValueError(f"save_mode={save_mode!r} is not one of the base save modes {sorted(intervals)}")
     if max_steps < 1 or capture_every < 1:
         raise ValueError(f"max_steps={max_steps} and capture_every={capture_every} must both be at least 1")
-    interval = SAVE_INTERVAL_STEPS[save_mode]
-    if interval is None:
+    return base.archived_steps(max_steps, capture_every, intervals[save_mode])
+
+
+def expected_frame_pairs(plan: dict) -> int:
+    """We count the frame pairs one arm of PLAN must archive, from its settings and the save intervals the plan recorded from the base."""
+    settings = plan["settings"]
+    block = plan_base(plan, ("save_intervals",))
+    steps = archived_steps(int(settings["max_steps"]), int(settings["capture_every"]), int(settings["save_mode"]), block["save_intervals"])
+    count = int(settings["episodes"]) * len(steps)
+    print(f"expected_frame_pairs attempt_id={plan.get('attempt_id')} episodes={settings['episodes']} archived_steps_per_episode={len(steps)} frame_pairs={count} save_mode={settings['save_mode']} capture_every={settings['capture_every']}", flush=True)
+    return count
+
+
+def config_set_edits(settings: dict) -> list[str]:
+    """We turn the scenario's config_set into FIELD=JSON_VALUE edits in recorded order, accepting a mapping, a list of field and value pairs or a list of edit strings, and refusing any other shape."""
+    raw = settings.get(CONFIG_SET_KEY)
+    if raw is None or raw == "" or raw == [] or raw == {}:
         return []
-    # agent1.md section 4.2: capture runs at on_step_start for control steps 0 .. max_steps-1, so the step equal to max_steps never renders.
-    return [step for step in range(0, max_steps, capture_every) if step % interval == 0]
+    if isinstance(raw, dict):
+        items = list(raw.items())
+    elif isinstance(raw, list) and all(isinstance(item, (list, tuple)) and len(item) == 2 for item in raw):
+        items = [tuple(item) for item in raw]
+    elif isinstance(raw, list) and all(isinstance(item, str) for item in raw):
+        items = []
+        for item in raw:
+            field, sep, text = item.partition("=")
+            if not sep:
+                raise ValueError(f"config_set edit {item!r} has no '='; expected FIELD=JSON_VALUE")
+            try:
+                items.append((field, json.loads(text)))
+            except ValueError as exc:
+                raise ValueError(f"config_set edit {item!r}: value {text!r} is not JSON") from exc
+    else:
+        raise ValueError(f"settings {CONFIG_SET_KEY} detected {raw!r}; expected a mapping of field to JSON value, a list of [field, value] pairs or a list of FIELD=JSON_VALUE strings")
+    edits = []
+    for field, value in items:
+        if not isinstance(field, str) or not field.strip() or "=" in field or field != field.strip():
+            raise ValueError(f"config_set field {field!r} must be a non-empty dotted name without '=' or surrounding spaces")
+        edits.append(f"{field}={json.dumps(value, separators=(',', ':'))}")
+    return edits
 
 
 def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
-    """We build the exact argv, cwd and environment that launch one arm in the configured mode, following the run-verified template of agent4.md (question set 1) section 10."""
+    """We build the exact argv, cwd and environment that launch one arm in the configured mode from the base adapter's flag table and the plan's base block."""
     _check_settings(settings)
     _check_pair_in_plan(plan, pair, settings)
+    block = plan_base(plan)
     entry = _arm_entry(pair, arm)
     label = entry["arm"]
     run_id = entry["run_id"]
@@ -173,41 +272,60 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     seed = int(pair["seeds"]["initial_conditions"])
     if int(pair.get("launcher_seed", seed)) != seed:
         raise ValueError(f"pair {pair['pair_id']} launcher_seed {pair.get('launcher_seed')} differs from its initial_conditions seed {seed}")
-    paths = arm_paths(Path(entry["arm_root"]), run_id)
-    root = base_root()
-    python = interpreter()
+    # the base refuses a seed above its range before Kit, but reseeds later episodes unchecked, so the last episode seed is checked here
+    streams.episode_seeds(seed, int(settings["episodes"]), int(plan["seed_max"]))
+    storage_dir_name = block["storage_dir_name"]
+    paths = arm_paths(Path(entry["arm_root"]), run_id, storage_dir_name)
+    root = base.resolve_base_root(planned=block["root"])
+    python = base.interpreter()
+    if str(python) != str(block["interpreter"]):
+        raise ValueError(f"Isaac Lab interpreter detected {python} differs from the planned {block['interpreter']}; the plan probed and validated the base with the planned one, so set R2P_ISAACLAB_ROOT back or plan again")
+    optional = [str(pin) for pin in block["optional_pins"]]
+    unknown_pins = [pin for pin in optional if pin not in base.OPTIONAL_PINS]
+    if unknown_pins:
+        raise ValueError(f"plan base block optional_pins {optional} name {unknown_pins} outside the base adapter's {base.OPTIONAL_PINS}")
     mode = launch_mode()
-    factory_root = knob_str("R2P_FACTORY_ROOT", "/data/groups/benchmark/source/src/generation")
-    argv = [str(python), "-u", "-B", "-m", LAUNCHER_MODULE]
+    factory_root = knob_str("R2P_FACTORY_ROOT", "")
     device = str(settings["device"])
-    if mode == "livestream":
-        argv += ["--livestream", "2", "--viz", "kit", "--device", device, "--kit_args", kit_args()]
-    elif mode == "viz_kit":
-        argv += ["--viz", "kit", "--device", device]
-    else:
-        argv += ["--enable_cameras", "--device", device]
-    argv += ["--scene-source", str(settings["scene_source"]), "--group1-scene-mode", str(settings["group1_scene_mode"])]
-    argv += ["--controller", str(settings["controller"]), "--observation-source", OBSERVATION_SOURCE]
-    if settings["checkpoint"]:
-        argv += ["--checkpoint", str(settings["checkpoint"])]
-    argv += ["--episodes", str(settings["episodes"]), "--seed", str(seed), "--max-steps", str(settings["max_steps"])]
-    argv += ["--abort-every", str(settings["abort_every"]), "--abort-trigger-step", str(settings["abort_trigger_step"])]
-    # the team batch template gates on every episode of the run (agent4.md, question set 1, section 3), so the gate minimum follows the episode count
-    argv += ["--display-speed", str(settings["display_speed"]), "--gate-min-episodes", str(settings["episodes"])]
-    argv += ["--run-id", run_id, "--out-dir", str(paths["out_dir"])]
-    argv += ["--group2-factory-root", factory_root, "--group2-capture-every", str(settings["capture_every"])]
-    argv += ["--group2-resolution", str(settings["resolution_w"]), str(settings["resolution_h"]), "--group2-pt-spp", str(settings["pt_spp"])]
-    argv += ["--group2-save-mode", str(settings["save_mode"]), "--group2-keep-episodes", str(settings["keep_episodes"])]
-    argv += ["--group2-storage-root", str(paths["storage_root"]), "--group2-retention-root", str(paths["retention_root"])]
-    env = dict(os.environ)
-    env.update(_EULA_ENV)
-    existing = os.environ.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{root}:{existing}" if existing else str(root)
-    env_subset = {**_EULA_ENV, "PYTHONPATH": env["PYTHONPATH"]}
-    for name in _PASSTHROUGH_ENV:
-        if name in os.environ:
-            env_subset[name] = os.environ[name]
-    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} seed={seed} argv_len={len(argv)} cwd={root} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
+    harness = {
+        "observation_source": base.OBSERVATION_SOURCE,
+        "seed": str(seed),
+        "run_id": run_id,
+        "out_dir": str(paths["out_dir"]),
+        "factory_root": factory_root,
+        "storage_root": str(paths["storage_root"]),
+        "retention_root": str(paths["retention_root"]),
+        "device": device,
+    }
+    # the stream address is looked up only for a mode whose head carries kit arguments
+    if any(value == f"{_HARNESS_PREFIX}kit_args" for value, _flag in base.LAUNCH_MODE_FLAGS[mode]):
+        harness["kit_args"] = kit_args()
+    argv = [str(python), *base.PYTHON_FLAGS, "-m", base.LAUNCHER_MODULE]
+    for value, flag in base.LAUNCH_MODE_FLAGS[mode]:
+        argv += _flag_items(flag, value, settings, harness, literal=True)
+    for source, flag in base.LAUNCH_FLAGS:
+        argv += _flag_items(flag, source, settings, harness, literal=False)
+    conditions = block[pairs.CONDITIONS_KEY]
+    condition_items = base.condition_argv(conditions)
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    survey_items = [base.SET_FLAG, survey["edit"]] if survey["route"] == base.SURVEY_ROUTE_SET else []
+    argv += condition_items
+    edits = config_set_edits(settings)
+    argv += [item for pin in base.HARNESS_SET_PINS for item in (base.SET_FLAG, pin)]
+    argv += optional
+    argv += survey_items
+    argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
+    env, env_subset = base.child_env(root)
+    omitted = [flag for flag in base.OMIT_WHEN_EMPTY if flag not in argv]
+    digest = argv_sha256(argv)
+    planned_digest = None
+    if pairs.DRY_VALIDATION_KEY in block:
+        planned_digest = _planned_argv_sha256(plan, block[pairs.DRY_VALIDATION_KEY], run_id)
+        if digest != planned_digest:
+            snapshot = plan.get("knob_snapshot") or {}
+            planned_knobs = {name: snapshot.get(name) for name in ARGV_KNOBS}
+            raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
+    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
     return {
         "pair_id": pair["pair_id"],
         "arm": label,
@@ -215,20 +333,39 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "launch_mode": mode,
         "seed": seed,
         "argv": argv,
-        "cwd": str(root),
+        "cwd": str(root.path),
         "env": env,
         "env_subset": env_subset,
         "interpreter": str(python),
+        "base_root": str(root.path),
+        "base_root_source": root.source,
+        "storage_dir_name": storage_dir_name,
+        "optional_pins": optional,
+        "survey_mode": survey["value"],
+        "survey_route": survey["route"],
+        "condition_argv": condition_items,
+        "config_set": edits,
+        "factory_root_requested": factory_root,
+        "device": device,
+        "omitted_flags": omitted,
+        "argv_sha256": digest,
+        "argv_sha256_planned": planned_digest,
         "paths": {key: str(value) for key, value in paths.items()},
     }
 
 
+def argv_sha256(argv) -> str:
+    """We digest the launcher's own arguments of ARGV exactly as the validate probe does (base_probe validate), so a run can prove it launches the argv the base judged."""
+    return hashlib.sha256(json.dumps(base.launcher_args(argv)).encode("utf-8")).hexdigest()
+
+
 def write_argv(arm_root: Path, spec: dict) -> Path:
-    """We record the exact argv, cwd and environment subset of a launch before it starts."""
-    doc = {key: spec[key] for key in ("pair_id", "arm", "run_id", "launch_mode", "seed", "argv", "cwd", "env_subset", "interpreter", "paths")}
+    """We record the exact argv, cwd, base root and environment subset of a launch, including the scrubbed names, before it starts."""
+    keys = ("pair_id", "arm", "run_id", "launch_mode", "seed", "argv", "argv_sha256", "argv_sha256_planned", "cwd", "env_subset", "interpreter", "base_root", "base_root_source", "storage_dir_name", "optional_pins", "survey_mode", "survey_route", "condition_argv", "config_set", "factory_root_requested", "device", "omitted_flags", "paths")
+    doc = {key: spec[key] for key in keys}
     doc["written_utc"] = _utc_now()
     path = _atomic_write_json(Path(arm_root) / ARGV_NAME, doc)
-    print(f"write_argv path={path} bytes={path.stat().st_size} run_id={spec['run_id']} mode={spec['launch_mode']}", flush=True)
+    print(f"write_argv path={path} bytes={path.stat().st_size} run_id={spec['run_id']} mode={spec['launch_mode']} scrubbed_env={spec['env_subset']['scrubbed']}", flush=True)
     return path
 
 
@@ -246,7 +383,8 @@ def supervision_knobs() -> dict:
 
 
 def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
-    """We launch one arm, watch its liveness on a stall window, verify its outputs and write the receipt; elapsed time alone never ends a run."""
+    """We launch one arm, watch its liveness on a stall window, close its session once the flight is done, verify its outputs and write the receipt; elapsed time alone never ends a run."""
+    block = plan_base(plan, RUN_BASE_KEYS)
     spec = launcher_argv(plan, pair, arm, settings)
     paths = {key: Path(value) for key, value in spec["paths"].items()}
     arm_root = pairs.refuse_forbidden_root(paths["arm_root"], "run_arm")
@@ -268,28 +406,61 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
     gpus = slurm.query_gpus()
     granted, granted_via = slurm.granted_gpu(gpus, os.environ.get("CUDA_VISIBLE_DEVICES"))
     gpu_uuid = granted["uuid"]
-    _check_device_index(str(settings["device"]), len(gpus))
-    print(f"arm device pair_id={pair_id} arm={label} gpu_uuid={gpu_uuid} via={granted_via} name={granted['name']!r} vram_mib={granted['memory_total_mib']} driver={granted['driver_version']} visible={len(gpus)} configured_device={settings['device']}", flush=True)
+    if spec["device"]:
+        _check_device_index(spec["device"], len(gpus))
+    print(f"arm device pair_id={pair_id} arm={label} gpu_uuid={gpu_uuid} via={granted_via} name={granted['name']!r} vram_mib={granted['memory_total_mib']} driver={granted['driver_version']} visible={len(gpus)} configured_device={spec['device'] or 'base default'}", flush=True)
+    session = {
+        "supported": block["session_close_supported"] is True,
+        "base_root": base.base_root_from(spec["base_root"], spec["base_root_source"]),
+        "env": spec["env"],
+    }
     arm_root.mkdir(parents=True, exist_ok=True)
     paths["retention_root"].mkdir(parents=True, exist_ok=True)
     write_argv(arm_root, spec)
     started = time.time()
     started_utc = _utc_now()
-    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s}", flush=True)
+    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
+    progress: dict = {}
     with open(paths["launcher_log"], "ab") as log:
         proc = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         print(f"arm launched pair_id={pair_id} arm={label} pid={proc.pid} argv_json={paths['argv_json']}", flush=True)
-        termination = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id)
+        try:
+            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress)
+        except BaseException as exc:
+            # the launcher runs in its own session, so a supervisor that stops here must end it before the caller moves on to the next arm
+            _abandon_arm(proc, paths, spec, started, started_utc, job_id, gpu_uuid, granted_via, supervision, progress.get("session_close"), exc)
+            raise
     ended = time.time()
     ended_utc = _utc_now()
     exit_status = proc.returncode
-    verdict = verify_arm(arm_root, settings)
+    termination, session_close = outcome["termination"], outcome["session_close"]
+    flight_at_exit = flight_state_at_exit(paths["status_json"])
+    session_at_exit = None
+    if session_close is not None and session_close.get("outcome") in CLOSE_UNSETTLED_OUTCOMES:
+        session_at_exit = _session_read(paths["out_dir"])
+    resolved_by = close_resolution(session_close, session_at_exit)
+    lifecycle = lifecycle_of(termination, session_close, flight_at_exit, session_at_exit)
+    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY])
     reasons = list(verdict["reasons"])
     if termination is not None:
         reasons.append(f"harness terminated the launcher after {termination['stall_s']:.0f} s without a log, status or image change (stall window {stall_window_s} s)")
+        if session_close is not None:
+            reasons.append(_close_cause(session_close))
+    tail = None
     if exit_status != 0:
-        reasons.append(f"launcher exit status {exit_status} is not 0; exit 0 would not have counted as success either (README section 2)")
+        tail = log_tail(paths["launcher_log"])
+        reasons.append(f"launcher exit status {exit_status} is not 0; acceptance is judged by outputs and exit 0 would not have counted alone (README section 2); last {len(tail)} lines of {paths['launcher_log']}: {' | '.join(tail)}")
+    if lifecycle is None:
+        print(f"arm lifecycle pair_id={pair_id} arm={label} none: the launcher exited on its own before its flight reached a terminal state ({flight_at_exit['reason']})", flush=True)
     accepted = verdict["accepted"] and termination is None and exit_status == 0
+    if session_close is not None and session_close.get("outcome") in CLOSE_UNSETTLED_OUTCOMES:
+        basis = "the harness termination" if termination is not None else "the flight state at exit alone"
+        resolution = f"close outcome {session_close.get('outcome')!r} settled by {resolved_by}" if resolved_by is not None else f"close outcome {session_close.get('outcome')!r} stayed unsettled: neither the close record's session_after nor the session read at launcher exit shows close_requested ({session_at_exit}), so lifecycle {lifecycle} rests on {basis}"
+        session_close = {**session_close, "resolved_by": resolved_by, "resolution": resolution}
+        print(f"arm close resolution pair_id={pair_id} arm={label} {resolution}", flush=True)
+        # receipt reasons feed pair_manifest acceptance_reasons, so an accepted arm carries the unsettled note in session_close alone, and a terminated one already names the close outcome
+        if resolved_by is None and not accepted and termination is None:
+            reasons.append(resolution)
     receipt = {
         "pair_id": pair_id,
         "arm": label,
@@ -304,34 +475,54 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "reasons": reasons,
         "paths": {**spec["paths"], **verdict["paths"]},
         "counts": verdict["counts"],
+        "conditions": verdict["conditions"],
+        "control_ownership": verdict["control_ownership"],
+        "lifecycle": lifecycle,
+        "flight_at_exit": flight_at_exit,
+        "session_close": session_close,
+        "session_at_exit": session_at_exit,
+        "launcher_log_tail": tail,
         "terminated": termination is not None,
         "termination": termination,
         "pid": proc.pid,
         "slurm_job_id": job_id,
         "gpu_uuid": gpu_uuid,
         "gpu_granted_via": granted_via,
+        "base_root": spec["base_root"],
+        "base_root_source": spec["base_root_source"],
+        "storage_dir_name": spec["storage_dir_name"],
+        "argv_sha256": spec["argv_sha256"],
         "poll_s": poll_s,
         "stall_window_s": stall_window_s,
         "kill_grace_s": kill_grace_s,
     }
     write_receipt(arm_root, receipt)
-    print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} accepted={accepted} reasons={len(reasons)} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} receipt={paths['receipt']}", flush=True)
+    print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} lifecycle={lifecycle} close_outcome={None if session_close is None else session_close.get('outcome')} accepted={accepted} reasons={len(reasons)} control_ownership={verdict['control_ownership']['status']} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} receipt={paths['receipt']}", flush=True)
     return receipt
 
 
-def verify_arm(arm_root: Path, settings: dict) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs and return the verdict with every reason, path and count."""
+def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None) -> dict:
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions of the plan base block when given, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
     paths = arm_paths(root, run_id)
+    if save_intervals is None:
+        # the base that produced the arm sets its archive cadence, so we probe the base its argv record names and the configured one only for an arm with no record
+        recorded = recorded_base_root(root)
+        print(f"verify_arm save_intervals from {'the recorded base ' + recorded.path.as_posix() + ' (' + paths['argv_json'].name + ')' if recorded is not None else 'the configured base, because ' + paths['argv_json'].as_posix() + ' is absent'}", flush=True)
+        intervals = probed_save_intervals(recorded)
+    else:
+        intervals = save_intervals_from(save_intervals)
     episodes = int(settings["episodes"])
     max_steps = int(settings["max_steps"])
     capture_every = int(settings["capture_every"])
     save_mode = int(settings["save_mode"])
     width, height = int(settings["resolution_w"]), int(settings["resolution_h"])
+    planned_device = str(settings["device"])
+    archived = archived_steps(max_steps, capture_every, save_mode, intervals)
     expected_rows = episodes * max_steps
-    expected_pairs = episodes * len(archived_steps(max_steps, capture_every, save_mode))
+    expected_pairs = episodes * len(archived)
     reasons: list[str] = []
     counts = {
         "expected_rows": expected_rows,
@@ -342,64 +533,108 @@ def verify_arm(arm_root: Path, settings: dict) -> dict:
         "status_run_id": None,
         "saved_rows": None,
         "episode_rows": None,
+        "telemetry_rows": None,
         "frame_pairs": None,
         "png_checked": None,
     }
-    print(f"verify_arm start arm_root={root} run_id={run_id} expected_rows={expected_rows} expected_episodes={episodes} expected_frame_pairs={expected_pairs} resolution={width}x{height}", flush=True)
+    conditions = {
+        "config_schema": None, "stream": None, "capture_enabled": None, "capture_runtime_present": None, "survey_mode": None,
+        "planned_device": planned_device or None, "simulation_device": None, "policy_device": None, "sensor_noise_std": None,
+        "manual_controls_attached": None, "episode_termination": None,
+        "survey_mode_planned": None if planned is None else planned[base.SURVEY_MODE_FIELD]["value"], "planned_checks": None,
+    }
+    print(f"verify_arm start arm_root={root} run_id={run_id} expected_rows={expected_rows} expected_episodes={episodes} expected_frame_pairs={expected_pairs} resolution={width}x{height} save_intervals={intervals} planned_device={planned_device or 'base default'}", flush=True)
     if expected_pairs < 1:
         reasons.append(f"configuration archives no frames: save_mode={save_mode} capture_every={capture_every} max_steps={max_steps} give {expected_pairs} expected pairs and the harness needs at least 1")
     if not paths["run_dir"].is_dir():
         reasons.append(f"run directory missing: {paths['run_dir']}")
-    status = _read_json(paths["status_json"])
+    outputs = base.output_map(paths["out_dir"])
+    status = _read_json(outputs["status"]) if outputs["status"] is not None else None
+    manifest = _read_json(outputs["manifest"]) if outputs["manifest"] is not None else None
+    episode_header, episode_rows = (None, None) if outputs["episodes"] is None else _read_table(outputs["episodes"])
+    if episode_rows is not None:
+        counts["episode_rows"] = len(episode_rows)
+        conditions["episode_termination"] = _episode_termination(episode_header, episode_rows, reasons)
     if status is None:
-        reasons.append(f"status.json missing or unreadable: {paths['status_json']}")
+        reasons.append(f"status.json missing or unreadable under {paths['out_dir']} (found {outputs['found'].get('status')})")
     else:
-        counts["status_state"] = status.get("state")
-        counts["status_run_id"] = status.get("run_id")
-        counts["saved_rows"] = status.get("saved_rows")
-        if status.get("state") != COMPLETED_STATE:
-            reasons.append(f"status state detected {status.get('state')!r} expected {COMPLETED_STATE!r} (error={status.get('error')!r})")
-        if status.get("saved_rows") != expected_rows:
-            reasons.append(f"saved_rows detected {status.get('saved_rows')} expected {expected_rows} (episodes {episodes} x max_steps {max_steps})")
-    if not paths["episodes_csv"].is_file():
-        reasons.append(f"episodes.csv missing: {paths['episodes_csv']}")
+        counts["status_state"] = base.status_field(status, "state")
+        counts["status_run_id"] = base.status_field(status, "run_id")
+        counts["saved_rows"] = base.status_field(status, "saved_rows")
+        if counts["status_state"] != COMPLETED_STATE:
+            reasons.append(f"status state detected {counts['status_state']!r} expected {COMPLETED_STATE!r} (error={base.status_field(status, 'error')!r})")
+        if counts["saved_rows"] != expected_rows:
+            ended = conditions["episode_termination"]
+            reasons.append(f"saved_rows detected {counts['saved_rows']} expected {expected_rows} (episodes {episodes} x max_steps {max_steps}); episode termination detected {ended if ended is not None else 'unreadable'}")
+    if outputs["episodes"] is None:
+        reasons.append(f"episodes table missing under {paths['out_dir']} (found {outputs['found'].get('episodes')})")
+    elif episode_rows is None:
+        reasons.append(f"episodes table has no header row: {outputs['episodes']}")
+    elif len(episode_rows) != episodes:
+        reasons.append(f"episodes table rows detected {len(episode_rows)} expected {episodes}: {outputs['episodes']}")
+    if manifest is None:
+        reasons.append(f"manifest.json missing or unreadable under {paths['out_dir']} (found {outputs['found'].get('manifest')})")
     else:
-        rows = _csv_data_rows(paths["episodes_csv"])
-        counts["episode_rows"] = rows
-        if rows is None:
-            reasons.append(f"episodes.csv has no header row: {paths['episodes_csv']}")
-        elif rows != episodes:
-            reasons.append(f"episodes.csv rows detected {rows} expected {episodes}")
-    if not paths["storage_root"].is_dir():
-        reasons.append(f"capture storage root missing: {paths['storage_root']}")
+        _manifest_conditions(manifest, planned_device, conditions, reasons)
+        if planned is not None:
+            conditions["planned_checks"] = _planned_checks(manifest, planned, reasons)
+    telemetry_header, telemetry_rows = None, None
+    if outputs["telemetry"] is None:
+        reasons.append(f"telemetry table missing under {paths['out_dir']} (found {outputs['found'].get('telemetry')})")
     else:
-        step_dirs = _step_dirs(paths["storage_root"])
+        keep = (*base.CONTROL_OWNERSHIP, *(alias for role in base.TELEMETRY_KEY_ROLES for alias in base.TELEMETRY_ROLES[role]))
+        telemetry_header, telemetry_rows = _read_table(outputs["telemetry"], keep)
+        counts["telemetry_rows"] = None if telemetry_rows is None else len(telemetry_rows)
+        if telemetry_header is None:
+            reasons.append(f"telemetry table has no header row: {outputs['telemetry']}")
+    control = _control_ownership(manifest, telemetry_header, telemetry_rows, reasons)
+    image_root = outputs["image_root"]
+    step_dirs: list[Path] = []
+    if image_root is None:
+        reasons.append(f"capture image root missing under {paths['run_dir']} (found {outputs['found'].get('image_root')}; notes {outputs['notes']})")
+    else:
+        step_dirs = base.archived_step_dirs(image_root)
         counts["frame_pairs"] = len(step_dirs)
         if len(step_dirs) != expected_pairs:
-            reasons.append(f"frame pairs detected {len(step_dirs)} expected {expected_pairs} (episodes {episodes} x archived steps {len(archived_steps(max_steps, capture_every, save_mode))} at capture_every {capture_every} save_mode {save_mode})")
+            reasons.append(f"frame pairs detected {len(step_dirs)} expected {expected_pairs} (episodes {episodes} x archived steps {len(archived)} at capture_every {capture_every} save_mode {save_mode})")
         checked = 0
         for step_dir in tqdm(step_dirs, desc=f"verify {run_id} frames", unit="pair"):
-            for name in FRAME_FILES:
-                target = step_dir / name
-                if not target.is_file():
-                    reasons.append(f"{step_dir.parent.name}/{step_dir.name} lacks {name}")
+            label = f"{step_dir.parent.name}/{step_dir.name}"
+            frame = _read_json(step_dir / FRAME_FILE)
+            if not isinstance(frame, dict):
+                reasons.append(f"{label} lacks a readable {FRAME_FILE}")
+                continue
+            # the base names each archived image in frame.json under the paired renderer keys, so the file names come from the run's own record
+            for key in base.RENDERER_IMAGE_KEYS:
+                if not frame.get(key):
+                    reasons.append(f"{label}/{FRAME_FILE} names no image under {key!r}; detected keys {sorted(frame)}")
                     continue
-                if name.endswith(".png"):
-                    problem = _check_png(target, width, height)
-                    if problem is None:
-                        checked += 1
-                    else:
-                        reasons.append(problem)
-                elif _read_json(target) is None:
-                    reasons.append(f"{step_dir.parent.name}/{step_dir.name}/{name} is not readable JSON")
+                target = step_dir / Path(str(frame[key])).name
+                if not target.is_file():
+                    reasons.append(f"{label} lacks {target.name}, the {key} image its {FRAME_FILE} names")
+                    continue
+                problem = _check_png(target, width, height)
+                if problem is None:
+                    checked += 1
+                else:
+                    reasons.append(problem)
         counts["png_checked"] = checked
-        paths["step_dirs"] = step_dirs
     accepted = not reasons
-    print(f"verify_arm finish run_id={run_id} accepted={accepted} reasons={len(reasons)} status_state={counts['status_state']} saved_rows={counts['saved_rows']} episode_rows={counts['episode_rows']} frame_pairs={counts['frame_pairs']} png_checked={counts['png_checked']}", flush=True)
+    found_paths = {
+        "status_json": outputs["status"] or paths["status_json"],
+        "manifest_json": outputs["manifest"],
+        "telemetry_csv": outputs["telemetry"],
+        "episodes_csv": outputs["episodes"],
+        "capture_stream": outputs["capture_stream"],
+        "image_root": image_root,
+    }
+    # the launch's storage_root stays the one the plan chose; verification reports the image root the run itself recorded
+    out_paths = {key: (None if value is None else str(value)) for key, value in {**paths, **found_paths}.items() if key != "storage_root"}
+    out_paths["step_dirs"] = [str(path) for path in step_dirs]
+    print(f"verify_arm finish run_id={run_id} accepted={accepted} reasons={len(reasons)} status_state={counts['status_state']} saved_rows={counts['saved_rows']} episode_rows={counts['episode_rows']} telemetry_rows={counts['telemetry_rows']} frame_pairs={counts['frame_pairs']} png_checked={counts['png_checked']} control_ownership={control['status']} capture_enabled={conditions['capture_enabled']} simulation_device={conditions['simulation_device']}", flush=True)
     for reason in reasons:
         print(f"verify_arm reason run_id={run_id} {reason}", flush=True)
-    out_paths = {key: ([str(p) for p in value] if isinstance(value, list) else str(value)) for key, value in paths.items()}
-    return {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "run_id": run_id}
+    return {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "conditions": conditions, "control_ownership": control, "outputs_found": outputs["found"], "output_notes": outputs["notes"], "run_id": run_id}
 
 
 def write_receipt(arm_root: Path, receipt: dict) -> Path:
@@ -424,8 +659,77 @@ def load_receipt(arm_root: Path):
     return receipt
 
 
-def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None):
-    """We poll the launcher every poll, print progress, and after the stall window passes with no file change we probe liveness and terminate only a process the probe still finds alive."""
+def close_due(metrics_dir: Path) -> tuple[bool, str]:
+    """We decide whether the harness should close an arm's session now: the base linked one, nobody requested a close yet, and the flight is done with the session idle."""
+    try:
+        session = base.session_state(metrics_dir)
+    except _SESSION_READ_ERRORS as exc:
+        return False, f"session link refused: {type(exc).__name__}: {exc}"
+    if not session["linked"]:
+        return False, f"no {base.SESSION_LINK_FILE} under {metrics_dir}: the base exits after its flight on its own"
+    if session["close_requested"]:
+        return False, f"close already requested in {session['directory']} (session state {session['state']!r})"
+    try:
+        return base.flight_done(metrics_dir)
+    except _SESSION_READ_ERRORS as exc:
+        return False, f"flight_done refused: {type(exc).__name__}: {exc}"
+
+
+def flight_state_at_exit(status_json: Path) -> dict:
+    """We read whether status.json had reached a terminal flight state when the launcher process ended."""
+    status = _read_json(Path(status_json))
+    readable = isinstance(status, dict)
+    state = base.status_field(status, "state") if readable else None
+    terminal = state in base.FLIGHT_TERMINAL_STATES
+    reason = f"status state {state!r} {'is' if terminal else 'is not'} terminal {base.FLIGHT_TERMINAL_STATES}" if readable else f"status.json missing, unreadable or not an object at {status_json} (detected {type(status).__name__})"
+    return {"terminal": terminal, "state": state, "reason": reason}
+
+
+def close_resolution(session_close, session_at_exit=None):
+    """We settle an unknown or errored close request from read-only evidence, the close latch in the close record's own after-snapshot or in the session read at launcher exit, and return which one settled it or None."""
+    if session_close is None or session_close.get("outcome") not in CLOSE_UNSETTLED_OUTCOMES:
+        return None
+    after = session_close.get("session_after") or {}
+    if after.get("close_requested") is True:
+        return f"session_after.close_requested true in the close record (session {after.get('directory')})"
+    at_exit = session_at_exit or {}
+    if at_exit.get("close_requested") is True:
+        return f"close_requested true in the session read at launcher exit (session {at_exit.get('directory')})"
+    return None
+
+
+def lifecycle_of(termination, session_close, flight_at_exit: dict, session_at_exit=None):
+    """We name who ended the launcher: the harness on its stall window, the base after our accepted or latch-confirmed close request, or the launcher itself after its flight, and None for a launcher that exited before its flight ended."""
+    if termination is not None:
+        return LIFECYCLE_TERMINATED
+    if session_close is not None and session_close.get("outcome") in CLOSE_ACCEPTED_OUTCOMES:
+        return LIFECYCLE_CLOSED
+    if close_resolution(session_close, session_at_exit) is not None:
+        return LIFECYCLE_CLOSED
+    if flight_at_exit.get("terminal") is True:
+        return LIFECYCLE_EXITED
+    return None
+
+
+def log_tail(path: Path) -> list[str]:
+    """We return the last R2P_LOG_TAIL_LINES lines of a launcher log with tabs replaced, or a single note when the log is absent."""
+    lines = knob_int("R2P_LOG_TAIL_LINES", 20)
+    if lines < 1:
+        raise ValueError(f"R2P_LOG_TAIL_LINES={lines} must be at least 1")
+    target = Path(path)
+    if not target.is_file():
+        return [f"no launcher log at {target}"]
+    with open(target, encoding="utf-8", errors="replace") as fh:
+        tail = collections.deque((line.rstrip("\n").replace("\t", " ") for line in fh), maxlen=lines)
+    return list(tail)
+
+
+def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None) -> dict:
+    """We poll the launcher, close its session once through the base when the flight is done, and after the stall window passes with no log, status or image change we probe liveness and terminate only a process the probe still finds alive."""
+    session = session or {"supported": False}
+    # PROGRESS keeps the close record where run_arm can still read it if supervision raises
+    progress = {} if progress is None else progress
+    session_close = None
     while True:
         try:
             proc.wait(timeout=poll_s)
@@ -433,29 +737,148 @@ def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: floa
         except subprocess.TimeoutExpired:
             exited = False
         now = time.time()
+        # session.json beats once per second while the base idles, so it is shown here but never counts as progress
         newest, newest_path = _newest_change(paths)
         last_change = max(started, newest) if newest is not None else started
         idle_s = max(0.0, now - last_change)
         status = _read_json(paths["status_json"])
-        saved_rows = status.get("saved_rows") if status else None
-        state = status.get("state") if status else None
-        step_dirs = _step_dirs(paths["storage_root"])
-        print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path}", flush=True)
+        saved_rows = base.status_field(status, "saved_rows")
+        state = base.status_field(status, "state")
+        step_dirs = base.archived_step_dirs(paths["storage_root"])
+        heartbeat = _session_heartbeat(paths["out_dir"], now)
+        close_outcome = None if session_close is None else session_close.get("outcome")
+        print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path} session_state={heartbeat['state']} session_age_s={heartbeat['age_s']} close_outcome={close_outcome}", flush=True)
         if exited:
-            print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s", flush=True)
-            return None
+            print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s close_outcome={close_outcome}", flush=True)
+            return {"termination": None, "session_close": session_close}
+        if session["supported"] and session_close is None:
+            due, why = close_due(paths["out_dir"])
+            if due:
+                session_close = _request_close(proc, paths, now, pair_id, label, gpu_uuid, job_id, session, why)
+                progress["session_close"] = session_close
+                continue
         if idle_s > stall_window_s:
             probe = _liveness_probe(proc, paths, now, gpu_uuid, job_id)
             gpu = probe["gpu"] or {}
             scheduler = probe["scheduler"] or {}
             verdict = "stalled" if probe["alive"] else "exited"
-            print(f"arm liveness pair_id={pair_id} arm={label} pid={proc.pid} idle_s={idle_s:.0f} stall_window_s={stall_window_s} alive={probe['alive']} process_state={probe['process_state']} tree_pids={[entry['pid'] for entry in probe['process_tree']]} tree_states={[entry['state'] for entry in probe['process_tree']]} tree_cpu_s={probe['tree_cpu_s']} tree_gpu_mib={probe['tree_gpu_mib']} device_util_pct={gpu.get('util_pct')} device_memory_used_mib={gpu.get('memory_used_mib')} gpu_error={gpu.get('error')} scheduler_state={scheduler.get('state')} scheduler_detail={scheduler.get('detail')} log_bytes={probe['log_bytes']} status_age_s={probe['status_age_s']} newest_image_age_s={probe['newest_image_age_s']} verdict={verdict}", flush=True)
+            print(f"arm liveness pair_id={pair_id} arm={label} pid={proc.pid} idle_s={idle_s:.0f} stall_window_s={stall_window_s} alive={probe['alive']} process_state={probe['process_state']} tree_pids={[entry['pid'] for entry in probe['process_tree']]} tree_states={[entry['state'] for entry in probe['process_tree']]} tree_cpu_s={probe['tree_cpu_s']} tree_gpu_mib={probe['tree_gpu_mib']} device_util_pct={gpu.get('util_pct')} device_memory_used_mib={gpu.get('memory_used_mib')} gpu_error={gpu.get('error')} scheduler_state={scheduler.get('state')} scheduler_detail={scheduler.get('detail')} log_bytes={probe['log_bytes']} status_age_s={probe['status_age_s']} newest_image_age_s={probe['newest_image_age_s']} session_state={heartbeat['state']} close_outcome={close_outcome} verdict={verdict}", flush=True)
             if not probe["alive"]:
                 proc.wait()
                 print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s found gone by the liveness probe after idle_s={idle_s:.0f}", flush=True)
-                return None
+                return {"termination": None, "session_close": session_close}
             signals = _terminate(proc, kill_grace_s, pair_id, label)
-            return {"stall_s": idle_s, "probe": probe, "signals": signals, "exit_status": proc.returncode}
+            termination = {"stall_s": idle_s, "probe": probe, "signals": signals, "exit_status": proc.returncode, "after_close_request": session_close is not None}
+            return {"termination": termination, "session_close": session_close}
+
+
+def _request_close(proc: subprocess.Popen, paths: dict, now: float, pair_id: str, label: str, gpu_uuid, job_id, session: dict, why: str) -> dict:
+    """We print a liveness line, ask the base once to close the arm's session and record the request, never retrying a failed one and sending none to a launcher the probe finds already gone."""
+    probe = _liveness_probe(proc, paths, now, gpu_uuid, job_id)
+    gpu = probe["gpu"] or {}
+    status_age = probe["status_age_s"]
+    liveness = {key: probe[key] for key in ("alive", "process_state", "tree_cpu_s", "tree_gpu_mib", "status_age_s", "log_bytes", "probed_utc")}
+    if not probe["alive"]:
+        # the launcher ended between the poll and the decision, so the session has no owner left to close
+        reason = f"launcher pid {proc.pid} already exited with status {proc.returncode} before the close decision"
+        print(f"arm flight done pair_id={pair_id} arm={label} pid={proc.pid} alive=False exit_status={proc.returncode} reason={why!r}; {reason}, so no close_session is sent", flush=True)
+        return {"command": base.SESSION_CLOSE_COMMAND, "control_dir": str(paths["out_dir"]), "outcome": CLOSE_NOT_SENT, "reason": reason, "argv": None, "exit_status": None, "output_tail": [], "log": None, "flight_done_reason": why, "requested_utc": None, "decided_utc": _utc_now(), "delay_after_flight_s": None, "liveness_before_close": liveness, "retried": False}
+    print(f"arm flight done pair_id={pair_id} arm={label} pid={proc.pid} alive={probe['alive']} process_state={probe['process_state']} tree_cpu_s={probe['tree_cpu_s']} tree_gpu_mib={probe['tree_gpu_mib']} device_util_pct={gpu.get('util_pct')} status_age_s={status_age} reason={why!r}; requesting the base close_session", flush=True)
+    requested_at = time.time()
+    try:
+        record = base.close_session(session["base_root"], paths["out_dir"], session["env"], paths["session_close_log"])
+    except Exception as exc:
+        record = {"command": base.SESSION_CLOSE_COMMAND, "control_dir": str(paths["out_dir"]), "outcome": "error", "error": f"{type(exc).__name__}: {exc}", "argv": None, "exit_status": None, "output_tail": [], "log": str(paths["session_close_log"])}
+    record = {**record, "flight_done_reason": why, "requested_utc": _utc_now(), "delay_after_flight_s": None if status_age is None else round(status_age + (requested_at - now), 3), "liveness_before_close": liveness, "retried": False}
+    print(f"arm close requested pair_id={pair_id} arm={label} outcome={record.get('outcome')} exit_status={record.get('exit_status')} delay_after_flight_s={record['delay_after_flight_s']} argv={record.get('argv')} output_tail={record.get('output_tail')} log={record.get('log')}; supervision continues on the unchanged stall window and a failed close is not retried", flush=True)
+    return record
+
+
+def _session_heartbeat(metrics_dir: Path, now: float) -> dict:
+    """We read the linked session's state and the age of its last update for the progress line, without ever raising."""
+    try:
+        session = base.session_state(metrics_dir)
+    except _SESSION_READ_ERRORS as exc:
+        return {"state": f"refused: {type(exc).__name__}: {exc}", "age_s": None}
+    if not session["linked"]:
+        return {"state": None, "age_s": None}
+    updated = session.get("updated_at")
+    age = round(now - float(updated), 1) if isinstance(updated, (int, float)) else None
+    return {"state": session["state"], "age_s": age}
+
+
+def _session_read(metrics_dir: Path) -> dict:
+    """We take a read-only snapshot of the linked session at launcher exit, keeping a malformed link as an error entry instead of raising."""
+    try:
+        snapshot = base.session_state(metrics_dir)
+    except _SESSION_READ_ERRORS as exc:
+        snapshot = {"linked": None, "state": None, "close_requested": None, "error": f"{type(exc).__name__}: {exc}"}
+    snapshot["read_utc"] = _utc_now()
+    print(f"arm session at exit metrics={metrics_dir} linked={snapshot.get('linked')} state={snapshot.get('state')} close_requested={snapshot.get('close_requested')} error={snapshot.get('error')}", flush=True)
+    return snapshot
+
+
+def _close_cause(session_close: dict) -> str:
+    """We name why a launcher outlived the harness close request: the failed request with its exit status, last output line and log, or a request the base accepted while the launcher still stayed up."""
+    outcome = session_close.get("outcome")
+    tail = session_close.get("output_tail") or []
+    last = tail[-1] if tail else "no output"
+    detail = f"close outcome {outcome!r} exit_status {session_close.get('exit_status')} last output line {last!r} log {session_close.get('log')}"
+    if session_close.get("error"):
+        detail += f" error {session_close['error']!r}"
+    if outcome in CLOSE_ACCEPTED_OUTCOMES:
+        return f"the base accepted the harness close request ({detail}) but the launcher stayed up until the stall window ended it"
+    return f"the harness close request failed and was not retried ({detail}), so the idle session kept the launcher up until the stall window ended it"
+
+
+def _planned_argv_sha256(plan: dict, dry_validation, run_id: str) -> str:
+    """We read the argv digest the base's validator recorded for RUN_ID at plan time, refusing a dry validation that does not carry one."""
+    verdicts = dry_validation.get("arms") if isinstance(dry_validation, dict) else None
+    verdict = verdicts.get(run_id) if isinstance(verdicts, dict) else None
+    digest = verdict.get("argv_sha256") if isinstance(verdict, dict) else None
+    if not isinstance(digest, str) or not digest:
+        raise ValueError(f"plan {plan.get('attempt_id')!r} base.{pairs.DRY_VALIDATION_KEY}.arms has no argv_sha256 for {run_id}: detected run ids {sorted(verdicts) if isinstance(verdicts, dict) else None}, verdict {verdict!r}; plan again so the base validates this arm's argv")
+    return digest
+
+
+def _abandon_arm(proc: subprocess.Popen, paths: dict, spec: dict, started: float, started_utc: str, job_id, gpu_uuid, granted_via, supervision: dict, session_close, exc: BaseException) -> dict:
+    """We end a launcher whose supervision raised, after a printed liveness probe, and write a rejecting receipt that names the exception, before the caller re-raises it."""
+    pair_id, label = spec["pair_id"], spec["arm"]
+    error = f"{type(exc).__name__}: {exc}"
+    print(f"arm supervision raised pair_id={pair_id} arm={label} pid={proc.pid} error={error!r} alive={proc.poll() is None}; ending the launcher before the error propagates", flush=True)
+    termination = None
+    if proc.poll() is None:
+        try:
+            probe = _liveness_probe(proc, paths, time.time(), gpu_uuid, job_id)
+        except Exception as probe_exc:
+            probe = {"pid": proc.pid, "alive": proc.poll() is None, "error": f"{type(probe_exc).__name__}: {probe_exc}", "probed_utc": _utc_now()}
+        gpu = probe.get("gpu") or {}
+        print(f"arm liveness pair_id={pair_id} arm={label} pid={proc.pid} alive={probe.get('alive')} process_state={probe.get('process_state')} tree_pids={[entry['pid'] for entry in probe.get('process_tree') or []]} tree_cpu_s={probe.get('tree_cpu_s')} tree_gpu_mib={probe.get('tree_gpu_mib')} device_util_pct={gpu.get('util_pct')} log_bytes={probe.get('log_bytes')} status_age_s={probe.get('status_age_s')} probe_error={probe.get('error')} verdict=supervision_raised", flush=True)
+        signals = _terminate(proc, supervision["kill_grace_s"], pair_id, label)
+        termination = {"stall_s": None, "cause": error, "probe": probe, "signals": signals, "exit_status": proc.returncode, "after_close_request": session_close is not None}
+    ended = time.time()
+    flight_at_exit = flight_state_at_exit(paths["status_json"])
+    lifecycle = LIFECYCLE_TERMINATED if termination is not None else lifecycle_of(None, session_close, flight_at_exit)
+    ended_by = "the harness ended the launcher" if termination is not None else f"the launcher had already exited with status {proc.returncode}"
+    reasons = [f"harness supervision raised {error} after {ended - started:.0f} s; {ended_by} and its outputs were not verified, so the arm is not accepted"]
+    receipt = {
+        "pair_id": pair_id, "arm": label, "run_id": spec["run_id"], "launch_mode": spec["launch_mode"], "seed": spec["seed"],
+        "wall_s": round(ended - started, 3), "exit_status": proc.returncode, "started_utc": started_utc, "ended_utc": _utc_now(),
+        "accepted": False, "reasons": reasons, "paths": {key: str(value) for key, value in paths.items()}, "counts": None, "conditions": None,
+        "control_ownership": None, "lifecycle": lifecycle, "flight_at_exit": flight_at_exit, "session_close": session_close, "session_at_exit": None,
+        "launcher_log_tail": None, "terminated": termination is not None, "termination": termination,
+        "supervision_error": error, "pid": proc.pid, "slurm_job_id": job_id, "gpu_uuid": gpu_uuid, "gpu_granted_via": granted_via,
+        "base_root": spec["base_root"], "base_root_source": spec["base_root_source"], "storage_dir_name": spec["storage_dir_name"],
+        "argv_sha256": spec["argv_sha256"], "poll_s": supervision["poll_s"], "stall_window_s": supervision["stall_window_s"], "kill_grace_s": supervision["kill_grace_s"],
+    }
+    # a failure while recording must not replace the supervision error the caller re-raises
+    try:
+        receipt["launcher_log_tail"] = log_tail(paths["launcher_log"])
+        write_receipt(paths["arm_root"], receipt)
+    except Exception as write_exc:
+        print(f"arm receipt not written pair_id={pair_id} arm={label} path={paths['receipt']} error={type(write_exc).__name__}: {write_exc}; the supervision error {error!r} still propagates", flush=True)
+    print(f"arm abandoned pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} lifecycle={lifecycle} terminated={termination is not None} elapsed={ended - started:.1f}s receipt={paths['receipt']}", flush=True)
+    return receipt
 
 
 def _liveness_probe(proc: subprocess.Popen, paths: dict, now: float, gpu_uuid=None, job_id=None) -> dict:
@@ -534,7 +957,13 @@ def _terminate(proc: subprocess.Popen, kill_grace_s: float, pair_id: str, label:
             _signal_group(proc, signal.SIGKILL)
             sent.append("SIGKILL")
             print(f"arm terminate pair_id={pair_id} arm={label} pid={proc.pid} signal=SIGKILL after grace_s={kill_grace_s}", flush=True)
-            proc.wait()
+            try:
+                proc.wait(timeout=kill_grace_s)
+            except subprocess.TimeoutExpired:
+                # a launcher that outlives SIGKILL and a second grace window sits in uninterruptible sleep, so we record its liveness and leave the outcome unknown instead of waiting without a bound
+                tree = _process_tree(proc.pid)
+                sent.append("unreaped")
+                print(f"arm terminate pair_id={pair_id} arm={label} pid={proc.pid} still present after SIGKILL and grace_s={kill_grace_s}: tree_states={[entry['state'] for entry in tree]} tree_cpu_s={[entry['cpu_s'] for entry in tree]}; outcome unknown, not waited on further", flush=True)
     print(f"arm terminated pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} signals={sent}", flush=True)
     return sent
 
@@ -548,7 +977,7 @@ def _signal_group(proc: subprocess.Popen, sig: signal.Signals) -> None:
 
 
 def _newest_change(paths: dict):
-    """We return the newest mtime and its path among the launcher log, status.json and every file under the storage root."""
+    """We return the newest mtime and its path among the launcher log, status.json and every file under the storage root, the only files that count as flight progress."""
     newest, newest_path = None, None
     candidates = [paths["launcher_log"], paths["status_json"]]
     if paths["storage_root"].is_dir():
@@ -564,15 +993,91 @@ def _newest_change(paths: dict):
     return newest, newest_path
 
 
-def _step_dirs(storage_root: Path) -> list[Path]:
-    """We list every episode_*/step_* archive folder under the storage root, covering the flat and the mode_N layouts."""
-    found = []
-    if not Path(storage_root).is_dir():
-        return found
-    for dirpath, dirnames, _filenames in os.walk(storage_root):
-        if os.path.basename(dirpath).startswith(EPISODE_PREFIX):
-            found.extend(Path(dirpath) / name for name in dirnames if name.startswith(STEP_PREFIX))
-    return sorted(found)
+def _manifest_conditions(manifest: dict, planned_device: str, conditions: dict, reasons: list) -> None:
+    """We read the run conditions the base recorded in its manifest and add a named reason for capture the base disabled, a device other than the planned one and positive sensor noise."""
+    stream = base.manifest_field(manifest, "stream")
+    capture_enabled = base.manifest_field(manifest, "capture_enabled")
+    capture_runtime = base.manifest_field(manifest, "capture_runtime")
+    conditions.update({
+        "config_schema": base.manifest_field(manifest, "config_schema"),
+        "stream": stream,
+        "capture_enabled": capture_enabled,
+        "capture_runtime_present": capture_runtime is not None,
+        "survey_mode": base.manifest_field(manifest, "survey_mode"),
+        "simulation_device": base.manifest_field(manifest, "simulation_device"),
+        "policy_device": base.manifest_field(manifest, "policy_device"),
+        "manual_controls_attached": base.manifest_field(manifest, "manual_controls") is not None,
+    })
+    # an older base wrote no config block at all, so only an explicit false or a missing capture record means the base ran without capture
+    if capture_enabled is False or capture_runtime is None:
+        reasons.append(f"capture disabled by the base: config.stream detected {stream!r}, config.capture.enabled detected {capture_enabled!r}, runtime.group2_capture detected {'null' if capture_runtime is None else 'present'}; expected capture enabled with a capture record, which the base grants only to a visualized launch (README section 2)")
+    detected_device = conditions["simulation_device"]
+    if planned_device and detected_device is not None and str(detected_device) != planned_device:
+        reasons.append(f"simulation device detected {detected_device!r} (manifest runtime.simulation_device) differs from the planned {planned_device!r}")
+    noise = base.manifest_field(manifest, "sensor_noise_std")
+    if noise is not None:
+        try:
+            value = float(noise)
+        except (TypeError, ValueError):
+            reasons.append(f"mission.sensor_noise_std detected {noise!r} is not a number; expected 0 for a closed_loop_null pair")
+            value = None
+        conditions["sensor_noise_std"] = value
+        # the sensing_noise stream is recorded as not consumed (streams.seed_records), which holds only while the base adds no noise
+        if value is not None and value > 0:
+            reasons.append(f"mission.sensor_noise_std detected {value} is positive; the sensing_noise seed stream is recorded as not consumed, so a noisy flight would break that claim")
+
+
+def _planned_checks(manifest: dict, planned: dict, reasons: list) -> dict:
+    """We hold the survey mode and condition fields one arm's manifest records to the planned conditions, adding a named reason for every recorded value that differs and leaving a field the base does not write as not recorded."""
+    checks = base.condition_checks(manifest, planned)
+    for key, check in checks.items():
+        if check["status"] == base.CONDITION_DIFFERS:
+            reasons.append(f"planned condition {key}: manifest {check['field']} detected {check['detected']!r} expected the planned {check['planned']!r} (rule {check['rule']}); the base flew another {key} than the plan pins")
+        elif check["status"] == base.CONDITION_MISSING:
+            reasons.append(f"planned condition {key}: manifest {check['field']} is absent although the arm passed {key}={check['planned']!r}; a base that took the flag or edit records what it flew, so the flight cannot be shown to match the plan")
+    statuses = {key: check["status"] for key, check in checks.items()}
+    print(f"verify_arm planned conditions {statuses}", flush=True)
+    return checks
+
+
+def _control_ownership(manifest, header, rows, reasons: list) -> dict:
+    """We judge operator control through the base adapter when a telemetry header was read, add a named reason for absent ownership columns or the first manual step, and report not_recorded when no telemetry evidence exists."""
+    if header is None:
+        # an unreadable table is already a reason and proves neither automatic nor manual flight
+        attached = base.manifest_field(manifest or {}, "manual_controls") is not None
+        return {"status": base.CONTROL_NOT_RECORDED, "details": {"reason": "telemetry table missing or without a header, so no ownership column was read", "manual_controls_attached": attached, "rows": 0}}
+    control = base.control_ownership(manifest or {}, header, rows or [])
+    if control["status"] != base.CONTROL_VIOLATED:
+        return control
+    details = control["details"]
+    if details.get("missing_columns"):
+        reasons.append(f"operator control unverifiable: the base attached manual controls (manifest {'.'.join(base.MANIFEST_FIELDS['manual_controls'])}) but the telemetry lacks the ownership columns {details['missing_columns']}; expected columns {details['expected_columns']}")
+    else:
+        first = details.get("first_violation") or {}
+        reasons.append(f"operator control: the base attached manual controls and telemetry rows leave automatic flight (violating rows per column {details['violating_rows']} of {details['rows']}); first manual step episode_id={first.get('episode_id')} step={first.get('step')} column {first.get('column')} detected {first.get('detected')!r} expected {first.get('expected')}; expected every row {dict(base.CONTROL_OWNERSHIP)}")
+    return control
+
+
+def _episode_termination(header, rows, reasons: list):
+    """We list each episode's id, status and termination reason through the base's episode roles, adding a reason when the roles do not resolve."""
+    try:
+        roles = base.resolve_roles(header, base.EPISODE_ROLES)
+    except ValueError as exc:
+        reasons.append(f"episodes table roles unresolved: {exc}")
+        return None
+    return [{role: row.get(column) for role, column in roles.items()} for row in rows]
+
+
+def _read_table(path: Path, keep=None):
+    """We read a CSV header and its rows as dicts, keeping only the KEEP columns when given, and return None rows for a file with no header."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        reader = csv.reader(fh)
+        header = next(reader, None)
+        if header is None:
+            return None, None
+        wanted = [(index, column) for index, column in enumerate(header) if keep is None or column in keep]
+        rows = [{column: cells[index] if index < len(cells) else None for index, column in wanted} for cells in reader]
+    return header, rows
 
 
 def _check_png(path: Path, width: int, height: int):
@@ -589,15 +1094,6 @@ def _check_png(path: Path, width: int, height: int):
     return None
 
 
-def _csv_data_rows(path: Path):
-    """We count the data rows of a CSV with the csv module, returning None when the file has no header."""
-    with open(path, newline="", encoding="utf-8") as fh:
-        reader = csv.reader(fh)
-        if next(reader, None) is None:
-            return None
-        return sum(1 for _ in reader)
-
-
 def _read_json(path: Path):
     """We read a JSON file, returning None when it is absent or not yet complete on disk."""
     try:
@@ -605,6 +1101,28 @@ def _read_json(path: Path):
             return json.load(fh)
     except (OSError, ValueError):
         return None
+
+
+def _flag_items(flag: str, source, settings: dict, harness: dict, literal: bool) -> list[str]:
+    """We turn one flag table entry into argv items: a bare switch, a harness value, settings values or a literal, omitting a flag the base defaults when its value is empty."""
+    if source is None:
+        return [flag]
+    values = []
+    for key in str(source).split():
+        if key.startswith(_HARNESS_PREFIX):
+            name = key[len(_HARNESS_PREFIX):]
+            if name not in harness:
+                raise ValueError(f"flag {flag} carries {key} but the harness has no value {name!r}; known {sorted(harness)}")
+            values.append(str(harness[name]))
+        elif literal:
+            values.append(key)
+        elif key in settings:
+            values.append(str(settings[key]))
+        else:
+            raise ValueError(f"flag {flag} carries settings key {key!r} but the settings lack it; detected keys {sorted(settings)}")
+    if flag in base.OMIT_WHEN_EMPTY and all(value == "" for value in values):
+        return []
+    return [flag, *values]
 
 
 def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
@@ -624,15 +1142,18 @@ def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
         detected = {key: pair.get(key) for key in altered}
         configured = {key: entry.get(key) for key in altered}
         raise ValueError(f"pair {pair['pair_id']} differs from the plan entry on {altered}: detected {detected} plan {configured}; run the pair as planned or plan again")
+    if plan.get("derivation_version") != streams.DERIVATION_VERSION or plan.get("seed_max") is None:
+        raise ValueError(f"plan {plan.get('attempt_id')!r} records derivation_version {plan.get('derivation_version')!r} and seed_max {plan.get('seed_max')!r}; this harness derives {streams.DERIVATION_VERSION!r} under a recorded seed_max, so plan again")
     digest = streams.scenario_digest(planned)
     if plan["scenario_digest"] != digest:
         raise ValueError(f"plan {plan.get('attempt_id')!r} records scenario_digest {plan['scenario_digest']} but its settings digest to {digest}")
     expected_pid = streams.pair_id(digest, plan["policy"]["policy_id"], pair["pair_index"])
     if expected_pid != pair["pair_id"]:
         raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} derives pair_id {expected_pid}, detected {pair['pair_id']}")
-    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"])
+    modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]))
+    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus)
     if pair["seeds"] != seeds:
-        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} derives {seeds}")
+        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with seed_max {plan['seed_max']} derives {seeds}")
     if pair["launcher_seed"] != seeds["initial_conditions"]:
         raise ValueError(f"pair {pair['pair_id']} records launcher_seed {pair['launcher_seed']} but its initial_conditions seed derives {seeds['initial_conditions']}")
     for arm_entry in pair["arms"]:
@@ -652,16 +1173,16 @@ def _arm_entry(pair: dict, arm) -> dict:
 
 
 def _check_settings(settings: dict) -> dict:
-    """We refuse a settings dict that lacks any scenario key of README section 3."""
+    """We refuse a settings dict that lacks any scenario key of README section 3 or keeps fewer episodes than it flies."""
     if not isinstance(settings, dict):
         raise ValueError(f"settings must be a dict, detected {type(settings).__name__}")
     missing = [key for key in SETTINGS_KEYS if key not in settings]
     if missing:
         raise ValueError(f"settings lack {missing}; required {list(SETTINGS_KEYS)}")
     episodes, keep = int(settings["episodes"]), int(settings["keep_episodes"])
-    # group2_storage.py:243-280 evicts archives down to keep_episodes when each new episode begins, so a run with more episodes than it keeps destroys its first episodes' frame pairs before verification
+    # O interface/group2/group2_storage.py:244,278 / N :247,281 evict archives down to keep_episodes when each new episode begins, so a run with more episodes than it keeps destroys its first episodes' frame pairs before verification
     if episodes > keep:
-        raise ValueError(f"settings episodes={episodes} exceed keep_episodes={keep}: the base code retention keeps only the newest keep_episodes episode archives per arm run (group2_storage.py:243-280), so the launcher would delete the first {episodes - keep} episode(s) of frame pairs before verify_arm could count the {episodes} x archived steps it requires; raise R2P_KEEP_EPISODES (accepted {pairs.KEEP_EPISODES_ACCEPTED}) or plan more pairs with fewer episodes each")
+        raise ValueError(f"settings episodes={episodes} exceed keep_episodes={keep}: the base retention keeps only the newest keep_episodes episode archives per arm run (O interface/group2/group2_storage.py:278, N :281), so the launcher would delete the first {episodes - keep} episode(s) of frame pairs before verify_arm could count the {episodes} x archived steps it requires; raise R2P_KEEP_EPISODES or plan more pairs with fewer episodes each")
     return settings
 
 

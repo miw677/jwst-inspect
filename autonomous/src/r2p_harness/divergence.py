@@ -11,18 +11,25 @@ import numpy as np  # pixel difference arithmetic
 from PIL import Image  # PNG decoding
 from tqdm import tqdm  # progress over steps and frame pairs
 
-from r2p_harness import schema
+from r2p_harness import base, schema
 from r2p_harness.knobs import knob_float
 from r2p_harness.pairs import ARMS
 
+# the rows are compared under the harness column names (records.read_harness_rows), where the key roles carry their role names
 KEY_COLUMNS = ("episode_id", "step")
+# the key columns and the per-process columns the base declares are never compared as flight state
+SKIPPED_COLUMNS = (*KEY_COLUMNS, *base.VOLATILE_TELEMETRY_COLUMNS)
 # README section 6: the explanation groups telemetry columns into observation, timing and action fields; the rest is other
 OBSERVATION_PREFIXES = (
     "position_", "quaternion_", "linear_velocity_", "angular_velocity_", "speed_", "angular_speed_",
     "range_", "standoff_error_", "coverage_", "new_coverage", "unique_coverage_", "camera_pointing_", "camera_aligned",
 )
+# N autonomous/evaluation/recorder.py:96 adds per-region coverage columns that no prefix names; the suffix keeps them, and later regions, in observation
+OBSERVATION_SUFFIXES = ("_coverage_fraction",)
+# sim_time_s appears in neither telemetry header (O v6, N v11); it stays so a base that adds it reads as timing
 TIMING_COLUMNS = ("step", "dt_s", "sim_time_s")
 ACTION_PREFIXES = ("commanded_", "applied_")
+# control ownership, manual recovery and safety columns (N recorder.py:91-92,108-112) stay other on purpose; v6 angular_velocity_violation keeps its v1 observation group
 FIELD_GROUPS = ("observation", "timing", "action", "other")
 NAMED_GROUPS = FIELD_GROUPS[:3]
 # a row present in one arm only differs in every column at once; we name that condition as one pseudo column
@@ -59,7 +66,7 @@ def compare_steps(rows_a: list[dict], rows_b: list[dict], tolerance: float) -> d
     tolerance = _check_tolerance(tolerance)
     index_a = _index_rows(rows_a, "a")
     index_b = _index_rows(rows_b, "b")
-    compare_columns = [c for c in _shared_columns(rows_a[0], rows_b[0]) if c not in KEY_COLUMNS]
+    compare_columns = [c for c in _shared_columns(rows_a[0], rows_b[0]) if c not in SKIPPED_COLUMNS]
     keys_a, keys_b = set(index_a), set(index_b)
     matched = sorted(keys_a & keys_b)
     only_a, only_b = sorted(keys_a - keys_b), sorted(keys_b - keys_a)
@@ -198,7 +205,7 @@ def classify_column(name: str) -> str:
         return "timing"
     if name.startswith(ACTION_PREFIXES):
         return "action"
-    if name.startswith(OBSERVATION_PREFIXES):
+    if name.startswith(OBSERVATION_PREFIXES) or name.endswith(OBSERVATION_SUFFIXES):
         return "observation"
     return "other"
 
@@ -217,7 +224,7 @@ def explain_first_divergence(rows_a: list[dict], rows_b: list[dict], step, toler
         raise ValueError(f"explain_first_divergence: no row has step {step}{'' if episode_id is None else f' in episode {episode_id}'} in either arm; a holds {len(index_a)} rows, b holds {len(index_b)} rows")
     only_a, only_b = sorted(keys_a - keys_b), sorted(keys_b - keys_a)
     matched = sorted(keys_a & keys_b)
-    columns = [c for c in _shared_columns(rows_a[0], rows_b[0]) if c not in KEY_COLUMNS]
+    columns = [c for c in _shared_columns(rows_a[0], rows_b[0]) if c not in SKIPPED_COLUMNS]
     differing: list[str] = []
     for key in matched:
         for column in columns:

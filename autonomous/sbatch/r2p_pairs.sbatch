@@ -40,6 +40,11 @@ parse_scontrol_command() {
   sed -n 's/^ *Command=\([^ ]*\).*/\1/p' | head -1
 }
 
+# We read the allocated TRES list out of scontrol show job output, the value of AllocTRES=.
+parse_scontrol_alloc_tres() {
+  sed -n 's/^ *AllocTRES=\([^ ]*\).*/\1/p' | head -1
+}
+
 # We wait for a background pid and return its exit status even when a trapped signal interrupts wait.
 wait_status() {
   local pid="$1" status=0
@@ -49,6 +54,108 @@ wait_status() {
     kill -0 "${pid}" 2>/dev/null || break
   done
   return "${status}"
+}
+
+# We print one item per line of a Slurm GRES or TRES list, splitting on commas and newlines outside parentheses so a socket suffix such as (S:0,1) stays with its entry.
+split_gres_list() {
+  local text="$1" current="" ch="" depth=0 i=0
+  for (( i = 0; i < ${#text}; i++ )); do
+    ch="${text:i:1}"
+    case "${ch}" in
+      "(") depth=$(( depth + 1 )); current+="${ch}" ;;
+      ")") depth=$(( depth - 1 )); current+="${ch}" ;;
+      ","|$'\n')
+        if (( depth > 0 )); then
+          current+="${ch}"
+        else
+          [[ -n "${current}" ]] && printf '%s\n' "${current}"
+          current=""
+        fi
+        ;;
+      *) current+="${ch}" ;;
+    esac
+  done
+  [[ -n "${current}" ]] && printf '%s\n' "${current}"
+  return 0
+}
+
+# We print three lines: the node GRES entry whose shard type matches the job's own gres/shard:<type>=<n> allocation, the allocated count, and an empty reason; any part we cannot establish prints unknown and the reason says why.
+select_gres_entry() {
+  local node_gres="$1" alloc_tres="$2" item="" entry="" shard_type="" count=""
+  # the reason quotes both lists with newlines joined by semicolons, so a multi-line sinfo or sacct read never moves the lines after it
+  local node_gres_flat="${node_gres//$'\n'/;}" alloc_tres_flat="${alloc_tres//$'\n'/;}"
+  local pattern='^gres/shard:([^=:]+)=([0-9]+)$'
+  local typed=() matches=()
+  while IFS= read -r item; do
+    [[ "${item}" =~ ${pattern} ]] && typed+=("${item}")
+  done < <(split_gres_list "${alloc_tres}")
+  if (( ${#typed[@]} != 1 )); then
+    printf '%s\n' unknown unknown "AllocTRES '${alloc_tres_flat}' holds ${#typed[@]} typed gres/shard:<type>=<n> items (${typed[*]:-none}), expected exactly 1"
+    return 0
+  fi
+  [[ "${typed[0]}" =~ ${pattern} ]]
+  shard_type="${BASH_REMATCH[1]}"
+  count="${BASH_REMATCH[2]}"
+  while IFS= read -r entry; do
+    [[ "${entry}" == "shard:${shard_type}:"* ]] && matches+=("${entry}")
+  done < <(split_gres_list "${node_gres}" | LC_ALL=C sort -u)
+  if (( ${#matches[@]} != 1 )); then
+    printf '%s\n' unknown "${count}" "node GRES list '${node_gres_flat}' holds ${#matches[@]} distinct shard:${shard_type}: entries (${matches[*]:-none}) for the allocation ${typed[0]}, expected exactly 1"
+    return 0
+  fi
+  printf '%s\n' "${matches[0]}" "${count}" ""
+  return 0
+}
+
+# We read a job's node GRES list and AllocTRES and print select_gres_entry's three lines, then the AllocTRES read on one line and the tool that supplied it, logging the reads on stderr.
+allocation_gres() {
+  local job_id="$1" node="$2" node_gres="" alloc_tres="" alloc_source="sacct" sinfo_exit=0 sacct_exit=0
+  local sinfo_args=(-h -o %G)
+  if [[ -n "${node}" ]]; then
+    sinfo_args+=(-n "${node}")
+  fi
+  node_gres="$(sinfo "${sinfo_args[@]}" 2>/dev/null)"
+  sinfo_exit=$?
+  alloc_tres="$(sacct -j "${job_id}" -X -n -P -o AllocTRES 2>/dev/null)"
+  sacct_exit=$?
+  # accounting can lag a job's start (job 11207 read an empty row three times in its first second), so the controller's own AllocTRES stands in until the row lands
+  if [[ -z "${alloc_tres//[[:space:]]/}" ]]; then
+    alloc_source="scontrol"
+    alloc_tres="$(scontrol show job "${job_id}" 2>/dev/null | parse_scontrol_alloc_tres)"
+  fi
+  # select_gres_entry splits the raw reads on newlines; the log line and the AllocTRES field we hand back carry them joined by semicolons so each stays one line
+  local node_gres_flat="${node_gres//$'\n'/;}" alloc_tres_flat="${alloc_tres//$'\n'/;}"
+  echo "r2p_pairs gres read job_id=${job_id} node=${node:-unset} sinfo_exit=${sinfo_exit} sacct_exit=${sacct_exit} alloc_source=${alloc_source} alloc_tres=${alloc_tres_flat:-empty} node_gres=${node_gres_flat:-empty}" >&2
+  select_gres_entry "${node_gres}" "${alloc_tres}"
+  printf '%s\n' "${alloc_tres_flat}" "${alloc_source}"
+}
+
+# We read the sizing inputs and the planned base root from plan.json with the harness itself and print them one per line: frames per process, resolution, samples per pixel, base root, base root source; the planned survey pin and condition flags go to stderr for the job log.
+plan_inputs() {
+  local py="$1" harness_src="$2" plan_path="$3"
+  (cd "${harness_src}" && "${py}" -B - "${plan_path}" <<'EOF'
+import contextlib, json, sys
+from r2p_harness import arms, base, pairs
+plan_path = sys.argv[1]
+try:
+    with open(plan_path, encoding="utf-8") as handle:
+        plan = json.load(handle)
+    settings = plan["settings"]
+    block = arms.plan_base(plan, ("root", "root_source", "save_intervals", pairs.CONDITIONS_KEY))
+    # expected_frame_pairs prints its own evidence line, which belongs in the job log and not among the values read back
+    with contextlib.redirect_stdout(sys.stderr):
+        frames = arms.expected_frame_pairs(plan)
+    conditions = block[pairs.CONDITIONS_KEY]
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    # the planned survey pin and condition flags go to the job log beside the base root, so the log names the navigation and conditions every arm flies
+    print(f"r2p_pairs planned {base.SURVEY_MODE_FIELD}={survey['value']} route={survey['route']} condition_argv={base.condition_argv(conditions)} non_neutral={conditions['non_neutral']}", file=sys.stderr, flush=True)
+    values = (frames, f"{settings['resolution_w']}x{settings['resolution_h']}", settings["pt_spp"], block["root"], block["root_source"])
+except (OSError, ValueError, KeyError, TypeError) as exc:
+    print(f"r2p_pairs plan inputs refused plan={plan_path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+    sys.exit(3)
+print("\n".join(str(value) for value in values), flush=True)
+EOF
+  )
 }
 
 main() {
@@ -64,12 +171,12 @@ main() {
 
   # knobs with their documented defaults (README section 3)
   R2P_ISAACLAB_ROOT="${R2P_ISAACLAB_ROOT:-/data/shared/env/IsaacLab}"
-  R2P_BASE_ROOT="${R2P_BASE_ROOT:-${INSPECTION_ROOT:-${HOME}/jwst_inspect/autonomous/src/jwst_code}}"
   R2P_GPU_SAMPLE_S="${R2P_GPU_SAMPLE_S:-1}"
   R2P_PROBE_SECONDS="${R2P_PROBE_SECONDS:-300}"
   R2P_PROBE_WARMUP_S="${R2P_PROBE_WARMUP_S:-60}"
   R2P_POLL_S="${R2P_POLL_S:-10}"
-  export R2P_ISAACLAB_ROOT R2P_BASE_ROOT R2P_GPU_SAMPLE_S R2P_PROBE_SECONDS R2P_PROBE_WARMUP_S R2P_POLL_S
+  export R2P_ISAACLAB_ROOT R2P_GPU_SAMPLE_S R2P_PROBE_SECONDS R2P_PROBE_WARMUP_S R2P_POLL_S
+  # plan.json names the base root and cli run's base gate refuses any other, so we neither default nor export R2P_BASE_ROOT here
   local py="${R2P_ISAACLAB_ROOT}/env_isaaclab/bin/python"
   local job_dir="${attempt_root}/job"
   local harness_src
@@ -88,7 +195,21 @@ main() {
 
   trap 'echo "r2p_pairs received USR1 at $(date -u +%Y-%m-%dT%H:%M:%SZ): the time limit is near; arms in flight continue until the scheduler ends the job"' USR1
 
-  echo "r2p_pairs start job_id=${SLURM_JOB_ID} partition=${SLURM_JOB_PARTITION:-unknown} shards=${SLURM_SHARDS_ON_NODE:-unknown} cpus=${SLURM_CPUS_PER_TASK:-unknown} cuda_visible_devices=${CUDA_VISIBLE_DEVICES:-unset} attempt=${attempt_root} base_root=${R2P_BASE_ROOT} harness_src=${harness_src} python=${py} log=${job_log}"
+  echo "r2p_pairs start job_id=${SLURM_JOB_ID} partition=${SLURM_JOB_PARTITION:-unknown} shards=${SLURM_SHARDS_ON_NODE:-unknown} cpus=${SLURM_CPUS_PER_TASK:-unknown} cuda_visible_devices=${CUDA_VISIBLE_DEVICES:-unset} attempt=${attempt_root} harness_src=${harness_src} python=${py} log=${job_log}"
+
+  # the planned base root and the sizing inputs come from plan.json through the harness, so the job prints the base the plan was validated against
+  local plan_text="" plan_exit=0 frames_per_process="" resolution="" spp="" planned_base_root="" planned_base_source=""
+  local plan_fields=()
+  plan_text="$(plan_inputs "${py}" "${harness_src}" "${attempt_root}/plan.json")"
+  plan_exit=$?
+  mapfile -t plan_fields <<< "${plan_text}"
+  frames_per_process="${plan_fields[0]:-}"
+  resolution="${plan_fields[1]:-}"
+  spp="${plan_fields[2]:-}"
+  planned_base_root="${plan_fields[3]:-}"
+  planned_base_source="${plan_fields[4]:-}"
+  echo "r2p_pairs planned base_root=${planned_base_root:-unknown} source=${planned_base_source:-unknown} plan_inputs_exit=${plan_exit} job_env_R2P_BASE_ROOT=${R2P_BASE_ROOT:-unset}; cli run resolves the base root again and refuses one that differs from the planned root"
+
   if command -v jwst-gpu-budget >/dev/null 2>&1; then
     jwst-gpu-budget
     eval "$(jwst-gpu-budget --export)"
@@ -100,7 +221,21 @@ main() {
   nvidia-smi --query-gpu=uuid,name,memory.total,driver_version --format=csv,noheader
   local gpu_uuid gres
   gpu_uuid="$(nvidia-smi --query-gpu=uuid --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ')"
-  gres="$(sinfo -h -o %G 2>/dev/null | head -1)"
+
+  # the sizing record names the node GRES entry of this job's own shard type and the allocated count, never the whole node list (change plan D10)
+  local gres_text="" alloc_shards="" gres_reason="" alloc_tres="" alloc_source=""
+  local gres_fields=()
+  gres_text="$(allocation_gres "${SLURM_JOB_ID}" "${SLURMD_NODENAME:-}")"
+  mapfile -t gres_fields <<< "${gres_text}"
+  gres="${gres_fields[0]:-unknown}"
+  alloc_shards="${gres_fields[1]:-unknown}"
+  gres_reason="${gres_fields[2]:-}"
+  alloc_tres="${gres_fields[3]:-}"
+  alloc_source="${gres_fields[4]:-unknown}"
+  echo "r2p_pairs gres entry=${gres} allocated_shards=${alloc_shards} alloc_tres=${alloc_tres:-empty} alloc_source=${alloc_source} slurm_shards_on_node=${SLURM_SHARDS_ON_NODE:-unset}"
+  if [[ -n "${gres_reason}" ]]; then
+    echo "r2p_pairs gres unknown in part: ${gres_reason}; the sizing record carries gres=${gres} shards=${alloc_shards}"
+  fi
 
   # per-process and device sampler in the probe-script format: "T <epoch>", then "<pid>, <MiB>" rows, then "<util> %, <MiB> MiB" (README section 4 names the file)
   local sampler_path="${job_dir}/gpu_samples.csv"
@@ -121,28 +256,18 @@ main() {
   echo "r2p_pairs sampler pid=${sampler_pid} path=${sampler_path} cadence_s=${R2P_GPU_SAMPLE_S}"
 
   # sizing record for the preflight verdict: workers and the render settings of plan.json, every value with its source (standard section 21)
-  local sizing_path="${job_dir}/sizing.json" frames_per_process="" resolution="" spp=""
-  read -r frames_per_process resolution spp < <(cd "${harness_src}" && "${py}" - "${attempt_root}/plan.json" <<'EOF'
-import json, sys
-from r2p_harness import arms
-plan = json.load(open(sys.argv[1], encoding="utf-8"))
-s = plan["settings"]
-episodes = min(int(s["episodes"]), int(s["keep_episodes"]))
-frames = len(arms.archived_steps(int(s["max_steps"]), int(s["capture_every"]), int(s["save_mode"]))) * episodes
-print(frames, f"{s['resolution_w']}x{s['resolution_h']}", s["pt_spp"])
-EOF
-  )
-  echo "r2p_pairs sizing inputs frames_per_process=${frames_per_process} resolution=${resolution} spp=${spp} gpu_uuid=${gpu_uuid:-unknown} gres=${gres:-unknown}"
+  local sizing_path="${job_dir}/sizing.json"
+  echo "r2p_pairs sizing inputs frames_per_process=${frames_per_process:-unknown} resolution=${resolution:-unknown} spp=${spp:-unknown} gpu_uuid=${gpu_uuid:-unknown} gres=${gres} shards=${alloc_shards} plan_inputs_exit=${plan_exit}"
   if command -v jwst-gpu-preflight >/dev/null 2>&1 && [[ -n "${gpu_uuid}" && -n "${gres}" && "${frames_per_process}" =~ ^[0-9]+$ ]]; then
     jwst-gpu-preflight record --workload render --out "${sizing_path}" --uuid "${gpu_uuid}" --gres "${gres}" \
       --set "workers=${R2P_ARM_WORKERS:-1}:derived:cli.ARM_WORKERS_CONSTRAINT, arms.launcher_argv binds one stream port pair per process and no concurrent-arm ladder is measured" \
-      --set "frames_per_process=${frames_per_process}:protocol:${attempt_root}/plan.json settings max_steps capture_every save_mode episodes keep_episodes" \
+      --set "frames_per_process=${frames_per_process}:protocol:${attempt_root}/plan.json settings max_steps capture_every save_mode episodes and base save_intervals through arms.expected_frame_pairs" \
       --set "resolution=${resolution}:protocol:${attempt_root}/plan.json settings resolution_w resolution_h" \
       --set "spp=${spp}:protocol:${attempt_root}/plan.json settings pt_spp" \
-      --identity "job_id=${SLURM_JOB_ID}" --identity "attempt_id=$(basename "${attempt_root}")" --identity "shards=${SLURM_SHARDS_ON_NODE:-unknown}"
+      --identity "job_id=${SLURM_JOB_ID}" --identity "attempt_id=$(basename "${attempt_root}")" --identity "shards=${alloc_shards}"
     echo "r2p_pairs sizing record exit=$? path=${sizing_path}"
   else
-    echo "r2p_pairs: no sizing record (jwst-gpu-preflight on PATH: $(command -v jwst-gpu-preflight >/dev/null 2>&1 && echo yes || echo no), gpu_uuid=${gpu_uuid:-none}, gres=${gres:-none})"
+    echo "r2p_pairs: no sizing record (jwst-gpu-preflight on PATH: $(command -v jwst-gpu-preflight >/dev/null 2>&1 && echo yes || echo no), gpu_uuid=${gpu_uuid:-none}, gres=${gres}, frames_per_process=${frames_per_process:-none}, plan_inputs_exit=${plan_exit})"
   fi
 
   local run_start
