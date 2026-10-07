@@ -1,36 +1,137 @@
-"""We test the plan builder, the run-root policy, the plan round trip and every re-derivation load_plan applies, without touching any allocation."""
+"""We test the plan builder, the base block, the dry validation, the run-root policy, the plan round trip and every re-derivation load_plan applies, against the real base and real run outputs, without touching any allocation."""
 
 from __future__ import annotations
 
+import copy
 import getpass
+import hashlib
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
+import uuid
 from pathlib import Path
 
 import pytest
 
-from r2p_harness import pairs, schema, streams
+from r2p_harness import arms, base, pairs, schema, streams
 
 SCENARIO_KNOBS = [
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
-    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED",
+    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
+    # launcher_argv reads these when the tests build the arm argvs the base validator judges
+    "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT",
 ]
 # a scratch-shaped attempt root that build_plan accepts without creating anything on disk
 SCRATCH_ROOT = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness")
 ATTEMPT = SCRATCH_ROOT / "r2p_20261004T000000Z_deadbeef"
 OTHER_ATTEMPT = SCRATCH_ROOT / "r2p_20261005T000000Z_cafebabe"
+# probes that construct the base's storage guard need a real folder under the member's scratch
+SCRATCH_TEST_BASE = SCRATCH_ROOT / "_pytest"
+PROFILE_FILE = "base_profile.json"
 PAIR_ID = re.compile(r"^[0-9a-f]{16}$")
 ATTEMPT_ID = re.compile(r"^r2p_\d{8}T\d{6}Z_[0-9a-f]{8}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# change plan W04 and section 12 acceptance: the v1 scenario digest and the first three pairs under the base seed range
+V1_SCENARIO_DIGEST = "7a2e52a274caffb2"
+V1_PAIR_IDS = ("d8885337608b48cb", "512aa181b084c53c", "823cb591437f8a2d")
+V1_LAUNCHER_SEEDS = (194284856, 1793652487, 360475905)
+# O interface/dashboard/dashboard_config.py:61 / N interface/run_config.py:79
+BASE_SEED_RANGE = [0, 2147483647]
+ABOVE_RANGE_SEED_MAX = 4294967295
+DIRECTIONAL_SET = 'survey_mode="directional"'
+# O and N run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
+UNKNOWN_FIELD_TEXT = "Unknown configuration field"
+
+
+def _clear(mp) -> None:
+    """We clear every scenario and launch knob on a monkeypatch so the documented defaults apply."""
+    for name in SCENARIO_KNOBS:
+        mp.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
 def clean_knobs(monkeypatch):
     """We clear every scenario knob so each test starts from the documented defaults."""
-    for name in SCENARIO_KNOBS:
-        monkeypatch.delenv(name, raising=False)
+    _clear(monkeypatch)
+
+
+def _scratch_dir() -> Path:
+    """We create a fresh folder under the member's private scratch for one probe, the only place the storage guard probe runs."""
+    root = SCRATCH_TEST_BASE / f"pairs_{uuid.uuid4().hex[:8]}"
+    root.mkdir(parents=True)
+    return root
+
+
+def _git_record(root: Path) -> dict:
+    """We read the base checkout's commit and the tree id of the base subtree with git, read-only."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout.strip()
+    prefix = git("rev-parse", "--show-prefix").rstrip("/")
+    return {"commit": git("rev-parse", "HEAD"), "prefix": prefix, "subtree": git("rev-parse", f"HEAD:{prefix}")}
+
+
+def _probe(root: base.BaseRoot, settings: dict) -> dict:
+    """We take the tree digest, the profile, the storage verdict and the git record of a real base."""
+    scratch = _scratch_dir()
+    try:
+        storage = base.run_probe(root, "storage", {"scratch": scratch.as_posix(), "save_mode": settings["save_mode"], "keep_episodes": settings["keep_episodes"]})
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return {"root": root, "tree": base.tree_digest(root), "profile": base.run_probe(root, "profile"), "storage": storage, "git": _git_record(root.path)}
+
+
+def _block(probed: dict) -> dict:
+    """We compose a draft base block from the real probe documents."""
+    return pairs.base_block(probed["root"], probed["tree"], probed["profile"], probed["storage"], probed["git"], PROFILE_FILE)
+
+
+def _argvs(plan: dict) -> dict:
+    """We build every planned arm argv with the real launcher_argv, keyed by run id."""
+    return {arm["run_id"]: arms.launcher_argv(plan, pair, arm["arm"], plan["settings"])["argv"] for pair in plan["pairs"] for arm in pair["arms"]}
+
+
+def _validate(plan: dict, root: base.BaseRoot) -> dict:
+    """We let the base's own validator judge every planned arm argv."""
+    return base.run_probe(root, "validate", {"argvs": _argvs(plan)})
+
+
+def _complete(draft: dict, root: base.BaseRoot) -> dict:
+    """We dry-validate a draft plan through the real base and attach the verdict."""
+    return pairs.attach_dry_validation(draft, pairs.dry_validation_block(draft, _validate(draft, root)))
+
+
+@pytest.fixture(scope="module")
+def probed(base_root) -> dict:
+    """We probe the base under test once for this module: tree digest, profile, storage guard and git record."""
+    with pytest.MonkeyPatch.context() as mp:
+        _clear(mp)
+        settings = pairs.scenario_settings()
+    return _probe(base_root, settings)
+
+
+@pytest.fixture(scope="module")
+def complete_plan(probed) -> dict:
+    """We build one two-pair plan with the documented defaults and dry-validate it through the real base validator."""
+    with pytest.MonkeyPatch.context() as mp:
+        _clear(mp)
+        draft = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_SEED_MAX": None, "R2P_CONFIG_SET": None, "JWST_PROJECT_SEED": None}, _block(probed))
+        return _complete(draft, probed["root"])
+
+
+@pytest.fixture
+def block(probed) -> dict:
+    """We compose a fresh draft base block for one test."""
+    return _block(probed)
+
+
+@pytest.fixture
+def plan(complete_plan) -> dict:
+    """We hand each test its own copy of the dry-validated plan."""
+    return copy.deepcopy(complete_plan)
 
 
 def _tampered(path: Path, mutate) -> Path:
@@ -46,6 +147,11 @@ def _tampered(path: Path, mutate) -> Path:
 _tampered.counter = 0
 
 
+def _reseal(doc: dict) -> None:
+    """We recompute the base block digest after an edit, as a careful hand edit would, so the later checks are the ones under test."""
+    doc[pairs.BASE_BLOCK_DIGEST_KEY] = pairs.base_block_digest(doc[pairs.BASE_KEY])
+
+
 def test_policies_and_arms_match_contract():
     # README section 6 fixes the policy table and the arm labels; no version one policy consumes images
     assert set(pairs.POLICIES) == {"scripted", "bc", "ppo"}
@@ -54,31 +160,15 @@ def test_policies_and_arms_match_contract():
     assert pairs.ARMS == ("rasterized", "path_traced")
     assert pairs.RENDERER_CODE_NAMES == {"rasterized": "RealTimePathTracing", "path_traced": "PathTracing"}
     assert pairs.MODES == ("replay", "closed_loop_null", "closed_loop")
-
-
-def test_base_code_acceptance_sets_match_group2_storage():
-    # the mirrored acceptance sets equal the literals Group2Storage.__init__ and dashboard_config validate, read from the base code when it is present
-    candidates = [Path(v).expanduser() for v in (os.environ.get("R2P_BASE_ROOT"), os.environ.get("INSPECTION_ROOT")) if v] + [Path.home() / "jwst_inspect" / "autonomous" / "src" / "jwst_code"]
-    base = next((c for c in candidates if (c / "launchers" / "run_autonomous.py").is_file()), candidates[-1])
-    storage = base / "interface" / "group2" / "group2_storage.py"
-    config = base / "interface" / "dashboard" / "dashboard_config.py"
-    if not storage.is_file() or not config.is_file():
-        pytest.skip(f"base code absent: {storage} or {config}")
-    storage_text = storage.read_text(encoding="utf-8")
-    config_text = config.read_text(encoding="utf-8")
-    assert "keep_episodes not in (1, 2, 3, 4, 5)" in storage_text
-    assert "cadence_steps must be 1, 10, 50 or 100" in storage_text
-    assert "CADENCES = (1, 10, 50, 100)" in config_text
-    assert '_validate_number(value, 64, 4096, "resolution", integer=True)' in config_text
-    assert '_validate_number(capture["pt_spp"], 1, 2048, "pt_spp", integer=True)' in config_text
-    assert pairs.CAPTURE_EVERY_ACCEPTED == (1, 10, 50, 100)
-    assert pairs.KEEP_EPISODES_ACCEPTED == (1, 2, 3, 4, 5)
-    assert pairs.RESOLUTION_RANGE == (64, 4096)
-    assert pairs.PT_SPP_RANGE == (1, 2048)
+    # the mirrored base acceptance sets and their citations are gone; the probe and the base validator judge those values
+    for name in ("CAPTURE_EVERY_ACCEPTED", "SAVE_MODE_ACCEPTED", "KEEP_EPISODES_ACCEPTED", "RESOLUTION_RANGE", "PT_SPP_RANGE"):
+        assert not hasattr(pairs, name), name
+    source = Path(pairs.__file__).read_text(encoding="utf-8")
+    assert "dashboard_config" not in source and "\t" not in source and "\u2014" not in source
 
 
 def test_scenario_settings_defaults():
-    # the documented defaults of README section 3 come back when no knob is set
+    # the documented defaults of README section 3 come back when no knob is set, with no config_set key
     settings = pairs.scenario_settings()
     assert settings == {
         "scene_source": "group1", "group1_scene_mode": "jwst", "controller": "scripted", "checkpoint": "",
@@ -88,8 +178,25 @@ def test_scenario_settings_defaults():
     }
 
 
-def test_scenario_settings_reads_env_and_refuses_bad_values(monkeypatch):
-    # knobs override defaults; unaccepted cadence, save mode, resolution and controller are refused
+def test_v1_knob_set_keeps_v1_digest_and_pair_ids(v1_arm_roots, monkeypatch, block):
+    # plan W04 acceptance: the v1 knob set with an empty R2P_CONFIG_SET digests to 7a2e52a274caffb2 and pair 0 is the v1 pair, as V1/plan.json recorded them
+    v1_plan = json.loads((v1_arm_roots["rasterized"].parents[2] / "plan.json").read_text(encoding="utf-8"))
+    monkeypatch.setenv("R2P_CONFIG_SET", "")
+    settings = pairs.scenario_settings()
+    assert settings == v1_plan["settings"]
+    assert streams.scenario_digest(settings) == v1_plan["scenario_digest"] == V1_SCENARIO_DIGEST
+    draft = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert draft["scenario_digest"] == V1_SCENARIO_DIGEST
+    assert tuple(p["pair_id"] for p in draft["pairs"]) == V1_PAIR_IDS
+    assert draft["pairs"][0]["pair_id"] == v1_plan["pairs"][0]["pair_id"]
+    # the v1 pair keeps its launcher seed; pair 2 had a seed above the base range under v1 and is now reduced into it
+    assert tuple(p["launcher_seed"] for p in draft["pairs"]) == V1_LAUNCHER_SEEDS
+    assert draft["pairs"][0]["launcher_seed"] == v1_plan["pairs"][0]["launcher_seed"]
+    assert draft["seed_max"] == pairs.SEED_MAX_DEFAULT == block["seed_range"][1]
+
+
+def test_scenario_settings_reads_env_and_refuses_harness_owned_values(monkeypatch):
+    # knobs override defaults; malformed resolution, non-positive counts, negative modes, unknown controller and episodes above retention are refused
     monkeypatch.setenv("R2P_RESOLUTION", "1920 1080")
     monkeypatch.setenv("R2P_MAX_STEPS", "300")
     monkeypatch.setenv("R2P_PT_SPP", "64")
@@ -98,77 +205,211 @@ def test_scenario_settings_reads_env_and_refuses_bad_values(monkeypatch):
     monkeypatch.setenv("R2P_RESOLUTION", "1920x1080")
     with pytest.raises(ValueError, match="R2P_RESOLUTION"):
         pairs.scenario_settings()
+    monkeypatch.setenv("R2P_RESOLUTION", "1920 0")
+    with pytest.raises(ValueError, match="resolution_h=0 must be at least 1"):
+        pairs.scenario_settings()
     monkeypatch.setenv("R2P_RESOLUTION", "1920 1080")
-    monkeypatch.setenv("R2P_CAPTURE_EVERY", "25")
-    with pytest.raises(ValueError, match="R2P_CAPTURE_EVERY=25"):
+    for name, setting in (("R2P_CAPTURE_EVERY", "capture_every"), ("R2P_PT_SPP", "pt_spp"), ("R2P_MAX_STEPS", "max_steps"), ("R2P_DISPLAY_SPEED", "display_speed")):
+        monkeypatch.setenv(name, "0")
+        with pytest.raises(ValueError, match=f"{setting}=0 must be at least 1"):
+            pairs.scenario_settings()
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("R2P_SAVE_MODE", "-1")
+    with pytest.raises(ValueError, match="save_mode=-1 must be non-negative"):
         pairs.scenario_settings()
-    monkeypatch.setenv("R2P_CAPTURE_EVERY", "50")
-    monkeypatch.setenv("R2P_SAVE_MODE", "4")
-    with pytest.raises(ValueError, match="R2P_SAVE_MODE=4"):
+    monkeypatch.delenv("R2P_SAVE_MODE")
+    monkeypatch.setenv("R2P_ABORT_EVERY", "-2")
+    with pytest.raises(ValueError, match="abort_every=-2 must be non-negative"):
         pairs.scenario_settings()
-    monkeypatch.setenv("R2P_SAVE_MODE", "3")
+    monkeypatch.delenv("R2P_ABORT_EVERY")
     monkeypatch.setenv("R2P_CONTROLLER", "random")
     with pytest.raises(ValueError, match="R2P_CONTROLLER"):
         pairs.scenario_settings()
-
-
-def test_scenario_settings_refuses_base_code_ranges(monkeypatch):
-    # resolution outside 64..4096 per axis and pt_spp outside 1..2048 are refused at plan time, at both ends
-    monkeypatch.setenv("R2P_RESOLUTION", "8192 8192")
-    with pytest.raises(ValueError, match="resolution_w=8192 is outside the base code range 64..4096"):
-        pairs.scenario_settings()
-    monkeypatch.setenv("R2P_RESOLUTION", "1920 32")
-    with pytest.raises(ValueError, match="resolution_h=32 is outside"):
-        pairs.scenario_settings()
-    monkeypatch.setenv("R2P_RESOLUTION", "4096 64")
-    assert pairs.scenario_settings()["resolution_h"] == 64
-    monkeypatch.setenv("R2P_PT_SPP", "4096")
-    with pytest.raises(ValueError, match="R2P_PT_SPP=4096 is outside the base code range 1..2048"):
-        pairs.scenario_settings()
-    monkeypatch.setenv("R2P_PT_SPP", "0")
-    with pytest.raises(ValueError, match="R2P_PT_SPP=0 is outside"):
-        pairs.scenario_settings()
-    monkeypatch.setenv("R2P_PT_SPP", "2048")
-    assert pairs.scenario_settings()["pt_spp"] == 2048
-
-
-def test_scenario_settings_refuses_episodes_above_retention(monkeypatch):
-    # the base code keeps only the newest keep_episodes archives, so episodes above it would lose frames before verification
+    monkeypatch.delenv("R2P_CONTROLLER")
     monkeypatch.setenv("R2P_EPISODES", "6")
     monkeypatch.setenv("R2P_KEEP_EPISODES", "5")
     with pytest.raises(ValueError, match="R2P_EPISODES=6 exceeds R2P_KEEP_EPISODES=5"):
         pairs.scenario_settings()
-    monkeypatch.setenv("R2P_EPISODES", "3")
-    monkeypatch.setenv("R2P_KEEP_EPISODES", "2")
-    with pytest.raises(ValueError, match="R2P_EPISODES=3 exceeds R2P_KEEP_EPISODES=2"):
-        pairs.scenario_settings()
     monkeypatch.setenv("R2P_EPISODES", "5")
-    monkeypatch.setenv("R2P_KEEP_EPISODES", "5")
     assert pairs.scenario_settings()["episodes"] == 5
+    # an explicitly empty R2P_DEVICE stays empty, so the launcher omits --device and follows the base default device (DEC-8), and the scenario digest records the choice
+    default_digest = streams.scenario_digest(pairs.scenario_settings())
+    monkeypatch.setenv("R2P_DEVICE", "")
+    empty = pairs.scenario_settings()
+    assert empty["device"] == "" and streams.scenario_digest(empty) != default_digest
+    monkeypatch.setenv("R2P_DEVICE", "cuda:1")
+    assert pairs.scenario_settings()["device"] == "cuda:1"
+
+
+def test_scenario_settings_leaves_base_value_sets_to_the_base(monkeypatch, probed):
+    # values only the base can judge pass scenario_settings and are refused by the base's own profile and storage guard
+    monkeypatch.setenv("R2P_CAPTURE_EVERY", "25")
     monkeypatch.setenv("R2P_KEEP_EPISODES", "6")
-    with pytest.raises(ValueError, match="R2P_KEEP_EPISODES=6"):
-        pairs.scenario_settings()
+    settings = pairs.scenario_settings()
+    assert (settings["capture_every"], settings["keep_episodes"]) == (25, 6)
+    findings = {finding.item: finding for finding in base.check_profile(probed["profile"], settings, "livestream")}
+    assert findings["range:capture_every"].status == "fail" and findings["range:capture_every"].detected == 25, findings["range:capture_every"].as_dict()
+    scratch = _scratch_dir()
+    try:
+        storage = base.run_probe(probed["root"], "storage", {"scratch": scratch.as_posix(), "save_mode": settings["save_mode"], "keep_episodes": settings["keep_episodes"]})
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    assert all("keep_episodes" in verdict["error"] for verdict in storage["results"].values()), storage["results"]
+    with pytest.raises(ValueError, match="accepted none"):
+        base.storage_choice(storage)
 
 
-def test_build_plan_structure_and_identifiers():
-    # run ids and arm roots follow README section 4; seeds and digest follow section 5; schema_version is recorded
-    plan = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_MAX_STEPS": None})
-    assert plan["attempt_id"] == ATTEMPT.name
-    assert plan["attempt_root"] == ATTEMPT.as_posix()
-    assert plan["mode"] == "closed_loop_null"
-    assert plan["policy"] == {"policy_id": "scripted", "policy_kind": "scripted", "consumes_images": False}
-    assert plan["derivation_version"] == streams.DERIVATION_VERSION
-    assert plan["schema_version"] == schema.SCHEMA_VERSION
-    assert plan["project_seed"] == 50
-    assert plan["scenario_digest"] == streams.scenario_digest(plan["settings"])
-    assert plan["knob_snapshot"] == {"R2P_MAX_STEPS": None}
-    assert len(plan["pairs"]) == 2
-    for index, pair in enumerate(plan["pairs"]):
+def test_parse_config_set_accepts_ordered_json_edits():
+    # FIELD=JSON_VALUE edits come back in order as [field, value] pairs, and a ';' inside a JSON string stays in the value
+    assert pairs.parse_config_set("") == []
+    assert pairs.parse_config_set("   ") == []
+    assert pairs.parse_config_set(DIRECTIONAL_SET) == [["survey_mode", "directional"]]
+    edits = pairs.parse_config_set(' note="a;b" ; capture.keep_by_cadence.100=5;scripted.orbit_speed_mps=0.5;flag=false;items=[1, 2]')
+    assert edits == [["note", "a;b"], ["capture.keep_by_cadence.100", 5], ["scripted.orbit_speed_mps", 0.5], ["flag", False], ["items", [1, 2]]]
+    # sibling paths that share a name prefix but not a dotted parent do not overlap
+    assert pairs.parse_config_set("capture.archive=false;capture.archived=1;scripted.a=1;scripted.b=2") == [["capture.archive", False], ["capture.archived", 1], ["scripted.a", 1], ["scripted.b", 2]]
+
+
+@pytest.mark.parametrize("text, message", [
+    ("survey_mode", "has no '='"),
+    ("survey_mode=directional", "is not JSON"),
+    ('survey_mode="a" extra', "unexpected text"),
+    ('survey_mode="a";survey_mode="b"', r"edits 'survey_mode' \(edit 1\) and 'survey_mode' \(edit 2\) write overlapping config paths"),
+    # a later parent edit replaces an earlier child edit, and a later child edit rewrites an earlier parent, so either order is refused naming both fields
+    ("capture.archive=false;capture={}", r"edits 'capture.archive' \(edit 1\) and 'capture' \(edit 2\) write overlapping"),
+    ('scripted={};note="x";scripted.orbit_speed_mps=0.5', r"edits 'scripted' \(edit 1\) and 'scripted.orbit_speed_mps' \(edit 3\) write overlapping"),
+    ("continuous=false", "would override the harness pins"),
+    ("continuous.flag=1", "would override the harness pins"),
+    # the field the --no-u2-handoff pin sets is pinned too, since the base applies --set after the flags
+    ("u2_handoff=true", "would override the harness pins"),
+    ('bad field="x"', "is not a dotted name"),
+    ("a..b=1", "is not a dotted name"),
+    ("a=1;", "ends with an empty edit"),
+    ("a=1;;b=2", "has no '='"),
+    ("a=", "is not JSON"),
+])
+def test_parse_config_set_refuses(text, message):
+    # a malformed, overlapping or pin-overriding edit is refused with the knob named
+    with pytest.raises(ValueError, match=message) as info:
+        pairs.parse_config_set(text)
+    assert "R2P_CONFIG_SET" in str(info.value)
+
+
+def test_seed_max_enters_the_digest_only_when_changed(monkeypatch, block):
+    # a seed ceiling other than the default changes every seed, so it joins the scenario and gives new pair ids, while the default keeps the v1 digest and pair ids
+    default = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    assert pairs.SEED_MAX_KEY not in default["settings"]
+    monkeypatch.setenv("R2P_SEED_MAX", str(pairs.SEED_MAX_DEFAULT))
+    assert pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)["scenario_digest"] == default["scenario_digest"]
+    lowered_max = pairs.SEED_MAX_DEFAULT - 1
+    monkeypatch.setenv("R2P_SEED_MAX", str(lowered_max))
+    lowered = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    assert lowered["settings"][pairs.SEED_MAX_KEY] == lowered["seed_max"] == lowered_max
+    assert lowered["scenario_digest"] != default["scenario_digest"] and lowered["pairs"][0]["pair_id"] != default["pairs"][0]["pair_id"]
+
+
+def test_dry_validation_refuses_an_undone_pin_and_another_device(probed, block, plan):
+    # the real base resolves u2_handoff true when a later flag undoes the --no-u2-handoff pin, and a plan whose device differs from the one the base resolves is refused before any flight
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    pinned = [flag for flag in base.OPTIONAL_PIN_FIELDS if flag in draft["base"]["optional_pins"]]
+    if pinned:
+        undone = {run_id: [*argv, "--u2-handoff"] for run_id, argv in _argvs(draft).items()}
+        result = base.run_probe(probed["root"], "validate", {"argvs": undone})
+        assert all(verdict["ok"] and verdict["u2_handoff"] is True for verdict in result["results"].values()), result["results"]
+        with pytest.raises(ValueError, match=r"resolves u2_handoff=True .* detected against False, the value the plan pins with --no-u2-handoff"):
+            pairs.dry_validation_block(draft, result)
+    result = _validate(draft, probed["root"])
+    effective = {verdict["device_effective"] for verdict in result["results"].values()}
+    assert effective == {draft["settings"]["device"]}, effective
+    other = copy.deepcopy(draft)
+    other["settings"]["device"] = "cuda:1"
+    with pytest.raises(ValueError, match=r"resolves the physics device 'cuda:0' .* detected against the planned R2P_DEVICE='cuda:1'"):
+        pairs.dry_validation_block(other, result)
+
+
+def test_config_set_enters_the_digest_only_when_set(monkeypatch, block):
+    # an R2P_CONFIG_SET edit joins the scenario, changing the digest and pair ids, and edit order is part of the scenario
+    default = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    assert directional["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
+    assert directional["scenario_digest"] != default["scenario_digest"]
+    assert directional["pairs"][0]["pair_id"] != default["pairs"][0]["pair_id"]
+    monkeypatch.setenv("R2P_CONFIG_SET", 'survey_mode="directional";inspection_target="whole"')
+    forward = pairs.scenario_settings()
+    monkeypatch.setenv("R2P_CONFIG_SET", 'inspection_target="whole";survey_mode="directional"')
+    reverse = pairs.scenario_settings()
+    assert streams.scenario_digest(forward) != streams.scenario_digest(reverse)
+    # the edits reach the argv as --set FIELD=JSON_VALUE after the harness pins
+    assert arms.config_set_edits(forward) == ['survey_mode="directional"', 'inspection_target="whole"']
+
+
+def test_base_block_from_real_probes(probed, block):
+    # the draft block carries every schema key but the dry validation, read from the real tree digest, profile and storage guard
+    required = schema.load_schema()["documents"]["plan"]["items"]["base"]["required_keys"]
+    assert list(block) == [key for key in required if key != pairs.DRY_VALIDATION_KEY]
+    root = probed["root"]
+    assert block["contract_version"] == base.BASE_CONTRACT_VERSION
+    assert block["root"] == root.path.as_posix() and block["root_source"] == root.source
+    assert block["tree_sha256"] == probed["tree"]["sha256"] and HEX64.match(block["tree_sha256"]) and block["tree_files"] == probed["tree"]["files"] > 0
+    assert block["git"] == probed["git"] and block["git"] is not probed["git"]
+    assert block["interpreter"] == str(base.interpreter())
+    assert block["profile_file"] == PROFILE_FILE and block["profile_digest"] == base.profile_digest(probed["profile"])
+    assert block["seed_range"] == BASE_SEED_RANGE
+    assert block["session_close_supported"] is (probed["profile"].get("session_close_supported") is True)
+    assert block["storage_dir_name"] == "group2_capture"
+    assert block["save_intervals"] == {str(mode): interval for mode, interval in base.save_intervals(probed["profile"]).items()}
+    assert block["optional_pins"] == base.optional_pins(probed["profile"])
+    assert arms.save_intervals_from(block["save_intervals"]) == base.save_intervals(probed["profile"])
+
+
+def test_base_block_refuses_documents_of_another_base(probed):
+    # a profile, tree or storage document of another root, a path for the root, an empty git record, a nested profile file name and a profile without its probe run are refused
+    root, tree, profile, storage, git = probed["root"], probed["tree"], probed["profile"], probed["storage"], probed["git"]
+    elsewhere = {**profile, "base_root": "/data/shared/env"}
+    with pytest.raises(ValueError, match="the profile describes base root /data/shared/env"):
+        pairs.base_block(root, tree, elsewhere, storage, git, PROFILE_FILE)
+    with pytest.raises(ValueError, match="the tree digest describes base root"):
+        pairs.base_block(root, {**tree, "root": "/data/shared/env"}, profile, storage, git, PROFILE_FILE)
+    with pytest.raises(ValueError, match="the storage probe document carries no 'base_root'"):
+        pairs.base_block(root, tree, profile, {}, git, PROFILE_FILE)
+    with pytest.raises(ValueError, match="expects a base.BaseRoot"):
+        pairs.base_block(root.path, tree, profile, storage, git, PROFILE_FILE)
+    with pytest.raises(ValueError, match="non-empty git record"):
+        pairs.base_block(root, tree, profile, storage, {}, PROFILE_FILE)
+    with pytest.raises(ValueError, match="profile file name"):
+        pairs.base_block(root, tree, profile, storage, git, f"job/{PROFILE_FILE}")
+    with pytest.raises(ValueError, match="probe_run.interpreter"):
+        pairs.base_block(root, tree, {key: value for key, value in profile.items() if key != "probe_run"}, storage, git, PROFILE_FILE)
+
+
+def test_build_plan_structure_and_identifiers(block):
+    # run ids and arm roots follow README section 4; seeds follow the v2 derivation under seed_max; the base block is recorded with its digest
+    snapshot = {"R2P_MAX_STEPS": None}
+    draft = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, snapshot, block)
+    assert draft["attempt_id"] == ATTEMPT.name
+    assert draft["attempt_root"] == ATTEMPT.as_posix()
+    assert draft["mode"] == "closed_loop_null"
+    assert draft["policy"] == {"policy_id": "scripted", "policy_kind": "scripted", "consumes_images": False}
+    assert draft["derivation_version"] == streams.DERIVATION_VERSION
+    assert draft["schema_version"] == schema.SCHEMA_VERSION
+    assert draft["project_seed"] == 50
+    assert draft["seed_max"] == pairs.SEED_MAX_DEFAULT
+    assert draft["scenario_digest"] == streams.scenario_digest(draft["settings"])
+    assert draft["knob_snapshot"] == snapshot
+    assert draft["base"] == block and draft["base"] is not block
+    assert draft[pairs.BASE_BLOCK_DIGEST_KEY] == pairs.base_block_digest(block)
+    assert pairs.DRY_VALIDATION_KEY not in draft["base"]
+    assert list(draft)[list(draft).index("project_seed") + 1] == "seed_max"
+    modulus = streams.seed_modulus(draft["seed_max"], draft["settings"]["episodes"])
+    assert len(draft["pairs"]) == 2
+    for index, pair in enumerate(draft["pairs"]):
         assert pair["pair_index"] == index
         assert PAIR_ID.match(pair["pair_id"])
-        assert pair["pair_id"] == streams.pair_id(plan["scenario_digest"], "scripted", index)
-        assert pair["seeds"] == streams.substream_seeds(50, pair["pair_id"])
-        assert pair["launcher_seed"] == pair["seeds"]["initial_conditions"]
+        assert pair["pair_id"] == streams.pair_id(draft["scenario_digest"], "scripted", index)
+        assert pair["seeds"] == streams.substream_seeds(50, pair["pair_id"], modulus)
+        assert pair["launcher_seed"] == pair["seeds"]["initial_conditions"] <= draft["seed_max"]
+        assert pair["seed_records"] == streams.seed_records(50, pair["pair_id"], 0, 600, modulus)
         assert [r["stream"] for r in pair["seed_records"]] == list(streams.STREAMS)
         assert [a["arm"] for a in pair["arms"]] == list(pairs.ARMS)
         for arm in pair["arms"]:
@@ -176,86 +417,324 @@ def test_build_plan_structure_and_identifiers():
             assert arm["arm_root"] == (ATTEMPT / "pairs" / pair["pair_id"] / arm["arm"]).as_posix()
             assert arm["arm_root"] == pairs.arm_root_for(ATTEMPT, pair["pair_id"], arm["arm"])
             assert arm["renderer_code_name"] == pairs.RENDERER_CODE_NAMES[arm["arm"]]
-    assert plan["pairs"][0]["pair_id"] != plan["pairs"][1]["pair_id"]
-    schema.validate_document("plan", plan)
+    assert draft["pairs"][0]["pair_id"] != draft["pairs"][1]["pair_id"]
+    # a later edit of the caller's block does not reach the plan
+    block["storage_dir_name"] = "auto_capture"
+    assert draft["base"]["storage_dir_name"] == "group2_capture"
 
 
-def test_build_plan_pair_ids_independent_of_attempt_root_and_time():
+def test_build_plan_pair_ids_independent_of_attempt_root_and_time(block):
     # the same scenario and policy give the same pair ids under any attempt root and at any time
-    first = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {})
-    second = pairs.build_plan("jwst_nominal", 3, "scripted", OTHER_ATTEMPT, {})
+    first = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    second = pairs.build_plan("jwst_nominal", 3, "scripted", OTHER_ATTEMPT, {}, block)
     assert [p["pair_id"] for p in first["pairs"]] == [p["pair_id"] for p in second["pairs"]]
     assert [p["seeds"] for p in first["pairs"]] == [p["seeds"] for p in second["pairs"]]
     assert first["scenario_digest"] == second["scenario_digest"]
     assert first["pairs"][0]["arms"][0]["arm_root"] != second["pairs"][0]["arms"][0]["arm_root"]
 
 
-def test_build_plan_digest_changes_with_knob(monkeypatch):
+def test_build_plan_digest_changes_with_knob(monkeypatch, block):
     # a changed scenario knob changes the digest and every pair id
-    base = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
+    original = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
     monkeypatch.setenv("R2P_PT_SPP", "256")
-    changed = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
+    changed = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
     assert changed["settings"]["pt_spp"] == 256
-    assert changed["scenario_digest"] != base["scenario_digest"]
-    assert changed["pairs"][0]["pair_id"] != base["pairs"][0]["pair_id"]
+    assert changed["scenario_digest"] != original["scenario_digest"]
+    assert changed["pairs"][0]["pair_id"] != original["pairs"][0]["pair_id"]
 
 
-def test_build_plan_mints_attempt_id_under_run_root(monkeypatch):
+def test_build_plan_mints_attempt_id_under_run_root(monkeypatch, block):
     # with no attempt root the id follows r2p_<UTC>_<8 hex> under R2P_RUN_ROOT, and nothing is created on disk
     run_root = SCRATCH_ROOT / "r2p_tests_never_created"
     monkeypatch.setenv("R2P_RUN_ROOT", run_root.as_posix())
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", None, {})
-    assert ATTEMPT_ID.match(plan["attempt_id"]), plan["attempt_id"]
-    assert Path(plan["attempt_root"]).parent == run_root
-    assert Path(plan["attempt_root"]).name == plan["attempt_id"]
-    assert not Path(plan["attempt_root"]).exists()
-    again = pairs.build_plan("jwst_nominal", 1, "scripted", None, {})
-    assert again["attempt_id"] != plan["attempt_id"]
-    assert again["pairs"][0]["pair_id"] == plan["pairs"][0]["pair_id"]
+    first = pairs.build_plan("jwst_nominal", 1, "scripted", None, {}, block)
+    assert ATTEMPT_ID.match(first["attempt_id"]), first["attempt_id"]
+    assert Path(first["attempt_root"]).parent == run_root
+    assert Path(first["attempt_root"]).name == first["attempt_id"]
+    assert not Path(first["attempt_root"]).exists()
+    again = pairs.build_plan("jwst_nominal", 1, "scripted", None, {}, block)
+    assert again["attempt_id"] != first["attempt_id"]
+    assert again["pairs"][0]["pair_id"] == first["pairs"][0]["pair_id"]
 
 
-def test_build_plan_refuses_bad_arguments(monkeypatch):
-    # unknown policy, zero pairs, empty scenario and a controller knob that disagrees with the policy are refused
+def test_build_plan_refuses_bad_arguments(monkeypatch, block):
+    # unknown policy, zero pairs, empty scenario, a controller knob that disagrees with the policy and a missing or foreign base block are refused
     with pytest.raises(ValueError, match="policy_id='random'"):
-        pairs.build_plan("jwst_nominal", 1, "random", ATTEMPT, {})
+        pairs.build_plan("jwst_nominal", 1, "random", ATTEMPT, {}, block)
     with pytest.raises(ValueError, match="pairs >= 1"):
-        pairs.build_plan("jwst_nominal", 0, "scripted", ATTEMPT, {})
+        pairs.build_plan("jwst_nominal", 0, "scripted", ATTEMPT, {}, block)
     with pytest.raises(ValueError, match="scenario_id"):
-        pairs.build_plan(" ", 1, "scripted", ATTEMPT, {})
-    monkeypatch.setenv("R2P_CONTROLLER", "ppo")
-    with pytest.raises(ValueError, match="disagrees with R2P_CONTROLLER='ppo'"):
-        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
-    plan = pairs.build_plan("jwst_nominal", 1, "ppo", ATTEMPT, {})
-    assert plan["policy"]["policy_kind"] == "learned"
+        pairs.build_plan(" ", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="base block must be a dict"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, None)
+    with pytest.raises(ValueError, match=r"base block lacks \['storage_dir_name'\]"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {k: v for k, v in block.items() if k != "storage_dir_name"})
+    with pytest.raises(ValueError, match="contract_version 'r2p-base-contract-v0' differs"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "contract_version": "r2p-base-contract-v0"})
+    with pytest.raises(ValueError, match="root_source 'home'"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "root_source": "home"})
+    with pytest.raises(ValueError, match="seed_range"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "seed_range": [BASE_SEED_RANGE[1], BASE_SEED_RANGE[0]]})
+    with pytest.raises(ValueError, match="must be plain JSON"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "git": {"commit": object()}})
+    # version 1.1 plans Scripted only (change plan B15): bc captures nothing on the in-tree base and ppo is unverified, so both are refused before any flight
+    for learned in ("bc", "ppo"):
+        monkeypatch.setenv("R2P_CONTROLLER", learned)
+        with pytest.raises(ValueError, match=f"R2P_CONTROLLER='{learned}' is refused in version 1.1"):
+            pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+        with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in version 1.1"):
+            pairs.build_plan("jwst_nominal", 1, learned, ATTEMPT, {}, block)
+    monkeypatch.delenv("R2P_CONTROLLER")
+    assert pairs.SUPPORTED_POLICIES == ("scripted",)
 
 
-def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys):
+def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys, block):
     # a policy that declares it consumes images selects closed_loop, which version one refuses with a printed reason
     monkeypatch.setitem(pairs.POLICIES, "ppo", {"policy_kind": "learned", "consumes_images": True})
     monkeypatch.setenv("R2P_CONTROLLER", "ppo")
     assert pairs.plan_mode({"consumes_images": True}) == "closed_loop"
     assert pairs.plan_mode({"consumes_images": False}) == "closed_loop_null"
     with pytest.raises(ValueError, match="closed_loop"):
-        pairs.build_plan("jwst_nominal", 1, "ppo", ATTEMPT, {})
+        pairs.build_plan("jwst_nominal", 1, "ppo", ATTEMPT, {}, block)
     assert "refuses mode=closed_loop" in capsys.readouterr().out
 
 
-def test_build_plan_refuses_episode_seed_overflow(monkeypatch):
-    # a pair whose initial_conditions seed sits at numpy's ceiling cannot run two episodes, and the plan says so before any launch
-    real = streams.substream_seeds
+def test_build_plan_refuses_seed_max_above_the_base_range(monkeypatch, block):
+    # R2P_SEED_MAX above the range the base reports is refused with detected and expected side by side, and one below the episodes cannot derive distinct seeds
+    monkeypatch.setenv("R2P_SEED_MAX", str(ABOVE_RANGE_SEED_MAX))
+    with pytest.raises(ValueError, match=f"R2P_SEED_MAX detected {ABOVE_RANGE_SEED_MAX} against the base's {BASE_SEED_RANGE[1]}"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    monkeypatch.setenv("R2P_SEED_MAX", str(BASE_SEED_RANGE[1]))
+    assert pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)["seed_max"] == BASE_SEED_RANGE[1]
+    monkeypatch.setenv("R2P_EPISODES", "5")
+    monkeypatch.setenv("R2P_SEED_MAX", "4")
+    with pytest.raises(ValueError, match="seed_modulus refuses seed_max=4 with episodes=5"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match=r"seed range \[1, 2147483647\], detected low 1 against the derivation's 0"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "seed_range": [1, BASE_SEED_RANGE[1]]})
 
-    def ceiling_seeds(project_seed, pid):
-        seeds = real(project_seed, pid)
-        seeds["initial_conditions"] = streams.SEED_MAX
-        return seeds
 
-    monkeypatch.setattr(streams, "substream_seeds", ceiling_seeds)
-    monkeypatch.setenv("R2P_EPISODES", "1")
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
-    assert plan["pairs"][0]["launcher_seed"] == streams.SEED_MAX
-    monkeypatch.setenv("R2P_EPISODES", "2")
-    with pytest.raises(ValueError, match="above numpy's ceiling"):
-        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
+def test_build_plan_keeps_every_episode_seed_under_seed_max(monkeypatch, block):
+    # with five episodes and a small ceiling every pair's last episode seed stays at or below R2P_SEED_MAX, and the ceiling is reached
+    monkeypatch.setenv("R2P_EPISODES", "5")
+    seed_max = 9
+    monkeypatch.setenv("R2P_SEED_MAX", str(seed_max))
+    draft = pairs.build_plan("jwst_nominal", 40, "scripted", ATTEMPT, {}, block)
+    assert draft["seed_max"] == seed_max
+    last = [streams.episode_seeds(pair["launcher_seed"], 5, seed_max)[-1] for pair in draft["pairs"]]
+    assert max(last) == seed_max and min(pair["launcher_seed"] for pair in draft["pairs"]) >= 0
+    assert all(seed <= seed_max for pair in draft["pairs"] for seed in pair["seeds"].values())
+
+
+def test_dry_validation_from_the_real_validator(plan, probed):
+    # the base's own validator accepted every planned argv: one verdict per run id with its launcher seed, capture on, and one resolved config beyond the seed
+    dry = plan["base"][pairs.DRY_VALIDATION_KEY]
+    required = schema.load_schema()["documents"]["plan"]["items"]["base.dry_validation"]["required_keys"]
+    assert all(key in dry for key in required)
+    run_ids = sorted(arm["run_id"] for pair in plan["pairs"] for arm in pair["arms"])
+    assert sorted(dry["arms"]) == run_ids
+    seeds = {arm["run_id"]: pair["launcher_seed"] for pair in plan["pairs"] for arm in pair["arms"]}
+    for run_id, verdict in dry["arms"].items():
+        assert set(verdict) == set(pairs.ARM_VERDICT_KEYS) | {pairs.NORMALIZED_DIGEST_KEY}
+        assert verdict["ok"] is True and verdict["seed"] == seeds[run_id]
+        assert verdict[pairs.NORMALIZED_DIGEST_KEY] == dry["config_sha256"] and HEX64.match(verdict["config_sha256"])
+        assert verdict["device_parsed"] == plan["settings"]["device"]
+    # the two arms of a pair resolve the same raw config; different pairs differ only in the seed
+    pair_ids = [pair["pair_id"] for pair in plan["pairs"]]
+    raw = [dry["arms"][f"{pid}_{arm}"]["config_sha256"] for pid in pair_ids for arm in pairs.ARMS]
+    assert raw[0] == raw[1] and raw[2] == raw[3] and raw[0] != raw[2]
+    assert dry["capture_enabled"] is True and dry["stream"] is True and dry["continuous"] is True
+    assert dry["config"]["seed"] == pairs.SEED_TOKEN
+    assert dry["config_schema"] == probed["profile"]["run_config"]["VERSION"]
+    assert dry["episodes"] == plan["settings"]["episodes"]
+    assert HEX64.match(dry["config_sha256"])
+
+
+def test_dry_validation_block_refuses_real_refusals(monkeypatch, probed, block):
+    # capture off in headless_cameras, a pt_spp the base range refuses, a --set that overrides the seed and a missing verdict are refused with the base's own verdict
+    root = probed["root"]
+    monkeypatch.setenv("R2P_LAUNCH_MODE", "headless_cameras")
+    headless = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="capture_enabled=False stream=False"):
+        pairs.dry_validation_block(headless, _validate(headless, root))
+    monkeypatch.delenv("R2P_LAUNCH_MODE")
+    monkeypatch.setenv("R2P_PT_SPP", "4096")
+    wide = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="the base refused the argv of .* at stage 'apply' .*pt_spp"):
+        pairs.dry_validation_block(wide, _validate(wide, root))
+    monkeypatch.delenv("R2P_PT_SPP")
+    monkeypatch.setenv("R2P_CONFIG_SET", "seed=5")
+    overridden = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="resolved seed 5 for .* detected against the planned launcher seed"):
+        pairs.dry_validation_block(overridden, _validate(overridden, root))
+    monkeypatch.delenv("R2P_CONFIG_SET")
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    result = _validate(draft, root)
+    dropped = copy.deepcopy(result)
+    missing = sorted(dropped["results"])[0]
+    del dropped["results"][missing]
+    with pytest.raises(ValueError, match=f"missing \\['{missing}'\\]"):
+        pairs.dry_validation_block(draft, dropped)
+    # one arm's resolved config edited in a copy of the real result disagrees with its partner beyond the seed
+    edited = copy.deepcopy(result)
+    edited["results"][missing]["config"]["checkpoint"] = "edited"
+    with pytest.raises(ValueError, match=r"differs from .* beyond the seed at \['checkpoint'\]"):
+        pairs.dry_validation_block(draft, edited)
+    with pytest.raises(ValueError, match="results mapping"):
+        pairs.dry_validation_block(draft, {"base_root": result["base_root"]})
+    # a verdict from a base other than the planned one is refused, whatever it says
+    with pytest.raises(ValueError, match="detected against the planned base root"):
+        pairs.dry_validation_block(draft, {**result, "base_root": "/data/shared/env"})
+
+
+def _other_scene_mode(probed: dict, planned: str) -> str:
+    """We pick a scene mode the probed base offers other than the planned one, so the base itself accepts the edit."""
+    modes = sorted(mode for mode in probed["profile"]["scene_files"] if mode != planned)
+    assert modes, f"the base at {probed['root'].path} offers no scene mode beside {planned}"
+    return modes[0]
+
+
+@pytest.mark.parametrize("edit, setting", [
+    ("episode_length_steps=300", "max_steps"),
+    ("episodes=3", "episodes"),
+    ("display_speed=2", "display_speed"),
+    ('survey_mode="regions";capture.cadence_steps=50', "capture_every"),
+    ("capture.pt_spp=256", "pt_spp"),
+    ("capture.resolution=[64, 64]", "resolution_w resolution_h"),
+    ("capture.keep_by_cadence.100=2", "keep_episodes"),
+    ('group1_scene_mode="roman"', "group1_scene_mode"),
+    ('scene="simple"', "scene_source"),
+    ('controller="bc"', "controller"),
+    ('checkpoint="edited"', "checkpoint"),
+    ('capture={"pt_spp": 128}', "pt_spp"),
+])
+def test_config_set_refuses_edits_of_flag_carried_settings(monkeypatch, block, edit, setting):
+    # an edit of the run-config path of a value the harness passes by flag, or of a parent of that path, is refused before any plan exists, naming the setting and its planned value
+    monkeypatch.setenv("R2P_CONFIG_SET", edit)
+    with pytest.raises(ValueError, match="overlaps the run-config paths") as info:
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    assert f"'{setting}':" in str(info.value) and "R2P_CONFIG_SET" in str(info.value)
+
+
+def test_config_set_keeps_edits_beside_flag_carried_paths(monkeypatch, probed, block):
+    # the retention of a cadence the scenario does not fly is not passed by flag, so the base applies the edit and dry validation accepts it, until that cadence is planned
+    monkeypatch.setenv("R2P_CONFIG_SET", "capture.keep_by_cadence.50=2")
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    dry = pairs.dry_validation_block(draft, _validate(draft, probed["root"]))
+    assert dry["config"]["capture"]["keep_by_cadence"]["50"] == 2
+    assert dry["config"]["capture"]["keep_by_cadence"]["100"] == draft["settings"]["keep_episodes"]
+    monkeypatch.setenv("R2P_CAPTURE_EVERY", "50")
+    with pytest.raises(ValueError, match=r"'capture.keep_by_cadence.50'\] of the scenario settings \{'keep_episodes': 5\}"):
+        pairs.scenario_settings()
+
+
+def test_config_set_paths_refuse_malformed_settings():
+    # a recorded config_set that is not [field, value] pairs is refused before its paths are compared
+    settings = pairs.scenario_settings()
+    for bad in ({"survey_mode": "regions"}, [["survey_mode"]], ['survey_mode="regions"'], [[1, 2]]):
+        with pytest.raises(ValueError, match=r"must be a list of \[field, value\] pairs"):
+            pairs._check_config_set_paths({**settings, pairs.CONFIG_SET_KEY: bad}, "test")
+
+
+def test_dry_validation_compares_flag_carried_settings_through_the_real_validator(probed, block):
+    # an edit appended after the planned flags is applied last by the base's own validator, and dry validation refuses the resolved value against the planned setting
+    root = probed["root"]
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    settings = draft["settings"]
+    other_mode = _other_scene_mode(probed, settings["group1_scene_mode"])
+    cases = [
+        ("capture.pt_spp=256", f"the base resolved capture.pt_spp=256, detected against the scenario's pt_spp={settings['pt_spp']}"),
+        (f'group1_scene_mode="{other_mode}"', f"the base resolved group1_scene_mode='{other_mode}', detected against the scenario's group1_scene_mode='{settings['group1_scene_mode']}'"),
+        ("capture.cadence_steps=50", f"the base resolved capture.cadence_steps=50, detected against the scenario's capture_every={settings['capture_every']}"),
+        ("episode_length_steps=300", f"the base resolved episode_length_steps=300, detected against the scenario's max_steps={settings['max_steps']}"),
+        ("capture.keep_by_cadence.100=2", f"the base resolved capture.keep_by_cadence.100=2, detected against the scenario's keep_episodes={settings['keep_episodes']}"),
+        ("capture.resolution=[1920, 1080]", f"the base resolved capture.resolution=[1920, 1080], detected against the scenario's resolution_w resolution_h=[{settings['resolution_w']}, {settings['resolution_h']}]"),
+    ]
+    argvs = _argvs(draft)
+    labelled = {f"{index}|{run_id}": [*argv, base.SET_FLAG, edit] for index, (edit, _message) in enumerate(cases) for run_id, argv in argvs.items()}
+    result = base.run_probe(root, "validate", {"argvs": labelled})
+    for index, (edit, message) in enumerate(cases):
+        verdicts = {run_id: result["results"][f"{index}|{run_id}"] for run_id in argvs}
+        assert all(verdict["ok"] is True for verdict in verdicts.values()), (edit, verdicts)
+        with pytest.raises(ValueError, match=re.escape(message)):
+            pairs.dry_validation_block(draft, {**result, "results": verdicts})
+
+
+# O interface/dashboard/dashboard_config.py:252-270 / N interface/run_config.py:366-391: the base publishes no run-config field back for these launcher flags, so no --set edit reaches them
+ARGS_ONLY_SETTINGS = ("abort_every", "abort_trigger_step", "save_mode")
+
+
+# base.SETTING_CONFIG_PATHS follows O interface/dashboard/dashboard_config.py:192-211,252-270 / N interface/run_config.py:265-283,366-384, and both resolve the checkpoint after the flags at O :485 / N :632
+def test_flag_config_paths_cover_every_launch_flag_and_follow_the_real_base(monkeypatch, probed, block):
+    # every flag-carried setting moved off its default lands at its table path in the config the real base resolves, and every scenario flag is in the table or carries no run-config field
+    root = probed["root"]
+    default = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    default_config = pairs.dry_validation_block(default, _validate(default, root))["config"]
+    moved_knobs = {"R2P_EPISODES": "2", "R2P_KEEP_EPISODES": "2", "R2P_MAX_STEPS": "1200", "R2P_DISPLAY_SPEED": "2", "R2P_CAPTURE_EVERY": "50", "R2P_RESOLUTION": "1920 1080", "R2P_PT_SPP": "64", "R2P_GROUP1_SCENE_MODE": _other_scene_mode(probed, default["settings"]["group1_scene_mode"])}
+    for name, value in moved_knobs.items():
+        monkeypatch.setenv(name, value)
+    moved = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    config = pairs.dry_validation_block(moved, _validate(moved, root))["config"]
+    paths = pairs._flag_config_paths(moved["settings"])
+    unmoved = ("scene_source", "controller")
+    for key, path in sorted(paths.items()):
+        if key in pairs.PATH_ONLY_SETTINGS:
+            continue
+        value = pairs._config_value(config, path, path)
+        assert value == pairs._planned_value(moved["settings"], key), (key, path, value)
+        if key not in unmoved:
+            assert value != pairs._config_value(default_config, path, path), (key, path, value)
+    flagged = {source for source, _flag in base.LAUNCH_FLAGS if not source.startswith("harness.")}
+    assert flagged == set(paths) | set(ARGS_ONLY_SETTINGS), sorted(flagged ^ (set(paths) | set(ARGS_ONLY_SETTINGS)))
+    argv = next(iter(_argvs(default).values()))
+    result = base.run_probe(root, "validate", {"argvs": {name: [*argv, base.SET_FLAG, f"{name}=1"] for name in ARGS_ONLY_SETTINGS}})
+    for name in ARGS_ONLY_SETTINGS:
+        assert result["results"][name]["ok"] is False and UNKNOWN_FIELD_TEXT in result["results"][name]["error"], result["results"][name]
+
+
+def test_config_set_edit_judged_by_the_base(monkeypatch, probed, block, plan):
+    # a navigation edit is applied by a base whose config holds the field and refused verbatim by one that does not (DEC-7)
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    result = _validate(draft, probed["root"])
+    if plan["base"][pairs.DRY_VALIDATION_KEY]["survey_mode"] is None:
+        with pytest.raises(ValueError, match=UNKNOWN_FIELD_TEXT):
+            pairs.dry_validation_block(draft, result)
+        return
+    dry = pairs.dry_validation_block(draft, result)
+    assert dry["survey_mode"] == "directional"
+    completed = pairs.attach_dry_validation(draft, dry)
+    assert completed["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
+
+
+def test_attach_and_write_refuse_drafts_and_edited_blocks(block, plan, tmp_path):
+    # a draft is not written, a plan is dry-validated once, and a base block edited after the build is refused before attaching or writing
+    draft = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_SEED_MAX": None, "R2P_CONFIG_SET": None, "JWST_PROJECT_SEED": None}, block)
+    with pytest.raises(ValueError, match="write_plan refuses draft plan"):
+        pairs.write_plan(draft, tmp_path / "plan.json")
+    assert not (tmp_path / "plan.json").exists()
+    dry = plan["base"][pairs.DRY_VALIDATION_KEY]
+    completed = pairs.attach_dry_validation(draft, dry)
+    assert pairs.DRY_VALIDATION_KEY not in draft["base"]
+    assert completed["base"][pairs.DRY_VALIDATION_KEY] == dry
+    assert completed[pairs.BASE_BLOCK_DIGEST_KEY] == pairs.base_block_digest(completed["base"]) != draft[pairs.BASE_BLOCK_DIGEST_KEY]
+    with pytest.raises(ValueError, match="already carries a dry validation"):
+        pairs.attach_dry_validation(completed, dry)
+    edited = copy.deepcopy(draft)
+    edited["base"]["storage_dir_name"] = "auto_capture"
+    with pytest.raises(ValueError, match="base block was edited after the plan was built"):
+        pairs.attach_dry_validation(edited, dry)
+    one_pair = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    with pytest.raises(ValueError, match="dry validation covers run ids"):
+        pairs.attach_dry_validation(one_pair, dry)
+    written = copy.deepcopy(completed)
+    written["base"]["tree_files"] += 1
+    with pytest.raises(ValueError, match="base block was edited after the plan was built"):
+        pairs.write_plan(written, tmp_path / "plan.json")
+    # the dry validation judges one plan's own argvs, so a block that already carries one does not start a new plan
+    with pytest.raises(ValueError, match="takes the draft base block without dry_validation"):
+        pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {}, completed["base"])
+    assert pairs.load_plan(pairs.write_plan(completed, tmp_path / "completed.json")) == completed
 
 
 @pytest.mark.parametrize("bad", [
@@ -330,9 +809,8 @@ def test_refuse_forbidden_root_follows_symlinks(tmp_path):
     assert pairs.refuse_forbidden_root(plain, "write_plan") == plain
 
 
-def test_write_plan_honors_umask_and_is_atomic(tmp_path):
+def test_write_plan_honors_umask_and_is_atomic(plan, tmp_path):
     # the plan lands with the umask-derived mode, not mkstemp's 0600, and no temporary file survives
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
     path = tmp_path / "attempt" / "plan.json"
     written = pairs.write_plan(plan, path)
     assert written == path and path.is_file()
@@ -345,9 +823,8 @@ def test_write_plan_honors_umask_and_is_atomic(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8")) == plan
 
 
-def test_write_and_load_plan_round_trip(tmp_path):
+def test_write_and_load_plan_round_trip(plan, tmp_path):
     # a written plan reads back equal and validates; the derivations refuse pair_id, settings, seeds and missing keys
-    plan = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_RUN_ROOT": None, "JWST_PROJECT_SEED": None})
     path = tmp_path / "attempt" / "plan.json"
     pairs.write_plan(plan, path)
     loaded = pairs.load_plan(path)
@@ -380,9 +857,8 @@ def test_write_and_load_plan_round_trip(tmp_path):
         pairs.load_plan(tmp_path / "absent.json")
 
 
-def test_load_plan_refuses_edited_seeds_and_launcher_seed(tmp_path):
+def test_load_plan_refuses_edited_seeds_and_launcher_seed(plan, tmp_path):
     # launcher_seed and every seed_records entry are re-derived; an edited seed, consumed_by or note is refused
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
 
@@ -410,10 +886,173 @@ def test_load_plan_refuses_edited_seeds_and_launcher_seed(tmp_path):
     with pytest.raises(ValueError, match="recorded 3 records, derived 4"):
         pairs.load_plan(_tampered(path, drop_record))
 
+    def consistent_seed_edit(doc):
+        # every record of pair 0 agrees on a new launcher seed, but the base validated the old one
+        pair = doc["pairs"][0]
+        pair["launcher_seed"] = pair["seeds"]["initial_conditions"] = pair["launcher_seed"] + 1
+        pair["seed_records"][0]["seed"] = pair["launcher_seed"]
 
-def test_load_plan_refuses_edited_mode_and_policy(tmp_path):
+    with pytest.raises(ValueError, match="records seeds"):
+        pairs.load_plan(_tampered(path, consistent_seed_edit))
+
+
+def test_load_plan_refuses_edited_seed_max(plan, tmp_path):
+    # seed_max is the ceiling the seeds derive under: an edit is refused by the base range, by the derivation or by the knob snapshot
+    path = tmp_path / "plan.json"
+    pairs.write_plan(plan, path)
+
+    def above_range(doc):
+        doc["seed_max"] = ABOVE_RANGE_SEED_MAX
+
+    with pytest.raises(ValueError, match=f"R2P_SEED_MAX detected {ABOVE_RANGE_SEED_MAX} against the base's {BASE_SEED_RANGE[1]}"):
+        pairs.load_plan(_tampered(path, above_range))
+
+    def lower(doc):
+        # without the knob in the snapshot the settings the scenario digest covers refuse the edit, because a ceiling other than the default is part of the scenario
+        doc["seed_max"] = BASE_SEED_RANGE[1] - 1
+        del doc["knob_snapshot"]["R2P_SEED_MAX"]
+
+    with pytest.raises(ValueError, match=f"seed_max recorded {BASE_SEED_RANGE[1] - 1} but the settings the scenario digest covers give {BASE_SEED_RANGE[1]}"):
+        pairs.load_plan(_tampered(path, lower))
+
+    def lower_in_settings(doc):
+        # a ceiling written into the settings without re-deriving the digest is refused by the digest, and with it the derivation refuses the recorded seeds
+        doc["seed_max"] = BASE_SEED_RANGE[1] - 1
+        doc["settings"][pairs.SEED_MAX_KEY] = BASE_SEED_RANGE[1] - 1
+        del doc["knob_snapshot"]["R2P_SEED_MAX"]
+
+    with pytest.raises(ValueError, match="scenario_digest recorded"):
+        pairs.load_plan(_tampered(path, lower_in_settings))
+
+    def not_int(doc):
+        doc["seed_max"] = str(BASE_SEED_RANGE[1])
+
+    with pytest.raises(ValueError, match="seed_max '2147483647' is not an int"):
+        pairs.load_plan(_tampered(path, not_int))
+
+    def recomputed(doc):
+        # every seed and record re-derived under the edited ceiling still disagrees with the recorded knob
+        doc["seed_max"] = BASE_SEED_RANGE[1] - 1
+        modulus = streams.seed_modulus(doc["seed_max"], doc["settings"]["episodes"])
+        for pair in doc["pairs"]:
+            pair["seeds"] = streams.substream_seeds(doc["project_seed"], pair["pair_id"], modulus)
+            pair["launcher_seed"] = pair["seeds"]["initial_conditions"]
+            pair["seed_records"] = streams.seed_records(doc["project_seed"], pair["pair_id"], 0, 600, modulus)
+
+    with pytest.raises(ValueError, match=f"seed_max recorded {BASE_SEED_RANGE[1] - 1} but the knob snapshot resolves R2P_SEED_MAX to {BASE_SEED_RANGE[1]}"):
+        pairs.load_plan(_tampered(path, recomputed))
+
+    def bad_snapshot(doc):
+        doc["knob_snapshot"]["R2P_SEED_MAX"] = "max"
+
+    with pytest.raises(ValueError, match="R2P_SEED_MAX='max' does not cast to int"):
+        pairs.load_plan(_tampered(path, bad_snapshot))
+
+
+def test_load_plan_refuses_edited_base_block(plan, tmp_path):
+    # any hand edit of the base block breaks its digest, and an edit resealed with a new digest is still refused by the check it breaks
+    path = tmp_path / "plan.json"
+    pairs.write_plan(plan, path)
+
+    def storage_name(doc):
+        doc["base"]["storage_dir_name"] = "auto_capture"
+
+    with pytest.raises(ValueError, match="base block was edited after the plan was built"):
+        pairs.load_plan(_tampered(path, storage_name))
+
+    def drop_digest(doc):
+        del doc[pairs.BASE_BLOCK_DIGEST_KEY]
+
+    with pytest.raises(ValueError, match="records the base block and its digest at build time"):
+        pairs.load_plan(_tampered(path, drop_digest))
+
+    def drop_dry(doc):
+        del doc["base"][pairs.DRY_VALIDATION_KEY]
+
+    with pytest.raises(ValueError, match="missing required key 'dry_validation'"):
+        pairs.load_plan(_tampered(path, drop_dry))
+
+    def drop_profile_digest(doc):
+        del doc["base"]["profile_digest"]
+
+    with pytest.raises(ValueError, match="missing required key 'profile_digest'"):
+        pairs.load_plan(_tampered(path, drop_profile_digest))
+
+    def foreign_contract(doc):
+        doc["base"]["contract_version"] = "r2p-base-contract-v0"
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="contract_version"):
+        pairs.load_plan(_tampered(path, foreign_contract))
+
+    def narrower_range(doc):
+        doc["base"]["seed_range"] = [0, 1000]
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="R2P_SEED_MAX detected 2147483647 against the base's 1000"):
+        pairs.load_plan(_tampered(path, narrower_range))
+
+    def dry_seed(doc):
+        verdict = next(iter(doc["base"][pairs.DRY_VALIDATION_KEY]["arms"].values()))
+        verdict["seed"] += 1
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="dry validation resolved seed .* detected against the planned launcher seed"):
+        pairs.load_plan(_tampered(path, dry_seed))
+
+    def dry_refused(doc):
+        verdict = next(iter(doc["base"][pairs.DRY_VALIDATION_KEY]["arms"].values()))
+        verdict["ok"] = False
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="is not ok"):
+        pairs.load_plan(_tampered(path, dry_refused))
+
+    def dry_capture_off(doc):
+        doc["base"][pairs.DRY_VALIDATION_KEY]["capture_enabled"] = False
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="capture_enabled=False"):
+        pairs.load_plan(_tampered(path, dry_capture_off))
+
+    def dry_config(doc):
+        doc["base"][pairs.DRY_VALIDATION_KEY]["config"]["display_speed"] += 1
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="dry validation config digests to"):
+        pairs.load_plan(_tampered(path, dry_config))
+
+    def dry_config_resealed(section, field, value):
+        # a consistent edit of the recorded config, its digest and every arm digest still disagrees with the scenario it was planned from
+        def mutate(doc):
+            dry = doc["base"][pairs.DRY_VALIDATION_KEY]
+            (dry["config"][section] if section else dry["config"])[field] = value
+            dry["config_sha256"] = hashlib.sha256(streams.canonical_json(dry["config"]).encode("utf-8")).hexdigest()
+            for verdict in dry["arms"].values():
+                verdict[pairs.NORMALIZED_DIGEST_KEY] = dry["config_sha256"]
+            _reseal(doc)
+        return mutate
+
+    for section, field, value, message in (
+        (None, "episode_length_steps", 2401, "the base resolved episode_length_steps=2401, detected against the scenario's max_steps=2400"),
+        ("capture", "pt_spp", 256, "the base resolved capture.pt_spp=256, detected against the scenario's pt_spp=128"),
+        (None, "group1_scene_mode", "roman", "the base resolved group1_scene_mode='roman', detected against the scenario's group1_scene_mode='jwst'"),
+        (None, "scene", "simple", "the base resolved scene='simple', detected against the scenario's scene_source='group1'"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            pairs.load_plan(_tampered(path, dry_config_resealed(section, field, value)))
+
+    def dry_extra_arm(doc):
+        arms_map = doc["base"][pairs.DRY_VALIDATION_KEY]["arms"]
+        arms_map["f" * 16 + "_rasterized"] = copy.deepcopy(next(iter(arms_map.values())))
+        _reseal(doc)
+
+    with pytest.raises(ValueError, match="dry validation covers run ids"):
+        pairs.load_plan(_tampered(path, dry_extra_arm))
+
+
+def test_load_plan_refuses_edited_mode_and_policy(plan, tmp_path):
     # mode is re-derived from the policy table; a plan relabeled closed_loop or replay, or a policy claiming images, is refused
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
 
@@ -450,9 +1089,8 @@ def test_load_plan_refuses_edited_mode_and_policy(tmp_path):
         pairs.load_plan(_tampered(path, set_controller))
 
 
-def test_load_plan_refuses_perception_action_even_when_consistent(tmp_path, monkeypatch):
+def test_load_plan_refuses_perception_action_even_when_consistent(plan, tmp_path, monkeypatch):
     # a plan whose policy table legitimately consumes images derives closed_loop, which load_plan refuses in version one
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
     monkeypatch.setitem(pairs.POLICIES, "scripted", {"policy_kind": "scripted", "consumes_images": True})
@@ -465,9 +1103,8 @@ def test_load_plan_refuses_perception_action_even_when_consistent(tmp_path, monk
         pairs.load_plan(_tampered(path, consistent_closed_loop))
 
 
-def test_load_plan_refuses_edited_roots_and_ids(tmp_path):
+def test_load_plan_refuses_edited_roots_and_ids(plan, tmp_path):
     # attempt_root, attempt_id, arm_root, run_id, renderer_code_name and pair order are re-derived or policy-checked
-    plan = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {})
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
 
@@ -502,10 +1139,13 @@ def test_load_plan_refuses_edited_roots_and_ids(tmp_path):
     with pytest.raises(ValueError, match="differs from the attempt_root name"):
         pairs.load_plan(_tampered(path, wrong_attempt_id))
 
-    def foreign_arm_root(doc):
-        doc["pairs"][0]["arms"][0]["arm_root"] = "/data/scratch/someone_else/evil"
+    # a foreign scratch root composed at runtime, so no private path literal sits in source
+    foreign = (SCRATCH_ROOT.parents[2] / f"{getpass.getuser()}_other" / "evil").as_posix()
 
-    with pytest.raises(ValueError, match="records arm_root '/data/scratch/someone_else/evil'"):
+    def foreign_arm_root(doc):
+        doc["pairs"][0]["arms"][0]["arm_root"] = foreign
+
+    with pytest.raises(ValueError, match=f"records arm_root '{re.escape(foreign)}'"):
         pairs.load_plan(_tampered(path, foreign_arm_root))
 
     def swap_renderer_token(doc):
@@ -539,17 +1179,16 @@ def test_load_plan_refuses_edited_roots_and_ids(tmp_path):
         pairs.load_plan(_tampered(path, drop_arm))
 
 
-def test_load_plan_refuses_version_and_project_seed_edits(tmp_path):
-    # schema_version and derivation_version must be this harness's; project_seed must agree with the knob snapshot even when seeds are recomputed
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {"JWST_PROJECT_SEED": None})
+def test_load_plan_refuses_version_and_snapshot_edits(plan, tmp_path):
+    # schema_version and derivation_version must be this harness's; project_seed and config_set must agree with the knob snapshot even when seeds are recomputed
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
 
-    def future_schema(doc):
-        doc["schema_version"] = "r2p-records-v2"
+    def old_schema(doc):
+        doc["schema_version"] = "r2p-records-v1"
 
-    with pytest.raises(ValueError, match="schema_version 'r2p-records-v2' differs from this harness 'r2p-records-v1'"):
-        pairs.load_plan(_tampered(path, future_schema))
+    with pytest.raises(ValueError, match="schema_version 'r2p-records-v1' differs from this harness 'r2p-records-v2'"):
+        pairs.load_plan(_tampered(path, old_schema))
 
     def drop_schema_version(doc):
         del doc["schema_version"]
@@ -557,18 +1196,19 @@ def test_load_plan_refuses_version_and_project_seed_edits(tmp_path):
     with pytest.raises(ValueError, match="missing required key 'schema_version'"):
         pairs.load_plan(_tampered(path, drop_schema_version))
 
-    def future_derivation(doc):
-        doc["derivation_version"] = "r2p-seeds-v2"
+    def old_derivation(doc):
+        doc["derivation_version"] = "r2p-seeds-v1"
 
-    with pytest.raises(ValueError, match="derivation_version 'r2p-seeds-v2'"):
-        pairs.load_plan(_tampered(path, future_derivation))
+    with pytest.raises(ValueError, match="derivation_version 'r2p-seeds-v1' differs from this harness 'r2p-seeds-v2'"):
+        pairs.load_plan(_tampered(path, old_derivation))
 
     def recomputed_project_seed(doc):
         doc["project_seed"] = 51
-        pid = doc["pairs"][0]["pair_id"]
-        doc["pairs"][0]["seeds"] = streams.substream_seeds(51, pid)
-        doc["pairs"][0]["launcher_seed"] = doc["pairs"][0]["seeds"]["initial_conditions"]
-        doc["pairs"][0]["seed_records"] = streams.seed_records(51, pid, 0, 600)
+        modulus = streams.seed_modulus(doc["seed_max"], doc["settings"]["episodes"])
+        for pair in doc["pairs"]:
+            pair["seeds"] = streams.substream_seeds(51, pair["pair_id"], modulus)
+            pair["launcher_seed"] = pair["seeds"]["initial_conditions"]
+            pair["seed_records"] = streams.seed_records(51, pair["pair_id"], 0, 600, modulus)
 
     with pytest.raises(ValueError, match="project_seed recorded 51 but the knob snapshot resolves JWST_PROJECT_SEED to 50"):
         pairs.load_plan(_tampered(path, recomputed_project_seed))
@@ -579,51 +1219,42 @@ def test_load_plan_refuses_version_and_project_seed_edits(tmp_path):
     with pytest.raises(ValueError, match="does not cast to int"):
         pairs.load_plan(_tampered(path, bad_snapshot_seed))
 
+    def config_set_snapshot(doc):
+        doc["knob_snapshot"]["R2P_CONFIG_SET"] = DIRECTIONAL_SET
 
-def test_load_plan_accepts_project_seed_from_snapshot(tmp_path, monkeypatch):
-    # a plan built with JWST_PROJECT_SEED set records that seed and loads when the snapshot carries the same value
+    with pytest.raises(ValueError, match="settings config_set \\[\\] differ from the knob snapshot R2P_CONFIG_SET"):
+        pairs.load_plan(_tampered(path, config_set_snapshot))
+
+
+def test_load_plan_accepts_project_seed_and_config_set_from_snapshot(tmp_path, monkeypatch, probed, plan):
+    # a plan built with JWST_PROJECT_SEED and R2P_CONFIG_SET set records both and loads when the snapshot carries the same values
     monkeypatch.setenv("JWST_PROJECT_SEED", "7")
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {"JWST_PROJECT_SEED": "7"})
-    assert plan["project_seed"] == 7
-    path = tmp_path / "plan.json"
-    pairs.write_plan(plan, path)
-    assert pairs.load_plan(path) == plan
-    without = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
-    pairs.write_plan(without, tmp_path / "plan2.json")
-    assert pairs.load_plan(tmp_path / "plan2.json") == without
+    edits = DIRECTIONAL_SET if plan["base"][pairs.DRY_VALIDATION_KEY]["survey_mode"] is not None else ""
+    monkeypatch.setenv("R2P_CONFIG_SET", edits)
+    draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {"JWST_PROJECT_SEED": "7", "R2P_CONFIG_SET": edits, "R2P_SEED_MAX": None}, _block(probed))
+    assert draft["project_seed"] == 7
+    seeded = _complete(draft, probed["root"])
+    pairs.write_plan(seeded, tmp_path / "plan.json")
+    assert pairs.load_plan(tmp_path / "plan.json") == seeded
+    pairs.write_plan(plan, tmp_path / "plan2.json")
+    assert pairs.load_plan(tmp_path / "plan2.json") == plan
 
 
-def test_load_plan_refuses_episode_seed_overflow(tmp_path, monkeypatch):
-    # a plan whose episodes would reseed past numpy's ceiling is refused at load as at build
-    real = streams.substream_seeds
-
-    def ceiling_seeds(project_seed, pid):
-        seeds = real(project_seed, pid)
-        seeds["initial_conditions"] = streams.SEED_MAX
-        return seeds
-
-    monkeypatch.setattr(streams, "substream_seeds", ceiling_seeds)
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
-    path = tmp_path / "plan.json"
-    pairs.write_plan(plan, path)
-    assert pairs.load_plan(path) == plan
-
-    def two_episodes(doc):
-        doc["settings"]["episodes"] = 2
-        doc["settings"]["keep_episodes"] = 5
-        doc["scenario_digest"] = streams.scenario_digest(doc["settings"])
-        for index, pair in enumerate(doc["pairs"]):
-            pair["pair_id"] = streams.pair_id(doc["scenario_digest"], "scripted", index)
-            pair["seeds"] = streams.substream_seeds(50, pair["pair_id"])
-            pair["launcher_seed"] = pair["seeds"]["initial_conditions"]
-
-    with pytest.raises(ValueError, match="above numpy's ceiling"):
-        pairs.load_plan(_tampered(path, two_episodes))
+def test_load_plan_refuses_v1_plans_naming_both_versions(v1_arm_roots, probe_arm_roots):
+    # plan W04 acceptance: the real v1 plan and both v1.1 probe plans were written by harness v1 and are refused naming the derivation and schema versions
+    plans = [v1_arm_roots["rasterized"].parents[2] / "plan.json"] + [root.parents[2] / "plan.json" for root in probe_arm_roots.values()]
+    for path in plans:
+        assert path.is_file(), path
+        with pytest.raises(ValueError) as info:
+            pairs.load_plan(path)
+        message = str(info.value)
+        assert "schema_version 'r2p-records-v1' differs from this harness 'r2p-records-v2'" in message, message
+        assert "derivation_version 'r2p-seeds-v1' differs from this harness 'r2p-seeds-v2'" in message, message
+        assert "never migrated" in message
 
 
-def test_write_plan_refuses_forbidden_target_and_invalid_plan(tmp_path):
+def test_write_plan_refuses_forbidden_target_and_invalid_plan(plan, tmp_path):
     # writing under the shared tree or a published group root is refused before any file is touched, and an invalid plan is refused
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
     with pytest.raises(ValueError, match="refuses"):
         pairs.write_plan(plan, Path("/data/shared/agent_logs/plan.json"))
     with pytest.raises(ValueError, match="published group root /data/groups/digital_twin"):
@@ -633,3 +1264,24 @@ def test_write_plan_refuses_forbidden_target_and_invalid_plan(tmp_path):
     with pytest.raises(ValueError, match="missing required key 'pairs'"):
         pairs.write_plan(broken, tmp_path / "plan.json")
     assert not (tmp_path / "plan.json").exists()
+
+
+def test_plan_flow_on_the_gitlab_base(old_base_root, tmp_path, monkeypatch):
+    # the GitLab base, named by R2P_TEST_OLD_BASE_ROOT, yields its own base block, a dry-validated plan with the same pair ids and seeds, and a clean round trip
+    monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
+    root = base.resolve_base_root()
+    assert root.source == base.SOURCE_KNOB
+    probed_old = _probe(root, pairs.scenario_settings())
+    draft = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, _block(probed_old))
+    assert draft["scenario_digest"] == V1_SCENARIO_DIGEST
+    assert tuple(p["pair_id"] for p in draft["pairs"]) == V1_PAIR_IDS
+    assert tuple(p["launcher_seed"] for p in draft["pairs"]) == V1_LAUNCHER_SEEDS
+    assert draft["base"]["root_source"] == base.SOURCE_KNOB and draft["base"]["seed_range"] == BASE_SEED_RANGE
+    completed = _complete(draft, root)
+    dry = completed["base"][pairs.DRY_VALIDATION_KEY]
+    assert dry["capture_enabled"] is True and dry["survey_mode"] is None and dry["u2_handoff"] is None
+    assert pairs.load_plan(pairs.write_plan(completed, tmp_path / "plan.json")) == completed
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
+    with pytest.raises(ValueError, match=UNKNOWN_FIELD_TEXT):
+        pairs.dry_validation_block(directional, _validate(directional, root))

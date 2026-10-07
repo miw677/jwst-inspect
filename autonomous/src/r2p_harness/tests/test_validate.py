@@ -1,75 +1,100 @@
-"""We test the acceptance checks against attempt roots arranged from real probe runs by symlink, with receipts from the real verifier, the real identity document, collect-shaped exports and real accounting rows, skipping when a real artifact is absent."""
+"""We test the nine acceptance checks against attempt roots arranged by symlink from real runs (the v1 proof pair on the GitLab base, the v1.1 livestream probe arm on the in-tree base, the older probe runs), with plans dry-validated by the real base, receipts from the real verifier, identities hashed from the real base and exports built by the real record readers."""
 
 from __future__ import annotations
 
+import contextlib
+import getpass
 import json
-import shutil
-from pathlib import Path
 import os
+import shutil
+import uuid
+from pathlib import Path
 
 import pytest
 
-from r2p_harness import arms, cli, divergence, export, identity, pairs, records, schema, slurm, streams, validate
+from r2p_harness import arms, base, cli, divergence, export, identity, pairs, records, schema, slurm, streams, validate
+from r2p_harness.knobs import knob_str
 
-# README section 2 resolves the base code through identity.default_base_root (R2P_BASE_ROOT, INSPECTION_ROOT, team clone); the checkout the fact reports read is the last resort on this workstation
-# README section 2 resolves the base root from R2P_BASE_ROOT, then INSPECTION_ROOT, then the team default clone path; tests skip when none holds the launcher
-_BASE_CANDIDATES = [Path(v).expanduser() for v in (os.environ.get("R2P_BASE_ROOT"), os.environ.get("INSPECTION_ROOT")) if v] + [Path.home() / "jwst_inspect" / "autonomous" / "src" / "jwst_code"]
-FACT_REPORT_BASE = next((c for c in _BASE_CANDIDATES if (c / "launchers" / "run_autonomous.py").is_file()), _BASE_CANDIDATES[-1])
-FACTORY = Path("/data/groups/benchmark/source/src/generation")
-LEGACY_POINTER = Path("/data/shared/assets/jwst_inspect_scene_v1.usd")
 SCENARIO_KNOBS = (
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
-    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED",
-    "R2P_DIVERGENCE_TOLERANCE", "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_REPLAY_SOURCE_ARM", "R2P_HASH_CHUNK_BYTES",
-    "R2P_FACTORY_ROOT", "R2P_HARNESS_REPO",
+    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
+    "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_DIVERGENCE_TOLERANCE", "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL",
+    "R2P_REPLAY_SOURCE_ARM", "R2P_HASH_CHUNK_BYTES", "R2P_HARNESS_REPO",
 )
+# the only run roots the harness accepts are the member's private scratch and the team run folder
+SCRATCH_TEST_BASE = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_pytest")
+PROFILE_FILE = "base_profile.json"
 # the older probe runs flew 300 steps at 1920x1080; every other scenario knob keeps its documented default
 PROBE_MAX_STEPS = "300"
 PROBE_RESOLUTION = "1920 1080"
-PROBE_LAUNCHER_SEED = 50
 # agent4.md (scheduler) section 5 verified job 10138 as COMPLETED with one step; section 6 names the cancelled sampler steps of jobs 9905 to 9910
 COMPLETED_JOB = "10138"
 CANCELLED_SAMPLER_JOB = "9905"
+# the v1.1 livestream probe keeps its accounting as sacct text beside its attempt; the first cell of its first row is the job id
+PROBE_SACCT_FILE = "sacct.txt"
+# change plan Check 1: the two v1 arm manifests differ in exactly these many flattened keys before normalization
+V1_RAW_MANIFEST_DIFFERENCES = 12
+# the non-volatile key the swap test exchanges between the two v1 manifests, and a volatile one the normalization drops
+SWAPPED_KEY = ("arguments", "run_id")
+VOLATILE_KEY = ".".join(base.VOLATILE_MANIFEST_KEYS[0])
 # an explanation whose only named groups are the agreeing ones, the shape the phrase check must refuse
 AGREEING_ONLY_EXPLANATION = "At step 1 the arms differ somewhere; observation, timing, action fields agree."
 needs_sacct = pytest.mark.skipif(shutil.which("sacct") is None, reason="sacct not on PATH")
 
 
+def _clear(mp) -> None:
+    """We clear every scenario, launch and collect knob on a monkeypatch so the documented defaults apply."""
+    for name in SCENARIO_KNOBS:
+        mp.delenv(name, raising=False)
+
+
 @pytest.fixture(autouse=True)
 def clean_knobs(monkeypatch):
     """We clear every knob the plan, the collector and the checks read so each test starts from the documented defaults."""
-    for name in SCENARIO_KNOBS:
-        monkeypatch.delenv(name, raising=False)
+    _clear(monkeypatch)
 
 
-def _base_root() -> Path:
-    """We resolve the base code as README section 2 does, then fall back to the checkout the fact reports read, and skip naming the knob when neither holds the capture module."""
-    candidates = [identity.default_base_root(), FACT_REPORT_BASE]
-    for candidate in candidates:
-        if (candidate / identity.CAPTURE_MODULE).is_file():
-            return candidate
-    pytest.skip(f"base code absent: set R2P_BASE_ROOT to the jwst_code directory; tried {[c.as_posix() for c in candidates]}")
+@contextlib.contextmanager
+def _scratch_dir(prefix: str):
+    """We yield a fresh folder under the member's private scratch for a module's attempts and remove it, never the linked real runs, afterwards."""
+    try:
+        SCRATCH_TEST_BASE.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        pytest.skip(f"private scratch not writable: {SCRATCH_TEST_BASE} ({exc})")
+    root = SCRATCH_TEST_BASE / f"{prefix}_{uuid.uuid4().hex[:8]}"
+    root.mkdir()
+    try:
+        yield root
+    finally:
+        # rmtree unlinks a symlink without following it, so the real runs the attempts link stay untouched
+        shutil.rmtree(root, ignore_errors=True)
 
 
-@pytest.fixture
-def real_base() -> Path:
-    """We point at the real base code, Factory root and legacy scene pointer the identity document hashes, skipping when any is absent."""
-    base = _base_root()
-    if not (FACTORY / identity.FACTORY_REPLICATOR).is_file():
-        pytest.skip(f"Factory root absent: {FACTORY}")
-    if not LEGACY_POINTER.is_file():
-        pytest.skip(f"legacy scene pointer absent: {LEGACY_POINTER}")
-    return base
+def _probe(root: base.BaseRoot, scratch: Path) -> dict:
+    """We take the tree digest, the profile, the storage verdict and the git record of a real base, the inputs of its plan base block."""
+    with pytest.MonkeyPatch.context() as mp:
+        _clear(mp)
+        settings = pairs.scenario_settings()
+    storage_dir = scratch / f"storage_probe_{uuid.uuid4().hex[:8]}"
+    storage_dir.mkdir()
+    storage = base.run_probe(root, "storage", {"scratch": storage_dir.as_posix(), "save_mode": settings["save_mode"], "keep_episodes": settings["keep_episodes"]})
+    return {"root": root, "tree": base.tree_digest(root), "profile": base.run_probe(root, "profile"), "storage": storage, "git": identity.git_identity(root.path)}
 
 
-def _write_plan(root: Path, scenario: str) -> dict:
-    """We build and write a one-pair scripted plan under ROOT with the job and exports directories the plan step creates."""
-    plan = pairs.build_plan(scenario, 1, "scripted", root, {})
-    pairs.write_plan(plan, root / validate.PLAN_FILE)
+def _write_plan(attempt_root: Path, probed: dict, scenario: str) -> dict:
+    """We build a one-pair scripted plan under ATTEMPT_ROOT for the current knobs, let the real base validate every arm argv, write it with the profile and the job and exports folders the plan step creates, and load it back."""
+    attempt_root.mkdir(parents=True, exist_ok=True)
+    block = pairs.base_block(probed["root"], probed["tree"], probed["profile"], probed["storage"], probed["git"], PROFILE_FILE)
+    draft = pairs.build_plan(scenario, 1, "scripted", attempt_root, {}, block)
+    argvs = {arm["run_id"]: arms.launcher_argv(draft, pair, arm["arm"], draft["settings"])["argv"] for pair in draft["pairs"] for arm in pair["arms"]}
+    verdicts = base.run_probe(probed["root"], "validate", {"argvs": argvs})
+    plan = pairs.attach_dry_validation(draft, pairs.dry_validation_block(draft, verdicts))
+    pairs.write_plan(plan, attempt_root / validate.PLAN_FILE)
+    export.atomic_write_json(attempt_root / PROFILE_FILE, probed["profile"])
     for sub in (validate.JOB_DIR, validate.EXPORTS_DIR):
-        (root / sub).mkdir(exist_ok=True)
-    return plan
+        (attempt_root / sub).mkdir(exist_ok=True)
+    return pairs.load_plan(attempt_root / validate.PLAN_FILE)
 
 
 def _arm(plan: dict, label: str) -> dict:
@@ -77,134 +102,262 @@ def _arm(plan: dict, label: str) -> dict:
     return {entry["arm"]: entry for entry in plan["pairs"][0]["arms"]}[label]
 
 
-def _link_run(plan: dict, label: str, source_root: Path) -> dict:
-    """We arrange a real capture run into the README section 4 arm layout by linking its metrics and image archive."""
-    source = records.find_run_dir(source_root)
+def _source_metrics(arm_root: Path) -> Path:
+    """We return the one launcher metrics folder under a real arm root."""
+    found = sorted((Path(arm_root) / arms.RUN_DIR).glob(f"*/{arms.METRICS_DIR}"))
+    if len(found) != 1:
+        pytest.fail(f"expected one metrics folder under {Path(arm_root) / arms.RUN_DIR}, detected {[p.as_posix() for p in found]}")
+    return found[0]
+
+
+def _link_run(plan: dict, label: str, source_arm_root: Path) -> dict:
+    """We arrange a real capture run into the planned arm by linking its metrics folder and its image archive, so the output map finds both by basename under the attempt."""
+    source = records.find_run_dir(source_arm_root)
     arm = _arm(plan, label)
     run_dir = Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"]
     run_dir.mkdir(parents=True)
     (run_dir / arms.METRICS_DIR).symlink_to(source["metrics"], target_is_directory=True)
-    (run_dir / arms.STORAGE_DIR).symlink_to(source["storage_root"], target_is_directory=True)
+    (run_dir / Path(source["storage_root"]).name).symlink_to(source["storage_root"], target_is_directory=True)
     return arm
 
 
-def _link_metrics(plan: dict, label: str, source_root: Path) -> dict:
-    """We link only the metrics directory of a real run, for a run that captured no images."""
+def _link_metrics(plan: dict, label: str, metrics: Path) -> dict:
+    """We link only the metrics folder of a real run, for a run that captured no images or a check that reads telemetry alone."""
+    if not (Path(metrics) / base.STATUS_FILE).is_file():
+        pytest.skip(f"real metrics absent: {metrics}")
     arm = _arm(plan, label)
-    metrics = source_root / "metrics"
-    if not (metrics / records.TELEMETRY_FILE).is_file():
-        pytest.skip(f"real telemetry absent: {metrics}")
     run_dir = Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"]
     run_dir.mkdir(parents=True)
     (run_dir / arms.METRICS_DIR).symlink_to(metrics, target_is_directory=True)
     return arm
 
 
-def _write_verified_receipt(plan: dict, arm: dict, source_root: Path | None) -> dict:
-    """We judge a linked run with the real verifier and write its receipt; wall clock and exit status stay None because the harness did not launch this run."""
+def _write_verified_receipt(plan: dict, arm: dict, source) -> dict:
+    """We judge a linked arm with the real verifier and write its receipt; wall clock and exit status stay None because the harness launched none of these runs."""
     arm_root = Path(arm["arm_root"])
     arm_root.mkdir(parents=True, exist_ok=True)
-    verdict = arms.verify_arm(arm_root, plan["settings"])
+    verdict = arms.verify_arm(arm_root, plan["settings"], plan["base"]["save_intervals"])
     receipt = {
-        "pair_id": plan["pairs"][0]["pair_id"],
-        "arm": arm["arm"],
-        "run_id": arm["run_id"],
-        "wall_s": None,
-        "exit_status": None,
-        "started_utc": None,
-        "ended_utc": None,
-        "accepted": verdict["accepted"],
-        "reasons": verdict["reasons"],
-        "paths": verdict["paths"],
-        "counts": verdict["counts"],
-        "launched_by_harness": False,
-        "arranged_from": None if source_root is None else source_root.as_posix(),
+        "pair_id": plan["pairs"][0]["pair_id"], "arm": arm["arm"], "run_id": arm["run_id"],
+        "wall_s": None, "exit_status": None, "started_utc": None, "ended_utc": None,
+        "accepted": verdict["accepted"], "reasons": verdict["reasons"], "paths": verdict["paths"], "counts": verdict["counts"],
+        "control_ownership": verdict["control_ownership"]["status"], "launched_by_harness": False,
+        "arranged_from": None if source is None else Path(source).as_posix(),
     }
     arms.write_receipt(arm_root, receipt)
     return receipt
 
 
-def _write_identity(root: Path, plan: dict, base: Path) -> dict:
-    """We write identity.json in the shape cli run writes it, from the real base code, Factory root and scene pointer."""
-    inputs = identity.input_identity(base, FACTORY, plan["settings"])
-    renderer = identity.renderer_settings(plan["settings"], FACTORY, base)
-    harness_repo = cli.harness_repo()
-    document = {
-        "schema_version": schema.SCHEMA_VERSION,
-        "attempt_id": plan["attempt_id"],
-        "recorded_utc": cli.utc_now(),
-        "slurm_job_id": "",
-        "base_root": base.as_posix(),
-        "factory_root": FACTORY.as_posix(),
-        "harness_repo": harness_repo.as_posix(),
-        "launch_mode": "",
-        "base_identity": identity.git_identity(base),
-        "harness_identity": identity.harness_identity(harness_repo),
-        "inputs": inputs,
-        "renderer_settings": renderer,
-        "renderer_settings_digest": identity.renderer_settings_digest(renderer),
+def _identity_document(plan: dict, probed: dict, settings: dict, effective: str, requested: str) -> dict:
+    """We hash the real inputs of the base for SETTINGS with the Factory at EFFECTIVE in the identity.json shape cli run writes."""
+    inputs = identity.input_identity(probed["root"], probed["profile"], settings, effective, requested)
+    renderer = identity.renderer_settings(settings, effective, probed["profile"])
+    return {
+        "schema_version": schema.SCHEMA_VERSION, "attempt_id": plan["attempt_id"], "slurm_job_id": "",
+        "base_root": probed["root"].path.as_posix(), "launch_mode": arms.launch_mode(),
+        "base_identity": inputs["base_git"], "harness_identity": identity.harness_identity(),
+        "inputs": inputs, "renderer_settings": renderer, "renderer_settings_digest": identity.renderer_settings_digest(renderer),
         "pin_mismatches": identity.pin_check(inputs),
     }
-    identity.write_identity(root / validate.IDENTITY_FILE, document)
-    return document
 
 
-def _telemetry_rows(arm: dict) -> tuple[Path, list[dict]]:
-    """We read the telemetry an arm exposes through the harness layout."""
-    path = Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR / records.TELEMETRY_FILE
-    return path, records.read_csv_rows(path)
+def _pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, receipt: dict, run: dict, step: records.LauncherTable, episode: records.LauncherTable, job_id: str) -> dict:
+    """We join plan, base block, identity, receipt and the run's own manifest and status into one pair_manifest row of README section 7."""
+    settings, seeds, policy, block = plan["settings"], pair["seeds"], plan["policy"], plan["base"]
+    manifest = json.loads(Path(run["manifest"]).read_text(encoding="utf-8"))
+    status = json.loads(Path(run["status"]).read_text(encoding="utf-8"))
+    runtime = manifest.get("runtime") or {}
+    conditions = validate.effective_conditions(arm["arm_root"], base.output_map(run["metrics"]))
+    row = {
+        "pair_id": pair["pair_id"], "pair_index": pair["pair_index"], "mode": plan["mode"], "scenario_id": plan["scenario_id"], "scenario_digest": plan["scenario_digest"],
+        "policy_id": policy["policy_id"], "policy_kind": policy["policy_kind"], "policy_consumes_images": policy["consumes_images"],
+        "arm": arm["arm"], "renderer_arm_label": arm["arm"], "renderer_code_name": arm["renderer_code_name"], "project_seed": plan["project_seed"],
+        "seed_initial_conditions": seeds["initial_conditions"], "seed_faults": seeds["faults"], "seed_sensing_noise": seeds["sensing_noise"], "seed_policy_sampling": seeds["policy_sampling"],
+        "seed_derivation_version": plan["derivation_version"], "launcher_seed": pair["launcher_seed"],
+        **{key: settings[key] for key in ("episodes", "max_steps", "capture_every", "resolution_w", "resolution_h", "pt_spp", "save_mode", "scene_source", "group1_scene_mode", "controller", "checkpoint")},
+        "launch_mode": identity_doc["launch_mode"], "base_code_commit": identity_doc["base_identity"]["commit"], "base_code_dirty": identity_doc["base_identity"]["dirty"],
+        "harness_commit": identity_doc["harness_identity"]["commit"], "harness_dirty": identity_doc["harness_identity"]["dirty"],
+        **identity_doc["inputs"]["summary"],
+        "renderer_settings_digest": identity_doc["renderer_settings_digest"],
+        "isaac_sim_version": runtime.get("isaac_sim_version", ""), "isaac_lab_version": runtime.get("isaac_lab_version", ""),
+        "telemetry_schema": manifest.get("telemetry_schema", ""), "episode_schema": manifest.get("episode_schema", ""), "observation_version": manifest.get("observation_version", ""),
+        "run_id": arm["run_id"], "slurm_job_id": job_id, "status_state": status.get("state", ""), "saved_rows": status.get("saved_rows", ""),
+        "frame_pairs": receipt["counts"]["frame_pairs"], "accepted": receipt["accepted"], "acceptance_reasons": "; ".join(receipt["reasons"]),
+        "wall_s": receipt["wall_s"], "exit_status": receipt["exit_status"],
+        "base_root_source": block["root_source"], "base_tree_sha256": block["tree_sha256"], "base_profile_digest": block["profile_digest"],
+        **{name: base.manifest_field(manifest, name, "") for name in ("config_schema", "survey_mode", "inspection_target", "continuous", "simulation_device", "policy_device", "factory_root_effective", "runtime_assets_manifest_sha256")},
+        "telemetry_header_sha256": step.header_sha256, "episode_header_sha256": episode.header_sha256,
+        "effective_conditions_sha256": conditions["sha256"], "lifecycle": receipt.get("lifecycle", ""), "control_ownership": receipt["control_ownership"],
+    }
+    return row
 
 
-def _write_divergence(root: Path, plan: dict, arm_a: dict, arm_b: dict) -> dict:
-    """We compare the two arms' telemetry with the divergence module at the documented tolerance and write divergence.csv."""
-    path_a, rows_a = _telemetry_rows(arm_a)
-    path_b, rows_b = _telemetry_rows(arm_b)
+def _collect(root: Path, plan: dict, identity_doc: dict, sacct_rows: list) -> dict:
+    """We build every export table of README section 7 from the accepted arms with the real record readers, with one launcher header per pass-through table, and the run receipt document, and write them under exports/."""
+    exports = root / validate.EXPORTS_DIR
+    tables = {name: [] for name in schema.tables()}
+    headers: dict[str, list[str]] = {}
+    tables["identity_records"] = identity.identity_records(identity_doc["inputs"])
+    source_arm = knob_str("R2P_REPLAY_SOURCE_ARM", pairs.ARMS[0])
     tolerance = divergence.divergence_tolerance()
-    result = divergence.compare_steps(rows_a, rows_b, tolerance)
-    row = divergence.divergence_row(plan["pairs"][0]["pair_id"], plan["mode"], arm_a["arm"], arm_b["arm"], result, tolerance, divergence.telemetry_data_sha256(path_a), divergence.telemetry_data_sha256(path_b))
-    export.write_csv(root / validate.EXPORTS_DIR / "divergence.csv", [row], schema.columns("divergence"))
-    return result
+    job_id = sacct_rows[0][validate.SACCT_ID_COLUMN] if sacct_rows else ""
+    receipt_arms = []
+    for pair in plan["pairs"]:
+        pid = pair["pair_id"]
+        tables["seed_records"].extend(pair["seed_records"])
+        telemetry = {}
+        for arm in pair["arms"]:
+            arm_root = Path(arm["arm_root"])
+            receipt = arms.load_receipt(arm_root)
+            assert receipt is not None and receipt["accepted"] is True, f"arranged arm {arm_root} was not accepted: {receipt}"
+            run = records.find_run_dir(arm_root)
+            # README section 5: the source arm yields both modes, and the record readers select the capture-step subset themselves in replay mode
+            modes = (plan["mode"], records.REPLAY_MODE) if arm["arm"] == source_arm else (plan["mode"],)
+            launcher_tables = {}
+            for mode in modes:
+                for name, reader in (("step_records", records.step_records), ("episode_records", records.episode_records)):
+                    table = reader(pid, arm["arm"], mode, run)
+                    if headers.setdefault(name, table.header) != table.header:
+                        pytest.fail(f"arm {arm_root} {name} header differs from the attempt's first header; one attempt carries one launcher header")
+                    tables[name].extend(table.rows)
+                    launcher_tables[name] = table
+                frames = records.frame_records(pid, arm["arm"], mode, run, plan["settings"], image_root=root)
+                tables["frame_records"].extend(frames)
+                if mode == records.REPLAY_MODE:
+                    tables["frame_divergence"].extend(divergence.frame_divergence_rows(frames, root=root))
+            telemetry[arm["arm"]] = Path(run["telemetry"])
+            tables["pair_manifest"].append(_pair_manifest_row(plan, pair, arm, identity_doc, receipt, run, launcher_tables["step_records"], launcher_tables["episode_records"], job_id))
+            receipt_arms.append({"pair_id": pid, "arm": arm["arm"], "run_id": arm["run_id"], "wall_s": receipt["wall_s"], "exit_status": receipt["exit_status"], "max_rss_kib": None, "gpu_peak_process_mib": None, "accepted": receipt["accepted"], "lifecycle": receipt.get("lifecycle")})
+        arm_a, arm_b = pairs.ARMS
+        rows_a, rows_b = records.read_csv_rows(telemetry[arm_a]), records.read_csv_rows(telemetry[arm_b])
+        result = divergence.compare_steps(rows_a, rows_b, tolerance)
+        tables["divergence"].append(divergence.divergence_row(pid, plan["mode"], arm_a, arm_b, result, tolerance, divergence.telemetry_data_sha256(telemetry[arm_a]), divergence.telemetry_data_sha256(telemetry[arm_b])))
+    for name, rows in tables.items():
+        header = headers.get(name)
+        schema.validate_table(name, rows, passthrough=header)
+        export.write_csv(exports / f"{name}{validate.TABLE_SUFFIX}", rows, schema.columns(name, header))
+    # the harness launched none of these arms, so the job, sampler and probe fields are recorded absent rather than invented
+    receipt_doc = {
+        "attempt_id": plan["attempt_id"], "job_identity": None, "sacct_rows": sacct_rows, "workers_requested": None, "workers_effective": None,
+        "arms": receipt_arms, "gpu_summary": None, "probe_path": None, "sampler_path": None,
+        "harness_identity": identity_doc["harness_identity"], "base_identity": identity_doc["base_identity"],
+    }
+    schema.validate_document("run_receipt", receipt_doc)
+    export.atomic_write_json(exports / validate.RUN_RECEIPT_FILE, receipt_doc)
+    return {"headers": headers, "tables": {name: len(rows) for name, rows in tables.items()}}
 
 
-def _rewrite_table(root: Path, name: str, keep) -> int:
-    """We rewrite one export table keeping the rows KEEP accepts and return the row count written."""
-    path = root / validate.EXPORTS_DIR / f"{name}.csv"
-    rows = [row for row in records.read_csv_rows(path) if keep(row)]
-    export.write_csv(path, rows, schema.columns(name))
-    return len(rows)
-
-
-def _write_sacct(root: Path, job_id: str) -> list[dict]:
-    """We store the real accounting rows of JOB_ID where the receipt step writes them, skipping when sacct answers nothing."""
-    rows = slurm.sacct_rows(job_id)
-    if not rows:
-        pytest.skip(f"sacct returned no rows for job {job_id}")
-    export.atomic_write_json(root / validate.JOB_DIR / validate.SACCT_FILE, rows)
-    return rows
-
-
-@pytest.fixture
-def null_attempt(scratch_tmp_root, monkeypatch, old_group1_run_roots, headless_run_root, real_base) -> tuple[Path, dict]:
-    """We arrange a real same-configuration pair (webrtc group1 run and headless group1 run) as one attempt, judge both arms with the real verifier, write the real identity document and let cli collect build every export."""
-    monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
-    monkeypatch.setenv("R2P_RESOLUTION", PROBE_RESOLUTION)
-    root = scratch_tmp_root / "null_attempt"
-    root.mkdir()
-    plan = _write_plan(root, "null_probe_1920")
-    arm_a = _link_run(plan, "rasterized", old_group1_run_roots[1])
-    arm_b = _link_run(plan, "path_traced", headless_run_root)
-    for arm, source in ((arm_a, old_group1_run_roots[1]), (arm_b, headless_run_root)):
+def _arranged_attempt(scratch: Path, probed: dict, sources: dict, sacct_rows: list, name: str) -> dict:
+    """We plan one pair on the probed base, link each arm to its real source arm, judge both with the real verifier, hash the real identity at the effective Factory root the base resolved, store the real accounting and collect every export."""
+    root = scratch / name
+    plan = _write_plan(root, probed, name)
+    for label, source in sources.items():
+        arm = _link_run(plan, label, source)
         receipt = _write_verified_receipt(plan, arm, source)
         assert receipt["accepted"] is True, receipt["reasons"]
-    _write_identity(root, plan, real_base)
-    export.atomic_write_json(root / validate.JOB_DIR / cli.JOB_IDENTITY_FILE, slurm.job_identity())
-    cli.main(["collect", "--attempt", root.as_posix()])
-    return root, plan
+    effective = plan["base"]["dry_validation"]["factory_root_effective"]
+    identity_doc = _identity_document(plan, probed, plan["settings"], effective, knob_str("R2P_FACTORY_ROOT", ""))
+    identity.write_identity(root / validate.IDENTITY_FILE, identity_doc)
+    if sacct_rows:
+        export.atomic_write_json(root / validate.JOB_DIR / validate.SACCT_FILE, sacct_rows)
+    collected = _collect(root, plan, identity_doc, sacct_rows)
+    return {"root": root, "plan": plan, "identity": identity_doc, "probed": probed, "sources": sources, "sacct_rows": sacct_rows, **collected}
 
 
 def _by_name(report: dict) -> dict:
     """We index the report's checks by name."""
     return {check["name"]: check for check in report["checks"]}
+
+
+def _rewrite_table(root: Path, name: str, keep) -> int:
+    """We rewrite one export table under its own written header keeping the rows KEEP accepts, and return the row count written."""
+    path = root / validate.EXPORTS_DIR / f"{name}{validate.TABLE_SUFFIX}"
+    header = validate.AttemptInputs(root).header(name)
+    rows = [row for row in records.read_csv_rows(path) if keep(row)]
+    export.write_csv(path, rows, header)
+    return len(rows)
+
+
+@contextlib.contextmanager
+def _restored(*paths: Path):
+    """We keep the bytes of every file in PATHS and put them back after the block, so one module attempt serves every mutation test."""
+    saved = {path: path.read_bytes() for path in paths}
+    try:
+        yield
+    finally:
+        for path, data in saved.items():
+            path.write_bytes(data)
+
+
+@pytest.fixture(scope="module")
+def module_scratch():
+    """We hold one private scratch folder for the attempts of this module."""
+    with _scratch_dir("validate") as root:
+        yield root
+
+
+@pytest.fixture(scope="module")
+def probed(base_root, module_scratch) -> dict:
+    """We probe the base under test once for this module."""
+    return _probe(base_root, module_scratch)
+
+
+@pytest.fixture(scope="module")
+def v11_attempt(base_root, probe_arm_roots, probed, module_scratch) -> dict:
+    """We arrange the v1.1 livestream probe arm (job 11103) on the in-tree base as both arms of its own pair, with the job's real accounting when sacct answers."""
+    if base_root.source != base.SOURCE_IN_TREE:
+        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not the in-tree base the v1.1 probe flew")
+    source = probe_arm_roots["livestream"]
+    source_plan = json.loads((source.parents[2] / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    sacct_text = (source.parents[2] / PROBE_SACCT_FILE).read_text(encoding="utf-8").splitlines()
+    job_id = sacct_text[1].split("|")[0]
+    sacct_rows = slurm.sacct_rows(job_id)
+    with pytest.MonkeyPatch.context() as mp:
+        _clear(mp)
+        mp.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
+        assert pairs.scenario_settings() == source_plan["settings"], "the v1.1 probe flew settings the knobs here do not reproduce"
+        attempt = _arranged_attempt(module_scratch, probed, {label: source for label in pairs.ARMS}, sacct_rows, "v11_livestream_both_arms")
+    attempt["source_plan"] = source_plan
+    attempt["job_id"] = job_id
+    return attempt
+
+
+@pytest.fixture(scope="module")
+def v1_attempt(old_base_root, v1_arm_roots, module_scratch) -> dict:
+    """We arrange the two arms of the v1 proof pair (job 10451) on the GitLab base it ran on, with the job's own stored accounting."""
+    v1_root = v1_arm_roots["rasterized"].parents[2]
+    sacct_rows = json.loads((v1_root / validate.JOB_DIR / validate.SACCT_FILE).read_text(encoding="utf-8"))
+    with pytest.MonkeyPatch.context() as mp:
+        _clear(mp)
+        mp.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
+        probed_old = _probe(old_base_root, module_scratch)
+        attempt = _arranged_attempt(module_scratch, probed_old, dict(v1_arm_roots), sacct_rows, "v1_proof_pair")
+    attempt["v1_plan"] = json.loads((v1_root / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    return attempt
+
+
+def _assert_all_nine_pass(report: dict, accounting: bool = True) -> dict:
+    """We require every check to pass or be not applicable, the accounting check to wait provisionally when ACCOUNTING is false, and no evidence path to name the private tree the attempt ran in."""
+    checks = _by_name(report)
+    assert [check["name"] for check in report["checks"]] == list(validate.CHECK_NAMES)
+    for name, check in checks.items():
+        expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
+        if name == "clean_headless_export" and not accounting:
+            assert check["status"] == validate.STATUS_NOT_RUN and "provisional" in check["details"], check["details"]
+            continue
+        assert check["status"] == expected, f"{name}: {check['details']}"
+    if accounting:
+        assert report["overall"] == validate.OVERALL_PASS
+        assert report["counts"] == {"pass": 8, "fail": 0, "not_applicable": 1, "not_run": 0}
+    private = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
+    leaks = [(check["name"], prefix) for check in report["checks"] for prefix in private if prefix in check["details"] or any(prefix in path for path in check["evidence"])]
+    assert leaks == [], leaks
+    return checks
+
+
+def _published(text: str, root: Path) -> str:
+    """We render expected TEXT the way the published report renders details: attempt paths relative, the base root and home as tokens."""
+    return validate.public_text(text, root, validate.public_path_tokens(validate.AttemptInputs(root)))
 
 
 def test_run_checks_empty_root_marks_everything_not_run(tmp_path):
@@ -226,11 +379,10 @@ def test_run_checks_empty_root_marks_everything_not_run(tmp_path):
         validate.run_checks(tmp_path / "absent")
 
 
-def test_run_checks_plan_only(scratch_tmp_root):
-    # a planned attempt that never ran answers the firewall question from the plan and leaves every other check not_run
+def test_run_checks_plan_only(scratch_tmp_root, probed):
+    # a planned attempt that never ran answers the firewall question from the plan and leaves every other check not_run, the pin check naming identity.json
     root = scratch_tmp_root / "planned"
-    root.mkdir()
-    plan = _write_plan(root, "planned_only")
+    plan = _write_plan(root, probed, "planned_only")
     report = validate.run_checks(root)
     checks = _by_name(report)
     assert report["attempt_id"] == plan["attempt_id"] and report["plan_present"] is True
@@ -241,148 +393,407 @@ def test_run_checks_plan_only(scratch_tmp_root):
     for name in validate.CHECK_NAMES:
         if name != "truth_firewall":
             assert checks[name]["status"] == validate.STATUS_NOT_RUN, name
-    assert "arm_receipt.json" in checks["clean_headless_export"]["details"]
+    assert arms.RECEIPT_NAME in checks["clean_headless_export"]["details"]
+    assert validate.IDENTITY_FILE in checks["inputs_pinned"]["details"] and "identity_records.csv" in checks["inputs_pinned"]["details"]
     assert report["overall"] == validate.OVERALL_FAIL
 
 
-def test_run_checks_arranged_null_pair(null_attempt):
-    # the collect-shaped export of two real same-configuration runs passes the null control, trace, modes, pairing, schema and pin checks; the start check fails only on the seed the old runs were given and the export check waits for accounting
-    root, plan = null_attempt
-    exports = root / validate.EXPORTS_DIR
-    assert (exports / export.MANIFEST_NAME).is_file() and (exports / export.README_NAME).is_file()
-    report = validate.run_checks(root)
-    checks = _by_name(report)
-    assert checks["null_control"]["status"] == validate.STATUS_PASS, checks["null_control"]["details"]
-    assert f"tolerance={divergence.TOLERANCE_DEFAULT}" in checks["null_control"]["details"]
-    assert checks["divergence_trace"]["status"] == validate.STATUS_PASS, checks["divergence_trace"]["details"]
-    modes = checks["modes_distinguishable"]
-    assert modes["status"] == validate.STATUS_PASS, modes["details"]
-    assert "modes=['closed_loop_null', 'replay']" in modes["details"]
-    assert "null_groups=2 replay_step_groups=1 replay_frame_groups=1" in modes["details"]
-    step_rows = records.read_csv_rows(exports / "step_records.csv")
-    replay_steps = sorted(int(r["step"]) for r in step_rows if r["mode"] == validate.REPLAY_MODE)
-    replay_frames = sorted({int(r["control_step"]) for r in records.read_csv_rows(exports / "frame_records.csv") if r["mode"] == validate.REPLAY_MODE})
-    assert replay_steps == [s for s in replay_frames if s >= validate.FIRST_TELEMETRY_STEP]
-    assert {r["arm"] for r in step_rows if r["mode"] == validate.REPLAY_MODE} == {"rasterized"}
-    assert checks["frame_pairing"]["status"] == validate.STATUS_PASS, checks["frame_pairing"]["details"]
-    assert "captured_steps=9" in checks["frame_pairing"]["details"]
-    assert checks["schema_valid"]["status"] == validate.STATUS_PASS, checks["schema_valid"]["details"]
-    pinned = checks["inputs_pinned"]
-    assert pinned["status"] == validate.STATUS_PASS, pinned["details"]
-    identity_doc = json.loads((root / validate.IDENTITY_FILE).read_text(encoding="utf-8"))
-    identity_rows = identity.identity_records(identity_doc["inputs"])
-    assert len(records.read_csv_rows(exports / "identity_records.csv")) == len(identity_rows)
-    pinned_count = sum(1 for r in identity_rows if r["expected_sha256"])
-    assert f"rows={len(identity_rows)} pinned={pinned_count} matching={pinned_count}" in pinned["details"]
-    pointer = identity_doc["inputs"]["scene"]["pointers"][0]
-    assert f"scene_version={pointer['version_path']}" in pinned["details"]
-    if pointer["resolved_is_current"] is False:
-        assert "scene_is_current=false" in pinned["details"] and "flag: the legacy scene pointer resolved to" in pinned["details"]
-        assert f"current_version={pointer['current_version_path']}" in pinned["details"]
-    else:
-        assert "flag:" not in pinned["details"]
-    assert checks["truth_firewall"]["status"] == validate.STATUS_NOT_APPLICABLE
-    export_check = checks["clean_headless_export"]
-    assert export_check["status"] == validate.STATUS_NOT_RUN
-    assert "inputs missing (1)" in export_check["details"] and validate.SACCT_FILE in export_check["details"]
-    assert "arms=2 receipts=2 accepted=2" in export_check["details"] and "provisional" in export_check["details"]
-    assert sum(1 for path in export_check["evidence"] if path.endswith(arms.RECEIPT_NAME)) == 2
+def test_effective_conditions_of_the_v1_arms_agree(v1_arm_roots):
+    # change plan Check 1: the two real v1 manifests differ in 12 flattened keys as written and in none once each arm's root, run id and capture folder are tokens
+    found = {}
+    for label, arm_root in v1_arm_roots.items():
+        outputs = base.output_map(_source_metrics(arm_root))
+        found[label] = validate.effective_conditions(arm_root, outputs)
+        assert found[label]["capture_stream"].startswith("group2_capture_")
+    arm_a, arm_b = pairs.ARMS
+    raw_a = json.loads(found[arm_a]["manifest_path"].read_text(encoding="utf-8"))
+    raw_b = json.loads(found[arm_b]["manifest_path"].read_text(encoding="utf-8"))
+    raw = validate.manifest_differences(raw_a, raw_b)
+    assert len(raw) == V1_RAW_MANIFEST_DIFFERENCES, [key for key, _, _ in raw]
+    assert VOLATILE_KEY in [key for key, _, _ in raw] and ".".join(SWAPPED_KEY) in [key for key, _, _ in raw]
+    assert validate.manifest_differences(found[arm_a]["normalized"], found[arm_b]["normalized"]) == []
+    assert found[arm_a]["sha256"] == found[arm_b]["sha256"]
+
+
+def test_matching_start_names_every_route_difference_of_real_v11_manifests(probe_arm_roots, tmp_path):
+    # the livestream and headless_cameras arms of one v1.1 pair differ in stream, capture and launch arguments, and every such key is named with both values
+    inputs = validate.AttemptInputs(tmp_path)
+    routes = {"rasterized": probe_arm_roots["livestream"], "path_traced": probe_arm_roots["headless_cameras"]}
+    pair = {"pair_id": probe_arm_roots["livestream"].parent.name, "arms": []}
+    for label, arm_root in routes.items():
+        metrics = _source_metrics(arm_root)
+        pair["arms"].append({"arm": label, "arm_root": arm_root.as_posix(), "run_id": metrics.parent.name})
+    evidence: list[str] = []
+    found, differing, verified, problems = validate._compare_conditions(inputs, pair, {}, evidence)
+    assert found == len(pairs.ARMS) and differing > 0 and verified == 0 and len(problems) == 1, problems
+    stream_key, capture_key, runtime_key = ".".join(base.MANIFEST_FIELDS["stream"]), ".".join(base.MANIFEST_FIELDS["capture_enabled"]), ".".join(base.CAPTURE_RUNTIME_PATH)
+    for key in (stream_key, capture_key, runtime_key):
+        assert f"'{key}'" in problems[0], key
+    assert f"{stream_key}: rasterized true versus path_traced false" in problems[0]
+    assert f"{capture_key}: rasterized true versus path_traced false" in problems[0]
+    # the headless manifest carries no runtime.group2_capture key at all, so that side is named absent
+    assert f"{runtime_key}: rasterized {{" in problems[0] and f"versus path_traced {validate.ABSENT_TEXT}" in problems[0]
+    assert f"in {differing} keys" in problems[0]
+    assert len(evidence) == len(pairs.ARMS) and all(path.endswith(base.MANIFEST_FILE) for path in evidence)
+
+
+def test_matching_start_holds_conditions_cells_to_each_arms_own_record(probe_arm_roots, tmp_path):
+    # with the livestream run standing for both arms, a written pair_manifest digest must equal the one recomputed from that arm's manifest; the headless run's real digest stands for a stale or foreign cell
+    inputs = validate.AttemptInputs(tmp_path)
+    source, foreign = probe_arm_roots["livestream"], probe_arm_roots["headless_cameras"]
+    run_id = _source_metrics(source).parent.name
+    pid = source.parent.name
+    pair = {"pair_id": pid, "arms": [{"arm": label, "arm_root": source.as_posix(), "run_id": run_id} for label in pairs.ARMS]}
+    own = validate.effective_conditions(source, base.output_map(_source_metrics(source)))["sha256"]
+    stale = validate.effective_conditions(foreign, base.output_map(_source_metrics(foreign)))["sha256"]
+    assert own != stale
+    arm_a, arm_b = pairs.ARMS
+    column = validate.CONDITIONS_COLUMN
+
+    def compare(cell_a: str, cell_b: str) -> tuple[int, list[str]]:
+        """We compare the pair with the two given cells and return the cells verified and the problems."""
+        found, differing, verified, problems = validate._compare_conditions(inputs, pair, {(pid, arm_a): cell_a, (pid, arm_b): cell_b}, [])
+        assert found == len(pairs.ARMS) and differing == 0
+        return verified, problems
+
+    assert compare(own, own) == (2, [])
+    assert compare("", "") == (0, [])
+    # two equal cells that name another flight's conditions pass the agreement test and fail against each arm's own record
+    verified, problems = compare(stale, stale)
+    assert verified == 2 and problems == [f"pair {pid} arm {label}: pair_manifest {column} detected {stale} expected {own}, the sha256 recomputed from the arm's own normalized {base.MANIFEST_FILE}" for label in pairs.ARMS]
+    # disagreeing cells are named as a pair and the wrong one against its record
+    verified, problems = compare(own, stale)
+    assert verified == 2 and problems == [
+        f"pair {pid}: pair_manifest {column} differs between arms, {arm_a} {own} versus {arm_b} {stale}",
+        f"pair {pid} arm {arm_b}: pair_manifest {column} detected {stale} expected {own}, the sha256 recomputed from the arm's own normalized {base.MANIFEST_FILE}",
+    ]
+    # one written cell and one empty cell leave the pair's claim half made
+    verified, problems = compare(own, "")
+    assert verified == 1 and problems == [f"pair {pid}: pair_manifest {column} is filled for ['{arm_a}'] and empty for ['{arm_b}']; a pair carries the digest for both arms or for neither"]
+
+
+def test_effective_conditions_refuses_a_run_without_its_manifest(tmp_path):
+    # a metrics folder that holds no manifest.json cannot be normalized, and the refusal names what the output map found
+    metrics = tmp_path / arms.RUN_DIR / "run_x" / arms.METRICS_DIR
+    metrics.mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match=f"no {base.MANIFEST_FILE} for arm root"):
+        validate.effective_conditions(tmp_path, base.output_map(metrics))
+
+
+def test_v11_arranged_attempt_passes_every_check(v11_attempt):
+    # the in-tree base's livestream run stands for both arms: every check passes, the launcher headers are v11 and v12, and the scene is pinned through the lock chain from the team snapshot
+    root, plan, doc = v11_attempt["root"], v11_attempt["plan"], v11_attempt["identity"]
+    source_pair = v11_attempt["source_plan"]["pairs"][0]
+    assert plan["pairs"][0]["pair_id"] == source_pair["pair_id"] and plan["pairs"][0]["launcher_seed"] == source_pair["launcher_seed"]
+    accounting = bool(v11_attempt["sacct_rows"])
+    checks = _assert_all_nine_pass(validate.run_checks(root), accounting)
+    modulus = streams.seed_modulus(plan["seed_max"], plan["settings"]["episodes"])
+    assert f"manifests_compared=1 manifest_keys_differing=0 seed_modulus={modulus} problems=0" in checks["matching_start"]["details"]
+    # every pair_manifest conditions cell collect wrote was recomputed from its arm's own manifest
+    assert f"conditions_cells_verified={len(pairs.ARMS)} " in checks["matching_start"]["details"]
+    headers = v11_attempt["headers"]
+    source_metrics = _source_metrics(v11_attempt["sources"]["rasterized"])
+    with open(base.output_map(source_metrics)["telemetry"], newline="", encoding="utf-8") as fh:
+        telemetry_header = fh.readline().rstrip("\r\n").split(",")
+    assert headers["step_records"] == telemetry_header
+    schema_details = checks["schema_valid"]["details"]
+    assert f"step_records launcher_columns={len(headers['step_records'])} header_sha256={base.header_sha256(telemetry_header)[:16]}" in schema_details
+    assert f"episode_records launcher_columns={len(headers['episode_records'])}" in schema_details
+    manifest = json.loads((source_metrics / base.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert f"telemetry_schema=['{manifest['telemetry_schema']}']" in schema_details and f"episode_schema=['{manifest['episode_schema']}']" in schema_details
+    pinned = checks["inputs_pinned"]["details"]
+    pointer = doc["inputs"]["scene"]["pointers"][0]
+    chain = pointer["chain"]
+    rewritten = sum(1 for hop in chain if hop["source_sha256"] and hop["sha256"] != hop["source_sha256"])
+    assert pointer["resolution_method"] == base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is True and rewritten >= 1
+    assert f"scene_version={pointer['version_path']} scene_method={base.METHOD_LOCK_CHAIN} scene_hops={len(chain)} scene_is_current=true" in pinned
+    assert _published(f"main_entry={doc['inputs']['scene']['main_entry']} factory_root_effective={doc['inputs']['factory_root_effective']} arms_cross_checked=2", root) in pinned
+    assert "profile_pins=4 " in pinned and "pin_check_mismatches=0" in pinned
+    assert f"flag: the run composed {pointer['pointer_path']}, a team snapshot copy outside the published version {pointer['version_path']}, which it reaches through {len(chain)} lock hop(s)" in pinned
+    assert f"{rewritten} of them are rewritten copies" in pinned and "retired asset version" not in pinned
+    if not accounting:
+        pytest.skip(f"sacct returned no rows for job {v11_attempt['job_id']}, so the accounting verdict stays provisional; the other eight checks passed above")
+    export_check = checks["clean_headless_export"]["details"]
+    assert f"sacct_rows={len(v11_attempt['sacct_rows'])} states=['{validate.SACCT_COMPLETED}']" in export_check and "accepted=2" in export_check
+
+
+def test_v1_arranged_attempt_passes_every_check(v1_attempt):
+    # change plan W09 acceptance: the v1 proof pair arranged under a v2 plan on the GitLab base passes all nine checks, the normalized manifests included
+    root, plan, doc = v1_attempt["root"], v1_attempt["plan"], v1_attempt["identity"]
+    v1_pair = v1_attempt["v1_plan"]["pairs"][0]
+    assert plan["pairs"][0]["pair_id"] == v1_pair["pair_id"] and plan["pairs"][0]["launcher_seed"] == v1_pair["launcher_seed"]
+    assert plan["scenario_digest"] == v1_attempt["v1_plan"]["scenario_digest"]
+    checks = _assert_all_nine_pass(validate.run_checks(root))
+    modulus = streams.seed_modulus(plan["seed_max"], plan["settings"]["episodes"])
+    assert f"conditions_cells_verified={len(pairs.ARMS)} arms_compared=1 manifests_compared=1 manifest_keys_differing=0 seed_modulus={modulus} problems=0" in checks["matching_start"]["details"]
+    assert sum(1 for path in checks["matching_start"]["evidence"] if path.endswith(base.MANIFEST_FILE)) == len(pairs.ARMS)
+    headers = v1_attempt["headers"]
+    schema_details = checks["schema_valid"]["details"]
+    assert f"step_records launcher_columns={len(headers['step_records'])} header_sha256={base.header_sha256(headers['step_records'])[:16]}" in schema_details
+    assert f"episode_records launcher_columns={len(headers['episode_records'])}" in schema_details
+    pinned = checks["inputs_pinned"]["details"]
+    pointer = doc["inputs"]["scene"]["pointers"][0]
+    assert pointer["resolution_method"] != base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is False
+    assert f"scene_version={pointer['version_path']} scene_method={pointer['resolution_method']} scene_hops=0 scene_is_current=false current_version={pointer['current_version_path']}" in pinned
+    assert f"flag: the legacy scene pointer resolved {pointer['pointer_path']} to {pointer['version_path']} while current is {pointer['current_version_path']}" in pinned
+    assert "team snapshot copy" not in pinned and "lock_pins=0 " in pinned and "pin_check_mismatches=0" in pinned
+    assert _published(f"main_entry={doc['inputs']['scene']['main_entry']} factory_root_effective={doc['inputs']['factory_root_effective']} arms_cross_checked=2", root) in pinned
+    assert f"sacct_rows={len(v1_attempt['sacct_rows'])} states=['{validate.SACCT_COMPLETED}']" in checks["clean_headless_export"]["details"]
+
+
+def _relink_metrics_without(arm: dict, skipped: str) -> tuple[Path, Path]:
+    """We replace one arm's metrics link with a real folder of links to every file of the same run but SKIPPED, returning the link and its target to restore."""
+    link = Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR
+    target = Path(os.readlink(link))
+    link.unlink()
+    link.mkdir()
+    for entry in sorted(target.iterdir()):
+        if entry.name != skipped:
+            (link / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    return link, target
+
+
+def _with_edited_manifests(attempt: dict, edit) -> list[Path]:
+    """We replace each arm's metrics link with a real folder of links to the same files and an edited copy of manifest.json, returning the links to restore."""
+    replaced = []
+    for arm in attempt["plan"]["pairs"][0]["arms"]:
+        link, target = _relink_metrics_without(arm, base.MANIFEST_FILE)
+        manifest = json.loads((target / base.MANIFEST_FILE).read_text(encoding="utf-8"))
+        export.atomic_write_json(link / base.MANIFEST_FILE, edit(arm["arm"], manifest))
+        replaced.append((link, target))
+    return replaced
+
+
+def _restore_links(replaced) -> None:
+    """We put each arm's metrics link back after an edited-manifest test."""
+    for link, target in replaced:
+        shutil.rmtree(link)
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_matching_start_names_a_manifest_key_swapped_between_arms(v1_attempt):
+    # change plan W09 acceptance: one real non-volatile value swapped between the two v1 manifests in a scratch copy fails matching_start naming the key; a swapped volatile key does not
+    arm_a, arm_b = pairs.ARMS
+    sources = {label: json.loads((_source_metrics(v1_attempt["sources"][label]) / base.MANIFEST_FILE).read_text(encoding="utf-8")) for label in pairs.ARMS}
+    parent, leaf = SWAPPED_KEY
+    values = {label: sources[label][parent][leaf] for label in pairs.ARMS}
+    assert values[arm_a] != values[arm_b]
+
+    def swap(key_path):
+        """We return an edit that gives each arm the other arm's real value at KEY_PATH."""
+        def edit(label, manifest):
+            other = arm_b if label == arm_a else arm_a
+            node, source = manifest, sources[other]
+            for key in key_path[:-1]:
+                node, source = node[key], source[key]
+            node[key_path[-1]] = source[key_path[-1]]
+            return manifest
+        return edit
+
+    replaced = _with_edited_manifests(v1_attempt, swap(SWAPPED_KEY))
+    try:
+        checks = _by_name(validate.run_checks(v1_attempt["root"]))
+    finally:
+        _restore_links(replaced)
     start = checks["matching_start"]
+    key = ".".join(SWAPPED_KEY)
+    cells = {row["arm"]: row[validate.CONDITIONS_COLUMN] for row in records.read_csv_rows(v1_attempt["root"] / validate.EXPORTS_DIR / "pair_manifest.csv")}
     assert start["status"] == validate.STATUS_FAIL
-    assert "problems=2" in start["details"]
-    assert f"telemetry seed detected {PROBE_LAUNCHER_SEED} expected {plan['pairs'][0]['launcher_seed']}" in start["details"]
-    for phrase in ("true_state differs", "telemetry row 1 differs", "seed record differs", "no frame record", "lacks stream"):
-        assert phrase not in start["details"], phrase
-    assert sum(1 for path in start["evidence"] if path.endswith(records.FRAME_FILE)) == 2
-    assert report["overall"] == validate.OVERALL_FAIL
-    assert report["counts"] == {"pass": 6, "fail": 1, "not_applicable": 1, "not_run": 1}
-    written = json.loads((exports / validate.REPORT_FILE).read_text(encoding="utf-8"))
-    assert written["overall"] == report["overall"] and len(written["checks"]) == len(validate.CHECK_NAMES)
+    assert "manifests_compared=1 manifest_keys_differing=1" in start["details"] and "problems=3" in start["details"]
+    assert f"normalized {base.MANIFEST_FILE} differs between arms in 1 keys ['{key}']: {key}: {arm_a} {json.dumps(values[arm_b])} versus {arm_b} {json.dumps(values[arm_a])}" in start["details"]
+    # the conditions cells collect wrote from the unedited manifests no longer match either edited arm's own record
+    for label in pairs.ARMS:
+        assert f"arm {label}: pair_manifest {validate.CONDITIONS_COLUMN} detected {cells[label]} expected " in start["details"]
+    for name in validate.CHECK_NAMES:
+        if name not in ("matching_start", "truth_firewall"):
+            assert checks[name]["status"] == validate.STATUS_PASS, f"{name}: {checks[name]['details']}"
+    replaced = _with_edited_manifests(v1_attempt, swap((VOLATILE_KEY,)))
+    try:
+        start = _by_name(validate.run_checks(v1_attempt["root"]))["matching_start"]
+    finally:
+        _restore_links(replaced)
+    assert start["status"] == validate.STATUS_PASS and "manifest_keys_differing=0" in start["details"], start["details"]
+
+
+def test_schema_valid_holds_pair_manifest_to_the_written_launcher_header(v11_attempt):
+    # a pair_manifest row whose telemetry header digest names another real header fails with detected and expected side by side
+    root = v11_attempt["root"]
+    path = root / validate.EXPORTS_DIR / "pair_manifest.csv"
+    expected = base.header_sha256(v11_attempt["headers"]["step_records"])
+    with _restored(path):
+        rows = records.read_csv_rows(path)
+        other = rows[0]["episode_header_sha256"]
+        rows[0]["telemetry_header_sha256"] = other
+        export.write_csv(path, rows, schema.columns("pair_manifest"))
+        check = _by_name(validate.run_checks(root))["schema_valid"]
+    assert check["status"] == validate.STATUS_FAIL
+    assert f"table step_records: pair_manifest row pair {rows[0]['pair_id']} arm {rows[0]['arm']} (accepted true) telemetry_header_sha256 detected {other} expected {expected}" in check["details"]
+    assert "problems=1" in check["details"]
+
+
+def test_schema_valid_refuses_a_step_table_without_a_required_launcher_column(v11_attempt):
+    # a step table written without the launcher's seed column is refused by name, and the header digest problem follows from the header it then carries
+    root = v11_attempt["root"]
+    path = root / validate.EXPORTS_DIR / "step_records.csv"
+    with _restored(path):
+        rows = records.read_csv_rows(path)
+        header = [column for column in validate.AttemptInputs(root).header("step_records") if column != "seed"]
+        export.write_csv(path, [{column: row[column] for column in header} for row in rows], header)
+        checks = _by_name(validate.run_checks(root))
+    check = checks["schema_valid"]
+    assert check["status"] == validate.STATUS_FAIL
+    assert "table step_records: table step_records: launcher header of" in check["details"] and "lacks required columns ['seed']" in check["details"]
+    # the checks that read launcher columns by name report the unreadable header instead of failing the whole report
+    for name in ("matching_start", "modes_distinguishable"):
+        assert checks[name]["status"] == validate.STATUS_FAIL
+        assert "step_records.csv header: table step_records: launcher header of" in checks[name]["details"] and "lacks required columns ['seed']" in checks[name]["details"]
+
+
+def test_inputs_pinned_cross_checks_the_effective_factory_root_and_scene_entry(v11_attempt):
+    # an identity hashed at the Factory alias the probe requested, not the snapshot the base loaded, and one hashed for another scene mode, are each refused against every arm's manifest
+    root, plan, probed = v11_attempt["root"], v11_attempt["plan"], v11_attempt["probed"]
+    argv = base.launcher_args(json.loads((v11_attempt["sources"]["rasterized"] / arms.ARGV_NAME).read_text(encoding="utf-8"))["argv"])
+    requested = argv[argv.index(base.FACTORY_ROOT_FLAG) + 1]
+    effective = plan["base"]["dry_validation"]["factory_root_effective"]
+    assert requested != effective
+    path = root / validate.IDENTITY_FILE
+    field = ".".join(base.MANIFEST_FIELDS["factory_root_effective"])
+    with _restored(path):
+        identity.write_identity(path, _identity_document(plan, probed, plan["settings"], requested, requested))
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+        # the expected lines are rendered against this identity; the Factory alias and snapshot are team paths, so they stay as written
+        expected = [_published(f"arm {label}: manifest {field} detected '{effective}' expected the identity's effective Factory root {requested}", root) for label in pairs.ARMS]
+    assert check["status"] == validate.STATUS_FAIL
+    for line in expected:
+        assert line in check["details"]
+    assert requested in expected[0] and effective in expected[0] and "${R2P_FACTORY_ROOT}" not in check["details"]
+    modes = [mode for mode in sorted(probed["profile"]["scene_files"]) if mode != plan["settings"]["group1_scene_mode"]]
+    other_mode = modes[0]
+    with _restored(path):
+        other = _identity_document(plan, probed, {**plan["settings"], "group1_scene_mode": other_mode}, effective, "")
+        identity.write_identity(path, other)
+        check = _by_name(validate.run_checks(root))["inputs_pinned"]
+    field = ".".join(base.MANIFEST_FIELDS["scene_source_usd"])
+    flown = v11_attempt["identity"]["inputs"]["scene"]["main_entry"]
+    assert check["status"] == validate.STATUS_FAIL
+    assert _published(f"arm rasterized: manifest {field} detected '{flown}' expected the identity's main scene entry {other['inputs']['scene']['main_entry']}", root) in check["details"]
+    assert f"/home/{getpass.getuser()}" not in check["details"]
+    assert _by_name(validate.run_checks(root))["inputs_pinned"]["status"] == validate.STATUS_PASS
 
 
 @needs_sacct
-def test_clean_headless_export_reads_real_accounting(null_attempt):
-    # with accepted receipts the verdict follows the accounting: the completed job passes, a job with a cancelled step fails by step id, and the accounting file joins the evidence
-    root, _ = null_attempt
-    completed = _write_sacct(root, COMPLETED_JOB)
-    check = _by_name(validate.run_checks(root))["clean_headless_export"]
-    assert check["status"] == validate.STATUS_PASS, check["details"]
-    assert f"sacct_rows={len(completed)} states=['{validate.SACCT_COMPLETED}']" in check["details"]
-    assert f"{validate.JOB_DIR}/{validate.SACCT_FILE}" in check["evidence"]
-    assert not any(path.startswith("/") for path in check["evidence"])
-    cancelled = _write_sacct(root, CANCELLED_SAMPLER_JOB)
-    if all(row[validate.SACCT_STATE_COLUMN] == validate.SACCT_COMPLETED for row in cancelled):
-        pytest.skip(f"job {CANCELLED_SAMPLER_JOB} shows no non-completed step in this accounting database")
-    check = _by_name(validate.run_checks(root))["clean_headless_export"]
-    assert check["status"] == validate.STATUS_FAIL
-    assert f"sacct row {CANCELLED_SAMPLER_JOB}.1: State detected" in check["details"]
-    assert "accepted=2" in check["details"]
+def test_clean_headless_export_reads_real_accounting(v11_attempt):
+    # with accepted receipts the verdict follows the accounting: a completed job passes, a job with a cancelled step fails by step id, and the accounting file joins the evidence
+    root = v11_attempt["root"]
+    path = root / validate.JOB_DIR / validate.SACCT_FILE
+    completed = slurm.sacct_rows(COMPLETED_JOB)
+    if not completed:
+        pytest.skip(f"sacct returned no rows for job {COMPLETED_JOB}")
+    cancelled = slurm.sacct_rows(CANCELLED_SAMPLER_JOB)
+    original = path.read_bytes() if path.is_file() else None
+    try:
+        export.atomic_write_json(path, completed)
+        check = _by_name(validate.run_checks(root))["clean_headless_export"]
+        assert check["status"] == validate.STATUS_PASS, check["details"]
+        assert f"sacct_rows={len(completed)} states=['{validate.SACCT_COMPLETED}']" in check["details"]
+        assert f"{validate.JOB_DIR}/{validate.SACCT_FILE}" in check["evidence"]
+        if all(row[validate.SACCT_STATE_COLUMN] == validate.SACCT_COMPLETED for row in cancelled):
+            pytest.skip(f"job {CANCELLED_SAMPLER_JOB} shows no non-completed step in this accounting database")
+        export.atomic_write_json(path, cancelled)
+        check = _by_name(validate.run_checks(root))["clean_headless_export"]
+        assert check["status"] == validate.STATUS_FAIL
+        assert f"sacct row {CANCELLED_SAMPLER_JOB}.1: State detected" in check["details"]
+        assert "accepted=2" in check["details"]
+    finally:
+        if original is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(original)
 
 
-def test_clean_headless_export_rejected_receipt_fails_before_accounting(scratch_tmp_root, monkeypatch, old_group1_run_roots):
-    # an arm whose receipt says not accepted fails the check even while the accounting is still absent, naming the verifier's reasons
-    monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
-    monkeypatch.setenv("R2P_RESOLUTION", PROBE_RESOLUTION)
-    root = scratch_tmp_root / "rejected_arm"
-    root.mkdir()
-    plan = _write_plan(root, "rejected_arm")
-    arm_a = _link_run(plan, "rasterized", old_group1_run_roots[1])
-    arm_b = _arm(plan, "path_traced")
-    assert _write_verified_receipt(plan, arm_a, old_group1_run_roots[1])["accepted"] is True
-    rejected = _write_verified_receipt(plan, arm_b, None)
+def test_clean_headless_export_rejected_receipt_fails_before_accounting(scratch_tmp_root, probed, base_root, probe_arm_roots, monkeypatch):
+    # the headless_cameras probe arm, which the base flew without capture, is rejected by the real verifier and fails the check while the accounting is still absent
+    if base_root.source != base.SOURCE_IN_TREE:
+        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not the in-tree base the v1.1 probe flew")
+    source_plan = json.loads((probe_arm_roots["livestream"].parents[2] / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    monkeypatch.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
+    plan = _write_plan(scratch_tmp_root / "rejected_arm", probed, "rejected_arm")
+    arm_a = _link_run(plan, "rasterized", probe_arm_roots["livestream"])
+    arm_b = _link_metrics(plan, "path_traced", _source_metrics(probe_arm_roots["headless_cameras"]))
+    assert _write_verified_receipt(plan, arm_a, probe_arm_roots["livestream"])["accepted"] is True
+    rejected = _write_verified_receipt(plan, arm_b, probe_arm_roots["headless_cameras"])
     assert rejected["accepted"] is False and rejected["reasons"]
-    check = _by_name(validate.run_checks(root))["clean_headless_export"]
+    check = _by_name(validate.run_checks(scratch_tmp_root / "rejected_arm"))["clean_headless_export"]
     assert check["status"] == validate.STATUS_FAIL
     assert "receipt problems decide the verdict before accounting" in check["details"]
-    assert "arm path_traced: receipt accepted=False" in check["details"] and "run directory missing" in check["details"]
-    assert "accepted=1" in check["details"]
+    assert "arm path_traced: receipt accepted=False" in check["details"] and "accepted=1" in check["details"]
 
 
-def test_modes_distinguishable_cross_checks_replay_step_and_frame_rows(null_attempt):
+def test_modes_distinguishable_cross_checks_replay_step_and_frame_rows(v11_attempt):
     # replay step rows without replay frame rows, and replay frame rows without replay step rows, each fail by name instead of passing on one table alone
-    root, _ = null_attempt
+    root = v11_attempt["root"]
     exports = root / validate.EXPORTS_DIR
-    frame_backup = (exports / "frame_records.csv").read_bytes()
-    kept = _rewrite_table(root, "frame_records", lambda row: row["mode"] != validate.REPLAY_MODE)
-    assert kept == 12
-    check = _by_name(validate.run_checks(root))["modes_distinguishable"]
+    frame_path, step_path = exports / "frame_records.csv", exports / "step_records.csv"
+    tables = v11_attempt["tables"]
+    with _restored(frame_path, step_path):
+        replay_frames = sum(1 for row in records.read_csv_rows(frame_path) if row["mode"] == validate.REPLAY_MODE)
+        kept = _rewrite_table(root, "frame_records", lambda row: row["mode"] != validate.REPLAY_MODE)
+        assert replay_frames > 0 and kept == tables["frame_records"] - replay_frames
+        check = _by_name(validate.run_checks(root))["modes_distinguishable"]
+        assert check["status"] == validate.STATUS_FAIL
+        assert "replay step rows but no replay frame rows name a captured step" in check["details"]
+    with _restored(frame_path, step_path):
+        replay_steps = sum(1 for row in records.read_csv_rows(step_path) if row["mode"] == validate.REPLAY_MODE)
+        kept = _rewrite_table(root, "step_records", lambda row: row["mode"] != validate.REPLAY_MODE)
+        assert replay_steps > 0 and kept == tables["step_records"] - replay_steps
+        check = _by_name(validate.run_checks(root))["modes_distinguishable"]
+        assert check["status"] == validate.STATUS_FAIL
+        assert "step_records.csv holds no replay row for this arm and episode" in check["details"]
+        assert "replay_step_groups=0 replay_frame_groups=1" in check["details"]
+
+
+def test_modes_distinguishable_refuses_replay_row_at_uncaptured_step(v11_attempt):
+    # a replay step row moved to a cadence step that no frame was captured for is named with the captured steps it should have matched
+    root = v11_attempt["root"]
+    plan = v11_attempt["plan"]
+    path = root / validate.EXPORTS_DIR / "step_records.csv"
+    capture_every = int(plan["settings"]["capture_every"])
+    header = validate.AttemptInputs(root).header("step_records")
+    with _restored(path):
+        rows = records.read_csv_rows(path)
+        replay = sorted(int(row["step"]) for row in rows if row["mode"] == validate.REPLAY_MODE)
+        assert len(replay) >= 2, replay
+        moved_from = replay[-1]
+        uncaptured = int(plan["settings"]["max_steps"]) + capture_every
+        for row in rows:
+            if row["mode"] == validate.REPLAY_MODE and int(row["step"]) == moved_from:
+                row["step"] = str(uncaptured)
+        export.write_csv(path, rows, header)
+        check = _by_name(validate.run_checks(root))["modes_distinguishable"]
     assert check["status"] == validate.STATUS_FAIL
-    assert "replay step rows but no replay frame rows name a captured step" in check["details"]
-    (exports / "frame_records.csv").write_bytes(frame_backup)
-    kept = _rewrite_table(root, "step_records", lambda row: row["mode"] != validate.REPLAY_MODE)
-    assert kept == 600
-    check = _by_name(validate.run_checks(root))["modes_distinguishable"]
-    assert check["status"] == validate.STATUS_FAIL
-    assert "step_records.csv holds no replay row for this arm and episode" in check["details"]
-    assert "replay_step_groups=0 replay_frame_groups=1" in check["details"]
+    detected = replay[:-1] + [uncaptured]
+    assert f"replay step rows detected {detected} but the captured steps at or above 1 are {replay}" in check["details"]
+    assert f"1 rows at uncaptured steps first {uncaptured}" in check["details"] and f"1 captured steps without a replay row first {moved_from}" in check["details"]
 
 
-def test_modes_distinguishable_refuses_replay_row_at_uncaptured_step(null_attempt):
-    # a replay step row at a cadence step that no frame was captured for is named with the captured steps it should have matched
-    root, _ = null_attempt
-    exports = root / validate.EXPORTS_DIR
-    rows = records.read_csv_rows(exports / "step_records.csv")
-    moved = 0
-    for row in rows:
-        if row["mode"] == validate.REPLAY_MODE and int(row["step"]) == 200:
-            row["step"] = "300"
-            moved += 1
-    assert moved == 1
-    export.write_csv(exports / "step_records.csv", rows, schema.columns("step_records"))
-    check = _by_name(validate.run_checks(root))["modes_distinguishable"]
-    assert check["status"] == validate.STATUS_FAIL
-    assert "replay step rows detected [100, 300] but the captured steps at or above 1 are [100, 200]" in check["details"]
-    assert "1 rows at uncaptured steps first 300" in check["details"] and "1 captured steps without a replay row first 200" in check["details"]
+def _write_divergence(root: Path, plan: dict, arm_a: dict, arm_b: dict) -> dict:
+    """We compare the two linked arms' telemetry, located through the output map, at the documented tolerance and write divergence.csv."""
+    inputs = validate.AttemptInputs(root)
+    path_a, path_b = inputs.telemetry_path(arm_a), inputs.telemetry_path(arm_b)
+    tolerance = divergence.divergence_tolerance()
+    result = divergence.compare_steps(records.read_csv_rows(path_a), records.read_csv_rows(path_b), tolerance)
+    row = divergence.divergence_row(plan["pairs"][0]["pair_id"], plan["mode"], arm_a["arm"], arm_b["arm"], result, tolerance, divergence.telemetry_data_sha256(path_a), divergence.telemetry_data_sha256(path_b))
+    export.write_csv(root / validate.EXPORTS_DIR / "divergence.csv", [row], schema.columns("divergence"))
+    return result
 
 
-def test_run_checks_different_scene_pair_fails_null_control(scratch_tmp_root, monkeypatch, simple_nocapture_run_root, old_group1_run_roots):
+def test_run_checks_different_scene_pair_fails_null_control(scratch_tmp_root, monkeypatch, probed, simple_nocapture_run_root, old_group1_run_roots):
     # the simple-scene versus group1-scene telemetry fails the null control with the hash and step named, while the trace row itself is well formed
     monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
     root = scratch_tmp_root / "scene_mismatch"
-    root.mkdir()
-    plan = _write_plan(root, "scene_mismatch")
-    arm_a = _link_metrics(plan, "rasterized", simple_nocapture_run_root)
-    arm_b = _link_metrics(plan, "path_traced", old_group1_run_roots[1])
+    plan = _write_plan(root, probed, "scene_mismatch")
+    arm_a = _link_metrics(plan, "rasterized", simple_nocapture_run_root / arms.METRICS_DIR)
+    arm_b = _link_metrics(plan, "path_traced", old_group1_run_roots[1] / arms.METRICS_DIR)
     result = _write_divergence(root, plan, arm_a, arm_b)
     assert result["divergence_detected"] is True and result["first_divergence_step"] == 1
     report = validate.run_checks(root)
@@ -392,7 +803,8 @@ def test_run_checks_different_scene_pair_fails_null_control(scratch_tmp_root, mo
     assert "telemetry data sha256 differ" in null["details"]
     assert "divergence_detected true at step 1" in null["details"]
     assert "standoff_error_m" in null["details"]
-    assert sum(1 for path in null["evidence"] if path.endswith(records.TELEMETRY_FILE)) == 2
+    # the output map found each telemetry file under the attempt by basename, so the evidence is relative
+    assert sum(1 for path in null["evidence"] if path.endswith(records.TELEMETRY_FILE) and path.startswith("pairs/")) == 2
     assert checks["divergence_trace"]["status"] == validate.STATUS_PASS, checks["divergence_trace"]["details"]
     assert "detected=1" in checks["divergence_trace"]["details"]
     for name in ("matching_start", "modes_distinguishable", "clean_headless_export", "frame_pairing", "schema_valid", "inputs_pinned"):
@@ -400,14 +812,52 @@ def test_run_checks_different_scene_pair_fails_null_control(scratch_tmp_root, mo
     assert report["overall"] == validate.OVERALL_FAIL
 
 
-def test_divergence_trace_requires_the_differing_group_phrases(scratch_tmp_root, monkeypatch, simple_nocapture_run_root, old_group1_run_roots):
+def test_null_control_not_run_when_the_output_map_finds_no_telemetry(scratch_tmp_root, monkeypatch, probed, old_group1_run_roots):
+    # an arm with no launcher outputs leaves the null control not run, naming the metrics folder and what the output map found
+    monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
+    root = scratch_tmp_root / "one_arm_only"
+    plan = _write_plan(root, probed, "one_arm_only")
+    arm_a = _link_metrics(plan, "rasterized", old_group1_run_roots[1] / arms.METRICS_DIR)
+    arm_b = _link_metrics(plan, "path_traced", old_group1_run_roots[0] / arms.METRICS_DIR)
+    _write_divergence(root, plan, arm_a, arm_b)
+    absent = validate.AttemptInputs(root).metrics_dir(arm_b)
+    absent.unlink()
+    check = _by_name(validate.run_checks(root))["null_control"]
+    assert check["status"] == validate.STATUS_NOT_RUN
+    assert f"{absent.relative_to(root).as_posix()} telemetry (output map found missing)" in check["details"]
+
+
+def test_null_control_refuses_telemetry_found_outside_the_arms_run_directory(v11_attempt):
+    # an arm whose own run folder lacks its telemetry while its manifest names a file elsewhere (here the partner arm's) leaves the null control not run instead of passing on one file hashed twice
+    root, plan = v11_attempt["root"], v11_attempt["plan"]
+    arm_a, arm_b = (_arm(plan, label) for label in pairs.ARMS)
+    inputs = validate.AttemptInputs(root)
+    own = inputs.telemetry_path(arm_a)
+    assert inputs.outputs(arm_a)["found"]["telemetry"] in validate.OWN_RUN_FOUND
+    replaced = [_relink_metrics_without(arm_b, own.name)]
+    try:
+        moved = validate.AttemptInputs(root)
+        located = moved.telemetry_path(arm_b)
+        found = moved.outputs(arm_b)["found"]["telemetry"]
+        assert found not in validate.OWN_RUN_FOUND and os.path.realpath(located) == os.path.realpath(own), (found, located)
+        assert divergence.telemetry_data_sha256(located) == divergence.telemetry_data_sha256(own)
+        check = _by_name(validate.run_checks(root))["null_control"]
+    finally:
+        _restore_links(replaced)
+    assert check["status"] == validate.STATUS_NOT_RUN, check["details"]
+    metrics_b = moved.metrics_dir(arm_b).relative_to(root).as_posix()
+    run_dir_b = moved.outputs(arm_b)["run_dir"].relative_to(root).as_posix()
+    assert _published(f"inputs missing (1): {metrics_b} telemetry (output map found {found} at {located.as_posix()}, outside the arm's own run directory {run_dir_b}; expected one of {list(validate.OWN_RUN_FOUND)})", root) == check["details"]
+    assert _by_name(validate.run_checks(root))["null_control"]["status"] == validate.STATUS_PASS
+
+
+def test_divergence_trace_requires_the_differing_group_phrases(scratch_tmp_root, monkeypatch, probed, simple_nocapture_run_root, old_group1_run_roots):
     # an explanation that names the agreeing groups but not the differing ones is refused, and the required phrases follow from the first differing columns
     monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
     root = scratch_tmp_root / "agreeing_only"
-    root.mkdir()
-    plan = _write_plan(root, "agreeing_only")
-    arm_a = _link_metrics(plan, "rasterized", simple_nocapture_run_root)
-    arm_b = _link_metrics(plan, "path_traced", old_group1_run_roots[1])
+    plan = _write_plan(root, probed, "agreeing_only")
+    arm_a = _link_metrics(plan, "rasterized", simple_nocapture_run_root / arms.METRICS_DIR)
+    arm_b = _link_metrics(plan, "path_traced", old_group1_run_roots[1] / arms.METRICS_DIR)
     _write_divergence(root, plan, arm_a, arm_b)
     path = root / validate.EXPORTS_DIR / "divergence.csv"
     rows = records.read_csv_rows(path)
@@ -422,14 +872,13 @@ def test_divergence_trace_requires_the_differing_group_phrases(scratch_tmp_root,
     assert validate.expected_explanation_phrases([]) == []
 
 
-def test_null_control_reports_tolerance_mismatch(scratch_tmp_root, monkeypatch, old_group1_run_roots, headless_run_root):
+def test_null_control_reports_tolerance_mismatch(scratch_tmp_root, monkeypatch, probed, old_group1_run_roots, headless_run_root):
     # a divergence row computed at one tolerance is refused when the configured knob says another, detected and configured side by side
     monkeypatch.setenv("R2P_MAX_STEPS", PROBE_MAX_STEPS)
     root = scratch_tmp_root / "tolerance_mismatch"
-    root.mkdir()
-    plan = _write_plan(root, "tolerance_mismatch")
-    arm_a = _link_metrics(plan, "rasterized", old_group1_run_roots[1])
-    arm_b = _link_metrics(plan, "path_traced", headless_run_root / "metrics" / "20261004T034413Z_f9718a7d")
+    plan = _write_plan(root, probed, "tolerance_mismatch")
+    arm_a = _link_metrics(plan, "rasterized", old_group1_run_roots[1] / arms.METRICS_DIR)
+    arm_b = _link_metrics(plan, "path_traced", headless_run_root / arms.METRICS_DIR / "20261004T034413Z_f9718a7d" / arms.METRICS_DIR)
     _write_divergence(root, plan, arm_a, arm_b)
     monkeypatch.setenv(divergence.TOLERANCE_KNOB, "0.5")
     checks = _by_name(validate.run_checks(root))
@@ -457,16 +906,57 @@ def test_sacct_problems_on_real_accounting_rows():
         validate.sacct_problems([{"JobID": "1"}])
 
 
-def test_result_shape_and_key_finder():
-    # results carry the four report keys with sorted unique evidence, and the nested key finder reads identity.json layouts
+def test_public_result_names_the_base_root_and_home_by_token(tmp_path):
+    # a published report names attempt paths relative to the attempt, a path under the base root by its knob token, a Factory root in private scratch by the scratch token and any other path under home by the home token, nested base first; a team path stays as written
+    home = Path.home().as_posix()
+    scratch = f"/data/scratch/{getpass.getuser()}"
+    base_root = f"{home}/clone/jwst_code"
+    factory_root = f"{scratch}/factory_copy/generation"
+    team_root = "/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation"
+    tokens = [(base_root, validate.BASE_ROOT_TOKEN), (scratch, cli.SCRATCH_TOKEN), (home, cli.HOME_TOKEN)]
+    result = {"name": "inputs_pinned", "status": "pass", "details": f"main_entry={base_root}/a.usda factory_root_effective={factory_root} team={team_root} cache={home}/.cache table={tmp_path}/exports/t.csv", "evidence": [f"{tmp_path}/identity.json", f"{base_root}/m.json", f"{factory_root}/replicator.py", "/data/shared/x"]}
+    public = validate.public_result(result, tmp_path, tokens)
+    assert public["details"] == f"main_entry=${{{validate.BASE_ROOT_TOKEN}}}/a.usda factory_root_effective=${{{cli.SCRATCH_TOKEN}}}/factory_copy/generation team={team_root} cache=${{{cli.HOME_TOKEN}}}/.cache table=exports/t.csv"
+    assert public["evidence"] == sorted([f"${{{validate.BASE_ROOT_TOKEN}}}/m.json", f"${{{cli.SCRATCH_TOKEN}}}/factory_copy/generation/replicator.py", "identity.json", "/data/shared/x"])
+    assert validate.public_result(result, tmp_path)["details"].startswith(f"main_entry={base_root}/a.usda")
+    # without a plan or identity.json the report still replaces every root cli replaces in published documents
+    assert validate.public_path_tokens(validate.AttemptInputs(tmp_path)) == cli.public_path_tokens(None)
+
+
+def test_published_report_names_a_private_factory_root_by_token(v11_attempt, module_scratch):
+    # a member who points R2P_FACTORY_ROOT at a Factory reached through private scratch gets an identity hashed there, and the published report names that root by the scratch token, never by the private path
+    root, plan, probed = v11_attempt["root"], v11_attempt["plan"], v11_attempt["probed"]
+    effective = plan["base"]["dry_validation"]["factory_root_effective"]
+    private = module_scratch / f"factory_alias_{uuid.uuid4().hex[:8]}"
+    private.symlink_to(effective, target_is_directory=True)
+    path = root / validate.IDENTITY_FILE
+    with _restored(path):
+        doc = _identity_document(plan, probed, plan["settings"], private.as_posix(), private.as_posix())
+        assert doc["inputs"]["factory_root_effective"] == private.as_posix() and doc["pin_mismatches"] == []
+        identity.write_identity(path, doc)
+        inputs = validate.AttemptInputs(root)
+        tokens = validate.public_path_tokens(inputs)
+        report = validate.run_checks(root)
+    # the report's tokens cover every root cli tokenizes for the same identity, among them the scratch root that holds the private Factory alias, plus the planned base root
+    assert set(cli.public_path_tokens(doc)) <= set(tokens)
+    scratch = [(root_path, name) for root_path, name in tokens if name == cli.SCRATCH_TOKEN]
+    assert scratch and private.as_posix().startswith(scratch[0][0] + "/")
+    assert (plan["base"]["root"], validate.BASE_ROOT_TOKEN) in tokens
+    checks = _assert_all_nine_pass(report, bool(v11_attempt["sacct_rows"]))
+    assert f"factory_root_effective=${{{cli.SCRATCH_TOKEN}}}/{private.relative_to(scratch[0][0]).as_posix()} arms_cross_checked=2" in checks["inputs_pinned"]["details"]
+    written = (root / validate.EXPORTS_DIR / validate.REPORT_FILE).read_text(encoding="utf-8")
+    assert private.as_posix() not in written and f"/data/scratch/{getpass.getuser()}" not in written and f"/home/{getpass.getuser()}" not in written
+
+
+def test_result_shape_and_value_rendering():
+    # results carry the four report keys with sorted unique evidence, and a manifest value is rendered as JSON or as absent
     result = validate._result("schema_valid", validate.STATUS_PASS, "ok", ["/b", "/a", "/a"])
     assert result == {"name": "schema_valid", "status": "pass", "details": "ok", "evidence": ["/a", "/b"]}
     with pytest.raises(ValueError, match="unknown check name"):
         validate._result("other", validate.STATUS_PASS, "", [])
     with pytest.raises(ValueError, match="not one of"):
         validate._result("schema_valid", "maybe", "", [])
-    doc = {"inputs": {"summary": {validate.SCENE_VERSION_KEY: "/data/shared/assets/x/versions/v1"}, "records": [{"name": "a"}]}}
-    assert validate._find_key(doc, validate.SCENE_VERSION_KEY) == "/data/shared/assets/x/versions/v1"
-    assert validate._find_key({"inputs": {validate.SCENE_VERSION_KEY: ""}}, validate.SCENE_VERSION_KEY) is None
-    assert validate._find_key([{"a": 1}, {validate.SCENE_VERSION_KEY: "/y"}], validate.SCENE_VERSION_KEY) == "/y"
-    assert validate._find_key({}, validate.SCENE_VERSION_KEY) is None
+    assert validate._shown(validate.ABSENT) == validate.ABSENT_TEXT
+    assert validate._shown(None) == "null" and validate._shown(True) == "true" and validate._shown("a") == '"a"'
+    assert validate.manifest_differences({"a": {"b": 1}}, {"a": {"b": 1, "c": None}}) == [("a.c", validate.ABSENT, None)]
+    assert validate.manifest_differences({"a": {"b": 1}}, {"a": None}) == [("a", {"b": 1}, None)]

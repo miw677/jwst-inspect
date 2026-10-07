@@ -1,34 +1,50 @@
-"""We test the plan subcommand's layout and final line, the run subcommand's refusals, and the collect and receipt helpers against real probe outputs and real accounting."""
+"""We test the doctor, plan and run subcommands against the real base under test (and the GitLab base when configured), the collect and receipt helpers against real probe outputs and real accounting, and every refusal through the command line itself."""
 
 from __future__ import annotations
 
+import ast
 import csv
 import getpass
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 
-from r2p_harness import cli, identity, pairs, records, schema, slurm, streams
+from r2p_harness import base, cli, export, identity, pairs, records, schema, slurm, streams, validate
+from r2p_harness.knobs import knob_float
 
 SRC = Path(__file__).resolve().parents[2]
-# the base code follows the knob contract (README section 2): R2P_BASE_ROOT, else INSPECTION_ROOT, else the team clone path
-BASE = cli.base_root_knob()
-FACTORY = cli.factory_root_knob()
 SCENARIO_KNOBS = [
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_REPLAY_SOURCE_ARM", "R2P_DIVERGENCE_TOLERANCE",
-    "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", cli.ARM_WORKERS_KNOB,
+    "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", "R2P_SEED_MAX", "R2P_CONFIG_SET", "R2P_FACTORY_ROOT", cli.ARM_WORKERS_KNOB,
+    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
 ]
+# the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
+DEFERRED_KNOB_READERS = {
+    "R2P_SESSION_CLOSE_STALL_S": "base.py", "R2P_IMAGE_STATS": "records.py", "R2P_SATURATION_LEVEL": "records.py",
+    "R2P_GPU_SAMPLE_S": "slurm.py", "R2P_DIVERGENCE_TOLERANCE": "cli.py", "R2P_REPLAY_SOURCE_ARM": "cli.py",
+}
+JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
+JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
+ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate")
+# the doctor steps that stand behind the settings and the scratch folder, and the settings-free base steps that must report whatever else failed
+GATED_STEPS = tuple(item for item, _expected in cli.DOCTOR_GATED_STEPS)
+STATIC_BASE_ITEMS = ("base_root", "interpreter", "tree", "probe:profile")
+BAD_RESOLUTION = "abc"
+BOGUS_LAUNCH_MODE = "bogus"
 ATTEMPT_ID = re.compile(r"^r2p_\d{8}T\d{6}Z_[0-9a-f]{8}$")
 # a scratch-shaped attempt root that build_plan accepts without creating anything on disk
 ATTEMPT = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/r2p_20261004T000000Z_deadbeef")
+SCRATCH_TEST_BASE = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_pytest")
 # the latest-code capture run: 300 telemetry rows, steps 0, 100 and 200 archived at 2464x2056 with 128 spp (agent0.md section 0, agent4.md section 1)
 R2_MAX_STEPS = "300"
 R2_CAPTURED_STEPS = (0, 100, 200)
@@ -38,8 +54,22 @@ COMPLETED_JOB_ID = "10138"
 COMPLETED_JOB_STEP = "10138.0"
 COMPLETED_JOB_MAX_RSS_KIB = 6290628
 COMPLETED_JOB_MAX_RSS_BYTES = 6441603072
-needs_base = pytest.mark.skipif(not (BASE / identity.CAPTURE_MODULE).is_file(), reason=f"base code absent at {BASE}; set R2P_BASE_ROOT")
-needs_factory = pytest.mark.skipif(not (FACTORY / identity.FACTORY_REPLICATOR).is_file(), reason=f"factory absent at {FACTORY}; set R2P_FACTORY_ROOT")
+# change plan section 12: the v1 scenario under the v1 knob set gives this digest and these first three pairs with their launcher seeds under the base seed range
+V1_SCENARIO_DIGEST = "7a2e52a274caffb2"
+V1_PAIR_IDS = ("d8885337608b48cb", "512aa181b084c53c", "823cb591437f8a2d")
+V1_LAUNCHER_SEEDS = (194284856, 1793652487, 360475905)
+# O interface/dashboard/dashboard_config.py:61 / N interface/run_config.py:79
+BASE_SEED_RANGE = [0, 2147483647]
+ABOVE_RANGE_SEED_MAX = "4294967295"
+DIRECTIONAL_SET = 'survey_mode="directional"'
+# both run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
+UNKNOWN_FIELD_TEXT = "Unknown configuration field"
+# N interface/run_config.py:417: the in-tree base flies the regional survey unless a plan pins another
+IN_TREE_SURVEY_DEFAULT = "regions"
+HEADLESS_MODE = "headless_cameras"
+OTHER_STREAMED_MODE = "viz_kit"
+FINDING_STATUSES = ("pass", "fail", "warn", "absent")
+PRIVATE_PREFIXES = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
 
 
 @pytest.fixture(autouse=True)
@@ -56,12 +86,49 @@ def _attempt_root_line(stdout: str) -> Path:
     return Path(lines[-1].split("=", 1)[1])
 
 
-def _plan_under(scratch_root: Path, monkeypatch, capsys, pairs_count: int = 1) -> tuple[Path, dict]:
+def _plan_under(scratch_root: Path, monkeypatch, capsys, pairs_count: int = 1, scenario: str = "jwst_nominal") -> tuple[Path, dict]:
     """We plan one attempt under SCRATCH_ROOT through the CLI and return its root and loaded plan."""
     monkeypatch.setenv("R2P_RUN_ROOT", scratch_root.as_posix())
-    assert cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", str(pairs_count)]) == 0
-    root = _attempt_root_line(capsys.readouterr().out)
+    rc = cli.main(["plan", "--scenario", scenario, "--pairs", str(pairs_count)])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_OK, out[-3000:]
+    root = _attempt_root_line(out)
     return root, cli.load_attempt(root)
+
+
+def _refused_plan(scratch_root: Path, monkeypatch, capsys) -> str:
+    """We run plan under SCRATCH_ROOT, require exit 3 with nothing created there, and return its output."""
+    monkeypatch.setenv("R2P_RUN_ROOT", scratch_root.as_posix())
+    before = sorted(scratch_root.iterdir())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, out[-3000:]
+    assert sorted(scratch_root.iterdir()) == before
+    assert "nothing was written under the run root" in out
+    return out
+
+
+def _tree_listing(root: Path) -> list[str]:
+    """We list every path under ROOT relative to it, the evidence that a refusal wrote nothing."""
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
+
+
+def _doctor(tmp_path: Path, capsys, *extra: str) -> tuple[int, dict, str]:
+    """We run doctor with a JSON report under TMP_PATH and return its exit status, the report and the output."""
+    report_path = tmp_path / f"doctor_{uuid.uuid4().hex[:8]}.json"
+    rc = cli.main(["doctor", "--json", report_path.as_posix(), *extra])
+    out = capsys.readouterr().out
+    assert report_path.is_file(), out[-3000:]
+    return rc, json.loads(report_path.read_text(encoding="utf-8")), out
+
+
+def _items(report: dict) -> dict:
+    """We index the doctor findings by item, refusing a repeated item."""
+    items = {}
+    for entry in report["items"]:
+        assert entry["item"] not in items, entry["item"]
+        items[entry["item"]] = entry
+    return items
 
 
 def _arrange_real_run(arm_root: Path, source_root: Path, run_id: str) -> None:
@@ -91,37 +158,85 @@ def _real_sacct_rows(job_id: str) -> list[dict]:
     return rows
 
 
-def test_plan_creates_layout_under_run_root_knob(scratch_tmp_root, monkeypatch, capsys):
-    # plan writes the attempt root under R2P_RUN_ROOT with job/, exports/, pairs/<pair_id>/<arm>/ and plan.json, and ends with ATTEMPT_ROOT=
+def _require_in_tree(base_root: base.BaseRoot) -> None:
+    """We skip a test whose expected values are facts of the in-tree base when R2P_BASE_ROOT names another base."""
+    if base_root.source != base.SOURCE_IN_TREE:
+        pytest.skip(f"base under test comes from R2P_BASE_ROOT={base_root.path}, not the in-tree base these values describe")
+
+
+@pytest.fixture(scope="module")
+def module_scratch():
+    """We hold one private scratch folder for the attempts this module plans once and reads many times."""
+    SCRATCH_TEST_BASE.mkdir(parents=True, exist_ok=True)
+    root = SCRATCH_TEST_BASE / f"cli_{uuid.uuid4().hex[:8]}"
+    root.mkdir()
+    yield root
+    # rmtree unlinks a symlink without following it, so the real runs an attempt links stay untouched
+    shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def planned(base_root, module_scratch) -> dict:
+    """We plan one default one-pair attempt on the base under test through the CLI, for tests that only read it."""
+    with pytest.MonkeyPatch.context() as mp:
+        for name in SCENARIO_KNOBS:
+            mp.delenv(name, raising=False)
+        mp.setenv("R2P_RUN_ROOT", (module_scratch / "planned").as_posix())
+        rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    assert rc == cli.EXIT_OK
+    roots = sorted((module_scratch / "planned").iterdir())
+    assert len(roots) == 1
+    root = roots[0]
+    return {"root": root, "plan": cli.load_attempt(root), "base_root": base_root}
+
+
+def test_plan_writes_layout_base_block_profile_and_tree(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # plan writes job/, exports/, every arm root, base_profile.json and base_tree.json beside plan.json, records resolved knobs and a base block whose digests name those files
     monkeypatch.setenv("R2P_RUN_ROOT", scratch_tmp_root.as_posix())
     rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "2"])
     out = capsys.readouterr().out
-    assert rc == 0
+    assert rc == cli.EXIT_OK, out[-3000:]
     root = _attempt_root_line(out)
-    assert root.parent == scratch_tmp_root
-    assert ATTEMPT_ID.match(root.name), root.name
-    assert (root / "plan.json").is_file()
+    assert root.parent == scratch_tmp_root and ATTEMPT_ID.match(root.name), root
     assert (root / "job").is_dir() and (root / "exports").is_dir()
-    plan = pairs.load_plan(root / "plan.json")
-    assert plan["scenario_id"] == "jwst_nominal" and len(plan["pairs"]) == 2
-    assert plan["attempt_root"] == root.as_posix()
-    assert set(plan["knob_snapshot"]) == set(cli.PLAN_KNOBS)
-    assert cli.ARM_WORKERS_KNOB in plan["knob_snapshot"]
-    assert plan["knob_snapshot"]["R2P_RUN_ROOT"] == scratch_tmp_root.as_posix()
+    plan = pairs.load_plan(root / cli.PLAN_FILE)
+    assert plan["scenario_id"] == "jwst_nominal" and len(plan["pairs"]) == 2 and plan["attempt_root"] == root.as_posix()
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
-            assert Path(arm["arm_root"]).is_dir()
-            assert Path(arm["arm_root"]) == root / "pairs" / pair["pair_id"] / arm["arm"]
-    assert sorted(p.name for p in (root / "pairs").iterdir()) == sorted(p["pair_id"] for p in plan["pairs"])
-    assert "plan done" in out and "plan start" in out
-
-
-def test_plan_knob_snapshot_records_resolved_values(scratch_tmp_root, monkeypatch, capsys):
-    # with no run-time knob set, the snapshot should still carry the documented defaults, not null
-    root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+            assert Path(arm["arm_root"]) == root / "pairs" / pair["pair_id"] / arm["arm"] and Path(arm["arm_root"]).is_dir()
     snapshot = plan["knob_snapshot"]
-    assert snapshot["R2P_LAUNCH_MODE"] == "livestream"
-    assert snapshot["R2P_SKIP_COMPLETED"] is not None and snapshot["R2P_STALL_WINDOW_S"] is not None
+    assert set(snapshot) == set(cli.PLAN_KNOBS)
+    assert snapshot["R2P_RUN_ROOT"] == scratch_tmp_root.as_posix() and snapshot["R2P_LAUNCH_MODE"] == "livestream"
+    assert snapshot["R2P_SEED_MAX"] == plan["seed_max"] and snapshot["R2P_CONFIG_SET"] == ""
+    assert snapshot["R2P_SKIP_COMPLETED"] is not None and snapshot["R2P_STALL_WINDOW_S"] is not None and snapshot["R2P_PROBE_STALL_S"] is not None
+    block = plan[pairs.BASE_KEY]
+    assert block["root"] == base_root.path.as_posix() and block["root_source"] == base_root.source
+    assert block["profile_file"] == cli.BASE_PROFILE_FILE
+    profile = json.loads((root / cli.BASE_PROFILE_FILE).read_text(encoding="utf-8"))
+    assert base.profile_digest(profile) == block["profile_digest"]
+    tree = json.loads((root / cli.BASE_TREE_FILE).read_text(encoding="utf-8"))
+    assert tree["sha256"] == block["tree_sha256"] and tree["files"] == block["tree_files"] == len(tree[base.TREE_ENTRIES_KEY])
+    assert base.tree_diff(tree, base.tree_digest(base_root)) == []
+    dry = block[pairs.DRY_VALIDATION_KEY]
+    assert dry["capture_enabled"] is True and set(dry["arms"]) == {arm["run_id"] for pair in plan["pairs"] for arm in pair["arms"]}
+    assert "plan base root=" in out and "plan done" in out and "plan start" in out
+
+
+def test_plan_shows_the_section_12_values_on_the_in_tree_base(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # change plan section 12: the v1 knob set gives the v1 digest and pairs, the formerly refused pair reduced into range, and a base block naming the in-tree base, its session close, capture on the stream and the snapshot Factory
+    _require_in_tree(base_root)
+    root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys, pairs_count=len(V1_PAIR_IDS))
+    assert plan["scenario_digest"] == V1_SCENARIO_DIGEST
+    assert tuple(pair["pair_id"] for pair in plan["pairs"]) == V1_PAIR_IDS
+    assert tuple(pair["launcher_seed"] for pair in plan["pairs"]) == V1_LAUNCHER_SEEDS
+    block = plan[pairs.BASE_KEY]
+    dry = block[pairs.DRY_VALIDATION_KEY]
+    assert block["root_source"] == base.SOURCE_IN_TREE and block["session_close_supported"] is True
+    assert block["seed_range"] == BASE_SEED_RANGE and plan["seed_max"] == BASE_SEED_RANGE[1]
+    assert dry["stream"] is True and dry["capture_enabled"] is True and dry["survey_mode"] == IN_TREE_SURVEY_DEFAULT
+    profile = json.loads((root / cli.BASE_PROFILE_FILE).read_text(encoding="utf-8"))
+    snapshot_root = Path(profile["runtime_assets"]["root"])
+    assert snapshot_root in Path(dry["factory_root_effective"]).parents, (dry["factory_root_effective"], snapshot_root)
 
 
 def test_plan_run_root_argument_overrides_knob(scratch_tmp_root, monkeypatch, capsys):
@@ -131,18 +246,72 @@ def test_plan_run_root_argument_overrides_knob(scratch_tmp_root, monkeypatch, ca
     monkeypatch.setenv("R2P_RUN_ROOT", other.as_posix())
     rc = cli.main(["plan", "--scenario", "s1", "--pairs", "1", "--run-root", chosen.as_posix()])
     root = _attempt_root_line(capsys.readouterr().out)
-    assert rc == 0 and root.parent == chosen and not other.exists()
+    assert rc == cli.EXIT_OK and root.parent == chosen and not other.exists()
 
 
 def test_plan_refuses_forbidden_run_root_and_bad_policy(monkeypatch, capsys):
-    # a run root under the shared tree is refused before anything is created, and an unknown policy is an argparse error
-    monkeypatch.setenv("R2P_RUN_ROOT", "/data/shared/assets/r2p_never")
-    with pytest.raises(ValueError, match="refuses"):
-        cli.main(["plan", "--scenario", "s1", "--pairs", "1"])
+    # a run root under the shared tree is refused in one line before anything is created, and an unknown policy is an argparse error
+    forbidden = "/data/shared/assets/r2p_never"
+    monkeypatch.setenv("R2P_RUN_ROOT", forbidden)
+    assert cli.main(["plan", "--scenario", "s1", "--pairs", "1"]) == cli.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert "plan refuses: ValueError: run root refuses" in out and not Path(forbidden).exists()
     with pytest.raises(SystemExit) as exc:
         cli.main(["plan", "--scenario", "s1", "--pairs", "1", "--policy", "random"])
     assert exc.value.code == 2
     capsys.readouterr()
+
+
+def test_plan_refuses_a_launch_mode_the_base_runs_without_capture(scratch_tmp_root, monkeypatch, capsys):
+    # change plan W10: the base's own validator turns capture off for headless_cameras, so plan exits 3 naming the dry validation and writes nothing
+    monkeypatch.setenv("R2P_LAUNCH_MODE", HEADLESS_MODE)
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dry_validation" in out and "capture_enabled=False stream=False" in out
+
+
+def test_plan_refuses_a_seed_ceiling_above_the_base_range(scratch_tmp_root, monkeypatch, capsys):
+    # change plan W10: R2P_SEED_MAX above the range the base reports is refused with detected against the base's value
+    monkeypatch.setenv("R2P_SEED_MAX", ABOVE_RANGE_SEED_MAX)
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert f"R2P_SEED_MAX detected {ABOVE_RANGE_SEED_MAX} against the base's {BASE_SEED_RANGE[1]}" in out and "plan refuses item=plan:build" in out
+    # a run root that does not exist yet stays absent after a refusal behind the probes, and its parent keeps no probe folder
+    fresh = scratch_tmp_root / "fresh_run_root"
+    before = sorted(scratch_tmp_root.iterdir())
+    monkeypatch.setenv("R2P_RUN_ROOT", fresh.as_posix())
+    assert cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"]) == cli.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert "plan refuses item=plan:build" in out and "nothing was written under the run root" in out and "run_root_exists=False" in out
+    assert not fresh.exists() and sorted(scratch_tmp_root.iterdir()) == before
+
+
+def test_plan_refuses_an_arm_worker_count_run_would_refuse(scratch_tmp_root, monkeypatch, capsys):
+    # a worker count version one cannot run is refused by plan in one line, with configured against supported, before the run root is touched
+    fresh = scratch_tmp_root / "workers_run_root"
+    monkeypatch.setenv("R2P_RUN_ROOT", fresh.as_posix())
+    for value, expected in (("2", "configured 2 workers, supported 1 in version one"), ("0", "configured 0 workers, at least 1 required")):
+        monkeypatch.setenv(cli.ARM_WORKERS_KNOB, value)
+        assert cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"]) == cli.EXIT_REFUSED
+        out = capsys.readouterr().out
+        assert f"plan refuses: ValueError: {cli.ARM_WORKERS_KNOB}={value}: {expected}" in out and "nothing was written under the run root" in out
+        assert not fresh.exists()
+
+
+def test_plan_refuses_the_directional_survey_on_the_gitlab_base(scratch_tmp_root, monkeypatch, capsys, old_base_root):
+    # change plan W10 and DEC-7: the GitLab base's own validator refuses the survey_mode edit with its own text
+    monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dry_validation" in out and UNKNOWN_FIELD_TEXT in out
+
+
+def test_plan_records_the_directional_survey_on_the_in_tree_base(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # DEC-7: the in-tree base accepts the edit that reproduces the v1 navigation, and the plan records the edit and the survey mode the base resolved
+    _require_in_tree(base_root)
+    monkeypatch.setenv("R2P_CONFIG_SET", DIRECTIONAL_SET)
+    _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    assert plan["settings"][pairs.CONFIG_SET_KEY] == [["survey_mode", "directional"]]
+    assert plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] == "directional"
+    assert plan["scenario_digest"] != V1_SCENARIO_DIGEST
 
 
 def test_plan_module_entry_point_prints_attempt_root(scratch_tmp_root):
@@ -152,86 +321,296 @@ def test_plan_module_entry_point_prints_attempt_root(scratch_tmp_root):
         env.pop(name, None)
     env["R2P_RUN_ROOT"] = scratch_tmp_root.as_posix()
     proc = subprocess.run([sys.executable, "-m", "r2p_harness.cli", "plan", "--scenario", "jwst_nominal", "--pairs", "1"], cwd=SRC, env=env, capture_output=True, text=True, check=False)
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 0, (proc.stdout[-3000:], proc.stderr[-3000:])
     root = _attempt_root_line(proc.stdout)
-    assert (root / "plan.json").is_file()
+    assert (root / "plan.json").is_file() and (root / cli.BASE_PROFILE_FILE).is_file()
     assert json.loads((root / "plan.json").read_text(encoding="utf-8"))["attempt_root"] == root.as_posix()
 
 
-def test_run_outside_slurm_exits_nonzero_with_reason(scratch_tmp_root, monkeypatch, capsys):
-    # run refuses without SLURM_JOB_ID, prints the reason, writes nothing, and never imports the allocation-only modules
-    root, _ = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+def test_doctor_passes_on_the_base_under_test(tmp_path, capsys, base_root):
+    # change plan W10: doctor exits 0 within the budget, prints one line per item and writes every item with status, detected, expected and evidence
+    budget_s = knob_float("R2P_TEST_DOCTOR_BUDGET_S", 10.0)
+    rc, report, out = _doctor(tmp_path, capsys)
+    assert rc == cli.EXIT_OK, [entry for entry in report["items"] if entry["status"] == "fail"]
+    assert report["overall"] == "pass" and report["base_root"] == base_root.path.as_posix() and report["base_root_source"] == base_root.source
+    assert report["elapsed_s"] <= budget_s, f"doctor took {report['elapsed_s']} s, budget {budget_s} s (R2P_TEST_DOCTOR_BUDGET_S)"
+    items = _items(report)
+    for entry in report["items"]:
+        assert entry["status"] in FINDING_STATUSES and set(entry) == {"item", "status", "detected", "expected", "evidence"}
+    for name in ("base_root", "interpreter", "tree", "probe:profile", "probe:storage", "base_block", "plan:build", "dry_validation", "identity:pins", "identity:scene", "scene_mode", "launch_mode", "session_close"):
+        assert name in items, name
+    assert items["dry_validation"]["status"] == "pass" and items["dry_validation"]["detected"]["capture_enabled"] is True
+    assert items["identity:pins"]["detected"]["mismatches"] == []
+    assert len(re.findall(r"^doctor item \d+/\d+ ", out, re.MULTILINE)) == len(report["items"])
+    assert sum(report["counts"].values()) == len(report["items"])
+
+
+def test_doctor_passes_on_the_gitlab_base(tmp_path, capsys, monkeypatch, old_base_root):
+    # change plan W10: doctor exits 0 on the GitLab base, where the session, runtime inventory and optional pin are absent rather than failing
+    monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
+    budget_s = knob_float("R2P_TEST_DOCTOR_BUDGET_S", 10.0)
+    rc, report, _out = _doctor(tmp_path, capsys)
+    assert rc == cli.EXIT_OK, [entry for entry in report["items"] if entry["status"] == "fail"]
+    assert report["base_root_source"] == base.SOURCE_KNOB and report["elapsed_s"] <= budget_s
+    items = _items(report)
+    assert items["session_close"]["status"] == "absent" and items["runtime_assets"]["status"] == "absent"
+    assert items[f"optional_pin:{base.OPTIONAL_PINS[0]}"]["status"] == "absent"
+
+
+def test_doctor_against_the_v1_proof_arm(tmp_path, capsys, v1_arm_roots):
+    # change plan W10: the output map and the record readers accept the v1 arm on the configured base, and a recorder header of another version is a warning, not a failure
+    rc, report, _out = _doctor(tmp_path, capsys, "--against-run", v1_arm_roots["rasterized"].as_posix())
+    assert rc == cli.EXIT_OK, [entry for entry in report["items"] if entry["status"] == "fail"]
+    items = _items(report)
+    for name in ("run:arm_root", "run:settings", "run:find_run_dir", "run:step_records", "run:episode_records", "run:frame_records", "run:control_ownership", *(f"run:output:{output}" for output in cli.AGAINST_RUN_REQUIRED_OUTPUTS)):
+        assert items[name]["status"] == "pass", (name, items[name])
+    assert items["run:find_run_dir"]["detected"]["capture_dir"].startswith("group2_capture_")
+    assert items["run:control_ownership"]["detected"] == base.CONTROL_NOT_RECORDED
+    assert items["run:step_records"]["detected"]["rows"] == json.loads((v1_arm_roots["rasterized"].parents[2] / cli.PLAN_FILE).read_text(encoding="utf-8"))["settings"]["max_steps"]
+
+
+def test_doctor_against_the_v11_livestream_arm(tmp_path, capsys, probe_arm_roots):
+    # change plan W10: the in-tree livestream arm (job 11103) reads through the renamed capture folder, with automatic control and every frame stamped
+    rc, report, _out = _doctor(tmp_path, capsys, "--against-run", probe_arm_roots["livestream"].as_posix())
+    assert rc == cli.EXIT_OK, [entry for entry in report["items"] if entry["status"] == "fail"]
+    items = _items(report)
+    assert items["run:find_run_dir"]["detected"]["capture_dir"].startswith("capture_")
+    assert items["run:control_ownership"]["detected"] == base.CONTROL_AUTOMATIC
+    frames = items["run:frame_records"]["detected"]
+    assert frames["rows"] > 0 and frames["captured_at_filled"] == frames["rows"]
+
+
+def test_doctor_names_the_failing_item(tmp_path, capsys, monkeypatch):
+    # doctor prints every item and exits non-zero naming the dry validation the base refuses, and an arm root outside the layout fails by name
+    monkeypatch.setenv("R2P_LAUNCH_MODE", HEADLESS_MODE)
+    rc, report, out = _doctor(tmp_path, capsys, "--against-run", tmp_path.as_posix())
+    assert rc == cli.EXIT_DOCTOR_FAILED and report["overall"] == "fail"
+    items = _items(report)
+    assert items["dry_validation"]["status"] == "fail" and "capture_enabled=False" in items["dry_validation"]["detected"]
+    assert items["run:arm_root"]["status"] == "fail"
+    assert "doctor done" in out and "failed=['dry_validation', 'run:arm_root']" in out
+
+
+def test_doctor_names_a_forbidden_run_root_instead_of_raising(tmp_path, capsys, monkeypatch):
+    # doctor needs a scratch folder under the run root for the storage guard probe, and a run root under the shared tree is a named failing item, never a traceback or a write there; every base check that needs no scratch still reports
+    forbidden = "/data/shared/assets/r2p_never"
+    monkeypatch.setenv("R2P_RUN_ROOT", forbidden)
+    rc, report, out = _doctor(tmp_path, capsys)
+    assert rc == cli.EXIT_DOCTOR_FAILED and not Path(forbidden).exists()
+    items = _items(report)
+    assert items["run_root"]["status"] == "fail" and "run root refuses" in items["run_root"]["detected"]
+    for name in (*STATIC_BASE_ITEMS, "scene_mode", "role:launcher"):
+        assert items[name]["status"] == "pass", (name, items[name])
+    for name in GATED_STEPS:
+        assert items[name]["status"] == "warn" and items[name]["detected"] == cli.NOT_EVALUATED and "run_root" in items[name]["evidence"], (name, items[name])
+    assert "failed=['run_root']" in out
+
+
+def test_doctor_reports_the_base_when_a_scenario_knob_is_refused(tmp_path, capsys, monkeypatch):
+    # change plan section 5.5: a malformed scenario knob fails as settings while every base check that needs no settings still reports, and each item that reads the settings says it was not evaluated
+    monkeypatch.setenv("R2P_RESOLUTION", BAD_RESOLUTION)
+    rc, report, out = _doctor(tmp_path, capsys)
+    assert rc == cli.EXIT_DOCTOR_FAILED
+    items = _items(report)
+    assert items["settings"]["status"] == "fail" and f"detected {BAD_RESOLUTION!r}" in items["settings"]["detected"]
+    for name in (*STATIC_BASE_ITEMS, "role:launcher", "app_launcher_args", "range:seed"):
+        assert items[name]["status"] == "pass", (name, items[name])
+    for name in (*cli.PROFILE_SETTINGS_ITEMS, *(f"range:{key}" for key in base.RANGE_SETTINGS)):
+        assert items[name]["status"] == "warn" and items[name]["detected"] == cli.NOT_EVALUATED and "settings failed" in items[name]["evidence"], (name, items[name])
+    for name in GATED_STEPS:
+        assert items[name]["status"] == "warn" and "settings" in items[name]["evidence"], (name, items[name])
+    assert "failed=['settings']" in out
+
+
+def test_doctor_names_a_refused_launch_mode_once(tmp_path, capsys, monkeypatch):
+    # a launch mode the harness does not know is one failing launch_mode item carrying the operator's value, and the per-mode flag checks say they were not evaluated
+    monkeypatch.setenv("R2P_LAUNCH_MODE", BOGUS_LAUNCH_MODE)
+    rc, report, out = _doctor(tmp_path, capsys)
+    assert rc == cli.EXIT_DOCTOR_FAILED
+    items = _items(report)
+    assert items[cli.LAUNCH_MODE_ITEM]["status"] == "fail" and repr(BOGUS_LAUNCH_MODE) in items[cli.LAUNCH_MODE_ITEM]["detected"]
+    assert items[f"{cli.LAUNCH_MODE_ITEM}:flags"]["status"] == "warn" and items[f"{cli.LAUNCH_MODE_ITEM}:flags"]["detected"] == cli.NOT_EVALUATED
+    for name in (*STATIC_BASE_ITEMS, "probe:storage", "scene_mode"):
+        assert items[name]["status"] == "pass", (name, items[name])
+    assert f"failed=['{cli.LAUNCH_MODE_ITEM}']" in out
+
+
+def test_run_outside_slurm_passes_every_gate_and_writes_nothing(planned, monkeypatch, capsys):
+    # run checks the base, the argvs and the identity before it refuses outside an allocation, and writes nothing
+    root = planned["root"]
     monkeypatch.delenv("SLURM_JOB_ID", raising=False)
-    before = sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
+    before = _tree_listing(root)
     rc = cli.main(["run", "--attempt", root.as_posix()])
     out = capsys.readouterr().out
     assert rc == cli.EXIT_REFUSED
-    assert "SLURM_JOB_ID is unset" in out and "refuses" in out
-    assert not (root / "identity.json").exists() and not (root / "job" / "job_identity.json").exists()
-    assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == before
+    assert "run base gate passed" in out and "run argv gate passed" in out and "identity_document" in out
+    assert "SLURM_JOB_ID is unset" in out and "run refuses" in out
+    assert _tree_listing(root) == before
 
 
-def test_run_outside_slurm_via_module_entry_point(scratch_tmp_root):
-    # the same refusal through python -m exits non-zero and the reason is on stdout
+def test_run_outside_slurm_via_module_entry_point(planned):
+    # the same refusal through python -m exits 3 and the reason is on stdout
     env = dict(os.environ)
     for name in SCENARIO_KNOBS + ["SLURM_JOB_ID"]:
         env.pop(name, None)
-    env["R2P_RUN_ROOT"] = scratch_tmp_root.as_posix()
-    planned = subprocess.run([sys.executable, "-m", "r2p_harness.cli", "plan", "--scenario", "s1", "--pairs", "1"], cwd=SRC, env=env, capture_output=True, text=True, check=False)
-    assert planned.returncode == 0, planned.stderr
-    root = _attempt_root_line(planned.stdout)
-    proc = subprocess.run([sys.executable, "-m", "r2p_harness.cli", "run", "--attempt", root.as_posix()], cwd=SRC, env=env, capture_output=True, text=True, check=False)
-    assert proc.returncode == cli.EXIT_REFUSED, (proc.stdout, proc.stderr)
+    proc = subprocess.run([sys.executable, "-m", "r2p_harness.cli", "run", "--attempt", planned["root"].as_posix()], cwd=SRC, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == cli.EXIT_REFUSED, (proc.stdout[-3000:], proc.stderr[-3000:])
     assert "SLURM_JOB_ID is unset" in proc.stdout
 
 
-def test_run_refuses_invalid_launch_mode_before_writing_identity(scratch_tmp_root, monkeypatch, capsys):
+def test_run_refuses_invalid_launch_mode_before_writing_identity(planned, monkeypatch, capsys):
     # an invalid R2P_LAUNCH_MODE is refused once through arms.launch_mode before identity.json or any job file exists
-    root, _ = _plan_under(scratch_tmp_root, monkeypatch, capsys)
-    monkeypatch.setenv("SLURM_JOB_ID", "1")
+    root = planned["root"]
     monkeypatch.setenv("R2P_LAUNCH_MODE", "headless")
-    before = sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
+    before = _tree_listing(root)
     rc = cli.main(["run", "--attempt", root.as_posix()])
     out = capsys.readouterr().out
     assert rc == cli.EXIT_REFUSED
     assert "R2P_LAUNCH_MODE='headless' is not one of" in out and "run refuses" in out
-    assert not (root / "identity.json").exists() and not (root / "job" / "job_identity.json").exists()
-    assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == before
+    assert _tree_listing(root) == before
 
 
-def test_run_refuses_more_than_one_arm_worker_in_version_one(scratch_tmp_root, monkeypatch, capsys):
-    # a worker count above one is refused with configured against supported and the named constraint, before any file is written
-    root, _ = _plan_under(scratch_tmp_root, monkeypatch, capsys)
-    monkeypatch.setenv("SLURM_JOB_ID", "1")
-    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+def test_run_refuses_an_argv_the_base_did_not_validate(planned, monkeypatch, capsys):
+    # another valid launch mode builds another argv than the plan's dry validation judged, so run refuses before identity
+    root = planned["root"]
+    monkeypatch.setenv("R2P_LAUNCH_MODE", OTHER_STREAMED_MODE)
+    before = _tree_listing(root)
     rc = cli.main(["run", "--attempt", root.as_posix()])
     out = capsys.readouterr().out
     assert rc == cli.EXIT_REFUSED
-    assert f"run refuses {cli.ARM_WORKERS_KNOB}=2: configured 2 workers, supported 1" in out
-    assert "R2P_STREAM_SIGNAL_PORT" in out
-    assert not (root / "identity.json").exists()
+    assert "launcher_argv refuses" in out and "argv_sha256 detected" in out and "R2P_LAUNCH_MODE='livestream'" in out
+    assert "identity_document" not in out and _tree_listing(root) == before
 
 
-def test_arm_workers_knob(monkeypatch, capsys):
-    # the knob defaults to one, refuses more with the constraint printed, and rejects zero loudly
-    assert cli.arm_workers_knob() == 1
-    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "3")
-    assert cli.arm_workers_knob() is None
-    assert cli.ARM_WORKERS_CONSTRAINT in capsys.readouterr().out
-    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "0")
-    with pytest.raises(ValueError, match="must be at least 1"):
-        cli.arm_workers_knob()
+def test_run_refuses_an_arm_worker_count_other_than_one(planned, monkeypatch, capsys):
+    # a worker count above one is refused with configured against supported and the named constraint, and zero or a non-integer with exit 3 and no traceback, before any file is written
+    root = planned["root"]
+    before = _tree_listing(root)
+    for value, expected in (("2", f"configured 2 workers, supported 1 in version one; {cli.ARM_WORKERS_CONSTRAINT}"), ("0", "configured 0 workers, at least 1 required"), ("two", "does not cast to int")):
+        monkeypatch.setenv(cli.ARM_WORKERS_KNOB, value)
+        rc = cli.main(["run", "--attempt", root.as_posix()])
+        out = capsys.readouterr().out
+        assert rc == cli.EXIT_REFUSED, out[-2000:]
+        assert f"run refuses attempt={root}: " in out and expected in out and "nothing was written" in out
+        assert _tree_listing(root) == before
+    assert "R2P_STREAM_SIGNAL_PORT" in cli.ARM_WORKERS_CONSTRAINT
 
 
-def test_attempt_commands_refuse_missing_or_moved_plan(scratch_tmp_root, monkeypatch, capsys):
-    # every --attempt command needs a plan.json, and a plan whose attempt_root points elsewhere is refused
-    with pytest.raises(FileNotFoundError, match="has no plan.json"):
-        cli.main(["collect", "--attempt", (scratch_tmp_root / "nowhere").as_posix()])
+def test_run_refuses_base_drift_and_a_moved_base_root(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # change plan section 5.4: a plan made on a copy of the real base refuses to run once a file of that copy changed, naming the path, and once R2P_BASE_ROOT points elsewhere
+    copy = scratch_tmp_root / "base_copy" / base.IN_TREE_BASE_NAME
+    shutil.copytree(base_root.path, copy, symlinks=True, ignore=shutil.ignore_patterns(*base.TREE_SKIP_DIRS, *(f"*{suffix}" for suffix in base.TREE_SKIP_SUFFIXES)))
+    monkeypatch.setenv("R2P_BASE_ROOT", copy.as_posix())
+    root, plan = _plan_under(scratch_tmp_root / "runs", monkeypatch, capsys)
+    assert plan[pairs.BASE_KEY]["root"] == copy.as_posix()
+    launcher = Path(*base.LAUNCHER_MODULE.split(".")).with_suffix(".py").as_posix()
+    with open(copy / launcher, "a", encoding="utf-8") as fh:
+        fh.write("\n# r2p drift gate test edit\n")
+    before = _tree_listing(root)
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    rc = cli.main(["run", "--attempt", root.as_posix()])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED
+    assert f"run drift path={launcher}" in out and "1 path(s) differ" in out and f"detected against the planned {plan[pairs.BASE_KEY]['tree_sha256']}" in out
+    assert _tree_listing(root) == before
+    monkeypatch.delenv("R2P_BASE_ROOT")
+    rc = cli.main(["run", "--attempt", root.as_posix()])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED and f"differs from the planned {copy}" in out
+    assert _tree_listing(root) == before
+    # without the plan-time tree sidecar the drift is still refused, and the refusal says the paths cannot be named instead of counting one
+    monkeypatch.setenv("R2P_BASE_ROOT", copy.as_posix())
+    (root / cli.BASE_TREE_FILE).unlink()
+    rc = cli.main(["run", "--attempt", root.as_posix()])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED
+    assert f"the differing paths could not be named: {root / cli.BASE_TREE_FILE} is absent" in out
+    assert "path(s) differ" not in out and "run drift path=" not in out
+
+
+def test_run_refuses_an_identity_it_cannot_build(scratch_tmp_root, monkeypatch, capsys, planned):
+    # change plan B11: a plan on a copy of the real Factory whose copy disappears before run refuses with exit 3 and the identity error, not a traceback, and writes no identity.json
+    effective = Path(planned["plan"][pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["factory_root_effective"])
+    copy = scratch_tmp_root / "factory_copy"
+    shutil.copytree(effective, copy, symlinks=True)
+    monkeypatch.setenv("R2P_FACTORY_ROOT", copy.as_posix())
+    root, plan = _plan_under(scratch_tmp_root / "runs", monkeypatch, capsys)
+    assert plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["factory_root_effective"] == copy.as_posix()
+    # copytree keeps the read-only folder modes of the published GitLab Factory alias, so we grant ourselves write on the copy before removing it
+    for folder in (copy, *(path for path in copy.rglob("*") if path.is_dir() and not path.is_symlink())):
+        folder.chmod(folder.stat().st_mode | stat.S_IWUSR)
+    shutil.rmtree(copy)
+    before = _tree_listing(root)
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    rc = cli.main(["run", "--attempt", root.as_posix()])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED
+    assert "identity.json could not be built: FileNotFoundError" in out and copy.as_posix() in out
+    assert not (root / cli.IDENTITY_FILE).exists() and _tree_listing(root) == before
+
+
+def _refused_attempt(command: str, attempt: Path, capsys) -> str:
+    """We run one --attempt subcommand that must refuse, require exit 3 with its one refusal line, and return its output."""
+    rc = cli.main([command, "--attempt", attempt.as_posix()])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, (command, out[-2000:])
+    assert f"{command} refuses attempt={attempt}: " in out and "nothing was written" in out, (command, out[-2000:])
+    return out
+
+
+def test_attempt_commands_refuse_missing_moved_or_foreign_plan(scratch_tmp_root, monkeypatch, capsys, v1_arm_roots):
+    # every --attempt command exits 3 with one named line, never a traceback, for an absent plan.json, a plan whose attempt_root points elsewhere and the real v1 proof plan of another schema version, and writes nothing
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    missing = scratch_tmp_root / "nowhere"
+    for command in ATTEMPT_COMMANDS:
+        assert f"FileNotFoundError: attempt root {missing} has no {cli.PLAN_FILE}" in _refused_attempt(command, missing, capsys)
+    assert not missing.exists()
     root, _ = _plan_under(scratch_tmp_root, monkeypatch, capsys)
     moved = scratch_tmp_root / "moved"
     root.rename(moved)
-    with pytest.raises(ValueError, match="differs from plan attempt_root"):
-        cli.load_attempt(moved)
+    before = _tree_listing(moved)
+    for command in ATTEMPT_COMMANDS:
+        assert f"ValueError: attempt root {moved} differs from plan attempt_root {root}" in _refused_attempt(command, moved, capsys)
+    assert _tree_listing(moved) == before
+    # a copy of the v1 proof plan.json, so a regression can never write into the proof attempt itself
+    v1_plan_path = v1_arm_roots["rasterized"].parents[2] / cli.PLAN_FILE
+    v1_plan = json.loads(v1_plan_path.read_text(encoding="utf-8"))
+    foreign = scratch_tmp_root / "v1_plan_copy"
+    foreign.mkdir()
+    shutil.copyfile(v1_plan_path, foreign / cli.PLAN_FILE)
+    before = _tree_listing(foreign)
+    for command in ATTEMPT_COMMANDS:
+        out = _refused_attempt(command, foreign, capsys)
+        assert f"schema_version {v1_plan['schema_version']!r} differs from this harness {schema.SCHEMA_VERSION!r}" in out, out[-2000:]
+    assert _tree_listing(foreign) == before
+
+
+def test_receipt_refuses_a_job_identity_without_a_job_id(scratch_tmp_root, monkeypatch, capsys):
+    # the job identity slurm.job_identity writes outside an allocation carries no job id, and receipt refuses it in one line with exit 3 instead of raising
+    root, _plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    export.atomic_write_json(root / cli.JOB_DIR / cli.JOB_IDENTITY_FILE, slurm.job_identity())
+    capsys.readouterr()
+    before = _tree_listing(root)
+    out = _refused_attempt("receipt", root, capsys)
+    assert f"{root / cli.JOB_DIR / cli.JOB_IDENTITY_FILE} carries no job id under {cli.JOB_ID_KEYS}" in out
+    assert _tree_listing(root) == before
+
+
+def test_plan_snapshot_records_every_deferred_knob_at_its_reader_default(planned):
+    # change plan section 8: plan.json records each knob; the ones read only by run, collect or the job script carry the default their reader applies, and only the base pass-through names stay raw
+    snapshot = planned["plan"]["knob_snapshot"]
+    assert set(snapshot) == set(cli.PLAN_KNOBS) and set(cli.deferred_knobs()) <= set(cli.PLAN_KNOBS)
+    assert {name for name, value in snapshot.items() if value is None} <= set(base.BASE_READ_ENV), snapshot
+    package = Path(cli.__file__).resolve().parent
+    for name, module in DEFERRED_KNOB_READERS.items():
+        defaults = set(re.findall(rf'knob_\w+\("{name}",\s*([^)]+?)\)', (package / module).read_text(encoding="utf-8")))
+        assert len(defaults) == 1, (name, module, defaults)
+        assert snapshot[name] == ast.literal_eval(defaults.pop()), (name, snapshot[name])
+    script = JOB_SCRIPT.read_text(encoding="utf-8")
+    for name in JOB_SCRIPT_KNOBS:
+        defaults = set(re.findall(rf'{name}="\$\{{{name}:-([^}}]+)\}}"', script))
+        assert len(defaults) == 1 and snapshot[name] == float(defaults.pop()), (name, snapshot[name], defaults)
 
 
 def test_schema_keys_every_mode_table_by_mode():
@@ -240,12 +619,15 @@ def test_schema_keys_every_mode_table_by_mode():
         assert "mode" in schema.keys(table), (table, schema.keys(table))
 
 
-def test_collect_requires_identity_and_job_files(scratch_tmp_root, monkeypatch, capsys):
-    # collect on a planned attempt that never ran stops on the missing identity.json, never writing an empty table
-    root, _ = _plan_under(scratch_tmp_root, monkeypatch, capsys)
-    with pytest.raises(FileNotFoundError, match="identity.json"):
-        cli.main(["collect", "--attempt", root.as_posix()])
+def test_collect_and_receipt_refuse_a_never_run_attempt_in_one_line(planned, capsys):
+    # change plan B11: collect and receipt on a planned attempt that never ran refuse in one line naming the absent file, and write no export
+    root = planned["root"]
+    assert cli.main(["collect", "--attempt", root.as_posix()]) == cli.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert f"collect refuses attempt={root}: {root / cli.IDENTITY_FILE} is absent" in out
     assert not any((root / "exports").iterdir())
+    assert cli.main(["receipt", "--attempt", root.as_posix()]) == cli.EXIT_REFUSED
+    assert f"receipt refuses attempt={root}: {root / cli.JOB_DIR / cli.JOB_IDENTITY_FILE} is absent" in capsys.readouterr().out
 
 
 def test_helpers_first_present_and_process_peak():
@@ -268,7 +650,7 @@ def test_require_mode_key_accepts_the_schema_and_refuses_a_key_without_mode(monk
     for table in cli.MODE_KEYED_TABLES:
         assert cli.require_mode_key(table) == schema.keys(table)
     monkeypatch.setattr(schema, "keys", lambda table: ["pair_id", "arm", "episode_id", "step"])
-    with pytest.raises(ValueError, match="keys step_records by mode"):
+    with pytest.raises(ValueError, match=f"keys step_records by mode.*schemas/{schema.SCHEMA_PATH.name}"):
         cli.require_mode_key("step_records")
 
 
@@ -289,25 +671,59 @@ def test_harness_repo_is_the_package_repository(monkeypatch):
     assert (cli.harness_repo() / "autonomous" / "src" / "r2p_harness" / "cli.py").is_file()
 
 
+def test_arm_workers_knob(monkeypatch):
+    # the knob defaults to one and refuses more with configured against supported and the constraint, and zero with configured against the minimum, for the caller to report
+    assert cli.arm_workers_knob() == 1
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "3")
+    with pytest.raises(ValueError) as exc:
+        cli.arm_workers_knob()
+    assert str(exc.value) == f"{cli.ARM_WORKERS_KNOB}=3: configured 3 workers, supported 1 in version one; {cli.ARM_WORKERS_CONSTRAINT}"
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "0")
+    with pytest.raises(ValueError, match="configured 0 workers, at least 1 required"):
+        cli.arm_workers_knob()
+
+
 def test_relative_path_helpers():
-    # paths under the attempt root become relative, paths outside stay absolute, and text loses the root prefix
+    # paths under the attempt root become relative, paths outside stay absolute, and published text loses the root prefix while the base root becomes its token
     root = ATTEMPT
     assert cli.relative_to_root(root / "job" / "probe.json", root) == "job/probe.json"
     assert cli.relative_to_root("/data/shared/assets/x.usd", root) == "/data/shared/assets/x.usd"
-    text = f"no arm_receipt.json under {root}/pairs/abc/rasterized; root {root}"
-    assert cli.relativize_text(text, root) == "no arm_receipt.json under pairs/abc/rasterized; root ."
+    base_path = (Path.home() / "clone" / "jwst_code").as_posix()
+    text = f"no arm_receipt.json under {root}/pairs/abc/rasterized; root {root}; traceback {base_path}/launchers/run_autonomous.py"
+    tokens = cli.public_path_tokens({"base_root": base_path})
+    assert cli.public_value(text, root, tokens) == "no arm_receipt.json under pairs/abc/rasterized; root .; traceback ${R2P_BASE_ROOT}/launchers/run_autonomous.py"
+    assert cli.public_value({"k": [text, 3]}, root, tokens)["k"][1] == 3
 
 
 def test_tokenize_identity_paths():
-    # a root named in identity.json is replaced by its knob token, the longest root first, and other paths are untouched
-    doc = {"base_root": "/home/someone/jwst_inspect/autonomous/src/jwst_code", "factory_root": "/data/groups/benchmark/source/src/generation", "inputs": {}}
+    # the base root named in identity.json is replaced by its knob token while the Factory root, a team path, stays as written (change plan W10)
+    base_path = (Path.home() / "clone" / "autonomous" / "src" / "jwst_code").as_posix()
+    factory = "/data/groups/autonomous/runs/g3_runtime_20261003/group2/src/generation"
+    doc = {"base_root": base_path, "factory_root_effective": factory, "inputs": {}}
     tokens = cli.identity_path_tokens(doc)
-    assert [name for _, name in tokens] == ["R2P_BASE_ROOT", "R2P_FACTORY_ROOT"]
-    assert cli.tokenize_path("/home/someone/jwst_inspect/autonomous/src/jwst_code/interface/x.json", tokens) == "${R2P_BASE_ROOT}/interface/x.json"
-    assert cli.tokenize_path("/data/groups/benchmark/source/src/generation/factory/replicator.py", tokens) == "${R2P_FACTORY_ROOT}/factory/replicator.py"
-    assert cli.tokenize_path("/data/groups/benchmark/source/src/generation", tokens) == "${R2P_FACTORY_ROOT}"
-    assert cli.tokenize_path("/data/shared/assets/jwst_inspect_scene_v1.usd", tokens) == "/data/shared/assets/jwst_inspect_scene_v1.usd"
+    assert tokens == [(base_path, cli.BASE_ROOT_TOKEN)] and cli.BASE_ROOT_TOKEN == validate.BASE_ROOT_TOKEN
+    assert cli.tokenize_path(f"{base_path}/interface/x.json", tokens) == "${R2P_BASE_ROOT}/interface/x.json"
+    assert cli.tokenize_path(base_path, tokens) == "${R2P_BASE_ROOT}"
+    assert cli.tokenize_path(f"{factory}/factory/replicator.py", tokens) == f"{factory}/factory/replicator.py"
     assert cli.identity_path_tokens({"base_root": "relative/path"}) == []
+    names = [name for _, name in cli.public_path_tokens(doc)]
+    assert names.index(cli.BASE_ROOT_TOKEN) < names.index(cli.HOME_TOKEN) and cli.HARNESS_REPO_TOKEN in names
+
+
+def test_public_value_names_the_real_accounting_paths_by_token(v1_arm_roots):
+    # the real sacct rows of job 10451 name the clone in WorkDir and the attempt root in SubmitLine; the published copy names the attempt relative and every other private root by token, and the stored rows stay as written
+    v1_root = v1_arm_roots["rasterized"].parents[2]
+    rows = json.loads((v1_root / cli.JOB_DIR / cli.SACCT_FILE).read_text(encoding="utf-8"))
+    raw = json.dumps(rows)
+    assert any(prefix in raw for prefix in PRIVATE_PREFIXES)
+    tokens = cli.public_path_tokens({"base_root": "/nowhere/jwst_code"})
+    published = cli.public_value(rows, v1_root, tokens)
+    text = json.dumps(published)
+    assert not any(prefix in text for prefix in PRIVATE_PREFIXES), text
+    assert [row["State"] for row in published] == [row["State"] for row in rows] and json.dumps(rows) == raw
+    assert published[0]["WorkDir"].startswith(("${HARNESS_REPO}", "${HOME}")) and published[0]["SubmitLine"].endswith(" .")
+    elsewhere = cli.public_value(rows, ATTEMPT, tokens)
+    assert f"${{{cli.SCRATCH_TOKEN}}}/" in elsewhere[0]["SubmitLine"]
 
 
 def test_parse_max_rss_kib_units():
@@ -349,40 +765,31 @@ def test_identity_helpers_refuse_documents_without_the_identity_shape():
     assert all(column in schema.columns("pair_manifest") for column in cli.IDENTITY_SUMMARY_COLUMNS)
 
 
-@needs_base
-@needs_factory
-def test_identity_rows_and_summary_from_real_identity():
-    # the rows and the eight manifest columns come straight from identity.input_identity on the real base code and Factory, with every root path tokenized by its knob
-    ident = identity.input_identity(BASE, FACTORY, {"scene_source": "group1", "group1_scene_mode": "jwst"})
-    doc = {"inputs": ident, "base_root": BASE.as_posix(), "factory_root": FACTORY.as_posix()}
+def test_identity_rows_and_summary_from_the_planned_identity(planned):
+    # the rows and the eight manifest columns come straight from the identity run builds for the planned attempt, with the base root tokenized and no private path left
+    plan, root = planned["plan"], planned["root"]
+    profile = cli.load_base_profile(root, plan)
+    doc = cli.identity_document(plan, "", "livestream", planned["base_root"], profile, cli.harness_repo(), "")
+    assert doc["pin_mismatches"] == [] and doc["base_tree_matches_plan"] is True
     rows = cli.identity_rows_from(doc)
-    hashed = next(ident[key] for key in cli.IDENTITY_ROWS_KEYS if isinstance(ident.get(key), list))
-    assert [row["name"] for row in rows] == [record["name"] for record in hashed]
-    plain = identity.identity_records(ident)
-    assert [{k: v for k, v in row.items() if k != "path"} for row in rows] == [{k: v for k, v in row.items() if k != "path"} for row in plain]
+    plain = identity.identity_records(doc["inputs"])
+    assert [row["name"] for row in rows] == [row["name"] for row in plain]
+    base_path = planned["base_root"].path.as_posix()
     for row, original in zip(rows, plain):
-        if original["path"].startswith(BASE.as_posix() + "/"):
-            assert row["path"] == "${R2P_BASE_ROOT}/" + original["path"][len(BASE.as_posix()) + 1:]
-        elif original["path"].startswith(FACTORY.as_posix() + "/"):
-            assert row["path"] == "${R2P_FACTORY_ROOT}/" + original["path"][len(FACTORY.as_posix()) + 1:]
-        else:
-            assert row["path"] == original["path"]
-        assert not row["path"].startswith(f"/home/{getpass.getuser()}") and not row["path"].startswith(f"/data/scratch/{getpass.getuser()}")
-    assert set(rows[0]) == set(schema.columns("identity_records"))
+        if original["path"].startswith(base_path + "/") or original["path"] == base_path:
+            assert row["path"].startswith("${R2P_BASE_ROOT}"), row["path"]
+        assert not row["path"].startswith(PRIVATE_PREFIXES), row["path"]
     schema.validate_table("identity_records", rows)
     summary = cli.identity_summary(doc)
-    assert tuple(summary) == cli.IDENTITY_SUMMARY_COLUMNS
-    source = ident if all(column in ident for column in cli.IDENTITY_SUMMARY_COLUMNS) else ident["summary"]
-    assert summary == {column: source[column] for column in cli.IDENTITY_SUMMARY_COLUMNS}
+    assert summary == {column: doc["inputs"][column] for column in cli.IDENTITY_SUMMARY_COLUMNS}
     by_name = {row["name"]: row for row in rows}
     assert summary["factory_replicator_sha256"] == by_name[identity.RECORD_FACTORY_REPLICATOR]["sha256"]
-    assert summary["factory_labels_sha256"] == by_name[identity.RECORD_FACTORY_LABELS]["sha256"]
     assert summary["inspector_spec_sha256"] == by_name[identity.RECORD_INSPECTOR_SPEC]["sha256"]
     assert "versions" in Path(summary["scene_resolved_version_path"]).parts
 
 
 def test_collect_arm_tables_on_arranged_latest_run(latest_run_root, scratch_tmp_root, monkeypatch, capsys):
-    # the real latest-code run arranged under the replay source arm yields null-mode rows for every step, replay rows at the captured steps only, both renderer labels per step and frame divergence rows
+    # the real latest-code run arranged under the replay source arm yields null-mode rows for every step, replay rows at the captured steps only, both renderer labels per step, frame divergence rows and the launcher header of the plan mode
     monkeypatch.setenv("R2P_MAX_STEPS", R2_MAX_STEPS)
     root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
     pair = plan["pairs"][0]
@@ -390,11 +797,14 @@ def test_collect_arm_tables_on_arranged_latest_run(latest_run_root, scratch_tmp_
     other = next(arm for arm in pair["arms"] if arm["arm"] == "path_traced")
     _arrange_real_run(Path(source["arm_root"]), latest_run_root, source["run_id"])
     _arrange_real_run(Path(other["arm_root"]), latest_run_root, other["run_id"])
-    built, run = cli.collect_arm_tables(root, plan, pair, source, plan["settings"], "rasterized")
+    built, run, launcher = cli.collect_arm_tables(root, plan, pair, source, plan["settings"], "rasterized")
     out = capsys.readouterr().out
     assert run["telemetry"] == Path(source["arm_root"]) / "run" / source["run_id"] / "metrics" / "telemetry.csv"
     assert len(run["step_dirs"]) == len(R2_CAPTURED_STEPS)
     assert "run_id detected" in out
+    with open(run["telemetry"], newline="", encoding="utf-8") as fh:
+        telemetry_header = next(csv.reader(fh))
+    assert set(launcher) == {"step_records", "episode_records"} and launcher["step_records"].header == telemetry_header
     null_steps = [row for row in built["step_records"] if row["mode"] == "closed_loop_null"]
     replay_steps = [row for row in built["step_records"] if row["mode"] == "replay"]
     assert len(null_steps) == R2_TELEMETRY_ROWS
@@ -414,14 +824,27 @@ def test_collect_arm_tables_on_arranged_latest_run(latest_run_root, scratch_tmp_
     divergence_rows = built["frame_divergence"]
     assert [row["control_step"] for row in divergence_rows] == list(R2_CAPTURED_STEPS)
     assert all(row["identical_digest"] == "false" and row["mean_abs_pixel_diff"] > 0.0 for row in divergence_rows)
-    for name, rows in built.items():
-        for row in rows:
-            assert set(row) == set(schema.columns(name)), name
-    built_other, _ = cli.collect_arm_tables(root, plan, pair, other, plan["settings"], "rasterized")
+    for name in ("step_records", "episode_records"):
+        schema.validate_table(name, built[name], passthrough=launcher[name].header)
+    built_other, _, launcher_other = cli.collect_arm_tables(root, plan, pair, other, plan["settings"], "rasterized")
     assert {row["mode"] for row in built_other["step_records"]} == {"closed_loop_null"}
     assert len(built_other["frame_records"]) == 2 * len(R2_CAPTURED_STEPS) and built_other["frame_divergence"] == []
-    for name in ("step_records", "episode_records", "frame_records"):
-        schema.validate_table(name, built[name] + built_other[name])
+    assert launcher_other["step_records"].header_sha256 == launcher["step_records"].header_sha256
+    assert cli.attempt_header("step_records", {("p", "a"): launcher["step_records"], ("p", "b"): launcher_other["step_records"]}, None) == telemetry_header
+    schema.validate_table("frame_records", built["frame_records"] + built_other["frame_records"])
+
+
+def test_attempt_header_falls_back_to_the_probed_recorder_and_refuses_two_headers(planned, v1_arm_roots, probe_arm_roots):
+    # with no accepted arm the table carries the base's own recorder columns; two arms with different launcher headers have no attempt header
+    profile = cli.load_base_profile(planned["root"], planned["plan"])
+    expected = profile[cli.PROFILE_RECORDER_SECTION][cli.PROFILE_HEADER_KEYS["step_records"]]
+    assert cli.attempt_header("step_records", {}, profile) == expected
+    tables = {}
+    for name, arm_root in (("v1", v1_arm_roots["rasterized"]), ("v11", probe_arm_roots["livestream"])):
+        run = records.find_run_dir(arm_root)
+        tables[(name, "rasterized")] = records.step_records(arm_root.parent.name, "rasterized", "closed_loop_null", run)
+    assert len({table.header_sha256 for table in tables.values()}) == 2
+    assert cli.attempt_header("step_records", tables, profile) is None
 
 
 def test_pair_divergence_row_null_control_on_real_same_configuration_runs(old_group1_run_roots, capsys):
@@ -450,70 +873,75 @@ def test_pair_divergence_row_detects_real_different_scene_runs(old_group1_run_ro
     assert row["differing_columns_at_first"]
 
 
-def test_build_run_receipt_with_real_sampler(gpu_sampler_txt, scratch_tmp_root, monkeypatch, capsys):
-    # the receipt summarizes the real sampler file under its README name, marks every arm without a receipt as not accepted with relative paths only, and validates as a run_receipt document
+def test_build_run_receipt_with_real_sampler(gpu_sampler_txt, planned, monkeypatch):
+    # the receipt summarizes the real sampler file under its README name, marks every arm without a receipt as not accepted with relative paths only, republishes the planned base by token and validates as a run_receipt document
     from r2p_harness import arms
-    root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
-    assert cli.SAMPLER_FILE == "gpu_samples.csv"
-    shutil.copyfile(gpu_sampler_txt, root / "job" / cli.SAMPLER_FILE)
-    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
-    job_identity = slurm.job_identity()
-    receipt = cli.build_run_receipt(root, plan, {}, job_identity, [], arms, slurm)
-    assert receipt["attempt_id"] == plan["attempt_id"]
-    assert receipt["job_identity"]["inside_job"] is False
+    root, plan = planned["root"], planned["plan"]
+    sampler = root / "job" / cli.SAMPLER_FILE
+    shutil.copyfile(gpu_sampler_txt, sampler)
+    try:
+        monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+        job_identity = slurm.job_identity()
+        doc = {"base_root": plan[pairs.BASE_KEY]["root"]}
+        receipt = cli.build_run_receipt(root, plan, doc, job_identity, [], arms, slurm)
+    finally:
+        sampler.unlink()
+    assert receipt["attempt_id"] == plan["attempt_id"] and receipt["job_identity"]["inside_job"] is False
     assert receipt["sampler_path"] == f"job/{cli.SAMPLER_FILE}" and receipt["probe_path"] is None and receipt["probe_samples_path"] is None
     assert receipt["gpu_summary"]["path"] == f"job/{cli.SAMPLER_FILE}"
     assert receipt["workers_requested"] is None and receipt["workers_effective"] == 0 and receipt["run_summary_path"] is None
-    assert receipt["workers_constraint"] == cli.ARM_WORKERS_CONSTRAINT
-    assert receipt["max_rss_source"].startswith("no sacct step row")
+    assert receipt["workers_constraint"] == cli.ARM_WORKERS_CONSTRAINT and receipt["max_rss_source"].startswith("no sacct step row")
     assert [(entry["pair_id"], entry["arm"]) for entry in receipt["arms"]] == [(plan["pairs"][0]["pair_id"], arm) for arm in pairs.ARMS]
     for entry in receipt["arms"]:
-        assert entry["accepted"] is False and entry["gpu_peak_process_mib"] is None and entry["wall_s"] is None
+        assert entry["accepted"] is False and entry["gpu_peak_process_mib"] is None and entry["wall_s"] is None and entry["lifecycle"] is None
         assert entry["max_rss_kib"] is None and entry["max_rss_steps"] == [] and entry["receipt_path"] is None
         assert entry["reasons"] == [f"no arm_receipt.json under pairs/{plan['pairs'][0]['pair_id']}/{entry['arm']}"]
-    assert root.as_posix() not in json.dumps(receipt)
+    block = plan[pairs.BASE_KEY]
+    assert receipt["base"]["root"] == "${R2P_BASE_ROOT}" and receipt["base"]["tree_sha256"] == block["tree_sha256"]
+    assert receipt["base"][pairs.DRY_VALIDATION_KEY]["config_sha256"] == block[pairs.DRY_VALIDATION_KEY]["config_sha256"]
+    text = json.dumps(receipt)
+    assert root.as_posix() not in text and not any(prefix in text for prefix in PRIVATE_PREFIXES)
     expected_peaks = _sampler_process_peaks(gpu_sampler_txt)
     assert expected_peaks and receipt["gpu_summary"]["per_process_peak_mib"] == expected_peaks
     assert receipt["gpu_summary"]["sample_count"] == gpu_sampler_txt.read_text(encoding="utf-8").count(" %, ")
     schema.validate_document("run_receipt", receipt)
-    assert cli.process_peak_mib(receipt["gpu_summary"], next(iter(expected_peaks))) == max(expected_peaks.values())
     assert cli.concurrent_arms_from_receipts(plan, arms, "1") == 0
 
 
-@needs_base
-@needs_factory
-def test_pair_manifest_row_from_real_run_files(latest_run_root):
-    # one manifest row joins the plan, the real identity, the real status.json and manifest.json, and reads not accepted without a receipt
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
+def test_pair_manifest_row_from_the_real_v11_run(scratch_tmp_root, monkeypatch, capsys, base_root, probe_arm_roots):
+    # one row joins the plan, its base block, the identity run builds, the real job 11103 status and manifest, the launcher header digests and the normalized-manifest digest, and reads not accepted without a receipt
+    _require_in_tree(base_root)
+    source = probe_arm_roots["livestream"]
+    source_plan = json.loads((source.parents[2] / cli.PLAN_FILE).read_text(encoding="utf-8"))
+    monkeypatch.setenv("R2P_MAX_STEPS", str(source_plan["settings"]["max_steps"]))
+    root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
     pair, arm = plan["pairs"][0], plan["pairs"][0]["arms"][0]
-    ident = identity.input_identity(BASE, FACTORY, plan["settings"])
-    doc = {"inputs": ident, "base_identity": identity.git_identity(BASE), "harness_identity": identity.harness_identity(SRC.parents[1]), "launch_mode": "livestream", "renderer_settings_digest": "0" * 16}
-    status = json.loads((latest_run_root / "metrics" / "status.json").read_text(encoding="utf-8"))
-    manifest = json.loads((latest_run_root / "metrics" / "manifest.json").read_text(encoding="utf-8"))
-    job_identity = {"job_id": "10038"}
-    row = cli.pair_manifest_row(plan, pair, arm, doc, None, status, manifest, job_identity, None)
+    assert pair["pair_id"] == source.parent.name
+    doc = cli.identity_document(plan, "", "livestream", base_root, cli.load_base_profile(root, plan), cli.harness_repo(), "")
+    run = records.find_run_dir(source)
+    status = json.loads(Path(run["status"]).read_text(encoding="utf-8"))
+    manifest = json.loads(Path(run["manifest"]).read_text(encoding="utf-8"))
+    step = records.step_records(pair["pair_id"], arm["arm"], plan["mode"], run)
+    episode = records.episode_records(pair["pair_id"], arm["arm"], plan["mode"], run)
+    digests = {"telemetry_header_sha256": step.header_sha256, "episode_header_sha256": episode.header_sha256}
+    conditions = validate.effective_conditions(source, base.output_map(run["metrics"]))["sha256"]
+    row = cli.pair_manifest_row(plan, pair, arm, doc, None, status, manifest, {"job_id": "11103"}, None, digests, conditions)
     assert set(row) == set(schema.columns("pair_manifest"))
     schema.validate_table("pair_manifest", [row])
+    block = plan[pairs.BASE_KEY]
     assert row["accepted"] is False and row["acceptance_reasons"] == f"no arm_receipt.json under pairs/{pair['pair_id']}/{arm['arm']}"
-    assert ATTEMPT.as_posix() not in row["acceptance_reasons"]
-    assert row["frame_pairs"] == "" and row["wall_s"] == "" and row["exit_status"] == ""
-    assert row["status_state"] == status["state"] and row["saved_rows"] == status["saved_rows"]
-    assert row["isaac_sim_version"] == manifest["runtime"]["isaac_sim_version"]
-    assert row["isaac_lab_version"] == manifest["runtime"]["isaac_lab_version"]
-    assert row["telemetry_schema"] == manifest["telemetry_schema"] and row["episode_schema"] == manifest["episode_schema"]
-    assert row["slurm_job_id"] == "10038" and row["launch_mode"] == "livestream"
-    harness_git = doc["harness_identity"] if "commit" in doc["harness_identity"] else doc["harness_identity"]["git"]
-    assert row["base_code_commit"] == doc["base_identity"]["commit"] and row["harness_commit"] == harness_git["commit"]
-    assert row["harness_dirty"] == harness_git["dirty"] and row["base_code_dirty"] == doc["base_identity"]["dirty"]
+    assert row["base_root_source"] == base.SOURCE_IN_TREE and row["base_tree_sha256"] == block["tree_sha256"] and row["base_profile_digest"] == block["profile_digest"]
+    for column in cli.MANIFEST_COLUMNS:
+        assert row[column] == base.manifest_field(manifest, column, ""), column
+    assert row["continuous"] is True and row["simulation_device"] == plan["settings"]["device"] and row["survey_mode"] == IN_TREE_SURVEY_DEFAULT
+    assert row["factory_root_effective"] == block[pairs.DRY_VALIDATION_KEY]["factory_root_effective"]
+    assert row["telemetry_header_sha256"] == step.header_sha256 and len(step.header) > len(base.TELEMETRY_ROLES)
+    assert row[cli.CONDITIONS_COLUMN] == conditions and row["lifecycle"] == "" and row["control_ownership"] == ""
+    assert row["telemetry_schema"] == manifest["telemetry_schema"] and row["slurm_job_id"] == "11103"
     summary = cli.identity_summary(doc)
-    assert row["factory_replicator_sha256"] == summary["factory_replicator_sha256"] == identity.sha256_file(FACTORY / identity.FACTORY_REPLICATOR)
-    assert row["scene_resolved_version_path"] == summary["scene_resolved_version_path"]
     assert all(row[column] == summary[column] for column in cli.IDENTITY_SUMMARY_COLUMNS)
-    assert row["launcher_seed"] == pair["launcher_seed"] and row["seed_initial_conditions"] == pair["seeds"]["initial_conditions"]
-    with_count = cli.pair_manifest_row(plan, pair, arm, doc, None, status, manifest, job_identity, 3)
-    assert with_count["frame_pairs"] == 3
     with pytest.raises(ValueError, match="no inputs block"):
-        cli.pair_manifest_row(plan, pair, arm, {}, None, status, manifest, job_identity, None)
+        cli.pair_manifest_row(plan, pair, arm, {}, None, status, manifest, {}, None, digests, conditions)
 
 
 def test_read_json_helpers(tmp_path, capsys):
@@ -522,6 +950,8 @@ def test_read_json_helpers(tmp_path, capsys):
         cli.read_json(tmp_path / "absent.json")
     assert cli.read_json_if_present(tmp_path / "absent.json") is None
     assert "optional file absent" in capsys.readouterr().out
+    assert cli.required_json(tmp_path / "absent.json", tmp_path, "collect", "why") is None
+    assert "collect refuses" in capsys.readouterr().out
     (tmp_path / "d.json").write_text('{"k": 1}', encoding="utf-8")
     assert cli.read_json(tmp_path / "d.json") == {"k": 1}
     assert cli.count_csv_rows(_write_small_csv(tmp_path / "t.csv")) == 2

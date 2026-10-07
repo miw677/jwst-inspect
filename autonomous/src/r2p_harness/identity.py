@@ -1,4 +1,4 @@
-"""We hash every pinned input of a run, read the base code pins, extract the renderer settings from the Factory and the live adapter, and record the git identity of both trees."""
+"""We hash every pinned and composed input of a run from the base's own probe profile, follow its scene layers and lock documents to the published versions with every lock link checked against the bytes on disk, extract the renderer settings, and record the git identity of the base, this package and its job script."""
 
 from __future__ import annotations
 
@@ -13,44 +13,65 @@ import sys
 import tempfile
 from pathlib import Path
 
-from r2p_harness import pairs, schema, streams
-from r2p_harness.knobs import knob_str
+from r2p_harness import arms, base, pairs, schema, streams
 
-# agent1.md section 3.1 verified: the base code pins live as module constants of interface/group2/group2_capture.py.
-PIN_NAMES = ("FACTORY_SHA256", "FACTORY_LABELS_SHA256", "GROUP2_SCHEMA_REFERENCE", "GROUP2_SCHEMA_SHA256")
-CAPTURE_MODULE = Path("interface") / "group2" / "group2_capture.py"
-SCENE_DIR = Path("interface") / "group1" / "group1_scene"
-PROFILE_FILE = "inspector_profile.json"
-# agent1.md section 4 and group1_adapter.py GROUP1_SCENE_FILES verified: jwst mode composes jwst_scene.usda and inspector.usda; solar mode composes group1_scene.usda with solar_system.usda, solar_system_data.usdc and inspector.usda, never jwst_scene.usda.
-SCENE_ENTRY_FILES = {
-    "jwst": ("jwst_scene.usda", "inspector.usda"),
-    "solar": ("group1_scene.usda", "solar_system.usda", "solar_system_data.usdc", "inspector.usda"),
-}
-SCENE_MAIN_ENTRY = {"jwst": "jwst_scene.usda", "solar": "group1_scene.usda"}
-# agent1.md section 6 lists the base code modules that shape settings restoration, scene mount, mission and record layout.
-BASE_CODE_MODULES = (
-    "interface/group2/group2_capture.py",
-    "interface/group2/group2_storage.py",
-    "interface/group1/group1_inspector.py",
-    "interface/group1/group1_adapter.py",
-    "interface/isaac/isaac_camera_display.py",
-    "interface/isaac/isaac_scene_loader.py",
-    "interface/isaac/isaac_simulation_adapter.py",
-)
-PUBLICATION_MANIFEST = "PUBLICATION_MANIFEST.csv"
-CURRENT_POINTER = "current"
+PUBLICATION_MANIFEST = base.PUBLICATION_MANIFEST
+CURRENT_POINTER = base.CURRENT_POINTER
+# the Group 2 Factory layout the capture module pins: O interface/group2/group2_capture.py:302-306 / N interface/group2/group2_capture.py:331-342
 FACTORY_REPLICATOR = Path("factory") / "replicator.py"
 FACTORY_LABELS = Path("factory") / "class_labels.py"
+# the capture module attributes behind each Group 2 pin, looked up by role in base.CAPTURE_PINS
+FACTORY_PIN = base.CAPTURE_PINS["factory_replicator"]
+LABELS_PIN = base.CAPTURE_PINS["factory_labels"]
+SCHEMA_PATH_PIN = base.CAPTURE_PINS["schema_path"]
+SCHEMA_PIN = base.CAPTURE_PINS["schema_sha256"]
+GROUP1_SCENE_SOURCE = base.GROUP1_SCENE_SOURCE
+# N interface/group1/asset_baseline.py:56,69,80 binds @locked:NAME@ through the runtime inventory; absent on O
+LOCKED_SCHEME = "locked:"
+FORM_ABSOLUTE = "absolute"
+FORM_RELATIVE = "relative"
+FORM_LOCKED = "locked"
+# the pxr Ar default resolver keeps a bare name that is not beside its layer unanchored and leaves it to the renderer's search paths (verified on the in-tree snapshot layers, which name the core MDL modules OmniPBR.mdl and OmniSurface.mdl this way)
+FORM_SEARCH_PATH = "search_path"
+SEARCH_PATH_SUFFIXES = (".mdl",)
+ANCHORED_PREFIXES = ("./", "../")
 USD_SUFFIXES = (".usd", ".usda", ".usdc")
+TEXT_USD_SUFFIX = ".usda"
+# a .usd file holds either encoding, so we read its first bytes before scanning it as text
+TEXT_USD_SUFFIXES = (".usda", ".usd")
 CRATE_MAGIC = b"PXR-USDC"
 SOURCE_KNOB = "knob"
 SOURCE_CODE = "code_constant"
 SOURCE_UNKNOWN = "unknown"
+SOURCE_PATH = "path"
 METHOD_TEXT = "text_scan"
 METHOD_CRATE = "crate_layout_scan"
-METHOD_UNRESOLVED = "unresolved"
+METHOD_LOCK_CHAIN = base.METHOD_LOCK_CHAIN
+METHOD_UNRESOLVED = base.METHOD_UNRESOLVED
+# a walk that ends at a file a lock document lists among its own external sources (N interface/group1/asset_lock.json raw files) is that source, not an unresolved target
+METHOD_EXTERNAL_SOURCE = "lock_external_source"
+# the verdict on one lock link: the bytes at a hop's source against that hop's source_sha256 and the next hop's own entry
+LINK_MATCH = "match"
+LINK_MISMATCH = "mismatch"
+LINK_MISSING = "missing"
+LINK_UNPINNED = "unpinned"
+# the source tag a record gains when a lock entry pins it
+LOCK_PIN_SOURCE = "lock_entry"
+# after the --set edits the launcher takes these values from the resolved run config, not from the flags we pass; base.SETTING_CONFIG_PATHS names where the base records each
+CONFIG_PATHS = {name: tuple(base.SETTING_CONFIG_PATHS[key].split(".")) for name, key in (("scene_source", "scene_source"), ("group1_scene_mode", "group1_scene_mode"), ("pt_spp", "pt_spp"), ("resolution", "resolution_w resolution_h"))}
+SCENE_CONFIG_SETTINGS = ("scene_source", "group1_scene_mode")
+RENDER_CONFIG_SETTINGS = ("pt_spp", "resolution")
+SOURCE_RESOLVED_CONFIG = "resolved_config"
+SOURCE_CONFIG_SET = "config_set"
+SOURCE_SETTINGS = "settings"
+# autonomous/sbatch/r2p_pairs.sbatch:16-24 finds this package as <script dir>/../src, so the job script that launches a run sits at <package>/../../sbatch (README section 2)
+JOB_SCRIPT = Path("sbatch") / "r2p_pairs.sbatch"
+# the package files a run executes or reads, every top-level module and the record schemas; README.md and tests/ never shape a run
+RUNTIME_PATHSPECS = (":(glob)*.py", "schemas")
 # git prints this phrase under LC_ALL=C for a directory outside any repository; every other git failure is refused, never recorded as unversioned
 NOT_A_REPOSITORY = "not a git repository"
+# git prints these under LC_ALL=C when HEAD holds no tree at the prefix (a path never committed); the subtree is then recorded as none
+NOT_IN_HEAD = ("does not exist in 'HEAD'", "exists on disk, but not in 'HEAD'")
 _GIT_ENV = {"LC_ALL": "C", "LANG": "C"}
 # record names aligned with the pair_manifest columns of README section 7; cli.py reads the summary values flat by column name
 RECORD_INSPECTOR_PROFILE = "inspector_profile"
@@ -60,16 +81,26 @@ RECORD_INSPECTOR_ASSET_MANIFEST = "inspector_asset_manifest"
 RECORD_FACTORY_REPLICATOR = "factory_replicator"
 RECORD_FACTORY_LABELS = "factory_labels"
 RECORD_GROUP2_SCHEMA = "group2_schema"
+RECORD_BASE_TREE = "base_tree"
+RECORD_PROVENANCE_PREFIX = "provenance_"
+RECORD_SCENE_ENTRY_PREFIX = "scene_entry_"
+RECORD_SCENE_REFERENCE_PREFIX = "scene_reference_"
+RECORD_SCENE_LAYER_PREFIX = "scene_layer_"
+RECORD_SCENE_RESOLVED_LAYER_PREFIX = "scene_resolved_layer_"
 RECORD_SCENE_RESOLVED_MANIFEST = "scene_resolved_manifest"
 SUMMARY_KEYS = (
     "inspector_profile_sha256", "inspector_spec_sha256", "inspector_asset_sha256", "factory_replicator_sha256",
     "factory_labels_sha256", "scene_entry_sha256", "scene_resolved_version_path", "scene_resolved_manifest_sha256",
 )
+# the inspector PROFILE fields the probe reports (base.ROLES inspector profile_fields) that identify the profile document and the files it pins
+INSPECTOR_ID_FIELDS = ("profile", "source_sha256")
+INSPECTOR_PATH_FIELDS = ("asset_usd", "source_spec")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_ABSOLUTE_REFERENCE = re.compile(r"@(/[^@\s]+)@")
 _SUBLAYERS_BLOCK = re.compile(r"subLayers\s*=\s*\[(.*?)\]", re.DOTALL)
 _ANY_REFERENCE = re.compile(r"@([^@\s]+)@")
+# a URI scheme such as omniverse: or anon: names an asset we cannot hash from disk
+_URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 _CRATE_RELATIVE_TOKEN = re.compile(rb"\./[A-Za-z0-9_.\-]+")
 # agent1.md section 1.1 verified: the Factory __init__ runs live and fixes the tokens, spp, denoiser and max bounces; the patterns span the multi-line .get(...) calls of replicator.py.
 _FACTORY_PATTERNS = {
@@ -79,11 +110,8 @@ _FACTORY_PATTERNS = {
     "pt_denoiser": (re.compile(r'pathtraced_cfg\.get\(\s*"denoiser"\s*,\s*(True|False)\s*\)'), bool),
     "pt_max_bounces": (re.compile(r'pathtraced_cfg\.get\(\s*"max_bounces"\s*,\s*(\d+)\s*\)'), int),
 }
-# agent1.md section 1.1 verified: the live ViewportFactory in group2_capture.py forces the capture strategy and writes the multi-GPU flag; the Factory's own setters for both are never executed live.
-_CAPTURE_PATTERNS = {
-    "capture_strategy": (re.compile(r'self\.capture_strategy\s*=\s*"([^"]+)"'), str),
-    "multi_gpu": (re.compile(r'"/renderer/multiGpu/enabled"\s*,\s*(True|False)\s*\)'), bool),
-}
+# agent1.md section 1.1 verified: the live ViewportFactory in the base capture module forces the capture strategy and writes the multi-GPU flag; the Factory's own setters for both are never executed live
+_CAPTURE_PATTERNS = base.CAPTURE_RENDER_PATTERNS
 
 
 def sha256_file(path) -> str:
@@ -98,11 +126,11 @@ def sha256_file(path) -> str:
 
 
 def git_identity(repo_dir) -> dict:
-    """We read commit, branch and the porcelain status limited to REPO_DIR from git, returning commit none only for a directory outside any repository and refusing every other git failure."""
+    """We read commit, branch, the porcelain status limited to REPO_DIR and the tree id of REPO_DIR at HEAD from git, returning commit none only for a directory outside any repository and refusing every other git failure."""
     directory = Path(repo_dir)
     if not directory.is_dir():
         raise FileNotFoundError(f"git_identity: {directory} is not a directory")
-    result = {"repo_dir": directory.as_posix(), "commit": "none", "branch": "none", "dirty": False, "status_porcelain": "", "status_prefix": "", "is_repository": False, "toplevel": "none", "git_error": ""}
+    result = {"repo_dir": directory.as_posix(), "commit": "none", "branch": "none", "dirty": False, "status_porcelain": "", "status_prefix": "", "subtree": "none", "subtree_note": "", "is_repository": False, "toplevel": "none", "git_error": ""}
     inside = _git(directory, "rev-parse", "--is-inside-work-tree")
     if inside["returncode"] != 0:
         reason = inside["stderr"].strip() or inside["error"]
@@ -126,72 +154,72 @@ def git_identity(repo_dir) -> dict:
     commit = probes["head"]["stdout"].strip()
     if not _HEX40.match(commit):
         raise ValueError(f"git_identity: rev-parse HEAD in {directory} returned {commit!r}, expected 40 hex characters")
+    prefix = probes["prefix"]["stdout"].strip()
+    # HEAD:<prefix> names the committed tree of this directory, so two directories of one commit stay distinguishable
+    tree = _git(directory, "rev-parse", f"HEAD:{prefix}")
+    subtree, subtree_note = tree["stdout"].strip(), ""
+    if tree["returncode"] != 0:
+        reason = tree["stderr"].strip() or tree["error"]
+        if not any(phrase in reason for phrase in NOT_IN_HEAD):
+            raise RuntimeError(f"git_identity: git rev-parse HEAD:{prefix} in {directory} exited {tree['returncode']} with {reason!r}; expected a tree id or one of {NOT_IN_HEAD}")
+        subtree, subtree_note = "none", reason
+    elif not _HEX40.match(subtree):
+        raise ValueError(f"git_identity: rev-parse HEAD:{prefix} in {directory} returned {subtree!r}, expected 40 hex characters")
     result.update({
         "commit": commit,
         "branch": probes["branch"]["stdout"].strip(),
         "dirty": bool(probes["status"]["stdout"].strip()),
         "status_porcelain": probes["status"]["stdout"],
-        "status_prefix": probes["prefix"]["stdout"].strip(),
+        "status_prefix": prefix,
+        "subtree": subtree,
+        "subtree_note": subtree_note,
         "is_repository": True,
         "toplevel": probes["toplevel"]["stdout"].strip(),
     })
-    print(f"git_identity repo_dir={directory} commit={commit[:12]} branch={result['branch']} dirty={result['dirty']} status_prefix={result['status_prefix'] or '.'!r} modified_paths={len(probes['status']['stdout'].splitlines())}", flush=True)
+    print(f"git_identity repo_dir={directory} commit={commit[:12]} branch={result['branch']} dirty={result['dirty']} status_prefix={prefix or '.'!r} subtree={subtree[:12]} modified_paths={len(probes['status']['stdout'].splitlines())}", flush=True)
     return result
 
 
-def read_pins(base_root) -> dict:
-    """We extract the four pin constants of the base code capture module by regex, with their line numbers."""
-    capture_path = Path(base_root) / CAPTURE_MODULE
-    if not capture_path.is_file():
-        raise FileNotFoundError(f"read_pins: base root {base_root} has no {CAPTURE_MODULE}")
-    text = capture_path.read_text(encoding="utf-8")
-    pins = {}
-    for name in PIN_NAMES:
-        match = re.search(rf'^{name}\s*=\s*"([^"]*)"', text, re.MULTILINE)
-        if match is None:
-            raise ValueError(f"read_pins: {capture_path} defines no string constant {name}; configured pins {PIN_NAMES}")
-        value = match.group(1)
-        if name.endswith("SHA256") and not _HEX64.match(value):
-            raise ValueError(f"read_pins: {name} in {capture_path} is {value!r}, expected 64 hex characters")
-        pins[name] = {"value": value, "line": text.count("\n", 0, match.start()) + 1, "path": capture_path.as_posix()}
-    print(f"read_pins path={capture_path} pins={len(pins)} factory={pins['FACTORY_SHA256']['value'][:16]} labels={pins['FACTORY_LABELS_SHA256']['value'][:16]} schema={pins['GROUP2_SCHEMA_SHA256']['value'][:16]}", flush=True)
-    return pins
-
-
-def read_inspector_profile(base_root) -> dict:
-    """We load the inspector profile and require the three fields the base code pins by."""
-    profile_path = Path(base_root) / SCENE_DIR / PROFILE_FILE
-    if not profile_path.is_file():
-        raise FileNotFoundError(f"read_inspector_profile: base root {base_root} has no {SCENE_DIR / PROFILE_FILE}")
-    with open(profile_path, encoding="utf-8") as fh:
-        profile = json.load(fh)
-    required = ("source_spec", "asset_usd", "source_sha256")
-    missing = [key for key in required if not isinstance(profile.get(key), str) or not profile.get(key)]
-    if missing:
-        raise ValueError(f"read_inspector_profile: {profile_path} lacks string fields {missing}; required {required}")
-    if not _HEX64.match(profile["source_sha256"]):
-        raise ValueError(f"read_inspector_profile: source_sha256 in {profile_path} is {profile['source_sha256']!r}, expected 64 hex characters")
-    out = {"path": profile_path.as_posix(), "profile": profile.get("profile", ""), "source_spec": profile["source_spec"], "asset_usd": profile["asset_usd"], "source_sha256": profile["source_sha256"]}
-    print(f"read_inspector_profile path={profile_path} profile={out['profile']!r} source_spec={out['source_spec']} asset_usd={out['asset_usd']} source_sha256={out['source_sha256'][:16]}", flush=True)
-    return out
-
-
-def scene_references(entry_path) -> list[str]:
-    """We list every absolute asset reference written as @/path@ in a text USD layer, in file order without repeats."""
+def scene_references(entry_path, locked_paths: dict | None = None) -> list[dict]:
+    """We list every asset reference of a text USD layer in file order without repeats, each with its form, line and the path it resolves to: absolute as written, relative against the layer's folder, locked tokens through the base's runtime inventory, and a bare MDL module name absent beside the layer as left to the renderer's search paths."""
     target = Path(entry_path)
     if not target.is_file():
         raise FileNotFoundError(f"scene_references: no file at {target}")
     text = target.read_bytes().decode("utf-8", errors="replace")
-    refs = []
-    for match in _ABSOLUTE_REFERENCE.finditer(text):
-        if match.group(1) not in refs:
-            refs.append(match.group(1))
-    print(f"scene_references path={target} references={len(refs)}", flush=True)
+    refs: list[dict] = []
+    seen: set[str] = set()
+    for match in _ANY_REFERENCE.finditer(text):
+        raw = match.group(1)
+        if raw in seen:
+            continue
+        seen.add(raw)
+        line = text.count("\n", 0, match.start()) + 1
+        if raw.startswith(LOCKED_SCHEME):
+            name = raw[len(LOCKED_SCHEME):]
+            if locked_paths is None:
+                raise ValueError(f"scene_references: {target}:{line} holds @{raw}@ but the base reports no runtime inventory (profile runtime_assets absent); expected absolute or relative references on a base without locked assets")
+            if name not in locked_paths:
+                raise ValueError(f"scene_references: {target}:{line} holds unknown locked token @{raw}@ ({name!r}); the base's runtime inventory binds {sorted(locked_paths)}")
+            form, resolved = FORM_LOCKED, Path(str(locked_paths[name]))
+        elif os.path.isabs(raw):
+            form, resolved = FORM_ABSOLUTE, Path(raw)
+        elif _URI_SCHEME.match(raw):
+            raise ValueError(f"scene_references: {target}:{line} holds reference @{raw}@ of a form we cannot hash from disk; expected an absolute path, a relative path or @{LOCKED_SCHEME}NAME@")
+        else:
+            anchored = Path(os.path.normpath(target.parent / raw))
+            # only a bare MDL module name may fall through to the search paths; any other missing relative file stays relative and is reported missing
+            if not raw.startswith(ANCHORED_PREFIXES) and Path(raw).suffix in SEARCH_PATH_SUFFIXES and not anchored.is_file():
+                form, resolved = FORM_SEARCH_PATH, Path(raw)
+            else:
+                form, resolved = FORM_RELATIVE, anchored
+        refs.append({"reference": raw, "form": form, "line": line, "path": resolved.as_posix()})
+    counts = {form: sum(1 for ref in refs if ref["form"] == form) for form in (FORM_ABSOLUTE, FORM_RELATIVE, FORM_LOCKED, FORM_SEARCH_PATH)}
+    print(f"scene_references path={target} references={len(refs)} forms={counts}", flush=True)
     return refs
 
 
 def resolve_scene_pointer(pointer) -> dict:
-    """We hash a referenced USD, read its sublayers with a text scan or the known crate alias layout, and locate the published version directory and manifest it resolves to."""
+    """We hash a legacy USD pointer, read its sublayers with a text scan or the known crate alias layout, and locate the published version directory and manifest it resolves to."""
     given = Path(pointer)
     record = {
         "pointer_path": given.as_posix(), "pointer_realpath": "", "pointer_sha256": "", "pointer_bytes": "",
@@ -209,16 +237,8 @@ def resolve_scene_pointer(pointer) -> dict:
     record["sublayers"] = sublayers
     record["resolution_method"] = method
     record["resolution_note"] = note
-    for sub in sublayers:
-        resolved = Path(os.path.normpath(given.parent / sub)) if not os.path.isabs(sub) else Path(sub)
-        layer = {"sublayer": sub, "path": resolved.as_posix(), "realpath": Path(os.path.realpath(resolved)).as_posix(), "sha256": "", "bytes": ""}
-        if resolved.is_file():
-            layer["sha256"] = sha256_file(resolved)
-            layer["bytes"] = resolved.stat().st_size
-        else:
-            print(f"resolve_scene_pointer pointer={given} sublayer={sub} resolves to {resolved} which is missing", flush=True)
-        record["resolved_layers"].append(layer)
-    anchor = Path(record["resolved_layers"][0]["realpath"]) if record["resolved_layers"] else Path(record["pointer_realpath"])
+    record["resolved_layers"] = _resolved_layers(given, sublayers, "resolve_scene_pointer")
+    anchor =Path(record["resolved_layers"][0]["realpath"]) if record["resolved_layers"] else Path(record["pointer_realpath"])
     version_dir = _version_dir(anchor)
     if version_dir is not None:
         record["version_path"] = version_dir.as_posix()
@@ -233,40 +253,146 @@ def resolve_scene_pointer(pointer) -> dict:
     return record
 
 
-def input_identity(base_root, factory_root, settings: dict) -> dict:
-    """We hash every pinned and composed input of a run under BASE_ROOT and FACTORY_ROOT for the scene SETTINGS select, and return the identity document."""
-    base = Path(base_root)
-    factory = Path(factory_root)
-    if not base.is_dir():
-        raise FileNotFoundError(f"input_identity: base root {base} is not a directory")
-    if not factory.is_dir():
-        raise FileNotFoundError(f"input_identity: factory root {factory} is not a directory")
-    for key in ("scene_source", "group1_scene_mode"):
+def published_provenance(target, maps: list[dict]) -> dict:
+    """We follow TARGET through the lock documents to its published version with base.published_version, record an external source a lock document lists in place of an unresolved target, and check every lock link against the bytes on disk."""
+    found = base.published_version(target, maps)
+    if found["resolution_method"] == METHOD_UNRESOLVED:
+        final = found["chain"][-1]["source"] if found["chain"] else found["start_path"]
+        final = Path(os.path.abspath(str(final))).as_posix()
+        # an external entry is absolute as N asset_lock.json writes it; a relative one would sit under its document's root
+        listing = [document["document"] for document in maps if final in {Path(os.path.normpath(os.path.join(document["root"], path))).as_posix() for path in document["external_files"]}]
+        if listing:
+            found = {**found, "resolved_path": final, "resolution_method": METHOD_EXTERNAL_SOURCE, "resolution_note": f"{len(found['chain'])} lock hop(s) to {final}, which {listing} list(s) as an external source pinned by its own sha256; a raw source has no publication manifest"}
+            print(f"published_provenance target={target} method={METHOD_EXTERNAL_SOURCE} hops={len(found['chain'])} source={final} listed_by={listing}", flush=True)
+    links = lock_links(found["chain"])
+    found = {**found, "links": links}
+    statuses = {status: sum(1 for link in links if link["status"] == status) for status in (LINK_MATCH, LINK_MISMATCH, LINK_MISSING, LINK_UNPINNED)}
+    print(f"published_provenance target={target} method={found['resolution_method']} hops={len(found['chain'])} links={statuses}", flush=True)
+    return found
+
+
+def lock_links(chain: list[dict]) -> list[dict]:
+    """We hash the file every lock hop names as its source, which is the next hop's file or the published or raw file the chain ends at, and compare it with that hop's source_sha256 and with the next hop's own entry."""
+    links = []
+    for index, hop in enumerate(chain):
+        source = Path(str(hop["source"]))
+        detected = sha256_file(source) if source.is_file() else ""
+        following = chain[index + 1] if index + 1 < len(chain) else None
+        expected = hop.get("source_sha256") or ""
+        listed = following["sha256"] if following else ""
+        if not detected:
+            status = LINK_MISSING
+        elif (expected and detected != expected) or (listed and detected != listed):
+            status = LINK_MISMATCH
+        elif not expected:
+            status = LINK_UNPINNED
+        else:
+            status = LINK_MATCH
+        links.append({
+            "hop": index, "document": hop["document"], "entry": hop["path"], "source": source.as_posix(), "expected_sha256": expected, "detected_sha256": detected,
+            "next_document": following["document"] if following else "", "next_entry": following["path"] if following else "", "listed_sha256": listed, "status": status,
+        })
+        if status != LINK_MATCH:
+            print(f"lock_links hop={index} document={hop['document']} entry={hop['path']} source={source} status={status} detected={detected[:16] or 'missing'} expected={expected[:16] or 'none'} listed={listed[:16] or 'none'}", flush=True)
+    return links
+
+
+def scene_pointer(target, maps: list[dict], published: dict | None = None) -> dict:
+    """We describe one external scene target in the pointer record shape, resolving its published version through the base's lock documents when they know it and through the legacy pointer layout otherwise, and hash the sublayers a text target loads."""
+    path = Path(target)
+    found = published if published is not None else published_provenance(path, maps)
+    if not found["chain"] and found["resolution_method"] == METHOD_UNRESOLVED:
+        record = resolve_scene_pointer(path)
+        record.update({"chain": [], "links": [], "resolved_path": "", "lock_note": found["resolution_note"]})
+        return record
+    record = {
+        "pointer_path": path.as_posix(), "pointer_realpath": "", "pointer_sha256": "", "pointer_bytes": "",
+        "sublayers": [], "resolved_layers": [], "resolution_method": found["resolution_method"], "resolution_note": found["resolution_note"],
+        "version_path": found["version_path"], "manifest_path": found["manifest_path"], "manifest_sha256": found["manifest_sha256"],
+        "current_version_path": found["current_version_path"], "resolved_is_current": found["resolved_is_current"],
+        "chain": found["chain"], "links": found.get("links") or [], "resolved_path": found["resolved_path"], "lock_note": "",
+    }
+    if path.is_file():
+        record["pointer_realpath"] = Path(os.path.realpath(path)).as_posix()
+        record["pointer_sha256"] = sha256_file(path)
+        record["pointer_bytes"] = path.stat().st_size
+    if is_text_usd(path):
+        # the lock-chain target is a composed layer itself, so its own subLayers block names what it loads
+        sublayers, _method, _note = _read_sublayers(path)
+        record["sublayers"] = sublayers
+        record["resolved_layers"] = _resolved_layers(path, sublayers, "scene_pointer")
+    print(f"scene_pointer target={path} method={record['resolution_method']} hops={len(record['chain'])} links={len(record['links'])} sublayers={len(record['sublayers'])} version_path={record['version_path'] or 'none'} manifest_sha256={record['manifest_sha256'][:16] or 'none'} is_current={record['resolved_is_current']}", flush=True)
+    return record
+
+
+def inspector_profile_document(base_root, inspector: dict) -> Path:
+    """We find the one JSON document in the base tree whose profile id and spec pin equal the probed inspector PROFILE, so we hash the file the base loads without naming where it lives."""
+    root = _root_path(base_root)
+    wanted = {field: inspector.get(field) for field in INSPECTOR_ID_FIELDS}
+    found: list[Path] = []
+    scanned = 0
+    # O interface/group1/group1_inspector.py:20 / N :21 read the profile JSON beside the module; we match by content so a moved file needs no edit
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in base.PROVENANCE_SKIP_DIRS)
+        for name in sorted(filenames):
+            if not name.endswith(".json"):
+                continue
+            path = Path(dirpath) / name
+            scanned += 1
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    doc = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if isinstance(doc, dict) and all(doc.get(field) == value for field, value in wanted.items()):
+                found.append(path)
+    print(f"inspector_profile_document base_root={root} scanned_json={scanned} matches={[p.relative_to(root).as_posix() for p in found]} wanted={wanted}", flush=True)
+    if len(found) != 1:
+        raise FileNotFoundError(f"inspector_profile_document: {len(found)} JSON documents under {root} carry {wanted}, expected exactly 1: {[p.as_posix() for p in found]}")
+    return found[0]
+
+
+def input_identity(base_root, profile: dict, settings: dict, factory_root_effective, factory_root_requested=None, *, config: dict | None = None) -> dict:
+    """We hash every pinned and composed input of a run on the probed base for the scene SETTINGS select, held to the base-resolved CONFIG when given, with the Factory files at the effective root, and return the identity document."""
+    root, root_source = _base_root(base_root)
+    if not root.is_dir():
+        raise FileNotFoundError(f"input_identity: base root {root} is not a directory")
+    factory = Path(str(factory_root_effective)) if factory_root_effective else None
+    if factory is None or not factory.is_dir():
+        raise FileNotFoundError(f"input_identity: effective factory root {factory_root_effective!r} is not a directory; expected the root the base loads its Factory from (plan-time dry validation, manifest config.capture.factory_root)")
+    requested = "" if factory_root_requested in (None, "") else Path(str(factory_root_requested)).as_posix()
+    for key in SCENE_CONFIG_SETTINGS:
         if key not in settings:
             raise ValueError(f"input_identity: settings lack {key!r}; detected keys {sorted(settings)}")
-    print(f"input_identity start base_root={base} factory_root={factory} scene={settings['scene_source']}/{settings['group1_scene_mode']}", flush=True)
-    pins = read_pins(base)
-    profile = read_inspector_profile(base)
+    # the scene we hash must be the scene the base composes after its R2P_CONFIG_SET edits
+    applied = config_check(settings, SCENE_CONFIG_SETTINGS, config, "input_identity")
+    _check_profile_base(root, profile)
+    main_entry = _main_entry(root, profile, settings)
+    pins = _profile_pins(profile)
+    inspector = _profile_inspector(profile)
+    capture_module = _profile_file(profile, "capture")
+    capture_label = _relative_label(capture_module, root)
+    print(f"input_identity start base_root={root} source={root_source} factory_root_effective={factory} requested={requested or 'none'} scene={settings['scene_source']}/{settings['group1_scene_mode']}", flush=True)
+    maps = base.provenance_maps(root)
+    tree = base.tree_digest(root)
+    profile_path = inspector_profile_document(root, inspector)
     records: list[dict] = []
-    capture_name = CAPTURE_MODULE.name
-    _add_record(records, RECORD_INSPECTOR_PROFILE, Path(profile["path"]), "", "base_code")
-    _add_record(records, RECORD_INSPECTOR_SPEC, Path(profile["source_spec"]), profile["source_sha256"], f"{PROFILE_FILE}:source_sha256")
-    _add_record(records, RECORD_INSPECTOR_ASSET, Path(profile["asset_usd"]), "", f"{PROFILE_FILE}:asset_usd")
-    inspector_manifest = Path(profile["asset_usd"]).parent / PUBLICATION_MANIFEST
-    if inspector_manifest.is_file():
-        _add_record(records, RECORD_INSPECTOR_ASSET_MANIFEST, inspector_manifest, "", "publication_manifest")
+    _add_record(records, RECORD_INSPECTOR_PROFILE, profile_path, "", f"inspector_profile_document:{_relative_label(profile_path, root)}")
+    _add_record(records, RECORD_INSPECTOR_SPEC, Path(inspector["source_spec"]), inspector["source_sha256"], "inspector PROFILE source_sha256")
+    asset_record = _add_record(records, RECORD_INSPECTOR_ASSET, Path(inspector["asset_usd"]), "", "inspector PROFILE asset_usd")
+    asset_provenance = published_provenance(inspector["asset_usd"], maps)
+    _pin_to_lock(asset_record, asset_provenance)
+    if asset_provenance["manifest_path"]:
+        _add_record(records, RECORD_INSPECTOR_ASSET_MANIFEST, Path(asset_provenance["manifest_path"]), "", f"publication_manifest:{Path(asset_provenance['version_path']).name} via {len(asset_provenance['chain'])} lock hop(s)")
     else:
-        print(f"input_identity inspector asset version manifest absent path={inspector_manifest}", flush=True)
-    _add_record(records, RECORD_FACTORY_REPLICATOR, factory / FACTORY_REPLICATOR, pins["FACTORY_SHA256"]["value"], f"{capture_name}:{pins['FACTORY_SHA256']['line']} FACTORY_SHA256")
-    _add_record(records, RECORD_FACTORY_LABELS, factory / FACTORY_LABELS, pins["FACTORY_LABELS_SHA256"]["value"], f"{capture_name}:{pins['FACTORY_LABELS_SHA256']['line']} FACTORY_LABELS_SHA256")
-    _add_record(records, RECORD_GROUP2_SCHEMA, Path(pins["GROUP2_SCHEMA_REFERENCE"]["value"]), pins["GROUP2_SCHEMA_SHA256"]["value"], f"{capture_name}:{pins['GROUP2_SCHEMA_SHA256']['line']} GROUP2_SCHEMA_SHA256")
-    for relative in BASE_CODE_MODULES:
-        module_path = base / relative
-        if module_path.is_file():
-            _add_record(records, f"base_module_{module_path.stem}", module_path, "", "base_code_module")
-        else:
-            print(f"input_identity base module absent path={module_path}", flush=True)
-    scene = _scene_identity(base, settings, records)
+        print(f"input_identity inspector asset reaches no publication manifest asset_usd={inspector['asset_usd']} note={asset_provenance['resolution_note']}", flush=True)
+    _add_record(records, RECORD_FACTORY_REPLICATOR, factory / FACTORY_REPLICATOR, pins[FACTORY_PIN], f"{capture_label} {FACTORY_PIN}")
+    _add_record(records, RECORD_FACTORY_LABELS, factory / FACTORY_LABELS, pins[LABELS_PIN], f"{capture_label} {LABELS_PIN}")
+    _add_record(records, RECORD_GROUP2_SCHEMA, Path(pins[SCHEMA_PATH_PIN]), pins[SCHEMA_PIN], f"{capture_label} {SCHEMA_PIN}")
+    records.append({"name": _unique_name(records, RECORD_BASE_TREE), "path": root.as_posix(), "sha256": tree["sha256"], "bytes": tree["bytes"], "expected_sha256": "", "matches_expected": "", "source": f"tree_digest:{tree['files']} files"})
+    for document in maps:
+        _add_record(records, f"{RECORD_PROVENANCE_PREFIX}{Path(document['document']).stem}", Path(document["path"]), "", f"lock_document:{document['schema'] or 'no schema'}")
+    scene = _scene_identity(root, main_entry, profile, settings, records, maps, {Path(inspector["asset_usd"]).as_posix(): asset_provenance})
     first_pointer = scene["pointers"][0] if scene["pointers"] else None
     # the pair_manifest columns of README section 7; they ride flat for a consumer that reads them by column name and mirrored under summary for one that groups them
     summary = {
@@ -283,13 +409,24 @@ def input_identity(base_root, factory_root, settings: dict) -> dict:
         raise ValueError(f"input_identity summary keys {tuple(summary)} differ from SUMMARY_KEYS {SUMMARY_KEYS}")
     identity = {
         "schema_version": schema.SCHEMA_VERSION,
+        "contract_version": base.BASE_CONTRACT_VERSION,
         "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "base_root": base.as_posix(),
+        "base_root": root.as_posix(),
+        "base_root_source": root_source,
+        "profile_digest": base.profile_digest(profile),
         "factory_root": factory.as_posix(),
+        "factory_root_effective": factory.as_posix(),
+        "factory_root_requested": requested,
         "settings": {"scene_source": settings["scene_source"], "group1_scene_mode": settings["group1_scene_mode"]},
-        "base_git": git_identity(base),
-        "pins": pins,
-        "inspector_profile": profile,
+        "config_check": applied,
+        "base_git": git_identity(root),
+        "base_tree": {key: tree[key] for key in ("root", "sha256", "files", "bytes", "entries")},
+        "pins": {name: {"value": pins[name], "module": capture_module.as_posix(), "source": f"{capture_label} {name}"} for name in base.ROLES["capture"]["attrs"]},
+        "inspector_profile": {"path": profile_path.as_posix(), **{field: inspector[field] for field in (*INSPECTOR_ID_FIELDS, *INSPECTOR_PATH_FIELDS)}},
+        "inspector_asset_provenance": asset_provenance,
+        "runtime_assets": profile.get("runtime_assets") or None,
+        "asset_baseline": profile.get("asset_baseline") or None,
+        "provenance": [{**{key: document[key] for key in ("document", "path", "sha256", "schema", "root", "external_files")}, "files": len(document["files"])} for document in maps],
         "scene": scene,
         "records": records,
         **summary,
@@ -297,46 +434,103 @@ def input_identity(base_root, factory_root, settings: dict) -> dict:
     }
     pinned = sum(1 for record in records if record["expected_sha256"])
     matched = sum(1 for record in records if record["matches_expected"] is True)
-    print(f"input_identity done records={len(records)} pinned={pinned} matched={matched} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
+    lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
+    print(f"input_identity done records={len(records)} pinned={pinned} lock_pinned={lock_pinned} matched={matched} provenance_documents={len(maps)} composed_files={len(scene['composed_files'])} base_tree={tree['sha256'][:16]} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
     return identity
 
 
+def config_check(settings: dict, names, config: dict | None, caller: str) -> dict:
+    """We hold every scene or capture value named in NAMES that we read from SETTINGS to the value the base applies after the R2P_CONFIG_SET edits, read from the base-resolved CONFIG when given and from an edit naming exactly that field otherwise, refusing a difference or an edit we cannot judge."""
+    if config is not None and not isinstance(config, dict):
+        raise ValueError(f"{caller}: config must be the base-resolved run config dict (plan base.dry_validation.config or an arm manifest config), detected {type(config).__name__}")
+    # the same edits arms.launcher_argv passes as --set after the harness pins
+    edits = []
+    for edit in arms.config_set_edits(settings):
+        field, _sep, text = edit.partition("=")
+        edits.append((field, json.loads(text)))
+    fields = {}
+    for name in names:
+        path = CONFIG_PATHS[name]
+        dotted = ".".join(path)
+        expected = _setting_value(settings, name, caller)
+        touching = [field for field, _value in edits if _paths_overlap(tuple(field.split(".")), path)]
+        if config is not None:
+            detected, source = _config_value(config, path, caller), SOURCE_RESOLVED_CONFIG
+        elif touching == [dotted]:
+            detected, source = next(value for field, value in edits if field == dotted), SOURCE_CONFIG_SET
+        elif touching:
+            raise ValueError(f"{caller}: R2P_CONFIG_SET edits {touching} touch config.{dotted}, which we read as settings {name}={expected!r}, and without the base-resolved config we cannot tell the value the base applies; pass config=plan base.dry_validation.config so we can hash the run that happens")
+        else:
+            detected, source = expected, SOURCE_SETTINGS
+        if detected != expected:
+            raise ValueError(f"{caller}: the base applies config.{dotted}={detected!r} (from {source}, edits {touching or 'none'}), detected against the settings {name}={expected!r}; an R2P_CONFIG_SET edit applied after the flags overrides the value we hash, so the identity would describe a run that never happened")
+        fields[name] = {"setting": expected, "config_path": dotted, "detected": detected, "source": source, "edits": touching}
+    out = {"config_given": config is not None, "edits": [f"{field}={json.dumps(value, separators=(',', ':'))}" for field, value in edits], "fields": fields}
+    applied = {name: f"{entry['detected']!r} from {entry['source']}" for name, entry in fields.items()}
+    print(f"config_check caller={caller} config_given={out['config_given']} edits={out['edits']} applied={applied}", flush=True)
+    return out
+
+
 def pin_check(identity: dict) -> list[str]:
-    """We return one human-readable line per pinned input whose on-disk hash differs from its pin, per required file that is missing, and per scene pointer that did not resolve."""
+    """We return one human-readable line per pinned input, profile pin or lock entry alike, whose on-disk hash differs from its pin, per required file that is missing, per scene pointer that reached no published version or loads a missing sublayer, and per lock link whose source bytes differ from the digest a lock document lists."""
     records = _records(identity, "pin_check")
     mismatches = []
     for record in records:
         if record["sha256"] == "":
             expected = f" (expected {record['expected_sha256']} per {record['source']})" if record["expected_sha256"] else ""
             mismatches.append(f"{record['name']}: missing file {record['path']}{expected}")
-        elif record["expected_sha256"] and record["matches_expected"] is not True:
+        elif record["expected_sha256"] and (record["matches_expected"] is not True or record["sha256"] != record["expected_sha256"]):
             mismatches.append(f"{record['name']}: {record['path']} sha256 detected {record['sha256']} expected {record['expected_sha256']} per {record['source']}")
-    pointers = identity.get("scene", {}).get("pointers", [])
+    scene = identity.get("scene", {})
+    pointers = scene.get("pointers", [])
     for pointer in pointers:
-        if pointer["resolution_method"] == METHOD_UNRESOLVED:
-            mismatches.append(f"scene_pointer: {pointer['pointer_path']} did not resolve to a published version (sha256 {pointer['pointer_sha256'] or 'missing'})")
+        if pointer["resolution_method"] == METHOD_UNRESOLVED or not pointer.get("version_path"):
+            note = f", note {pointer['resolution_note']}" if pointer.get("resolution_note") else ""
+            mismatches.append(f"scene_pointer: {pointer['pointer_path']} did not resolve to a published version (method {pointer['resolution_method']}, sha256 {pointer['pointer_sha256'] or 'missing'}{note})")
         for layer in pointer["resolved_layers"]:
             if layer["sha256"] == "":
                 mismatches.append(f"scene_pointer: {pointer['pointer_path']} sublayer {layer['sublayer']} resolves to missing file {layer['path']}")
+    # every composed file outside the base tree carries its lock pin on its record, so a replaced copy is named above; here each later link of its chain is held to the bytes it names
+    holders = [(pointer["pointer_path"], pointer.get("links") or []) for pointer in pointers]
+    holders += [(ref["path"], (ref.get("provenance") or {}).get("links") or []) for ref in scene.get("references", [])]
+    # the inspector visual loads with every scene source, so its chain is held even when no group1 entry composes it
+    inspector = identity.get("inspector_asset_provenance") or {}
+    if inspector.get("start_path"):
+        holders.append((inspector["start_path"], inspector.get("links") or []))
+    checked: set[str] = set()
+    links = 0
+    for path, chain_links in holders:
+        if path in checked:
+            continue
+        checked.add(path)
+        for link in chain_links:
+            links += 1
+            listed = f", and {link['next_document']} entry {link['next_entry']} lists {link['listed_sha256']}" if link.get("listed_sha256") else ""
+            if link["status"] == LINK_MISSING:
+                mismatches.append(f"lock_link: {path} hop {link['hop']} source {link['source']} is missing; expected sha256 {link['expected_sha256'] or 'none'} per {link['document']} entry {link['entry']}{listed}")
+            elif link["status"] == LINK_MISMATCH:
+                mismatches.append(f"lock_link: {path} hop {link['hop']} source {link['source']} sha256 detected {link['detected_sha256']} expected {link['expected_sha256'] or 'none'} per {link['document']} entry {link['entry']}{listed}")
     pinned = sum(1 for record in records if record["expected_sha256"])
-    print(f"pin_check records={len(records)} pinned={pinned} pointers={len(pointers)} mismatches={len(mismatches)}", flush=True)
+    lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
+    print(f"pin_check records={len(records)} pinned={pinned} lock_pinned={lock_pinned} pointers={len(pointers)} lock_links={links} mismatches={len(mismatches)}", flush=True)
     for line in mismatches:
         print(f"pin_check mismatch {line}", flush=True)
     return mismatches
 
 
-def renderer_settings(settings: dict, factory_root, base_root=None) -> dict:
-    """We record the renderer tokens, spp, resolution, the Factory defaults for denoiser and max bounces, and the live adapter's capture strategy and multi-GPU flag, each tagged with its source and line."""
+def renderer_settings(settings: dict, factory_root, profile: dict, *, config: dict | None = None) -> dict:
+    """We record the renderer tokens, spp and resolution held to the base-resolved CONFIG when given, the Factory defaults for denoiser and max bounces at the effective Factory root, and the live capture module's strategy and multi-GPU flag, each tagged with its source and line."""
     replicator = Path(factory_root) / FACTORY_REPLICATOR
     if not replicator.is_file():
         raise FileNotFoundError(f"renderer_settings: factory root {factory_root} has no {FACTORY_REPLICATOR}")
-    base = Path(base_root) if base_root is not None else default_base_root()
-    capture_module = base / CAPTURE_MODULE
+    capture_module = _profile_file(profile, "capture")
     if not capture_module.is_file():
-        raise FileNotFoundError(f"renderer_settings: base root {base} has no {CAPTURE_MODULE}, the live adapter that sets the capture strategy and the multi-GPU flag")
+        raise FileNotFoundError(f"renderer_settings: profile files.capture names {capture_module}, which is not a file; it is the live adapter that sets the capture strategy and the multi-GPU flag")
     for key in ("pt_spp", "resolution_w", "resolution_h"):
         if key not in settings:
             raise ValueError(f"renderer_settings: settings lack {key!r}; detected keys {sorted(settings)}")
+    # the spp and resolution we record must be the ones the base renders after its R2P_CONFIG_SET edits
+    applied = config_check(settings, RENDER_CONFIG_SETTINGS, config, "renderer_settings")
     values = {
         "pt_spp": {"value": int(settings["pt_spp"]), "source": SOURCE_KNOB, "evidence": "R2P_PT_SPP", "line": None},
         "resolution_w": {"value": int(settings["resolution_w"]), "source": SOURCE_KNOB, "evidence": "R2P_RESOLUTION", "line": None},
@@ -364,6 +558,7 @@ def renderer_settings(settings: dict, factory_root, base_root=None) -> dict:
         "settings": values,
         "unknown": unknown,
         "tokens_match_arm_labels": tokens_match,
+        "config_check": applied,
     }
     out["digest"] = renderer_settings_digest(out)
     print(f"renderer_settings replicator={replicator} capture_module={capture_module} realtime={values['realtime_renderer']['value']!r} pathtraced={values['pathtraced_renderer']['value']!r} pt_spp={values['pt_spp']['value']} resolution={values['resolution_w']['value']}x{values['resolution_h']['value']} denoiser={values['pt_denoiser']['value']!r}@{values['pt_denoiser']['line']} max_bounces={values['pt_max_bounces']['value']!r}@{values['pt_max_bounces']['line']} capture_strategy={values['capture_strategy']['value']!r}@{values['capture_strategy']['line']} multi_gpu={values['multi_gpu']['value']!r}@{values['multi_gpu']['line']} unknown={unknown} tokens_match_arm_labels={tokens_match} digest={out['digest']}", flush=True)
@@ -380,21 +575,23 @@ def renderer_settings_digest(d: dict) -> str:
     return streams.digest16(streams.canonical_json(values))
 
 
-def default_base_root() -> Path:
-    """We resolve the base package directory as README section 2 defines it: R2P_BASE_ROOT, else INSPECTION_ROOT, else the team clone path."""
-    default = os.environ.get("INSPECTION_ROOT") or (Path.home() / "jwst_inspect" / "autonomous" / "src" / "jwst_code").as_posix()
-    return Path(knob_str("R2P_BASE_ROOT", default))
-
-
-def harness_identity(repo_dir) -> dict:
-    """We record the harness tree's git identity flat beside the interpreter, host and the sha256 of every module of this package."""
+def harness_identity(repo_dir=None, job_script=None) -> dict:
+    """We record the git identity of this package's own directory and of the job script that launches a run, so an edit to the base never marks the harness dirty while an edit to a module, the record schema or that script does, beside the interpreter, host and the sha256 of every module of the package."""
     package_dir = Path(__file__).resolve().parent
+    repo = ""
+    if repo_dir is not None:
+        given = Path(repo_dir).resolve()
+        if given != package_dir and given not in package_dir.parents:
+            raise ValueError(f"harness_identity: package {package_dir} is not inside the given repository {given}; the harness identity describes the package that runs")
+        repo = given.as_posix()
+    script = Path(job_script) if job_script is not None else package_dir.parent.parent / JOB_SCRIPT
     modules = {}
     for module_path in sorted(package_dir.glob("*.py")):
         modules[module_path.name] = sha256_file(module_path)
     modules[schema.SCHEMA_PATH.name] = sha256_file(schema.SCHEMA_PATH)
     out = {
-        **git_identity(repo_dir),
+        **run_scope(package_dir, script),
+        "harness_repo": repo,
         "package_dir": package_dir.as_posix(),
         "python": sys.version.split()[0],
         "executable": sys.executable,
@@ -403,7 +600,43 @@ def harness_identity(repo_dir) -> dict:
         "derivation_version": streams.DERIVATION_VERSION,
         "module_sha256": modules,
     }
-    print(f"harness_identity repo_dir={repo_dir} commit={out['commit'][:12]} dirty={out['dirty']} modules={len(modules)} python={out['python']} node={out['node']}", flush=True)
+    print(f"harness_identity package_dir={package_dir} repo={repo or 'none'} commit={out['commit'][:12]} subtree={out['subtree'][:12]} dirty={out['dirty']} dirty_any={out['dirty_any']} job_script={script} job_script_sha256={out['job_script']['sha256'][:16] or 'missing'} modules={len(modules)} python={out['python']} node={out['node']}", flush=True)
+    return out
+
+
+def run_scope(package_dir, job_script) -> dict:
+    """We read the git identity of PACKAGE_DIR beside the status of its run-shaping files and the bytes and status of JOB_SCRIPT, marking dirty only a change that shapes a run while dirty_any keeps every change under the package."""
+    directory = Path(package_dir)
+    script = Path(os.path.abspath(str(job_script)))
+    git = git_identity(directory)
+    runtime_status, script_status, script_note = "", "", ""
+    if git["is_repository"]:
+        runtime = _git(directory, "status", "--porcelain", "--", *RUNTIME_PATHSPECS)
+        if runtime["returncode"] != 0:
+            raise RuntimeError(f"run_scope: git status of the run-shaping paths {RUNTIME_PATHSPECS} in {directory} exited {runtime['returncode']}: {runtime['stderr'].strip() or runtime['error']}")
+        runtime_status = runtime["stdout"]
+        toplevel = Path(git["toplevel"])
+        if _inside(script, toplevel):
+            scripted = _git(directory, "status", "--porcelain", "--", os.path.relpath(script, directory))
+            if scripted["returncode"] != 0:
+                raise RuntimeError(f"run_scope: git status of the job script {script} in {directory} exited {scripted['returncode']}: {scripted['stderr'].strip() or scripted['error']}")
+            script_status = scripted["stdout"]
+        else:
+            script_note = f"job script {script} lies outside the repository {toplevel}; only its bytes are recorded"
+    present = script.is_file()
+    if not present:
+        script_note = script_note or f"job script {script} is absent; a run launched without it records no script bytes"
+        print(f"run_scope job_script={script} missing", flush=True)
+    job = {"path": script.as_posix(), "sha256": sha256_file(script) if present else "", "bytes": script.stat().st_size if present else "", "status_porcelain": script_status, "dirty": bool(script_status.strip()), "note": script_note}
+    out = {
+        **git,
+        "dirty": bool(runtime_status.strip()) or job["dirty"],
+        "dirty_any": git["dirty"] or job["dirty"],
+        "runtime_pathspecs": list(RUNTIME_PATHSPECS),
+        "runtime_status_porcelain": runtime_status,
+        "job_script": job,
+    }
+    print(f"run_scope package_dir={directory} dirty={out['dirty']} dirty_any={out['dirty_any']} runtime_paths={len(runtime_status.splitlines())} package_paths={len(git['status_porcelain'].splitlines())} job_script={script} job_script_dirty={job['dirty']} note={script_note or 'none'}", flush=True)
     return out
 
 
@@ -457,6 +690,84 @@ def _git(directory: Path, *args: str) -> dict:
     return {"returncode": completed.returncode, "stdout": completed.stdout, "stderr": completed.stderr, "error": ""}
 
 
+def _base_root(base_root) -> tuple[Path, str]:
+    """We accept a base.BaseRoot or a path and return the absolute path with the source that chose it."""
+    if isinstance(base_root, base.BaseRoot):
+        return Path(base_root.path), base_root.source
+    return Path(os.path.abspath(os.path.expanduser(str(base_root)))), SOURCE_PATH
+
+
+def _root_path(base_root) -> Path:
+    """We return the path of a base.BaseRoot or a path."""
+    return _base_root(base_root)[0]
+
+
+def _check_profile_base(root: Path, profile) -> None:
+    """We refuse a probe profile of another contract version or of another base root, since its pins and scene table would describe different code."""
+    if not isinstance(profile, dict):
+        raise ValueError(f"input_identity expects the probe profile dict of base.run_probe, detected {type(profile).__name__}")
+    contract = profile.get("contract_version")
+    if contract != base.BASE_CONTRACT_VERSION:
+        raise ValueError(f"input_identity: profile contract_version detected {contract!r}, expected {base.BASE_CONTRACT_VERSION!r}; probe the base again with this harness")
+    recorded = profile.get("base_root")
+    if not recorded or Path(str(recorded)).resolve() != root.resolve():
+        raise ValueError(f"input_identity: profile base_root detected {recorded!r}, expected {root}; the profile describes another base, probe {root} with base.run_probe")
+
+
+def _profile_pins(profile: dict) -> dict:
+    """We read the capture module pins the probe recorded as attributes, refusing a missing pin, a digest pin that is not 64 hex and a schema path that is not absolute."""
+    section = profile.get("capture_pins")
+    if not isinstance(section, dict):
+        raise ValueError(f"input_identity: profile capture_pins detected {section!r}, expected the capture module attributes {list(base.ROLES['capture']['attrs'])}")
+    pins = {}
+    for name in base.ROLES["capture"]["attrs"]:
+        value = section.get(name)
+        valid = isinstance(value, str) and (os.path.isabs(value) if name == SCHEMA_PATH_PIN else bool(_HEX64.match(value)))
+        if not valid:
+            expected = "an absolute path" if name == SCHEMA_PATH_PIN else "64 hex characters"
+            raise ValueError(f"input_identity: profile capture_pins {name} detected {value!r}, expected {expected}; profile files.capture {(profile.get('files') or {}).get('capture')}")
+        pins[name] = value
+    print(f"input_identity pins factory={pins[FACTORY_PIN][:16]} labels={pins[LABELS_PIN][:16]} schema={pins[SCHEMA_PIN][:16]} schema_path={pins[SCHEMA_PATH_PIN]}", flush=True)
+    return pins
+
+
+def _profile_inspector(profile: dict) -> dict:
+    """We read the inspector PROFILE fields the probe recorded, refusing an empty field, a spec pin that is not 64 hex and a path that is not absolute."""
+    section = profile.get("inspector")
+    if not isinstance(section, dict):
+        raise ValueError(f"input_identity: profile inspector detected {section!r}, expected the PROFILE fields {list(base.ROLES['inspector']['profile_fields'])}")
+    missing = [field for field in (*INSPECTOR_ID_FIELDS, *INSPECTOR_PATH_FIELDS) if not isinstance(section.get(field), str) or not section.get(field)]
+    if missing:
+        raise ValueError(f"input_identity: profile inspector lacks string fields {missing}; detected {section}")
+    if not _HEX64.match(section["source_sha256"]):
+        raise ValueError(f"input_identity: profile inspector source_sha256 detected {section['source_sha256']!r}, expected 64 hex characters")
+    relative = [field for field in INSPECTOR_PATH_FIELDS if not os.path.isabs(section[field])]
+    if relative:
+        raise ValueError(f"input_identity: profile inspector paths {[(field, section[field]) for field in relative]} are not absolute; expected the paths the base resolved")
+    print(f"input_identity inspector profile={section['profile']!r} asset_usd={section['asset_usd']} source_spec={section['source_spec']} source_sha256={section['source_sha256'][:16]}", flush=True)
+    return {field: section[field] for field in (*INSPECTOR_ID_FIELDS, *INSPECTOR_PATH_FIELDS)}
+
+
+def _profile_file(profile, role: str) -> Path:
+    """We return the module file the probe recorded for ROLE, refusing a profile that recorded none."""
+    files = profile.get("files") if isinstance(profile, dict) else None
+    path = (files or {}).get(role)
+    if not path:
+        raise ValueError(f"profile records no files.{role}; detected roles {sorted(files or {})}; expected the probe profile of base.run_probe")
+    return Path(str(path))
+
+
+def _relative_label(path: Path, root: Path) -> str:
+    """We name PATH relative to the base root when it lies inside it, else by its absolute path."""
+    for candidate_root in (root, root.resolve()):
+        for candidate in (path, path.resolve()):
+            try:
+                return candidate.relative_to(candidate_root).as_posix()
+            except ValueError:
+                continue
+    return path.as_posix()
+
+
 def _records(identity, caller: str) -> list[dict]:
     """We fetch the records list of an identity document or refuse a document without one."""
     if not isinstance(identity, dict) or not isinstance(identity.get("records"), list):
@@ -464,13 +775,19 @@ def _records(identity, caller: str) -> list[dict]:
     return identity["records"]
 
 
-def _add_record(records: list[dict], name: str, path: Path, expected: str, source: str) -> dict:
-    """We append one identity record, hashing PATH when present and recording an empty digest with a printed notice when it is missing."""
+def _unique_name(records: list[dict], name: str) -> str:
+    """We return NAME, or NAME with the first free numeric suffix when a record already holds it."""
     unique = name
     suffix = 2
     while any(record["name"] == unique for record in records):
         unique = f"{name}_{suffix}"
         suffix += 1
+    return unique
+
+
+def _add_record(records: list[dict], name: str, path: Path, expected: str, source: str) -> dict:
+    """We append one identity record, hashing PATH when present and recording an empty digest with a printed notice when it is missing."""
+    unique = _unique_name(records, name)
     if unique != name:
         print(f"identity record name {name!r} already present; recording {path} as {unique!r}", flush=True)
     record = {"name": unique, "path": path.as_posix(), "sha256": "", "bytes": "", "expected_sha256": expected, "matches_expected": "", "source": source}
@@ -495,68 +812,195 @@ def _record_sha(records: list[dict], name: str) -> str:
     raise KeyError(f"identity record {name!r} absent; present {[r['name'] for r in records]}")
 
 
-def _record_name_for(records: list[dict], path: str) -> str:
-    """We return the name of the record that already hashed PATH."""
-    for record in records:
-        if record["path"] == path:
-            return record["name"]
-    raise KeyError(f"no identity record hashed {path}; present {[r['path'] for r in records]}")
+def _main_entry(root: Path, profile: dict, settings: dict) -> Path | None:
+    """We return the main scene entry the base maps the configured mode to, None for a scene source that composes no group1 entry, refusing a mode the base does not offer with the discovered modes named."""
+    if settings["scene_source"] != GROUP1_SCENE_SOURCE:
+        return None
+    scene_files = profile.get("scene_files")
+    if not isinstance(scene_files, dict) or not scene_files:
+        raise ValueError(f"input_identity: profile scene_files detected {scene_files!r}, expected the base's mode to entry file table")
+    mode = settings["group1_scene_mode"]
+    if mode not in scene_files:
+        raise ValueError(f"input_identity: group1_scene_mode={mode!r} is not a mode of the base at {root}; discovered modes {sorted(scene_files)} from profile scene_files")
+    return Path(str(scene_files[mode]))
 
 
-def _scene_identity(base: Path, settings: dict, records: list[dict]) -> dict:
-    """We hash the scene entry files of the configured mode, list every absolute asset they reference with the record that hashed it, and resolve the USD pointers the main entry composes."""
-    scene = {"scene_source": settings["scene_source"], "mode": settings["group1_scene_mode"], "entry_dir": (base / SCENE_DIR).as_posix(), "main_entry": "", "main_entry_sha256": "", "entry_files": [], "references": [], "pointers": []}
-    if settings["scene_source"] != "group1":
+def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings: dict, records: list[dict], maps: list[dict], known_provenance: dict | None = None) -> dict:
+    """We hash the main scene entry and every file the scene reaches through text USD layers, inside the base tree and beyond it, hold each file outside the base tree to its lock entry, list every reference with the record that hashed it, and resolve the published version of each external USD target of the main entry."""
+    scene = {"scene_source": settings["scene_source"], "mode": settings["group1_scene_mode"], "discovered_modes": [], "main_entry": "", "main_entry_sha256": "", "entry_files": [], "composed_files": [], "references": [], "pointers": []}
+    if main_entry is None:
         print(f"input_identity scene_source={settings['scene_source']!r} composes no group1 entry files; nothing hashed for the scene", flush=True)
         return scene
+    scene["discovered_modes"] = sorted(profile["scene_files"])
     mode = settings["group1_scene_mode"]
-    if mode not in SCENE_ENTRY_FILES:
-        raise ValueError(f"input_identity: group1_scene_mode={mode!r} is not a known mode; known {sorted(SCENE_ENTRY_FILES)}")
-    scene_dir = base / SCENE_DIR
-    main_entry = scene_dir / SCENE_MAIN_ENTRY[mode]
     scene["main_entry"] = main_entry.as_posix()
-    for filename in SCENE_ENTRY_FILES[mode]:
-        entry = scene_dir / filename
-        record = _add_record(records, f"scene_entry_{entry.stem}", entry, "", "scene_entry")
-        scene["entry_files"].append(entry.as_posix())
-        if entry == main_entry:
-            scene["main_entry_sha256"] = record["sha256"]
-    if scene["main_entry_sha256"] == "":
-        raise FileNotFoundError(f"input_identity: main scene entry {main_entry} for mode {mode!r} is missing")
-    hashed_paths = {record["path"] for record in records}
-    main_refs: list[str] = []
-    for filename in SCENE_ENTRY_FILES[mode]:
-        entry = scene_dir / filename
-        if entry.suffix != ".usda" or not entry.is_file():
-            continue
-        refs = scene_references(entry)
-        if entry == main_entry:
+    runtime_assets = profile.get("runtime_assets")
+    locked_paths = (runtime_assets.get("locked_paths") or {}) if isinstance(runtime_assets, dict) else None
+    hashed = {record["path"]: record["name"] for record in records}
+    by_name = {record["name"]: record for record in records}
+    provenance_cache: dict[str, dict] = dict(known_provenance or {})
+    walked: set[str] = set()
+    main_refs: list[dict] = []
+
+    def record_for(path: Path, prefix: str, source: str) -> str:
+        """We return the record that already hashed PATH, or hash it under a new record named from PREFIX and its stem."""
+        key = path.as_posix()
+        if key not in hashed:
+            record = _add_record(records, f"{prefix}{path.stem}", path, "", source)
+            hashed[key], by_name[record["name"]] = record["name"], record
+        return hashed[key]
+
+    def provenance_of(path: str) -> dict:
+        """We follow one composed file through the lock documents once, keeping the full record for the pointers."""
+        if path not in provenance_cache:
+            provenance_cache[path] = published_provenance(path, maps)
+        return provenance_cache[path]
+
+    def visit(path: Path, prefix: str, source: str) -> str:
+        """We hash one composed file once, hold it to its lock entry when it lies outside the base tree, and for a text USD layer list and follow every reference it holds."""
+        nonlocal main_refs
+        key = path.as_posix()
+        name = record_for(path, prefix, source)
+        if key in walked:
+            return name
+        walked.add(key)
+        inside = _inside(path, root)
+        scene["entry_files" if inside else "composed_files"].append(key)
+        if not inside:
+            _pin_to_lock(by_name[name], provenance_of(key))
+        if path == main_entry:
+            scene["main_entry_sha256"] = by_name[name]["sha256"]
+        if not is_text_usd(path):
+            return name
+        refs = scene_references(path, locked_paths)
+        if path == main_entry:
             main_refs = refs
         for ref in refs:
-            # a reference already hashed under another record keeps that record's name so the listing stays complete
-            if ref in hashed_paths:
-                name = _record_name_for(records, ref)
+            listed = {"from": key, **ref}
+            target = Path(ref["path"])
+            if ref["form"] == FORM_SEARCH_PATH:
+                listed["record"] = ""
+                listed["note"] = f"no {target.name} beside {path.parent}; the renderer resolves the bare module name through its search paths, which we cannot hash from disk"
+            elif ref["form"] == FORM_RELATIVE:
+                within = _inside(target, root)
+                listed["record"] = visit(target, RECORD_SCENE_ENTRY_PREFIX if within else RECORD_SCENE_LAYER_PREFIX, "scene_entry" if within else f"scene_layer:{path.name}")
+                if not within:
+                    listed["provenance"] = _provenance_summary(provenance_of(ref["path"]))
             else:
-                name = _add_record(records, f"scene_reference_{Path(ref).stem}", Path(ref), "", f"scene_reference:{entry.name}")["name"]
-                hashed_paths.add(ref)
-            scene["references"].append({"from": entry.as_posix(), "path": ref, "record": name})
-    usd_refs = [ref for ref in main_refs if Path(ref).suffix in USD_SUFFIXES]
-    if not usd_refs:
-        raise ValueError(f"input_identity: main scene entry {main_entry} references no absolute USD target; detected references {main_refs}")
-    for ref in usd_refs:
-        pointer = resolve_scene_pointer(ref)
+                listed["record"] = visit(target, RECORD_SCENE_REFERENCE_PREFIX, f"scene_reference:{path.name}:{ref['form']}")
+                listed["provenance"] = _provenance_summary(provenance_of(ref["path"]))
+            scene["references"].append(listed)
+        return name
+
+    visit(main_entry, RECORD_SCENE_ENTRY_PREFIX, "scene_entry")
+    if scene["main_entry_sha256"] == "":
+        raise FileNotFoundError(f"input_identity: main scene entry {main_entry} for mode {mode!r} is missing")
+    targets = [ref for ref in main_refs if ref["form"] in (FORM_ABSOLUTE, FORM_LOCKED) and Path(ref["path"]).suffix in USD_SUFFIXES]
+    if not targets:
+        raise ValueError(f"input_identity: main scene entry {main_entry} references no external USD target; detected references {[(ref['form'], ref['reference']) for ref in main_refs]}")
+    for ref in targets:
+        pointer = scene_pointer(ref["path"], maps, provenance_of(ref["path"]))
+        pointer.update({"reference": ref["reference"], "reference_form": ref["form"]})
         scene["pointers"].append(pointer)
         for layer in pointer["resolved_layers"]:
-            if layer["path"] not in hashed_paths and layer["sha256"]:
-                _add_record(records, f"scene_resolved_layer_{Path(layer['path']).stem}", Path(layer["path"]), "", f"scene_pointer_sublayer:{Path(ref).name}")
-                hashed_paths.add(layer["path"])
-        if pointer["manifest_path"] and pointer["manifest_path"] not in hashed_paths:
-            _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")
-            hashed_paths.add(pointer["manifest_path"])
-    if len(usd_refs) > 1:
-        print(f"input_identity main entry {main_entry} references {len(usd_refs)} USD targets; the flat summary names the first, every pointer is recorded", flush=True)
-    print(f"input_identity scene mode={mode} entries={len(scene['entry_files'])} references={len(scene['references'])} pointers={len(scene['pointers'])} main_entry_sha256={scene['main_entry_sha256'][:16]}", flush=True)
+            if layer["sha256"]:
+                record_for(Path(layer["path"]), RECORD_SCENE_RESOLVED_LAYER_PREFIX, f"scene_pointer_sublayer:{Path(ref['path']).name}")
+        if pointer["manifest_path"] and pointer["manifest_path"] not in hashed:
+            hashed[pointer["manifest_path"]] = _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")["name"]
+    if len(targets) > 1:
+        print(f"input_identity main entry {main_entry} references {len(targets)} external USD targets; the flat summary names the first, every pointer is recorded", flush=True)
+    search = sorted({ref["reference"] for ref in scene["references"] if ref["form"] == FORM_SEARCH_PATH})
+    crate = sum(1 for key in scene["composed_files"] if Path(key).suffix in USD_SUFFIXES and not is_text_usd(Path(key)))
+    print(f"input_identity scene mode={mode} discovered_modes={scene['discovered_modes']} entries={len(scene['entry_files'])} composed_files={len(scene['composed_files'])} references={len(scene['references'])} search_path_references={search} crate_layers_hashed_not_scanned={crate} pointers={len(scene['pointers'])} main_entry_sha256={scene['main_entry_sha256'][:16]}", flush=True)
     return scene
+
+
+def _provenance_summary(found: dict) -> dict:
+    """We keep the provenance fields a reference listing needs: the method, the published version, the first lock entry and every checked lock link."""
+    first = found["chain"][0] if found["chain"] else {}
+    return {
+        "method": found["resolution_method"], "hops": len(found["chain"]), "version_path": found["version_path"], "manifest_sha256": found["manifest_sha256"],
+        "resolved_is_current": found["resolved_is_current"], "resolved_path": found["resolved_path"], "lock_document": first.get("document", ""), "lock_path": first.get("path", ""),
+        "lock_sha256": first.get("sha256", ""), "links": found.get("links") or [], "note": found["resolution_note"],
+    }
+
+
+def _pin_to_lock(record: dict, provenance: dict) -> None:
+    """We hold RECORD to the sha256 its first lock entry lists, refusing a file another source already pins to different bytes."""
+    chain = provenance.get("chain") or []
+    if not chain:
+        return
+    hop = chain[0]
+    expected = hop["sha256"]
+    if record["expected_sha256"] == expected:
+        return
+    if record["expected_sha256"]:
+        raise ValueError(f"input_identity: {record['path']} is pinned to {record['expected_sha256']} by {record['source']} and to {expected} by {hop['document']} entry {hop['path']}; two pins of one file must agree")
+    record["expected_sha256"] = expected
+    record["matches_expected"] = bool(record["sha256"]) and record["sha256"] == expected
+    record["source"] = f"{record['source']}; {LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}"
+
+
+def _setting_value(settings: dict, name: str, caller: str):
+    """We read the value the harness passes by flag for one CONFIG_PATHS name from the scenario settings."""
+    keys = ("resolution_w", "resolution_h") if name == "resolution" else (name,)
+    missing = [key for key in keys if key not in settings]
+    if missing:
+        raise ValueError(f"{caller}: settings lack {missing}; detected keys {sorted(settings)}")
+    if name == "resolution":
+        return [int(settings["resolution_w"]), int(settings["resolution_h"])]
+    if name == "pt_spp":
+        return int(settings["pt_spp"])
+    return settings[name]
+
+
+def _config_value(config: dict, path: tuple, caller: str):
+    """We read one key path of the base-resolved run config, refusing a config that lacks it."""
+    current = config
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            raise ValueError(f"{caller}: the base-resolved config lacks {'.'.join(path)}; detected top-level keys {sorted(config)}")
+        current = current[key]
+    return current
+
+
+def _paths_overlap(field: tuple, path: tuple) -> bool:
+    """We say whether an edit of FIELD replaces PATH, a parent of it or a part of it."""
+    depth = min(len(field), len(path))
+    return field[:depth] == path[:depth]
+
+
+def _inside(path: Path, root: Path) -> bool:
+    """We say whether PATH lies under ROOT as given or as resolved."""
+    for candidate_root in (root, root.resolve()):
+        for candidate in (path, path.resolve()):
+            if candidate == candidate_root or candidate_root in candidate.parents:
+                return True
+    return False
+
+
+def is_text_usd(path) -> bool:
+    """We say whether PATH is a USD layer in the text encoding, which we can scan for references without any USD runtime."""
+    target = Path(path)
+    if target.suffix not in TEXT_USD_SUFFIXES or not target.is_file():
+        return False
+    with open(target, "rb") as fh:
+        return not fh.read(len(CRATE_MAGIC)).startswith(CRATE_MAGIC)
+
+
+def _resolved_layers(layer: Path, sublayers: list[str], caller: str) -> list[dict]:
+    """We resolve and hash every sublayer LAYER names, recording a missing one with an empty digest."""
+    resolved_layers = []
+    for sub in sublayers:
+        resolved = Path(os.path.normpath(layer.parent / sub)) if not os.path.isabs(sub) else Path(sub)
+        entry = {"sublayer": sub, "path": resolved.as_posix(), "realpath": Path(os.path.realpath(resolved)).as_posix(), "sha256": "", "bytes": ""}
+        if resolved.is_file():
+            entry["sha256"] = sha256_file(resolved)
+            entry["bytes"] = resolved.stat().st_size
+        else:
+            print(f"{caller} layer={layer} sublayer={sub} resolves to {resolved} which is missing", flush=True)
+        resolved_layers.append(entry)
+    return resolved_layers
 
 
 def _read_sublayers(pointer: Path) -> tuple[list[str], str, str]:
