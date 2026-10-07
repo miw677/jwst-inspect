@@ -1,4 +1,4 @@
-"""We hold every fact the harness relies on about the jwst_code base in one place and answer questions about a base, its probe profile and its run outputs without importing it."""
+"""We hold the facts the harness checks or discovers about the jwst_code base and answer questions about a base, its probe profile and its run outputs without importing it."""
 
 from __future__ import annotations
 
