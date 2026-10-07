@@ -64,6 +64,9 @@ def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
 # =============================================================================
 # RECORDED FLIGHTS
 # =============================================================================
+FAKE_U2_VALIDATOR = "import sys\nprint(\"PASS native.schema  ok\")\nprint(\"PASS=1 FAIL=0 SKIP=0\")\nsys.exit(0)\n"
+
+
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
     """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
     # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
@@ -148,12 +151,17 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     assert "group1_scene_mode" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[4])["reasons"])
     run_dir = fly(tmp_path / "smoke-u2", seed=50)
     assert "u2_handoff.path missing" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])
-    package = run_dir / "u2_handoff"; package.mkdir()
+    package = run_dir / "u2_handoff"; (package / "tools").mkdir(parents=True)
     manifest = json.loads((run_dir / "manifest.json").read_text()); manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
-    assert "incomplete" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])
-    (package / "manifest.json").write_text("{}"); (package / "truth_state.csv").write_text("k\n")
-    assert runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["green"]
+    assert "validator" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])   # no shipped tool
+    tool = package / "tools" / "u2_native_validation.py"
+    tool.write_text('import sys\nprint("FAIL native.finalized  a running file set is not a final handoff")\nprint("PASS=3 FAIL=1 SKIP=0")\nsys.exit(1)\n')
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])
+    assert "native.finalized" in reasons and "FAIL=1" in reasons
+    tool.write_text(FAKE_U2_VALIDATOR)
+    reading = runs.read_run(run_dir)
+    assert runs.judge_smoke(reading, recipe.SMOKES[5])["green"] and runs.summary_row(reading)["u2_validation"] == "PASS=1 FAIL=0 SKIP=0"
 
 
 # =============================================================================
@@ -330,8 +338,9 @@ class FakeSite:
                 manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
                 manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
                 if "--u2-handoff" in extra:
-                    package = Path(env["U2_HANDOFF_ROOT"]); package.mkdir(parents=True, exist_ok=True)
-                    (package / "manifest.json").write_text("{}"); (package / "truth_state.csv").write_text("k\n")
+                    package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
+                    (package / "manifest.json").write_text("{}")
+                    (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
                     manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
@@ -382,6 +391,18 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+
+
+def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
+    (tmp_path / "team").write_text("not a directory")   # the team folder refuses writes (a full pool does the same)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "1", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert status["verdict"] == "GREEN" and "publish_error" in status and "published" not in status
+    assert any("publish failed" in line for line in logs)
 
 
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):

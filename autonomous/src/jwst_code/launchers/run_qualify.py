@@ -261,13 +261,18 @@ class Qualifier:
             self.say("dry run complete; nothing was submitted")
             return 0
         report.finalize(self.status)
+        report.write_status(self.root, self.status)   # the verdict is on disk before any copy to the team folder
         if self.args.publish:
-            destination = report.publish(self.root, report.TEAM_ROOT / self.identity["head"], execute=self.execute)
-            self.status["published"] = str(destination)
-            report.write_status(self.root, self.status)
-            report.publish(self.root, destination, execute=self.execute)   # the final status with the publish path
-        else:
-            report.write_status(self.root, self.status)
+            destination = report.TEAM_ROOT / self.identity["head"]
+            try:
+                report.publish(self.root, destination, execute=self.execute)
+                self.status["published"] = str(destination)
+                report.write_status(self.root, self.status)
+                report.publish(self.root, destination, execute=self.execute)   # the final status with the publish path
+            except (OSError, RuntimeError) as error:   # a full team folder must not cost the result
+                self.status["publish_error"] = str(error)
+                report.write_status(self.root, self.status)
+                self.say(f"publish failed; the results stay in scratch: {error}")
         self.say(f"verdict {self.status['verdict']}" + (": " + "; ".join(self.status["reasons"]) if self.status["reasons"] else ""))
         self.say(f"status {self.root / 'latest.json'}")
         return {"GREEN": 0, "RED": 1, "INCOMPLETE": 2}[self.status["verdict"]]
