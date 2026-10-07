@@ -151,7 +151,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 
 - `gwen-sarapata/run-report`: `autonomous/evaluation/run_report.py` and `launchers/run_report.py` (safety report with the R2P gap and bootstrap intervals), `autonomous/evaluation/training_provenance.py`, `launchers/record_training_env.py`.
 - `jcirone/g3-04-latency-knob` (historical, to be re-implemented on `run_config`): a launcher knob for `latency_steps`.
-- Qualification tool follow-ups: the browser level (Dashboard through Playwright from a member's PC), optional smokes for the Roman scene, `survey_mode=regions`, BC playback and U2 export, and a nightly run once the box can read Gwen's repository.
+- Qualification tool follow-ups: the browser level (Dashboard through Playwright from a member's PC), a BC playback smoke once a team-readable checkpoint is published, a coverage bar for the `regions` smoke once its first flights are recorded, and a nightly run (the box reads the NVIDIA fork, updated by hand after each merge).
 - R2P harness fixes (Justin): the pin reader in `autonomous/src/r2p_harness/identity.py` and a pinned `survey_mode`.
 - Merged through `integrate/milestones-d-e` (Gwen's D.1, D.3, D.4, D.5, E.1, E.3 work): see §4, §5 and §1; the Dashboard and unified CLI do not expose the new flags yet.
 

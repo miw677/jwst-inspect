@@ -64,6 +64,8 @@ class RunReading:
     failed_checks: list[str] = field(default_factory=list)
     mission: dict[str, Any] = field(default_factory=dict)
     thruster_model: bool = False
+    scene_mode: str | None = None
+    u2_path: str | None = None
     source_table_entries: int = 0
     hashes: dict[str, str] = field(default_factory=dict)
     ledger: dict[str, Any] | None = None
@@ -103,6 +105,8 @@ def read_run(directory: Path) -> RunReading:
         mission = manifest.get("mission") or {}
         reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
+        reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
+        reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
         reading.source_table_entries = len(manifest.get("source_sha256") or {})
     for name in HASHED_FILES:
         if (directory / name).is_file():
@@ -184,6 +188,16 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("drift.json missing (drift check not run)")
         elif not reading.drift.get("target_class_met"):
             reasons.append(f"drift class not met: final {reading.drift.get('final_drift_m')} m")
+    if "coverage_at_least" in expectation and _as_float(reading.episode.get("final_coverage")) < expectation["coverage_at_least"]:
+        reasons.append(f"coverage {reading.episode.get('final_coverage')} below {expectation['coverage_at_least']}")
+    if "scene_mode" in expectation and reading.scene_mode != expectation["scene_mode"]:
+        reasons.append(f"manifest scene.group1_scene_mode = {reading.scene_mode!r}, expected {expectation['scene_mode']!r}")
+    if expectation.get("u2_package"):
+        package = Path(reading.u2_path) if reading.u2_path else None
+        if package is None:
+            reasons.append("manifest runtime.u2_handoff.path missing (U2 export did not start)")
+        elif not (package / "manifest.json").is_file() or not (package / "truth_state.csv").is_file():
+            reasons.append(f"U2 package incomplete at {package}")
     return {"green": not reasons, "reasons": reasons}
 
 
