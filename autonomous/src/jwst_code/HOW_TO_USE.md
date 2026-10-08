@@ -1169,7 +1169,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights byte for byte, three smokes (~10-25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights byte for byte, six smokes (~15-30 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (~5 h)
 ```

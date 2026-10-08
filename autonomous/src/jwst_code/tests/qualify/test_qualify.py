@@ -30,7 +30,9 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2"]
+    assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
+    assert recipe.SMOKES[3].survey_mode == "regions" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
     assert len(full.flights) == 200 and len({f.name for f in full.flights}) == 200
     assert [s for s in range(50, 150) if recipe.abort_injected(s)] == list(range(54, 150, 5))
@@ -62,6 +64,9 @@ def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
 # =============================================================================
 # RECORDED FLIGHTS
 # =============================================================================
+FAKE_U2_VALIDATOR = "import sys\nprint(\"PASS native.schema  ok\")\nprint(\"PASS=1 FAIL=0 SKIP=0\")\nsys.exit(0)\n"
+
+
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
     """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
     # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
@@ -120,7 +125,7 @@ def test_degraded_abort_and_missing_runs_are_judged(tmp_path, short_recipe):
     assert missing.state == "missing" and not runs.judge_flight(missing, recipe.Flight("x", "jwst", 1), None)["green"]
 
 
-def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recipe):
+def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recipe, monkeypatch):
     reading = runs.read_run(fly(tmp_path / "smoke-cw", seed=50))
     cw = recipe.SMOKES[2]
     assert "drift.json missing" in " ".join(runs.judge_smoke(reading, cw)["reasons"])
@@ -133,6 +138,30 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     reading = runs.read_run(fly(tmp_path / "smoke-valves", seed=50))
     reasons = " ".join(runs.judge_smoke(reading, valves)["reasons"])
     assert "thruster_model" in reasons and "propellant" in reasons
+    # regions: the manifest must say regions; roman: the scene mode; u2: a package where the manifest points.
+    run_dir = fly(tmp_path / "smoke-regions", seed=50)   # the recorder's own default is regions
+    assert runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["green"]
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest["mission"]["survey_mode"] = "directional"
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "survey_mode" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["reasons"])
+    with_bar = recipe.Flight("smoke-bar", "jwst", 50, compare_with_baseline=False, survey_mode="regions")
+    monkeypatch.setitem(recipe.SMOKE_EXPECTATIONS, "smoke-bar", {"coverage_at_least": 2.0})
+    assert "coverage" in " ".join(runs.judge_smoke(runs.read_run(run_dir), with_bar)["reasons"])
+    run_dir = fly(tmp_path / "smoke-roman", seed=50)
+    assert "group1_scene_mode" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[4])["reasons"])
+    run_dir = fly(tmp_path / "smoke-u2", seed=50)
+    assert "u2_handoff.path missing" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])
+    package = run_dir / "u2_handoff"; (package / "tools").mkdir(parents=True)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "validator" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])   # no shipped tool
+    tool = package / "tools" / "u2_native_validation.py"
+    tool.write_text('import sys\nprint("FAIL native.finalized  a running file set is not a final handoff")\nprint("PASS=3 FAIL=1 SKIP=0")\nsys.exit(1)\n')
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[5])["reasons"])
+    assert "native.finalized" in reasons and "FAIL=1" in reasons
+    tool.write_text(FAKE_U2_VALIDATOR)
+    reading = runs.read_run(run_dir)
+    assert runs.judge_smoke(reading, recipe.SMOKES[5])["green"] and runs.summary_row(reading)["u2_validation"] == "PASS=1 FAIL=0 SKIP=0"
 
 
 # =============================================================================
@@ -141,11 +170,22 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
 def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(tmp_path):
     wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
     text = wrapper.read_text()
-    assert "run_batch.sbatch" in text and "--set 'survey_mode=\"directional\"'" in text   # two tokens, as the launcher parses them
+    assert "run_batch.sbatch" in text and '--set "survey_mode=\\"${SURVEY_MODE}\\""' in text   # two tokens, mode from the environment
     jwst = recipe.Flight("jwst-050", "jwst", 50)
     argv, env = slurm.flight_job(wrapper, tmp_path, jwst, tmp_path / "jwst-050", log_path=tmp_path / "l.log",
                                  partition="interactive", time_limit="01:00:00")
     assert env["GROUP1_SCENE_MODE"] == "jwst" and env["SCENE_SOURCE"] == "group1" and env["ABORT_EVERY"] == "0"
+    assert env["SURVEY_MODE"] == "directional"
+    _, env_r = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[3], tmp_path / "r", log_path=tmp_path / "l.log",
+                                partition="interactive", time_limit="01:00:00")
+    assert env_r["SURVEY_MODE"] == "regions" and env_r["GROUP1_SCENE_MODE"] == "jwst"
+    _, env_roman = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[4], tmp_path / "ro", log_path=tmp_path / "l.log",
+                                    partition="interactive", time_limit="01:00:00")
+    assert env_roman["GROUP1_SCENE_MODE"] == "roman" and env_roman["SCENE_SOURCE"] == "group1"
+    assert "U2_HANDOFF_ROOT" not in env and "U2_HANDOFF_ROOT" not in env_roman
+    _, env_u2 = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[5], tmp_path / "u2", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    assert env_u2["U2_HANDOFF_ROOT"] == str(tmp_path / "u2" / "u2_handoff") and env_u2["EXTRA_ARGS"] == "--u2-handoff"
     assert env["CONTINUOUS"] == "0" and env["MAX_STEPS"] == str(recipe.MAX_STEPS) and "--comment" not in " ".join(argv)
     simple = recipe.Flight("simple-054", "simple", 54, abort=True)
     argv, env = slurm.flight_job(wrapper, tmp_path, simple, tmp_path / "simple-054", log_path=tmp_path / "l.log",
@@ -177,6 +217,12 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     assert completed.returncode == 0, completed.stdout + completed.stderr
     tokens = (tmp_path / "out" / "args.txt").read_text().splitlines()
     assert tokens == ["--set", 'survey_mode="directional"', "--observation-delay-steps", "2", "--command-delay-steps", "5"], tokens
+    # The regions smoke: the same wrapper, a different survey mode from the environment.
+    argv, env = slurm.flight_job(wrapper, tree, recipe.SMOKES[3], tmp_path / "out2", log_path=tmp_path / "l2.log",
+                                 partition="interactive", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
+    assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="regions"']
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
     assert measure["state"] == "completed" and measure["launcher_exit"] == 0
 
@@ -289,6 +335,13 @@ class FakeSite:
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
+                manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
+                manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
+                if "--u2-handoff" in extra:
+                    package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
+                    (package / "manifest.json").write_text("{}")
+                    (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
+                    manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         if argv[0] == "sacct":
@@ -331,12 +384,25 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values())
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
+    assert smokes["smoke-regions"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+
+
+def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
+    (tmp_path / "team").write_text("not a directory")   # the team folder refuses writes (a full pool does the same)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "1", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert status["verdict"] == "GREEN" and "publish_error" in status and "published" not in status
+    assert any("publish failed" in line for line in logs)
 
 
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):

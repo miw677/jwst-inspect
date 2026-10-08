@@ -88,7 +88,7 @@ autonomous/
 Run from `autonomous/src/jwst_code` inside the Isaac Lab environment on the workstation (`source /data/shared/env/IsaacLab/env_isaaclab/bin/activate`), through Slurm.
 
 ```bash
-# Qualify this checkout (tests, CLI, nine gate flights against the baseline, three smokes; ~30 min)
+# Qualify this checkout (tests, CLI, nine gate flights against the baseline, six smokes; ~35 min)
 python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate
 
 # Tests alone (CPU lane, about 2.5 minutes, 1,858 tests on main after the D/E merge)
