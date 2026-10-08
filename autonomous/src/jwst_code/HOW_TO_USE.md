@@ -844,6 +844,11 @@ attitude error is inside the deadband and the body turns slower than the rate de
 deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
 diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
 (2 degrees) so images still count.
+Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
+error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
+corrects range near the band edge (keep it inside `standoff_tolerance_m`, or the phase falls back to
+approach); `scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the
+attitude request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate.
 
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and

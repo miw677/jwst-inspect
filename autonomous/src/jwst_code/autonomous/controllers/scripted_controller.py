@@ -93,6 +93,13 @@ class ScriptedFlightController:
             flight_phase=flight_phase, orbit_normal=orbit_normal, hover_position_m=hover_position_m,
         )
         velocity_error = desired_velocity - velocity
+        band = self.policy_cfg.standoff_hold_band_m
+        if band > 0:
+            # Coasting orbit: inside the hold band, leave range to coast on the chord and correct only the
+            # tangential motion; the full radial correction returns near the band edge.
+            coasting = inspect & (standoff_error.abs() < band)
+            radial_error = (velocity_error * radial).sum(dim=1, keepdim=True) * radial
+            velocity_error = torch.where(coasting[:, None], velocity_error - radial_error, velocity_error)
         deadband = self.policy_cfg.velocity_deadband_mps
         if deadband > 0:
             # Coast while the error is below what the valves can usefully correct (propellant saving). Only during
@@ -266,12 +273,24 @@ class ScriptedFlightController:
             desired[:, 3] = 1.0
         else:
             desired = self._compute_target_body_quaternion(observation, current, pointing_direction)
-        return self.torque_for_attitude(observation, desired, current_quaternion=current)
+        feedforward = None
+        if pointing_direction is not None and self.policy_cfg.pointing_rate_feedforward > 0:
+            # The sightline to the target turns at (r x v) / |r|^2; turning with it needs no torque in free space.
+            mission = self.mission_cfg
+            position = observation[:, OBS_POSITION] * mission.max_range_m
+            velocity = observation[:, OBS_LINEAR_VELOCITY] * mission.velocity_limit_mps
+            rate = torch.linalg.cross(position, velocity, dim=1) / (position * position).sum(dim=1, keepdim=True).clamp_min(1e-8)
+            feedforward = self.policy_cfg.pointing_rate_feedforward * rate
+        return self.torque_for_attitude(observation, desired, current_quaternion=current, feedforward=feedforward)
 
     def torque_for_attitude(
         self, observation: torch.Tensor, desired: torch.Tensor, *, current_quaternion: torch.Tensor | None = None,
+        feedforward: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight."""
+        """Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight.
+
+        feedforward is an optional (N, 3) world-frame turn rate in rad/s added to the PD request (coasting orbit).
+        """
         current = current_quaternion
         if current is None:
             raw = observation[:, OBS_QUATERNION]
@@ -294,6 +313,8 @@ class ScriptedFlightController:
             torch.linalg.norm(error_vector, dim=1, keepdim=True), torch.abs(error_scalar),
         )
         desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
+        reference_rate = torch.zeros_like(desired_angular_velocity) if feedforward is None else feedforward
+        desired_angular_velocity = desired_angular_velocity + reference_rate
 
         torque = self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
         deadband_rad = math.radians(self.policy_cfg.attitude_deadband_deg)
@@ -302,7 +323,7 @@ class ScriptedFlightController:
             # saving). The turn rate is compared with zero, not with the PD request, which is itself
             # proportional to the error and would keep the valves pulsing inside the deadband.
             angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * self.mission_cfg.angular_velocity_limit_radps
-            turning = torch.linalg.norm(angular_velocity, dim=1)
+            turning = torch.linalg.norm(angular_velocity - reference_rate, dim=1)   # relative to the orbit's turn
             quiet = (remaining_angle[:, 0] < deadband_rad) & (turning < self.policy_cfg.angular_rate_deadband_radps)
             torque = torch.where(quiet[:, None], torch.zeros_like(torque), torque)
         return torque
