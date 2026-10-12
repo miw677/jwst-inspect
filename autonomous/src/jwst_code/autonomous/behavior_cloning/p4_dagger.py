@@ -17,9 +17,10 @@ from autonomous.behavior_cloning.p2_dataset import load_demonstrations
 from autonomous.behavior_cloning.p3_train import train_candidate
 from autonomous.environment.parameter_settings import MISSION_PARAMETER_NAMES
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, raise_if_stopping, scientific_options
 
 
-def aggregate_training_data(source, additions, output, splits):
+def aggregate_training_data(source, additions, output, splits, *, resume=False):
     """Copy verified original/new shards and add only BC rollout seeds to the frozen training partition."""
     base, original = load_demonstrations(source)
     new, collected = load_demonstrations(additions)
@@ -39,7 +40,7 @@ def aggregate_training_data(source, additions, output, splits):
         raise ValueError("DAgger dataset differs from the model's frozen split")
     frozen["train"] = sorted(set(frozen["train"]) | added)
     output = Path(output)
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=resume)
     manifest = {**base, "admission_policy": "dagger_aggregate", "status": "completed", "episodes": [],
                 "frozen_splits": frozen, "aggregation": {"source": str(source), "additions": str(additions),
                 "teacher_intervention_steps": 0, "selection": "valid_pre_action_samples"}}
@@ -94,13 +95,32 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
     parameters = {key: value for key, value in read_json(teacher / "teacher_experiment.json")["parameters"].items()
                   if key in MISSION_PARAMETER_NAMES}
     folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=False)
+    checkpoint = StageCheckpoint(folder, {"stage": "dagger", "model": reference,
+        "teacher": teacher_reference, "options": scientific_options(options)}, resume=options.get("resume", False))
+    completed = checkpoint.load("completed")
+    if completed is not None:
+        services.verify_reference(completed)
+        return completed
     progress = {"state": "running", "round": 0, "rounds": options["dagger_rounds"], "phase": "collecting",
                 "input_model": reference, "round_results": [], "teacher_intervention_steps": 0}
     try:
         for number in range(1, options["dagger_rounds"] + 1):
+            raise_if_stopping()
             current = folder / f"round_{number:02d}"
-            current.mkdir()
+            current.mkdir(exist_ok=True)
+            done_name = f"round_{number:02d}_completed"
+            done = checkpoint.load(done_name)
+            if done is not None:
+                chosen = done["model"]
+                model = services.verify_reference(chosen)
+                context = read_json(model / "learning_context.json")
+                dataset = services.verify_reference(context["dataset"])
+                report = read_json(model / "training_report.json")
+                config = read_json(model / "bc_run_config.json")
+                forbidden.update(context["excluded_seeds"])
+                progress["round_results"].append(done)
+                progress.update(model=chosen, round=number)
+                continue
             # Separate from collection, candidate selection and final-test seed ranges. Repeated invocation
             # skips already used seeds; no seed that trained or evaluated this model is reused for collection.
             start = options["seed"] + 700000 + (number - 1) * 1000
@@ -113,6 +133,14 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
                 if not forbidden & seeds:
                     break
                 start += 1000
+            plan_name = f"round_{number:02d}_plan"
+            planned = checkpoint.load(plan_name)
+            expected = {"scenarios": scenarios, "model": str(model), "dataset": str(dataset),
+                        "splits": report["splits"], "history_steps": report["history_steps"]}
+            if planned is None:
+                checkpoint.commit(plan_name, expected)
+            elif planned != expected:
+                raise ValueError("DAgger round inputs differ from its frozen plan")
             progress.update(round=number, phase="collecting")
             atomic_json(folder / "dagger_progress.json", progress)
             replay = deepcopy(config)
@@ -121,23 +149,39 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             replay["capture"]["enabled"] = False
             additions = current / "dataset"
             runner = services.runner_factory({"base_config": replay, "limits": limits,
+                "resume": options.get("resume", False),
                 "timeout_seconds": options.get("wall_minutes", 240) * 60}, runtime_args=(
                 "--bc-dataset-dir", str(additions),
                 "--bc-history-steps", str(report["history_steps"]),
                 "--bc-dagger-teacher-config", str(teacher / "teacher_run_config.json")))
-            flight = runner.run(current / "flights", parameters, scenarios)
+            cases_name = f"round_{number:02d}_cases"
+            flight = checkpoint.load(cases_name)
+            if flight is None:
+                flight = runner.run(current / "flights", parameters, scenarios)
+                load_demonstrations(additions)
+                checkpoint.commit(cases_name, flight, artifact_paths=[additions])
             aggregate = current / "training_dataset"
-            combined = aggregate_training_data(dataset, additions, aggregate, report["splits"])
+            dataset_name = f"round_{number:02d}_dataset"
+            if checkpoint.load(dataset_name) is None:
+                combined = aggregate_training_data(dataset, additions, aggregate, report["splits"],
+                                                   resume=options.get("resume", False))
+                checkpoint.commit(dataset_name, {"dataset": str(aggregate)},
+                                  artifact_paths=[aggregate / "manifest.json"])
+            else:
+                combined, _ = load_demonstrations(aggregate)
             forbidden.update(seeds)
             progress.update(phase="training")
             atomic_json(folder / "dagger_progress.json", progress)
+            raise_if_stopping()
             round_model = current / "round_model"
             report = train_candidate(aggregate, round_model, epochs=options["dagger_epochs"],
                 patience=options["patience"], seed=options["seed"] + number, split_seed=report["split_seed"],
                 hidden_sizes=tuple(report["hidden_sizes"]), batch_size=report["batch_size"],
                 learning_rate=report["learning_rate"], history_steps=report["history_steps"],
                 weight_decay=report.get("weight_decay", 0), balance_phases=report.get("balance_phases", True),
-                device="cuda:0", evaluate_test=False)
+                device="cuda:0", evaluate_test=False, resume=options.get("resume", False),
+                training_data_device=options.get("training_data_device", "auto"),
+                checkpoint_every=options.get("checkpoint_every", 1))
             context = {**context, "teacher": teacher_reference,
                        "excluded_seeds": sorted(forbidden), "dagger": {"round": number,
                        "original_model": reference, "teacher_intervention_steps": 0}}
@@ -150,11 +194,14 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             dataset = aggregate
             config = read_json(model / "bc_run_config.json")
             chosen = services.artifact_reference("model", model)
-            progress["round_results"].append({"round": number, "model": chosen,
+            round_result = {"round": number, "model": chosen,
                 "rollout": flight, "new_samples": sum(ep["samples"] for ep in
                     read_json(additions / "manifest.json")["episodes"]),
                 "training_samples": sum(ep["samples"] for ep in combined["episodes"]),
-                "validation_mse": report["best_validation_mse"], "scenarios": scenarios})
+                "validation_mse": report["best_validation_mse"], "scenarios": scenarios}
+            checkpoint.commit(done_name, round_result, artifact_paths=[round_model,
+                              aggregate / "manifest.json", aggregate / "learning_context.json"])
+            progress["round_results"].append(round_result)
             progress["model"] = chosen
             atomic_json(folder / "dagger_progress.json", progress)
         progress.update(state="completed", phase="completed")
@@ -162,9 +209,13 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             "selected_round": options["dagger_rounds"], "selection": "last_completed_round",
             "validation_status": "not_run", "original_model": reference,
             "rounds": progress["round_results"]})
+        # workflow may update result.json with the published library path after this stage returns.
+        checkpoint.commit("completed", chosen, artifact_paths=[model / "policy.pt",
+            model / "training_report.json", model / "bc_run_config.json", model / "learning_context.json"])
         return chosen
     except BaseException as exc:
-        progress.update(state="failed", error=f"{type(exc).__name__}: {exc}")
+        interrupted = isinstance(exc, (KeyboardInterrupt, InterruptedError))
+        progress.update(state="interrupted" if interrupted else "failed", error=f"{type(exc).__name__}: {exc}")
         raise
     finally:
         atomic_json(folder / "dagger_progress.json", progress)

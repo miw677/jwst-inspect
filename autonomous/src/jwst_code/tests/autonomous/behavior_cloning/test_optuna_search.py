@@ -433,3 +433,44 @@ def test_sampled_ceiling_between_scene_grid_points_floors_all_speed_distribution
             assert frozen.distributions[name].high == .5
             assert trial["parameters"][name] <= .5
         search.tell(trial["index"], {"objective": 1., "constraints": {"safe": 0.}})
+
+
+def test_batch_proposals_recover_out_of_order_results_and_keep_baseline_alone(tmp_path):
+    options = dict(bounds={"gain": [0., 1.]}, baseline={"gain": .5}, budget=6, batch_size=3)
+    path = tmp_path / "batch.json"
+    search = ParameterSearch(path, **options)
+    baseline = search.ask_batch(3)
+    assert [t["index"] for t in baseline] == [0]
+    assert search.ask_batch(3) == baseline
+    search.tell(0, {"objective": 0., "constraints": {"safe": 0.}})
+    batch = search.ask_batch(3)
+    assert [t["index"] for t in batch] == [1, 2, 3]
+    assert len({t["number"] for t in batch}) == 3
+    search.tell(2, {"objective": 2., "constraints": {"safe": 0.}})
+    resumed = ParameterSearch(path, **options)
+    assert resumed.ask_batch(3) == [batch[0], batch[2]]
+    resumed.tell(3, {"objective": 3., "constraints": {"safe": 0.}})
+    resumed.tell(1, {"objective": 1., "constraints": {"safe": 0.}})
+    tail = resumed.ask_batch(3)
+    assert [t["index"] for t in tail] == [4, 5]
+    for t in tail:
+        resumed.tell(t["index"], {"objective": 1., "constraints": {"safe": 0.}})
+    assert resumed.ask_batch(3) == []
+    assert resumed.best()["index"] == 3
+
+
+def test_batch_study_uses_measured_baseline_before_batched_candidates(tmp_path):
+    settings = example_settings(scene="simple")
+    settings.update(budget=6, search_batch_size=3)
+    calls = []
+    class Runner:
+        def run(self, directory, parameters, scenarios):
+            calls.append(("single", len(scenarios)))
+            return measured_times(scenarios)
+        def run_batch(self, trials, scenarios):
+            calls.append(("batch", len(trials)))
+            return [measured_times(scenarios, scale=.9) for _ in trials]
+    result = run_study(settings, tmp_path / "study", runner=Runner())
+    assert result["teacher_exported"]
+    assert calls[:3] == [("single", 4), ("batch", 3), ("batch", 2)]
+    assert calls[3:] == [("single", 8), ("single", 8)]

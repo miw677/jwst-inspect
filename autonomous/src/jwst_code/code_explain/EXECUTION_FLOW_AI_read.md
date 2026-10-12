@@ -876,7 +876,10 @@ launchers/run_bc_workflow.py → behavior_cloning/workflow.py
 Shared: bc_model.py (features/network/loading), flight_cases.py (cases/scheduling),
         flight_evaluation.py (metrics/qualification/ranking), automl_settings.py (BC search choices).
 Shared flight parameters: environment/parameter_settings.py.
-NativeFlightRunner: interface/isaac/native_flight_runner.py → launchers.run_autonomous → shared native PhysX runtime.
+Process backend: native_flight_runner.py → isaac_bc_cases.py → shared native PhysX runtime.
+GPU batch backend: bc_search_runner.py → isaac_bc_search.py → batch_flight.py + batch_hooks.py.
+Recovery: workflow_checkpoint.py (plans/cases/stages), training_checkpoint.py (complete epochs).
+Training supply: p3_train.py → training_data.py → resident GPU tensors or bounded pinned transfers.
 ```
 
 ### 5.1 Fixed experiment versus variable parameters
@@ -918,7 +921,7 @@ remain inspectable in an unqualified shard.
 
 ### 5.3 Learned policy interface
 
-`bc_model.HistoryEncoder` is used unchanged during recording and inference. Each frame contains the existing
+`bc_model.HistoryEncoder` is shared by recording and inference. Each frame contains the existing
 18-D observation, 8 phase indicators, 12 public guidance values and 6 previous commanded actions. Default
 four-frame history gives 176 inputs. Guidance comprises the navigation direction, pointing direction,
 outer-orbit normal and relative Hover anchor (masked outside Hover). It comes from the core planner/task
@@ -954,6 +957,9 @@ existing PPO manual-maneuver path. No flight competence is inferred from loading
 | Flight `metrics/flight_assessment.json` | Per-episode measurements, sustained Hover evidence, actual mission, schedule status and worst-case constraints. |
 | Dataset `manifest.json`, `episode_*.npz` | Source hashes, teacher/physics/feature contract, synchronized dense arrays and episode qualification. |
 | Training `policy.pt`, `training_report.json`, optional `bc_run_config.json` | Selected weights/normalization, seed splits/phase counts/action errors and playback settings. |
+| Training `checkpoints/index.json`, immutable `epoch_*.pt` | Latest/previous/best recovery generations, full optimizer, best model, early-stop state and random streams. |
+| Stage/case `checkpoints/<name>/plan.json` and commit receipts | Frozen scientific inputs, source/runtime identity and hashes of completed artifacts. |
+| Stable `case_<id>/attempt_NNNN` directories | Completed or interrupted physical-case evidence; unfinished cases get a new attempt. |
 
 `telemetry.csv` now has 77 columns and `episodes.csv` 50, including manual-assistance fields; Group 2's aligned capture CSV is unchanged.
 The model checkpoint starts with `closed_loop_validation=not_run`; physical evaluation receipts remain
@@ -962,6 +968,97 @@ explicit estimator/time/validity boundary and new validation, even if the BC fea
 
 Complete commands and provisional search/acceptance defaults:
 [HOW_TO_USE.md](../HOW_TO_USE.md#parameter-optimization-and-bc).
+
+### 5.5 GPU batch and training data execution
+
+`flight_backend=process|gpu_batch` selects Stage 1/2/4/5 execution. The default remains `process`;
+the existing Stage 1 `search_batch_size > 1` also selects the tensor backend for that search. Parameter
+proposal count and `batch_environments` are separate: the first changes TPE feedback ordering, while
+the second bounds simultaneous physical rows. A resource sample runs the selected scene, complete
+maneuver plans and enabled data recording. Capacity, backend, data placement and checkpoint cadence
+participate in resource identity. A successful CPU test is not a native throughput or qualification result.
+
+`BatchSearchRunner` retains its filename and the injected `run(directory, parameters, scenarios)`
+contract. It groups compatible pending cases by budget/family and fills bounded batches. Stable case
+identity comes from the original plan position and scientific inputs, independent of a GPU slot or
+completion order. One batch shares a scene/physics contract and, for BC, a matching model contract.
+Completed rows become inactive; the initial implementation does not replace them with new flights
+inside the same running scene. Per-case native contact monitors remain attached to the shared bridge.
+
+The batch loop calls the existing controller and shared environment/task interfaces. `batch_hooks.py`
+handles causal input history, teacher labels and seeded recovery perturbations. It reuses
+`HistoryEncoder`, `ScriptedFlightController`, the existing recovery constants and `DemonstrationWriter`.
+Actions and labels are captured before physics; only successful physical transitions enter the bounded
+recording buffer. Existing writers, safety rules, contact interpretation, qualification and admission
+functions remain authoritative. Lifecycle flags, native contacts and bounded recording blocks still
+cross to the CPU; the implementation does not promise that every operation runs on CUDA.
+
+The shared `HistoryEncoder` keeps one feature/action validation contract. Ordinary calls raise Python
+validation errors; native CUDA batches can check the same tensor invariants on their device stream.
+A failed device assertion ends that worker; recovery retains earlier committed cases and starts a new
+worker for unfinished cases. It does not continue using a failed CUDA context.
+
+Capability checks reject unsupported combinations instead of silently changing them. GPU batches require
+headless, ideal-actuation flights without capture, U2 handoff, Solar forces, CW dynamics, sensor noise or
+ground-command delay. The process backend retains its existing feature path. Its compatible cases reuse
+one Isaac application through `isaac_bc_cases.py`, with independent stage/episode resources and case
+commits, so per-case recovery does not require one full application startup for every case.
+
+Stage 3 and each DAgger retraining round keep the existing CPU sampling generator and phase-balancing
+probabilities. `PreparedTrainingData` owns verified shards, frozen splits and one history-length cache.
+`DeviceTrainingData` uses `training_data_device=auto|cpu|cuda`: auto respects both available memory and
+the worker's awarded share, retaining train/validation rows on the GPU when they fit. Otherwise, two
+bounded pinned buffers transfer only sampled rows. Explicit CUDA placement fails if the requested
+cache does not fit. Test rows remain reserved until final evaluation. Loss and per-phase validation
+metrics accumulate on the GPU and cross to the CPU at epoch/report boundaries; model/checkpoint writes
+are deliberately CPU persistence work. Per-batch finite guards remain in place.
+
+### 5.6 Recovery, stop and final selection
+
+Managed recovery is explicit. `LearningTasks.resume()` validates ownership, stopped scheduler state
+and compatible source, then creates a new execution attempt in the same task directory. CLI and
+Dashboard use the same request and stage owners. `workflow_checkpoint.py` holds an OS writer lock,
+pins scientific options, artifact references, production source and discoverable Python/library
+versions, and verifies artifact hashes before accepting a commit. Execution controls such as capacity,
+time allowance, data placement and checkpoint cadence do not change scientific case identity; their
+resource profile must still match. Changed data, model, scenario, backend or numerical recipe requires
+a new experiment rather than silent reuse.
+
+The three recovery boundaries are intentionally different:
+
+| Boundary | Committed state | Resume behavior |
+| --- | --- | --- |
+| Training epoch | Current and best weights, Adam state, epoch/history/patience, CPU/CUDA and sampler RNG | Rebuild data/model, verify identity, restore state and RNG, then take the next epoch's samples. |
+| Physical case | Frozen case identity plus complete status, assessment and recording artifacts | Reuse a verified complete case; rerun an unfinished case from its original seed in a new attempt. |
+| Workflow stage or DAgger round | Verified artifact references and completed phase receipts | Skip committed work, reconstruct counters/seeds from committed inputs and continue the next missing phase. |
+
+Torch generations are written and synced before the small index is published. Latest, predecessor and
+best generations are retained; a damaged latest generation can fall back to a verified predecessor.
+`policy.pt` stays the inference contract and is not used as incomplete optimizer recovery state.
+Checkpoint cadence may redo epochs after the last committed boundary. Explicit `continue_from` starts
+a new single-configuration experiment from compatible parent weights, records the parent and resets
+optimizer/sampling state; later resume restores that new experiment's checkpoint.
+
+Optuna proposals keep their original identities. Training replay reconciles committed epoch metrics
+with intermediate reports and persists each pruning decision before moving on. A saved decision is
+not recalculated against later peer trials. The study owner commits `tell` before marking its JSON
+entry completed; recovery reconciles a database commit whose JSON publication was interrupted.
+Changed concurrency or a restarted TPE sampler can alter future, not-yet-created proposals; recovery
+does not claim an identical future asynchronous search trajectory.
+
+Collection freezes each round's plan and reconstructs quotas, admitted seeds and merged manifests from
+committed batches. DAgger commits plan, cases, aggregate dataset and trained round model separately;
+only new training seeds are added, while the original validation/test partitions remain frozen.
+Stage 5 commits candidate development comparisons and the chosen winner before accessing final action
+tests or final flight seeds. Resume keeps that winner. Teacher flights are reused only when the complete
+teacher/configuration/parameter/limit/case/backend/source/runtime key matches. Development and final
+test scopes have separate caches. `flight_directories` identifies the actual reused teacher directory
+for result/progress readers; those readers keep legacy layouts readable and reject escaping paths.
+
+Signals request cooperative stop through a flag and task stop file. Training commits at an epoch
+boundary; flight execution retains finished cases and partial diagnostic output. Forced termination
+may lose uncommitted work. No checkpoint reconstructs an interrupted PhysX scene, replaces scratch
+storage backups or turns an unqualified flight into a qualified result.
 
 
 ### 5.7. Dashboard learning jobs
@@ -983,7 +1080,8 @@ in the allocated worker.
 For result views, `LearningTasks.get()` checks the registered task and its lifecycle state, then calls
 `learning_results.read_learning_results()`. That reader loads recorded progress, teacher parameters,
 model selection and comparisons for both Dashboard and CLI. It never submits a job or rewrites artifacts.
-The BC launcher injects `NativeFlightRunner` through `WorkflowServices`; the workflow passes it to stage 1 `run_study`. The core search never constructs a native runtime.
+The BC launcher injects the selected process or GPU batch runner through `WorkflowServices`; the
+workflow passes it to each flight stage. The core search never constructs a native runtime.
 Stage 3 calls `p3_automl_search.run_training_search()` → `tune_bc()` → `p3_train.train_candidate()`.
 The search module owns GPU availability, AutoML and dataset lineage; the trainer owns one numerical model.
 Neither search nor single-model training imports the workflow or calls back into its orchestration.
@@ -1039,7 +1137,8 @@ lower pointing/standoff error and lower effort break ties; stage 5 uses validati
 Policy reward is retained for display and never ranks new candidates. Only after selection is frozen does `evaluate_final_test()` read the reserved action test;
 another `assess_model()` call flies untouched final seeds. No qualified candidate means no final test.
 Original model receipts and test data are not used as feedback during that search. Successful final model
-references feed the existing shared BC WebRTC route. GPU trials remain sequential in this first version.
+references feed the existing shared BC WebRTC route. Numerical candidate concurrency follows the
+measured worker allocation; compatible physical cases can use the optional GPU batch backend.
 
 Default Group 1 actuator path: policy world command -> transport queue -> ideal independent
 world-axis force/torque scaling -> PhysX -> measured state. Scripted, BC and PPO share it.
@@ -1093,6 +1192,23 @@ training result table is read-only; both searches use automatic registered choic
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
 `min(total, max(2, min(16, ceil(total / 3))))`; there is no manual exploration editor.
+
+**Stage 1 parameter batches:** `search_batch_size` (Dashboard: **Parameter batch size**;
+CLI: `--search-batch-size`) defaults to **1**, preserving the existing sequential search.
+Values **2-8** propose that many candidates before feeding their measured results back to TPE.
+The starting parameter set must qualify first. Each candidate/scenario has independent task state,
+seed, maneuver scheduler, contact monitor and recordings. A single Isaac process batches the Scripted
+controller, task/safety rules, NBV, regional visibility and PhysX on CUDA. Search proposals, native contact
+callbacks and buffered recording/assessment remain on CPU. Held-out validation uses the same backend and never exceeds the measured
+scene capacity. Failures leave the proposals pending for explicit resume; no failure is turned into
+an invented flight score. Search trajectories can differ from sequential TPE.
+
+The same optional backend now supports Stage 2 collection, Stage 4 DAgger flights and Stage 5 paired
+assessment under the capability boundary in Section 5.5. New per-case outputs live below stable
+`case_<id>/attempt_NNNN` directories, with receipt paths defining the actual layout. The resource profiler
+measures the real GPU batch and full maneuver plan, including enabled recording. Throughput depends on
+the scene and batch size; resource requests use that measured unit. Small validation flights do not
+qualify a teacher. Ordinary interactive flights keep their existing scalar execution route.
 
 Every set flies each selected scenario as a separate episode; four selected scenarios and 500 sets
 therefore mean 2,000 search episodes, with additional qualification flights. Inspection has no scheduled
@@ -1270,8 +1386,8 @@ a collapsed disclosure; seven main rows, curves and the live entry remain visibl
 - One AutoML job loads/checks demonstration shards and fixes seed-disjoint splits once. It keeps immutable
   current frames and lazily caches only the current history length. Each candidate has fresh weights, optimizer,
   normalization and sampling seed. Complete resume skips data preparation when no candidate needs training.
-- CLI flags, output folders, raw CSV schemas and native Slurm/PhysX execution routes are unchanged.
-  Source fingerprints change after this refactor; in-progress studies keep their existing identity guard.
+- Existing output roots, raw CSV schemas and shared Slurm/PhysX owners remain in use. New BC execution
+  and recovery options are described in Sections 5.5-5.6; old studies retain their source identity guard.
 
 
 ## BC dependency preparation

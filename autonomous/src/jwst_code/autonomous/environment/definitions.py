@@ -479,8 +479,11 @@ def build_observation(
         (
             position_m / cfg.max_range_m,
             quaternion_xyzw,
-            linear_velocity_mps / cfg.velocity_limit_mps,
-            angular_velocity_radps / cfg.angular_velocity_limit_radps,
+            linear_velocity_mps / (_as_column(cfg.velocity_limit_mps)
+                                   if getattr(cfg.velocity_limit_mps, "ndim", 0) else cfg.velocity_limit_mps),
+            angular_velocity_radps / (_as_column(cfg.angular_velocity_limit_radps)
+                                      if getattr(cfg.angular_velocity_limit_radps, "ndim", 0)
+                                      else cfg.angular_velocity_limit_radps),
             _as_column((range_m - cfg.standoff_m) / cfg.standoff_m),
             _as_column(as_float_array(coverage_fraction)),
             _as_column(speed_mps / cfg.velocity_limit_mps),

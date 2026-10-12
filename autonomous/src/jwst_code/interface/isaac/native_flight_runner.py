@@ -44,9 +44,31 @@ class NativeFlightRunner:
         self._processes = set()
         self._process_lock = Lock()
         self._stopping = Event()
+        self._native_runtime = None
+
+    def native_runtime_identity(self):
+        """Pin the actual native interpreter/packages once, without importing Isaac or acquiring a GPU."""
+        if self._native_runtime is None:
+            from autonomous.behavior_cloning.workflow_checkpoint import runtime_identity
+
+            if os.path.abspath(self.python) == os.path.abspath(sys.executable):
+                self._native_runtime = {'executable': os.path.abspath(sys.executable), 'runtime': runtime_identity()}
+            else:
+                code = ('import json, os, sys; '
+                        'from autonomous.behavior_cloning.workflow_checkpoint import runtime_identity; '
+                        'print(json.dumps({"executable": os.path.abspath(sys.executable), '
+                        '"runtime": runtime_identity()}))')
+                probe = self.execute([self.python, '-B', '-c', code], cwd=PROJECT_ROOT, check=True,
+                                     capture_output=True, text=True, timeout=30)
+                self._native_runtime = json.loads(probe.stdout)
+                if set(self._native_runtime) != {'executable', 'runtime'}:
+                    raise ValueError('Native Python did not return its interpreter/package identity')
+        return deepcopy(self._native_runtime)
 
     def run(self, directory: Path, parameters: dict, scenarios: list[dict]) -> dict:
         """Run independent cases with measured concurrency, isolated processes and stable output order."""
+        if self.settings.get('case_checkpoints') or self.settings.get('resume'):
+            return self._run_checkpointed(Path(directory), parameters, scenarios)
         workers = min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios))
         variable_budgets = len({case.get('base_steps', case.get('episode_steps')) for case in scenarios}) > 1
         if workers <= 1 and not variable_budgets:
@@ -99,9 +121,144 @@ class NativeFlightRunner:
             merge_demonstration_batches([path / 'dataset' for path in paths], target)
         return {**aggregate_assessments(episodes), 'episodes': episodes}
 
+    def _run_checkpointed(self, directory, parameters, scenarios):
+        """Reuse one Isaac application per worker/budget group while committing independent case outputs."""
+        from autonomous.behavior_cloning.workflow_checkpoint import CaseCheckpoint, artifact_hashes
+        from autonomous.behavior_cloning.p2_dataset import merge_demonstration_batches
+        from autonomous.evaluation.recorder import merge_episode_recordings
+
+        directory.mkdir(parents=True, exist_ok=True)
+        plan = validate_experiment({'schema': EXPERIMENT_SCHEMA, 'parameters': parameters, 'scenarios': scenarios})
+        model_files = []
+        for flag in ('--checkpoint', '--bc-dagger-teacher-config'):
+            if flag in self.runtime_args:
+                path = Path(self.runtime_args[self.runtime_args.index(flag) + 1])
+                model_files.append(path)
+                if flag == '--bc-dagger-teacher-config':
+                    model_files.append(path.with_name('teacher_experiment.json'))
+        if self.settings['base_config'].get('checkpoint'):
+            model_files.append(self.settings['base_config']['checkpoint'])
+        identity = {'cases': scenarios, 'parameters': parameters, 'config': self.settings['base_config'],
+                    'limits': self.settings['limits'], 'arguments': self.runtime_args,
+                    'models': artifact_hashes(model_files), 'backend': 'process', 'u2_handoff': self.u2_handoff,
+                    'native_runtime': self.native_runtime_identity()}
+        store = CaseCheckpoint(directory, identity, resume=self.settings.get('resume', False))
+        atomic_json(directory / 'experiment.json', plan)
+        recording = '--bc-dataset-dir' in self.runtime_args
+        workers = max(1, min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios)))
+        slots = Queue()
+        for slot in range(workers):
+            slots.put(slot)
+
+        groups = {}
+        for index in store.pending():
+            parent = store.store.folder / ('case_' + store.ids[index])
+            for attempt in sorted(parent.glob('attempt_*'), reverse=True):
+                if self._commit_case_attempt(store, index, attempt, parameters, scenarios[index]):
+                    break
+            if store.load(index) is None:
+                case = scenarios[index]
+                budget = case.get('base_steps', case.get('episode_steps', self.settings['base_config']['episode_length_steps']))
+                groups.setdefault(budget, []).append(index)
+        groups = [indices[slot::workers] for indices in groups.values() for slot in range(min(workers, len(indices)))]
+
+        def run_group(group):
+            """Start Kit once for this lane; the child publishes a durable receipt after each complete flight."""
+            cases = []
+            for index in group:
+                attempt = store.attempt_directory(index)
+                atomic_json(attempt / 'case_identity.json', {'fingerprint': store.store.fingerprint, 'index': index})
+                arguments = list(self.runtime_args)
+                if recording:
+                    arguments[arguments.index('--bc-dataset-dir') + 1] = str(attempt / 'dataset')
+                command, _ = self._prepare_serial_command(attempt / 'flight', parameters, [scenarios[index]],
+                                                         runtime_args=arguments)
+                cases.append({'index': index, 'attempt': str(attempt), 'argv': command[3:]})
+            request = Path(cases[0]['attempt']) / 'process_cases.json'
+            atomic_json(request, {'schema': 'jwst-bc-process-cases-v1', 'output': str(directory),
+                'identity': identity, 'settings': self.settings, 'parameters': parameters, 'cases': cases})
+            command = [self.python, '-u', '-B', '-m', 'interface.isaac.isaac_bc_cases', '--request', str(request)]
+            slot = slots.get()
+            committed = set()
+
+            def commit_finished_cases():
+                for case in cases:
+                    if case['index'] not in committed and self._commit_case_attempt(
+                            store, case['index'], Path(case['attempt']), parameters, scenarios[case['index']]):
+                        committed.add(case['index'])
+
+            try:
+                cache = Path(os.environ.get('KIT_PORTABLE_ROOT', Path.home() / '.cache/jwst_inspect')) / f'worker_{slot}'
+                with (request.parent / 'worker.log').open('w', encoding='utf-8') as log:
+                    self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',
+                        'KIT_PORTABLE_ROOT': str(cache)},
+                        startup_status=Path(cases[0]['attempt']) / 'flight/metrics/status.json',
+                        on_progress=commit_finished_cases)
+            finally:
+                try:
+                    commit_finished_cases()
+                finally:
+                    slots.put(slot)
+
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
+            list(pool.map(run_group, groups))
+        except BaseException:
+            self._stop_native_workers()
+            raise
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
+        saved = [store.load(index) for index in range(len(scenarios))]
+        if not all(saved):
+            raise ValueError('Native case group did not publish every completed case receipt')
+        reports = [read_json(Path(item['metrics']) / 'flight_assessment.json') for item in saved]
+        episodes = [episode for item in saved for episode in item['episodes']]
+        variable = len({case.get('base_steps', case.get('episode_steps')) for case in scenarios}) > 1
+        merge_episode_recordings([Path(item['metrics']) for item in saved], directory / 'metrics',
+                                  run_id=directory.name, allow_variable_budget=variable)
+        atomic_json(directory / 'metrics/flight_assessment.json', {**reports[0], 'plan': plan,
+                    'episodes': episodes, 'aggregate': aggregate_assessments(episodes),
+                    'scenarios': [case for report in reports for case in report.get('scenarios', [])]})
+        if recording:
+            target = Path(self.runtime_args[self.runtime_args.index('--bc-dataset-dir') + 1])
+            merge_demonstration_batches([Path(item['dataset']) for item in saved], target, resume=True)
+        return {**aggregate_assessments(episodes), 'episodes': episodes}
+
+    def _commit_case_attempt(self, store, index, attempt, parameters, scenario):
+        """Adopt a physically complete matching attempt, including the child-complete/receipt-write crash gap."""
+        if read_json(attempt / 'case_identity.json') != {'fingerprint': store.store.fingerprint, 'index': index}:
+            return False
+        if read_json(attempt / 'case_completed.json') != read_json(attempt / 'case_identity.json'):
+            return False
+        metrics = attempt / 'flight/metrics'
+        status = read_json(metrics / 'status.json', {})
+        if status.get('state') != 'completed' or status.get('error'):
+            return False
+        if not (metrics / 'flight_assessment.json').is_file():
+            return False
+        recording = '--bc-dataset-dir' in self.runtime_args
+        if recording and read_json(attempt / 'dataset/manifest.json', {}).get('status') != 'completed':
+            return False
+        plan = validate_experiment({'schema': EXPERIMENT_SCHEMA, 'parameters': parameters, 'scenarios': [scenario]})
+        result = self._read_assessment(attempt / 'flight', parameters, plan)
+        paths = [metrics, attempt / 'case_identity.json', attempt / 'case_completed.json']
+        paths += [attempt / 'dataset'] if recording else []
+        store.commit(index, {**result, 'metrics': str(metrics),
+                     'dataset': str(attempt / 'dataset') if recording else None}, artifact_paths=paths)
+        return True
+
     def _run_serial(self, directory: Path, parameters: dict, scenarios: list[dict], *, cache_root=None,
                     runtime_args=None) -> dict:
         """Run real PhysX through run_autonomous; a crash/missing receipt is an infrastructure failure."""
+        command, plan = self._prepare_serial_command(directory, parameters, scenarios, runtime_args=runtime_args)
+        with (directory / "worker.log").open("w", encoding="utf-8") as log:
+            self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',
+                **({'KIT_PORTABLE_ROOT': str(cache_root)} if cache_root is not None else {})},
+                startup_status=directory / 'metrics/status.json')
+        return self._read_assessment(directory, parameters, plan)
+
+    def _prepare_serial_command(self, directory, parameters, scenarios, *, runtime_args=None):
+        """Write one existing native flight's inputs; application reuse does not alter its parsed arguments."""
         directory.mkdir(parents=True, exist_ok=False)
         config = deepcopy(self.settings["base_config"])
         config["episodes"] = len(scenarios)
@@ -135,15 +292,15 @@ class NativeFlightRunner:
         else:
             command += ['--no-u2-handoff']
         atomic_json(directory / "command.json", {"argv": command, "cwd": str(PROJECT_ROOT)})
-        with (directory / "worker.log").open("w", encoding="utf-8") as log:
-            self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',
-                **({'KIT_PORTABLE_ROOT': str(cache_root)} if cache_root is not None else {})},
-                startup_status=metrics / 'status.json')
-        report_path = metrics / "flight_assessment.json"
+        return command, plan
+
+    def _read_assessment(self, directory, parameters, plan):
+        """Verify the existing native receipt before either scalar or application-reuse callers score it."""
+        report_path = directory / 'metrics/flight_assessment.json'
         report = json.loads(report_path.read_text(encoding="utf-8"))
         if (report.get("schema") != "jwst-flight-assessment-v1" or report.get("plan") != plan
                 or report.get("limits") != self.settings["limits"]
-                or len(report.get("episodes", [])) != len(scenarios)):
+                or len(report.get("episodes", [])) != len(plan['scenarios'])):
             raise ValueError("Flight assessment does not match the requested experiment")
         for name, value in parameters.items():
             applied = report["mission" if name in MISSION_PARAMETER_NAMES else "controller_parameters"]
@@ -151,8 +308,10 @@ class NativeFlightRunner:
                 raise ValueError(f"Native run did not apply requested {name}")
         return {**aggregate_assessments(report["episodes"]), "episodes": report["episodes"]}
 
-    def _execute_native(self, command, log, environment, *, startup_status=None):
+    def _execute_native(self, command, log, environment, *, startup_status=None, on_progress=None):
         """Bound startup separately from flight time and stop owned children on interruption or failure."""
+        from autonomous.behavior_cloning.workflow_checkpoint import stop_requested
+
         with self._process_lock:
             if self._stopping.is_set():
                 raise InterruptedError('Native flight batch is stopping')
@@ -171,6 +330,10 @@ class NativeFlightRunner:
             startup_deadline = started + self.settings.get('startup_timeout_seconds', 180)
             ready = startup_status is None
             while True:
+                if on_progress is not None:
+                    on_progress()
+                if stop_requested():
+                    raise InterruptedError('BC flight stop requested; completed case receipts are retained')
                 now = time.monotonic()
                 ready = ready or startup_status.is_file()
                 if now >= deadline:

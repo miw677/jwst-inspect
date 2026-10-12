@@ -93,7 +93,17 @@ def visible_patch_mask(view_directions: Any, surface_normals: Any, half_angle_de
     angle to the view is at most the supplied half-angle. This is a directional coverage proxy, not an image
     analysis or surface-occlusion test.
     """
-    return view_directions @ surface_normals.T >= math.cos(math.radians(half_angle_deg))
+    if getattr(half_angle_deg, "ndim", 0):
+        if hasattr(half_angle_deg, "cos"):
+            threshold = (half_angle_deg * (math.pi / 180)).cos()
+        else:
+            import numpy as np
+            threshold = np.cos(np.deg2rad(half_angle_deg))
+        if threshold.ndim == 1:
+            threshold = threshold[:, None]
+    else:
+        threshold = math.cos(math.radians(half_angle_deg))
+    return view_directions @ surface_normals.T >= threshold
 
 
 # ========================================================================================================

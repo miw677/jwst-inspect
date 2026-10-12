@@ -18,6 +18,13 @@ from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.p2_dataset import load_demonstrations, reframe_demonstrations
 from autonomous.behavior_cloning.bc_model import BCNetwork, CHECKPOINT_SCHEMA, FEATURE_SCHEMA, FRAME_SIZE
 from autonomous.behavior_cloning.automl_settings import DEFAULT_LEARNING_RATE
+from autonomous.behavior_cloning.training_data import DeviceTrainingData
+from autonomous.behavior_cloning.training_checkpoint import (
+    TrainingInterrupted, atomic_torch_save, capture_random_state, cpu_snapshot,
+    load_training_checkpoint, restore_random_state, save_training_checkpoint, training_identity,
+    training_stop_requested,
+)
+from autonomous.behavior_cloning.workflow_checkpoint import run_lock
 
 
 def split_episodes(episodes: list[dict], seed: int) -> dict[str, list[dict]]:
@@ -70,12 +77,16 @@ class PreparedTrainingData:
             }
         self._history_steps = None
         self._tensors = {}
+        self._device_data = None
+        self._device_key = None
 
     def tensors(self, history_steps, *, include_test=False):
         """Prepare windows lazily; changing history drops the previous cache without changing the split."""
         if type(history_steps) is not int or not 1 <= history_steps <= 32:
             raise ValueError("History length must be between 1 and 32")
         if history_steps != self._history_steps:
+            self._device_data = None
+            self._device_key = None
             self._tensors.clear()
             self._history_steps = history_steps
         names = ("train", "validation", "test") if include_test else ("train", "validation")
@@ -86,73 +97,160 @@ class PreparedTrainingData:
                                              for key in ("features", "actions", "phases"))
         return self._tensors
 
+    def device_data(self, history_steps, device, mode="auto", memory_workers=1):
+        """Reuse one device cache per worker/history; test rows stay on CPU until final evaluation."""
+        tensors = self.tensors(history_steps)
+        key = (history_steps, str(torch.device(device)), mode, memory_workers)
+        if self._device_key != key:
+            self._device_data = None
+            self._device_data = DeviceTrainingData(tensors, device, mode, memory_workers)
+            self._device_key = key
+        return self._device_data
+
 
 def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rate=DEFAULT_LEARNING_RATE,
                     patience=15, seed=20260904, hidden_sizes=(128, 128), device="cpu", balance_phases=True,
                     split_seed=None, history_steps=None, weight_decay=0.0, evaluate_test=True, on_epoch=None,
-                    training_data: PreparedTrainingData | None = None) -> dict:
-    """Train one MLP configuration; select its best validation epoch and optionally measure reserved test error."""
+                    training_data: PreparedTrainingData | None = None, resume=False, continue_from=None,
+                    training_data_device="auto", checkpoint_every=1, stop_requested=None, memory_workers=1) -> dict:
+    """Train or explicitly resume complete epochs; continuation starts a distinct experiment from parent weights."""
     if any(type(value) is not int or value < 1 for value in (epochs, batch_size, patience)):
         raise ValueError("epochs, batch_size and patience must be positive integers")
     if not np.isfinite(learning_rate) or learning_rate <= 0:
         raise ValueError("learning_rate must be finite and positive")
     if not math.isfinite(weight_decay) or not 0 <= weight_decay <= 0.1:
         raise ValueError("Weight decay must be between 0 and 0.1")
+    if type(checkpoint_every) is not int or checkpoint_every < 1:
+        raise ValueError("checkpoint_every must be a positive integer")
+    if resume and continue_from is not None:
+        raise ValueError("Choose resume or continue_from, not both")
+    output = Path(output).expanduser().resolve()
+    if output.exists() and not resume:
+        raise FileExistsError(f"Training output already exists; explicitly request resume: {output}")
+    output.mkdir(parents=True, exist_ok=resume)
+    with run_lock(output, name="training.lock"):
+        return _train_candidate(dataset, output, epochs=epochs, batch_size=batch_size, learning_rate=learning_rate,
+            patience=patience, seed=seed, hidden_sizes=hidden_sizes, device=device, balance_phases=balance_phases,
+            split_seed=split_seed, history_steps=history_steps, weight_decay=weight_decay, evaluate_test=evaluate_test,
+            on_epoch=on_epoch, training_data=training_data, resume=resume, continue_from=continue_from,
+            training_data_device=training_data_device, checkpoint_every=checkpoint_every, stop_requested=stop_requested,
+            memory_workers=memory_workers)
+
+
+def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, patience, seed, hidden_sizes, device,
+                     balance_phases, split_seed, history_steps, weight_decay, evaluate_test, on_epoch,
+                     training_data, resume, continue_from, training_data_device, checkpoint_every, stop_requested,
+                     memory_workers):
+    """Own one model lifecycle under the output writer lock; only complete validated epochs can be committed."""
     split_seed = seed if split_seed is None else split_seed
     data = training_data if training_data is not None else PreparedTrainingData(dataset, split_seed)
     if data.source != Path(dataset).expanduser().resolve() or data.split_seed != split_seed:
         raise ValueError("Prepared training data differs from the requested dataset or split seed")
     manifest = data.manifest
     history_steps = manifest["history_steps"] if history_steps is None else history_steps
-    tensors = data.tensors(history_steps, include_test=evaluate_test)
+    tensors = data.tensors(history_steps)
     torch.manual_seed(seed)
     model = BCNetwork(FRAME_SIZE * history_steps, hidden_sizes).to(device)
     train_features, train_actions, train_phases = tensors["train"]
-    model.feature_mean.copy_(train_features.mean(dim=0).to(device))
-    model.feature_std.copy_(train_features.std(dim=0, unbiased=False).clamp_min(1e-3).to(device))
+    parent = None
+    if continue_from is not None:
+        parent = _load_continuation(model, continue_from, history_steps, hidden_sizes, manifest["contract_hash"])
     generator = torch.Generator().manual_seed(seed)
     sampler = None
     if balance_phases:
         counts = torch.bincount(train_phases.long(), minlength=8).clamp_min(1)
         weights = counts[train_phases.long()].double().reciprocal()
         sampler = WeightedRandomSampler(weights, len(weights), replacement=True, generator=generator)
-    loader = DataLoader(TensorDataset(train_features, train_actions), batch_size=batch_size,
+    # Keep DataLoader's CPU generator consumption and sampler semantics, but gather the rows on their device.
+    loader = DataLoader(TensorDataset(torch.arange(len(train_features))), batch_size=batch_size,
                         sampler=sampler, shuffle=sampler is None, generator=generator)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
-    output = Path(output).expanduser().resolve()
-    output.mkdir(parents=True, exist_ok=False)
+    supply = data.device_data(history_steps, device, training_data_device, memory_workers)
+    feature_mean, feature_std = supply.normalization()
+    model.feature_mean.copy_(feature_mean.to(device))
+    model.feature_std.copy_(feature_std.to(device))
+    recipe = {"epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate, "patience": patience,
+              "seed": seed, "split_seed": split_seed, "hidden_sizes": list(hidden_sizes),
+              "history_steps": history_steps, "weight_decay": weight_decay,
+              "balance_phases": balance_phases, "evaluate_test": evaluate_test}
+    identity = training_identity(data, recipe, device)
     best_loss, best_state, stale, history = float("inf"), None, 0, []
-    for epoch in range(1, epochs + 1):
+    best_epoch, completed_epoch = 0, 0
+    if resume and (output / "checkpoints/index.json").is_file():
+        recovered = load_training_checkpoint(output, identity)
+        model.load_state_dict(recovered["model"])
+        optimizer.load_state_dict(recovered["optimizer"])
+        best_loss, best_state = recovered["best_loss"], recovered["best_model"]
+        best_epoch, stale, history = recovered["best_epoch"], recovered["stale"], recovered["history"]
+        completed_epoch, parent = recovered["epoch"], recovered.get("parent")
+        restore_random_state(recovered["rng"], generator)
+        # Reconcile a crash after epoch commit but before reporting/pruning; replay also detects mismatched reports.
+        if on_epoch is not None:
+            for metrics in history:
+                on_epoch(metrics["epoch"], metrics)
+    elif resume and (any((output / name).exists() for name in
+                        ("policy.pt", "training_progress.json", "training_report.json"))
+                     or any((output / "checkpoints").glob("epoch_*.pt"))):
+        raise ValueError("Existing training has no committed index; use valid recovery state or a new continuation")
+
+    def commit(epoch, improved=False):
+        """Snapshot the current completed epoch before callbacks can prune, stop or fail."""
+        save_training_checkpoint(output, {
+            "identity": identity, "epoch": epoch, "model": cpu_snapshot(model.state_dict()),
+            "optimizer": cpu_snapshot(optimizer.state_dict()), "rng": capture_random_state(generator),
+            "best_loss": best_loss, "best_model": best_state, "best_epoch": best_epoch,
+            "stale": stale, "history": history, "parent": parent,
+        }, improved=improved)
+
+    if not (output / "checkpoints/index.json").is_file():
+        commit(0)
+    for epoch in range(completed_epoch + 1, epochs + 1):
+        if stale >= patience:
+            break
+        if training_stop_requested(stop_requested):
+            commit(completed_epoch)
+            _training_progress(output, "interrupted", completed_epoch, epochs, device, best_epoch,
+                               best_loss, history, supply)
+            raise TrainingInterrupted("BC training stopped at a complete epoch boundary")
         model.train()
-        total = 0.0
-        for features, targets in loader:
-            prediction = model(features.to(device, dtype=torch.float32))
-            loss = torch.nn.functional.mse_loss(prediction, targets.to(device, dtype=torch.float32))
-            if not torch.isfinite(loss):
-                raise RuntimeError("Nonfinite BC loss; no checkpoint was selected")
+        total = torch.zeros((), device=device)
+        for (indices,) in loader:
+            features, targets, _ = supply.batch("train", indices)
+            prediction = model(features.float())
+            loss = torch.nn.functional.mse_loss(prediction, targets.float())
+            _require_finite(loss, "Nonfinite BC loss; previous complete epoch remains recoverable")
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
+            norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
+            _require_finite(norm, "Nonfinite BC gradient; previous complete epoch remains recoverable")
             optimizer.step()
-            total += loss.item() * len(features)
-        validation = evaluate_actions(model, tensors["validation"], device=device, batch_size=batch_size)
-        history.append({"epoch": epoch, "train_mse": total / len(train_features), "validation": validation})
-        if validation["mse"] < best_loss:
+            total.add_(loss.detach() * len(features))
+        validation = evaluate_actions(model, tensors["validation"], device=device, batch_size=batch_size,
+                                      supply=supply)
+        history.append({"epoch": epoch, "train_mse": float(total.cpu()) / len(train_features),
+                        "validation": validation})
+        improved = validation["mse"] < best_loss
+        if improved:
             best_loss = validation["mse"]
             best_state = {name: value.detach().cpu().clone() for name, value in model.state_dict().items()}
             best_epoch, stale = epoch, 0
         else:
             stale += 1
-        atomic_json(output / "training_progress.json", {
-            "state": "running", "epoch": epoch, "epochs": epochs, "device": str(device),
-            "best_epoch": best_epoch, "best_validation_mse": best_loss, "history": history,
-        }, nonfinite="error", sort_keys=True)
+        completed_epoch = epoch
+        stopped = training_stop_requested(stop_requested)
+        if epoch % checkpoint_every == 0 or improved or stale >= patience or epoch == epochs or stopped:
+            commit(epoch, improved)
+        _training_progress(output, "interrupted" if stopped else "running", epoch, epochs, device,
+                           best_epoch, best_loss, history, supply)
         if on_epoch is not None:
             on_epoch(epoch, history[-1])
+        if stopped:
+            raise TrainingInterrupted("BC training stopped at a complete epoch boundary")
         if stale >= patience:
             break
     model.load_state_dict(best_state)
-    test = evaluate_actions(model, tensors["test"], device=device, batch_size=batch_size) if evaluate_test else None
+    test = (evaluate_actions(model, data.tensors(history_steps, include_test=True)["test"],
+                             device=device, batch_size=batch_size) if evaluate_test else None)
     payload = {
         "schema": CHECKPOINT_SCHEMA, "feature_schema": FEATURE_SCHEMA, "frame_size": FRAME_SIZE,
         "history_steps": history_steps, "hidden_sizes": list(hidden_sizes), "state_dict": best_state,
@@ -163,19 +261,17 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
         "planning_parameters": manifest.get("planning_parameters", {}),
         "closed_loop_validation": "not_run",
     }
-    temporary = output / "policy.pt.tmp"
-    torch.save(payload, temporary)
-    temporary.replace(output / "policy.pt")
+    if parent is not None:
+        payload["continuation_parent"] = parent
+    atomic_torch_save(output / "policy.pt", payload)
     report = {key: value for key, value in payload.items() if key != "state_dict"}
     report.update(dataset=str(data.source), seed=seed, split_seed=split_seed, weight_decay=weight_decay,
                   test_status="evaluated" if evaluate_test else "reserved_for_final_selection",
                   learning_rate=learning_rate, batch_size=batch_size,
-                  balance_phases=balance_phases, best_validation_mse=best_loss, test=test, history=history)
+                  balance_phases=balance_phases, best_validation_mse=best_loss, test=test, history=history,
+                  training_data_device=supply.residency, training_data_bytes=supply.bytes)
     atomic_json(output / "training_report.json", report, nonfinite="error", sort_keys=True)
-    atomic_json(output / "training_progress.json", {
-        "state": "completed", "epoch": epoch, "epochs": epochs, "device": str(device),
-        "best_epoch": best_epoch, "best_validation_mse": best_loss, "history": history,
-    }, nonfinite="error", sort_keys=True)
+    _training_progress(output, "completed", completed_epoch, epochs, device, best_epoch, best_loss, history, supply)
     source_config = manifest.get("provenance", {}).get("run_config")
     if source_config is not None:
         replay = copy.deepcopy(source_config)
@@ -185,18 +281,74 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
 
 
 @torch.inference_mode()
-def evaluate_actions(model, tensors, *, device, batch_size=256) -> dict:
+def evaluate_actions(model, tensors, *, device, batch_size=256, supply=None) -> dict:
     """Measure unweighted per-component and per-phase errors on an entire held-out split."""
     model.eval()
     features, actions, phases = tensors
-    squared = []
+    totals = torch.zeros((8, 7), device=device, dtype=torch.float64)
     for start in range(0, len(features), batch_size):
-        prediction = model(features[start:start + batch_size].to(device, dtype=torch.float32)).cpu()
-        squared.append((prediction - actions[start:start + batch_size]).square())
-    errors = torch.cat(squared)
-    return {"mse": float(errors.mean()), "force_mse": float(errors[:, :3].mean()),
-            "torque_mse": float(errors[:, 3:].mean()),
-            "phase_mse": {str(int(phase)): float(errors[phases == phase].mean()) for phase in phases.unique()}}
+        selection = slice(start, start + batch_size)
+        rows = (supply.batch("validation", selection) if supply is not None
+                else tuple(value[selection].to(device) for value in tensors))
+        prediction = model(rows[0].float())
+        squared = (prediction - rows[1]).square()
+        values = torch.cat((squared.double(), torch.ones((len(squared), 1), device=device)), dim=1)
+        totals.index_add_(0, rows[2].long(), values)
+    summary = totals.cpu().numpy()
+    if not np.isfinite(summary).all():
+        raise RuntimeError("Nonfinite BC validation error; previous complete epoch remains recoverable")
+    count = summary[:, 6].sum()
+    return {"mse": float(summary[:, :6].sum() / (count * 6)),
+            "force_mse": float(summary[:, :3].sum() / (count * 3)),
+            "torque_mse": float(summary[:, 3:6].sum() / (count * 3)),
+            "phase_mse": {str(phase): float(row[:6].sum() / (row[6] * 6))
+                          for phase, row in enumerate(summary) if row[6] > 0}}
+
+
+def _require_finite(value, message):
+    """Keep the per-batch failure guard without reading CUDA scalars back to Python on the success path."""
+    finite = torch.isfinite(value)
+    if value.is_cuda:
+        torch._assert_async(finite, message)
+    elif not finite:
+        raise RuntimeError(message)
+
+
+def _training_progress(output, state, epoch, epochs, device, best_epoch, best_loss, history, supply):
+    """Publish human-readable progress separately from the authoritative recovery generation."""
+    atomic_json(output / "training_progress.json", {
+        "state": state, "epoch": epoch, "epochs": epochs, "device": str(device),
+        "best_epoch": best_epoch, "best_validation_mse": best_loss if math.isfinite(best_loss) else None,
+        "history": history, "training_data_device": supply.residency, "training_data_bytes": supply.bytes,
+    }, nonfinite="error", sort_keys=True)
+
+
+def _load_continuation(model, source, history_steps, hidden_sizes, contract_hash):
+    """Warm-start a new run with compatible parent weights; optimizer, sampler and epoch counters remain fresh."""
+    from autonomous.behavior_cloning.bc_model import read_checkpoint
+
+    source = Path(source).expanduser().resolve(strict=True)
+    if source.is_dir() and not (source / "checkpoints/index.json").is_file():
+        source = (source / "policy.pt").resolve(strict=True)
+    if source.is_dir():
+        saved = load_training_checkpoint(source)
+        identity = saved["identity"]
+        recipe, weights = identity["recipe"], saved["best_model"]
+        compatible = (recipe["history_steps"] == history_steps and recipe["hidden_sizes"] == list(hidden_sizes)
+                      and identity["contract_hash"] == contract_hash)
+        digest = hashlib.sha256((source / "checkpoints/index.json").read_bytes()).hexdigest()
+        if weights is None:
+            raise ValueError("Continuation requires at least one completed parent epoch")
+    else:
+        saved = read_checkpoint(source)
+        compatible = (saved["history_steps"] == history_steps and saved["hidden_sizes"] == list(hidden_sizes)
+                      and saved["contract_hash"] == contract_hash)
+        weights = saved["state_dict"]
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if not compatible:
+        raise ValueError("Continuation model architecture or mission contract differs")
+    model.load_state_dict(weights)
+    return {"path": str(source), "sha256": digest, "optimizer": "reset", "normalization": "current_training_split"}
 
 
 def evaluate_final_test(dataset, checkpoint, *, device="cpu", batch_size=256):

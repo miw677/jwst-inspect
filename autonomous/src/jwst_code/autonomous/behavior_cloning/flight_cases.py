@@ -353,3 +353,140 @@ class ScenarioScheduler:
                                             and self.total_steps - self.maneuver_steps == self.base_steps)
         self.results.append(result)
         return result
+
+
+class BatchScenarioScheduler:
+    """BC flight scheduling on device, with independent command/event/budget state per flight.
+
+    This implements the same validated scenario contract as ScenarioScheduler. Scalar receipts are assembled
+    only at recording boundaries; no per-flight Python scheduling runs in the GPU control loop.
+    """
+
+    COMMANDS = ("hover", "continue_inspection", "abort", "return_to_inspect")
+
+    def __init__(self, plans, limits, device, dt_s):
+        import torch
+
+        self.torch, self.device, self.dt_s = torch, device, dt_s
+        self.reference = [ScenarioScheduler(plan, limits) for plan in plans]
+        for scheduler in self.reference:
+            scheduler.begin_episode(1)
+            if scheduler.base_steps is None:
+                raise ValueError("GPU BC batches require base-budget scenarios; historical fixed budgets use process")
+        self.limits = limits
+        self.count = len(plans)
+        width = max(1, max(len(s.current["commands"]) for s in self.reference))
+        self.rows = torch.arange(self.count, device=device)
+        self.index = torch.zeros(self.count, dtype=torch.long, device=device)
+        self.lengths = torch.tensor([len(s.current["commands"]) for s in self.reference], device=device)
+        self.base_steps = torch.tensor([s.base_steps for s in self.reference], device=device)
+        self.hard_cap = (self.base_steps * 3).clamp(max=864000)
+        self.total_steps = self.index.clone()
+        self.maneuver_steps = self.index.clone()
+        self.cycle_steps = self.index.clone()
+        self.cycle = self.index.clone()  # 0 none, 1 hover, 2 abort/return
+        self.failure = self.index.clone()  # 1 timeout, 2 failed maneuver, 3 hard cap
+        self.dwell = self.index.clone()
+        self.hover_stable = torch.zeros(self.count, dtype=torch.float64, device=device)
+        self.events = torch.zeros(self.count, len(MANEUVER_EVENT_FIELDS), dtype=torch.bool, device=device)
+        self.executed_steps = torch.full((self.count, width), -1, device=device, dtype=torch.long)
+        self.executed_clock = self.executed_steps.clone()
+        fields = {name: [[default] * width for _ in plans] for name, default in (
+            ("command", -1), ("phase", -1), ("after_event", -1), ("trigger", 1),
+            ("delay", 0), ("stable", 0), ("cumulative", 0))}
+        phase_ids = {name: int(index) for index, name in PHASE_NAMES.items()}
+        for i, scheduler in enumerate(self.reference):
+            for j, request in enumerate(scheduler.current["commands"]):
+                fields["command"][i][j] = self.COMMANDS.index(request["command"])
+                fields["phase"][i][j] = phase_ids[request["phase"]]
+                fields["after_event"][i][j] = (MANEUVER_EVENT_FIELDS.index(request["after_event"])
+                                                if request.get("after_event") else -1)
+                for field, key in (("trigger", "trigger_step"), ("delay", "delay_steps"),
+                                   ("stable", "stable_hover"), ("cumulative", "cumulative_delay")):
+                    fields[field][i][j] = int(request.get(key, 1 if field == "trigger" else 0))
+        self.requests = {name: torch.tensor(value, device=device) for name, value in fields.items()}
+        self.cycle_limits = torch.tensor([1, max(1, math.ceil(
+            (2 * limits.maximum_hover_settle_seconds + limits.hover_hold_seconds) / dt_s)),
+            max(1, math.ceil(2 * limits.maximum_abort_seconds / dt_s))], device=device)
+
+    def before_step(self, task, state, active):
+        """Apply addressed commands and return each flight's current physical deadline."""
+        torch = self.torch
+        slot = self.index.clamp(max=self.executed_steps.shape[1] - 1)
+        request = {name: values[self.rows, slot] for name, values in self.requests.items()}
+        clock = self.total_steps - self.maneuver_steps
+        event_ready = ((request["after_event"] < 0)
+                       | self.events[self.rows, request["after_event"].clamp_min(0)])
+        ready = (active & (self.index < self.lengths) & (task._phase == request["phase"]) & event_ready
+                 & (clock + 1 >= request["trigger"])
+                 & ((request["stable"] == 0) | (self.hover_stable + 1e-8 >= self.limits.hover_hold_seconds)))
+        issue = ready & (self.dwell >= request["delay"])
+        self.dwell = torch.where(~ready & (request["cumulative"] == 0), 0, self.dwell)
+        self.dwell += (ready & ~issue).long()
+        rejected = torch.zeros_like(active)
+        overlap = issue & ((request["command"] == 0) | (request["command"] == 2)) & (self.cycle != 0)
+        for code, command in enumerate(self.COMMANDS):
+            mask = issue & (request["command"] == code)
+            accepted = task.request_flight_command(command, state, env_mask=mask)["accepted"]
+            rejected |= mask & ~accepted
+        self.invalid_command = rejected | overlap
+        self.executed_steps[self.rows, slot] = torch.where(issue, self.total_steps,
+                                                          self.executed_steps[self.rows, slot])
+        self.executed_clock[self.rows, slot] = torch.where(issue, clock + 1, self.executed_clock[self.rows, slot])
+        starts = issue & ((request["command"] == 0) | (request["command"] == 2))
+        self.cycle = torch.where(starts, request["command"] // 2 + 1, self.cycle)
+        self.cycle_steps = torch.where(starts, 0, self.cycle_steps)
+        self.index += issue.long()
+        self.dwell = torch.where(issue, 0, self.dwell)
+        self.events &= ~issue[:, None]
+        limit = self.base_steps + self.maneuver_steps + (self.cycle != 0).long()
+        remaining = (self.cycle_limits[self.cycle] - self.cycle_steps).clamp_min(1)
+        limit = torch.where(self.cycle != 0, torch.minimum(limit, self.total_steps + remaining), limit)
+        return torch.minimum(limit, self.hard_cap)
+
+    def after_step(self, telemetry, active):
+        """Accumulate real maneuver time and events without transferring the state batch to Python."""
+        torch = self.torch
+        phase = telemetry["phase_id"]
+        phase_ids = {name: int(index) for index, name in PHASE_NAMES.items()}
+        self.total_steps += active.long()
+        in_cycle = active & (self.cycle != 0)
+        self.maneuver_steps += in_cycle.long()
+        self.cycle_steps += in_cycle.long()
+        finished = ((self.cycle == 1) & telemetry["hover_inspect_completed_event"]
+                    | (self.cycle == 2) & telemetry["return_completed_event"]) & (phase == phase_ids["inspect"])
+        timeout = in_cycle & ~finished & (self.cycle_steps >= self.cycle_limits[self.cycle])
+        self.failure = torch.where(timeout, 1, self.failure)
+        self.cycle = torch.where(in_cycle & finished, 0, self.cycle)
+        current_events = torch.stack([telemetry[name] for name in MANEUVER_EVENT_FIELDS], dim=1)
+        failed = torch.stack([telemetry[name] for name in MANEUVER_EVENT_FIELDS if "failed" in name], dim=1).any(1)
+        self.failure = torch.where(active & failed, 2, self.failure)
+        exhausted = active & (self.total_steps >= self.hard_cap) & (
+            (self.cycle != 0) | (self.total_steps - self.maneuver_steps < self.base_steps))
+        self.failure = torch.where(exhausted & (self.failure == 0), 3, self.failure)
+        self.events |= current_events & active[:, None]
+        violation = torch.stack([telemetry[name] for name in (
+            "keepout_violation", "corridor_violation", "velocity_violation", "angular_velocity_violation",
+            "outside_range")], 1).any(1)
+        stable = ((phase == phase_ids["hover"]) & ~violation
+                  & (telemetry["hover_position_error_m"] < self.limits.hover_position_tolerance_m)
+                  & (telemetry["speed_mps"] < self.limits.hover_speed_tolerance_mps))
+        updated = torch.where(stable, self.hover_stable + telemetry["dt_s"].double(), 0.)
+        self.hover_stable = torch.where(active, updated, self.hover_stable)
+
+    def finish(self, index, completed):
+        """Populate the existing scalar receipt builder once for one finished flight."""
+        scheduler = self.reference[index]
+        scheduler.index = int(self.index[index])
+        scheduler.total_steps = int(self.total_steps[index])
+        scheduler.maneuver_steps = int(self.maneuver_steps[index])
+        scheduler.active_cycle = (None, "hover", "abort_return")[int(self.cycle[index])]
+        scheduler.failure_reason = (None, "maneuver_timeout", "failed_maneuver", "episode_hard_cap")[int(self.failure[index])]
+        for slot, request in enumerate(scheduler.current["commands"][:scheduler.index]):
+            step = int(self.executed_steps[index, slot])
+            entry = {"command": request["command"], "step": step}
+            if "trigger_step" in request:
+                entry.update(planned_step=request["trigger_step"], actual_step=step + 1,
+                             base_step=int(self.executed_clock[index, slot]))
+            scheduler.executed.append(entry)
+        return scheduler.end_episode(completed)

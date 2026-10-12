@@ -261,3 +261,90 @@ class SurfaceSurvey:
         active = (self.goal >= 0) & allowed
         ids = np.maximum(0, self.goal)
         return active, self.viewpoints[ids] / self.cfg.standoff_m, self.geometry.points[ids]
+
+
+class TensorSurfaceSurvey(SurfaceSurvey):
+    """Explicit tensor backend for batched search; CPU survey remains the default everywhere else.
+
+    Static safe-shell geometry is prepared once by the same initializer. Optical tests, cumulative area,
+    regional goal selection and finite-ray occlusion then stay on the selected device in float64.
+    """
+
+    def __init__(self, geometry, cfg, num_envs, device):
+        import torch
+        from autonomous.environment.surface_visibility_gpu import TensorTriangleVisibility
+
+        super().__init__(geometry, cfg, num_envs)
+        self.visibility = TensorTriangleVisibility(geometry.visibility, device)
+        for name in ("covered", "attempted", "goal", "goal_age_s", "next_measurement_s",
+                     "viewpoints", "reachable", "selected"):
+            setattr(self, name, torch.as_tensor(getattr(self, name), device=device))
+        for name in ("points", "normals", "region", "double_sided", "camera_rotation", "camera_offset_m",
+                     "tan_half_fov", "focal_pixels"):
+            setattr(self, name, torch.as_tensor(getattr(geometry, name), device=device))
+        weights = torch.as_tensor(geometry.weights_m2, device=device)
+        region_mask = self.region[:, None] == torch.arange(len(REGIONS), device=device)[None, :]
+        self.area_weights = weights[:, None] * region_mask
+        self.area_weights /= self.area_weights.sum(dim=0)
+
+    def fractions(self):
+        """Use the same full-area denominator for every environment and region."""
+        return self.covered.double() @ self.area_weights
+
+    def observe(self, positions, rotations, phases, times_s):
+        """Evaluate the same optical thresholds and BVH endpoints for the complete active batch."""
+        import torch
+
+        due = ((phases == MissionPhase.INSPECT) | (phases == MissionPhase.HOVER))
+        due &= times_s >= self.next_measurement_s
+        self.next_measurement_s = torch.where(due, times_s + 1.0, self.next_measurement_s)
+        rotation = rotations.double() @ self.camera_rotation
+        origin = positions.double() + (rotations.double() @ self.camera_offset_m[:, None]).squeeze(2)
+        delta = self.points[None, :, :] - origin[:, None, :]
+        camera = delta @ rotation
+        depth = -camera[:, :, 2]
+        distances = torch.linalg.vector_norm(delta, dim=2)
+        incidence = (self.normals[None] * -delta).sum(dim=2) / distances.clamp_min(1e-9)
+        incidence = torch.where(self.double_sided, incidence.abs(), incidence)
+        gsd = distances / (self.focal_pixels.min() * incidence.clamp_min(1e-9))
+        eligible = (due[:, None] & ~self.covered & (depth > .01)
+                    & (incidence >= math.cos(math.radians(75))) & (gsd <= .02)
+                    & (camera[:, :, 0].abs() <= depth * self.tan_half_fov[0])
+                    & (camera[:, :, 1].abs() <= depth * self.tan_half_fov[1]))
+        self.covered |= self.visibility.clear(origin, self.points, eligible)
+
+    def plan(self, positions, phases, whole_coverage):
+        """Update independent locked goals with the original reach, revisit and timeout rules."""
+        import torch
+
+        regional = self.cfg.inspection_target != "whole"
+        active = (phases == MissionPhase.INSPECT) & (regional | (whole_coverage > self.cfg.coverage_target))
+        rows = torch.arange(len(positions), device=positions.device)
+        ids = self.goal.clamp_min(0)
+        has_goal = self.goal >= 0
+        self.goal_age_s += (active & has_goal) * self.cfg.dt_s
+        reached = torch.linalg.vector_norm(positions.double() - self.viewpoints[ids], dim=1) <= 1.0
+        finished = self.covered[rows, ids] & ((reached & (self.goal_age_s >= 1.0)) if regional else True)
+        replan = active & (~has_goal | finished | (self.goal_age_s >= 120))
+        self.attempted[rows, ids] |= replan & has_goal
+        eligible = self.reachable & self.selected
+        candidates = eligible & ~self.covered & ~self.attempted
+        if regional:
+            revisit = replan & ~candidates.any(dim=1)
+            restart = revisit & ~(eligible & ~self.attempted).any(dim=1)
+            self.attempted &= ~restart[:, None]
+            candidates = torch.where(revisit[:, None], eligible & ~self.attempted, candidates)
+        denominator = (self.cfg.standoff_m * torch.linalg.vector_norm(positions.double(), dim=1)).clamp_min(1e-9)
+        score = self.fractions()[:, self.region] + .1 * (1 - positions.double() @ self.viewpoints.T / denominator[:, None])
+        score = score.masked_fill(~candidates, float("inf"))
+        selected = torch.where(candidates.any(dim=1), score.argmin(dim=1), -1)
+        self.goal = torch.where(replan, selected, self.goal)
+        self.goal_age_s = torch.where(replan & (selected >= 0), 0., self.goal_age_s)
+
+    def guidance(self, phases, *, pointing=False):
+        """Keep guidance and sample selection on the same device as the flight state."""
+        allowed = phases == MissionPhase.INSPECT
+        if pointing and self.cfg.inspection_target != "whole":
+            allowed |= phases == MissionPhase.HOVER
+        ids = self.goal.clamp_min(0)
+        return (self.goal >= 0) & allowed, self.viewpoints[ids] / self.cfg.standoff_m, self.points[ids]

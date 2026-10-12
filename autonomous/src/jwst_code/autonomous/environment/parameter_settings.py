@@ -71,6 +71,35 @@ MISSION_PARAMETER_NAMES = tuple(name for name, entry in CONTROL_PARAMETERS.items
 PARAMETER_NAMES = tuple(CONTROL_PARAMETERS)
 
 
+def parameter_rows(value, indices=None, *, column=False):
+    """Broadcast a scalar or select per-environment runtime values, optionally as (N, 1)."""
+    if getattr(value, "ndim", 0) == 0:
+        return value
+    result = value if indices is None else value[indices]
+    return result[:, None] if column else result
+
+
+class BatchedFlightConfig:
+    """Runtime-only tensor parameters over an unchanged, serializable scalar configuration.
+
+    Explicit BC search callers construct this view after validating individual configurations. Saved configs
+    remain scalar; ordinary controllers and environments never construct this view.
+    """
+
+    def __init__(self, configurations, names, device):
+        import torch
+
+        if not configurations:
+            raise ValueError("A parameter batch cannot be empty")
+        self.base = configurations[0]
+        self.values = {name: torch.tensor([getattr(cfg, name) for cfg in configurations],
+                                         dtype=torch.int64 if type(getattr(self.base, name)) is int else torch.float32,
+                                         device=device) for name in names}
+
+    def __getattr__(self, name):
+        return self.values[name] if name in self.values else getattr(self.base, name)
+
+
 INSPECTOR_CONTROL_RANGES = {
     "attitude_gain_per_s2": (0.3, 2.5),
     "approach_speed_mps": (0.1, 0.8),

@@ -158,3 +158,22 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 ## 13. Keeping this index true
 
 This file and `AGENTS.md` describe how the code base is laid out today; they are shared awareness, not rules, and the usual way to change them is a merge request. When a change moves, renames or removes anything named here, update the entry in the same change; `tests/docs/test_agent_index.py` fails on a path that no longer exists, which is a helper for keeping the pointers accurate and can be adjusted like any test. When you add a module, a launcher, a schema or a wrapper variable, add one line to the matching table. Keep entries as pointers; the explanation belongs in the linked document.
+
+## Optional BC GPU batches and recovery
+
+- Search proposals, baseline gate and recoverable ask/tell: `autonomous/behavior_cloning/p1_automl_search.py`.
+- Batch request/receipt identity and resource sampling: `interface/isaac/bc_search_runner.py`.
+- Native GPU scene/contact assembly: `interface/isaac/isaac_bc_search.py`.
+- Checkpointed process flights: `interface/isaac/native_flight_runner.py` → `isaac_bc_cases.py`;
+  compatible cases reuse one Isaac application and publish each completed case independently.
+- Batched control loop, independent completion and bounded telemetry transfer: `autonomous/behavior_cloning/batch_flight.py`.
+- Per-flight tensor scheduling: `BatchScenarioScheduler` in `autonomous/behavior_cloning/flight_cases.py`.
+- Explicit tensor surface backend: `TensorSurfaceSurvey` in `autonomous/environment/surface_survey.py`;
+  float64 device BVH traversal in `autonomous/environment/surface_visibility_gpu.py`.
+- Device feature/history, recovery events and DAgger teacher labels: `autonomous/behavior_cloning/batch_hooks.py`.
+- Stable cases, stage receipts, source/runtime identity and writer locks: `workflow_checkpoint.py` in the same folder.
+- Epoch generations and optimizer/RNG recovery: `training_checkpoint.py`; data placement: `training_data.py`.
+- Stage selection: `launchers/run_bc_workflow.py`; `flight_backend=gpu_batch` covers BC flight stages,
+  and `search_batch_size > 1` also selects batching for teacher search.
+- Recovery entry: `LearningTasks.resume()` in `interface/learning_tasks.py`; CLI and Dashboard share this method.
+- Scalar defaults remain available. Ordinary flights and PPO do not automatically switch backend.

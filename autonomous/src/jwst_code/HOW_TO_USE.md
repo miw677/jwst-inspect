@@ -109,7 +109,8 @@ seed 20260904 and display stride 4**. Physics/control steps are 0.1 seconds; 8,0
 13 minutes 20 seconds of simulation, not a guaranteed wall-clock duration. Explicit saved settings
 and BC teacher/model lineage can supply different values.
 
-Scripted and BC flights use CPU simulation and policy inference by default. GPU rendering and the
+Ordinary single-environment Scripted and BC flights use CPU simulation and policy inference by default.
+GPU rendering and the
 Slurm allocation remain in place; PPO playback and BC/PPO model training still use CUDA. The commands
 below select the flight default automatically. Actual devices are saved in `metrics/manifest.json`
 as `runtime.simulation_device` and `runtime.policy_device`.
@@ -252,6 +253,17 @@ conditions. There are no Search/Fixed switches or manual search sliders in the w
 not training epochs. It ranges from 1 to 500 and defaults to 1. One set measures and validates the
 starting configuration; it cannot establish an improvement over alternatives. Initial exploration
 is automatic and included in that total. Each set flies each selected family as a separate episode.
+
+**Parameter batch size** defaults to **1** (one search proposal at a time). Choose **2-8** to test
+multiple parameter sets together in one GPU scene after the starting set qualifies. For example,
+2 sets and 4 scenarios use 8 environments. Each flight keeps separate records and scores. This option
+only changes Step 1's search proposal grouping. **Flight backend: GPU batch** also batches independent
+flights in Steps 1, 2, 4 and 5, even with one proposal. **Batch environments** sets the physical capacity
+separately (1–256, default 32); it must fit measured resources. GPU batches require headless operation,
+capture and U2 handoff off, ideal actuation, no Solar forces or CW, zero sensor noise and no command delay.
+Unsupported combinations fail before flight. **Process** remains the default for compatibility.
+The selected batch runs control, task evaluation, coverage and physics on the GPU. The automatic resource
+measurement checks the actual batch size before production; choose a size that fits the measured allocation.
 
 | Family | Commands for base step budget N |
 | --- | --- |
@@ -482,7 +494,7 @@ select Roman artifacts for Roman. Existing JWST models are not qualified Roman m
 **Optimize the teacher.**
 
 ```powershell
-& $python -m launchers.run_cli --host $ws --project $project --stage optimize --trials 20 --steps 12000
+& $python -m launchers.run_cli --host $ws --project $project --stage optimize --trials 20 --steps 12000 --search-batch-size 2
 ```
 
 **Collect demonstrations from an existing qualified teacher.**
@@ -539,6 +551,13 @@ parameters does not retrain a model.
 | CLI option | Meaning / default |
 | --- | --- |
 | `--trials` | Teacher configurations, 1–500; default 1. |
+| `--search-batch-size` | Stage 1 parameter proposals per batch, 1–8; default 1 proposes one parameter set at a time. Physical case batching is separate. |
+| `--flight-backend process\|gpu_batch` | BC flight executor for Steps 1, 2, 4 and 5; default process. |
+| `--batch-environments` | Physical GPU environment capacity, 1–256; default 32, subject to measurement. |
+| `--training-data-device auto\|cpu\|cuda` | Training data placement; auto uses available awarded GPU memory or bounded transfers. |
+| `--checkpoint-every` | Commit every N complete epochs, 1–100; default 1. A partial epoch is replayed. |
+| `--continue-from` | Start a new single-model experiment from compatible checkpoint weights; reset optimizer and RNG. Requires AutoML off. |
+| `--resume-learning RUN_ID` | Resume one stopped managed workflow using its saved settings and verified checkpoints. |
 | `--steps` | Teacher search base step budget; default 12,000, plus actual maneuver steps. |
 | `--scenarios nominal hover abort_return combined` | Selected teacher case families; default all four. |
 | `--episodes` | Collection total: multiples of actual scenario count N, at least 3 seed episodes and at most 100; default 10N. For ordinary flights this means flight episodes. |
@@ -899,8 +918,24 @@ one legal grid value is represented honestly as that single value. Older study s
 study directory; they cannot resume as v8. Resume otherwise requires
 identical frozen settings and source fingerprints. Ordinary Dashboard/CLI submissions
 create new task directories; selecting an earlier dataset means reuse, not continuing its old training
-job. Interrupted neural trials, when resumed by the search implementation, restart from their initial
-weights; no general CLI epoch-resume option is exposed.
+job. To recover a stopped run, choose **Resume saved run** in its Dashboard history, or use:
+
+```powershell
+& $python -m launchers.run_cli --host $ws --project $project --resume-learning "RUN_ID"
+```
+
+Recovery retains completed stages, committed flight cases and the last complete saved training epoch.
+Model, Adam, sampling/RNG, early stopping and best weights are restored together. Unfinished physical
+cases restart from their original seed; no arbitrary intermediate PhysX state is restored. The latest
+two valid checkpoint generations and the best generation are retained. Source, runtime, input and
+scientific-setting mismatches are rejected. Historical runs created without recovery checkpoints need
+a new run. Cancellation does not automatically resubmit. Recovery requires the original files to remain
+available; it cannot recover data removed from scratch storage.
+
+To change the training recipe, use a new single-model run with `--continue-from` and AutoML disabled.
+This records the parent weights and starts a new optimizer/sampler; it is distinct from exact recovery.
+Stage 5 reuses a teacher assessment only for an identical teacher and complete case plan within the same
+development or final scope. Final assessment never becomes candidate-selection feedback.
 
 <a id="native-bounded-mission-gate"></a>
 #### Native bounded mission gate

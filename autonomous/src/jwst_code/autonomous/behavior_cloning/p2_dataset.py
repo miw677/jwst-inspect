@@ -5,6 +5,7 @@ from dataclasses import asdict
 import hashlib
 import json
 import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -21,12 +22,16 @@ DATASET_SCHEMA = "jwst-bc-demonstrations-v2"
 DATASET_SCHEMAS = ("jwst-bc-demonstrations-v1", DATASET_SCHEMA)
 
 
-def merge_demonstration_batches(sources, output):
+def merge_demonstration_batches(sources, output, *, resume=False):
     """Join isolated native case recordings in requested order, preserving admission and shard hashes."""
     output = Path(output)
-    output.mkdir(parents=True, exist_ok=False)
+    sources = list(map(Path, sources))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists() and not resume:
+        raise FileExistsError(output)
     merged = None
-    for source in map(Path, sources):
+    shards = []
+    for source in sources:
         received = json.loads((source / 'manifest.json').read_text(encoding='utf-8'))
         if received.get('status') != 'completed':
             raise ValueError('Cannot publish incomplete parallel demonstrations')
@@ -43,11 +48,24 @@ def merge_demonstration_batches(sources, output):
                 raise ValueError('Demonstration shard escapes its source directory')
             if hashlib.sha256(file.read_bytes()).hexdigest() != entry['sha256']:
                 raise ValueError('Parallel demonstration shard hash changed')
-            shutil.copyfile(file, output / name)
+            shards.append((file, name))
             merged['episodes'].append({**entry, 'episode': number, 'file': name})
     if merged is None:
         raise ValueError('No demonstration batches to merge')
-    atomic_json(output / 'manifest.json', merged, nonfinite="error", sort_keys=True)
+    if output.exists():
+        existing = json.loads((output / 'manifest.json').read_text(encoding='utf-8'))
+        if existing != merged:
+            raise ValueError('Existing merged dataset belongs to different committed case outputs')
+        for entry in merged['episodes']:
+            if hashlib.sha256((output / entry['file']).read_bytes()).hexdigest() != entry['sha256']:
+                raise ValueError('Existing merged demonstration shard hash changed')
+        return
+    # A crash never exposes half of a dataset at the public target. The temporary sibling is diagnostic only.
+    temporary = Path(tempfile.mkdtemp(prefix=f'.{output.name}_merge_', dir=output.parent))
+    for file, name in shards:
+        shutil.copyfile(file, temporary / name)
+    atomic_json(temporary / 'manifest.json', merged, nonfinite="error", sort_keys=True)
+    temporary.rename(output)
 
 
 
@@ -113,6 +131,32 @@ class DemonstrationWriter:
         for key, value in zip(("features", "actions", "phases", "steps"), self.pending, strict=True):
             self.current[key].append(value)
         self.pending = None
+
+    def append_encoded_block(self, *, features, actions, phases, steps) -> None:
+        """Commit an owned CPU block encoded on device, after every represented physics step succeeded.
+
+        The batch loop owns causal history; this writer still owns shard shape, step continuity and admission.
+        Mixing scalar pending samples with the block interface within an episode is rejected.
+        """
+        if self.current is None or self.pending is not None:
+            raise RuntimeError("BC encoded block lifecycle mismatch")
+        arrays = {"features": np.asarray(features, dtype=np.float32),
+                  "actions": np.asarray(actions, dtype=np.float32),
+                  "phases": np.asarray(phases), "steps": np.asarray(steps)}
+        count = len(arrays["steps"])
+        expected_start = len(self.current["steps"])
+        if (arrays["features"].shape != (count, self.encoder.input_size)
+                or arrays["actions"].shape != (count, 6)
+                or arrays["phases"].shape != (count,)
+                or not np.array_equal(arrays["steps"], np.arange(expected_start, expected_start + count))):
+            raise ValueError("Invalid encoded demonstration block shape or step sequence")
+        if (not all(np.isfinite(value).all() for value in arrays.values())
+                or (np.abs(arrays["actions"]) > 1.00001).any()
+                or not np.equal(arrays["phases"], arrays["phases"].astype(np.int64)).all()
+                or ((arrays["phases"] < 0) | (arrays["phases"] > 7)).any()):
+            raise ValueError("Invalid encoded demonstration block values")
+        for name, values in arrays.items():
+            self.current[name].extend(values.copy())
 
     def end_episode(self, *, completed: bool, assessment: dict) -> None:
         """Publish an episode shard and its qualification; incomplete/unsafe examples remain excluded by default."""

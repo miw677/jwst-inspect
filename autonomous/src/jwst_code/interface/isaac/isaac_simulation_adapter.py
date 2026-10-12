@@ -271,6 +271,7 @@ class _IsaacFlightRun:
 
     def on_step_start(self, episode, seed, step):
         """Serve one-shot and scheduled photos on the simulation thread at the same pre-action boundary."""
+        self.learning.before_action()
         self.captured_frame = None
         self.control.publish_capture(
             state="running", episode_id=episode, available=self.photo_available,

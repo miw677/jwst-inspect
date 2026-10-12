@@ -384,6 +384,7 @@ def test_authored_study_init_resume_and_estimate(tmp_path, capsys):
     assert cli.execute_cli(["--resume-study", str(path), "--dry-run"]) == 0
     preview = json.loads(capsys.readouterr().out)
     assert preview["study_output"] == str(path) and preview["time_budget"]["scene"] == "simple"
+    assert preview["resume"] is True
     assert preview["time_budget"]["stages"]["optimize"]["work_units"] == 3 * 1000 * (2 * 4 + 2 * 8)
     assert preview["effective_flight_config"]["continuous"] is False
     with pytest.raises(ValueError, match="authored study"):

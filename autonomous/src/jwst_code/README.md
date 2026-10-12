@@ -306,6 +306,7 @@ jwst_code/
 │  │  ├─ task_rules.py                     # Flight phases, safety, coverage, rewards and termination
 │  │  ├─ nbv_planner.py                    # Inspection goal scoring, retention and reselection
 │  │  ├─ surface_survey.py                 # Regional visibility, coverage and safe-shell goals
+│  │  ├─ surface_visibility_gpu.py   # Optional Stage 1 device traversal of the shared visibility BVH
 │  │  └─ inspection_environment.py         # Authoritative task state, physical-step evaluation and reset
 │  ├─ controllers/
 │  │  ├─ scripted_controller.py
@@ -320,6 +321,11 @@ jwst_code/
 │  │  ├─ automl_settings.py                # BC training choices and TPE sampling helpers
 │  │  ├─ workflow.py                      # Stage dispatch and verified artifact identity; injected flight runner
 │  │  ├─ p1_automl_search.py               # Teacher TPE search, baseline comparison and qualification
+│  │  ├─ batch_flight.py             # Shared BC batched flight loop and buffered flight records
+│  │  ├─ batch_hooks.py              # Device history, same-state teacher labels and recovery perturbations
+│  │  ├─ workflow_checkpoint.py      # Stable case/stage plans, hashes, writer locks and stop requests
+│  │  ├─ training_checkpoint.py      # Atomic epoch generations, optimizer/RNG and best-state recovery
+│  │  ├─ training_data.py            # GPU-resident data or bounded pinned transfers with unchanged sampling
 │  │  ├─ p2_collect_demonstrations.py      # Case plans, actual maneuver budgets, safe collection and replacement
 │  │  ├─ p2_dataset.py                    # Paired pre-action samples and verified episode shards
 │  │  ├─ p3_automl_search.py               # Stage 3 dispatch, TPE search, pruning and candidate shortlist
@@ -359,6 +365,9 @@ jwst_code/
 │  │  ├─ isaac_lighting.py                  # Session-only Inspector lamp and scene-fill brightness
 │  │  ├─ isaac_solar_overview.py            # Near/solar views, bottom-right controls, native fill and labels
 │  │  ├─ native_flight_runner.py          # Isolated BC native child processes and bounded cleanup
+│  │  ├─ bc_search_runner.py         # BC search/collection/DAgger/validation batches and case receipts
+│  │  ├─ isaac_bc_search.py          # Shared BC GPU scene assembly and independent contact observations
+│  │  ├─ isaac_bc_cases.py           # One headless Isaac application for sequential checkpointed BC cases
 │  │  ├─ isaac_learning.py                # BC/DAgger sample and assessment callbacks
 │  │  ├─ isaac_ppo_training.py            # Native PPO training environment and runner adaptation
 │  │  ├─ isaac_simulation_adapter.py        # Shared flight assembly, callbacks and reusable native sessions
@@ -758,6 +767,35 @@ training result table is read-only; both searches use automatic registered choic
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
 `min(total, max(2, min(16, ceil(total / 3))))`; there is no manual exploration editor.
+
+**Stage 1 parameter batches:** `search_batch_size` (Dashboard: **Parameter batch size**;
+CLI: `--search-batch-size`) defaults to **1**, proposing one parameter set at a time.
+Values **2-8** propose that many candidates before feeding their measured results back to TPE.
+The starting parameter set must qualify first. Each candidate/scenario has independent task state,
+seed, maneuver scheduler, contact monitor and recordings. A single Isaac process batches the Scripted
+controller, task/safety rules, NBV, regional visibility and PhysX on CUDA. Search proposals, native contact
+callbacks and buffered recording/assessment remain on CPU. Held-out validation uses the same backend and never exceeds the measured
+scene capacity. Failures leave the proposals pending for explicit resume; no failure is turned into
+an invented flight score. Search trajectories can differ from sequential TPE.
+
+This optional path currently supports ideal-actuation searches without solar dynamics, CW, sensor
+noise or ground-command delay. Unsupported settings fail explicitly. `flight_backend=gpu_batch` extends
+the same executor to collection, DAgger and validation. `batch_environments` controls physical capacity
+separately from search proposals. Ordinary flights and PPO keep their existing execution. Case outputs
+use stable identities and immutable attempts, with compatible aggregate metrics at the original stage paths.
+The resource profiler measures the actual GPU batch. Throughput depends on the scene and batch size;
+resource requests are based on this implementation's own measured unit. Small validation flights do not
+qualify a teacher. This replaces the earlier CPU-coroutine experiment; ordinary calls still use scalar
+configuration and the CPU survey unless the BC tensor backend is explicitly selected.
+
+**BC recovery and training data:** `workflow_checkpoint.py` commits hash-verified cases/stages and keeps
+single-writer ownership. `training_checkpoint.py` persists model, Adam, RNG/sampler, best state and epoch
+history together; `training_data.py` supplies the same sampled rows from VRAM or bounded pinned transfers.
+`p3_train.py` owns loss/validation reductions and final inference export. Stage/round orchestration remains
+in the existing p1–p5 modules; p5 caches matching teacher flights separately for development and final tests.
+CLI `--resume-learning` and Dashboard **Resume saved run** call the same managed recovery path.
+Changed training recipes require a new single-model run with explicit `--continue-from`; old data/source
+identities cannot silently pass as the same experiment. See HOW_TO_USE for supported settings and limits.
 
 Every set flies each selected scenario as a separate episode; four selected scenarios and 500 sets
 therefore mean 2,000 search episodes, with additional qualification flights. Inspection has no scheduled

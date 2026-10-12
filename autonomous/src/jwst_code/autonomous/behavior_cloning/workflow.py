@@ -8,11 +8,15 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
+import math
 from pathlib import Path
 import time
 from typing import Callable
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.behavior_cloning.workflow_checkpoint import (
+    StageCheckpoint, raise_if_stopping, run_lock, scientific_options,
+)
 from interface.group1.group1_inspector import PHYSICS_PROFILE
 
 
@@ -78,6 +82,10 @@ def describe_learning_workload(task, *, stage, inputs=None):
     options = task['settings']
     inputs = inputs or task['inputs']
     identity = {'stage': stage}
+    execution = {name: options.get(name, default) for name, default in (
+        ('flight_backend', 'process'), ('batch_environments', 32), ('training_data_device', 'auto'),
+        ('checkpoint_every', 1))}
+    identity['execution'] = execution
     extra = {}
     recording = stage == 'collect'
     if stage == 'train':
@@ -93,13 +101,28 @@ def describe_learning_workload(task, *, stage, inputs=None):
         return {'kind': 'training', 'description': 'BC candidate models on a frozen dataset split',
                 'independent_units': trials, 'max_workers': trials,
                 'dataset': str(dataset), 'space': space, 'epochs': options['epochs'], 'seed': options['seed'],
-                'identity': identity}
+                'training_data_device': execution['training_data_device'],
+                'checkpoint_every': execution['checkpoint_every'], 'identity': identity}
     if stage == 'optimize':
         study = task.get('study_settings') or optimization_settings(options)
         # Settings for later collection/training are not part of this flight-search workload.
         identity['study'] = {key: value for key, value in study.items()
                              if key not in ('timeout_seconds', 'actuator_assumption')}
         config = deepcopy(study['base_config'])
+        batch_size = study.get('search_batch_size', 1)
+        if batch_size > 1 or execution['flight_backend'] == 'gpu_batch':
+            from autonomous.behavior_cloning.p1_automl_search import validate_settings
+            study = validate_settings(study)
+            capacity = min(execution['batch_environments'], batch_size * len(study['scenarios']))
+            # One Kit process holds a batch. Validation chunks never exceed the measured scene capacity.
+            batches = (math.ceil(len(study['scenarios']) / capacity)
+                       + math.ceil((study['budget'] - 1) / batch_size)
+                       * math.ceil(batch_size * len(study['scenarios']) / capacity)
+                       + 2 * math.ceil(len(study['validation_scenarios']) / capacity))
+            return {'kind': 'simulation', 'description': 'Stage 1 GPU physics batches with independent task loops',
+                    'independent_units': 1, 'max_workers': 1, 'config': config, 'recording': False,
+                    'full_steps': config['episode_length_steps'], 'unit_factor': batches,
+                    'batch_environments': capacity, 'bc_search_settings': study, 'identity': identity}
         units = min(len(study['scenarios']), len(study['validation_scenarios']))
         factor = ((study['budget'] + 1) * len(study['scenarios']) + len(study['validation_scenarios'])) / units
     elif stage == 'collect':
@@ -134,10 +157,57 @@ def describe_learning_workload(task, *, stage, inputs=None):
             candidates = read_json(model / 'automl_search.json', {}).get('shortlist', [])
             context = read_json(model / 'learning_context.json', {})
             factor = (3 if context.get('dagger', {}).get('original_model') else 2) * (len(candidates) + 1)
+            teacher = verify_reference(context.get('teacher') or inputs['teacher'])
     if stage != 'collect':
         factor *= min(3, 864000 / config['episode_length_steps'])  # Bound actual maneuver compensation.
     config.update(stream=False, episodes=1)
     config['capture']['enabled'] = False
+    if execution['flight_backend'] == 'gpu_batch':
+        from autonomous.behavior_cloning.flight_cases import selected_scenarios
+        from autonomous.behavior_cloning.p2_collect_demonstrations import (
+            COLLECTION_HISTORY_STEPS, demonstration_scenarios,
+        )
+        from autonomous.environment.parameter_settings import MISSION_PARAMETER_NAMES
+
+        settings = read_json(teacher / 'settings.json')
+        names = sorted({case['name'].rsplit('_', 1)[0] for case in settings['scenarios']})
+        parameters = read_json(teacher / 'teacher_experiment.json')['parameters']
+        limits = read_json(teacher / 'acceptance_limits.json')
+        if stage == 'collect':
+            validation_names = {case['name'].rsplit('_', 1)[0] for case in settings['validation_scenarios']}
+            names = [name for name in names if name in validation_names]
+            scenarios = []
+            for family_index, name in enumerate(names):
+                cases = demonstration_scenarios(options['seed'] + 200000 + family_index * 1000,
+                    name, units // len(names), base_steps=config['episode_length_steps'])
+                for index, case in enumerate(cases):
+                    case['recovery_perturbation'] = {'enabled': bool(index % 2), 'seed': case['seed'] + 700000}
+                scenarios.extend(cases)
+            history = COLLECTION_HISTORY_STEPS
+        else:
+            scenarios = selected_scenarios(options['seed'] + (700000 if stage == 'dagger' else 500000),
+                                           names, units, episode_steps=config['episode_length_steps'])
+            parameters = {key: value for key, value in parameters.items() if key in MISSION_PARAMETER_NAMES}
+            history = read_json(model / 'training_report.json').get('history_steps', COLLECTION_HISTORY_STEPS)
+        capacity = min(execution['batch_environments'], len(scenarios))
+        # The batch profiler executes complete maneuver plans. Do not multiply maneuver duration a
+        # second time; remaining factors count replacement rounds, DAgger rounds and policy comparisons.
+        if stage == 'collect':
+            batch_factor = 3
+        elif stage == 'dagger':
+            batch_factor = options['dagger_rounds']
+        else:
+            batch_factor = (2 if context.get('dagger', {}).get('original_model') else 1) * (len(candidates) + 1)
+            batch_factor += 2 if candidates else 1  # One teacher per distinct development/final case plan.
+        if 'dagger_training' in extra:
+            extra['dagger_training'].update(training_data_device=execution['training_data_device'],
+                                            checkpoint_every=execution['checkpoint_every'])
+        return {'kind': 'bc_flight_batch', 'description': 'BC native GPU batch with production policy and recording',
+            'independent_units': 1, 'max_workers': 1, 'case_count': units,
+            'config': config, 'parameters': parameters, 'limits': limits, 'scenarios': scenarios,
+            'history_steps': history, 'recording': recording, 'batch_environments': capacity,
+            'full_steps': config['episode_length_steps'], 'unit_factor': math.ceil(units / capacity) * batch_factor,
+            'identity': identity, **extra}
     return {'kind': 'simulation', 'description': 'Independent episode lanes; adaptive stages retain their ordering',
             'independent_units': units, 'max_workers': units, 'config': config, 'recording': recording,
             'full_steps': config['episode_length_steps'], 'unit_factor': factor, 'identity': identity, **extra}
@@ -154,8 +224,28 @@ class WorkflowServices:
     record_model_validation: Callable | None = None
 
 
+def completed_stage(folder, stage, options, inputs, *, study_settings=None):
+    """Verify a managed stage handoff before allocating a GPU merely to rediscover its completion."""
+    name = "workflow_" + stage
+    if not (Path(folder) / "checkpoints" / name / "plan.json").is_file():
+        return None
+    checkpoint = StageCheckpoint(folder, {"stages": [stage], "inputs": inputs,
+        "options": scientific_options(options), "study_settings": study_settings}, resume=True, name=name)
+    result = checkpoint.load(stage)
+    if result is not None:
+        for reference in result["artifacts"].values():
+            verify_reference(reference)
+    return result
+
+
 def run_workflow(request_path, *, validate_settings, services: WorkflowServices):
     """Execute requested stages in order; advance only after a reusable result passes its own checks."""
+    with run_lock(Path(request_path).resolve().parent / "checkpoints"):
+        return _run_workflow(request_path, validate_settings=validate_settings, services=services)
+
+
+def _run_workflow(request_path, *, validate_settings, services):
+    """Run under exclusive ownership; each completed stage is a verified durable handoff."""
     from autonomous.behavior_cloning import (
         p1_automl_search, p2_collect_demonstrations, p3_automl_search, p4_dagger, p5_validate_flight,
     )
@@ -172,7 +262,11 @@ def run_workflow(request_path, *, validate_settings, services: WorkflowServices)
     if type(wall_minutes) is not int or wall_minutes < 1:
         raise ValueError("Worker requires a positive recorded job time budget")
     options["wall_minutes"] = wall_minutes
+    options["resume"] = bool(request.get("resume", False))
     refs = deepcopy(request["inputs"])
+    checkpoint = StageCheckpoint(folder, {"stages": request["stages"], "inputs": refs,
+        "options": scientific_options(options), "study_settings": request.get("study_settings")},
+        resume=options["resume"], name="workflow_" + "_".join(request["stages"]))
     # A managed stage shares its parent's output root and must retain earlier completed stages while it runs.
     # Only the coordinator's explicit handoff is inherited; a standalone rerun starts fresh.
     previous = request.get("prior_workflow_progress", {})
@@ -183,6 +277,18 @@ def run_workflow(request_path, *, validate_settings, services: WorkflowServices)
                 "stage_artifacts": deepcopy(previous.get("stage_artifacts", {}))}
     try:
         for stage in request["stages"]:
+            raise_if_stopping()
+            committed = checkpoint.load(stage)
+            if committed is not None:
+                for reference in committed["artifacts"].values():
+                    services.verify_reference(reference)
+                refs.update(committed["artifacts"])
+                progress["artifacts"].update(committed["artifacts"])
+                progress["stage_artifacts"][stage] = committed["artifacts"]
+                progress["stage_timings"][stage] = committed["timing"]
+                if stage not in progress["completed_stages"]:
+                    progress["completed_stages"].append(stage)
+                continue
             stage_started = time.monotonic()
             progress.update(stage=stage)
             atomic_json(folder / "progress.json", progress)
@@ -238,11 +344,15 @@ def run_workflow(request_path, *, validate_settings, services: WorkflowServices)
             if kind in progress["artifacts"]:
                 progress["stage_artifacts"][stage] = {kind: progress["artifacts"][kind]}
             progress["stage_timings"][stage] = {"elapsed_seconds": time.monotonic() - stage_started}
-            progress["completed_stages"].append(stage)
+            if stage not in progress["completed_stages"]:
+                progress["completed_stages"].append(stage)
+            checkpoint.commit(stage, {"artifacts": progress["stage_artifacts"].get(stage, {}),
+                                     "timing": progress["stage_timings"][stage]})
             atomic_json(folder / "progress.json", progress)
         progress["state"] = "completed"
     except BaseException as exc:
-        progress.update(state="failed", error=f"{type(exc).__name__}: {exc}")
+        interrupted = isinstance(exc, (KeyboardInterrupt, InterruptedError))
+        progress.update(state="interrupted" if interrupted else "failed", error=f"{type(exc).__name__}: {exc}")
         raise
     finally:
         atomic_json(folder / "progress.json", progress)

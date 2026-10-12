@@ -20,21 +20,24 @@ EPISODE_COUNT_FIELDS = {"optimize": "validation_episodes", "collect": "episodes"
 SETTINGS = {
     "scene": "jwst", "scenarios": list(SCENARIOS), "trials": 1, "episodes": 40, "epochs": 100,
     "steps": 12000, "seed": 20260904, "validation_episodes": 8,
-    "startup_trials": initial_exploration_sets(1), "history_steps": 4,
+    "search_batch_size": 1, "startup_trials": initial_exploration_sets(1), "history_steps": 4,
     "parameter_space": {}, "training_space": {},
     "training_trials": 12, "shortlist": 3, "collection_rounds": 3, "gpu_slices": 4,
     "training_automl": True, "dagger_enabled": False, "dagger_rounds": 1, "dagger_episodes": 4,
     "dagger_epochs": 100,
     "patience": 15, "wall_time_override": False, "wall_minutes": 240, "continuous": True,
     "survey_mode": "regions", "solar_dynamics": False, "u2_handoff": False,
+    "flight_backend": "process", "batch_environments": 32,
+    "training_data_device": "auto", "checkpoint_every": 1, "continue_from": "",
 }
 INTEGER_RANGES = {
     "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, 864000),
     "seed": (0, 2000000000), "validation_episodes": (1, 100),
-    "startup_trials": (1, 500), "history_steps": (1, 32),
+    "search_batch_size": (1, 8), "startup_trials": (1, 500), "history_steps": (1, 32),
     "patience": (1, 200), "training_trials": (1, 200),
     "shortlist": (1, 10), "collection_rounds": (1, 10), "gpu_slices": (1, 32),
     "dagger_rounds": (1, 10), "dagger_episodes": (1, 100), "dagger_epochs": (1, 500),
+    "batch_environments": (1, 256), "checkpoint_every": (1, 100),
 }
 
 
@@ -43,6 +46,16 @@ def validate_learning_settings(raw):
     if not isinstance(raw, dict) or set(raw) - set(SETTINGS):
         raise ValueError("Unknown learning settings")
     value = {**deepcopy(SETTINGS), **deepcopy(raw)}
+    if value["flight_backend"] not in ("process", "gpu_batch"):
+        raise ValueError("flight_backend must be process or gpu_batch")
+    if value["training_data_device"] not in ("auto", "cpu", "cuda"):
+        raise ValueError("training_data_device must be auto, cpu or cuda")
+    if not isinstance(value["continue_from"], str):
+        raise ValueError("continue_from must be a training checkpoint path")
+    if value["continue_from"] and value["training_automl"]:
+        raise ValueError("Checkpoint continuation requires a single training configuration")
+    if value["flight_backend"] == "gpu_batch" and (value["solar_dynamics"] or value["u2_handoff"]):
+        raise ValueError("GPU batch flights do not yet support Solar dynamics or U2 export")
     for key in ("training_automl", "dagger_enabled", "u2_handoff"):
         if type(value[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")

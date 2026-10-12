@@ -30,7 +30,7 @@ def test_parallel_cpu_candidates_keep_one_split_and_resumable_study(tmp_path, mo
     assert state['workers'] == 2 and len(reports) == 2
     assert reports[0]['splits'] == reports[1]['splits']
     assert all(report['test'] is None for report in reports)
-    assert tune_bc(data, output, **settings)['trials'] == state['trials']
+    assert tune_bc(data, output, resume=True, **settings)['trials'] == state['trials']
 
 
 def test_reframing_matches_original_and_never_crosses_episodes(tmp_path):
@@ -75,16 +75,16 @@ def test_real_tpe_training_reserves_test_and_resumes_without_new_trials(tmp_path
     assert all(report['test'] is None for report in reports)
     assert all(report['splits'] == reports[0]['splits'] for report in reports)
     assert len({report['seed'] for report in reports}) == 3
-    assert tune_bc(data, output, **args)['trials'] == state['trials']
+    assert tune_bc(data, output, resume=True, **args)['trials'] == state['trials']
     assert len(reads) == 1 and len(networks) == 3
     assert len({id(model) for model in networks}) == 3
     assert evaluate_final_test(data, output / 'policy.pt')['mse'] >= 0
     with pytest.raises(ValueError, match='configuration changed'):
-        tune_bc(data, output, **{**args, 'seed': 24})
+        tune_bc(data, output, resume=True, **{**args, 'seed': 24})
     # Recover the narrow SQLite-committed / JSON-not-committed crash window.
     state['trials'][-1]['state'] = 'interrupted'
     atomic_json(output / 'automl_search.json', state, nonfinite="error")
-    recovered = tune_bc(data, output, **args)
+    recovered = tune_bc(data, output, resume=True, **args)
     assert recovered['trials'][-1]['state'] == 'completed'
     assert len(recovered['trials'][-1]['attempts']) == 1
 

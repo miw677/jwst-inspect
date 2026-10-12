@@ -3,11 +3,34 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 POLICY_PATH = Path('/data/shared/docs/slurm-policy.json')
 SHARD_PATH = Path('/data/shared/gpu-shard.env')
 PLAN_CONFIG_PATH = Path('/etc/slurm/jwst_gpu_plan.conf')
+
+
+def awarded_memory_bytes(total_bytes, *, workers=1, environ=None):
+    """Bound one training worker by the inherited Slurm memory grant, not whole-card free memory.
+
+    The platform's GB environment field is expressed in GiB. If both budget and fraction are present,
+    the smaller grant wins. Actual concurrent numerical workers share the allocation equally.
+    """
+    if type(workers) is not int or workers < 1 or total_bytes <= 0:
+        raise ValueError('GPU memory planning requires positive total memory and worker count')
+    environment = os.environ if environ is None else environ
+    awarded = float(total_bytes)
+    for name, scale, maximum in (("JWST_GPU_MEM_BUDGET_GB", 1024 ** 3, None),
+                                 ("JWST_GPU_MEM_FRACTION", total_bytes, 1.0)):
+        raw = environment.get(name)
+        if raw is None or raw == "":
+            continue
+        value = float(raw)
+        if not math.isfinite(value) or value <= 0 or (maximum is not None and value > maximum):
+            raise ValueError(f'Invalid awarded GPU memory setting: {name}')
+        awarded = min(awarded, value * scale)
+    return int(awarded / workers)
 
 
 def account_limits(user, *, path=POLICY_PATH):

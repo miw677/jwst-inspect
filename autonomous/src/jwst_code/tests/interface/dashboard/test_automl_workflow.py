@@ -188,7 +188,8 @@ def test_recording_fault_stops_without_scenario_retry(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path, monkeypatch):
+@pytest.mark.parametrize('interrupt_final_test', [False, True])
+def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path, monkeypatch, interrupt_final_test):
     teacher = teacher_fixture(tmp_path / 'teacher')
     dataset = tmp_path / 'data'
     dataset.mkdir()
@@ -229,16 +230,34 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path
                                       'quality_tiebreak': 0, 'effort_tiebreak': 0},
                 'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {}}
 
+    interrupted = False
     def final_test(data, checkpoint, **kwargs):
+        nonlocal interrupted
         selected = read_json(tmp_path / 'validate/candidate_selection.json')
         assert selected['state'] == 'selected' and selected['selected'] == 1
         assert calls == [(0, 400000), (1, 400000)]
+        if interrupt_final_test and not interrupted:
+            interrupted = True
+            raise InterruptedError('fixture failure after winner frozen')
         return {'mse': .9}
 
     monkeypatch.setattr(p4, 'assess_model', assess)
     monkeypatch.setattr('autonomous.behavior_cloning.p3_train.evaluate_final_test', final_test)
+    options = validate_learning_settings({})
+    if interrupt_final_test:
+        with pytest.raises(InterruptedError, match='winner frozen'):
+            p4.validate_model(artifact_reference('model', root), teacher,
+                              options, tmp_path / 'validate', services=services())
+        options['resume'] = True
+        selected_policy = tmp_path / 'validate/candidate_0001/policy.pt'
+        original_policy = selected_policy.read_bytes()
+        selected_policy.write_bytes(b'changed after selection')
+        with pytest.raises(ValueError, match='Committed BC artifact changed'):
+            p4.validate_model(artifact_reference('model', root), teacher,
+                              options, tmp_path / 'validate', services=services())
+        selected_policy.write_bytes(original_policy)
     comparison = p4.validate_model(artifact_reference('model', root), teacher,
-                                       validate_learning_settings({}), tmp_path / 'validate', services=services())
+                                       options, tmp_path / 'validate', services=services())
     assert comparison['qualified'] and calls[-1] == (1, 500000)
     assert candidate_hashes(root) == original_hashes
     assert comparison['candidate_selection']['selected'] == 1

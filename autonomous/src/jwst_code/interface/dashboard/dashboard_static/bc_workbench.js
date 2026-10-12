@@ -61,6 +61,8 @@ export function stageMonitor(task,stage) {
   if(stage==='optimize') {
     const trials=task.optimize_progress?.trials||[];
     view.lines.push(`Parameter sets completed: ${trials.filter(t=>t.result).length} / ${options.trials??'—'}`);
+    const pending=trials.filter(t=>!t.result);
+    if(pending.length>1)view.lines.push(`Parameter sets running: ${pending.map(t=>t.index+1).join(', ')}`);
     if(flight?.label)view.lines.push(flight.label.startsWith('Parameter set ')?`${flight.label} / ${options.trials??'—'}`:flight.label);
   } else if(stage==='collect') {
     const saved=(task.collect_progress?.episodes||[]).filter(e=>e.qualified&&e.completed).length;
@@ -148,6 +150,13 @@ export class BCWorkbench {
           <button class="bc-primary" data-action="all">Run remaining steps →</button>
           <button class="bc-secondary bc-cancel" data-action="cancel" disabled>Cancel job</button></div>
           <div id="bc-active-status" role="status" aria-live="polite"></div></div>
+      <details class="bc-artifacts"><summary>Execution and checkpoints</summary><div class="bc-fields">
+        <label class="bc-field">Flight execution<select data-setting="flight_backend"><option value="process">Independent processes</option><option value="gpu_batch">GPU batch flights</option></select></label>
+        <label class="bc-field">Environments per batch<input type="number" min="1" max="256" data-setting="batch_environments"></label>
+        <label class="bc-field">Training data<select data-setting="training_data_device"><option value="auto">Automatic</option><option value="cpu">CPU staging</option><option value="cuda">GPU resident</option></select></label>
+        <label class="bc-field">Save every completed epochs<input type="number" min="1" max="100" data-setting="checkpoint_every"></label>
+        <label class="bc-field">Continue single-model training from checkpoint<input type="text" data-setting="continue_from" placeholder="Optional checkpoint path"></label>
+      </div></details>
       <div class="bc-feedback" id="bc-message" role="status" aria-live="polite">Loading learning settings…</div>
       <nav class="bc-steps" aria-label="Learning workflow steps"></nav>
       <div class="bc-context"><span id="bc-inheritance">Each step saves a reusable result.</span>
@@ -178,7 +187,9 @@ export class BCWorkbench {
         comparisons.setAttribute('aria-label','Recorded flight batch');
         comparisons.addEventListener('change',()=>this.render());history.append(comparisons);
       }
-      history.append(element('span','bc-muted','History'),select,log);
+      const resume=element('button','bc-secondary','Resume saved run');resume.dataset.action='resume';
+      resume.dataset.resumeStage=stage;resume.disabled=true;
+      history.append(element('span','bc-muted','History'),select,log,resume);
       const results=panel.querySelector('.bc-results');results.prepend(history);
       const saved=element('p','bc-muted bc-path');saved.dataset.resultPath=stage;history.after(saved);
       const delivery=element('div','bc-muted');delivery.dataset.deliveryPackages=stage;saved.after(delivery);
@@ -203,6 +214,8 @@ export class BCWorkbench {
     const teacherValidation=element('p','bc-muted');teacherValidation.id='bc-teacher-validation-plan';
     this.fields('optimize').append(teacherValidation);
     this.addSlider('optimize','trials','Parameter sets to test',1,500,1,'sets');
+    this.addSlider('optimize','search_batch_size','Parameter batch size',1,8,1,'sets');
+    this.fields('optimize').append(element('p','bc-muted','1 keeps sequential search. 2-8 tests several parameter sets together. Batching may be slower; the starting set is checked first.'));
     this.fields('optimize').append(element('div','bc-inherit-card','One set contains every searched parameter and flies all selected scenarios. One set tests the starting values; larger totals compare AutoML proposals.'));
     this.addSlider('optimize','steps','Steps per episode',6000,24000,1000,'steps');
     this.fields('optimize').append(element('p','bc-muted','Base steps per episode. Actual maneuver steps are added automatically.'));
@@ -396,6 +409,12 @@ export class BCWorkbench {
     this.busy=true;this.lock();this.renderMonitors();try{
       if(a==='import'){await this.request('/api/learning/import',{kind:this.$('#bc-import-kind').value,path:this.$('#bc-import-path').value.trim()});this.message('Result imported. It is available in the source selectors.');}
       else if(a==='cancel'){if(!cancelTask)throw Error('No active learning job.');await this.request('/api/learning/cancel',{id:taskKey(cancelTask)});this.message('Cancellation requested. Completed artifacts are retained.');}
+      else if(a==='resume'){
+        const task=this.task(n.dataset.resumeStage);if(!task)throw Error('Choose a saved run.');
+        const value=await this.request('/api/learning/resume',{id:taskKey(task)});
+        for(const stage of value.stages)this.selections[stage]=taskKey(value);
+        this.persistHistory();this.message('Resuming saved work with its original settings.');
+      }
       else if(a==='log'){const id=n.dataset.taskId||taskKey(this.task());if(!id)throw Error('No job log is available.');const result=await this.request(`/api/learning/${id}/log`);this.$('#bc-worker-log').textContent=result.text;this.$('#bc-worker-log').hidden=false;this.$('#bc-worker-log').scrollIntoView({behavior:'smooth',block:'center'});}
       else if(a==='live'){const path=this.inputs('validate').model;if(!path)throw Error('Choose a trained model or import its result directory.');this.onFlight(await this.request('/api/learning/playback',{path,u2_handoff:this.getHandoff()}));this.mission.scrollIntoView({behavior:'smooth'});}
       else{const stage=a==='all'?this.$('#bc-start-at').value:a;
@@ -460,6 +479,10 @@ export class BCWorkbench {
   async refresh(){if(this.polling)return;this.polling=true;try{this.data=await this.request('/api/learning');for(const task of this.data.tasks)if(terminal.has(task.state))this.cancelRequested.delete(task.id);const gpuMax=this.data.gpu_limits?.partitions?.batch?.max_slices_per_job;if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}if(!this.defaults){this.defaults=this.data.settings;let saved={};try{saved=JSON.parse(localStorage.getItem(settingsKey)||localStorage.getItem('jwst-bc-workbench-v10')||'{}');}catch{}this.applySettings({...this.defaults,...saved});this.message('Choose a step. Existing results can be reused without running earlier steps.');}this.render();if(this.data.history_errors?.length)this.message('Some history could not be read: '+this.data.history_errors.join('; '),true);}catch(error){this.message(error.message,true);}finally{this.polling=false;}}
   lock(){
     const active=this.activeTask(),settings=this.formSettings(),locked=this.busy||!!active||!this.defaults;
+    this.node.querySelectorAll('[data-resume-stage]').forEach(n=>{
+      const task=this.task(n.dataset.resumeStage);
+      n.disabled=locked||!this.data.can_launch||this.isFlightActive()||!task||!['interrupted','cancelled','failed'].includes(task.state);
+    });
     const current=active?.stage||active?.gpu_preparation?.stage||active?.stages?.[0];
     this.node.querySelectorAll('[data-setting],[data-range],[data-scenario],[data-artifact],#bc-start-at').forEach(n=>n.disabled=locked);
     for(const key of ['training_trials','shortlist'])this.node.querySelectorAll(`[data-setting="${key}"],[data-range="${key}"]`).forEach(n=>n.disabled=locked||settings.training_automl===false);

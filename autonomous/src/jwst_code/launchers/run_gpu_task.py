@@ -98,8 +98,20 @@ def run_measurement_unit(workload, output):
                     batch_size=batch, hidden_sizes=(max(space['hidden_width']['choices']),)
                     * max(space['hidden_layers']['choices']), history_steps=max(space['history_steps']['choices']),
                     learning_rate=space['learning_rate']['value'], weight_decay=max(space['weight_decay']['choices']),
-                    training_data=training_data)
+                    training_data=training_data, training_data_device=workload.get('training_data_device', 'auto'),
+                    checkpoint_every=workload.get('checkpoint_every', 1),
+                    memory_workers=workload.get('training_memory_workers', 1))
             scale = workload['epochs'] / epochs
+        elif workload.get('bc_search_settings'):
+            from interface.isaac.bc_search_runner import measure_search_batch
+
+            scale, samples = measure_search_batch(workload, sample)
+            flight_samples.extend(samples)
+        elif workload['kind'] == 'bc_flight_batch':
+            from interface.isaac.bc_search_runner import measure_flight_batch
+
+            scale, samples = measure_flight_batch(workload, sample)
+            flight_samples.extend(samples)
         else:
             config = deepcopy(workload['config'])
             sample.mkdir()
@@ -149,11 +161,14 @@ def run_measurement_unit(workload, output):
             epochs = min(3, dagger_training['epochs'])
             train_candidate(dagger_training['dataset'], sample / 'training', device='cuda:0', epochs=epochs,
                 patience=epochs + 1, seed=dagger_training['seed'], split_seed=dagger_training['seed'],
-                evaluate_test=False, training_data=training_data, **dagger_training['parameters'])
+                evaluate_test=False, training_data=training_data,
+                training_data_device=dagger_training.get('training_data_device', 'auto'),
+                checkpoint_every=dagger_training.get('checkpoint_every', 1),
+                memory_workers=workload.get('training_memory_workers', 1), **dagger_training['parameters'])
             duration = time.monotonic() - training_tick
             rows = sum(ep['samples'] for ep in training_data.manifest['episodes'])
             rounds = workload['identity']['dagger_rounds']
-            extra_rows = rounds * workload['independent_units'] * workload['full_steps'] * 3
+            extra_rows = rounds * workload.get('case_count', workload['independent_units']) * workload['full_steps'] * 3
             growth = (rows + extra_rows) / max(1, rows)
             estimated_seconds += duration * dagger_training['epochs'] / epochs * rounds * growth
             training_samples.append({'directory': str(sample / 'training'), 'epochs': epochs,
@@ -182,7 +197,6 @@ def coordinate(request_path):
         """Turn coordinator signals into a durable stop, then close only its owned children."""
         nonlocal stopping
         stopping = True
-        atomic_json(folder / 'cancel.json', {'signal': signum, 'requested_at': time.time()})
 
     for name in ('SIGTERM', 'SIGINT', 'SIGUSR1'):
         if hasattr(signal, name):
@@ -196,7 +210,10 @@ def coordinate(request_path):
 
     def cancelled():
         """Respect both user cancellation and the coordinator allocation's stopping signal."""
-        return stopping or (folder / 'cancel.json').is_file()
+        requested = stopping or (folder / 'cancel.json').is_file()
+        if requested and request['kind'] == 'learning' and not (task_folder / 'stop_requested.json').exists():
+            atomic_json(task_folder / 'stop_requested.json', {'requested_at': time.time()})
+        return requested
 
     def wait_job(job_id, *, measurement=False):
         """Observe one recorded child; allow cooperative flight stop before cancelling a stuck worker."""
@@ -240,6 +257,25 @@ def coordinate(request_path):
         for stage in stages:
             if cancelled():
                 raise InterruptedError('Task cancelled before submission')
+            if task and task.get('resume'):
+                from autonomous.behavior_cloning.workflow import completed_stage
+                from interface.learning_requests import validate_learning_settings
+
+                recovered = completed_stage(task_folder, stage, validate_learning_settings(task['settings']),
+                                            inputs, study_settings=task.get('study_settings'))
+                if recovered is not None:
+                    completed.append(stage)
+                    inputs.update(recovered['artifacts'])
+                    artifacts.update(recovered['artifacts'])
+                    stage_artifacts[stage] = recovered['artifacts']
+                    timings[stage] = recovered['timing']
+                    atomic_json(task_folder / 'progress.json', {'stage': stage,
+                        'completed_stages': completed, 'artifacts': artifacts, 'stage_timings': timings,
+                        'stage_artifacts': stage_artifacts,
+                        'state': 'completed' if stage == stages[-1] else 'preparing'})
+                    status['stages'].append({'stage': stage, 'recovered': True})
+                    update(stage=stage, message='Recovered verified completed stage')
+                    continue
             stage_folder = folder / stage
             stage_folder.mkdir()
             update(stage=stage, state='preparing', active_job_id=None, message='Preparing GPU resources')
@@ -369,7 +405,8 @@ def execute_worker(request_path):
                                   run_id=request.get('run_id'), u2_handoff_root=request.get('u2_handoff_root'))
         receipt['state'] = 'completed'
     except BaseException as exc:
-        receipt.update(state='failed', error=f'{type(exc).__name__}: {exc}')
+        receipt.update(state='interrupted' if isinstance(exc, (InterruptedError, KeyboardInterrupt)) else 'failed',
+                       error=f'{type(exc).__name__}: {exc}')
         raise
     finally:
         receipt['elapsed_seconds'] = time.monotonic() - started

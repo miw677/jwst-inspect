@@ -150,11 +150,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             visual_center - mission_origin
             for visual_center, mission_origin in zip(self._visual_target_center_offset_m, self._mission_origin_offset_m)
         ]
-        self.task = InspectionEnvironment(
-            self.mission_cfg, self.num_envs, self.device,
-            visual_target_relative_m=visual_target_relative_m,
-            survey_geometry=self._loaded_scene.survey_geometry,
-        )
+        self.task = self._create_task(visual_target_relative_m)
 
         # Buffers are (environment, rigid body, XYZ), expressed in world axes and physical N / N*m units.
         self._body_ids = self._inspector.find_bodies(".*")[0]
@@ -178,6 +174,13 @@ class IsaacInspectionEnv(DirectRLEnv):
             self.inspection_lighting.bind_pose()
         if self._contact_monitor is not None:
             self._contact_monitor.start()
+
+    def _create_task(self, visual_target_relative_m):
+        """Construct the ordinary core; explicit Stage 1 adapters may supply batched runtime parameters."""
+        return InspectionEnvironment(
+            self.mission_cfg, self.num_envs, self.device, visual_target_relative_m=visual_target_relative_m,
+            survey_geometry=self._loaded_scene.survey_geometry,
+        )
 
     def close(self):
         """Release contact callbacks and restore lamps before the native environment releases its scene."""

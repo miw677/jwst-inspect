@@ -9,6 +9,42 @@ from interface.isaac.native_flight_runner import NativeFlightRunner
 from interface.task_storage import TaskStorage
 
 
+def test_native_runtime_probe_uses_selected_interpreter_once_without_gpu():
+    from types import SimpleNamespace
+    import json
+
+    calls = []
+    identity = {'executable': '/selected/native/python', 'runtime': {'python': '3.12', 'packages': {'torch': '2.7'}}}
+
+    def execute(command, **kwargs):
+        calls.append((command, kwargs))
+        return SimpleNamespace(stdout=json.dumps(identity))
+
+    runner = NativeFlightRunner({}, python='/selected/native/python', execute=execute)
+    assert runner.native_runtime_identity() == identity
+    assert runner.native_runtime_identity() == identity
+    assert len(calls) == 1
+    command, options = calls[0]
+    assert command[:3] == ['/selected/native/python', '-B', '-c']
+    assert 'import torch' not in command[3] and 'import isaac' not in command[3]
+    assert options['timeout'] == 30 and options['capture_output']
+
+
+def test_learning_pre_action_observes_workflow_stop_without_affecting_ordinary_flights(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from autonomous.environment.definitions import FreeFlyerConfig
+    from interface.isaac.isaac_learning import FlightLearningHooks
+
+    stop = tmp_path / 'stop.json'
+    atomic_json(stop, {'stop_requested': True})
+    monkeypatch.setenv('JWST_BC_STOP_FILE', str(stop))
+    hooks = FlightLearningHooks(SimpleNamespace(runtime_metadata={}), FreeFlyerConfig())
+    hooks.before_action()
+    hooks.enabled = True
+    with pytest.raises(InterruptedError, match='stop requested'):
+        hooks.before_action()
+
+
 @pytest.mark.parametrize('policy,stage,dagger,enabled,expected_context', [
     ('scripted', 'collect/flights', False, True, None),
     ('bc', 'validate/final/bc', False, True, 'bc_validation'),

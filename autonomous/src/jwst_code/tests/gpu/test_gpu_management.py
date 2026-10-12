@@ -369,6 +369,12 @@ def test_profile_fingerprint_ignores_presentation_but_tracks_stage_execution(tmp
     write('autonomous/behavior_cloning/p3_train.py', 'training changed')
     assert workload_source_fingerprint(tmp_path, train) != train_before
     assert workload_source_fingerprint(tmp_path, optimize) == search_before
+    search_before = workload_source_fingerprint(tmp_path, optimize)
+    train_before = workload_source_fingerprint(tmp_path, train)
+    write('autonomous/behavior_cloning/batch_flight.py', 'batch execution changed')
+    assert workload_source_fingerprint(tmp_path, optimize) != search_before
+    assert workload_source_fingerprint(tmp_path, train) == train_before
+    search_before = workload_source_fingerprint(tmp_path, optimize)
     write('autonomous/environment/inspection_environment.py', 'physics changed')
     assert workload_source_fingerprint(tmp_path, optimize) != search_before
 
@@ -630,7 +636,9 @@ def test_profile_reuse_preserves_measurement_time_and_remeasures_invalid_evidenc
     assert read_json(previous / 'profile.json')['measured_at'] == profile['measured_at']
 
 
-def test_measurement_uses_official_active_window_utilization_not_device_snapshot_or_idle_tail(tmp_path, monkeypatch):
+@pytest.mark.parametrize('workers', [1, 4])
+def test_measurement_uses_official_active_window_utilization_not_device_snapshot_or_idle_tail(
+        tmp_path, monkeypatch, workers):
     from gpu import gpu_plan as module
     clock = [0.0]
     monkeypatch.setattr(module.time, 'monotonic', lambda: clock[0])
@@ -646,6 +654,8 @@ def test_measurement_uses_official_active_window_utilization_not_device_snapshot
         def __init__(self, command, **kwargs):
             self.probe = command[0] == 'official-probe'
             self.path = Path(command[-1]) if self.probe else None
+            if not self.probe:
+                assert kwargs['env']['JWST_GPU_WORKERS'] == '1'
         def poll(self):
             if clock[0] >= (120 if self.probe else 66):
                 self.returncode = 0
@@ -658,10 +668,11 @@ def test_measurement_uses_official_active_window_utilization_not_device_snapshot
             self.returncode = 0
             return 0
     def command(workload, output):
+        assert workload['training_memory_workers'] == workers
         atomic_json(output / 'unit.json', {'estimated_full_unit_seconds': 70})
         return ['real-workload-fixture']
     monkeypatch.setattr(module.subprocess, 'Popen', Process)
-    result = module.measure_point(tmp_path / 'point', 1, {}, run_unit=command, deadline=300)
+    result = module.measure_point(tmp_path / 'point', workers, {}, run_unit=command, deadline=300)
     assert result['gpu_util_pct'] == 80
     assert result['per_worker_vram_mib'] == 3000
     assert result['per_worker_host_mib'] == 500
@@ -865,6 +876,7 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     def numerical(source, output, **kwargs):
         assert source == str(dataset) and kwargs['training_data'] is prepared
         assert kwargs['evaluate_test'] is False and kwargs['epochs'] == 3
+        assert kwargs['memory_workers'] == 4
         assert {key: kwargs[key] for key in parameters} == parameters
         trained.append(output)
         clock[0] += 10
@@ -872,6 +884,7 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     monkeypatch.setattr(launcher.subprocess, 'run', native)
     monkeypatch.setattr(p3_train, 'train_candidate', numerical)
     workload = {'kind': 'simulation', 'recording': True, 'full_steps': 2000, 'unit_factor': 6,
+                'training_memory_workers': 4,
                 'independent_units': 4, 'identity': {'dagger_rounds': 2},
                 'config': {'controller': 'bc', 'checkpoint': 'learner.pt', 'u2_handoff': True},
                 'dagger_teacher_config': 'teacher.json',
@@ -885,3 +898,29 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     assert receipt['training_samples'][0]['elapsed_seconds'] == 10
     assert receipt['training_samples'][0]['aggregate_row_bound'] == 49000
     assert receipt['estimated_full_unit_seconds'] == pytest.approx(70 * 2 * 6 + 10 * 2 * 2 * 49)
+
+
+def test_training_profile_uses_sample_concurrency_for_residency_budget(tmp_path, monkeypatch):
+    """Both profiled batch extremes use the same per-process memory grant as actual parallel candidates."""
+    from launchers import run_gpu_task as launcher
+    from autonomous.behavior_cloning import p3_train
+
+    clock, batches = [0.0], []
+    prepared = object()
+    monkeypatch.setattr(launcher.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(p3_train, 'PreparedTrainingData', lambda *args: prepared)
+
+    def numerical(source, output, **kwargs):
+        assert kwargs['training_data'] is prepared and kwargs['memory_workers'] == 4
+        assert kwargs['training_data_device'] == 'auto'
+        batches.append(kwargs['batch_size'])
+        clock[0] += 35
+
+    monkeypatch.setattr(p3_train, 'train_candidate', numerical)
+    workload = {'kind': 'training', 'dataset': 'fixture', 'seed': 7, 'epochs': 6,
+                'training_memory_workers': 4, 'space': {
+                    'batch_size': {'choices': [32, 64]}, 'hidden_width': {'choices': [64]},
+                    'hidden_layers': {'choices': [2]}, 'history_steps': {'choices': [2]},
+                    'learning_rate': {'value': .001}, 'weight_decay': {'choices': [.0001]}}}
+    launcher.run_measurement_unit(workload, tmp_path)
+    assert batches == [32, 64]

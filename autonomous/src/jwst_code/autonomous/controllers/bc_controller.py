@@ -16,13 +16,13 @@ class BCFlightController:
     """Load one compatible policy and retain only its causal feature history."""
 
     def __init__(self, mission_cfg, checkpoint: str, *, device="cpu", checkpoint_payload=None,
-                 capture_inference=False):
+                 capture_inference=False, validate_on_device=False):
         """Check dynamics/units before any inference and prepare the same encoder used for demonstrations."""
         payload = read_checkpoint(checkpoint) if checkpoint_payload is None else checkpoint_payload
         if payload["mission_contract"] != mission_contract(mission_cfg):
             raise ValueError("BC checkpoint physics/observation contract differs from this flight configuration")
         self.model = model_from_checkpoint(payload, device=device)
-        self.encoder = HistoryEncoder(mission_cfg, payload["history_steps"])
+        self.encoder = HistoryEncoder(mission_cfg, payload["history_steps"], validate_on_device=validate_on_device)
         self.device = torch.device(device)
         self.capture_inference = bool(capture_inference)
         self.last_inference = None

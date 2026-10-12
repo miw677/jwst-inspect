@@ -22,7 +22,8 @@ from autonomous.environment.flight_math import (
     orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, sample_directions_in_cone,
 )
 from autonomous.environment.nbv_planner import NBVPlanner
-from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey
+from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey, TensorSurfaceSurvey
+from autonomous.environment.parameter_settings import parameter_rows
 from autonomous.environment.task_rules import (
     FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M,
     allowed_flight_commands, compute_maneuver_reward, compute_reward,
@@ -46,10 +47,11 @@ class InspectionEnvironment:
     def __init__(
         self, cfg: FreeFlyerConfig, num_envs: int = 1, device: str | torch.device = "cpu",
         *, visual_target_relative_m: tuple[float, float, float] = (0, 0, 0),
-        survey_geometry=None,
+        survey_geometry=None, runtime_config=None, tensor_survey=False,
     ) -> None:
         """Allocate task arrays; reset() selects the initial state and navigation goal."""
         self.mission_cfg = cfg
+        self._tensor_survey = tensor_survey
         self.step_dt = cfg.dt_s
         self.device = torch.device(device)
         self.num_envs = num_envs
@@ -86,7 +88,10 @@ class InspectionEnvironment:
         self.planner = NBVPlanner(cfg, self._surface_normals, num_envs, self.device)
         if cfg.inspection_target != "whole" and survey_geometry is None:
             raise ValueError("Regional inspection requires labelled survey geometry")
-        self.surface_survey = SurfaceSurvey(survey_geometry, cfg, num_envs) if survey_geometry is not None else None
+        self.surface_survey = None
+        if survey_geometry is not None:
+            self.surface_survey = (TensorSurfaceSurvey(survey_geometry, cfg, num_envs, self.device) if tensor_survey
+                                   else SurfaceSurvey(survey_geometry, cfg, num_envs))
 
         # Each accepted retreat gets an identity. The latest completion stays true until another retreat starts;
         # completed_count preserves all prior retreats. Event flags describe only one evaluated control step.
@@ -152,12 +157,17 @@ class InspectionEnvironment:
         self._collision_detected = None
         self._collision_monitor_available = False
         self._invalid_state = torch.zeros_like(self._had_violation)
+        self._batch_collision = None
+        if runtime_config is not None:
+            self.mission_cfg = runtime_config
+            self.planner.cfg = runtime_config
 
     # ====================================================================================================
     # EPISODE RESET
     # ====================================================================================================
     def reset(
         self, env_ids: torch.Tensor | None = None, *, seed: int = 0, preserve_terminal: bool = False,
+        sampling_device=None,
     ) -> TargetRelativeState:
         """Reset selected task histories and return initial kinematics for the caller to write into physics.
 
@@ -176,7 +186,7 @@ class InspectionEnvironment:
         self._delta_v_used_mps[env_ids] = 0
         if len(env_ids) == self.num_envs:
             self._command_queue.clear()
-        self._episode_step_limit[env_ids] = self.mission_cfg.episode_length_steps
+        self._episode_step_limit[env_ids] = parameter_rows(self.mission_cfg.episode_length_steps, env_ids)
         self._commanded_actions[env_ids] = 0
         self._applied_actions[env_ids] = 0
         self._wrench_sum[env_ids] = 0
@@ -189,7 +199,7 @@ class InspectionEnvironment:
         self._cycle_id[env_ids] = 1
         self.planner.reset(env_ids)
         if self.surface_survey is not None:
-            self.surface_survey.reset(env_ids.detach().cpu().numpy())
+            self.surface_survey.reset(env_ids if self._tensor_survey else env_ids.detach().cpu().numpy())
         self._hold_steps[env_ids] = 0
         self._phase[env_ids] = int(MissionPhase.APPROACH)
         self._inspection_started[env_ids] = False
@@ -222,16 +232,24 @@ class InspectionEnvironment:
 
         # Preserve the sampling order: direction, distance, then small inward speed.
         count = len(env_ids)
+        sampling_device = self.device if sampling_device is None else torch.device(sampling_device)
         initial_direction = sample_directions_in_cone(
             count, self.mission_cfg.approach_axis_xyz,
-            self.mission_cfg.corridor_half_angle_deg * 0.6, device=self.device,
+            self.mission_cfg.corridor_half_angle_deg * 0.6, device=sampling_device,
         )
-        self.planner.select_and_lock_goal(env_ids, initial_direction, self._covered)
-        initial_distance_m = torch.empty(count, device=self.device).uniform_(
+        self.planner.select_and_lock_goal(env_ids, initial_direction.to(self.device), self._covered)
+        initial_distance_m = torch.empty(count, device=sampling_device).uniform_(
             self.mission_cfg.approach_start_min_m, self.mission_cfg.approach_start_max_m
         )
         initial_quaternion_xyzw = torch.tensor((0., 0., 0., 1.), device=self.device).repeat(count, 1)
-        initial_speed_mps = torch.empty(count, device=self.device).uniform_(0.0, min(0.02, self.mission_cfg.velocity_limit_mps * 0.5))
+        speed_limit = parameter_rows(self.mission_cfg.velocity_limit_mps, env_ids)
+        if getattr(speed_limit, "ndim", 0):
+            initial_speed_mps = torch.rand(count, device=sampling_device)
+            initial_speed_mps *= speed_limit.to(sampling_device).clamp(max=0.04) * 0.5
+        else:
+            initial_speed_mps = torch.empty(count, device=sampling_device).uniform_(0.0, min(0.02, speed_limit * 0.5))
+        initial_direction = initial_direction.to(self.device)
+        initial_distance_m, initial_speed_mps = initial_distance_m.to(self.device), initial_speed_mps.to(self.device)
         return TargetRelativeState(
             initial_direction * initial_distance_m[:, None], initial_quaternion_xyzw,
             -initial_direction * initial_speed_mps[:, None], torch.zeros(count, 3, device=self.device),
@@ -283,7 +301,8 @@ class InspectionEnvironment:
         """Return desired camera pointing directions (N, 3) toward the visual target, in world axes."""
         target = self.visual_target.expand(self.num_envs, -1)
         if self.surface_survey is not None and self.mission_cfg.survey_mode == "regions":
-            active, _, points = self.surface_survey.guidance(self._phase.detach().cpu().numpy(), pointing=True)
+            active, _, points = self.surface_survey.guidance(
+                self._phase if self._tensor_survey else self._phase.detach().cpu().numpy(), pointing=True)
             mask = torch.as_tensor(active, device=self.device)
             # Correct camera translation so the optical centre, rather than the body origin, aims at the sample.
             offset = torch.as_tensor(self.surface_survey.geometry.camera_offset_m,
@@ -313,7 +332,8 @@ class InspectionEnvironment:
         observation[:, OBS_ABORT_REQUESTED] = self._abort_requested.to(observation)
         navigation = self.planner.goal_direction.detach().clone()
         if self.surface_survey is not None and self.mission_cfg.survey_mode == "regions":
-            active, directions, _ = self.surface_survey.guidance(self._phase.detach().cpu().numpy())
+            active, directions, _ = self.surface_survey.guidance(
+                self._phase if self._tensor_survey else self._phase.detach().cpu().numpy())
             mask = torch.as_tensor(active, device=self.device)
             navigation[mask] = torch.as_tensor(directions, dtype=navigation.dtype, device=self.device)[mask]
         return {
@@ -331,6 +351,7 @@ class InspectionEnvironment:
     # ====================================================================================================
     def request_flight_command(
         self, command: str, state: TargetRelativeState, *, episode_id: int | None = None, abort_id: int | None = None,
+        env_mask=None,
     ) -> dict[str, Any]:
         """Apply an eligible maneuver at the physical control boundary and return its acceptance status.
 
@@ -343,6 +364,8 @@ class InspectionEnvironment:
             return {"accepted": False, "command": command, "reason": "Automatic recovery is in progress"}
         delay = self.mission_cfg.command_delay_steps
         if delay > 0:
+            if env_mask is not None:
+                raise ValueError("Addressed batch commands currently require zero command delay")
             # Uplink delay (D.3): eligibility is judged on arrival, against the state the inspector is in then.
             # Delivered at the control boundary after step `due`, i.e. exactly `delay` steps later than an
             # immediate request made now.
@@ -352,7 +375,7 @@ class InspectionEnvironment:
             )
             return {"accepted": True, "command": command, "queued": True, "delay_steps": delay,
                     "due_step_id": due}
-        return self._apply_flight_command(command, state, episode_id=episode_id, abort_id=abort_id)
+        return self._apply_flight_command(command, state, episode_id=episode_id, abort_id=abort_id, env_mask=env_mask)
 
     def _deliver_due_commands(self, state: TargetRelativeState, step_id: int) -> None:
         """Apply queued ground commands due at or before step_id, oldest first, at a control boundary."""
@@ -368,7 +391,7 @@ class InspectionEnvironment:
 
     def _apply_flight_command(
         self, command: str, state: TargetRelativeState, *, episode_id: int | None = None,
-        abort_id: int | None = None,
+        abort_id: int | None = None, env_mask=None,
     ) -> dict[str, Any]:
         """Apply an eligible maneuver now; return acceptance, or the reason it no longer applies."""
         if self._recovery_state in ("retreat", "return"):
@@ -380,7 +403,9 @@ class InspectionEnvironment:
             eligible &= self._episode_id == int(episode_id)
         if abort_id is not None:
             eligible &= self._abort_id == int(abort_id)
-        if not eligible.any():
+        if env_mask is not None:
+            eligible &= env_mask
+        if env_mask is None and not eligible.any():
             return {"accepted": False, "command": command, "reason": "Flight state changed or command unavailable"}
         if command == "abort":
             self._begin_abort(eligible, state.position_m, state.linear_velocity_mps)
@@ -398,7 +423,7 @@ class InspectionEnvironment:
             self._pending_maneuver[eligible] = int(Maneuver.HOVER_INSPECT)
             self._hover_position_m[eligible] = 0
             self._phase[eligible] = int(MissionPhase.INSPECT)
-        return {"accepted": True, "command": command}
+        return {"accepted": eligible if env_mask is not None else True, "command": command}
 
     def flight_state(self, index: int = 0) -> dict[str, Any]:
         """Describe the current phase and legal controls, including the pre-action state used by capture."""
@@ -432,6 +457,14 @@ class InspectionEnvironment:
 
     def update_collision_observation(self, detected: bool | None, available: bool) -> None:
         """Receive this control step's real contact observation; absence of a monitor is explicitly unknown."""
+        if torch.is_tensor(detected):
+            if detected.shape != (self.num_envs,) or detected.dtype != torch.bool or available is not True:
+                raise ValueError("Batch contact observations require (N,) booleans and available monitors")
+            self._batch_collision = detected.to(self.device)
+            self._collision_monitor_available = True
+            self._collision_detected = None
+            return
+        self._batch_collision = None
         if type(available) is not bool or detected is not None and type(detected) is not bool:
             raise ValueError("Collision observation must be boolean or unknown")
         self._collision_monitor_available = available
@@ -441,7 +474,7 @@ class InspectionEnvironment:
         """Return authoritative interaction state without querying or changing physical state."""
         return {"recovery_state": self._recovery_state, "recovery_id": self._recovery_id,
                 "recovery_event": self._recovery_event, "recovery_failure": self._recovery_failure,
-                "collision_detected": self._collision_detected,
+                "collision_detected": self._batch_collision if self._batch_collision is not None else self._collision_detected,
                 "collision_monitor_available": self._collision_monitor_available}
 
     def note_runtime_failure(self, reason: str) -> dict[str, Any]:
@@ -515,16 +548,18 @@ class InspectionEnvironment:
         self._action_buffer[-1] = self._commanded_actions
         self._applied_actions = self._action_buffer[0].clone()
         self._ledger_pending = True
-        force = self._applied_actions[:, :3] * self.mission_cfg.max_thrust_n
-        torque = self._applied_actions[:, 3:] * self.mission_cfg.max_torque_nm
+        force = self._applied_actions[:, :3] * parameter_rows(self.mission_cfg.max_thrust_n, column=True)
+        torque = self._applied_actions[:, 3:] * parameter_rows(self.mission_cfg.max_torque_nm, column=True)
         if self.thrusters is None:
             return force, torque
         if quaternion_xyzw is None:
             raise ValueError("Physical thrusters require the current body quaternion")
         conjugate = quaternion_xyzw.clone()
         conjugate[:, :3] *= -1
-        force /= (torch.linalg.norm(force, dim=1, keepdim=True) / self.mission_cfg.max_thrust_n).clamp_min(1)
-        torque /= (torch.linalg.norm(torque, dim=1, keepdim=True) / self.mission_cfg.max_torque_nm).clamp_min(1)
+        force /= (torch.linalg.norm(force, dim=1, keepdim=True)
+                  / parameter_rows(self.mission_cfg.max_thrust_n, column=True)).clamp_min(1)
+        torque /= (torch.linalg.norm(torque, dim=1, keepdim=True)
+                   / parameter_rows(self.mission_cfg.max_torque_nm, column=True)).clamp_min(1)
         wrench_body = torch.cat((rotate_vectors_xyzw(conjugate, force),
                                  rotate_vectors_xyzw(conjugate, torque)), dim=1)
         self._applied_body_wrench = self.thrusters.advance(wrench_body)
@@ -538,7 +573,8 @@ class InspectionEnvironment:
 
         force = rotate_vectors_xyzw(quaternion_xyzw, self._applied_body_wrench[:, :3])
         torque = rotate_vectors_xyzw(quaternion_xyzw, self._applied_body_wrench[:, 3:])
-        action = torch.cat((force / self.mission_cfg.max_thrust_n, torque / self.mission_cfg.max_torque_nm), dim=1)
+        action = torch.cat((force / parameter_rows(self.mission_cfg.max_thrust_n, column=True),
+                            torque / parameter_rows(self.mission_cfg.max_torque_nm, column=True)), dim=1)
         if record:
             self._wrench_sum += action
             self._wrench_samples += 1
@@ -551,7 +587,7 @@ class InspectionEnvironment:
     # CONTROL-STEP EVALUATION
     # ====================================================================================================
     def step(
-        self, state: TargetRelativeState, step_count: torch.Tensor, *, step_id: int,
+        self, state: TargetRelativeState, step_count: torch.Tensor, *, step_id: int, active_mask=None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,).
 
@@ -561,6 +597,7 @@ class InspectionEnvironment:
         current_step_id = int(step_id)
         if current_step_id == self._last_evaluated_step_id:
             return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+        frozen = self._freeze_inactive_histories(active_mask) if active_mask is not None else []
         self._last_evaluated_step_id = current_step_id
         self.step_count = step_count.clone()
         if not self._recovery_event_pending:
@@ -607,6 +644,8 @@ class InspectionEnvironment:
         )
         if self._collision_detected is True or self._recovery_state == "failed":
             self._had_violation.fill_(True)
+        if self._batch_collision is not None:
+            self._had_violation |= self._batch_collision
         evaluation.task_success = episode_success(
             unique_coverage_fraction, self._had_violation,
             self._abort_id, self._abort_completed_count, self.mission_cfg.coverage_target,
@@ -634,7 +673,27 @@ class InspectionEnvironment:
                 key: value.clone() if hasattr(value, "clone") else value
                 for key, value in self._last_telemetry.items()
             }
+        for owner, name, mask, values in frozen:
+            current = getattr(owner, name)
+            current.copy_(torch.where(mask.reshape((-1,) + (1,) * (current.ndim - 1)), values, current))
         return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+
+    def _freeze_inactive_histories(self, active_mask):
+        """Preserve completed rows while explicit batch callers continue other episodes without auto-reset."""
+        inactive = ~active_mask
+        groups = [(self, (
+            "step_count", "_covered", "_unique_covered", "_cycle_id", "_hold_steps", "_phase",
+            "_inspection_started", "_abort_requested", "_abort_trigger_step", "_abort_id",
+            "_abort_completed_count", "_abort_succeeded", "_abort_event", "_return_event", "_pending_maneuver",
+            "_maneuver_completed_events", "_maneuver_failed_events", "_had_violation", "_departure_tangent",
+            "_orbit_normal", "_hover_position_m", "_thruster_impulse_ns", "_propellant_used_kg", "_delta_v_used_mps")),
+            (self.planner, ("goal_direction", "goal_index", "goal_reached_event", "_patrol_active", "_patrol_covered"))]
+        if self.surface_survey is not None:
+            if not self._tensor_survey:
+                raise ValueError("Active-row stepping requires the explicit tensor survey backend")
+            groups.append((self.surface_survey, ("covered", "attempted", "goal", "goal_age_s", "next_measurement_s")))
+        return [(owner, name, inactive, getattr(owner, name).clone())
+                for owner, names in groups for name in names]
 
     def _update_surface_survey(self, state, whole_coverage, terminated) -> None:
         """Measure the current optical view, then select guidance for the next action after scoring this one."""
@@ -645,11 +704,13 @@ class InspectionEnvironment:
         # Transfer one small state snapshot; target geometry and coverage remain shared CPU-side data.
         axes = torch.eye(3, dtype=state.position_m.dtype, device=self.device)
         rotations = torch.stack([rotate_vectors_xyzw(state.quaternion_xyzw, axis.expand(self.num_envs, -1))
-                                 for axis in axes], dim=2).detach().cpu().numpy()
-        positions = state.position_m.detach().cpu().numpy()
-        phases = self._phase.detach().cpu().numpy().copy()
-        phases[terminated.detach().cpu().numpy()] = -1
-        self.surface_survey.observe(positions, rotations, phases, self.step_count.cpu().numpy() * self.step_dt)
+                                 for axis in axes], dim=2).detach()
+        positions, phases = state.position_m.detach(), self._phase.clone()
+        phases[terminated] = -1
+        times = self.step_count * self.step_dt
+        if not self._tensor_survey:
+            positions, rotations, phases, times = [v.cpu().numpy() for v in (positions, rotations, phases, times)]
+        self.surface_survey.observe(positions, rotations, phases, times)
         fractions = self.surface_survey.fractions()
         for i, name in enumerate(REGION_COLUMNS):
             self._last_telemetry[name] = torch.as_tensor(fractions[:, i], device=self.device)
@@ -660,7 +721,8 @@ class InspectionEnvironment:
             sample_ids = torch.as_tensor(self.surface_survey.goal, device=self.device)
             self._last_telemetry["navigation_goal_index"][mask] = self.mission_cfg.view_candidates + sample_ids[mask]
             self._last_telemetry["nbv_goal_reached_event"][mask] = False
-            self.surface_survey.plan(positions, phases, whole_coverage.detach().cpu().numpy())
+            self.surface_survey.plan(positions, phases, whole_coverage if self._tensor_survey
+                                     else whole_coverage.detach().cpu().numpy())
 
     def _advance_task_state(
         self, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
@@ -715,6 +777,8 @@ class InspectionEnvironment:
         evaluation.terminated = (evaluation.outside_range.clone() if tolerant else evaluation.terminated)
         if self._collision_detected is True and not tolerant:
             evaluation.terminated.fill_(True)
+        if self._batch_collision is not None and not tolerant:
+            evaluation.terminated |= self._batch_collision
         evaluation.terminated |= self._invalid_state
         if recovering:
             if bool(evaluation.terminated.any()):
@@ -838,7 +902,7 @@ class InspectionEnvironment:
             impulse = (self.thrusters.on_time_s.double() * self.thrusters.thrust.double()).sum(dim=1)
             used = impulse / (self.thrusters.model["specific_impulse_s"] * STANDARD_GRAVITY_MPS2)
         else:
-            force = self._applied_actions[:, :3].double() * self.mission_cfg.max_thrust_n
+            force = self._applied_actions[:, :3].double() * parameter_rows(self.mission_cfg.max_thrust_n, column=True)
             impulse = torch.linalg.norm(force, dim=1) * self.step_dt
             used = torch.zeros_like(impulse)
         mass_kg = self.mission_cfg.mass_kg - self._propellant_used_kg
@@ -896,7 +960,8 @@ class InspectionEnvironment:
         """Measure effort/pointing, settle request outcomes, then calculate reward and termination codes."""
         cfg = self.mission_cfg
         translation_effort_ns, attitude_effort_nms = applied_action_effort(
-            self._applied_actions, cfg.max_thrust_n, cfg.max_torque_nm, self.step_dt
+            self._applied_actions, parameter_rows(cfg.max_thrust_n, column=True),
+            parameter_rows(cfg.max_torque_nm, column=True), self.step_dt
         )
         angular_speed_radps = torch.linalg.norm(state.angular_velocity_radps, dim=1)
         angular_velocity_violation = angular_speed_radps > cfg.angular_velocity_limit_radps
@@ -921,6 +986,8 @@ class InspectionEnvironment:
             termination[evaluation.keepout_violation & ~evaluation.terminated & ~time_out] = int(TerminationCode.NONE)
         if self._collision_detected is True:
             termination[evaluation.terminated] = int(TerminationCode.COLLISION)
+        if self._batch_collision is not None:
+            termination[self._batch_collision & evaluation.terminated] = int(TerminationCode.COLLISION)
         if self._recovery_state == "failed":
             termination[evaluation.terminated | time_out] = int(TerminationCode.RECOVERY_FAILED)
         termination[self._invalid_state] = int(TerminationCode.INVALID_STATE)
