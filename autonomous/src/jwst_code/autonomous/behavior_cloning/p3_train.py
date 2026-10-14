@@ -18,6 +18,7 @@ from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.p2_dataset import load_demonstrations, reframe_demonstrations
 from autonomous.behavior_cloning.bc_model import BCNetwork, CHECKPOINT_SCHEMA, FEATURE_SCHEMA, FRAME_SIZE
 from autonomous.behavior_cloning.automl_settings import DEFAULT_LEARNING_RATE
+from autonomous.evaluation.training_provenance import bc_training_environment, write_training_sidecar
 
 
 def split_episodes(episodes: list[dict], seed: int) -> dict[str, list[dict]]:
@@ -163,9 +164,14 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
         "planning_parameters": manifest.get("planning_parameters", {}),
         "closed_loop_validation": "not_run",
     }
+    provenance_config = manifest.get("provenance", {}).get("run_config")
+    payload["training_env"] = bc_training_environment(
+        payload, scene=provenance_config.get("scene") if isinstance(provenance_config, dict) else None,
+    )
     temporary = output / "policy.pt.tmp"
     torch.save(payload, temporary)
     temporary.replace(output / "policy.pt")
+    write_training_sidecar(output / "policy.pt", payload["training_env"])
     report = {key: value for key, value in payload.items() if key != "state_dict"}
     report.update(dataset=str(data.source), seed=seed, split_seed=split_seed, weight_decay=weight_decay,
                   test_status="evaluated" if evaluate_test else "reserved_for_final_selection",

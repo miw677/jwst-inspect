@@ -58,6 +58,15 @@ def _read_position(record: dict[str, Any]) -> np.ndarray:
     )
 
 
+# Phases whose steps count toward standoff and camera quality; retreat and return are excluded.
+NOMINAL_INSPECTION_PHASES = frozenset({"hold", "inspect", "hover", "complete"})
+
+
+def is_nominal_inspection_step(row: dict[str, Any]) -> bool:
+    """Return whether a step belongs to the nominal standoff band used by every standoff statistic."""
+    return row.get("phase") in NOMINAL_INSPECTION_PHASES and not _read_flag(row, "abort_requested")
+
+
 # ========================================================================================================
 # COMPLETE-EPISODE METRICS
 # ========================================================================================================
@@ -203,7 +212,7 @@ class OnlineEpisodeMetrics:
         self.previous_position = position
 
         # Include manual hover in inspection quality; retreat/return remain outside the nominal distance band.
-        nominal = phase in {"hold", "inspect", "hover", "complete"} and not _read_flag(row, "abort_requested")
+        nominal = is_nominal_inspection_step(row)
         pointing = _read_scalar(row, "camera_pointing_error_deg", math.nan)
         if nominal:
             if "standoff_error_m" in row:
@@ -423,6 +432,57 @@ def compute_gate_summary(
         "mean_camera_aligned_fraction": float(np.mean(aligned_fractions)) if aligned_fractions else math.nan,
         "worst_episode_p95_pointing_error_deg": max(pointing_p95_values) if pointing_p95_values else math.nan,
     }
+
+
+# ========================================================================================================
+# BOOTSTRAP CONFIDENCE INTERVALS
+# ========================================================================================================
+def bootstrap_mean_ci(values, *, resamples: int = 1000, level: float = 0.95, seed: int = 0):
+    """Return (mean, low, high) from a percentile bootstrap over episodes; bounds are NaN below two samples.
+
+    The resampling unit is the episode. One function serves the pilot (I.4) and the full evaluation (J.5).
+    """
+    values = np.asarray([v for v in values if math.isfinite(float(v))], dtype=float)
+    if not values.size:
+        return math.nan, math.nan, math.nan
+    point = float(values.mean())
+    if values.size < 2:
+        return point, math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    means = values[rng.integers(0, values.size, (resamples, values.size))].mean(axis=1)
+    tail = (1.0 - level) / 2.0 * 100.0
+    return point, float(np.percentile(means, tail)), float(np.percentile(means, 100.0 - tail))
+
+
+def bootstrap_gap_ci(baseline, treatment, *, paired: bool, resamples: int = 1000, level: float = 0.95,
+                     seed: int = 0):
+    """Return (gap, low, high) for mean(treatment) - mean(baseline) with a percentile episode bootstrap.
+
+    Paired inputs must be aligned (same seed at the same index) and are resampled jointly; unpaired inputs
+    are resampled independently. Non-finite values are dropped (pairwise when paired).
+    """
+    a, b = np.asarray(baseline, dtype=float), np.asarray(treatment, dtype=float)
+    if paired:
+        if a.shape != b.shape:
+            raise ValueError("Paired bootstrap needs aligned arrays of equal length")
+        keep = np.isfinite(a) & np.isfinite(b)
+        a, b = a[keep], b[keep]
+    else:
+        a, b = a[np.isfinite(a)], b[np.isfinite(b)]
+    if not a.size or not b.size:
+        return math.nan, math.nan, math.nan
+    gap = float(b.mean() - a.mean())
+    if min(a.size, b.size) < 2:
+        return gap, math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    if paired:
+        index = rng.integers(0, a.size, (resamples, a.size))
+        gaps = (b[index] - a[index]).mean(axis=1)
+    else:
+        gaps = (b[rng.integers(0, b.size, (resamples, b.size))].mean(axis=1)
+                - a[rng.integers(0, a.size, (resamples, a.size))].mean(axis=1))
+    tail = (1.0 - level) / 2.0 * 100.0
+    return gap, float(np.percentile(gaps, tail)), float(np.percentile(gaps, 100.0 - tail))
 
 
 # ========================================================================================================

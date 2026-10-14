@@ -223,3 +223,19 @@ def test_independent_safety_failure_cannot_qualify_an_automatic_run():
     assert not episode["task_success"] and episode["safety_failed"]
     gate = compute_gate_summary([episode], standoff_target_m=15., min_episodes=1, require_abort_episode=False)
     assert gate["gate_green"] is False and not gate["checks"]["no_recorded_safety_failure"]
+
+
+def test_nominal_step_rule_is_shared_by_episode_metrics_and_reports():
+    from autonomous.evaluation.metrics import NOMINAL_INSPECTION_PHASES, is_nominal_inspection_step
+
+    assert NOMINAL_INSPECTION_PHASES == {"hold", "inspect", "hover", "complete"}
+    for phase in NOMINAL_INSPECTION_PHASES:
+        assert is_nominal_inspection_step({"phase": phase, "abort_requested": False})
+        assert is_nominal_inspection_step({"phase": phase, "abort_requested": "False"})  # CSV text
+        assert not is_nominal_inspection_step({"phase": phase, "abort_requested": "True"})
+    for phase in ("approach", "abort", "outer_orbit", "return", None):
+        assert not is_nominal_inspection_step({"phase": phase, "abort_requested": False})
+    # Episode standoff statistics use the same rule: the abort-phase step is excluded from the MAE.
+    metrics = compute_episode_metrics([_record(1, 15.5, .2), _record(2, 30.0, .3, phase="abort", abort_requested=True)],
+                                      standoff_target_m=15.0, coverage_target=.35)
+    assert metrics["standoff_mae_m"] == pytest.approx(0.5)

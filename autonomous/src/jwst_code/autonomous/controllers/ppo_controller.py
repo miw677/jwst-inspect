@@ -11,6 +11,7 @@ import hashlib
 from pathlib import Path
 
 from autonomous.environment.definitions import ACTION_SIZE, OBSERVATION_SIZE, OBSERVATION_VERSION
+from autonomous.evaluation.training_provenance import ppo_training_environment
 
 
 def checkpoint_files(checkpoint) -> tuple[Path, Path]:
@@ -70,6 +71,8 @@ class PPOFlightController:
             "evaluation_view_planner": "fibonacci_sphere_nbv",
             "attitude_controller": "learned_state_policy",
             "user_maneuver_controller": "scripted" if self.maneuver_controller is not None else "unavailable",
+            # RSL-RL trains outside this package; launchers.record_training_env writes the sidecar.
+            "training_env": ppo_training_environment(checkpoint_path),
         }
         self.reset()
 
