@@ -1257,6 +1257,28 @@ it; stop the printed owned Slurm job with `scancel <job-id>`. Completed checkpoi
 For a preparation coordinator, its cleanup also cancels its owned measurement/worker jobs. Dependencies
 are checked in the selected environment; this launcher never installs or upgrades packages.
 
+### Long training on the long partition (resumable segments)
+
+A multi-day training runs as a **campaign**: one root, many trainer processes (segments), each resuming from the
+newest durable checkpoint of the previous one. A requeue, a cancelled job or a resubmission of the same root continues
+where it stopped; updates already saved are not trained again.
+
+```bash
+# Create the campaign (CPU, no job). The training flags are the same as run_ppo_training.
+python -m launchers.run_ppo_campaign init --root /data/scratch/$USER/ppo/seed-050 --scene jwst --seed 50 \
+    --total-iterations 4000 --segment-iterations 400 --gpu-slices 4
+# Run it on long with the same slice count and a measured plan; resubmit the same command to continue.
+sbatch --gres=shard:4 --comment="$(jwst-gpu-plan comment plan.json)" -o /data/scratch/$USER/ppo/seed-050/job_%j.log \
+    sbatch/train_ppo_long.sbatch /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign status --root /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign curves --root /data/scratch/$USER/ppo/seed-050 --out /data/scratch/$USER/ppo/seed-050/curves.csv
+```
+
+Layout: `campaign.json` (request and target), `heartbeat.json` (progress and liveness), `segments/seg_NNN/`
+(an ordinary training run each, plus `segment.json`). **Retention:** `--retain-last N` keeps every segment final
+checkpoint plus the newest N periodic ones and deletes older periodic checkpoints after each segment; the default 0
+keeps every checkpoint. A sweep is one campaign root per seed. Code: `autonomous/ppo/campaign.py`.
+
 ## BC saved results and recovery demonstrations
 
 Each of the five result areas has its own **History** selector. Pick a dated Dashboard or CLI record to see
