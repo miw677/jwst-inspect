@@ -71,6 +71,7 @@ def run_isaac_simulation(args: argparse.Namespace, *, run_config: dict | None, s
                               and learning.dagger_teacher is None else None),
             manual_controller=flight.manual_controller, lighting=flight.lighting,
             on_transition_start=flight.on_transition_start if flight.handoff is not None else None,
+            on_episode_recorded=flight.on_episode_recorded if flight.case_publisher is not None else None,
         )
         flight.dataset_status = getattr(flight.recorder, "state", "completed")
         learning.write_assessment(result, flight.controller, flight.environment.mission_cfg)
@@ -92,6 +93,7 @@ class _IsaacFlightRun:
         self.group2_capture = self.manual_controller = self.lighting = self.flight_panel = None
         self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
         self.handoff = self.captured_frame = None
+        self.case_publisher = None
         self.automatic_capture = self.photo_available = self.diagnostic_saved = False
         self.dataset_status, self.dataset_error = "failed", ""
 
@@ -118,6 +120,12 @@ class _IsaacFlightRun:
         self.args.runtime_metadata.update(policy_metadata)
         self.args.runtime_metadata["policy_device"] = str(getattr(self.controller, "device", self.environment.device))
         self.learning = FlightLearningHooks(self.args, self.cfg.mission)
+        case_request = os.environ.get('JWST_BC_CASE_REQUEST')
+        if case_request:
+            from interface.isaac.isaac_bc_cases import ProcessCasePublisher
+
+            self.case_publisher = ProcessCasePublisher(case_request, self.learning.plan)
+            self.case_publisher.install_stop_handlers()
         if hasattr(self.controller, "policy_cfg"):
             self.args.runtime_metadata["effective_scripted_parameters"] = asdict(self.controller.policy_cfg)
 
@@ -348,6 +356,12 @@ class _IsaacFlightRun:
         if self.group2_capture is not None:
             self.group2_capture.end_episode(completed=completed)
 
+    def on_episode_recorded(self, episode, completed):
+        """Publish immutable case outputs only after the common recorder finalized this episode."""
+        if completed:
+            self.case_publisher.publish(episode, recorder=self.recorder, learning=self.learning,
+                                        controller=self.controller, mission=self.environment.mission_cfg)
+
     def record_failure(self, exc):
         """Save partial flight/recovery state using only completed physical rows for operator counters."""
         self.dataset_status = "failed"
@@ -377,7 +391,7 @@ class _IsaacFlightRun:
         """
         try:
             with ExitStack() as cleanup:
-                for resource in (self.solar_log, self.solar_view, self.group2_capture, self.control):
+                for resource in (self.case_publisher, self.solar_log, self.solar_view, self.group2_capture, self.control):
                     if resource is not None:
                         cleanup.callback(resource.close)
                 if self.control is not None and self.flight_panel is not None:

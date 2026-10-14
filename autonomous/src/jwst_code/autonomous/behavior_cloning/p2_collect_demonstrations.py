@@ -12,11 +12,11 @@ import random
 import shutil
 from pathlib import Path
 
-from autonomous.environment.definitions import MissionPhase
+from autonomous.environment.definitions import MAX_EPISODE_STEPS, MissionPhase
 from autonomous.environment.flight_math import compute_camera_pointing
 
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
-from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, validate_episode_count
+from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, max_case_steps, validate_episode_count
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, raise_if_stopping, scientific_options
 
@@ -158,7 +158,7 @@ def collect_demonstrations(reference, options, folder, *, services):
     base_steps = config["episode_length_steps"]
     limits = read_json(teacher / "acceptance_limits.json")
     atomic_json(folder / "collection_budget.json", {"mode": "actual_maneuver_time", "base_steps": base_steps,
-                "hard_cap_steps": min(base_steps * 3, 864000)})
+                "hard_cap_steps": max_case_steps(base_steps)})
     completed_rounds = 0
     for round_index in range(COLLECTION_ROUNDS):
         raise_if_stopping()
@@ -196,19 +196,17 @@ def collect_demonstrations(reference, options, folder, *, services):
                     "active_batch": batch.name, "recorded_before_batch": len(manifest["episodes"]) if manifest else 0,
                     "last_rejections": [e for e in (manifest or {}).get("episodes", []) if not e["qualified"]][-3:]})
         round_name = f"round_{round_index + 1:02d}_cases"
-        if checkpoint.load(round_name) is None:
+        uncommitted = checkpoint.load(round_name) is None
+        if uncommitted:
             flight.run(batch, parameters, scenarios)
-            received = read_json(batch / "dataset/manifest.json")
-            if (not received or received.get("status") != "completed"
-                    or received.get("admission_policy") != "safe_demonstrations"):
-                raise ValueError("Collection did not produce a complete demonstration recording")
-            checkpoint.commit(round_name, {"batch": str(batch)}, artifact_paths=[batch / "dataset"])
         # Rebuild in original round/case order from committed batches. The aggregate manifest is
         # published last, so a crash during copying cannot duplicate a case or increment a quota twice.
         received = read_json(batch / "dataset/manifest.json")
         if (not received or received.get("status") != "completed"
                 or received.get("admission_policy") != "safe_demonstrations"):
             raise ValueError("Collection did not produce a complete demonstration recording")
+        if uncommitted:
+            checkpoint.commit(round_name, {"batch": str(batch)}, artifact_paths=[batch / "dataset"])
         if any(entry["qualified"] for entry in received["episodes"]):
             load_demonstrations(batch / "dataset")
         if manifest is None:
@@ -268,8 +266,8 @@ def demonstration_scenarios(seed: int, family: str, count: int, *, base_steps: i
     """Freeze varied cycle counts/order and base-clock trigger points; actual flights supply extra steps."""
     if family not in COLLECTION_FAMILIES or type(count) is not int or count < 1:
         raise ValueError('Choose a supported collection family and positive count')
-    if type(base_steps) is not int or not 100 <= base_steps <= 864000:
-        raise ValueError('Collection requires a base budget in [100, 864000]')
+    if type(base_steps) is not int or not 100 <= base_steps <= MAX_EPISODE_STEPS:
+        raise ValueError(f'Collection requires a base budget in [100, {MAX_EPISODE_STEPS}]')
     randomizer = random.Random(seed)
     result = []
     for episode in range(count):

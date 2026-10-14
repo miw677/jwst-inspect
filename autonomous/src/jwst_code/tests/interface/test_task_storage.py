@@ -238,6 +238,16 @@ def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_pa
     store.record_model_validation(published, comparison, False)
     assert verify_reference(reference) == published
     assert json.loads((published / 'model_info.json').read_text())['validation_status'] == 'failed'
+    compatibility = task / 'cpu_compatibility/comparison.json'
+    atomic_json(compatibility, {'purpose': 'cpu_compatibility', 'flight_backend': 'process', 'qualified': True})
+    before = (published / 'training_report.json').read_bytes()
+    store.record_model_validation(published, compatibility, True)
+    info = json.loads((published / 'model_info.json').read_text())
+    assert info['validation_status'] == 'failed' and info['validation_comparison'] == str(comparison)
+    assert info['validations']['cpu_compatibility']['process']['status'] == 'qualified'
+    assert (published / 'training_report.json').read_bytes() == before
+    store.record_model_validation(source, compatibility, True)
+    assert not (source / 'model_info.json').exists()
     (source / 'policy.pt').write_bytes(b'changed')
     with pytest.raises(ValueError, match='already owns'):
         store.publish_model(source, stage='train', task_id=task_id)

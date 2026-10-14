@@ -474,3 +474,24 @@ def test_batch_study_uses_measured_baseline_before_batched_candidates(tmp_path):
     assert result["teacher_exported"]
     assert calls[:3] == [("single", 4), ("batch", 3), ("batch", 2)]
     assert calls[3:] == [("single", 8), ("single", 8)]
+
+
+def test_gpu_search_qualifies_teacher_on_independent_gpu_cases(tmp_path):
+    calls = []
+
+    class Runner:
+        def __init__(self, backend):
+            self.settings = {'flight_backend': backend}
+
+        def run(self, directory, parameters, scenarios):
+            calls.append((self.settings['flight_backend'], {case['seed'] for case in scenarios}))
+            return measured_times(scenarios)
+
+    settings = example_settings(scene='simple')
+    settings['budget'] = 1
+    result = run_study(settings, tmp_path / 'study', runner=Runner('gpu_batch'))
+    assert result['teacher_exported']
+    assert [backend for backend, _ in calls] == ['gpu_batch', 'gpu_batch']
+    assert [len(seeds) for _, seeds in calls] == [4, 8]
+    assert calls[0][1].isdisjoint(calls[1][1])
+    assert result['validation']['execution'] == {'search_backend': 'gpu_batch', 'validation_backend': 'gpu_batch'}

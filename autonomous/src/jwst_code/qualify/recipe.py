@@ -86,6 +86,11 @@ SMOKES = (
     Flight("smoke-roman", "roman", 50, compare_with_baseline=False),
     # The U2 handoff export for Group 2, headless (records only, no images).
     Flight("smoke-u2", "jwst", 50, extra_args=("--u2-handoff",), compare_with_baseline=False),
+    # Valve vehicle with the Scripted propellant-saving deadbands on (D.6 follow-up).
+    Flight("smoke-propellant-saver", "jwst", 50, extra_args=(
+        "--published-thrusters", "--set", "scripted.velocity_deadband_mps=0.002",
+        "--set", "scripted.attitude_deadband_deg=1.0", "--set", "scripted.angular_rate_deadband_radps=0.002",
+    ), compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -96,6 +101,7 @@ SMOKE_EXPECTATIONS = {
     "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
+    "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
 }
 
 

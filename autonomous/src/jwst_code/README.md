@@ -367,7 +367,7 @@ jwst_code/
 │  │  ├─ native_flight_runner.py          # Isolated BC native child processes and bounded cleanup
 │  │  ├─ bc_search_runner.py         # BC search/collection/DAgger/validation batches and case receipts
 │  │  ├─ isaac_bc_search.py          # Shared BC GPU scene assembly and independent contact observations
-│  │  ├─ isaac_bc_cases.py           # One headless Isaac application for sequential checkpointed BC cases
+│  │  ├─ isaac_bc_cases.py           # Complete-case receipts from the original native episode lifecycle
 │  │  ├─ isaac_learning.py                # BC/DAgger sample and assessment callbacks
 │  │  ├─ isaac_ppo_training.py            # Native PPO training environment and runner adaptation
 │  │  ├─ isaac_simulation_adapter.py        # Shared flight assembly, callbacks and reusable native sessions
@@ -771,16 +771,19 @@ budgets compare additional proposals. Initial exploration is derived within the 
 **Stage 1 parameter batches:** `search_batch_size` (Dashboard: **Parameter batch size**;
 CLI: `--search-batch-size`) defaults to **1**, proposing one parameter set at a time.
 Values **2-8** propose that many candidates before feeding their measured results back to TPE.
+New BC tasks use **GPU batch** flights; parameter batch size controls proposals, not the backend.
 The starting parameter set must qualify first. Each candidate/scenario has independent task state,
 seed, maneuver scheduler, contact monitor and recordings. A single Isaac process batches the Scripted
 controller, task/safety rules, NBV, regional visibility and PhysX on CUDA. Search proposals, native contact
-callbacks and buffered recording/assessment remain on CPU. Held-out validation uses the same backend and never exceeds the measured
-scene capacity. Failures leave the proposals pending for explicit resume; no failure is turned into
+callbacks and buffered recording/assessment remain on CPU. Managed teacher qualification, candidate
+development and final held-out model assessment all use the same selected GPU physics backend.
+Failures leave the proposals pending for explicit resume; no failure is turned into
 an invented flight score. Search trajectories can differ from sequential TPE.
 
-This optional path currently supports ideal-actuation searches without solar dynamics, CW, sensor
-noise or ground-command delay. Unsupported settings fail explicitly. `flight_backend=gpu_batch` extends
-the same executor to collection, DAgger and validation. `batch_environments` controls physical capacity
+The BC GPU path supports ideal actuation without solar dynamics, CW, sensor noise or ground-command
+delay. Unsupported settings fail explicitly. The same executor serves collection, DAgger and all BC
+validation flights. A separate CPU compatibility task evaluates one frozen model without changing its
+training result or selecting another candidate. `batch_environments` controls physical capacity
 separately from search proposals. Ordinary flights and PPO keep their existing execution. Case outputs
 use stable identities and immutable attempts, with compatible aggregate metrics at the original stage paths.
 The resource profiler measures the actual GPU batch. Throughput depends on the scene and batch size;
@@ -793,9 +796,21 @@ single-writer ownership. `training_checkpoint.py` persists model, Adam, RNG/samp
 history together; `training_data.py` supplies the same sampled rows from VRAM or bounded pinned transfers.
 `p3_train.py` owns loss/validation reductions and final inference export. Stage/round orchestration remains
 in the existing p1–p5 modules; p5 caches matching teacher flights separately for development and final tests.
-CLI `--resume-learning` and Dashboard **Resume saved run** call the same managed recovery path.
+CLI `--check-recovery` / `--resume-learning` and Dashboard history selection / **Resume saved run**
+share `LearningTasks.recovery()` and the managed recovery path. Saved-progress metadata stays cheap to
+poll; explicit selection verifies files and reports any fallback generation before submission.
 Changed training recipes require a new single-model run with explicit `--continue-from`; old data/source
 identities cannot silently pass as the same experiment. See HOW_TO_USE for supported settings and limits.
+
+Case receipts preserve the original process lifecycle: equal-budget cases with one worker still reuse one
+environment through ordinary episode reset. They do not select a separate per-case stage-construction path.
+Training initialization records parent identity and fixed CPU normalization before epoch zero, allowing an
+interrupted first index publication to recover safely. Exact recovery reuses normalization and the recorded
+data placement/numerical settings; missing committed history is rejected. AutoML workers handle stop signals
+at complete epoch boundaries. GPU memory grants are supplied by launchers, not imported into the training core.
+Shared scenario/step-budget and surface-observation definitions serve scalar and tensor execution; completed
+batch rows are retired through the shared physics bridge. These guarantees require the corresponding native
+and default-flight qualification checks; unit tests alone do not establish flight quality or CPU/GPU equivalence.
 
 Every set flies each selected scenario as a separate episode; four selected scenarios and 500 sets
 therefore mean 2,000 search episodes, with additional qualification flights. Inspection has no scheduled

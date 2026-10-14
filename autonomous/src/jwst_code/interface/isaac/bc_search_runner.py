@@ -61,6 +61,7 @@ def measure_search_batch(workload, output):
     from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
 
     settings = deepcopy(workload['bc_search_settings'])
+    settings['timeout_seconds'] = workload.get('timeout_seconds', 86400)
     steps = workload['full_steps']
     capacity = workload['batch_environments']
     original = settings['scenarios']
@@ -222,7 +223,7 @@ class BatchSearchRunner(NativeFlightRunner):
         return True
 
 
-def validate_batch_capabilities(config, arguments=()):
+def validate_batch_capabilities(config, arguments=(), *, mission=None):
     """Refuse unsupported combinations before Isaac starts, without silently disabling requested features."""
     if config.get('controller') not in ('scripted', 'bc'):
         raise ValueError('GPU BC batches support only Scripted and BC policies')
@@ -230,6 +231,15 @@ def validate_batch_capabilities(config, arguments=()):
         raise ValueError('GPU BC batches require headless flights without capture or solar dynamics')
     if config.get('u2_handoff'):
         raise ValueError('GPU BC batches do not support U2 handoff; choose the process flight backend')
+    for source in (config, config.get('mission', {}), mission):
+        if source is None:
+            continue
+        value = source.get if isinstance(source, dict) else lambda key, default=None: getattr(source, key, default)
+        if (value('thruster_model') or value('relative_motion_model', 'none') != 'none'
+                or value('relative_motion', 'none') != 'none' or value('sensor_noise_std', 0)
+                or value('command_delay_steps', 0) or value('observation_delay_steps', 0)
+                or value('external_dynamics')):
+            raise ValueError('GPU BC batches require ideal actuation without orbital dynamics, noise or delays')
     allowed = {'--bc-dataset-dir', '--bc-history-steps', '--bc-dagger-teacher-config'}
     if len(arguments) % 2 or any(arguments[index] not in allowed for index in range(0, len(arguments), 2)):
         raise ValueError('Unsupported GPU batch runtime arguments')

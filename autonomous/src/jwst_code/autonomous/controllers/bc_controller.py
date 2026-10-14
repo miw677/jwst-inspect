@@ -10,6 +10,7 @@ import torch
 from autonomous.behavior_cloning.bc_model import (
     HistoryEncoder, contract_hash, mission_contract, model_from_checkpoint, read_checkpoint,
 )
+from autonomous.evaluation.training_provenance import bc_training_environment
 
 
 class BCFlightController:
@@ -30,7 +31,9 @@ class BCFlightController:
                          "bc_feature_schema": payload["feature_schema"], "bc_history_steps": payload["history_steps"],
                          "bc_contract_hash": contract_hash(payload["mission_contract"]),
                          "bc_maneuver_policy": "learned_no_scripted_fallback",
-                         "bc_training_source": payload.get("training_source", "unknown")}
+                         "bc_training_source": payload.get("training_source", "unknown"),
+                         # Older checkpoints predate the stored record; derive it from their own splits.
+                         "training_env": payload.get("training_env") or bc_training_environment(payload)}
 
     def reset(self, mask=None) -> None:
         """Clear per-episode history, including previous actions and any optional vector reset mask."""

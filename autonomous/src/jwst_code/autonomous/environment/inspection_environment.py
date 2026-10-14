@@ -13,7 +13,7 @@ import math
 import torch
 
 from autonomous.environment.definitions import (
-    ACTION_SIZE, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY,
+    ACTION_SIZE, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, MAX_EPISODE_STEPS, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY,
     OBS_POSITION, PHASE_NAMES, FreeFlyerConfig, Maneuver, MissionEvaluation, MissionPhase, MissionProgress,
     TargetRelativeState, TerminationCode, build_telemetry,
 )
@@ -133,6 +133,11 @@ class InspectionEnvironment:
         self._propellant_used_kg = torch.zeros_like(self._thruster_impulse_ns)
         self._delta_v_used_mps = torch.zeros_like(self._thruster_impulse_ns)
         self._ledger_pending = False
+        # Propellant reserve: latched once triggered in an episode; the event marks the triggering step and the
+        # stop marks arrival at the holding orbit, which ends the run.
+        self._propellant_reserve = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
+        self._propellant_reserve_event = torch.zeros_like(self._propellant_reserve)
+        self._propellant_reserve_stop = torch.zeros_like(self._propellant_reserve)
 
         self.thrusters = None
         self._applied_body_wrench = None
@@ -184,6 +189,9 @@ class InspectionEnvironment:
         self._thruster_impulse_ns[env_ids] = 0
         self._propellant_used_kg[env_ids] = 0
         self._delta_v_used_mps[env_ids] = 0
+        self._propellant_reserve[env_ids] = False
+        self._propellant_reserve_event[env_ids] = False
+        self._propellant_reserve_stop[env_ids] = False
         if len(env_ids) == self.num_envs:
             self._command_queue.clear()
         self._episode_step_limit[env_ids] = parameter_rows(self.mission_cfg.episode_length_steps, env_ids)
@@ -405,6 +413,12 @@ class InspectionEnvironment:
             eligible &= self._abort_id == int(abort_id)
         if env_mask is not None:
             eligible &= env_mask
+        if command != "abort":
+            reserve_blocked = eligible & self._propellant_reserve
+            eligible &= ~self._propellant_reserve
+            if env_mask is None and bool(reserve_blocked.any()) and not eligible.any():
+                return {"accepted": False, "command": command,
+                        "reason": "Propellant reserve reached: the inspector is retreating to the holding orbit"}
         if env_mask is None and not eligible.any():
             return {"accepted": False, "command": command, "reason": "Flight state changed or command unavailable"}
         if command == "abort":
@@ -612,6 +626,7 @@ class InspectionEnvironment:
             # Fallback for callers that skip get_controller_inputs: deliver anything already overdue.
             self._deliver_due_commands(state, current_step_id - 1)
         self._advance_propellant_ledger()
+        self._check_propellant_reserve(state)
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (
@@ -627,6 +642,14 @@ class InspectionEnvironment:
         time_out = self.step_count >= self._episode_step_limit
         if self._recovery_state in ("retreat", "return") and bool(time_out.any()):
             self._fail_recovery("Episode budget expired during recovery")
+        # A reserve retreat that reached the holding orbit ends the run there, with its remaining propellant,
+        # once its abort maneuver has settled: terminating with the abort still pending would record the
+        # intended retreat as a failed abort (_settle_maneuver treats a pending maneuver at termination as failed).
+        self._propellant_reserve_stop = (
+            self._propellant_reserve & (self._phase == MissionPhase.OUTER_ORBIT)
+            & (self._pending_maneuver == int(Maneuver.NONE))
+        )
+        evaluation.terminated = evaluation.terminated | self._propellant_reserve_stop
         self._cached_terminated = evaluation.terminated
         self._cached_time_out = time_out
 
@@ -686,7 +709,8 @@ class InspectionEnvironment:
             "_inspection_started", "_abort_requested", "_abort_trigger_step", "_abort_id",
             "_abort_completed_count", "_abort_succeeded", "_abort_event", "_return_event", "_pending_maneuver",
             "_maneuver_completed_events", "_maneuver_failed_events", "_had_violation", "_departure_tangent",
-            "_orbit_normal", "_hover_position_m", "_thruster_impulse_ns", "_propellant_used_kg", "_delta_v_used_mps")),
+            "_orbit_normal", "_hover_position_m", "_thruster_impulse_ns", "_propellant_used_kg", "_delta_v_used_mps",
+            "_propellant_reserve", "_propellant_reserve_event", "_propellant_reserve_stop")),
             (self.planner, ("goal_direction", "goal_index", "goal_reached_event", "_patrol_active", "_patrol_covered"))]
         if self.surface_survey is not None:
             if not self._tensor_survey:
@@ -707,9 +731,12 @@ class InspectionEnvironment:
                                  for axis in axes], dim=2).detach()
         positions, phases = state.position_m.detach(), self._phase.clone()
         phases[terminated] = -1
-        times = self.step_count * self.step_dt
-        if not self._tensor_survey:
-            positions, rotations, phases, times = [v.cpu().numpy() for v in (positions, rotations, phases, times)]
+        if self._tensor_survey:
+            times = self.step_count.double() * self.step_dt
+        else:
+            positions, rotations, phases = [v.cpu().numpy() for v in (positions, rotations, phases)]
+            # Preserve the original float64 cadence; float32 can postpone a due measurement by one step.
+            times = self.step_count.cpu().numpy() * self.step_dt
         self.surface_survey.observe(positions, rotations, phases, times)
         fractions = self.surface_survey.fractions()
         for i, name in enumerate(REGION_COLUMNS):
@@ -939,6 +966,27 @@ class InspectionEnvironment:
         """Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass."""
         return self.relative_motion_acceleration(state) * self.mission_cfg.mass_kg
 
+    def _check_propellant_reserve(self, state: TargetRelativeState) -> None:
+        """Start the abort retreat once the valve tank falls to the reserve; latch the rule for the episode.
+
+        Onboard and immediate (no comms delay). Vehicles already retreating or holding keep their maneuver; the
+        latch still blocks a later return and ends the run on reaching the holding orbit.
+        """
+        self._propellant_reserve_event = torch.zeros_like(self._propellant_reserve)
+        fraction = self.mission_cfg.propellant_reserve_fraction
+        if self.thrusters is None or fraction <= 0:
+            return
+        reserve_kg = fraction * self.thrusters.model["propellant_kg"]
+        triggered = (self.thrusters.fuel_kg <= reserve_kg) & ~self._propellant_reserve
+        if not bool(triggered.any()):
+            return
+        self._propellant_reserve |= triggered
+        self._propellant_reserve_event = triggered
+        retreating = (self._phase == MissionPhase.ABORT) | (self._phase == MissionPhase.OUTER_ORBIT)
+        start = triggered & ~retreating
+        if bool(start.any()):
+            self._begin_abort(start, state.position_m, state.linear_velocity_mps)
+
     def _ledger_telemetry(self) -> dict[str, torch.Tensor]:
         """Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model."""
         modelled = self.thrusters is not None
@@ -982,6 +1030,8 @@ class InspectionEnvironment:
             angular_velocity_violation=angular_velocity_violation,
         )
         termination = compute_termination_codes(self.step_count, evaluation, time_out)
+        safe_stop = self._propellant_reserve_stop & ~evaluation.keepout_violation & ~evaluation.outside_range
+        termination[safe_stop] = int(TerminationCode.PROPELLANT_RESERVE)
         if self._interactive_recovery and (self._manual_control or self._recovery_state in ("retreat", "return")):
             termination[evaluation.keepout_violation & ~evaluation.terminated & ~time_out] = int(TerminationCode.NONE)
         if self._collision_detected is True:
@@ -1068,6 +1118,8 @@ class InspectionEnvironment:
             "manual_steps": self._manual_steps.clone(),
             "automatic_steps": self.step_count - self._manual_steps,
             **self._ledger_telemetry(),
+            "propellant_reserve_active": self._propellant_reserve.clone(),
+            "propellant_reserve_event": self._propellant_reserve_event.clone(),
         }
 
     def _update_coverage_cycles(
@@ -1092,13 +1144,31 @@ class InspectionEnvironment:
         """Set the episode-local abort trigger for all environments; a negative step disables the trigger."""
         self._abort_trigger_step.fill_(int(step))
 
-    def set_episode_step_limit(self, steps: int) -> None:
-        """Set a bounded episode-local deadline; reset restores the configured ordinary flight limit."""
-        if type(steps) is not int or not 1 <= steps <= 864000:
-            raise ValueError("Episode deadline must be an integer in [1, 864000]")
-        if torch.any(self.step_count >= steps):
-            raise ValueError("Episode deadline must be after the current control step")
-        self._episode_step_limit.fill_(steps)
+    def set_episode_step_limit(self, steps: int | torch.Tensor, *, active_mask=None) -> None:
+        """Set scalar or per-row deadlines; inactive rows retain their terminal deadline.
+
+        Tensor validation stays on device so batch scheduling does not synchronize every control step.
+        Reset restores the configured ordinary flight limit for the addressed rows.
+        """
+        if not torch.is_tensor(steps):
+            if type(steps) is not int or not 1 <= steps <= MAX_EPISODE_STEPS:
+                raise ValueError(f"Episode deadline must be an integer in [1, {MAX_EPISODE_STEPS}]")
+            if active_mask is not None:
+                raise ValueError("An active mask requires per-row tensor deadlines")
+            if torch.any(self.step_count >= steps):
+                raise ValueError("Episode deadline must be after the current control step")
+            self._episode_step_limit.fill_(steps)
+            return
+        if (steps.shape != self.step_count.shape or steps.device != self.step_count.device
+                or steps.dtype not in (torch.int32, torch.int64)):
+            raise ValueError("Per-row deadlines require an integer tensor on the task device with shape (N,)")
+        active = torch.ones_like(self.step_count, dtype=torch.bool) if active_mask is None else active_mask
+        if (not torch.is_tensor(active) or active.shape != steps.shape or active.device != steps.device
+                or active.dtype != torch.bool):
+            raise ValueError("Deadline active mask must be a boolean tensor on the task device with shape (N,)")
+        valid = ((steps >= 1) & (steps <= MAX_EPISODE_STEPS) & (steps > self.step_count)) | ~active
+        torch._assert_async(valid.all(), "Active episode deadlines must be bounded and after the current step")
+        self._episode_step_limit.copy_(torch.where(active, steps, self._episode_step_limit))
 
     def compensate_manual_step(self) -> None:
         """Reserve one manual physics step without consuming the automatic flight budget.

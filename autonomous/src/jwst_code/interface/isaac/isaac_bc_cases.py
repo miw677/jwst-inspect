@@ -1,89 +1,78 @@
-"""Reuse one headless Isaac application for sequential checkpointed BC cases.
+"""Publish immutable BC case outputs at the shared native loop's completed-episode boundary.
 
-Every case calls the existing native flight adapter and its normal environment/control/recording loop.
-Scene recreation follows the existing interactive-session lifecycle. Case outputs are independent and
-finalized before the next case starts. The parent commits these outputs while the worker continues; only
-Kit startup is shared, not physical state or policy history. The native interpreter can differ from the
-coordinator interpreter, so it never recreates the coordinator's checkpoint/runtime contract.
+The ordinary launcher owns Kit, one environment and its normal episode resets. This adapter only freezes
+already-recorded outputs; it never creates a stage, advances physics or implements a flight rule.
 """
 from __future__ import annotations
 
-import argparse
-from pathlib import Path
+from copy import deepcopy
 import os
+from pathlib import Path
+import shutil
 import signal
-import traceback
+import sys
+
+from autonomous.evaluation.artifact_io import atomic_json, read_json
 
 
-def main(argv=None):
-    """Start Kit once and publish complete-case markers after all native outputs and owners are closed."""
-    from autonomous.evaluation.artifact_io import atomic_json, read_json
-    from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping
-    from interface.isaac.native_flight_runner import NativeFlightRunner
-    from interface.isaac.isaac_simulation_adapter import prepare_run_arguments, run_isaac_simulation
-    from interface.isaac.runtime_bootstrap import prepare_isaac_runtime
-    from launchers.run_autonomous import build_parser, _resolve_flight_device
-    from isaaclab.app import AppLauncher
+class ProcessCasePublisher:
+    """Associate each native episode with a stable planned case and publish its completion marker last."""
 
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--request', required=True)
-    request = read_json(parser.parse_args(argv).request)
-    if request.get('schema') != 'jwst-bc-process-cases-v1' or not request.get('cases'):
-        raise ValueError('Invalid native BC case group')
-    runner = NativeFlightRunner(request['settings'], runtime_args=request['identity']['arguments'],
-                                u2_handoff=request['identity']['u2_handoff'])
-    if runner.native_runtime_identity() != request['identity']['native_runtime']:
-        raise ValueError('Native runtime changed after checkpointed case preparation')
-    flight_parser = build_parser()
-    AppLauncher.add_app_launcher_args(flight_parser)
-    prepared = []
-    for case in request['cases']:
-        args = flight_parser.parse_args(case['argv'])
-        config = prepare_run_arguments(args)
-        if config.get('stream'):
-            raise ValueError('Checkpointed process groups require headless BC flights')
-        _resolve_flight_device(args)
-        prepare_isaac_runtime(args)
-        args.backend = 'isaac_physx'
-        prepared.append((case, args, config))
-    if not prepared:
-        return 0
-    raise_if_stopping()
-    application = AppLauncher(prepared[0][1]).app
+    def __init__(self, request_path, plan):
+        """Verify the exact grouped plan before accepting any output from this native child."""
+        self.request = read_json(request_path)
+        if (self.request.get('schema') != 'jwst-bc-process-cases-v2'
+                or self.request.get('plan') != plan
+                or len(self.request.get('cases', [])) != len(plan['scenarios'])):
+            raise ValueError('Native case request does not match the flight plan')
+        self.cases = self.request['cases']
+        from autonomous.behavior_cloning.workflow_checkpoint import runtime_identity
 
-    def request_stop(signum, frame):
-        os.environ['JWST_BC_STOP_REQUESTED'] = '1'
+        actual_runtime = {'executable': os.path.abspath(sys.executable), 'runtime': runtime_identity()}
+        if self.request.get('native_runtime') != actual_runtime:
+            raise ValueError('Native runtime changed after checkpointed case preparation')
+        self.previous_handlers = {}
 
-    for name in ('SIGTERM', 'SIGINT', 'SIGUSR1'):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), request_stop)
-    code = 1
-    try:
-        for number, (case, args, config) in enumerate(prepared):
-            raise_if_stopping()
-            if not application.is_running():
-                raise InterruptedError('Isaac application closed before all BC cases completed')
-            if number:
-                import omni.usd
-                omni.usd.get_context().new_stage()
-            run_isaac_simulation(args, run_config=config)
-            attempt = Path(case['attempt'])
-            status = read_json(attempt / 'flight/metrics/status.json', {})
-            recording = '--bc-dataset-dir' in request['identity']['arguments']
-            dataset_complete = (not recording or
-                                read_json(attempt / 'dataset/manifest.json', {}).get('status') == 'completed')
-            if status.get('state') != 'completed' or status.get('error') or not dataset_complete:
-                raise InterruptedError('BC case did not finish; its partial output is retained for diagnosis')
-            runner._read_assessment(attempt / 'flight', request['parameters'], args.experiment_plan)
-            atomic_json(attempt / 'case_completed.json', read_json(attempt / 'case_identity.json'))
-        code = 0
-        return 0
-    except BaseException:
-        traceback.print_exc()
-        raise
-    finally:
-        application.close(exit_code=code)
+    def install_stop_handlers(self):
+        """Translate native termination/preemption into the existing cooperative control-boundary stop."""
+        def request_stop(signum, frame):
+            os.environ['JWST_BC_STOP_REQUESTED'] = '1'
 
+        for name in ('SIGTERM', 'SIGINT', 'SIGUSR1'):
+            if hasattr(signal, name):
+                signum = getattr(signal, name)
+                self.previous_handlers[signum] = signal.signal(signum, request_stop)
 
-if __name__ == '__main__':
-    main()
+    def close(self):
+        """Restore application-owned signal handlers after this flight releases its checkpoint publisher."""
+        for signum, previous in self.previous_handlers.items():
+            signal.signal(signum, previous)
+        self.previous_handlers.clear()
+
+    def publish(self, episode, *, recorder, learning, controller, mission):
+        """Snapshot finalized metrics and one dataset shard without closing the ongoing native flight."""
+        case = self.cases[episode - 1]
+        attempt = Path(case['attempt'])
+        identity = read_json(attempt / 'case_identity.json')
+        if identity != {'fingerprint': self.request['fingerprint'], 'index': case['index']}:
+            raise ValueError('Native case identity changed before publication')
+        metrics = attempt / 'flight/metrics'
+        recorder.export_episode(episode, metrics)
+        atomic_json(metrics / 'flight_assessment.json', learning.assessment_report(controller, mission,
+                                                                                 episode=episode), nonfinite='error')
+        if learning.demonstrations is not None:
+            source = learning.demonstrations
+            manifest = deepcopy(source.manifest)
+            entries = [entry for entry in manifest['episodes'] if entry['episode'] == episode]
+            if len(entries) != 1 or not entries[0]['completed']:
+                raise ValueError('Completed native episode has no complete demonstration shard')
+            dataset = attempt / 'dataset'
+            dataset.mkdir()
+            filename = entries[0]['file']
+            with (source.directory / filename).open('rb') as incoming, (dataset / filename).open('xb') as output:
+                shutil.copyfileobj(incoming, output)
+                output.flush()
+                os.fsync(output.fileno())
+            manifest.update(status='completed', episodes=entries)
+            atomic_json(dataset / 'manifest.json', manifest, nonfinite='error', sort_keys=True)
+        atomic_json(attempt / 'case_completed.json', identity)

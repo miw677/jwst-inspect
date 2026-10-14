@@ -8,8 +8,11 @@ from autonomous.behavior_cloning.automl_settings import initial_exploration_sets
 from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_HISTORY_STEPS, COLLECTION_ROUNDS
 from autonomous.behavior_cloning.workflow import ARTIFACT_FILES, STAGES, artifact_reference, verify_reference
 from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
-from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, episode_count_plan, validate_episode_count
+from autonomous.behavior_cloning.flight_cases import (
+    SCENARIO_FAMILIES, episode_count_plan, max_case_steps, validate_episode_count,
+)
 from autonomous.evaluation.artifact_io import read_json
+from autonomous.environment.definitions import MAX_EPISODE_STEPS
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from interface.run_config import validate_config
 
@@ -27,11 +30,11 @@ SETTINGS = {
     "dagger_epochs": 100,
     "patience": 15, "wall_time_override": False, "wall_minutes": 240, "continuous": True,
     "survey_mode": "regions", "solar_dynamics": False, "u2_handoff": False,
-    "flight_backend": "process", "batch_environments": 32,
-    "training_data_device": "auto", "checkpoint_every": 1, "continue_from": "",
+    "flight_backend": "gpu_batch", "batch_environments": 32,
+    "training_data_device": "auto", "checkpoint_every": 1, "continue_from": "", "continue_from_sha256": "",
 }
 INTEGER_RANGES = {
-    "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, 864000),
+    "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, MAX_EPISODE_STEPS),
     "seed": (0, 2000000000), "validation_episodes": (1, 100),
     "search_batch_size": (1, 8), "startup_trials": (1, 500), "history_steps": (1, 32),
     "patience": (1, 200), "training_trials": (1, 200),
@@ -48,10 +51,18 @@ def validate_learning_settings(raw):
     value = {**deepcopy(SETTINGS), **deepcopy(raw)}
     if value["flight_backend"] not in ("process", "gpu_batch"):
         raise ValueError("flight_backend must be process or gpu_batch")
+    if (type(value["search_batch_size"]) is int and value["search_batch_size"] > 1
+            and value["flight_backend"] != "gpu_batch"):
+        raise ValueError("Parameter batch size greater than one requires the GPU batch flight backend")
     if value["training_data_device"] not in ("auto", "cpu", "cuda"):
         raise ValueError("training_data_device must be auto, cpu or cuda")
     if not isinstance(value["continue_from"], str):
         raise ValueError("continue_from must be a training checkpoint path")
+    digest = value["continue_from_sha256"]
+    if not isinstance(digest, str) or (digest and (len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest))):
+        raise ValueError("continue_from_sha256 must be a SHA-256 digest")
+    if digest and not value["continue_from"]:
+        raise ValueError("Continuation hash requires a parent checkpoint")
     if value["continue_from"] and value["training_automl"]:
         raise ValueError("Checkpoint continuation requires a single training configuration")
     if value["flight_backend"] == "gpu_batch" and (value["solar_dynamics"] or value["u2_handoff"]):
@@ -149,7 +160,7 @@ def _learning_lineage(stages, refs):
     return context, teacher
 
 
-def estimate_learning_time(settings, stages, refs, history=(), *, study_settings=None):
+def estimate_learning_time(settings, stages, refs, history=(), *, study_settings=None, purpose="training"):
     """Plan one allocation from bounded work, input metadata and completed same-resource stage timings.
 
     Initial rates are conservative planning assumptions, not measured GPU speed. Collection includes its
@@ -168,7 +179,7 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
     base_steps = (config["episode_length_steps"] if teacher or stages[0] in ("dagger", "validate")
                   or study_settings is not None else settings["steps"])
     scene = config.get("group1_scene_mode") if config.get("scene") == "group1" else config.get("scene")
-    max_collection_steps = min(base_steps * 3, 864000)
+    max_collection_steps = max_case_steps(base_steps)
     scheduled_counts = {EPISODE_COUNT_FIELDS[name] for name in stages if name in EPISODE_COUNT_FIELDS}
     count_settings = {field: settings[field] if field in scheduled_counts else SETTINGS[field]
                       for field in set(EPISODE_COUNT_FIELDS.values())}
@@ -196,6 +207,8 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
     if "dagger" in stages:
         candidates = 0  # One selected model is corrected, never every AutoML candidate.
     validation_policies = 3 if dagger_validation else 2
+    if purpose == "cpu_compatibility":
+        candidates, validation_policies = 0, 2  # One frozen model and its teacher; no candidate selection.
     work = {
         "optimize": (settings["steps"] * (settings["trials"] * len(settings["scenarios"])
                                            + 2 * count_settings["validation_episodes"]), settings["trials"] + 2),
@@ -214,7 +227,7 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
     for stage in ('optimize', 'validate'):
         units, launches = work[stage]
         steps = (config['episode_length_steps'] if study_settings else settings['steps']) if stage == 'optimize' else base_steps
-        work[stage] = (math.ceil(units * min(3, 864000 / steps)), launches)
+        work[stage] = (math.ceil(units * max_case_steps(steps) / steps), launches)
     defaults = {"optimize": .02, "collect": .02, "dagger": .02, "validate": .02, "train": .00002}
     estimates = {}
     for stage in stages:
@@ -223,6 +236,10 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
         for previous in history:
             options = previous.get("settings", {})
             if (options.get("gpu_slices") != settings["gpu_slices"]
+                    or previous.get("purpose", "training") != purpose
+                    or options.get("flight_backend", "process") != settings["flight_backend"]
+                    or (settings["flight_backend"] == "gpu_batch"
+                        and options.get("batch_environments") != settings["batch_environments"])
                     or previous.get("time_budget", {}).get("scene") != scene):
                 continue
             measurement = previous.get("stage_timings", {}).get(stage, {})
@@ -247,17 +264,33 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
             "wall_minutes": settings["wall_minutes"] if settings["wall_time_override"] else wall_minutes,
             "estimated_wall_minutes": wall_minutes, "source": "manual" if settings["wall_time_override"] else "automatic",
             "reserve_factor": 1.75, "startup_seconds_per_launch": 120, "stages": estimates,
-            "scene": scene, "gpu_slices": settings["gpu_slices"]}
+            "scene": scene, "gpu_slices": settings["gpu_slices"], "purpose": purpose,
+            "flight_backend": settings["flight_backend"], "batch_environments": settings["batch_environments"]}
 
 
 def prepare_learning_request(body, *, history=()):
     """Resolve a browser or CLI request once, including artifact identity and automatic time budgeting."""
-    if not isinstance(body, dict) or set(body) - {"stage", "run_all", "settings", "inputs"}:
+    if not isinstance(body, dict) or set(body) - {"stage", "run_all", "settings", "inputs", "purpose"}:
         raise ValueError("Invalid learning request")
+    purpose = body.get("purpose", "training")
+    if purpose not in ("training", "cpu_compatibility"):
+        raise ValueError("Unknown learning task purpose")
     stage = body.get("stage")
     if stage not in STAGES or type(body.get("run_all", False)) is not bool:
         raise ValueError("Choose a learning stage")
     supplied = body.get("settings", {})
+    if not isinstance(supplied, dict):
+        raise ValueError("Learning settings must be an object")
+    if purpose == "cpu_compatibility":
+        if stage != "validate" or body.get("run_all", False):
+            raise ValueError("CPU compatibility checks evaluate one frozen model only")
+        if supplied.get("flight_backend", "process") != "process":
+            raise ValueError("CPU compatibility checks require the process flight backend")
+        if supplied.get("search_batch_size", 1) != 1 or supplied.get("continue_from"):
+            raise ValueError("CPU compatibility checks do not search or initialize training")
+        supplied = {**supplied, "flight_backend": "process", "search_batch_size": 1}
+    elif supplied.get("flight_backend", "gpu_batch") != "gpu_batch":
+        raise ValueError("New BC training uses GPU batch flights; use the separate CPU compatibility check for a model")
     settings = validate_learning_settings(supplied)
     inputs = body.get("inputs", {})
     if not isinstance(inputs, dict) or set(inputs) - set(ARTIFACT_FILES):
@@ -270,6 +303,32 @@ def prepare_learning_request(body, *, history=()):
     stages = list(STAGES[STAGES.index(stage):]) if body.get("run_all") else [stage]
     if not settings["dagger_enabled"] and stage != "dagger":
         stages = [name for name in stages if name != "dagger"]
+    continuation = None
+    if settings["continue_from"]:
+        if stages[0] != "train":
+            raise ValueError("Checkpoint continuation must start at Train using an existing dataset")
+        from autonomous.behavior_cloning.p3_train import validate_continuation
+
+        manifest = read_json(verify_reference(refs["dataset"]) / "manifest.json")
+        parameters = {name: item["value"] for name, item in training_space(settings["training_space"]).items()}
+        continuation = validate_continuation(settings["continue_from"], parameters["history_steps"],
+            (parameters["hidden_width"],) * parameters["hidden_layers"], manifest["contract_hash"])
+        settings["continue_from"] = continuation["path"]
+        if settings["continue_from_sha256"] and settings["continue_from_sha256"] != continuation["sha256"]:
+            raise ValueError("Continuation checkpoint changed since it was selected")
+        settings["continue_from_sha256"] = continuation["sha256"]
+    if settings["flight_backend"] == "gpu_batch" and any(name != "train" for name in stages):
+        from interface.isaac.bc_search_runner import validate_batch_capabilities
+
+        context, teacher = _learning_lineage(stages, refs)
+        config = learning_base_config(settings["scene"])
+        if stages[0] in ("dagger", "validate") and "model" in refs:
+            config = read_json(verify_reference(refs["model"]) / "bc_run_config.json")
+        elif teacher:
+            config = read_json(verify_reference(teacher) / "teacher_run_config.json")
+        config = {**config, "solar_dynamics": settings["solar_dynamics"] or config.get("solar_dynamics", False),
+                  "u2_handoff": settings["u2_handoff"]}
+        validate_batch_capabilities(config)
     plans = plan_learning_episodes(settings, stages, refs)
     for name, plan in plans.items():
         field = EPISODE_COUNT_FIELDS[name]
@@ -277,5 +336,6 @@ def prepare_learning_request(body, *, history=()):
             settings[field] = plan["default"]
         count = validate_episode_count(settings[field], plan["families"], "validate" if name == "optimize" else name)
         plan.update(count=count, per_scene_count=count // plan["scenario_count"])
-    return {"settings": settings, "inputs": refs, "stages": stages, "episode_plans": plans,
-            "time_budget": estimate_learning_time(settings, stages, refs, history)}
+    return {"settings": settings, "inputs": refs, "stages": stages, "episode_plans": plans, "purpose": purpose,
+            "continuation": continuation,
+            "time_budget": estimate_learning_time(settings, stages, refs, history, purpose=purpose)}

@@ -70,6 +70,19 @@ def test_scripted_controller_approaches_and_aborts_in_opposite_directions():
     assert abort_action[0, 0] > 0.0
     assert torch.max(torch.abs(abort_action)) <= 1.0
 
+@pytest.mark.parametrize('dtype', [torch.float32, torch.float64])
+def test_scalar_speed_limits_preserve_state_precision(dtype):
+    """Tensor support must not round Python speed limits to float32 for float64 callers."""
+    cfg = FreeFlyerConfig(velocity_limit_mps=2.)
+    controller = ScriptedFlightController(cfg)
+    radial = torch.tensor([[1., 0., 0.], [1., 0., 0.]], dtype=dtype)
+    ranges = torch.tensor([cfg.standoff_m + 10., cfg.keepout_m - 1.], dtype=dtype)
+    inactive = torch.zeros(2, dtype=torch.bool)
+    actual = controller._compute_target_velocity(radial, ranges, ranges - cfg.standoff_m, inactive, inactive)
+    expected = torch.tensor([[-.6, 0., 0.], [.8, 0., 0.]], dtype=dtype)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
 def test_hover_requires_a_saved_target_and_preserves_keepout_escape():
     """A missing anchor is an error; even a valid anchor cannot override actual keep-out escape."""
     controller = ScriptedFlightController()

@@ -189,7 +189,9 @@ def test_recording_fault_stops_without_scenario_retry(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('interrupt_final_test', [False, True])
-def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path, monkeypatch, interrupt_final_test):
+@pytest.mark.parametrize('flight_backend', ['process', 'gpu_batch'])
+def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
+        tmp_path, monkeypatch, interrupt_final_test, flight_backend):
     teacher = teacher_fixture(tmp_path / 'teacher')
     dataset = tmp_path / 'data'
     dataset.mkdir()
@@ -223,9 +225,10 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path
     calls = []
 
     def assess(reference, teacher_ref, options, folder, *, services, seed_offset=500000):
+        assert options['flight_backend'] == flight_backend
         index = int((Path(reference['path']) / 'policy.pt').read_text())
         calls.append((index, seed_offset))
-        return {'qualified': True, 'aggregate': {'bc': {'objective': 1000 - index}},
+        return {'qualified': True, 'flight_backend': flight_backend, 'aggregate': {'bc': {'objective': 1000 - index}},
                 'flight_comparison': {'evaluation_value': 1 - index * .1, 'objective': -1 + index * .1,
                                       'quality_tiebreak': 0, 'effort_tiebreak': 0},
                 'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {}}
@@ -243,7 +246,7 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(tmp_path
 
     monkeypatch.setattr(p4, 'assess_model', assess)
     monkeypatch.setattr('autonomous.behavior_cloning.p3_train.evaluate_final_test', final_test)
-    options = validate_learning_settings({})
+    options = validate_learning_settings({'flight_backend': flight_backend})
     if interrupt_final_test:
         with pytest.raises(InterruptedError, match='winner frozen'):
             p4.validate_model(artifact_reference('model', root), teacher,

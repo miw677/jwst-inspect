@@ -231,8 +231,9 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._inspector = RigidObject(self.cfg.inspector)
         self.scene.rigid_objects["inspector"] = self._inspector
         self.scene.clone_environments(copy_from_source=False)
-        if self.device == "cpu":
-            self.scene.filter_collisions(global_prim_paths=[])
+        # This scene registers loaded assets manually, so InteractiveScene's cfg-asset auto-filter does not run.
+        # Use its authoritative collision-group API on both devices; env-ID replication alone is not the contract.
+        self.scene.filter_collisions(global_prim_paths=[])
 
     # ====================================================================================================
     # EXPLICIT AND AUTOMATIC EPISODE RESET
@@ -258,6 +259,9 @@ class IsaacInspectionEnv(DirectRLEnv):
         # Preserve the native body/engine reset order before asking the core for initial conditions.
         if env_ids is None:
             env_ids = torch.arange(self.num_envs, dtype=torch.long, device=self.device)
+        if hasattr(self, "_retired_flight_rows"):
+            self._retired_flight_rows[env_ids] = False
+            self._retired_flight_ids = self._retired_flight_rows.nonzero().flatten()
         self._inspector.reset(env_ids)
         super()._reset_idx(env_ids)
         initial = self.task.reset(
@@ -405,6 +409,39 @@ class IsaacInspectionEnv(DirectRLEnv):
     def set_episode_step_limit(self, steps):
         """Forward an experiment's bounded deadline; core termination still owns native auto-reset."""
         self.task.set_episode_step_limit(steps)
+
+    def retire_flight_rows(self, env_ids, terminal_state):
+        """Pin completed physical bodies at their recorded terminal pose until their next explicit reset.
+
+        This is a native lifecycle operation, not a task or collision rule. Callers must retain terminal
+        kinematics before invoking it; the physical holding velocity is intentionally zero afterward.
+        """
+        if not hasattr(self, "_retired_flight_rows"):
+            self._retired_flight_rows = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            self._retired_flight_pose = torch.zeros(self.num_envs, 7, device=self.device)
+        if (env_ids.dtype != torch.long or env_ids.ndim != 1
+                or env_ids.device != self._retired_flight_rows.device):
+            raise ValueError("Retired flight rows must be device-local integer environment indices")
+        position_world = (terminal_state.position_m[env_ids] + self.scene.env_origins[env_ids]
+                          + self._mission_origin_offset)
+        self._retired_flight_pose[env_ids] = torch.cat((position_world, terminal_state.quaternion_xyzw[env_ids]), 1)
+        self._retired_flight_rows[env_ids] = True
+        self._retired_flight_ids = self._retired_flight_rows.nonzero().flatten()
+        self.hold_retired_flight_rows()
+
+    def hold_retired_flight_rows(self):
+        """Reapply the terminal pose and zero wrench/velocity at every native physics substep boundary.
+
+        The installed RigidObject interface has no per-row kinematic switch. Repeated native writes prevent
+        completed bodies from accumulating drift while independently active environments keep advancing.
+        """
+        env_ids = getattr(self, "_retired_flight_ids", None)
+        if env_ids is None or env_ids.numel() == 0:
+            return
+        self._inspector.permanent_wrench_composer.reset(env_ids=env_ids)
+        self._inspector.write_root_pose_to_sim_index(root_pose=self._retired_flight_pose[env_ids], env_ids=env_ids)
+        self._inspector.write_root_link_velocity_to_sim_index(
+            root_velocity=torch.zeros(env_ids.numel(), 6, device=self.device), env_ids=env_ids)
 
     def compensate_manual_step(self):
         """Keep native physical time advancing while manual control preserves the automatic budget."""

@@ -6,6 +6,7 @@ orchestrated by the workflow launcher; test errors never guide the search.
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
+from contextlib import closing
 import multiprocessing
 import os
 import hashlib
@@ -19,11 +20,13 @@ import torch
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
 from autonomous.behavior_cloning.automl_settings import require_optuna, suggest_parameters, training_space
-from autonomous.behavior_cloning.training_checkpoint import TrainingInterrupted, training_stop_requested
+from autonomous.behavior_cloning.training_checkpoint import (
+    TrainingInterrupted, training_stop_requested, training_signal_handlers,
+)
 from autonomous.behavior_cloning.workflow_checkpoint import run_lock
 
 
-def run_training_search(reference, options, folder, *, services):
+def run_training_search(reference, options, folder, *, services, memory_budget_bytes=None):
     """Run stage 3 on the allocated GPU and bind its model artifact to the verified dataset lineage."""
     dataset = services.verify_reference(reference)
     if not torch.cuda.is_available():
@@ -33,7 +36,7 @@ def run_training_search(reference, options, folder, *, services):
                 epochs=options["epochs"], patience=options["patience"], seed=options["seed"],
                 shortlist=options["shortlist"], device="cuda:0", resume=options.get("resume", False),
                 training_data_device=options.get("training_data_device", "auto"),
-                checkpoint_every=options.get("checkpoint_every", 1))
+                checkpoint_every=options.get("checkpoint_every", 1), memory_budget_bytes=memory_budget_bytes)
     else:
         parameters = {name: item["value"] for name, item in training_space(options["training_space"]).items()}
         train_candidate(dataset, folder, epochs=options["epochs"], patience=options["patience"],
@@ -42,9 +45,10 @@ def run_training_search(reference, options, folder, *, services):
                         learning_rate=parameters["learning_rate"], batch_size=parameters["batch_size"],
                         history_steps=parameters["history_steps"], weight_decay=parameters["weight_decay"],
                         resume=options.get("resume", False),
-                        continue_from=(None if options.get("resume", False) else options.get("continue_from") or None),
+                        continue_from=options.get("continue_from") or None,
+                        continue_from_sha256=options.get("continue_from_sha256") or None,
                         training_data_device=options.get("training_data_device", "auto"),
-                        checkpoint_every=options.get("checkpoint_every", 1))
+                        checkpoint_every=options.get("checkpoint_every", 1), memory_budget_bytes=memory_budget_bytes)
     context = read_json(dataset / "learning_context.json", {})
     context["dataset"] = reference
     dataset_seeds = {episode["seed"] for episode in read_json(dataset / "manifest.json")["episodes"]}
@@ -55,7 +59,7 @@ def run_training_search(reference, options, folder, *, services):
 
 def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
             seed=20260904, device="cuda:0", shortlist=3, resume=False, training_data_device="auto",
-            checkpoint_every=1, stop_requested=None):
+            checkpoint_every=1, stop_requested=None, memory_budget_bytes=None):
     """Run or explicitly resume TPE under one study writer; completed and interrupted trials keep their identity."""
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -65,17 +69,18 @@ def tune_bc(dataset, output, *, space=None, trials=12, epochs=100, patience=15,
         return _tune_bc(dataset, output, space=space, trials=trials, epochs=epochs, patience=patience,
                         seed=seed, device=device, shortlist=shortlist, resume=resume,
                         training_data_device=training_data_device, checkpoint_every=checkpoint_every,
-                        stop_requested=stop_requested)
+                        stop_requested=stop_requested, memory_budget_bytes=memory_budget_bytes)
 
 
 def _tune_bc(dataset, output, *, space, trials, epochs, patience, seed, device, shortlist, resume,
-             training_data_device, checkpoint_every, stop_requested):
+             training_data_device, checkpoint_every, stop_requested, memory_budget_bytes):
     """Own ask/tell receipts while numerical workers own epoch state and idempotent intermediate reports."""
     if type(trials) is not int or trials < 1 or type(shortlist) is not int or not 1 <= shortlist <= trials:
         raise ValueError("Positive trial budget and a shortlist within that budget are required")
     optuna = require_optuna()
     source, output = Path(dataset).resolve(strict=True), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    require_training_study(output, verify=True)
     space = training_space(space)
     settings = {"space": space, "trials": trials, "epochs": epochs, "patience": patience, "seed": seed,
                 "shortlist": shortlist, "dataset": str(source),
@@ -168,7 +173,9 @@ def _tune_bc(dataset, output, *, space, trials, epochs, patience, seed, device, 
                         'dataset_sha256': settings['dataset_sha256'], 'trial_id': trial._trial_id,
                         'storage': 'sqlite:///' + (output / 'training.sqlite3').as_posix(), 'trials': trials,
                         'resume': resume and directory.exists(), 'training_data_device': training_data_device,
-                        'checkpoint_every': checkpoint_every, 'stop_file': str(stop_file), 'memory_workers': workers}
+                        'checkpoint_every': checkpoint_every, 'stop_file': str(stop_file), 'memory_workers': workers,
+                        'memory_budget_bytes': (memory_budget_bytes // workers
+                                                if memory_budget_bytes is not None else None)}
                 index += 1
                 if pool:
                     pending[pool.submit(train_search_candidate, task)] = (entry, trial)
@@ -199,7 +206,8 @@ def _tune_bc(dataset, output, *, space, trials, epochs, patience, seed, device, 
             wait(pending, timeout=30)
             for process in pool._processes.values():
                 if process.is_alive():
-                    process.terminate()
+                    # SIGTERM is cooperative in numerical workers; use a hard stop after the grace period.
+                    process.kill()
         raise
     finally:
         if pool:
@@ -225,7 +233,8 @@ def publish_candidate(source, output):
     """Copy one completed candidate into the standard model artifact layout and fix its playback path."""
     source, output = Path(source).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("policy.pt", "training_report.json", "bc_run_config.json", "training_progress.json"):
+    for name in ("policy.pt", "training_report.json", "bc_run_config.json", "training_progress.json",
+                 "training_env.json"):
         if (source / name).is_file():
             temporary = output / (name + ".tmp")
             shutil.copyfile(source / name, temporary)
@@ -244,12 +253,70 @@ def candidate_hashes(directory):
             if (Path(directory) / name).is_file()}
 
 
+def require_training_study(directory, *, verify=False):
+    """A recorded AutoML search must retain its original database; never silently create a replacement."""
+    directory = Path(directory)
+    if not (directory / "automl_search.json").is_file():
+        return
+    database = directory / "training.sqlite3"
+    if not database.is_file() or database.stat().st_size == 0:
+        raise ValueError("The original AutoML study database is missing; restore it before resuming")
+    if verify:
+        import sqlite3
+        optuna = require_optuna()
+        from sqlalchemy.exc import SQLAlchemyError
+
+        try:
+            with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+                if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    raise ValueError("The original AutoML study database is damaged")
+        except sqlite3.DatabaseError as exc:
+            raise ValueError("The original AutoML study database is unreadable: " + str(exc)) from exc
+        # Read through Optuna's own schema with SQLite enforcing read-only access. No missing study,
+        # schema table or fingerprint may be created merely by selecting an interrupted task.
+        storage = None
+        try:
+            storage = optuna.storages.RDBStorage(
+                "sqlite:///" + database.resolve().as_uri() + "?mode=ro&uri=true", skip_table_creation=True)
+            study = optuna.load_study(study_name="bc-training", storage=storage)
+            saved = read_json(directory / "automl_search.json")
+            if study.user_attrs.get("fingerprint") != saved.get("fingerprint") or not saved.get("fingerprint"):
+                raise ValueError("The original AutoML study fingerprint differs from its saved search")
+            trials = {trial.number: trial for trial in study.get_trials(deepcopy=False)}
+            for entry in saved.get("trials", []):
+                trial = trials.get(entry["number"])
+                if trial is None or trial.params != entry["parameters"]:
+                    raise ValueError("The original AutoML study is missing a recorded trial or its parameters changed")
+                if trial.state == optuna.trial.TrialState.FAIL:
+                    raise ValueError("Cannot resume a failed training trial")
+                if entry["state"] in ("completed", "pruned"):
+                    expected = (optuna.trial.TrialState.COMPLETE if entry["state"] == "completed"
+                                else optuna.trial.TrialState.PRUNED)
+                    if trial.state != expected:
+                        raise ValueError("The original AutoML trial state differs from its committed search receipt")
+                if entry["state"] == "completed" and candidate_hashes(entry["directory"]) != entry["artifact_sha256"]:
+                    raise ValueError("Completed BC candidate artifacts changed; refusing unsafe reuse")
+        except (KeyError, RuntimeError, SQLAlchemyError) as exc:
+            raise ValueError("The original AutoML study cannot be recovered: " + str(exc)) from exc
+        finally:
+            if storage is not None:
+                storage.remove_session()
+                storage.engine.dispose()
+
+
 # A spawned candidate worker verifies and retains one dataset; the parent owns study proposals and results.
 _worker_data = None
 
 
 def train_search_candidate(task, *, training_data=None, trial=None, stop_requested=None):
     """Train one proposed candidate in an isolated process and report pruning against the same frozen split."""
+    with training_signal_handlers() as signalled:
+        return _train_search_candidate(task, training_data=training_data, trial=trial,
+            stop_requested=lambda: signalled() or (stop_requested is not None and stop_requested()))
+
+
+def _train_search_candidate(task, *, training_data, trial, stop_requested):
+    """Keep trial setup, epoch reporting and training inside the worker's cooperative signal lifetime."""
     global _worker_data
     optuna = require_optuna()
     if trial is None:
@@ -297,6 +364,7 @@ def train_search_candidate(task, *, training_data=None, trial=None, stop_request
             training_data=training_data, resume=task.get('resume', False),
             training_data_device=task.get('training_data_device', 'auto'),
             memory_workers=task.get('memory_workers', 1),
+            memory_budget_bytes=task.get('memory_budget_bytes'),
             checkpoint_every=task.get('checkpoint_every', 1),
             stop_requested=lambda: (bool(task.get('stop_file') and Path(task['stop_file']).is_file())
                                     or (stop_requested is not None and stop_requested())))

@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 import random
 
-from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS, PHASE_NAMES
+from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS, MAX_EPISODE_STEPS, PHASE_NAMES
 from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS, PARAMETER_NAMES
@@ -19,6 +19,14 @@ from autonomous.environment.parameter_settings import CONTROL_PARAMETERS, PARAME
 
 EXPERIMENT_SCHEMA = "jwst-flight-experiment-v1"
 SCENARIO_FAMILIES = ("nominal", "hover", "abort_return", "combined")
+SCENARIO_COMMANDS = ("hover", "continue_inspection", "abort", "return_to_inspect")
+CYCLE_NAMES = (None, "hover", "abort_return")
+CYCLE_COMPLETED_EVENTS = {"hover": "hover_inspect_completed_event", "abort_return": "return_completed_event"}
+BUDGET_FAILURES = (None, "maneuver_timeout", "failed_maneuver", "episode_hard_cap")
+STABILITY_VIOLATIONS = (
+    "keepout_violation", "corridor_violation", "velocity_violation", "angular_velocity_violation", "outside_range",
+)
+MANEUVER_BUDGET_MULTIPLIER = 3
 # Qualified historical teachers may carry this old multiplier; new searches fix it in the run config.
 HISTORICAL_PARAMETER_RANGES = {
     "safety_speed_fraction": (0.1, 1.0),
@@ -28,6 +36,57 @@ HISTORICAL_PARAMETER_RANGES = {
     "velocity_limit_mps": (0.05, 1.0), "angular_velocity_limit_radps": (math.radians(1), math.radians(20)),
     "nbv_travel_weight": (0.0, 1.0), "nbv_goal_tolerance_deg": (0.5, 15.0),
 }
+
+
+def max_case_steps(base_steps):
+    """Bound actual flight work for one base budget, shared by scheduling, receipts and resource estimates."""
+    actual_steps = base_steps * MANEUVER_BUDGET_MULTIPLIER
+    return actual_steps.clamp(max=MAX_EPISODE_STEPS) if hasattr(actual_steps, "clamp") else min(
+        actual_steps, MAX_EPISODE_STEPS)
+
+
+def maneuver_cycle_limits(limits, dt_s):
+    """Compile the one hover/retreat timing policy into control-step limits before flight execution."""
+    return {"hover": max(1, math.ceil(
+        (2 * limits.maximum_hover_settle_seconds + limits.hover_hold_seconds) / dt_s)),
+        "abort_return": max(1, math.ceil(2 * limits.maximum_abort_seconds / dt_s))}
+
+
+def maneuver_deadline(base_steps, maneuver_steps, in_cycle, total_steps, cycle_steps, cycle_limit, hard_cap):
+    """Extend the base clock by real maneuver time, bounded by the cycle timeout and episode cap.
+
+    Scalar and tensor arithmetic share this policy; the tensor kernel never reads a flight back to Python.
+    """
+    limit = base_steps + maneuver_steps + in_cycle
+    if hasattr(limit, "clamp"):
+        import torch
+
+        remaining = (cycle_limit - cycle_steps).clamp_min(1)
+        limit = torch.where(in_cycle, torch.minimum(limit, total_steps + remaining), limit)
+        return torch.minimum(limit, hard_cap)
+    if in_cycle:
+        limit = min(limit, total_steps + max(1, cycle_limit - cycle_steps))
+    return min(limit, hard_cap)
+
+
+def command_ready(phase_matches, event_ready, clock_step, trigger_step, stable_required, stable_seconds, limits):
+    """Apply identical command eligibility to Python booleans and per-flight tensor masks."""
+    return (phase_matches & event_ready & (clock_step + 1 >= trigger_step)
+            & ((stable_required == 0) | (stable_seconds + 1e-8 >= limits.hover_hold_seconds)))
+
+
+def hover_is_stable(hover_phase, position_error_m, speed_mps, violation, limits):
+    """Use one stability definition for both schedulers' required hover hold time."""
+    return (hover_phase & (position_error_m < limits.hover_position_tolerance_m)
+            & (speed_mps < limits.hover_speed_tolerance_mps) & (violation == 0))
+
+
+def maneuver_budget_status(base_steps, total_steps, maneuver_steps, hard_cap, active_cycle, failure_reason):
+    """Build the shared externally recorded clocks without changing telemetry steps or physical time."""
+    return {"mode": "actual_maneuver_time", "base_steps": base_steps,
+            "base_steps_used": total_steps - maneuver_steps, "maneuver_steps": maneuver_steps,
+            "actual_steps": total_steps, "hard_cap_steps": hard_cap, "active_cycle": active_cycle,
+            "failure_reason": failure_reason}
 
 
 def validate_experiment(raw: dict) -> dict:
@@ -59,12 +118,13 @@ def validate_experiment(raw: dict) -> dict:
         if "collection" in scenario and scenario["collection"] is not True:
             raise ValueError("collection must explicitly be true")
         if "base_steps" in scenario:
-            if type(scenario["base_steps"]) is not int or not 4 <= scenario["base_steps"] <= 864000:
-                raise ValueError("base_steps must be an integer in [4, 864000]")
+            if type(scenario["base_steps"]) is not int or not 4 <= scenario["base_steps"] <= MAX_EPISODE_STEPS:
+                raise ValueError(f"base_steps must be an integer in [4, {MAX_EPISODE_STEPS}]")
             if "episode_steps" in scenario:
                 raise ValueError("Use a base budget or a historical fixed budget, not both")
         elif scenario.get("collection"):
-            if type(scenario.get("episode_steps")) is not int or not 100 <= scenario["episode_steps"] <= 864000:
+            if (type(scenario.get("episode_steps")) is not int
+                    or not 100 <= scenario["episode_steps"] <= MAX_EPISODE_STEPS):
                 raise ValueError("Collection scenarios need a bounded episode_steps budget")
         elif "episode_steps" in scenario:
             raise ValueError("Only collection scenarios may carry an adaptive episode budget")
@@ -237,21 +297,18 @@ class ScenarioScheduler:
         self.active_cycle = None
         self.cycle_steps = 0
         self.failure_reason = None
-        self.hard_cap = min(self.base_steps * 3, 864000) if self.base_steps else None
+        self.hard_cap = max_case_steps(self.base_steps) if self.base_steps else None
+        self.cycle_limit = 1
         self._applied_deadline = None
 
     def before_step(self, environment, step: int) -> None:
         """Schedule commands on the base clock and extend the physical deadline only for an active cycle."""
         self._issue_command(environment, step)
         if self.base_steps is not None:
-            limit = self.base_steps + self.maneuver_steps + int(self.active_cycle is not None)
             if self.active_cycle is not None:
-                # Bound the whole cycle, including braking, stable hold, retreat and recovery to INSPECT.
-                seconds = (2 * self.limits.maximum_hover_settle_seconds + self.limits.hover_hold_seconds
-                           if self.active_cycle == "hover" else 2 * self.limits.maximum_abort_seconds)
-                self.cycle_limit = max(1, math.ceil(seconds / environment.step_dt))
-                limit = min(limit, step + max(1, self.cycle_limit - self.cycle_steps))
-            limit = min(limit, self.hard_cap)
+                self.cycle_limit = maneuver_cycle_limits(self.limits, environment.step_dt)[self.active_cycle]
+            limit = maneuver_deadline(self.base_steps, self.maneuver_steps, self.active_cycle is not None,
+                                      step, self.cycle_steps, self.cycle_limit, self.hard_cap)
             if limit != self._applied_deadline:
                 environment.set_episode_step_limit(limit)
                 self._applied_deadline = limit
@@ -268,13 +325,11 @@ class ScenarioScheduler:
                             for item in commands[self.index:]]
             self.index = len(commands)
             return
-        ready = environment.flight_state()["phase"] == request["phase"]
-        ready &= not request.get("after_event") or request["after_event"] in self.events
         clock_step = step - self.maneuver_steps if self.base_steps is not None else step
-        ready &= clock_step + 1 >= request.get("trigger_step", 1)
-        ready &= not request.get("stable_hover") or (
-            self.hover_stable_seconds + 1e-8 >= self.limits.hover_hold_seconds
-        )
+        ready = command_ready(environment.flight_state()["phase"] == request["phase"],
+                              not request.get("after_event") or request["after_event"] in self.events,
+                              clock_step, request.get("trigger_step", 1), bool(request.get("stable_hover")),
+                              self.hover_stable_seconds, self.limits)
         if not ready:
             if not request.get("cumulative_delay"):
                 self.dwell = 0
@@ -309,8 +364,7 @@ class ScenarioScheduler:
             if self.active_cycle is not None:
                 self.maneuver_steps += 1
                 self.cycle_steps += 1
-                finished = ("hover_inspect_completed_event" if self.active_cycle == "hover"
-                            else "return_completed_event")
+                finished = CYCLE_COMPLETED_EVENTS[self.active_cycle]
                 if row.get(finished) and row["phase"] == "inspect":
                     self.active_cycle = None
                 elif self.cycle_steps >= self.cycle_limit:
@@ -321,24 +375,17 @@ class ScenarioScheduler:
                     self.active_cycle is not None or self.total_steps - self.maneuver_steps < self.base_steps):
                 self.failure_reason = self.failure_reason or "episode_hard_cap"
         self.events.update(name for name in MANEUVER_EVENT_FIELDS if row.get(name))
-        stable = (row.get("phase") == "hover"
-                  and row.get("hover_position_error_m", math.inf) < self.limits.hover_position_tolerance_m
-                  and row.get("speed_mps", math.inf) < self.limits.hover_speed_tolerance_mps
-                  and not any(row.get(name) for name in (
-                      "keepout_violation", "corridor_violation", "velocity_violation",
-                      "angular_velocity_violation", "outside_range",
-                  )))
+        stable = hover_is_stable(row.get("phase") == "hover", row.get("hover_position_error_m", math.inf),
+                                row.get("speed_mps", math.inf),
+                                any(row.get(name) for name in STABILITY_VIOLATIONS), self.limits)
         self.hover_stable_seconds = self.hover_stable_seconds + float(row["dt_s"]) if stable else 0.0
 
     def budget_status(self) -> dict | None:
         """Expose both clocks without changing CSV steps or time-based assessment metrics."""
         if self.base_steps is None:
             return None
-        return {"mode": "actual_maneuver_time", "base_steps": self.base_steps,
-                "base_steps_used": self.total_steps - self.maneuver_steps,
-                "maneuver_steps": self.maneuver_steps, "actual_steps": self.total_steps,
-                "hard_cap_steps": self.hard_cap, "active_cycle": self.active_cycle,
-                "failure_reason": self.failure_reason}
+        return maneuver_budget_status(self.base_steps, self.total_steps, self.maneuver_steps, self.hard_cap,
+                                      self.active_cycle, self.failure_reason)
 
     def end_episode(self, completed: bool) -> dict:
         """Record schedule completion separately from physical maneuver success and normal episode termination."""
@@ -362,7 +409,7 @@ class BatchScenarioScheduler:
     only at recording boundaries; no per-flight Python scheduling runs in the GPU control loop.
     """
 
-    COMMANDS = ("hover", "continue_inspection", "abort", "return_to_inspect")
+    COMMANDS = SCENARIO_COMMANDS
 
     def __init__(self, plans, limits, device, dt_s):
         import torch
@@ -380,7 +427,7 @@ class BatchScenarioScheduler:
         self.index = torch.zeros(self.count, dtype=torch.long, device=device)
         self.lengths = torch.tensor([len(s.current["commands"]) for s in self.reference], device=device)
         self.base_steps = torch.tensor([s.base_steps for s in self.reference], device=device)
-        self.hard_cap = (self.base_steps * 3).clamp(max=864000)
+        self.hard_cap = max_case_steps(self.base_steps)
         self.total_steps = self.index.clone()
         self.maneuver_steps = self.index.clone()
         self.cycle_steps = self.index.clone()
@@ -405,9 +452,8 @@ class BatchScenarioScheduler:
                                    ("stable", "stable_hover"), ("cumulative", "cumulative_delay")):
                     fields[field][i][j] = int(request.get(key, 1 if field == "trigger" else 0))
         self.requests = {name: torch.tensor(value, device=device) for name, value in fields.items()}
-        self.cycle_limits = torch.tensor([1, max(1, math.ceil(
-            (2 * limits.maximum_hover_settle_seconds + limits.hover_hold_seconds) / dt_s)),
-            max(1, math.ceil(2 * limits.maximum_abort_seconds / dt_s))], device=device)
+        cycle_limits = maneuver_cycle_limits(limits, dt_s)
+        self.cycle_limits = torch.tensor([1, *(cycle_limits[name] for name in CYCLE_NAMES[1:])], device=device)
 
     def before_step(self, task, state, active):
         """Apply addressed commands and return each flight's current physical deadline."""
@@ -417,9 +463,9 @@ class BatchScenarioScheduler:
         clock = self.total_steps - self.maneuver_steps
         event_ready = ((request["after_event"] < 0)
                        | self.events[self.rows, request["after_event"].clamp_min(0)])
-        ready = (active & (self.index < self.lengths) & (task._phase == request["phase"]) & event_ready
-                 & (clock + 1 >= request["trigger"])
-                 & ((request["stable"] == 0) | (self.hover_stable + 1e-8 >= self.limits.hover_hold_seconds)))
+        ready = active & (self.index < self.lengths) & command_ready(
+            task._phase == request["phase"], event_ready, clock, request["trigger"], request["stable"].bool(),
+            self.hover_stable, self.limits)
         issue = ready & (self.dwell >= request["delay"])
         self.dwell = torch.where(~ready & (request["cumulative"] == 0), 0, self.dwell)
         self.dwell += (ready & ~issue).long()
@@ -439,10 +485,8 @@ class BatchScenarioScheduler:
         self.index += issue.long()
         self.dwell = torch.where(issue, 0, self.dwell)
         self.events &= ~issue[:, None]
-        limit = self.base_steps + self.maneuver_steps + (self.cycle != 0).long()
-        remaining = (self.cycle_limits[self.cycle] - self.cycle_steps).clamp_min(1)
-        limit = torch.where(self.cycle != 0, torch.minimum(limit, self.total_steps + remaining), limit)
-        return torch.minimum(limit, self.hard_cap)
+        return maneuver_deadline(self.base_steps, self.maneuver_steps, self.cycle != 0, self.total_steps,
+                                  self.cycle_steps, self.cycle_limits[self.cycle], self.hard_cap)
 
     def after_step(self, telemetry, active):
         """Accumulate real maneuver time and events without transferring the state batch to Python."""
@@ -453,8 +497,10 @@ class BatchScenarioScheduler:
         in_cycle = active & (self.cycle != 0)
         self.maneuver_steps += in_cycle.long()
         self.cycle_steps += in_cycle.long()
-        finished = ((self.cycle == 1) & telemetry["hover_inspect_completed_event"]
-                    | (self.cycle == 2) & telemetry["return_completed_event"]) & (phase == phase_ids["inspect"])
+        finished = torch.zeros_like(active)
+        for code, name in enumerate(CYCLE_NAMES[1:], 1):
+            finished |= (self.cycle == code) & telemetry[CYCLE_COMPLETED_EVENTS[name]]
+        finished &= phase == phase_ids["inspect"]
         timeout = in_cycle & ~finished & (self.cycle_steps >= self.cycle_limits[self.cycle])
         self.failure = torch.where(timeout, 1, self.failure)
         self.cycle = torch.where(in_cycle & finished, 0, self.cycle)
@@ -465,12 +511,9 @@ class BatchScenarioScheduler:
             (self.cycle != 0) | (self.total_steps - self.maneuver_steps < self.base_steps))
         self.failure = torch.where(exhausted & (self.failure == 0), 3, self.failure)
         self.events |= current_events & active[:, None]
-        violation = torch.stack([telemetry[name] for name in (
-            "keepout_violation", "corridor_violation", "velocity_violation", "angular_velocity_violation",
-            "outside_range")], 1).any(1)
-        stable = ((phase == phase_ids["hover"]) & ~violation
-                  & (telemetry["hover_position_error_m"] < self.limits.hover_position_tolerance_m)
-                  & (telemetry["speed_mps"] < self.limits.hover_speed_tolerance_mps))
+        violation = torch.stack([telemetry[name] for name in STABILITY_VIOLATIONS], 1).any(1)
+        stable = hover_is_stable(phase == phase_ids["hover"], telemetry["hover_position_error_m"],
+                                telemetry["speed_mps"], violation, self.limits)
         updated = torch.where(stable, self.hover_stable + telemetry["dt_s"].double(), 0.)
         self.hover_stable = torch.where(active, updated, self.hover_stable)
 
@@ -480,8 +523,8 @@ class BatchScenarioScheduler:
         scheduler.index = int(self.index[index])
         scheduler.total_steps = int(self.total_steps[index])
         scheduler.maneuver_steps = int(self.maneuver_steps[index])
-        scheduler.active_cycle = (None, "hover", "abort_return")[int(self.cycle[index])]
-        scheduler.failure_reason = (None, "maneuver_timeout", "failed_maneuver", "episode_hard_cap")[int(self.failure[index])]
+        scheduler.active_cycle = CYCLE_NAMES[int(self.cycle[index])]
+        scheduler.failure_reason = BUDGET_FAILURES[int(self.failure[index])]
         for slot, request in enumerate(scheduler.current["commands"][:scheduler.index]):
             step = int(self.executed_steps[index, slot])
             entry = {"command": request["command"], "step": step}

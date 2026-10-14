@@ -42,7 +42,11 @@ def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
 def test_learning_u2_choice_reaches_shared_settings(stage, flags, expected):
     args = vars(cli.build_parser().parse_args(['--stage', stage, *flags]))
     body = cli.learning_body(args, {})
-    assert validate_learning_settings(body['settings'])['u2_handoff'] is expected
+    if expected:
+        with pytest.raises(ValueError, match='GPU batch.*U2'):
+            validate_learning_settings(body['settings'])
+    else:
+        assert validate_learning_settings(body['settings'])['u2_handoff'] is False
     assert not body['inputs']
 
 
@@ -220,6 +224,7 @@ def test_bc_defaults_dry_run_creates_nothing(tmp_path, capsys):
     item = json.loads(capsys.readouterr().out)
     assert item["stages"] == ["optimize", "collect", "train", "validate"]
     assert item["settings"] == validate_learning_settings({})
+    assert item["settings"]["flight_backend"] == "gpu_batch" and item["purpose"] == "training"
     assert item["time_budget"]["source"] == "automatic"
     assert item["effective_flight_config"]["continuous"] is True and not root.exists()
 
@@ -288,7 +293,8 @@ def test_cli_later_stage_defaults_use_saved_teacher_and_model_scenarios(tmp_path
     assert preview["settings"]["episodes"] == 30
     assert preview["episode_plans"]["collect"]["families"] == families
     model = tmp_path / "model"
-    atomic_json(model / "bc_run_config.json", validate_config({"controller": "bc", "checkpoint": "policy.pt"}))
+    atomic_json(model / "bc_run_config.json", validate_config({"controller": "bc", "checkpoint": "policy.pt",
+                                                              "stream": False, "capture": {"enabled": False}}))
     atomic_json(model / "training_report.json", {})
     atomic_json(model / "learning_context.json", {"teacher": artifact_reference("teacher", path)})
     (model / "policy.pt").write_bytes(b"metadata-only CLI fixture")
@@ -627,7 +633,7 @@ def test_generic_flight_edits_match_dashboard_configuration(mode):
 def test_learning_extra_controls_match_dashboard_request():
     """CLI generic learning edits preserve AutoML spaces and dynamics in the shared request contract."""
     from interface.learning_requests import prepare_learning_request
-    settings = {"scene": "solar", "solar_dynamics": True, "survey_mode": "directional",
+    settings = {"scene": "solar", "solar_dynamics": False, "survey_mode": "directional",
                 "parameter_space": {"radial_gain_per_s": {"value": .35, "low": .2, "high": .5}},
                 "training_space": {"batch_size": {"value": 128, "choices": [64, 128]},
                                    "learning_rate": {"value": .0004, "low": .0002, "high": .0008}}}
@@ -638,6 +644,48 @@ def test_learning_extra_controls_match_dashboard_request():
     actual = prepare_learning_request(cli.learning_body(args, {}))
     expected = prepare_learning_request({"stage": "optimize", "run_all": True, "settings": settings})
     assert actual == expected
+    with pytest.raises(ValueError, match='GPU batch.*Solar'):
+        prepare_learning_request({"stage": "optimize", "settings": {**settings, "solar_dynamics": True}})
+
+
+def test_cpu_compatibility_cli_is_separate_and_uses_the_same_prepared_request(tmp_path, capsys):
+    """A fixed-model check cannot silently start selection, training or a new GPU qualification."""
+    from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.learning_requests import prepare_learning_request
+
+    source = teacher(tmp_path / 'teacher')
+    model = tmp_path / 'model'
+    atomic_json(model / 'bc_run_config.json', validate_config({'controller': 'bc', 'checkpoint': 'policy.pt',
+                                                              'capture': {'enabled': False}, 'stream': False}))
+    atomic_json(model / 'training_report.json', {})
+    atomic_json(model / 'learning_context.json', {'teacher': artifact_reference('teacher', source)})
+    (model / 'policy.pt').write_bytes(b'metadata-only compatibility fixture')
+    root = tmp_path / 'not-created'
+    assert cli.execute_cli(['--cpu-compatibility', str(model), '--output', str(root), '--dry-run']) == 0
+    preview = json.loads(capsys.readouterr().out)
+    expected = prepare_learning_request({'stage': 'validate', 'purpose': 'cpu_compatibility',
+                                         'inputs': {'model': str(model)}})
+    assert all(preview[key] == value for key, value in expected.items())
+    assert preview['settings']['flight_backend'] == 'process'
+    assert preview['stages'] == ['validate'] and not root.exists()
+    with pytest.raises(ValueError, match='separate CPU compatibility'):
+        cli.execute_cli(['--stage', 'all', '--flight-backend', 'process', '--dry-run'])
+    with pytest.raises(ValueError, match='one frozen model'):
+        cli.execute_cli(['--cpu-compatibility', str(model), '--stage', 'train', '--dry-run'])
+
+
+def test_cli_recovery_check_delegates_without_submitting(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: object())
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace(
+        recovery=lambda identity, **kwargs: calls.append((identity, kwargs)) or
+            {'available': True, 'verified': True, 'training': [{'saved_epoch': 7}]}))
+    identity = '20261014_1200_bc_train_1234'
+    assert cli.execute_cli(['--check-recovery', identity, '--output', str(tmp_path)]) == 0
+    assert calls == [(identity, {'verify': True})]
+    assert json.loads(capsys.readouterr().out)['training'][0]['saved_epoch'] == 7
+    with pytest.raises(ValueError, match='do not accept new'):
+        cli.execute_cli(['--resume-learning', identity, '--epochs', '5', '--output', str(tmp_path)])
 
 
 def test_every_shared_live_command_is_available_to_cli():

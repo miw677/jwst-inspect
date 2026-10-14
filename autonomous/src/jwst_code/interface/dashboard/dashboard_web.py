@@ -145,12 +145,19 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             body = json.loads(self.rfile.read(size))
             if self.path == "/api/learning":
                 return self._send_json(learning.start(body), 201)
+            if self.path == "/api/learning/compatibility":
+                if not isinstance(body, dict) or set(body) - {"inputs", "settings"}:
+                    raise ValueError("CPU compatibility requires model inputs and optional settings")
+                return self._send_json(learning.start({**body, "stage": "validate", "run_all": False,
+                                                      "purpose": "cpu_compatibility"}), 201)
             if self.path == "/api/learning/import":
                 return self._send_json(learning.register(body["kind"], body["path"]))
             if self.path == "/api/learning/cancel":
                 return self._send_json(learning.cancel(body["id"]))
             if self.path == "/api/learning/resume":
                 return self._send_json(learning.resume(body["id"]))
+            if self.path == "/api/learning/recovery":
+                return self._send_json(learning.recovery(body["id"], verify=True))
             if self.path == "/api/learning/playback":
                 return self._send_json(learning.playback(body["path"], u2_handoff=body.get("u2_handoff", False)), 201)
             if self.path == "/api/runs":

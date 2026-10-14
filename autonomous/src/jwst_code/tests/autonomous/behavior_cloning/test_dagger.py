@@ -74,7 +74,7 @@ def test_dagger_rejects_seeds_from_any_frozen_partition(tmp_path):
 def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
     from interface import learning_requests
     monkeypatch.setattr(learning_requests, 'artifact_reference', lambda kind, path: {'kind': kind, 'path': path})
-    monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args: {})
+    monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args, **kwargs: {})
     default = prepare_learning_request({'stage': 'optimize', 'run_all': True})
     assert default['settings']['training_automl'] is True
     assert default['settings']['dagger_enabled'] is False
@@ -83,6 +83,8 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
                                         'settings': {'dagger_enabled': True, 'training_automl': False}})
     assert enabled['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
     monkeypatch.setattr(learning_requests, 'plan_learning_episodes', lambda *args: {})
+    monkeypatch.setattr(learning_requests, 'verify_reference', lambda reference: tmp_path)
+    atomic_json(tmp_path / 'bc_run_config.json', learning_requests.learning_base_config('simple'))
     explicit = prepare_learning_request({'stage': 'dagger', 'inputs': {'model': 'fixture'}})
     assert explicit['stages'] == ['dagger']
     for name in ('training_automl', 'dagger_enabled'):

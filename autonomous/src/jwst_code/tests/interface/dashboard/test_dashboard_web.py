@@ -111,6 +111,31 @@ def test_bc_playback_http_forwards_current_u2_choice(http_server, monkeypatch, e
     assert calls == [('/fixture/model', {'u2_handoff': enabled is True})]
 
 
+def test_learning_recovery_and_compatibility_routes_keep_shared_ownership_checks(http_server, monkeypatch):
+    """New UI actions use the same authenticated manager, without accepting stage/backend overrides."""
+    calls = []
+    monkeypatch.setattr(api.LearningTasks, 'recovery',
+                        lambda self, identity, **options: calls.append(('recovery', identity, options)) or
+                        {'available': True, 'verified': True, 'training': [{'saved_epoch': 3}]})
+    monkeypatch.setattr(api.LearningTasks, 'start',
+                        lambda self, body: calls.append(('start', body)) or {'id': 'compatibility-fixture'})
+    config = json.loads(http_request(http_server, 'GET', '/api/config').body)
+    headers = {'X-JWST-Token': config['token'], 'Content-Type': 'application/json'}
+    payload = json.dumps({'id': '20261014_1200_bc_train_1234'}).encode()
+    assert http_request(http_server, 'POST', '/api/learning/recovery', payload=payload).status == 403
+    result = http_request(http_server, 'POST', '/api/learning/recovery', payload=payload, headers=headers)
+    assert result.status == 200 and json.loads(result.body)['training'][0]['saved_epoch'] == 3
+    assert calls[-1] == ('recovery', '20261014_1200_bc_train_1234', {'verify': True})
+    body = {'inputs': {'model': '/owned/model'}, 'settings': {'gpu_slices': 2}}
+    result = http_request(http_server, 'POST', '/api/learning/compatibility',
+                          payload=json.dumps(body).encode(), headers=headers)
+    assert result.status == 201
+    assert calls[-1] == ('start', {**body, 'stage': 'validate', 'run_all': False, 'purpose': 'cpu_compatibility'})
+    result = http_request(http_server, 'POST', '/api/learning/compatibility',
+                          payload=json.dumps({**body, 'stage': 'train'}).encode(), headers=headers)
+    assert result.status == 400 and len(calls) == 2
+
+
 @pytest.mark.parametrize('source', ['legacy', 'custom'])
 def test_capture_defaults_keep_pinned_source_or_explicit_custom_root(http_server, tmp_path, monkeypatch, source):
     """The HTTP form shares config migration and still permits an explicit reviewed custom Factory."""

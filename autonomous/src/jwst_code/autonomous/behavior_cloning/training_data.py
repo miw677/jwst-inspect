@@ -5,14 +5,17 @@ This module only manages placement and transfer; it never changes row order or s
 """
 from __future__ import annotations
 
+import math
 import torch
-from gpu.gpu_limits import awarded_memory_bytes
+
+
+NORMALIZATION_METHOD = "cpu-float32-population-v1"
 
 
 class DeviceTrainingData:
     """Retain one history's train/validation rows on the model device when capacity permits."""
 
-    def __init__(self, tensors, device, mode="auto", memory_workers=1):
+    def __init__(self, tensors, device, mode="auto", memory_workers=1, memory_budget_bytes=None):
         """Choose residency using current free memory; explicit CUDA requests fail rather than silently fallback."""
         if mode not in ("auto", "cpu", "cuda"):
             raise ValueError("training_data_device must be auto, cpu or cuda")
@@ -33,7 +36,11 @@ class DeviceTrainingData:
         if should_cache:
             free, total = torch.cuda.mem_get_info(self.device)
             free += torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
-            budget = awarded_memory_bytes(total, workers=memory_workers)
+            if type(memory_workers) is not int or memory_workers < 1:
+                raise ValueError("Training memory worker count must be positive")
+            budget = total / memory_workers if memory_budget_bytes is None else memory_budget_bytes
+            if not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:
+                raise ValueError("Training memory budget must be positive")
             get_fraction = getattr(torch.cuda, "get_per_process_memory_fraction", None)
             if get_fraction is not None:
                 budget = min(budget, total * get_fraction(self.device))
@@ -54,20 +61,17 @@ class DeviceTrainingData:
                     raise
         self.bytes = required
 
-    def normalization(self):
-        """Compute training-only statistics once per cached history, on CUDA when rows already reside there."""
+    def normalization(self, saved=None):
+        """Use one CPU population reduction regardless of placement; recovery reuses its saved statistics."""
+        if saved is not None:
+            mean, std = (value.detach().cpu().clone() for value in saved)
+            if (mean.shape != self.cpu["train"][0].shape[1:] or std.shape != mean.shape
+                    or not torch.isfinite(mean).all() or not torch.isfinite(std).all() or (std < 1e-3).any()):
+                raise ValueError("Invalid saved BC normalization statistics")
+            self._normalization = (mean, std)
         if self._normalization is None:
-            features = self.resident.get("train", self.cpu["train"])[0]
-            try:
-                self._normalization = (_device_normalization(features) if features.is_cuda else
-                                       (features.mean(dim=0), features.std(dim=0, unbiased=False).clamp_min(1e-3)))
-            except torch.cuda.OutOfMemoryError:
-                if self.mode != "auto":
-                    raise
-                self.resident.clear()
-                self.residency = "cpu"
-                features = self.cpu["train"][0]
-                self._normalization = (features.mean(dim=0), features.std(dim=0, unbiased=False).clamp_min(1e-3))
+            features = self.cpu["train"][0]
+            self._normalization = (features.mean(dim=0), features.std(dim=0, unbiased=False).clamp_min(1e-3))
         return self._normalization
 
     def batch(self, name, selection):
@@ -100,21 +104,3 @@ class DeviceTrainingData:
         return tuple(result)
 
 
-def _device_normalization(features):
-    """Combine bounded population-variance blocks; full-column CUDA std can require multiples of data memory."""
-    rows = max(1, min(4096, 1024 * 1024 // features.shape[1]))
-    count, mean, squared_deviations = 0, None, None
-    for start in range(0, len(features), rows):
-        block = features[start:start + rows]
-        variance, block_mean = torch.var_mean(block, dim=0, unbiased=False)
-        block_mean = block_mean.double()
-        block_deviations = variance.double() * len(block)
-        if mean is None:
-            mean, squared_deviations = block_mean, block_deviations
-        else:
-            delta = block_mean - mean
-            combined = count + len(block)
-            squared_deviations = squared_deviations + block_deviations + delta.square() * count * len(block) / combined
-            mean = mean + delta * (len(block) / combined)
-        count += len(block)
-    return mean.to(features.dtype), (squared_deviations / count).sqrt().to(features.dtype).clamp_min(1e-3)

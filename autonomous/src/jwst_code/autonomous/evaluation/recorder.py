@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import sqlite3
 import time
 import uuid
@@ -16,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from autonomous.environment.definitions import (
-    MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
+    MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, RESERVE_STEP_FIELDS, TERMINATION_NAMES, FreeFlyerConfig,
+    TerminationCode,
 )
 from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
@@ -179,7 +181,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction",
         "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
-        *LEDGER_STEP_FIELDS,
+        *LEDGER_STEP_FIELDS, *RESERVE_STEP_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
@@ -244,6 +246,7 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
             raise ValueError('Parallel episode recordings have incompatible schemas or mission settings')
     statuses = [read_json(source / 'status.json', {}) for source in sources]
     summaries, offsets, budgets, count, latest = [], {}, {}, 0, None
+    csv_summaries = []
     flight_budgets = {}
     with (output / 'telemetry.csv').open('w', newline='', encoding='utf-8') as csv_file, \
             (output / 'telemetry.jsonl').open('w', encoding='utf-8') as json_file:
@@ -252,6 +255,8 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
         number = 0
         for source, status, source_manifest in zip(sources, statuses, manifests, strict=True):
             remap = {}
+            with (source / 'episodes.csv').open(newline='', encoding='utf-8') as stream:
+                source_summaries = {int(row['episode_id']): row for row in csv.DictReader(stream)}
 
             def normalize_control_row(row, counts):
                 """Upgrade older assisted-flight rows consistently in both merged CSV and JSONL."""
@@ -273,6 +278,7 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                 if clock is not None:
                     flight_budgets[str(number)] = clock
                 summaries.append({**summary, 'episode_id': number})
+                csv_summaries.append({**source_summaries[int(summary['episode_id'])], 'episode_id': number})
             with (source / 'telemetry.csv').open(newline='', encoding='utf-8') as rows:
                 reader = csv.DictReader(rows)
                 previous_columns = tuple(c for c in TELEMETRY_CSV_COLUMNS
@@ -306,7 +312,8 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
     with (output / 'episodes.csv').open('w', newline='', encoding='utf-8') as file:
         writer = csv.DictWriter(file, fieldnames=EPISODE_CSV_COLUMNS, extrasaction='ignore')
         writer.writeheader()
-        writer.writerows(summaries)
+        # CSV retains the recorder's numeric spelling (including NaN); JSON status remains JSON-safe.
+        writer.writerows({**summary, **recorded} for summary, recorded in zip(summaries, csv_summaries, strict=True))
     ledger_rows, number = [], 0
     for source, status in zip(sources, statuses, strict=True):
         remap = {}
@@ -428,6 +435,7 @@ class FlightRunRecorder:
             standoff_target_m=self.cfg.standoff_m, coverage_target=self.cfg.coverage_target,
         )
         self.episode_offsets[str(len(self.summaries) + 1)] = self.telemetry_jsonl.tell()
+        self._episode_csv_offset = self.telemetry_csv.tell()
         self.flush(state="running")
 
     def append(self, row: dict[str, Any], *, flight_budget: dict | None = None) -> dict[str, Any]:
@@ -531,6 +539,56 @@ class FlightRunRecorder:
         self.summaries.append(summary)
         self.episode_metrics = None
         self.flush()
+
+    def export_episode(self, episode: int, output) -> None:
+        """Freeze the latest finalized episode without resetting physics or closing the active recorder.
+
+        The ordinary recorder remains authoritative for rows, summaries, gates and ledger calculations.
+        A caller may publish a case receipt only after this snapshot and its other artifacts are complete.
+        """
+        if (self.episode_metrics is not None or not self.summaries
+                or int(self.summaries[-1]["episode_id"]) != episode or self.summaries[-1]["partial"]):
+            raise ValueError("Only the latest completed episode can be exported")
+        output = Path(output)
+        output.mkdir(parents=True, exist_ok=False)
+        for filename, offset in (("telemetry.csv", self._episode_csv_offset),
+                                 ("telemetry.jsonl", self.episode_offsets[str(episode)])):
+            with (self.root / filename).open(encoding="utf-8", newline="") as source, \
+                    (output / filename).open("w", encoding="utf-8", newline="") as target:
+                if filename.endswith(".csv"):
+                    target.write(source.readline())
+                source.seek(offset)
+                shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+        summary = dict(self.summaries[-1])
+        with (output / "episodes.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=EPISODE_CSV_COLUMNS)
+            writer.writeheader()
+            writer.writerow(summary)
+            stream.flush()
+            os.fsync(stream.fileno())
+        ledger_path = self.root / LEDGER_FILE
+        ledger = ([row for row in read_ledger(ledger_path) if int(row["episode_id"]) == episode]
+                  if ledger_path.is_file() else [])
+        if ledger:
+            write_ledger(output / LEDGER_FILE, ledger)
+        metadata = {**self.metadata, "arguments": {**self.metadata["arguments"], "episodes": 1},
+                    "episode_source": {"metrics": str(self.root), "episode_id": episode},
+                    "telemetry_path": str(output / "telemetry.csv"),
+                    "episode_metrics_path": str(output / "episodes.csv"), "gate_path": str(output / "gate.json"),
+                    "propellant_ledger": {**self.metadata["propellant_ledger"], "path": str(output / LEDGER_FILE)}}
+        gate = _build_run_gate([summary], mission=metadata["mission"], arguments=metadata["arguments"],
+                               completed=True, metadata=metadata)
+        atomic_json(output / "manifest.json", metadata)
+        atomic_json(output / "gate.json", gate)
+        atomic_json(output / "status.json", {
+            "run_id": self.run_id, "state": "completed", "updated_at": time.time(),
+            "saved_rows": summary["steps"], "latest": self.latest, "summaries": [summary],
+            "episode_offsets": {str(episode): 0},
+            "flight_budgets": {str(episode): self.flight_budgets[str(episode)]}
+                              if str(episode) in self.flight_budgets else {}, "error": None,
+        })
 
     def flush(self, *, state: str | None = None, error: str | None = None) -> None:
         """Sync numerical records, then publish a status snapshot for readers such as the Dashboard."""

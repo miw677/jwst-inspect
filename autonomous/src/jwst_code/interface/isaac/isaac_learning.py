@@ -173,14 +173,20 @@ class FlightLearningHooks:
         """Attach the same durable assessment report after the core loop finalizes its recorder."""
         if not self.enabled:
             return
-        report = {"schema": "jwst-flight-assessment-v1", "plan": self.plan, "limits": asdict(self.limits),
-                  "mission": asdict(mission), "episodes": self.assessments,
-                  "controller_parameters": asdict(controller.policy_cfg) if hasattr(controller, "policy_cfg") else None,
-                  "scenarios": self.scenario_scheduler.results if self.scenario_scheduler else [],
-                  "aggregate": aggregate_assessments(self.assessments) if self.assessments else None}
         path = Path(self.args.out_dir) / "flight_assessment.json"
-        atomic_json(path, report, nonfinite="error")
+        atomic_json(path, self.assessment_report(controller, mission), nonfinite="error")
         result["flight_assessment"] = str(path)
+
+    def assessment_report(self, controller, mission, *, episode=None):
+        """Build the authoritative assessment for the whole run or one finalized episode snapshot."""
+        selected = slice(None) if episode is None else slice(episode - 1, episode)
+        plan = self.plan if episode is None else {**self.plan, "scenarios": self.plan["scenarios"][selected]}
+        assessments = self.assessments[selected]
+        return {"schema": "jwst-flight-assessment-v1", "plan": plan, "limits": asdict(self.limits),
+                  "mission": asdict(mission), "episodes": assessments,
+                  "controller_parameters": asdict(controller.policy_cfg) if hasattr(controller, "policy_cfg") else None,
+                  "scenarios": self.scenario_scheduler.results[selected] if self.scenario_scheduler else [],
+                  "aggregate": aggregate_assessments(assessments) if assessments else None}
 
     def close(self, status):
         """Finalize any writer before the shared adapter releases controls and native resources."""

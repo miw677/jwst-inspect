@@ -14,6 +14,7 @@ import time
 from typing import Callable
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.behavior_cloning.flight_cases import max_case_steps
 from autonomous.behavior_cloning.workflow_checkpoint import (
     StageCheckpoint, raise_if_stopping, run_lock, scientific_options,
 )
@@ -81,7 +82,8 @@ def describe_learning_workload(task, *, stage, inputs=None):
 
     options = task['settings']
     inputs = inputs or task['inputs']
-    identity = {'stage': stage}
+    purpose = task.get('purpose', 'training')
+    identity = {'stage': stage, 'purpose': purpose}
     execution = {name: options.get(name, default) for name, default in (
         ('flight_backend', 'process'), ('batch_environments', 32), ('training_data_device', 'auto'),
         ('checkpoint_every', 1))}
@@ -109,12 +111,17 @@ def describe_learning_workload(task, *, stage, inputs=None):
         identity['study'] = {key: value for key, value in study.items()
                              if key not in ('timeout_seconds', 'actuator_assumption')}
         config = deepcopy(study['base_config'])
+        config.update(stream=False, episodes=1)
+        config['capture']['enabled'] = False
         batch_size = study.get('search_batch_size', 1)
-        if batch_size > 1 or execution['flight_backend'] == 'gpu_batch':
+        if batch_size > 1 and execution['flight_backend'] != 'gpu_batch':
+            raise ValueError('Parameter batch size greater than one requires the GPU batch flight backend')
+        if execution['flight_backend'] == 'gpu_batch':
             from autonomous.behavior_cloning.p1_automl_search import validate_settings
             study = validate_settings(study)
-            capacity = min(execution['batch_environments'], batch_size * len(study['scenarios']))
-            # One Kit process holds a batch. Validation chunks never exceed the measured scene capacity.
+            capacity = min(execution['batch_environments'],
+                           max(batch_size * len(study['scenarios']), len(study['validation_scenarios'])))
+            # Search and held-out teacher validation share the measured GPU scene capacity.
             batches = (math.ceil(len(study['scenarios']) / capacity)
                        + math.ceil((study['budget'] - 1) / batch_size)
                        * math.ceil(batch_size * len(study['scenarios']) / capacity)
@@ -122,7 +129,9 @@ def describe_learning_workload(task, *, stage, inputs=None):
             return {'kind': 'simulation', 'description': 'Stage 1 GPU physics batches with independent task loops',
                     'independent_units': 1, 'max_workers': 1, 'config': config, 'recording': False,
                     'full_steps': config['episode_length_steps'], 'unit_factor': batches,
-                    'batch_environments': capacity, 'bc_search_settings': study, 'identity': identity}
+                    'batch_environments': capacity,
+                    'bc_search_settings': {key: value for key, value in study.items() if key != 'timeout_seconds'},
+                    'identity': identity}
         units = min(len(study['scenarios']), len(study['validation_scenarios']))
         factor = ((study['budget'] + 1) * len(study['scenarios']) + len(study['validation_scenarios'])) / units
     elif stage == 'collect':
@@ -136,12 +145,16 @@ def describe_learning_workload(task, *, stage, inputs=None):
         identity.update(model=inputs['model'], teacher=inputs.get('teacher'), seed=options['seed'])
         config = read_json(model / 'bc_run_config.json')
         config['checkpoint'] = str(model / 'policy.pt')
+        config.update(stream=False, episodes=1)
+        config['capture']['enabled'] = False
+        context = read_json(model / 'learning_context.json', {})
+        teacher = verify_reference(context.get('teacher') or inputs['teacher'])
+        # Both production stages plan flights from the teacher budget, including older model artifacts.
+        config['episode_length_steps'] = read_json(teacher / 'teacher_run_config.json')['episode_length_steps']
         if stage == 'dagger':
             units = options['dagger_episodes']
             factor = options['dagger_rounds']
             recording = True
-            context = read_json(model / 'learning_context.json', {})
-            teacher = verify_reference(context.get('teacher') or inputs['teacher'])
             dataset = verify_reference(context['dataset'])
             report = read_json(model / 'training_report.json')
             extra.update(dagger_teacher_config=str(teacher / 'teacher_run_config.json'),
@@ -154,12 +167,12 @@ def describe_learning_workload(task, *, stage, inputs=None):
                             dagger_epochs=options['dagger_epochs'])
         else:
             units = options['validation_episodes']
-            candidates = read_json(model / 'automl_search.json', {}).get('shortlist', [])
-            context = read_json(model / 'learning_context.json', {})
-            factor = (3 if context.get('dagger', {}).get('original_model') else 2) * (len(candidates) + 1)
-            teacher = verify_reference(context.get('teacher') or inputs['teacher'])
+            candidates = ([] if purpose == 'cpu_compatibility' else
+                          read_json(model / 'automl_search.json', {}).get('shortlist', []))
+            policies = 3 if purpose == 'training' and context.get('dagger', {}).get('original_model') else 2
+            factor = policies * (len(candidates) + 1)
     if stage != 'collect':
-        factor *= min(3, 864000 / config['episode_length_steps'])  # Bound actual maneuver compensation.
+        factor *= max_case_steps(config['episode_length_steps']) / config['episode_length_steps']
     config.update(stream=False, episodes=1)
     config['capture']['enabled'] = False
     if execution['flight_backend'] == 'gpu_batch':
@@ -197,8 +210,10 @@ def describe_learning_workload(task, *, stage, inputs=None):
         elif stage == 'dagger':
             batch_factor = options['dagger_rounds']
         else:
-            batch_factor = (2 if context.get('dagger', {}).get('original_model') else 1) * (len(candidates) + 1)
-            batch_factor += 2 if candidates else 1  # One teacher per distinct development/final case plan.
+            policies = 3 if context.get('dagger', {}).get('original_model') else 2
+            # Each candidate flies once, with one cached development teacher; final cases have their
+            # own teacher and frozen winner. DAgger also compares its original model in each scope.
+            batch_factor = policies + ((policies - 1) * len(candidates) + 1 if candidates else 0)
         if 'dagger_training' in extra:
             extra['dagger_training'].update(training_data_device=execution['training_data_device'],
                                             checkpoint_every=execution['checkpoint_every'])
@@ -222,14 +237,15 @@ class WorkflowServices:
     verify_reference: Callable = verify_reference
     publish_model: Callable | None = None
     record_model_validation: Callable | None = None
+    training_memory_budget_bytes: int | None = None
 
 
-def completed_stage(folder, stage, options, inputs, *, study_settings=None):
+def completed_stage(folder, stage, options, inputs, *, study_settings=None, purpose="training"):
     """Verify a managed stage handoff before allocating a GPU merely to rediscover its completion."""
     name = "workflow_" + stage
     if not (Path(folder) / "checkpoints" / name / "plan.json").is_file():
         return None
-    checkpoint = StageCheckpoint(folder, {"stages": [stage], "inputs": inputs,
+    checkpoint = StageCheckpoint(folder, {"stages": [stage], "purpose": purpose, "inputs": inputs,
         "options": scientific_options(options), "study_settings": study_settings}, resume=True, name=name)
     result = checkpoint.load(stage)
     if result is not None:
@@ -253,7 +269,14 @@ def _run_workflow(request_path, *, validate_settings, services):
     request_path = Path(request_path).resolve()
     request = read_json(request_path)
     folder = request_path.parent
+    purpose = request.get("purpose", "training")
+    if purpose not in {"training", "cpu_compatibility"}:
+        raise ValueError("Unknown BC task purpose")
+    if purpose == "cpu_compatibility" and request["stages"] != ["validate"]:
+        raise ValueError("CPU compatibility checks only assess a frozen model")
     options = validate_settings(request["settings"])
+    if purpose == "cpu_compatibility" and options["flight_backend"] != "process":
+        raise ValueError("CPU compatibility checks require the process flight backend")
     budget = request.get("time_budget")
     if budget is not None and (not isinstance(budget, dict)
                                or budget.get("schema") != "jwst-learning-time-budget-v1"):
@@ -264,13 +287,13 @@ def _run_workflow(request_path, *, validate_settings, services):
     options["wall_minutes"] = wall_minutes
     options["resume"] = bool(request.get("resume", False))
     refs = deepcopy(request["inputs"])
-    checkpoint = StageCheckpoint(folder, {"stages": request["stages"], "inputs": refs,
+    checkpoint = StageCheckpoint(folder, {"stages": request["stages"], "purpose": purpose, "inputs": refs,
         "options": scientific_options(options), "study_settings": request.get("study_settings")},
         resume=options["resume"], name="workflow_" + "_".join(request["stages"]))
     # A managed stage shares its parent's output root and must retain earlier completed stages while it runs.
     # Only the coordinator's explicit handoff is inherited; a standalone rerun starts fresh.
     previous = request.get("prior_workflow_progress", {})
-    progress = {"state": "running", "stage": request["stages"][0],
+    progress = {"state": "running", "purpose": purpose, "stage": request["stages"][0],
                 "completed_stages": deepcopy(previous.get("completed_stages", [])),
                 "artifacts": deepcopy(previous.get("artifacts", {})),
                 "stage_timings": deepcopy(previous.get("stage_timings", {})),
@@ -295,8 +318,8 @@ def _run_workflow(request_path, *, validate_settings, services):
             if stage == "optimize":
                 settings = request.get("study_settings") or p1_automl_search.optimization_settings(options)
                 study_output = Path(request.get("study_output", folder / stage))
-                result = p1_automl_search.run_study(settings, study_output,
-                                   runner=services.runner_factory(settings, runtime_args=()))
+                runner = services.runner_factory(settings, runtime_args=())
+                result = p1_automl_search.run_study(settings, study_output, runner=runner)
                 if not result["teacher_exported"]:
                     raise ValueError(result.get("reason", "Teacher failed independent flight validation"))
                 refs["teacher"] = services.artifact_reference("teacher", study_output)
@@ -307,18 +330,21 @@ def _run_workflow(request_path, *, validate_settings, services):
                 progress["artifacts"]["dataset"] = refs["dataset"]
             elif stage == "train":
                 refs["model"] = p3_automl_search.run_training_search(
-                    refs["dataset"], options, folder / stage, services=services)
+                    refs["dataset"], options, folder / stage, services=services,
+                    memory_budget_bytes=getattr(services, "training_memory_budget_bytes", None))
                 progress["artifacts"]["model"] = refs["model"]
             elif stage == "dagger":
                 refs["model"] = p4_dagger.run_dagger(refs["model"], options, folder / stage,
                     services=services, teacher_reference=refs.get("teacher"))
                 progress["artifacts"]["model"] = refs["model"]
             elif stage == "validate":
-                comparison = p5_validate_flight.validate_model(
-                    refs["model"], refs.get("teacher"), options, folder / stage, services=services)
+                evaluator = (p5_validate_flight.assess_model if purpose == "cpu_compatibility" else
+                             p5_validate_flight.validate_model)
+                comparison = evaluator(refs["model"], refs.get("teacher"),
+                    {**options, "purpose": purpose}, folder / stage, services=services)
                 comparison.setdefault("model", refs["model"])
                 selected = Path(comparison["model"]["path"])
-                if getattr(services, "publish_model", None) is not None:
+                if purpose == "training" and getattr(services, "publish_model", None) is not None:
                     destination = services.publish_model(selected, stage=stage, task_id=folder.name)
                     comparison["model"] = services.artifact_reference("model", destination)
                     atomic_json(folder / stage / "comparison.json", comparison)
@@ -328,7 +354,7 @@ def _run_workflow(request_path, *, validate_settings, services):
                 if getattr(services, "record_model_validation", None) is not None:
                     services.record_model_validation(Path(refs["model"]["path"]),
                         folder / stage / "comparison.json", comparison["qualified"])
-                if not comparison["qualified"]:
+                if purpose == "training" and not comparison["qualified"]:
                     raise ValueError("Closed-loop qualification failed; inspect the teacher/BC comparison")
             else:
                 raise ValueError("Unknown workflow stage")

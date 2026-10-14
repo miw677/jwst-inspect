@@ -171,7 +171,8 @@ def test_teacher_reuse_requires_same_complete_plan_and_never_crosses_final_scope
                 "episode_id,step,speed_mps,standoff_error_m,camera_pointing_error_deg\n1,1,.1,.2,.3\n")
             return aggregate
 
-    options = {**validate_learning_settings({"scene": "simple"}), "_teacher_cache": str(tmp_path / "cache")}
+    options = {**validate_learning_settings({"scene": "simple", "flight_backend": "gpu_batch"}),
+               "_teacher_cache": str(tmp_path / "cache")}
     services = WorkflowServices(runner_factory=Runner)
     for number in range(2):
         assess_model(models[number], teacher, options, tmp_path / f"development_{number}",
@@ -183,3 +184,120 @@ def test_teacher_reuse_requires_same_complete_plan_and_never_crosses_final_scope
     assess_model(models[2], teacher, options, tmp_path / "final", services=services, seed_offset=500000)
     assert [policy for policy, _ in calls] == ["scripted", "bc", "bc", "scripted", "bc"]
     assert calls[0][1] != calls[3][1]
+    assess_model(models[0], teacher, {**options, 'purpose': 'cpu_compatibility'},
+                 tmp_path / 'different_purpose', services=services, seed_offset=400000)
+    assess_model(models[0], teacher, {**options, 'flight_backend': 'process'},
+                 tmp_path / 'different_backend', services=services, seed_offset=400000)
+    assert [policy for policy, _ in calls][-4:] == ['scripted', 'bc', 'scripted', 'bc']
+
+
+@pytest.mark.parametrize('model_steps,teacher_steps', [(14000, 12000), (12000, 14000)])
+@pytest.mark.parametrize('backend', ['process', 'gpu_batch'])
+@pytest.mark.parametrize('stage', ['dagger', 'validate'])
+def test_flight_profile_uses_teacher_budget_without_editing_saved_model(
+        tmp_path, model_steps, teacher_steps, backend, stage):
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+
+    teacher, settings = teacher_fixture(tmp_path / 'teacher')
+    teacher_config = {**settings['base_config'], 'episode_length_steps': teacher_steps}
+    atomic_json(tmp_path / 'teacher/teacher_run_config.json', teacher_config)
+    teacher = artifact_reference('teacher', tmp_path / 'teacher')
+    dataset = tmp_path / 'dataset'
+    atomic_json(dataset / 'manifest.json', {'schema': 'jwst-bc-demonstrations-v2', 'status': 'completed',
+        'episodes': [{'completed': True, 'qualified': True}] * 3})
+    model = tmp_path / 'model'
+    atomic_json(model / 'bc_run_config.json', {**teacher_config, 'controller': 'bc',
+        'episode_length_steps': model_steps})
+    atomic_json(model / 'training_report.json', {'split_seed': 7, 'hidden_sizes': [16], 'batch_size': 16,
+        'learning_rate': 0.001, 'history_steps': 1, 'weight_decay': 0.0})
+    atomic_json(model / 'learning_context.json', {'teacher': teacher,
+        'dataset': artifact_reference('dataset', dataset)})
+    (model / 'policy.pt').write_bytes(b'profile-only model fixture')
+    model_ref = artifact_reference('model', model)
+    saved_files = {path: path.read_bytes() for folder in (model, tmp_path / 'teacher') for path in folder.iterdir()}
+    options = validate_learning_settings({'scene': 'simple', 'flight_backend': backend})
+
+    workload = describe_learning_workload({'settings': options, 'inputs': {'model': model_ref, 'teacher': teacher}},
+                                          stage=stage)
+
+    assert workload['config']['episode_length_steps'] == workload['full_steps'] == teacher_steps
+    assert workload['config']['checkpoint'] == str(model / 'policy.pt')
+    if stage == 'dagger':
+        assert workload['dagger_training']['full_steps'] == teacher_steps
+    if backend == 'gpu_batch':
+        assert {case['base_steps'] for case in workload['scenarios']} == {teacher_steps}
+    assert all(path.read_bytes() == original for path, original in saved_files.items())
+
+
+@pytest.mark.parametrize('qualified', [False, True])
+@pytest.mark.parametrize('dagger_model', [False, True])
+def test_cpu_compatibility_assesses_fixed_model_without_reselection_or_mutation(
+        tmp_path, monkeypatch, qualified, dagger_model):
+    from autonomous.behavior_cloning import p5_validate_flight, workflow
+
+    teacher, settings = teacher_fixture(tmp_path / 'teacher')
+    model = tmp_path / 'frozen_model'
+    model.mkdir()
+    config = {**settings['base_config'], 'controller': 'bc', 'checkpoint': str(model / 'policy.pt')}
+    atomic_json(model / 'bc_run_config.json', config)
+    atomic_json(model / 'training_report.json', {'teacher': {'parameters': config['scripted']},
+        'mission_contract': config['mission'], 'training_final_qualified': True, 'training_final_backend': 'gpu_batch',
+        'splits': {'train': {'seeds': [1]}, 'validation': {'seeds': [2]}, 'test': {'seeds': [3]}}})
+    context = {'teacher': teacher, 'excluded_seeds': [500007]}
+    if dagger_model:
+        context['dagger'] = {'original_model': {'kind': 'model', 'path': str(tmp_path / 'must-not-load-original')}}
+    atomic_json(model / 'learning_context.json', context)
+    # A saved search receipt must not cause candidate selection in the independent compatibility task.
+    atomic_json(model / 'automl_search.json', {'state': 'completed', 'shortlist': [{'directory': 'must-not-read'}]})
+    (model / 'policy.pt').write_bytes(b'fixed model fixture')
+    original = {path.name: path.read_bytes() for path in model.iterdir()}
+    model_ref = artifact_reference('model', model)
+    calls, validation_records = [], []
+
+    class Runner:
+        def __init__(self, settings, **kwargs):
+            assert settings['flight_backend'] == 'process'
+            self.config = settings['base_config']
+
+        def run(self, folder, parameters, scenarios):
+            calls.append((self.config['controller'], deepcopy(scenarios)))
+            measured = measured_times(scenarios, qualified=qualified if self.config['controller'] == 'bc' else True)
+            atomic_json(folder / 'metrics/flight_assessment.json', {'episodes': measured['episodes']})
+            (folder / 'metrics/telemetry.csv').write_text(
+                'episode_id,step,speed_mps,standoff_error_m,camera_pointing_error_deg\n1,1,.1,.2,.3\n')
+            return measured
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('CPU compatibility must not select, copy or publish a replacement model')
+
+    monkeypatch.setattr(p5_validate_flight, 'validate_model', forbidden)
+    services = WorkflowServices(runner_factory=Runner, publish_model=forbidden,
+        record_model_validation=lambda *args: validation_records.append(args))
+    options = validate_learning_settings({'flight_backend': 'process', 'scene': 'simple', 'seed': 7})
+    task = tmp_path / 'cpu_check'
+    request = {'purpose': 'cpu_compatibility', 'stages': ['validate'], 'settings': options,
+               'inputs': {'model': model_ref, 'teacher': teacher}}
+    atomic_json(task / 'request.json', request)
+    workload = workflow.describe_learning_workload(request, stage='validate')
+    assert workload['identity']['purpose'] == 'cpu_compatibility'
+    assert workload['identity']['execution']['flight_backend'] == 'process'
+    assert workload['unit_factor'] == 6  # Two strategies, each with the existing maximum maneuver budget.
+    gpu_request = {**request, 'purpose': 'training', 'settings': {**options, 'flight_backend': 'gpu_batch'}}
+    gpu_workload = workflow.describe_learning_workload(gpu_request, stage='validate')
+    assert gpu_workload['kind'] == 'bc_flight_batch' and gpu_workload['unit_factor'] == (6 if dagger_model else 4)
+    assert 'cpu_assessment' not in gpu_workload
+    progress = workflow.run_workflow(task / 'request.json', validate_settings=validate_learning_settings,
+                                     services=services)
+    comparison = read_json(task / 'validate/comparison.json')
+    assert comparison['purpose'] == 'cpu_compatibility' and comparison['flight_backend'] == 'process'
+    assert comparison['qualified'] is qualified and comparison['model'] == model_ref
+    assert progress['state'] == 'completed' and progress['artifacts']['model'] == model_ref
+    assert [policy for policy, _ in calls] == ['scripted', 'bc']
+    assert calls[0][1] == calls[1][1] and 500007 not in {case['seed'] for case in calls[0][1]}
+    assert {path.name: path.read_bytes() for path in model.iterdir()} == original
+    assert len(validation_records) == 1 and validation_records[0][0] == model
+    assert workflow.completed_stage(task, 'validate', options, request['inputs'],
+                                    purpose='cpu_compatibility')['artifacts']['model'] == model_ref
+    atomic_json(task / 'request.json', {**request, 'resume': True})
+    workflow.run_workflow(task / 'request.json', validate_settings=validate_learning_settings, services=services)
+    assert len(calls) == 2

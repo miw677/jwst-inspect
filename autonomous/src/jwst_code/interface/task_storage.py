@@ -213,18 +213,32 @@ class TaskStorage:
         return destination
 
     def record_model_validation(self, model_dir, comparison_path, qualified):
-        """Attach an assessment receipt without editing the hash-pinned model or its training history."""
-        model = self._checked(Path(model_dir).absolute())
-        if model.parent != self.model_root or not isinstance(qualified, bool):
-            raise ValueError('Validation status requires a published model and a Boolean outcome')
+        """Register backend-specific receipts; compatibility checks never replace main qualification."""
         comparison = self._checked(Path(comparison_path).absolute())
         if not comparison.is_file():
             raise ValueError('Validation comparison receipt is missing')
+        result = read_json(comparison, {})
+        purpose = result.get('purpose', 'training')
+        backend = result.get('flight_backend', 'unknown')
+        if purpose not in {'training', 'cpu_compatibility'} or backend not in {'gpu_batch', 'process', 'unknown'}:
+            raise ValueError('Validation receipt has an unsupported purpose or flight backend')
+        if not isinstance(qualified, bool):
+            raise ValueError('Validation status requires a Boolean outcome')
+        model = Path(model_dir).absolute()
+        if purpose == 'cpu_compatibility' and model.parent != self.model_root:
+            return  # Imported models stay immutable; the owned task retains the separate comparison.
+        model = self._checked(model)
+        if model.parent != self.model_root:
+            raise ValueError('Validation status requires a published model')
         info = read_json(model / 'model_info.json')
         if not info:
             raise ValueError('Published model metadata is missing')
-        info.update(validation_status='qualified' if qualified else 'failed',
-                    validation_comparison=str(comparison), validated_at=time.time())
+        receipt = {'status': 'qualified' if qualified else 'failed', 'comparison': str(comparison),
+                   'validated_at': time.time()}
+        info.setdefault('validations', {}).setdefault(purpose, {})[backend] = receipt
+        if purpose == 'training':
+            info.update(validation_status=receipt['status'], validation_comparison=str(comparison),
+                        validated_at=receipt['validated_at'], validation_backend=backend)
         atomic_json(model / 'model_info.json', info)
 
     def create(self, kind, label):

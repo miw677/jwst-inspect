@@ -181,7 +181,8 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
                 weight_decay=report.get("weight_decay", 0), balance_phases=report.get("balance_phases", True),
                 device="cuda:0", evaluate_test=False, resume=options.get("resume", False),
                 training_data_device=options.get("training_data_device", "auto"),
-                checkpoint_every=options.get("checkpoint_every", 1))
+                checkpoint_every=options.get("checkpoint_every", 1),
+                memory_budget_bytes=getattr(services, "training_memory_budget_bytes", None))
             context = {**context, "teacher": teacher_reference,
                        "excluded_seeds": sorted(forbidden), "dagger": {"round": number,
                        "original_model": reference, "teacher_intervention_steps": 0}}

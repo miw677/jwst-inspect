@@ -1,0 +1,30 @@
+{
+  "group3-perception-adapter-api-v1": {
+    "sha256": "aed3788a93ed84388a001636800f566a15d65c315a42031a1acada601efb5751",
+    "surface": {
+      "interface.group2.group2_adapter.PerceptionStateEstimate.from_mapping": "(value: 'Mapping[str, Any]') -> \"'PerceptionStateEstimate'\"",
+      "interface.group2.group2_adapter.PerceptionStateEstimate.to_policy_observation": "(self, *, coverage_fraction: 'float', abort_requested: 'bool', cfg: 'FreeFlyerConfig') -> 'np.ndarray'",
+      "interface.group2.group2_adapter.prediction_to_policy_observation": "(prediction: 'Mapping[str, Any]', *, coverage_fraction: 'float', abort_requested: 'bool', cfg: 'FreeFlyerConfig') -> 'np.ndarray'",
+      "interface.group2.group2_adapter.predict_frame_states": "(frame: 'Group2FrameBundle', perception_model: 'PerceptionModel') -> 'dict[str, PerceptionStateEstimate]'",
+      "interface.group2.group2_adapter.copy_inspector_state": "(state: 'TargetRelativeState') -> 'TargetRelativeState'",
+      "interface.group2.group2_adapter.serialize_inspector_state": "(state: 'TargetRelativeState') -> 'dict[str, list[float]]'",
+      "interface.group2.group2_reader.Group2FrameBundle.model_input": "(self, renderer: 'str') -> 'Group2ModelInput'",
+      "interface.group2.group2_adapter.PERCEPTION_STATE_SCHEMA_VERSION": "'group2-perception-state-v1'",
+      "interface.group2.group2_adapter.STATE_COMPONENT_SIZES": "(('position_m', 3), ('quaternion_xyzw', 4), ('linear_velocity_mps', 3), ('angular_velocity_radps', 3))",
+      "interface.group2.group2_reader.SUPPORTED_RENDERERS": "['pathtraced', 'realtime']",
+      "autonomous.environment.definitions.OBSERVATION_VERSION": "'jwst-inspection-state-v1'",
+      "autonomous.environment.definitions.OBSERVATION_SIZE": "18",
+      "autonomous.environment.definitions.ACTION_SIZE": "6",
+      "autonomous.environment.definitions.OBS_POSITION": "slice(0, 3, None)",
+      "autonomous.environment.definitions.OBS_QUATERNION": "slice(3, 7, None)",
+      "autonomous.environment.definitions.OBS_LINEAR_VELOCITY": "slice(7, 10, None)",
+      "autonomous.environment.definitions.OBS_ANGULAR_VELOCITY": "slice(10, 13, None)",
+      "autonomous.environment.definitions.OBS_STANDOFF_ERROR": "13",
+      "autonomous.environment.definitions.OBS_COVERAGE": "14",
+      "autonomous.environment.definitions.OBS_SPEED": "15",
+      "autonomous.environment.definitions.OBS_RANGE": "16",
+      "autonomous.environment.definitions.OBS_ABORT_REQUESTED": "17",
+      "u3_contract.PREDICTION_FIELDS": "(('schema_version', 'str', 'group2-perception-state-v1'), ('coordinate_frame', 'str', 'target'), ('units', 'str', 'm-rad-s'), ('quaternion_order', 'str', 'xyzw'), ('frame_id', 'int', 'non-negative'), ('renderer', 'str', 'realtime | pathtraced'), ('confidence', 'float', '0..1'), ('position_target_m', 'float[3]', 'm'), ('quaternion_target_xyzw', 'float[4]', 'unit quaternion'), ('linear_velocity_target_mps', 'float[3]', 'm/s'), ('angular_velocity_target_radps', 'float[3]', 'rad/s'))"
+    }
+  }
+}

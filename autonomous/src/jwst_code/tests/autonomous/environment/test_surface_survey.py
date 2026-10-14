@@ -109,6 +109,27 @@ def test_surface_step_is_cached_and_reset_does_not_leak_coverage():
     assert not task.surface_survey.covered.any()
 
 
+@pytest.mark.parametrize('tensor_survey', [False, True])
+def test_surface_measurements_keep_float64_cadence_at_fractional_times(tensor_survey):
+    """The 4.1-second measurement must not slip to 4.2 after integer steps become elapsed time."""
+    if tensor_survey:
+        pytest.importorskip('warp')
+    cfg = FreeFlyerConfig(survey_mode='directional', dt_s=.1)
+    task = InspectionEnvironment(cfg, survey_geometry=geometry(), tensor_survey=tensor_survey)
+    task.reset(seed=7)
+    task._phase[:] = MissionPhase.INSPECT
+    state = TargetRelativeState(torch.tensor([[0., 0., 25.]]), torch.tensor([[0., 0., 0., 1.]]),
+                                torch.zeros(1, 3), torch.zeros(1, 3))
+    measured_steps = []
+    for step in range(1, 43):
+        previous = float(task.surface_survey.next_measurement_s[0])
+        task.step_count.fill_(step)
+        task._update_surface_survey(state, torch.ones(1), torch.zeros(1, dtype=torch.bool))
+        if float(task.surface_survey.next_measurement_s[0]) != previous:
+            measured_steps.append(step)
+    assert measured_steps == [1, 11, 21, 31, 41]
+
+
 def test_old_episode_metrics_keep_regions_unavailable():
     metrics = OnlineEpisodeMetrics(standoff_target_m=25)
     metrics.append({'phase': 'inspect', 'position_m': [25, 0, 0], 'dt_s': .1,

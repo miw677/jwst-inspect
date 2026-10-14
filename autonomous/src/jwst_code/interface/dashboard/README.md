@@ -16,11 +16,25 @@ handled automatically by shared `gpu/` modules and the official checker. `JWST_G
 optional expert override. Submission errors retain Slurm stderr.
 See [terminal options](../../HOW_TO_USE.md#41-terminal-parameter-options).
 
-Scripted/BC flight simulation and inference default to CPU through the shared native launcher.
+Ordinary Scripted/BC playback simulation and inference default to CPU through the shared native launcher.
 Rendering still uses the allocated GPU; PPO playback and BC/PPO training keep CUDA. Each flight's
 `metrics/manifest.json` records `runtime.simulation_device` and `runtime.policy_device`.
 
 ## BC workbench
+
+New BC learning tasks use GPU batch flights for search, teacher verification, collection, DAgger and
+final held-out validation, with CUDA training and AutoML enabled by default. The normal form exposes
+batch environment capacity; parameter-proposal batching stays in advanced controls. Unsupported GPU
+combinations fail in shared request validation. Ordinary playback settings do not change BC training.
+
+History offers a recoverable-task filter and saved-progress details. Selecting a task calls
+`/api/learning/recovery` to verify its actual saved epoch/cases; **Resume saved run** reuses that task's
+settings and study. Polling reads metadata, not tensor payloads. **Stop** requests a checkpoint boundary;
+forced termination can lose the partial epoch/case. Initialization drafts remain separate from history:
+AutoML disables single-model initialization but does not disable recovery of an existing AutoML task.
+
+The advanced CPU compatibility action uses `/api/learning/compatibility` to compare a frozen model in
+its own task. Its results do not overwrite GPU qualification or change the default latest model.
 
 Scripted and BC use a common top resource-row layout, with separate policy settings. GPU slices default
 to 4 and use the account/partition maximum; Live and headless submit the requested count using `--gres=shard:N` and nested

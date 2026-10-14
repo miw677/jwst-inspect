@@ -8,7 +8,9 @@ import time
 
 import torch
 
-from autonomous.behavior_cloning.flight_cases import BatchScenarioScheduler
+from autonomous.behavior_cloning.flight_cases import (
+    BatchScenarioScheduler, BUDGET_FAILURES, CYCLE_NAMES, maneuver_budget_status,
+)
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
 from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping
 from autonomous.controllers.scripted_controller import ScriptedFlightController
@@ -18,10 +20,11 @@ from autonomous.evaluation.recorder import build_telemetry_row
 
 
 def run_batch_flights(task, initial, missions, policies, plans, limits, writers, hooks, controls, physics_step,
-                      *, controller=None, learning=None):
+                      *, controller=None, learning=None, retire_rows=None):
     """Execute one independently seeded episode per row; never reset a finished physical body.
 
     physics_step receives GPU force/torque arrays and returns a GPU TargetRelativeState plus real contact flags.
+    retire_rows freezes completed native bodies after their final state has been recorded.
     Writers/hooks are owned by the caller, which closes partial output on any failure.
     """
     count, device = task.num_envs, task.device
@@ -56,13 +59,10 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                     hooks[index].after_step(row["step"], row, batch_recorded=learning.recording)
                 else:
                     hooks[index].after_step(row["step"], row)
-                budget = {"mode": "actual_maneuver_time", "base_steps": plans[index]["scenarios"][0]["base_steps"],
-                          "base_steps_used": int(values["batch_base_used"][index]),
-                          "maneuver_steps": int(values["batch_maneuver_steps"][index]), "actual_steps": row["step"],
-                          "hard_cap_steps": min(3 * plans[index]["scenarios"][0]["base_steps"], 864000),
-                          "active_cycle": (None, "hover", "abort_return")[int(values["batch_cycle"][index])],
-                          "failure_reason": (None, "maneuver_timeout", "failed_maneuver", "episode_hard_cap")[
-                              int(values["batch_failure"][index])]}
+                reference = scheduler.reference[index]
+                budget = maneuver_budget_status(reference.base_steps, row["step"],
+                    int(values["batch_maneuver_steps"][index]), reference.hard_cap,
+                    CYCLE_NAMES[int(values["batch_cycle"][index])], BUDGET_FAILURES[int(values["batch_failure"][index])])
                 writers[index].append(row, flight_budget=budget)
         buffer.clear()
 
@@ -76,7 +76,7 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                     if index not in finished and not control.checkpoint(writers[index]):
                         raise InterruptedError("BC batch stopped; partial flights are not scored")
                 last_poll = time.monotonic()
-            task._episode_step_limit = scheduler.before_step(task, state, active)
+            task.set_episode_step_limit(scheduler.before_step(task, state, active), active_mask=active)
             observation = task.build_policy_observation(state)
             inputs = task.get_controller_inputs(observation, state)
             action = controller.act(**inputs)
@@ -99,8 +99,7 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                 learning.after_physics()
             telemetry = task.get_last_telemetry()
             scheduler.after_step(telemetry, active)
-            telemetry.update(batch_base_used=(scheduler.total_steps - scheduler.maneuver_steps).clone(),
-                             batch_maneuver_steps=scheduler.maneuver_steps.clone(), batch_cycle=scheduler.cycle.clone(),
+            telemetry.update(batch_maneuver_steps=scheduler.maneuver_steps.clone(), batch_cycle=scheduler.cycle.clone(),
                              batch_failure=scheduler.failure.clone())
             buffer.append((telemetry, active.clone()))
             done = active & (terminated | truncated | (scheduler.failure != 0))
@@ -125,6 +124,8 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                 if hasattr(hooks[index], "close"):
                     hooks[index].close("completed")
                 finished.add(index)
+            if status[:, 0].any() and retire_rows is not None:
+                retire_rows(torch.as_tensor(status[:, 0].nonzero()[0], device=device, dtype=torch.long), state)
             active &= ~done
     finally:
         # Retain valid buffered steps even when native physics, stop, or assessment fails.

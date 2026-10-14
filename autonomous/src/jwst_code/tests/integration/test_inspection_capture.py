@@ -27,6 +27,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
                  8: "hover", 9: "continue_inspection", 10: "abort", 12: "return_to_inspect"}
                 if with_hover else {1: "abort", 3: "return_to_inspect", 5: "abort", 7: "return_to_inspect"})
     captures = []
+    recorded = []
 
     class Engine:
         """Expose the native boundary, including additional native resets, without pretending to run PhysX."""
@@ -82,9 +83,16 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
 
     monkeypatch.setattr(records, "append", append_and_request)
 
+    def episode_recorded(episode, completed):
+        assert completed and records.episode_metrics is None and not records.closed
+        assert records.summaries[-1]['episode_id'] == episode
+        records.export_episode(episode, tmp_path / f'checkpoint_{episode}')
+        recorded.append(episode)
+
     try:
         run_inspection(args, environment, ScriptedFlightController(cfg), records, control=control,
-                       on_step_start=capture_phase)
+                       on_step_start=capture_phase, on_episode_recorded=episode_recorded)
+        assert recorded == [1, 2]
         rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")
         assert [r["abort_count"] for r in rebuilt] == [2, 2]
         assert [r["abort_completed_count"] for r in rebuilt] == [2, 2]

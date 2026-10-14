@@ -79,7 +79,7 @@ context.run=null;learningActive={state:'running'};context.refreshControls();
 assert.equal($('#ja-u2-handoff').disabled,true);
 learningActive=null;context.refreshControls();assert.equal($('#ja-u2-handoff').disabled,false);
 
-// BC controls mirror the shared draft and propagate it to each launch, overriding stale settings.
+// Ordinary BC live flights mirror the shared U2 choice. GPU learning has its own fixed request.
 const wb=Object.create(BCWorkbench.prototype);
 const requests=[];
 Object.assign(wb,{$,root:{querySelector:$},busy:false,isFlightActive:context.active,
@@ -99,7 +99,8 @@ for(const enabled of [true,false]){
   for(const stage of ['optimize','collect','train','dagger','validate','all']){
     await click(stage);
     const request=requests.at(-1);assert.equal(request.path,'/api/learning');
-    assert.equal(request.body.settings.u2_handoff,enabled);
+    assert.equal(request.body.settings.u2_handoff,false,'GPU learning does not inherit ordinary-flight U2');
+    assert.equal(request.body.settings.flight_backend,'gpu_batch');
     assert.equal(request.body.run_all,stage==='all');
   }
   await click('live');

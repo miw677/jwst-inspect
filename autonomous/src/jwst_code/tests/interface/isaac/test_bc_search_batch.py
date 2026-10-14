@@ -175,6 +175,10 @@ def test_batch_loop_retains_partial_rows_and_finishes_flights_independently(fail
                             write_assessment=lambda *args: None) for _ in range(4)]
     controls = [SimpleNamespace(stop_requested=False, checkpoint=lambda writer: True) for _ in range(4)]
     calls = 0
+    retired = []
+
+    def retire(indices, terminal_state):
+        retired.append((indices.tolist(), terminal_state.linear_velocity_mps.clone()))
 
     def physics(forces, torques):
         nonlocal calls
@@ -186,42 +190,59 @@ def test_batch_loop_retains_partial_rows_and_finishes_flights_independently(fail
     arguments = (task, initial, missions, policies, plans, asdict(AcceptanceLimits()), writers, hooks, controls, physics)
     if fail_physics:
         with pytest.raises(RuntimeError, match="injected physical failure"):
-            run_batch_flights(*arguments)
+            run_batch_flights(*arguments, retire_rows=retire)
         assert [[r["step"] for r in episode] for episode in rows] == [[1, 2]] * 4
     else:
-        run_batch_flights(*arguments)
+        run_batch_flights(*arguments, retire_rows=retire)
         assert [len(episode) for episode in rows] == [1, 4, 4, 4]
         assert rows[0][0]["termination_reason"] == "collision"
         assert task.step_count.tolist() == [1, 4, 4, 4]
+        assert [indices for indices, _ in retired] == [[0], [1, 2, 3]]
+        torch.testing.assert_close(retired[0][1][0], initial.linear_velocity_mps[0])
 
 
-def test_stage_selection_never_routes_collection_to_batch_runner():
+def test_only_explicit_gpu_backend_selects_batch_runner():
     from launchers.run_bc_workflow import create_flight_runner
     from interface.isaac.bc_search_runner import BatchSearchRunner
     from interface.isaac.native_flight_runner import NativeFlightRunner
 
     assert type(create_flight_runner({'timeout_seconds': 60})) is NativeFlightRunner
     assert type(create_flight_runner({'search_batch_size': 1})) is NativeFlightRunner
-    assert type(create_flight_runner({'search_batch_size': 2})) is BatchSearchRunner
+    with pytest.raises(ValueError, match='GPU batch'):
+        create_flight_runner({'search_batch_size': 2})
+    assert type(create_flight_runner({'flight_backend': 'gpu_batch', 'search_batch_size': 2})) is BatchSearchRunner
 
 
 def test_gpu_workload_measures_scene_capacity_in_one_process():
     from autonomous.behavior_cloning.workflow import describe_learning_workload
     from interface.learning_requests import validate_learning_settings
-    options = validate_learning_settings({"search_batch_size": 3, "trials": 8})
+    options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 3, "trials": 8})
     workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
     assert workload["max_workers"] == workload["independent_units"] == 1
     assert workload["batch_environments"] == 12
-    assert workload["unit_factor"] == 6  # Baseline + three candidate batches + two held-out batches; full plan measured.
-    ordinary = describe_learning_workload({"settings": validate_learning_settings({}), "inputs": {}}, stage="optimize")
+    assert workload["unit_factor"] == 6  # Baseline + three proposal batches + held-out candidate/teacher batches.
+    assert "cpu_assessment" not in workload
+    ordinary = describe_learning_workload({"settings": validate_learning_settings({'flight_backend': 'process'}),
+                                           "inputs": {}}, stage="optimize")
     assert "bc_search_settings" not in ordinary
     assert ordinary["max_workers"] == 4
+
+
+def test_search_profile_measures_validation_capacity_when_it_exceeds_search_capacity():
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+    from interface.learning_requests import validate_learning_settings
+
+    options = validate_learning_settings({'flight_backend': 'gpu_batch', 'search_batch_size': 1,
+                                          'validation_episodes': 32, 'batch_environments': 32})
+    workload = describe_learning_workload({'settings': options, 'inputs': {}}, stage='optimize')
+    assert workload['batch_environments'] == 32
 
 
 def test_cli_batch_size_reaches_only_learning_settings():
     from interface.cli_runtime import build_parser, learning_body, flight_config
     from interface.learning_requests import validate_learning_settings
-    args = vars(build_parser().parse_args(["--stage", "optimize", "--search-batch-size", "3"]))
+    args = vars(build_parser().parse_args([
+        "--stage", "optimize", "--flight-backend", "gpu_batch", "--search-batch-size", "3"]))
     assert validate_learning_settings(learning_body(args, {})["settings"])["search_batch_size"] == 3
     with pytest.raises(ValueError, match="require --stage"):
         flight_config({"search_batch_size": 3}, {})

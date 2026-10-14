@@ -16,6 +16,7 @@ def _create_environment(cfg, args_list):
     """Reuse scene/rigid-body assembly; add native monitors to every clone before PhysX initializes."""
     from interface.isaac.isaac_physx_bridge import IsaacInspectionEnv
     from interface.isaac.isaac_contact_monitor import InspectorContactMonitor
+    from interface.isaac.bc_search_runner import validate_batch_capabilities
 
     class SearchPhysicsEnvironment(IsaacInspectionEnv):
         def _create_task(self, visual_target_relative_m):
@@ -28,11 +29,8 @@ def _create_environment(cfg, args_list):
 
             self.search_missions = [replace(experiment_mission(self.mission_cfg, args.experiment_plan),
                                             episode_length_steps=args.max_steps) for args in args_list]
-            for mission in self.search_missions:
-                if (mission.thruster_model or mission.relative_motion_model != "none" or mission.sensor_noise_std
-                        or mission.command_delay_steps or mission.observation_delay_steps
-                        or mission.external_dynamics is not None):
-                    raise ValueError("GPU BC batches require ideal actuation without orbital dynamics, noise or delays")
+            for args, mission in zip(args_list, self.search_missions):
+                validate_batch_capabilities(args.resolved_run_config, mission=mission)
             self.search_policies = [build_scripted_config(mission,
                 ScriptedControllerConfig(**args.resolved_run_config["scripted"]), args.experiment_plan)
                 for mission, args in zip(self.search_missions, args_list)]
@@ -151,9 +149,11 @@ def run_batch(args_list, configs):
                 forces=forces[:, None, :], torques=torques[:, None, :],
                 body_ids=environment._body_ids, is_global=True)
             for _ in range(cfg.decimation):
+                environment.hold_retired_flight_rows()
                 environment.scene.write_data_to_sim()
                 environment.sim.step(render=False)
                 environment.scene.update(cfg.sim.dt)
+                environment.hold_retired_flight_rows()
             contacts = [monitor.snapshot() for monitor in environment.search_monitors]
             if not all(available for _, available in contacts):
                 raise RuntimeError('Native contact monitoring failed in a BC batch')
@@ -162,7 +162,8 @@ def run_batch(args_list, configs):
 
         run_batch_flights(task, state, environment.search_missions, environment.search_policies,
             [args.experiment_plan for args in args_list], args_list[0].assessment_limits,
-            writers, hooks, controls, physics_step, controller=controller, learning=learning)
+            writers, hooks, controls, physics_step, controller=controller, learning=learning,
+            retire_rows=environment.retire_flight_rows)
     except BaseException as exc:
         for writer in writers:
             if not writer.closed:

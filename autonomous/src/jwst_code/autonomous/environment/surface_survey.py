@@ -15,6 +15,15 @@ from autonomous.environment.definitions import MissionPhase
 
 REGIONS = ("mirror", "sunshield")
 REGION_COLUMNS = tuple(f"{name}_coverage_fraction" for name in REGIONS)
+# Optical validity and goal timing have one owner for scalar and tensor execution.
+INCIDENCE_MAX_DEG = 75
+MAXIMUM_SURFACE_M_PER_PIXEL = .02
+MEASUREMENT_PERIOD_S = 1.0
+MINIMUM_CAMERA_DEPTH_M = .01
+GOAL_REACHED_DISTANCE_M = 1.0
+GOAL_MINIMUM_HOLD_S = 1.0
+GOAL_TIMEOUT_S = 120
+GOAL_TRAVEL_WEIGHT = .1
 
 
 class TriangleVisibility:
@@ -146,8 +155,9 @@ class SurveyGeometry:
             sides.extend(np.asarray(double_sided)[selected])
         metadata = {**provenance, "schema": "jwst-surface-survey-v1", "samples_per_region": samples_per_region,
                     "sample_seed": 23017, "area_m2": totals, "denominator": "all labelled mesh surface area",
-                    "incidence_max_deg": 75, "maximum_surface_m_per_pixel": .02,
-                    "measurement_period_s": 1.0, "occlusion": "all target render triangles, two-sided",
+                    "incidence_max_deg": INCIDENCE_MAX_DEG,
+                    "maximum_surface_m_per_pixel": MAXIMUM_SURFACE_M_PER_PIXEL,
+                    "measurement_period_s": MEASUREMENT_PERIOD_S, "occlusion": "all target render triangles, two-sided",
                     "interpretation": "sampled geometric visibility; not photometric or perception validation"}
         return cls(np.concatenate(points), np.concatenate(normals), np.asarray(labels), np.asarray(weights),
                    np.asarray(sides), TriangleVisibility(triangles), np.asarray(camera_rotation),
@@ -201,7 +211,7 @@ class SurfaceSurvey:
         for i in range(len(positions)):
             if phases[i] not in (MissionPhase.INSPECT, MissionPhase.HOVER) or times_s[i] < self.next_measurement_s[i]:
                 continue
-            self.next_measurement_s[i] = times_s[i] + 1.0
+            self.next_measurement_s[i] = times_s[i] + MEASUREMENT_PERIOD_S
             rotation = rotations[i] @ g.camera_rotation
             origin = positions[i] + rotations[i] @ g.camera_offset_m
             ids = np.flatnonzero(~self.covered[i])
@@ -212,7 +222,8 @@ class SurfaceSurvey:
             incidence = np.sum(g.normals[ids] * -delta, axis=1) / np.maximum(distances, 1e-9)
             incidence = np.where(g.double_sided[ids], np.abs(incidence), incidence)
             ground_sample_distance = distances / (g.focal_pixels.min() * np.maximum(incidence, 1e-9))
-            mask = ((depth > .01) & (incidence >= math.cos(math.radians(75))) & (ground_sample_distance <= .02)
+            mask = ((depth > MINIMUM_CAMERA_DEPTH_M) & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG)))
+                    & (ground_sample_distance <= MAXIMUM_SURFACE_M_PER_PIXEL)
                     & (np.abs(camera[:, 0]) <= depth * g.tan_half_fov[0])
                     & (np.abs(camera[:, 1]) <= depth * g.tan_half_fov[1]))
             ids = ids[mask]
@@ -231,9 +242,10 @@ class SurfaceSurvey:
             goal = self.goal[i]
             if goal >= 0:
                 self.goal_age_s[i] += self.cfg.dt_s
-                reached = np.linalg.norm(position - self.viewpoints[goal]) <= 1.0
-                finished = self.covered[i, goal] and (not regional or (reached and self.goal_age_s[i] >= 1.0))
-                if not finished and self.goal_age_s[i] < 120:
+                reached = np.linalg.norm(position - self.viewpoints[goal]) <= GOAL_REACHED_DISTANCE_M
+                finished = self.covered[i, goal] and (
+                    not regional or (reached and self.goal_age_s[i] >= GOAL_MINIMUM_HOLD_S))
+                if not finished and self.goal_age_s[i] < GOAL_TIMEOUT_S:
                     continue
                 self.attempted[i, goal] = True
             eligible = self.reachable & self.selected
@@ -247,7 +259,7 @@ class SurfaceSurvey:
                 continue
             # Prioritize the less-covered region, then the shortest shell travel. Lock until seen or timed out.
             fractions = self.fractions()[i]
-            score = fractions[self.geometry.region[candidates]] + .1 * (
+            score = fractions[self.geometry.region[candidates]] + GOAL_TRAVEL_WEIGHT * (
                 1 - self.viewpoints[candidates] @ position / max(1e-9, self.cfg.standoff_m * np.linalg.norm(position)))
             self.goal[i] = candidates[np.argmin(score)]
             self.goal_age_s[i] = 0
@@ -297,7 +309,7 @@ class TensorSurfaceSurvey(SurfaceSurvey):
 
         due = ((phases == MissionPhase.INSPECT) | (phases == MissionPhase.HOVER))
         due &= times_s >= self.next_measurement_s
-        self.next_measurement_s = torch.where(due, times_s + 1.0, self.next_measurement_s)
+        self.next_measurement_s = torch.where(due, times_s + MEASUREMENT_PERIOD_S, self.next_measurement_s)
         rotation = rotations.double() @ self.camera_rotation
         origin = positions.double() + (rotations.double() @ self.camera_offset_m[:, None]).squeeze(2)
         delta = self.points[None, :, :] - origin[:, None, :]
@@ -307,8 +319,8 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         incidence = (self.normals[None] * -delta).sum(dim=2) / distances.clamp_min(1e-9)
         incidence = torch.where(self.double_sided, incidence.abs(), incidence)
         gsd = distances / (self.focal_pixels.min() * incidence.clamp_min(1e-9))
-        eligible = (due[:, None] & ~self.covered & (depth > .01)
-                    & (incidence >= math.cos(math.radians(75))) & (gsd <= .02)
+        eligible = (due[:, None] & ~self.covered & (depth > MINIMUM_CAMERA_DEPTH_M)
+                    & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG))) & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
                     & (camera[:, :, 0].abs() <= depth * self.tan_half_fov[0])
                     & (camera[:, :, 1].abs() <= depth * self.tan_half_fov[1]))
         self.covered |= self.visibility.clear(origin, self.points, eligible)
@@ -323,9 +335,10 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         ids = self.goal.clamp_min(0)
         has_goal = self.goal >= 0
         self.goal_age_s += (active & has_goal) * self.cfg.dt_s
-        reached = torch.linalg.vector_norm(positions.double() - self.viewpoints[ids], dim=1) <= 1.0
-        finished = self.covered[rows, ids] & ((reached & (self.goal_age_s >= 1.0)) if regional else True)
-        replan = active & (~has_goal | finished | (self.goal_age_s >= 120))
+        reached = torch.linalg.vector_norm(positions.double() - self.viewpoints[ids], dim=1) <= GOAL_REACHED_DISTANCE_M
+        finished = self.covered[rows, ids] & (
+            (reached & (self.goal_age_s >= GOAL_MINIMUM_HOLD_S)) if regional else True)
+        replan = active & (~has_goal | finished | (self.goal_age_s >= GOAL_TIMEOUT_S))
         self.attempted[rows, ids] |= replan & has_goal
         eligible = self.reachable & self.selected
         candidates = eligible & ~self.covered & ~self.attempted
@@ -335,7 +348,8 @@ class TensorSurfaceSurvey(SurfaceSurvey):
             self.attempted &= ~restart[:, None]
             candidates = torch.where(revisit[:, None], eligible & ~self.attempted, candidates)
         denominator = (self.cfg.standoff_m * torch.linalg.vector_norm(positions.double(), dim=1)).clamp_min(1e-9)
-        score = self.fractions()[:, self.region] + .1 * (1 - positions.double() @ self.viewpoints.T / denominator[:, None])
+        score = self.fractions()[:, self.region] + GOAL_TRAVEL_WEIGHT * (
+            1 - positions.double() @ self.viewpoints.T / denominator[:, None])
         score = score.masked_fill(~candidates, float("inf"))
         selected = torch.where(candidates.any(dim=1), score.argmin(dim=1), -1)
         self.goal = torch.where(replan, selected, self.goal)

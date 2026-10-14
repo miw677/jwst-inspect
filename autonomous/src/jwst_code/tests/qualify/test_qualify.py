@@ -30,7 +30,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver"]
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "regions" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)

@@ -876,12 +876,16 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     def numerical(source, output, **kwargs):
         assert source == str(dataset) and kwargs['training_data'] is prepared
         assert kwargs['evaluate_test'] is False and kwargs['epochs'] == 3
-        assert kwargs['memory_workers'] == 4
+        assert kwargs['memory_budget_bytes'] == 4096
         assert {key: kwargs[key] for key in parameters} == parameters
         trained.append(output)
         clock[0] += 10
 
     monkeypatch.setattr(launcher.subprocess, 'run', native)
+    import torch
+    from gpu import gpu_limits
+    monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda _: SimpleNamespace(total_memory=16384))
+    monkeypatch.setattr(gpu_limits, 'awarded_memory_bytes', lambda total, workers: total // workers)
     monkeypatch.setattr(p3_train, 'train_candidate', numerical)
     workload = {'kind': 'simulation', 'recording': True, 'full_steps': 2000, 'unit_factor': 6,
                 'training_memory_workers': 4,
@@ -911,11 +915,15 @@ def test_training_profile_uses_sample_concurrency_for_residency_budget(tmp_path,
     monkeypatch.setattr(p3_train, 'PreparedTrainingData', lambda *args: prepared)
 
     def numerical(source, output, **kwargs):
-        assert kwargs['training_data'] is prepared and kwargs['memory_workers'] == 4
+        assert kwargs['training_data'] is prepared and kwargs['memory_budget_bytes'] == 4096
         assert kwargs['training_data_device'] == 'auto'
         batches.append(kwargs['batch_size'])
         clock[0] += 35
 
+    import torch
+    from gpu import gpu_limits
+    monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda _: SimpleNamespace(total_memory=16384))
+    monkeypatch.setattr(gpu_limits, 'awarded_memory_bytes', lambda total, workers: total // workers)
     monkeypatch.setattr(p3_train, 'train_candidate', numerical)
     workload = {'kind': 'training', 'dataset': 'fixture', 'seed': 7, 'epochs': 6,
                 'training_memory_workers': 4, 'space': {
@@ -924,3 +932,34 @@ def test_training_profile_uses_sample_concurrency_for_residency_budget(tmp_path,
                     'learning_rate': {'value': .001}, 'weight_decay': {'choices': [.0001]}}}
     launcher.run_measurement_unit(workload, tmp_path)
     assert batches == [32, 64]
+
+
+@pytest.mark.parametrize('batch_kind', ['search', 'flight'])
+def test_bc_profile_has_no_hidden_process_assessment(tmp_path, monkeypatch, batch_kind):
+    """A GPU workflow measures GPU batches; an independent CPU check has its own task profile."""
+    from launchers import run_gpu_task as launcher
+    from interface.isaac import bc_search_runner
+
+    clock, calls = [0.], []
+    monkeypatch.setattr(launcher.time, 'monotonic', lambda: clock[0])
+
+    def batch(workload, sample):
+        calls.append('gpu_batch')
+        clock[0] += 70.
+        return 4., [{'backend': 'gpu_batch', 'actual_steps': 1000}]
+
+    def process(command, **kwargs):
+        pytest.fail('GPU profile must not launch CPU validation')
+
+    monkeypatch.setattr(bc_search_runner, 'measure_search_batch', batch)
+    monkeypatch.setattr(bc_search_runner, 'measure_flight_batch', batch)
+    monkeypatch.setattr(launcher.subprocess, 'run', process)
+    workload = {'kind': 'simulation' if batch_kind == 'search' else 'bc_flight_batch'}
+    if batch_kind == 'search':
+        workload['bc_search_settings'] = {'fixture': True}
+    launcher.run_measurement_unit(workload, tmp_path)
+    receipt = read_json(tmp_path / 'unit.json')
+    assert calls == ['gpu_batch']
+    assert not (tmp_path / 'cpu_assessment').exists()
+    assert receipt['estimated_full_unit_seconds'] == pytest.approx(70 * 4)
+    assert len(receipt['flight_samples']) == 1 and receipt['sample_elapsed_seconds'] == 70

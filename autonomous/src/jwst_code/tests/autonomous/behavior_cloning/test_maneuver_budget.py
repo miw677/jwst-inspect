@@ -52,6 +52,36 @@ class CycleFixture:
         return good_row(step, phase=self.phase, speed_mps=0, hover_position_error_m=0, **events)
 
 
+def test_tensor_deadlines_update_only_active_rows_and_reject_invalid_limits():
+    core = InspectionEnvironment(FreeFlyerConfig(), 3)
+    core.reset()
+    core.step_count[:] = torch.tensor([4, 2, 1])
+    core.set_episode_step_limit(torch.tensor([5, 6, 7]))
+    core.set_episode_step_limit(torch.tensor([4, 8, 9]), active_mask=torch.tensor([False, True, True]))
+    assert core._episode_step_limit.tolist() == [5, 8, 9]
+    with pytest.raises(RuntimeError, match="after the current step"):
+        core.set_episode_step_limit(torch.tensor([5, 2, 9]))
+    with pytest.raises(RuntimeError, match="bounded"):
+        core.set_episode_step_limit(torch.tensor([5, 864001, 9]))
+    with pytest.raises(ValueError, match="integer tensor"):
+        core.set_episode_step_limit(torch.tensor([5., 8., 9.]))
+    with pytest.raises(ValueError, match="shape"):
+        core.set_episode_step_limit(torch.tensor([5, 8]))
+    with pytest.raises(ValueError, match="boolean tensor"):
+        core.set_episode_step_limit(torch.tensor([5, 8, 9]), active_mask=torch.ones(3))
+
+
+def test_case_cap_and_receipt_share_scalar_and_tensor_policy():
+    from autonomous.behavior_cloning.flight_cases import max_case_steps, maneuver_budget_status
+
+    bases = [100, 300000, 864000]
+    expected = [300, 864000, 864000]
+    assert [max_case_steps(base) for base in bases] == expected
+    assert max_case_steps(torch.tensor(bases)).tolist() == expected
+    receipt = maneuver_budget_status(100, 130, 30, max_case_steps(100), None, None)
+    assert receipt['base_steps_used'] == 100 and receipt['hard_cap_steps'] == 300
+
+
 def fly(case, *, limits=None, hover=80, abort=20, stop=None):
     env = CycleFixture(case['base_steps'], hover, abort)
     scheduler = ScenarioScheduler({'schema': EXPERIMENT_SCHEMA, 'scenarios': [case]}, limits)

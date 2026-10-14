@@ -11,6 +11,8 @@ physics stepping, scene loading or image capture.
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 from autonomous.environment.definitions import (
@@ -42,6 +44,9 @@ class ScriptedFlightController:
         if not (torch.as_tensor(self.mission_cfg.max_torque_nm > 0).all()
                 and torch.as_tensor(self.mission_cfg.angular_velocity_limit_radps > 0).all()):
             raise ValueError("torque and angular speed limits must be positive")
+        if self.policy_cfg.standoff_hold_band_m > self.mission_cfg.standoff_tolerance_m:
+            raise ValueError("standoff_hold_band_m must not exceed mission standoff_tolerance_m: coasting past the "
+                             "tolerance leaves the inspection phase and resets its hold counter")
 
         # World-frame camera-up direction from the preceding target attitude, one (N, 3) batch.
         self._camera_up: torch.Tensor | None = None
@@ -94,8 +99,29 @@ class ScriptedFlightController:
             radial, range_m, standoff_error, abort, inspect, navigation_goal,
             flight_phase=flight_phase, orbit_normal=orbit_normal, hover_position_m=hover_position_m,
         )
-        acceleration = parameter_rows(self.policy_cfg.velocity_gain_per_s, column=True) * (desired_velocity - velocity)
+        velocity_error = desired_velocity - velocity
+        band = self.policy_cfg.standoff_hold_band_m
+        if band > 0:
+            # Coasting orbit: inside the hold band, leave range to coast on the chord and correct only the
+            # tangential motion; the full radial correction returns near the band edge.
+            # Never inside the early-escape buffer: the keep-out escape below is a radial request and would be
+            # cancelled with the rest of the radial correction.
+            coasting = inspect & (standoff_error.abs() < band) & (range_m >= mission.keepout_m * 1.25)
+            radial_error = (velocity_error * radial).sum(dim=1, keepdim=True) * radial
+            velocity_error = torch.where(coasting[:, None], velocity_error - radial_error, velocity_error)
+        deadband = self.policy_cfg.velocity_deadband_mps
+        if deadband > 0:
+            # Coast while the error is below what the valves can usefully correct (propellant saving). Only during
+            # inspection: abort, return and hover must settle within settled_speed_tolerance_mps, which a deadband
+            # above that tolerance would otherwise prevent for good.
+            coast = inspect & (torch.linalg.norm(velocity_error, dim=1) < deadband)
+            velocity_error = torch.where(coast[:, None], torch.zeros_like(velocity_error), velocity_error)
+        acceleration = parameter_rows(self.policy_cfg.velocity_gain_per_s, column=True) * velocity_error
         normalized_force = mission.mass_kg * acceleration / parameter_rows(mission.max_thrust_n, column=True)
+        if deadband > 0:
+            # Saturate as a vector so thrust keeps the requested direction; per-axis clipping turns every
+            # saturated request into a diagonal (+-1, +-1, +-1) that the valves then share three ways.
+            normalized_force = normalized_force / normalized_force.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
 
         # Assemble force and attitude-control torque, each with per-axis actuator limits.
         action = obs.new_zeros((obs.shape[0], ACTION_SIZE))
@@ -121,9 +147,9 @@ class ScriptedFlightController:
         max_speed = self.policy_cfg.safety_speed_fraction * mission.velocity_limit_mps
 
         # Approach the standoff sphere with the existing minimum closing-speed request.
-        minimum_speed = torch.as_tensor(self.policy_cfg.approach_speed_mps, device=radial.device).clamp(max=0.04)
-        inbound_speed = (self.policy_cfg.radial_gain_per_s * error).clamp(
-            minimum_speed, torch.as_tensor(self.policy_cfg.approach_speed_mps, device=radial.device))
+        approach_speed = torch.as_tensor(self.policy_cfg.approach_speed_mps, dtype=error.dtype, device=error.device)
+        minimum_speed = approach_speed.clamp(max=0.04)
+        inbound_speed = (self.policy_cfg.radial_gain_per_s * error).clamp(minimum_speed, approach_speed)
         desired = -radial * inbound_speed.unsqueeze(1)
 
         # Reduce closing speed continuously across the final braking distance.
@@ -175,7 +201,9 @@ class ScriptedFlightController:
         if flight_phase is not None:
             escape_radius[flight_phase == int(MissionPhase.HOVER)] = mission.keepout_m
         emergency = range_m < escape_radius
-        escape_speed = torch.as_tensor(self.policy_cfg.abort_speed_mps, device=radial.device).clamp(min=0.25)
+        escape_speed = torch.as_tensor(
+            self.policy_cfg.abort_speed_mps, dtype=radial.dtype, device=radial.device,
+        ).clamp(min=0.25)
         desired[emergency] = radial[emergency] * parameter_rows(escape_speed, emergency, column=True)
 
         if mission.thruster_model is not None:
@@ -263,12 +291,24 @@ class ScriptedFlightController:
             desired[:, 3] = 1.0
         else:
             desired = self._compute_target_body_quaternion(observation, current, pointing_direction)
-        return self.torque_for_attitude(observation, desired, current_quaternion=current)
+        feedforward = None
+        if pointing_direction is not None and self.policy_cfg.pointing_rate_feedforward > 0:
+            # The sightline to the target turns at (r x v) / |r|^2; turning with it needs no torque in free space.
+            mission = self.mission_cfg
+            position = observation[:, OBS_POSITION] * mission.max_range_m
+            velocity = observation[:, OBS_LINEAR_VELOCITY] * parameter_rows(mission.velocity_limit_mps, column=True)
+            rate = torch.linalg.cross(position, velocity, dim=1) / (position * position).sum(dim=1, keepdim=True).clamp_min(1e-8)
+            feedforward = self.policy_cfg.pointing_rate_feedforward * rate
+        return self.torque_for_attitude(observation, desired, current_quaternion=current, feedforward=feedforward)
 
     def torque_for_attitude(
         self, observation: torch.Tensor, desired: torch.Tensor, *, current_quaternion: torch.Tensor | None = None,
+        feedforward: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight."""
+        """Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight.
+
+        feedforward is an optional (N, 3) world-frame turn rate in rad/s added to the PD request (coasting orbit).
+        """
         current = current_quaternion
         if current is None:
             raw = observation[:, OBS_QUATERNION]
@@ -291,8 +331,28 @@ class ScriptedFlightController:
             torch.linalg.norm(error_vector, dim=1, keepdim=True), torch.abs(error_scalar),
         )
         desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
+        reference_rate = torch.zeros_like(desired_angular_velocity) if feedforward is None else feedforward
+        desired_angular_velocity = desired_angular_velocity + reference_rate
+        if feedforward is not None:
+            # The PD request was capped before the feedforward was added; keep the sum within the mission's
+            # angular-speed limit so the orbit-rate term cannot push a slew into a violation.
+            rate_norm = torch.linalg.norm(desired_angular_velocity, dim=1, keepdim=True)
+            desired_angular_velocity = desired_angular_velocity * (
+                parameter_rows(self.mission_cfg.angular_velocity_limit_radps, column=True)
+                / rate_norm.clamp_min(1e-12)).clamp(max=1.0)
 
-        return self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
+        torque = self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
+        deadband_rad = math.radians(self.policy_cfg.attitude_deadband_deg)
+        if deadband_rad > 0:
+            # Coast while the attitude error is inside the deadband and the body is barely turning (propellant
+            # saving). The turn rate is compared with zero, not with the PD request, which is itself
+            # proportional to the error and would keep the valves pulsing inside the deadband.
+            angular_velocity = (observation[:, OBS_ANGULAR_VELOCITY]
+                                * parameter_rows(self.mission_cfg.angular_velocity_limit_radps, column=True))
+            turning = torch.linalg.norm(angular_velocity - reference_rate, dim=1)   # relative to the orbit's turn
+            quiet = (remaining_angle[:, 0] < deadband_rad) & (turning < self.policy_cfg.angular_rate_deadband_radps)
+            torque = torch.where(quiet[:, None], torch.zeros_like(torque), torque)
+        return torque
 
     def torque_for_angular_velocity(
         self, observation: torch.Tensor, desired_angular_velocity: torch.Tensor,
@@ -327,6 +387,9 @@ class ScriptedFlightController:
             )
             torque_world = rotate_vectors_xyzw(current, torque_body)
         normalized_torque = torque_world / parameter_rows(mission.max_torque_nm, column=True)
+        if self.policy_cfg.attitude_deadband_deg > 0:
+            # Propellant-saving mode saturates the torque as a vector, keeping the requested axis (see act()).
+            normalized_torque = normalized_torque / normalized_torque.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
         return normalized_torque.clamp(-1.0, 1.0)
 
     def _compute_target_angular_velocity(

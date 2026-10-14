@@ -166,7 +166,7 @@ def optimization_settings(options):
 
 
 def run_study(settings: dict, output, *, runner) -> dict:
-    """Search and qualify a teacher using the caller's runner; retain resumable measured artifacts."""
+    """Search and qualify a teacher with one runner on independent case sets; retain resumable artifacts."""
     settings = validate_settings(settings)
     output = Path(output).expanduser().resolve()
     with run_lock(output, name="teacher_search.lock"):
@@ -175,6 +175,8 @@ def run_study(settings: dict, output, *, runner) -> dict:
 
 def _run_study(settings, output, *, runner):
     """Own proposals and receipts under one writer lock, including recovery after an interrupted tell."""
+    backend = getattr(runner, "settings", {}).get("flight_backend", "process")
+    execution = {"search_backend": backend, "validation_backend": backend}
     baseline = {name: item["value"] for name, item in teacher_control_space(settings["base_config"]).items()}
     baseline.update(settings["initial_parameters"])
     source_hashes = {
@@ -187,7 +189,7 @@ def _run_study(settings, output, *, runner):
     search = ParameterSearch(output / "search.json", settings["bounds"], baseline, budget=settings["budget"],
                             startup_trials=settings["startup_trials"], seed=settings["seed"],
                             experiment_identity={"settings": {key: value for key, value in settings.items()
-                                if key != "timeout_seconds"}, "source_sha256": source_hashes},
+                                if key != "timeout_seconds"}, "source_sha256": source_hashes, "execution": execution},
                             dependencies=TEACHER_SPEED_DEPENDENCIES, scene=settings["base_config"]["scene"],
                             batch_size=settings["search_batch_size"])
     atomic_json(output / "settings.json", settings)
@@ -255,7 +257,7 @@ def _run_study(settings, output, *, runner):
     validation_path = output / "validation.json"
     if validation_path.exists():
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
-        if validation["parameters"] != best["parameters"]:
+        if validation["parameters"] != best["parameters"] or validation.get("execution") != execution:
             raise ValueError("Validation receipt no longer matches the selected teacher")
     else:
         # Explicit resume retains valid case receipts from the current attempt. Ordinary independent
@@ -270,7 +272,7 @@ def _run_study(settings, output, *, runner):
         if best["index"] != 0:
             baseline_measured = runner.run(output / f"validation_baseline_{attempt:02d}", baseline,
                                             settings["validation_scenarios"])
-        validation = {"parameters": best["parameters"],
+        validation = {"parameters": best["parameters"], "execution": execution,
                       "candidate": compare_flight_times(measured, baseline_measured),
                       "baseline": compare_flight_times(baseline_measured, baseline_measured)}
         atomic_json(validation_path, validation)

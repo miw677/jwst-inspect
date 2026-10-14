@@ -122,7 +122,7 @@ class NativeFlightRunner:
         return {**aggregate_assessments(episodes), 'episodes': episodes}
 
     def _run_checkpointed(self, directory, parameters, scenarios):
-        """Reuse one Isaac application per worker/budget group while committing independent case outputs."""
+        """Attach case receipts to the original process grouping and shared environment reset lifecycle."""
         from autonomous.behavior_cloning.workflow_checkpoint import CaseCheckpoint, artifact_hashes
         from autonomous.behavior_cloning.p2_dataset import merge_demonstration_batches
         from autonomous.evaluation.recorder import merge_episode_recordings
@@ -145,39 +145,42 @@ class NativeFlightRunner:
         store = CaseCheckpoint(directory, identity, resume=self.settings.get('resume', False))
         atomic_json(directory / 'experiment.json', plan)
         recording = '--bc-dataset-dir' in self.runtime_args
-        workers = max(1, min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios)))
+        workers = min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios))
+        if workers < 1:
+            raise ValueError('Native flight worker count must be positive')
         slots = Queue()
         for slot in range(workers):
             slots.put(slot)
 
-        groups = {}
+        pending = []
         for index in store.pending():
             parent = store.store.folder / ('case_' + store.ids[index])
             for attempt in sorted(parent.glob('attempt_*'), reverse=True):
                 if self._commit_case_attempt(store, index, attempt, parameters, scenarios[index]):
                     break
             if store.load(index) is None:
-                case = scenarios[index]
-                budget = case.get('base_steps', case.get('episode_steps', self.settings['base_config']['episode_length_steps']))
-                groups.setdefault(budget, []).append(index)
-        groups = [indices[slot::workers] for indices in groups.values() for slot in range(min(workers, len(indices)))]
+                pending.append(index)
+        variable = len({case.get('base_steps', case.get('episode_steps')) for case in scenarios}) > 1
+        groups = ([pending] if pending else []) if workers == 1 and not variable else [[index] for index in pending]
 
         def run_group(group):
-            """Start Kit once for this lane; the child publishes a durable receipt after each complete flight."""
+            """Use the ordinary launcher; each completed episode is frozen without rebuilding its stage."""
             cases = []
             for index in group:
                 attempt = store.attempt_directory(index)
                 atomic_json(attempt / 'case_identity.json', {'fingerprint': store.store.fingerprint, 'index': index})
-                arguments = list(self.runtime_args)
-                if recording:
-                    arguments[arguments.index('--bc-dataset-dir') + 1] = str(attempt / 'dataset')
-                command, _ = self._prepare_serial_command(attempt / 'flight', parameters, [scenarios[index]],
-                                                         runtime_args=arguments)
-                cases.append({'index': index, 'attempt': str(attempt), 'argv': command[3:]})
+                cases.append({'index': index, 'attempt': str(attempt)})
             request = Path(cases[0]['attempt']) / 'process_cases.json'
-            atomic_json(request, {'schema': 'jwst-bc-process-cases-v1', 'output': str(directory),
-                'identity': identity, 'settings': self.settings, 'parameters': parameters, 'cases': cases})
-            command = [self.python, '-u', '-B', '-m', 'interface.isaac.isaac_bc_cases', '--request', str(request)]
+            group_scenarios = [scenarios[index] for index in group]
+            group_plan = validate_experiment({'schema': EXPERIMENT_SCHEMA, 'parameters': parameters,
+                                              'scenarios': group_scenarios})
+            atomic_json(request, {'schema': 'jwst-bc-process-cases-v2', 'plan': group_plan,
+                                  'fingerprint': store.store.fingerprint, 'cases': cases,
+                                  'native_runtime': identity['native_runtime']})
+            group_directory = request.parent / 'process_flight'
+            arguments = list(self.runtime_args)
+            if recording:
+                arguments[arguments.index('--bc-dataset-dir') + 1] = str(request.parent / 'process_dataset')
             slot = slots.get()
             committed = set()
 
@@ -188,12 +191,10 @@ class NativeFlightRunner:
                         committed.add(case['index'])
 
             try:
-                cache = Path(os.environ.get('KIT_PORTABLE_ROOT', Path.home() / '.cache/jwst_inspect')) / f'worker_{slot}'
-                with (request.parent / 'worker.log').open('w', encoding='utf-8') as log:
-                    self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',
-                        'KIT_PORTABLE_ROOT': str(cache)},
-                        startup_status=Path(cases[0]['attempt']) / 'flight/metrics/status.json',
-                        on_progress=commit_finished_cases)
+                cache = (None if workers == 1 and not variable else
+                         Path(os.environ.get('KIT_PORTABLE_ROOT', Path.home() / '.cache/jwst_inspect')) / f'worker_{slot}')
+                self._run_serial(group_directory, parameters, group_scenarios, cache_root=cache,
+                                 runtime_args=arguments, case_request=request, on_progress=commit_finished_cases)
             finally:
                 try:
                     commit_finished_cases()
@@ -213,7 +214,6 @@ class NativeFlightRunner:
             raise ValueError('Native case group did not publish every completed case receipt')
         reports = [read_json(Path(item['metrics']) / 'flight_assessment.json') for item in saved]
         episodes = [episode for item in saved for episode in item['episodes']]
-        variable = len({case.get('base_steps', case.get('episode_steps')) for case in scenarios}) > 1
         merge_episode_recordings([Path(item['metrics']) for item in saved], directory / 'metrics',
                                   run_id=directory.name, allow_variable_budget=variable)
         atomic_json(directory / 'metrics/flight_assessment.json', {**reports[0], 'plan': plan,
@@ -248,13 +248,17 @@ class NativeFlightRunner:
         return True
 
     def _run_serial(self, directory: Path, parameters: dict, scenarios: list[dict], *, cache_root=None,
-                    runtime_args=None) -> dict:
+                    runtime_args=None, case_request=None, on_progress=None) -> dict:
         """Run real PhysX through run_autonomous; a crash/missing receipt is an infrastructure failure."""
         command, plan = self._prepare_serial_command(directory, parameters, scenarios, runtime_args=runtime_args)
+        environment = {**os.environ, 'JWST_GPU_WORKERS': '1',
+                       **({'KIT_PORTABLE_ROOT': str(cache_root)} if cache_root is not None else {})}
+        environment.pop('JWST_BC_CASE_REQUEST', None)
+        if case_request is not None:
+            environment['JWST_BC_CASE_REQUEST'] = str(case_request)
         with (directory / "worker.log").open("w", encoding="utf-8") as log:
-            self._execute_native(command, log, {**os.environ, 'JWST_GPU_WORKERS': '1',
-                **({'KIT_PORTABLE_ROOT': str(cache_root)} if cache_root is not None else {})},
-                startup_status=directory / 'metrics/status.json')
+            self._execute_native(command, log, environment, startup_status=directory / 'metrics/status.json',
+                                 on_progress=on_progress)
         return self._read_assessment(directory, parameters, plan)
 
     def _prepare_serial_command(self, directory, parameters, scenarios, *, runtime_args=None):

@@ -99,12 +99,17 @@ def build_parser():
                               "Later stages use their saved teacher/model scenarios."))
     parser.add_argument("--learning-set", action="append", default=argparse.SUPPRESS, metavar="FIELD=JSON",
                         help="Validated BC settings, including parameter_space/training_space when loading studies.")
-    parser.add_argument("--flight-backend", choices=("process", "gpu_batch"), default=argparse.SUPPRESS)
+    parser.add_argument("--flight-backend", choices=("process", "gpu_batch"), default=argparse.SUPPRESS,
+                        help=argparse.SUPPRESS)
     parser.add_argument("--training-data-device", choices=("auto", "cpu", "cuda"), default=argparse.SUPPRESS)
     parser.add_argument("--continue-from", default=argparse.SUPPRESS, metavar="TRAINING_CHECKPOINT",
                         help="Single-model continuation in a new experiment; does not resume an AutoML trial.")
     parser.add_argument("--resume-learning", default=argparse.SUPPRESS, metavar="RUN_ID",
                         help="Resume an owned interrupted BC workflow with its saved settings.")
+    parser.add_argument("--check-recovery", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Verify a saved BC task and show the progress available for recovery; do not submit it.")
+    parser.add_argument("--cpu-compatibility", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
+                        help="Check a frozen model with CPU physics in a separate task; leave GPU qualification unchanged.")
     parser.add_argument("--keep-capture", action="append", default=argparse.SUPPRESS, metavar="CADENCE=COUNT",
                         help="Image retention per cadence, e.g. 100=5. Repeat for 1, 10, 50 and 100.")
     parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS,
@@ -151,7 +156,8 @@ def build_parser():
     parser.epilog = ("Windows forwards to SSH host jwst-ws. Transport: --host ALIAS --project SERVER_PATH "
                      "--remote-python SERVER_PYTHON; --local runs here. Flight defaults: JWST Group 1, "
                      "8000 steps, 1 episode, continuous=true. BC: optimize, collect, train, optional dagger, validate. "
-                     "Training AutoML is on; DAgger is off unless enabled or selected explicitly. "
+                     "New BC tasks use GPU batch flights and CUDA training. Training AutoML is on; "
+                     "DAgger is off unless enabled or selected explicitly. "
                      "For N=3 scenarios, flight counts use 3, 6, 9, ... 99; epochs/trials/rounds increment by 1. "
                      "Omit BC flight counts to adapt defaults to selected or inherited scenarios. "
                      "Use --dry-run to inspect every effective value, including inherited artifact settings.")
@@ -166,9 +172,10 @@ def execute_cli(argv, *, config=None):
         raise ValueError("Choose one output root using --output or --out-dir")
     explicit_root = "output" in args or "out_dir" in args
     root = Path(args.get("output", args.get("out_dir", default_cli_output_root()))).expanduser().resolve()
-    operations = [name for name in ("status", "cancel", "command", "resume_learning", "init_study", *sorted(RESULT_OPERATIONS))
+    operations = [name for name in ("status", "cancel", "command", "resume_learning", "check_recovery",
+                                    "init_study", *sorted(RESULT_OPERATIONS))
                   if name in args]
-    if 'resume_learning' in args:
+    if {'resume_learning', 'check_recovery'} & args.keys():
         args['task_type'] = 'learning'
     if len(operations) > 1:
         raise ValueError("Choose one management operation at a time")
@@ -211,6 +218,8 @@ def execute_cli(argv, *, config=None):
             result = owner.cancel(task_id) if owner is not manager else manager.control(task_id, "close_session")
         elif operation == "resume_learning":
             result = owner.resume(task_id)
+        elif operation == "check_recovery":
+            result = owner.recovery(task_id, verify=True)
         else:
             if owner is not manager:
                 raise ValueError("--command controls flight tasks only")
@@ -239,7 +248,7 @@ def execute_cli(argv, *, config=None):
             atomic_json(target / "settings.json", settings)
         _print(settings)
         return 0
-    learning = "stage" in args or "study_settings" in args or "resume_study" in args
+    learning = bool({"stage", "study_settings", "resume_study", "cpu_compatibility"} & args.keys())
     if learning:
         body = learning_body(args, config)
         prepared = prepare_learning_request(body, history=_learning_history(root))
@@ -368,7 +377,7 @@ def learning_body(args, saved):
                "shortlist", "scenarios", "learning_set", "dry_run", "wait", "task_type", "study_settings",
                "resume_study", "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs",
                "u2_handoff", "config_edits", "flight_backend", "batch_environments",
-               "training_data_device", "checkpoint_every", "continue_from"}
+               "training_data_device", "checkpoint_every", "continue_from", "cpu_compatibility"}
     if set(args) - allowed:
         raise ValueError("Options do not apply to BC learning: " + ", ".join(sorted(set(args) - allowed)))
     if args.get("controller", "bc") != "bc":
@@ -401,13 +410,23 @@ def learning_body(args, saved):
     for kind in ("teacher", "dataset", "model"):
         if kind in args:
             inputs[kind] = args[kind]
-    stage = args.get("stage", "optimize")
+    purpose = saved.get("purpose", "training") if "settings" in saved else "training"
+    if "cpu_compatibility" in args:
+        conflicts = {"stage", "run_remaining", "study_settings", "resume_study", "init_study", "continue_from"}
+        if conflicts & args.keys() or args.get("model", args["cpu_compatibility"]) != args["cpu_compatibility"]:
+            raise ValueError("--cpu-compatibility selects one frozen model; do not combine it with a training stage")
+        purpose = "cpu_compatibility"
+        inputs["model"] = args["cpu_compatibility"]
+    if purpose == "cpu_compatibility" and not args.get("cpu_compatibility"):
+        raise ValueError("Use --cpu-compatibility MODEL_DIRECTORY to start a saved CPU compatibility request")
+    stage = "validate" if purpose == "cpu_compatibility" else args.get("stage", "optimize")
     changes_continuous = "continuous" in args or any(
         edit.partition("=")[0] in ("continuous", "survey_mode", "solar_dynamics") for edit in args.get("learning_set", []))
     if stage not in ("all", "optimize") and changes_continuous:
         raise ValueError("A later stage inherits continuous, survey_mode and solar_dynamics from its teacher; set them during optimize")
     return {"stage": "optimize" if stage == "all" else stage,
-            "run_all": stage == "all" or args.get("run_remaining", False), "settings": settings, "inputs": inputs}
+            "run_all": stage == "all" or args.get("run_remaining", False), "settings": settings, "inputs": inputs,
+            "purpose": purpose}
 
 
 def _learning_flight_config(request):
@@ -585,6 +604,8 @@ def _learning_history(root):
 
 def _print_learning_allocation(request):
     """Explain effective shared plans on stderr while preserving machine-readable stdout JSON."""
+    print(f"BC task: {request.get('purpose', 'training')}; flights: {request['settings']['flight_backend']}; "
+          "checkpoints retain completed progress.", file=sys.stderr)
     if request.get("authored_validation_allocations"):
         allocations = request["authored_validation_allocations"]
         details = ", ".join(f"{family}: {count}" for family, count in allocations.items())
@@ -614,7 +635,7 @@ def _watch(owner, task_id, *, learning):
                 state = item["state"]
                 progress = {key: item.get(key) for key in (
                     "id", "state", "stage", "completed_stages", "error", "train_progress", "collection_progress",
-                    "dagger_progress")}
+                    "dagger_progress", "purpose", "recovery")}
             else:
                 child = item["children"][0]
                 state = child["status"]["state"]

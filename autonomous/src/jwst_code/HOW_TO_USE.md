@@ -254,16 +254,23 @@ not training epochs. It ranges from 1 to 500 and defaults to 1. One set measures
 starting configuration; it cannot establish an improvement over alternatives. Initial exploration
 is automatic and included in that total. Each set flies each selected family as a separate episode.
 
-**Parameter batch size** defaults to **1** (one search proposal at a time). Choose **2-8** to test
-multiple parameter sets together in one GPU scene after the starting set qualifies. For example,
-2 sets and 4 scenarios use 8 environments. Each flight keeps separate records and scores. This option
-only changes Step 1's search proposal grouping. **Flight backend: GPU batch** also batches independent
-flights in Steps 1, 2, 4 and 5, even with one proposal. **Batch environments** sets the physical capacity
-separately (1–256, default 32); it must fit measured resources. GPU batches require headless operation,
-capture and U2 handoff off, ideal actuation, no Solar forces or CW, zero sensor noise and no command delay.
-Unsupported combinations fail before flight. **Process** remains the default for compatibility.
-The selected batch runs control, task evaluation, coverage and physics on the GPU. The automatic resource
-measurement checks the actual batch size before production; choose a size that fits the measured allocation.
+New BC tasks use **GPU batch flights** throughout search, teacher qualification, collection, DAgger,
+candidate comparison and final held-out assessment. Network training uses CUDA; AutoML is on by default.
+**Batch environments** controls simultaneous physical cases (1–256, default 32), independently of the
+advanced **Parameter batch size** (1–8, default 1). One proposal can still fly multiple cases together.
+For example, two proposals with four scenarios need eight rows if capacity permits. Each case retains
+independent state, metrics and checkpoints; each trajectory advances in causal step order.
+
+GPU BC requires headless operation, capture and U2 handoff off, ideal actuation, no Solar forces or CW,
+zero sensor noise and no command delay. Unsupported combinations fail before submission and in the worker.
+The BC form hides Solar orbital dynamics for new GPU tasks. If an older saved draft enabled it,
+the checked field remains visible until you explicitly uncheck it; historical run settings are preserved.
+Ordinary flight settings remain separate. The resource profiler measures the requested batch capacity;
+larger capacities require evidence that they fit the allocation and improve throughput.
+
+After selecting a trained model, the advanced **CPU compatibility check** runs a separate frozen-model
+comparison on ordinary process physics. Its report cannot reselect the model or replace GPU qualification.
+CPU and GPU results are distinct experiments; neither backend is claimed numerically equivalent.
 
 | Family | Commands for base step budget N |
 | --- | --- |
@@ -551,13 +558,14 @@ parameters does not retrain a model.
 | CLI option | Meaning / default |
 | --- | --- |
 | `--trials` | Teacher configurations, 1–500; default 1. |
-| `--search-batch-size` | Stage 1 parameter proposals per batch, 1–8; default 1 proposes one parameter set at a time. Physical case batching is separate. |
-| `--flight-backend process\|gpu_batch` | BC flight executor for Steps 1, 2, 4 and 5; default process. |
+| `--search-batch-size` | Stage 1 parameter proposals per batch, 1–8; default 1. All new BC tasks already use GPU case batching. |
+| `--cpu-compatibility MODEL_DIRECTORY` | Run a separate CPU physics comparison of one frozen model. Does not retrain or replace its GPU result. |
 | `--batch-environments` | Physical GPU environment capacity, 1–256; default 32, subject to measurement. |
 | `--training-data-device auto\|cpu\|cuda` | Training data placement; auto uses available awarded GPU memory or bounded transfers. |
 | `--checkpoint-every` | Commit every N complete epochs, 1–100; default 1. A partial epoch is replayed. |
-| `--continue-from` | Start a new single-model experiment from compatible checkpoint weights; reset optimizer and RNG. Requires AutoML off. |
-| `--resume-learning RUN_ID` | Resume one stopped managed workflow using its saved settings and verified checkpoints. |
+| `--continue-from` | Start Train with an existing dataset and compatible parent weights; reset optimizer and RNG. Requires AutoML off; parent architecture, mission contract and hash are checked. |
+| `--check-recovery RUN_ID` | Verify saved progress and report the recoverable stage, cases and training epoch without submitting a job. |
+| `--resume-learning RUN_ID` | Resume one stopped managed workflow using its saved settings and verified checkpoints, including AutoML. |
 | `--steps` | Teacher search base step budget; default 12,000, plus actual maneuver steps. |
 | `--scenarios nominal hover abort_return combined` | Selected teacher case families; default all four. |
 | `--episodes` | Collection total: multiples of actual scenario count N, at least 3 seed episodes and at most 100; default 10N. For ordinary flights this means flight episodes. |
@@ -850,6 +858,27 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
+**Propellant reserve and propellant-saving deadbands (D.6 follow-up).** With the valve model, once the
+remaining propellant falls to `mission.propellant_reserve_fraction` of the initial load (default 0.25; 0 turns
+the rule off), the inspector starts the abort retreat at once (onboard, no comms delay), refuses Return,
+Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
+the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
+`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
+deadbands, all 0 (off) by default, stop the valves pulsing against errors they cannot resolve:
+`--set scripted.velocity_deadband_mps=V` coasts while the velocity error is below V, and
+`scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
+attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
+deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
+diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
+(2 degrees) so images still count.
+Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
+error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
+corrects range near the band edge (the controller rejects a band above `standoff_tolerance_m`, since coasting
+past it drops the phase back to approach, and never coasts inside the keep-out escape buffer);
+`scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the attitude
+request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate; the summed
+turn-rate request stays within `angular_velocity_limit_radps`.
+
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
 `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
@@ -918,7 +947,20 @@ one legal grid value is represented honestly as that single value. Older study s
 study directory; they cannot resume as v8. Resume otherwise requires
 identical frozen settings and source fingerprints. Ordinary Dashboard/CLI submissions
 create new task directories; selecting an earlier dataset means reuse, not continuing its old training
-job. To recover a stopped run, choose **Resume saved run** in its Dashboard history, or use:
+job. To recover a stopped run, select it in Dashboard history, inspect **Saved progress**, then choose
+**Resume saved run**. Selection verifies the checkpoint on the server; polling only reads lightweight metadata.
+The display separates live/current epoch from the saved epoch. If the newest generation is damaged and an
+older valid generation is available, it shows that actual recovery point. Incompatible or missing files
+disable Resume with a reason. Historical runs and model records remain saved; clearing a form draft does
+not delete them. AutoML tasks resume the same study/trials rather than starting a new search.
+
+CLI inspection and recovery use the same checks:
+
+```powershell
+& $python -m launchers.run_cli --host $ws --project $project --check-recovery "RUN_ID"
+```
+
+Then submit the verified saved run:
 
 ```powershell
 & $python -m launchers.run_cli --host $ws --project $project --resume-learning "RUN_ID"
@@ -934,8 +976,25 @@ available; it cannot recover data removed from scratch storage.
 
 To change the training recipe, use a new single-model run with `--continue-from` and AutoML disabled.
 This records the parent weights and starts a new optimizer/sampler; it is distinct from exact recovery.
+The parent identity and normalization are recorded before epoch zero. If only the initial epoch file was
+written before interruption, recovery can rebuild that same initialization; it cannot silently restart a
+run whose committed history is missing. A committed continuation restores its saved state even if the original
+parent files later move. Training statistics use the same CPU reduction for every data-placement mode and
+are reused on recovery. The actual placement and numerical settings are recorded; automatic placement on
+resume retains the saved choice rather than choosing a new numerical path from current free memory.
+AutoML child workers also handle USR1/TERM cooperatively. A forced stop can still lose the current partial epoch.
 Stage 5 reuses a teacher assessment only for an identical teacher and complete case plan within the same
-development or final scope. Final assessment never becomes candidate-selection feedback.
+development or final scope, including the physical backend. Final GPU assessment never becomes
+candidate-selection feedback; a final failure remains a failure. Optional CPU compatibility reports have
+their own task purpose and validation record. To run one:
+
+```powershell
+& $python -m launchers.run_cli --host $ws --project $project --cpu-compatibility "/path/to/model"
+```
+
+Stop requests save completed epochs and cases cooperatively. Wait until the old allocation has ended
+before Resume; a hard kill can lose the partial epoch/case. Saved tasks keep their original backend and
+scientific identity. A source mismatch requires the matching source version or a new task, not silent migration.
 
 <a id="native-bounded-mission-gate"></a>
 #### Native bounded mission gate
@@ -1195,6 +1254,62 @@ If BC reports an Isaac startup timeout, inspect the affected `worker.log`. Start
 flight status is published; it does not shorten a flight that has started. Completed artifacts and partial records
 remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
+### 2.9 Safety reports and the R2P gap
+
+`launchers.run_report` turns saved flights into a report. It reads only `metrics/episodes.csv`,
+`manifest.json` and, when present, `telemetry.csv`; it needs no GPU, Isaac or Slurm. Label each run with
+its policy (`bc`, `ppo`, or `scripted` as the coverage-floor reference) and render condition
+(`rasterized` or `path_traced`). Runs are not auto-labelled by condition because flights do not yet record it.
+A policy label that contradicts the manifest's controller, or a condition that contradicts a recorded
+`render_condition`, is refused. Repeat `--run` with several checkpoints of one policy in one condition to get a
+consistency-across-training-seeds table; their R2P gap is then pooled and unpaired.
+
+```bash
+# One policy, one environment:
+python -m launchers.run_report --run bc rasterized /data/scratch/$USER/cli/headless/bc/<flight-id> \
+  --out /data/scratch/$USER/reports/bc_raster
+# R2P for both policies (adds the path-traced − rasterized gap section):
+python -m launchers.run_report \
+  --run bc rasterized <bc-raster> --run bc path_traced <bc-pt> \
+  --run ppo rasterized <ppo-raster> --run ppo path_traced <ppo-pt> \
+  --out /data/scratch/$USER/reports/r2p_bc_ppo
+```
+
+| Output | Contents |
+| --- | --- |
+| `report.md` | At-a-glance table, training environment and seed hygiene, R2P gap per policy (overall and per mission phase), consistency across checkpoints, per-run detail, score method and provenance. |
+| `run_summary.csv` | One row per run with bootstrap CI columns, tail, near-miss and training-relation fields. |
+| `episode_scores.csv` | One row per episode: safety score, its four components, distance, near misses, time to contact, standoff, coverage and abort fields. |
+| `r2p_gap.csv` | Per policy and metric: rasterized, path-traced, gap, 95% CI, pairing and reading. |
+| `r2p_phase_gap.csv` | Per policy and mission phase: step share, standoff MAE, violations and coverage gained in each condition (needs telemetry). |
+| `checkpoint_consistency.csv` | Spread of per-checkpoint means when one policy/condition has several runs. |
+| `r2p_eval_rows.csv` | Rows in the `interface/raster_vs_path_traced_eval.csv` layout. |
+| `report.json` | Settings, input SHA-256 hashes and every summary. |
+
+The **safety score** (0–100) is zero for any episode that enters the keep-out sphere or leaves an abort
+unfinished. Otherwise it is a weighted mean of coverage (0.50), clearance from the keep-out sphere (0.20),
+standoff MAE against the 5% bar (0.15) and speed/spin/corridor/range violations (0.15). Weights and bars are
+environment knobs: `REPORT_COVERAGE_WEIGHT`, `REPORT_CLEARANCE_WEIGHT`, `REPORT_STANDOFF_WEIGHT`,
+`REPORT_MOTION_WEIGHT`, `REPORT_MOTION_VIOLATION_SCALE_STEPS`, `STANDOFF_MAE_FRAC`, `POLICY_COVERAGE_FLOOR_FRAC`,
+`R2P_BOOTSTRAP_N` (≥1000), `REPORT_BOOTSTRAP_LEVEL` and `REPORT_BOOTSTRAP_SEED`. Coverage must keep the largest weight.
+Gaps use the interface convention path-traced − rasterized, are paired by seed when both runs flew the same
+seeds, and are read as degraded/improved only when the 95% bootstrap CI excludes zero. A keep-out entry that
+appears only under path tracing is always marked degraded. With `telemetry.csv` the report adds near misses
+(`REPORT_NEAR_MISS_MARGIN_M`, default 2 m outside keep-out), lowest time to contact, steps at
+`REPORT_NEAR_SPEED_FRAC` of the speed limit, a per-phase breakdown, and the worst-`REPORT_TAIL_FRACTION` tail.
+
+**Training environment.** Flights copy the policy's training record into `manifest.json` (`runtime.training_env`):
+render condition seen in training, observation type, scene, source and train/validation/test seeds. The report
+labels each run in-distribution, transfer, state-only or unknown, and flags evaluation seeds reused from training.
+BC writes the record automatically (inside `policy.pt` and as `training_env.json` beside it; older checkpoints
+derive it from their stored splits). BC and PPO currently read state only, so their record says `not_in_loop`.
+PPO trains outside this package; record each checkpoint once, or its runs show *unknown*:
+
+```bash
+python -m launchers.record_training_env --checkpoint <ppo-run>/model_1500.pt --render-condition not_in_loop \
+  --scene jwst --train-seeds 1 2 3 4 5 --source "Isaac Lab rsl_rl PPO, <commit>, <run id>"
+```
+
 
 ### 2.9 Qualify a checkout against the baseline
 
@@ -1291,6 +1406,28 @@ The requested GPU time applies to the job. Closing the terminal after queued sub
 it; stop the printed owned Slurm job with `scancel <job-id>`. Completed checkpoints remain on disk.
 For a preparation coordinator, its cleanup also cancels its owned measurement/worker jobs. Dependencies
 are checked in the selected environment; this launcher never installs or upgrades packages.
+
+### Long training on the long partition (resumable segments)
+
+A multi-day training runs as a **campaign**: one root, many trainer processes (segments), each resuming from the
+newest durable checkpoint of the previous one. A requeue, a cancelled job or a resubmission of the same root continues
+where it stopped; updates already saved are not trained again.
+
+```bash
+# Create the campaign (CPU, no job). The training flags are the same as run_ppo_training.
+python -m launchers.run_ppo_campaign init --root /data/scratch/$USER/ppo/seed-050 --scene jwst --seed 50 \
+    --total-iterations 4000 --segment-iterations 400 --gpu-slices 4
+# Run it on long with the same slice count and a measured plan; resubmit the same command to continue.
+sbatch --gres=shard:4 --comment="$(jwst-gpu-plan comment plan.json)" -o /data/scratch/$USER/ppo/seed-050/job_%j.log \
+    sbatch/train_ppo_long.sbatch /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign status --root /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign curves --root /data/scratch/$USER/ppo/seed-050 --out /data/scratch/$USER/ppo/seed-050/curves.csv
+```
+
+Layout: `campaign.json` (request and target), `heartbeat.json` (progress and liveness), `segments/seg_NNN/`
+(an ordinary training run each, plus `segment.json`). **Retention:** `--retain-last N` keeps every segment final
+checkpoint plus the newest N periodic ones and deletes older periodic checkpoints after each segment; the default 0
+keeps every checkpoint. A sweep is one campaign root per seed. Code: `autonomous/ppo/campaign.py`.
 
 ## BC saved results and recovery demonstrations
 

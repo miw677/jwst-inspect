@@ -9,6 +9,58 @@ import numpy as np
 import pytest
 
 
+def test_retired_bodies_are_held_across_substeps_without_changing_neighbor_or_terminal_state():
+    """Exercise bridge native writes; real PhysX clone collision isolation is checked on the workstation."""
+    import torch
+
+    source = Path(__file__).resolve().parents[3] / 'interface/isaac/isaac_physx_bridge.py'
+    cls = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body
+               if isinstance(n, ast.ClassDef) and n.name == 'IsaacInspectionEnv')
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef)
+               and n.name in ('retire_flight_rows', 'hold_retired_flight_rows')]
+    native_cls = ast.ClassDef(name='NativeRetirement', bases=[], keywords=[], body=methods, decorator_list=[])
+    namespace = {'torch': torch}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[native_cls], type_ignores=[])), str(source), 'exec'),
+         namespace)
+    env = namespace['NativeRetirement']()
+    env.num_envs, env.device = 4, 'cpu'
+    env.scene = SimpleNamespace(env_origins=torch.tensor([[0., 0, 0], [100., 0, 0], [200., 0, 0], [300., 0, 0]]))
+    env._mission_origin_offset = torch.tensor([[3., 0, 0]])
+    terminal = SimpleNamespace(position_m=torch.tensor([[1., 2, 3]]).repeat(4, 1),
+                               quaternion_xyzw=torch.tensor([[0., 0, 0, 1]]).repeat(4, 1),
+                               linear_velocity_mps=torch.ones(4, 3))
+    pose = torch.cat((terminal.position_m + env.scene.env_origins + env._mission_origin_offset,
+                      terminal.quaternion_xyzw), dim=1)
+    velocity = torch.ones(4, 6)
+    wrench = torch.ones(4, 6)
+    baseline = pose.clone()
+
+    def set_pose(root_pose, env_ids):
+        pose[env_ids] = root_pose
+
+    def set_velocity(root_velocity, env_ids):
+        velocity[env_ids] = root_velocity
+
+    def reset_wrench(env_ids):
+        wrench[env_ids] = 0
+
+    env._inspector = SimpleNamespace(write_root_pose_to_sim_index=set_pose,
+        write_root_link_velocity_to_sim_index=set_velocity,
+        permanent_wrench_composer=SimpleNamespace(reset=reset_wrench))
+    env.retire_flight_rows(torch.tensor([0, 2]), terminal)
+    for step in range(1, 6):
+        # Inject physical movement/forces between native boundaries; holding must persist beyond one call.
+        pose[:, :3] += 1
+        velocity[:] = 3
+        wrench[:] = 4
+        env.hold_retired_flight_rows()
+        torch.testing.assert_close(pose[[0, 2]], baseline[[0, 2]], rtol=0, atol=0)
+        torch.testing.assert_close(pose[[1, 3], :3], baseline[[1, 3], :3] + step, rtol=0, atol=0)
+        assert not velocity[[0, 2]].any() and not wrench[[0, 2]].any()
+        assert (velocity[[1, 3]] == 3).all() and (wrench[[1, 3]] == 4).all()
+    assert torch.equal(terminal.linear_velocity_mps, torch.ones(4, 3))
+
+
 def test_physics_substeps_rotate_real_valve_wrench_without_advancing_valves_twice():
     """Exercise the bridge callbacks with actual core actuation and a recording native-force sink."""
     import math

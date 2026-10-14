@@ -9,6 +9,7 @@ import copy
 import hashlib
 import math
 from pathlib import Path
+import random
 
 import numpy as np
 import torch
@@ -22,9 +23,12 @@ from autonomous.behavior_cloning.training_data import DeviceTrainingData
 from autonomous.behavior_cloning.training_checkpoint import (
     TrainingInterrupted, atomic_torch_save, capture_random_state, cpu_snapshot,
     load_training_checkpoint, restore_random_state, save_training_checkpoint, training_identity,
-    training_stop_requested,
+    training_stop_requested, training_initialization, require_initial_epoch_replay,
 )
 from autonomous.behavior_cloning.workflow_checkpoint import run_lock
+from autonomous.evaluation.training_provenance import (
+    bc_training_environment, read_training_sidecar, write_training_sidecar,
+)
 
 
 def split_episodes(episodes: list[dict], seed: int) -> dict[str, list[dict]]:
@@ -97,13 +101,13 @@ class PreparedTrainingData:
                                              for key in ("features", "actions", "phases"))
         return self._tensors
 
-    def device_data(self, history_steps, device, mode="auto", memory_workers=1):
+    def device_data(self, history_steps, device, mode="auto", memory_workers=1, memory_budget_bytes=None):
         """Reuse one device cache per worker/history; test rows stay on CPU until final evaluation."""
         tensors = self.tensors(history_steps)
-        key = (history_steps, str(torch.device(device)), mode, memory_workers)
+        key = (history_steps, str(torch.device(device)), mode, memory_workers, memory_budget_bytes)
         if self._device_key != key:
             self._device_data = None
-            self._device_data = DeviceTrainingData(tensors, device, mode, memory_workers)
+            self._device_data = DeviceTrainingData(tensors, device, mode, memory_workers, memory_budget_bytes)
             self._device_key = key
         return self._device_data
 
@@ -112,7 +116,8 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
                     patience=15, seed=20260904, hidden_sizes=(128, 128), device="cpu", balance_phases=True,
                     split_seed=None, history_steps=None, weight_decay=0.0, evaluate_test=True, on_epoch=None,
                     training_data: PreparedTrainingData | None = None, resume=False, continue_from=None,
-                    training_data_device="auto", checkpoint_every=1, stop_requested=None, memory_workers=1) -> dict:
+                    training_data_device="auto", checkpoint_every=1, stop_requested=None, memory_workers=1,
+                    memory_budget_bytes=None, continue_from_sha256=None) -> dict:
     """Train or explicitly resume complete epochs; continuation starts a distinct experiment from parent weights."""
     if any(type(value) is not int or value < 1 for value in (epochs, batch_size, patience)):
         raise ValueError("epochs, batch_size and patience must be positive integers")
@@ -122,8 +127,6 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
         raise ValueError("Weight decay must be between 0 and 0.1")
     if type(checkpoint_every) is not int or checkpoint_every < 1:
         raise ValueError("checkpoint_every must be a positive integer")
-    if resume and continue_from is not None:
-        raise ValueError("Choose resume or continue_from, not both")
     output = Path(output).expanduser().resolve()
     if output.exists() and not resume:
         raise FileExistsError(f"Training output already exists; explicitly request resume: {output}")
@@ -134,13 +137,14 @@ def train_candidate(dataset, output, *, epochs=100, batch_size=256, learning_rat
             split_seed=split_seed, history_steps=history_steps, weight_decay=weight_decay, evaluate_test=evaluate_test,
             on_epoch=on_epoch, training_data=training_data, resume=resume, continue_from=continue_from,
             training_data_device=training_data_device, checkpoint_every=checkpoint_every, stop_requested=stop_requested,
-            memory_workers=memory_workers)
+            memory_workers=memory_workers, memory_budget_bytes=memory_budget_bytes,
+            continue_from_sha256=continue_from_sha256)
 
 
 def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, patience, seed, hidden_sizes, device,
                      balance_phases, split_seed, history_steps, weight_decay, evaluate_test, on_epoch,
                      training_data, resume, continue_from, training_data_device, checkpoint_every, stop_requested,
-                     memory_workers):
+                     memory_workers, memory_budget_bytes, continue_from_sha256):
     """Own one model lifecycle under the output writer lock; only complete validated epochs can be committed."""
     split_seed = seed if split_seed is None else split_seed
     data = training_data if training_data is not None else PreparedTrainingData(dataset, split_seed)
@@ -149,12 +153,31 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
     manifest = data.manifest
     history_steps = manifest["history_steps"] if history_steps is None else history_steps
     tensors = data.tensors(history_steps)
+    initialization = training_initialization(output) if resume else None
+    has_index = (output / "checkpoints/index.json").exists()
+    if resume and not has_index:
+        require_initial_epoch_replay(output, initialization)
     torch.manual_seed(seed)
+    random.seed(seed)
+    np.random.seed(seed % (2 ** 32))
     model = BCNetwork(FRAME_SIZE * history_steps, hidden_sizes).to(device)
     train_features, train_actions, train_phases = tensors["train"]
-    parent = None
-    if continue_from is not None:
-        parent = _load_continuation(model, continue_from, history_steps, hidden_sizes, manifest["contract_hash"])
+    parent = initialization["parent"] if initialization is not None else None
+    if initialization is not None and continue_from is not None:
+        requested = Path(continue_from).expanduser().resolve()
+        if parent is None or parent["path"] not in (str(requested), str(requested / "policy.pt")):
+            raise ValueError("Continuation parent changed from the recorded training initialization")
+    if parent is not None and continue_from_sha256 is not None and parent["sha256"] != continue_from_sha256:
+        raise ValueError("Continuation parent hash differs from the submitted training initialization")
+    if not has_index:
+        parent_source = parent["path"] if parent is not None else continue_from
+        if parent_source is not None:
+            loaded = _load_continuation(model, parent_source, history_steps, hidden_sizes, manifest["contract_hash"])
+            if parent is not None and loaded != parent:
+                raise ValueError("Continuation parent changed before the initial checkpoint committed")
+            if continue_from_sha256 is not None and loaded["sha256"] != continue_from_sha256:
+                raise ValueError("Continuation parent changed since submission")
+            parent = loaded
     generator = torch.Generator().manual_seed(seed)
     sampler = None
     if balance_phases:
@@ -165,18 +188,25 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
     loader = DataLoader(TensorDataset(torch.arange(len(train_features))), batch_size=batch_size,
                         sampler=sampler, shuffle=sampler is None, generator=generator)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
-    supply = data.device_data(history_steps, device, training_data_device, memory_workers)
-    feature_mean, feature_std = supply.normalization()
+    mode = training_data_device
+    if initialization is not None and mode == "auto":
+        mode = initialization["identity"]["numerical"]["training_data_device"]
+    supply = data.device_data(history_steps, device, mode, memory_workers, memory_budget_bytes)
+    saved_statistics = (tuple(torch.tensor(value, dtype=torch.float32) for value in initialization["normalization"])
+                        if initialization is not None else None)
+    feature_mean, feature_std = supply.normalization(saved_statistics)
     model.feature_mean.copy_(feature_mean.to(device))
     model.feature_std.copy_(feature_std.to(device))
     recipe = {"epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate, "patience": patience,
               "seed": seed, "split_seed": split_seed, "hidden_sizes": list(hidden_sizes),
               "history_steps": history_steps, "weight_decay": weight_decay,
               "balance_phases": balance_phases, "evaluate_test": evaluate_test}
-    identity = training_identity(data, recipe, device)
+    identity = training_identity(data, recipe, device, supply.residency, (feature_mean, feature_std), parent)
+    if initialization is not None:
+        training_initialization(output, identity=identity)
     best_loss, best_state, stale, history = float("inf"), None, 0, []
     best_epoch, completed_epoch = 0, 0
-    if resume and (output / "checkpoints/index.json").is_file():
+    if resume and has_index:
         recovered = load_training_checkpoint(output, identity)
         model.load_state_dict(recovered["model"])
         optimizer.load_state_dict(recovered["optimizer"])
@@ -188,10 +218,8 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
         if on_epoch is not None:
             for metrics in history:
                 on_epoch(metrics["epoch"], metrics)
-    elif resume and (any((output / name).exists() for name in
-                        ("policy.pt", "training_progress.json", "training_report.json"))
-                     or any((output / "checkpoints").glob("epoch_*.pt"))):
-        raise ValueError("Existing training has no committed index; use valid recovery state or a new continuation")
+    if initialization is None:
+        training_initialization(output, identity=identity, parent=parent, normalization=(feature_mean, feature_std))
 
     def commit(epoch, improved=False):
         """Snapshot the current completed epoch before callbacks can prune, stop or fail."""
@@ -260,10 +288,22 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
         "teacher": manifest["teacher"], "best_epoch": best_epoch, "splits": copy.deepcopy(data.split_report),
         "planning_parameters": manifest.get("planning_parameters", {}),
         "closed_loop_validation": "not_run",
+        "training_numerical_settings": identity["numerical"],
     }
     if parent is not None:
         payload["continuation_parent"] = parent
+    provenance_config = manifest.get("provenance", {}).get("run_config")
+    payload["training_env"] = bc_training_environment(
+        payload, scene=provenance_config.get("scene") if isinstance(provenance_config, dict) else None,
+    )
+    # A restart can revisit publication after the sidecar committed but before the final report did.
+    # Reuse identical provenance; refuse a changed record before replacing the policy artifact.
+    recorded_environment = read_training_sidecar(output / "policy.pt")
+    if recorded_environment is not None and recorded_environment != payload["training_env"]:
+        raise ValueError("Recorded BC training environment differs from the resumed training artifact")
     atomic_torch_save(output / "policy.pt", payload)
+    if recorded_environment is None:
+        write_training_sidecar(output / "policy.pt", payload["training_env"])
     report = {key: value for key, value in payload.items() if key != "state_dict"}
     report.update(dataset=str(data.source), seed=seed, split_seed=split_seed, weight_decay=weight_decay,
                   test_status="evaluated" if evaluate_test else "reserved_for_final_selection",
@@ -323,20 +363,44 @@ def _training_progress(output, state, epoch, epochs, device, best_epoch, best_lo
     }, nonfinite="error", sort_keys=True)
 
 
+def validate_continuation(source, history_steps, hidden_sizes, contract_hash):
+    """Verify a selected parent before submission and return the immutable identity used at worker startup."""
+    from autonomous.behavior_cloning.bc_model import model_from_checkpoint
+
+    weights, parent = _read_continuation(source, history_steps, hidden_sizes, contract_hash)
+    # Reuse the inference model owner's strict shape and converted-value checks for either parent format.
+    # Preflight must not consume the caller's training RNG while constructing the temporary CPU network.
+    with torch.random.fork_rng(devices=[]):
+        try:
+            model_from_checkpoint({"history_steps": history_steps, "hidden_sizes": hidden_sizes,
+                                   "state_dict": weights}, device="cpu")
+        except RuntimeError as exc:
+            raise ValueError(f"Continuation checkpoint weights are incompatible: {exc}") from exc
+    return parent
+
+
 def _load_continuation(model, source, history_steps, hidden_sizes, contract_hash):
-    """Warm-start a new run with compatible parent weights; optimizer, sampler and epoch counters remain fresh."""
+    """Warm-start compatible parent weights; optimizer, sampler and epoch counters remain fresh."""
+    weights, parent = _read_continuation(source, history_steps, hidden_sizes, contract_hash)
+    model.load_state_dict(weights)
+    return parent
+
+
+def _read_continuation(source, history_steps, hidden_sizes, contract_hash):
+    """Read and validate parent weights once, rejecting a concurrent edit to their file or committed index."""
     from autonomous.behavior_cloning.bc_model import read_checkpoint
 
     source = Path(source).expanduser().resolve(strict=True)
     if source.is_dir() and not (source / "checkpoints/index.json").is_file():
         source = (source / "policy.pt").resolve(strict=True)
+    identity_path = source / "checkpoints/index.json" if source.is_dir() else source
+    digest = hashlib.sha256(identity_path.read_bytes()).hexdigest()
     if source.is_dir():
         saved = load_training_checkpoint(source)
         identity = saved["identity"]
         recipe, weights = identity["recipe"], saved["best_model"]
         compatible = (recipe["history_steps"] == history_steps and recipe["hidden_sizes"] == list(hidden_sizes)
                       and identity["contract_hash"] == contract_hash)
-        digest = hashlib.sha256((source / "checkpoints/index.json").read_bytes()).hexdigest()
         if weights is None:
             raise ValueError("Continuation requires at least one completed parent epoch")
     else:
@@ -344,11 +408,12 @@ def _load_continuation(model, source, history_steps, hidden_sizes, contract_hash
         compatible = (saved["history_steps"] == history_steps and saved["hidden_sizes"] == list(hidden_sizes)
                       and saved["contract_hash"] == contract_hash)
         weights = saved["state_dict"]
-        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if hashlib.sha256(identity_path.read_bytes()).hexdigest() != digest:
+        raise ValueError("Continuation parent changed while loading")
     if not compatible:
         raise ValueError("Continuation model architecture or mission contract differs")
-    model.load_state_dict(weights)
-    return {"path": str(source), "sha256": digest, "optimizer": "reset", "normalization": "current_training_split"}
+    return weights, {"path": str(source), "sha256": digest, "optimizer": "reset",
+                     "normalization": "current_training_split"}
 
 
 def evaluate_final_test(dataset, checkpoint, *, device="cpu", batch_size=256):

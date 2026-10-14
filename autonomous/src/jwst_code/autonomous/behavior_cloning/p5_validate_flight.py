@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from copy import deepcopy
 import csv
-import hashlib
 import math
 from pathlib import Path
 
@@ -116,6 +115,7 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
                                   assessment_options, folder / "final", services=services)
         checkpoint.commit("final_comparison", comparison)
     report["training_final_qualified"] = comparison["qualified"]
+    report["training_final_backend"] = comparison["flight_backend"]
     atomic_json(final / "training_report.json", report)
     context["excluded_seeds"] = sorted(set(context.get("excluded_seeds", []))
                                         | {case["seed"] for case in comparison["scenarios"]})
@@ -132,6 +132,8 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
 
 def assess_model(reference, teacher_reference, options, folder, *, services, seed_offset=500000):
     """Compare one BC policy and its teacher on identical initial states and maneuver schedules."""
+    backend = options.get("flight_backend", "process")
+    purpose = options.get("purpose", "training")
     model = services.verify_reference(reference)
     context = read_json(model / "learning_context.json", {})
     teacher_reference = context.get("teacher") or teacher_reference
@@ -156,7 +158,9 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
     forbidden = set(context.get("excluded_seeds", []))
     forbidden.update(seed for split in report["splits"].values() for seed in split["seeds"])
     forbidden.update(s["seed"] for key in ("scenarios", "validation_scenarios") for s in teacher_settings[key])
-    original_reference = context.get("dagger", {}).get("original_model")
+    # Compatibility evaluates only the selected policy and its teacher. The before/after DAgger
+    # comparison belongs to the training evaluation and cannot expand this independent check.
+    original_reference = context.get("dagger", {}).get("original_model") if purpose == "training" else None
     original = services.verify_reference(original_reference) if original_reference else None
     if original is not None:
         original_context = read_json(original / "learning_context.json", {})
@@ -186,7 +190,8 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
     teacher_config = deepcopy(teacher_config)
     teacher_config.update(stream=False, episode_length_steps=budget["steps"])
     folder = Path(folder)
-    checkpoint = StageCheckpoint(folder, {"stage": "assess", "model": reference, "teacher": teacher_reference,
+    checkpoint = StageCheckpoint(folder, {"stage": "assess", "purpose": purpose,
+        "model": reference, "teacher": teacher_reference,
         "options": scientific_options(options), "seed_offset": seed_offset, "scenarios": scenarios},
         resume=options.get("resume", False))
     completed = checkpoint.load("completed")
@@ -217,7 +222,7 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
             # Development and final evaluation have separate scopes even if supplied cases coincide.
             identity = {"teacher": teacher_reference, "config": base, "parameters": overrides,
                         "limits": limits, "cases": scenarios, "scope": seed_offset,
-                        "backend": options.get("flight_backend", "process")}
+                        "backend": backend, "purpose": purpose}
             cache_folder = Path(options["_teacher_cache"]) / fingerprint(identity)
             store = StageCheckpoint(cache_folder, identity,
                 resume=options.get("resume", False) or (cache_folder / "checkpoints/stage/plan.json").exists())
@@ -226,6 +231,7 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
         directories[policy] = str(target)
         atomic_json(folder / "flight_progress.json", {"active_policy": policy, "flight_directories": directories})
         runner = services.runner_factory({"base_config": base, "limits": limits,
+                                     "flight_backend": backend,
                                      "resume": options.get("resume", False),
                                      "timeout_seconds": options.get("wall_minutes", 240) * 60},
                                     runtime_args=())
@@ -240,6 +246,8 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
         directories[policy] = result["directory"]
     flight_comparison = compare_flight_times(pairs["bc"], pairs["teacher"])
     comparison = {"schema": "jwst-bc-flight-comparison-v1", "scenarios": scenarios, "limits": limits,
+                  "flight_backend": backend, "purpose": purpose,
+                  "model": reference, "teacher": teacher_reference,
                   "episode_budget": budget, "flight_comparison": flight_comparison,
                   "aggregate": pairs, "reports": reports,
                   "curves": curves, "flight_directories": directories,

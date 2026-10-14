@@ -161,6 +161,28 @@ class StageCheckpoint:
         else:
             atomic_json(self.directory / "plan.json", plan, nonfinite="error")
 
+    @classmethod
+    def open_saved(cls, plan_path):
+        """Inspect an existing plan without creating it or comparing a CPU API's runtime to its GPU worker.
+
+        Source and stored contract integrity are checked here; the worker additionally checks its numerical
+        runtime when it constructs the normal checkpoint. Receipt verification stays in ``load``.
+        """
+        path = Path(plan_path)
+        saved = read_json(path)
+        if not isinstance(saved, dict) or saved.get("schema") != "jwst-bc-workflow-checkpoint-v1":
+            raise ValueError("Missing or incompatible BC workflow checkpoint plan")
+        contract = {key: value for key, value in saved.items() if key != "fingerprint"}
+        if saved.get("fingerprint") != fingerprint(contract):
+            raise ValueError("BC checkpoint plan fingerprint changed")
+        if saved.get("source") != source_fingerprint():
+            raise ValueError("Workflow source changed; restore compatible code or start a new experiment")
+        checkpoint = cls.__new__(cls)
+        checkpoint.folder = path.parent.parent.parent
+        checkpoint.directory = path.parent
+        checkpoint.fingerprint = saved["fingerprint"]
+        return checkpoint
+
     def load(self, name):
         """Read a verified commit, or return None if publication never completed."""
         self._validate_name(name)

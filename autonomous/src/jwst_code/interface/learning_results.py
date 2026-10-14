@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 from autonomous.behavior_cloning.automl_settings import TRAINING_PARAMETERS
@@ -205,7 +206,94 @@ def training_summary(directory, *, selection=None, comparison=None):
     return {"path": str(directory), "rows": rows, "status": status,
             "trial": (selected or {}).get("index", report.get("training_trial")),
             "validation_mse": (selected or {}).get("validation_mse", report.get("best_validation_mse")),
-            "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch")}
+            "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch"),
+            "continuation_parent": report.get("continuation_parent"),
+            "lineage": read_json(directory / "learning_context.json", {})}
+
+
+def recovery_summary(item, *, verify=False):
+    """Read owned checkpoint metadata; explicit verification uses the original checkpoint owners.
+
+    Ignore captures, data shards, per-case attempts and archived scheduler trees. Routine polling reads
+    small JSON records only; it never loads or hashes tensor generations or committed flight artifacts.
+    """
+    from autonomous.behavior_cloning.training_checkpoint import inspect_training_recovery
+    from autonomous.behavior_cloning.p3_automl_search import require_training_study
+    from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, scientific_options
+
+    folder = Path(item["directory"]).resolve()
+    result = {"available": False, "reason": None, "verified": verify, "stage": item.get("stage"),
+              "completed_stages": list(item.get("completed_stages", [])), "training": [],
+              "cases": {"completed": 0, "total": 0},
+              "restart_scope": "Incomplete epochs and flight cases may run again; committed work is reused."}
+    plans = []
+    for current, directories, _files in os.walk(folder, followlinks=False):
+        parent = Path(current)
+        if "checkpoints" in directories:
+            plans.extend((parent / "checkpoints").glob("*/plan.json"))
+        directories[:] = [name for name in directories if name not in
+                          {"checkpoints", "metrics", "dataset", "group2_capture", "execution_attempts", ".git"}
+                          and not name.startswith("case_") and not (parent / name).is_symlink()]
+    result["has_plan"] = any(path.parent.name.startswith("workflow_") and
+                             path.parent.parent.parent == folder for path in plans)
+    for path in sorted(plans):
+        if not path.resolve().is_relative_to(folder):
+            raise ValueError("Checkpoint plan escapes its owned task")
+        plan = read_json(path)
+        try:
+            store = StageCheckpoint.open_saved(path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            if verify:
+                raise
+            result["reason"] = result["reason"] or str(exc)
+            store = None
+        if path.parent.name.startswith("workflow_"):
+            identity = plan["identity"]
+            if "options" in identity and identity["options"] != scientific_options(item["settings"]):
+                result["reason"] = result["reason"] or "Workflow scientific settings changed since the saved plan"
+            if identity.get("purpose", "training") != item.get("purpose", "training"):
+                result["reason"] = result["reason"] or "Workflow purpose differs from the saved plan"
+        if path.parent.name == "cases":
+            cases = plan["identity"]["cases"]
+            result["cases"]["total"] += len(cases)
+            for number, case in enumerate(cases):
+                receipt = read_json(path.parent / ("case_" + case_identifier(number, case) + ".json"))
+                if receipt is not None:
+                    if receipt.get("fingerprint") != plan["fingerprint"]:
+                        raise ValueError("Flight receipt differs from its case plan")
+                    result["cases"]["completed"] += 1
+        if path.parent.name.startswith("workflow_"):
+            for stage in plan["identity"].get("stages", []):
+                receipt = read_json(path.parent / (stage + ".json"))
+                if receipt is not None and receipt.get("fingerprint") == plan["fingerprint"]:
+                    if stage not in result["completed_stages"]:
+                        result["completed_stages"].append(stage)
+        if verify:
+            for receipt in path.parent.glob("*.json"):
+                if receipt.name != "plan.json":
+                    store.load(receipt.stem)
+    training = folder / "train"
+    search = read_json(training / "automl_search.json", {})
+    try:
+        require_training_study(training, verify=verify)
+    except (OSError, ValueError) as exc:
+        if verify:
+            raise
+        result["reason"] = result["reason"] or str(exc)
+    rows = [(Path(entry["directory"]), entry.get("index"), None, entry.get("state"))
+            for entry in search.get("trials", []) if entry.get("directory")]
+    if not search and training.is_dir():
+        rows.append((training, None, None, None))
+    rows.extend((path / "round_model", None, int(path.name.split("_")[-1]), None)
+                for path in sorted((folder / "dagger").glob("round_*")) if (path / "round_model").is_dir())
+    for directory, trial, round_number, state in rows:
+        if not directory.resolve().is_relative_to(folder):
+            raise ValueError("Training checkpoint path escapes its owned task")
+        progress = read_json(directory / "training_progress.json", {})
+        saved = inspect_training_recovery(directory, verify=verify)
+        result["training"].append({"directory": str(directory), "trial": trial, "round": round_number,
+            "state": state or progress.get("state", "not_started"), "current_epoch": progress.get("epoch"), **saved})
+    return result
 
 
 def artifact_episode_plans(directory):

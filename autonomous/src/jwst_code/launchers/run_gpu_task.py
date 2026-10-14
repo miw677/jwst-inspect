@@ -71,6 +71,11 @@ def run_measurement_unit(workload, output):
     training_samples = []
     if workload['kind'] == 'training' or dagger_training:
         from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
+        from gpu.gpu_limits import awarded_memory_bytes
+        import torch
+
+        memory_budget = awarded_memory_bytes(torch.cuda.get_device_properties(0).total_memory,
+                                            workers=workload.get('training_memory_workers', 1))
         training_source = dagger_training or workload
         training_data = PreparedTrainingData(training_source['dataset'], training_source['seed'])
     # Keep a real workload active beyond the utilization warm-up, including short MLP candidates.
@@ -100,7 +105,7 @@ def run_measurement_unit(workload, output):
                     learning_rate=space['learning_rate']['value'], weight_decay=max(space['weight_decay']['choices']),
                     training_data=training_data, training_data_device=workload.get('training_data_device', 'auto'),
                     checkpoint_every=workload.get('checkpoint_every', 1),
-                    memory_workers=workload.get('training_memory_workers', 1))
+                    memory_budget_bytes=memory_budget)
             scale = workload['epochs'] / epochs
         elif workload.get('bc_search_settings'):
             from interface.isaac.bc_search_runner import measure_search_batch
@@ -164,7 +169,7 @@ def run_measurement_unit(workload, output):
                 evaluate_test=False, training_data=training_data,
                 training_data_device=dagger_training.get('training_data_device', 'auto'),
                 checkpoint_every=dagger_training.get('checkpoint_every', 1),
-                memory_workers=workload.get('training_memory_workers', 1), **dagger_training['parameters'])
+                memory_budget_bytes=memory_budget, **dagger_training['parameters'])
             duration = time.monotonic() - training_tick
             rows = sum(ep['samples'] for ep in training_data.manifest['episodes'])
             rounds = workload['identity']['dagger_rounds']
@@ -262,14 +267,14 @@ def coordinate(request_path):
                 from interface.learning_requests import validate_learning_settings
 
                 recovered = completed_stage(task_folder, stage, validate_learning_settings(task['settings']),
-                                            inputs, study_settings=task.get('study_settings'))
+                    inputs, study_settings=task.get('study_settings'), purpose=task.get('purpose', 'training'))
                 if recovered is not None:
                     completed.append(stage)
                     inputs.update(recovered['artifacts'])
                     artifacts.update(recovered['artifacts'])
                     stage_artifacts[stage] = recovered['artifacts']
                     timings[stage] = recovered['timing']
-                    atomic_json(task_folder / 'progress.json', {'stage': stage,
+                    atomic_json(task_folder / 'progress.json', {'stage': stage, 'purpose': task.get('purpose', 'training'),
                         'completed_stages': completed, 'artifacts': artifacts, 'stage_timings': timings,
                         'stage_artifacts': stage_artifacts,
                         'state': 'completed' if stage == stages[-1] else 'preparing'})

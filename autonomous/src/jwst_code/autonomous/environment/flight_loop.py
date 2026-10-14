@@ -19,6 +19,7 @@ def run_inspection(
     on_action: Callable[..., Any] | None = None, scenario_scheduler: Any = None,
     action_transform: Callable[..., Any] | None = None,
     manual_controller=None, lighting=None, on_transition_start: Callable[..., Any] | None = None,
+    on_episode_recorded: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Drive an engine-backed environment through episodes with optional platform callbacks.
 
@@ -27,6 +28,7 @@ def run_inspection(
     input and physics, and post-action recording links that image to its resulting state. Callbacks never
     replace policy observations or navigation history. on_transition_start is a passive record of the actual
     input and final command, including manual control; on_action remains the automated learning callback.
+    on_episode_recorded runs only after the normal episode recorder flush, before the next physical reset.
     """
     if manual_controller is not None and any(
         callback is not None for callback in (scenario_scheduler, action_transform, on_action)
@@ -157,6 +159,8 @@ def run_inspection(
             on_episode_end(not stopped)
         failure = scenario_scheduler.failure_reason if scenario_scheduler is not None else None
         recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else failure)
+        if on_episode_recorded is not None:
+            on_episode_recorded(episode, not stopped)
         if stopped:
             break
     return recorder.finish(state="stopped" if stopped else "completed")
