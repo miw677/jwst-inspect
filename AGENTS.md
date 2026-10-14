@@ -88,7 +88,7 @@ autonomous/
 Run from `autonomous/src/jwst_code` inside the Isaac Lab environment on the workstation (`source /data/shared/env/IsaacLab/env_isaaclab/bin/activate`), through Slurm.
 
 ```bash
-# Qualify this checkout (tests, CLI, nine gate flights against the baseline, three smokes; ~30 min)
+# Qualify this checkout (tests, CLI, nine gate flights against the baseline, six smokes; ~35 min)
 python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate
 
 # Tests alone (CPU lane, about 2.5 minutes, 1,858 tests on main after the D/E merge)
@@ -136,4 +136,4 @@ These are the team's working conventions with the reason for each. They are defa
 
 ## 9. Open items at the time of this revision
 
-`survey_mode` default (team decision pending); R2P harness pin reader needs to accept the non-literal `GROUP2_SCHEMA_REFERENCE` and pin a survey mode; Gwen's `gwen-sarapata/run-report` to be rebased onto the baseline (her D and E work is merged); the new D/E flags are not yet in `run_config`, the Dashboard or the unified CLI; the latency knob (G3-04) to be re-implemented on `run_config`; the qualification tool's browser level and extra smokes (Roman scene, `survey_mode=regions`, BC playback, U2 export) and a nightly run.
+`survey_mode` default (team decision pending); R2P harness v1.2 resolves its pin reader (pins read as module attributes through its base probe, the non-literal `GROUP2_SCHEMA_REFERENCE` included) and pins `survey_mode` (`R2P_SURVEY_MODE`, default `directional`) and the D/E flags at their neutral values; Gwen's `gwen-sarapata/run-report` to be rebased onto the baseline (her D and E work is merged); the new D/E flags are not yet in `run_config`, the Dashboard or the unified CLI; the latency knob (G3-04) to be re-implemented on `run_config`; the qualification tool's browser level and extra smokes (Roman scene, `survey_mode=regions`, BC playback, U2 export) and a nightly run.

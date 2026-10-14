@@ -13,7 +13,9 @@ from dataclasses import dataclass, field
 SCENES = {
     "jwst": {"scene_source": "group1", "group1_scene_mode": "jwst"},
     "simple": {"scene_source": "simple", "group1_scene_mode": None},
+    "roman": {"scene_source": "group1", "group1_scene_mode": "roman"},   # smokes only; the gate set is jwst + simple
 }
+GATE_SCENES = ("jwst", "simple")
 REACHABILITY_SEED = 50
 DRIFT_SEEDS = {"jwst": (62, 65, 75), "simple": (75, 96, 107, 136)}
 GATE_SEEDS = tuple(range(50, 150))
@@ -29,7 +31,7 @@ FLIGHT_ENVIRONMENT = {
     "CONTINUOUS": "0", "EPISODES": "1", "MAX_STEPS": str(MAX_STEPS), "ABORT_TRIGGER_STEP": str(ABORT_TRIGGER_STEP),
     "GATE_MIN_EPISODES": "1", "REQUIRE_GREEN": "0", "RUN_CONFIG": "",
 }
-SET_SURVEY_MODE_ARGS = ("--set", f'survey_mode="{SURVEY_MODE}"')   # two tokens, as the launcher parses them
+# The wrapper passes --set 'survey_mode="<mode>"' from the SURVEY_MODE variable (two tokens, as the launcher parses them).
 
 
 def abort_injected(seed: int) -> bool:
@@ -48,6 +50,7 @@ class Flight:
     extra_args: tuple[str, ...] = ()
     compare_with_baseline: bool = True
     drift_check: bool = False
+    survey_mode: str = SURVEY_MODE
 
     @property
     def directory(self) -> str:
@@ -56,12 +59,12 @@ class Flight:
 
 def reachability_flights() -> list[Flight]:
     """Seed 50 on both scenes: the measurement flights whose walls write the plans for the rest."""
-    return [Flight(f"{scene}-{REACHABILITY_SEED:03d}", scene, REACHABILITY_SEED) for scene in SCENES]
+    return [Flight(f"{scene}-{REACHABILITY_SEED:03d}", scene, REACHABILITY_SEED) for scene in GATE_SCENES]
 
 
 def drift_flights() -> list[Flight]:
     """The seven seeds that once carried corridor flags; clean on the baseline, so any flag is a regression."""
-    return [Flight(f"{scene}-{seed:03d}", scene, seed) for scene in SCENES for seed in DRIFT_SEEDS[scene]]
+    return [Flight(f"{scene}-{seed:03d}", scene, seed) for scene in GATE_SCENES for seed in DRIFT_SEEDS[scene]]
 
 
 def gate_flights(scene: str) -> list[Flight]:
@@ -77,6 +80,12 @@ SMOKES = (
            extra_args=("--observation-delay-steps", "2", "--command-delay-steps", "5"), compare_with_baseline=False),
     Flight("smoke-cw", "jwst", 50, extra_args=("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
            compare_with_baseline=False, drift_check=True),
+    # The survey mode Dashboard and CLI users get by default (the gate flies directional explicitly).
+    Flight("smoke-regions", "jwst", 50, compare_with_baseline=False, survey_mode="regions"),
+    # The second pinned Group 1 scene.
+    Flight("smoke-roman", "roman", 50, compare_with_baseline=False),
+    # The U2 handoff export for Group 2, headless (records only, no images).
+    Flight("smoke-u2", "jwst", 50, extra_args=("--u2-handoff",), compare_with_baseline=False),
     # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
 )
@@ -86,6 +95,9 @@ SMOKE_EXPECTATIONS = {
     "smoke-valves": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
     "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
     "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
+    "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
+    "smoke-roman": {"scene_mode": "roman"},
+    "smoke-u2": {"u2_package": True},
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}},
 }
 
@@ -111,6 +123,6 @@ def level(number: int, *, full: bool = False) -> Level:
         flights = reachability_flights() + drift_flights()
         if full:
             seen = {f.name for f in flights}
-            flights += [f for scene in SCENES for f in gate_flights(scene) if f.name not in seen]
+            flights += [f for scene in GATE_SCENES for f in gate_flights(scene) if f.name not in seen]
         smokes = SMOKES
     return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes)

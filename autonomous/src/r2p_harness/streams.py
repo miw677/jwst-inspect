@@ -6,13 +6,15 @@ import hashlib
 import json
 import re
 
-DERIVATION_VERSION = "r2p-seeds-v1"
+from r2p_harness import base
+
+DERIVATION_VERSION = "r2p-seeds-v2"
 STREAMS = ("initial_conditions", "faults", "sensing_noise", "policy_sampling")
 SEED_RECORD_COLUMNS = ("pair_id", "project_seed", "derivation_version", "stream", "seed", "consumed_by", "note")
-# agent3.md section 4.1: Isaac Lab reset() reaches isaaclab/utils/seed.py configure_seed, which calls np.random.seed, and numpy refuses any seed above 2**32 - 1; this is numpy's ceiling, not a harness limit.
-SEED_MAX = 0xFFFFFFFF
 _HEX16 = re.compile(r"^[0-9a-f]{16}$")
 _SEED_HEX_CHARS = 8
+# a modulus of 1 hands every pair launcher seed 0, so distinct pairs need at least two launcher seed values
+_MIN_MODULUS = 2
 
 
 def canonical_json(obj) -> str:
@@ -48,29 +50,52 @@ def pair_id(scenario_digest: str, policy_id: str, pair_index: int) -> str:
     return digest16(f"{scenario_digest}|{policy_id}|{pair_index}")
 
 
-def substream_seeds(project_seed: int, pair_id: str) -> dict[str, int]:
-    """We derive one 32-bit seed per substream from the project seed and the pair identifier."""
+def seed_modulus(seed_max: int, episodes: int) -> int:
+    """We return the modulus seed_max - episodes + 2, so every derived launcher seed keeps its last episode seed at or below seed_max."""
+    if isinstance(seed_max, bool) or not isinstance(seed_max, int) or seed_max < 0:
+        raise ValueError(f"seed_modulus expects a non-negative int seed_max, detected {seed_max!r}")
+    if isinstance(episodes, bool) or not isinstance(episodes, int) or episodes < 1:
+        raise ValueError(f"seed_modulus expects episodes >= 1, detected {episodes!r}")
+    # launcher seeds fall in 0..modulus - 1, so the last episode resets with at most modulus + episodes - 2 = seed_max; with one episode and seed_max 2**31 - 1 the reduction equals the 31-bit mask
+    modulus = seed_max - episodes + 2
+    if modulus < _MIN_MODULUS:
+        raise ValueError(f"seed_modulus refuses seed_max={seed_max} with episodes={episodes}: modulus detected {modulus}, required at least {_MIN_MODULUS}; at most one launcher seed keeps the last episode seed at or below seed_max, so pairs could not carry distinct seeds; raise R2P_SEED_MAX within the base seed range or plan fewer episodes per pair")
+    return modulus
+
+
+def _check_modulus(modulus: int, caller: str) -> int:
+    """We refuse a modulus that seed_modulus could not have returned."""
+    if isinstance(modulus, bool) or not isinstance(modulus, int) or modulus < _MIN_MODULUS:
+        raise ValueError(f"{caller} expects an int modulus of at least {_MIN_MODULUS} from seed_modulus, detected {modulus!r}")
+    return modulus
+
+
+def substream_seeds(project_seed: int, pair_id: str, modulus: int) -> dict[str, int]:
+    """We derive one seed per substream from the project seed and the pair identifier, reducing the first 8 hex of its sha256 modulo MODULUS."""
     if isinstance(project_seed, bool) or not isinstance(project_seed, int):
         raise ValueError(f"substream_seeds expects an int project_seed, detected {project_seed!r}")
     if not isinstance(pair_id, str) or not _HEX16.match(pair_id):
         raise ValueError(f"substream_seeds expects a 16 hex pair_id, detected {pair_id!r}")
+    _check_modulus(modulus, "substream_seeds")
     seeds = {}
     for stream in STREAMS:
         hexdigest = hashlib.sha256(f"{project_seed}|{pair_id}|{stream}".encode("utf-8")).hexdigest()
-        seeds[stream] = int(hexdigest[:_SEED_HEX_CHARS], 16)
+        seeds[stream] = int(hexdigest[:_SEED_HEX_CHARS], 16) % modulus
     return seeds
 
 
-def episode_seeds(launcher_seed: int, episodes: int) -> list[int]:
-    """We list the seed the base code gives each episode, launcher_seed plus episode minus one, refusing a run whose last episode would exceed numpy's ceiling."""
+def episode_seeds(launcher_seed: int, episodes: int, seed_max: int) -> list[int]:
+    """We list the seed the base code gives each episode when no flight experiment is loaded, launcher_seed plus episode minus one, refusing a run whose last episode seed exceeds seed_max."""
     if isinstance(launcher_seed, bool) or not isinstance(launcher_seed, int) or launcher_seed < 0:
         raise ValueError(f"episode_seeds expects a non-negative int launcher_seed, detected {launcher_seed!r}")
     if isinstance(episodes, bool) or not isinstance(episodes, int) or episodes < 1:
         raise ValueError(f"episode_seeds expects episodes >= 1, detected {episodes!r}")
-    # agent3.md section 4.2 verified: inspection_environment.py:707-708 seeds episode e with args.seed + e - 1 and passes it to environment.reset(seed=...).
-    seeds = [launcher_seed + episode - 1 for episode in range(1, episodes + 1)]
-    if seeds[-1] > SEED_MAX:
-        raise ValueError(f"episode_seeds refuses launcher_seed={launcher_seed} with episodes={episodes}: episode {episodes} would reseed with {seeds[-1]}, above numpy's ceiling {SEED_MAX}, so the base code would crash inside that reset after exit 0 with partial outputs; use another pair_index or fewer episodes for this pair")
+    if isinstance(seed_max, bool) or not isinstance(seed_max, int) or seed_max < 0:
+        raise ValueError(f"episode_seeds expects a non-negative int seed_max, detected {seed_max!r}")
+    # O autonomous/environment/inspection_environment.py:707-709 / N autonomous/environment/flight_loop.py:46-48: when no flight experiment is loaded (O interface/isaac/isaac_simulation_adapter.py:43 / N interface/isaac/isaac_learning.py:18 load one only for a non-empty --flight-experiment, which the harness never passes) episode e resets with args.seed + e - 1, a loaded plan would substitute its per-scenario seed, and only args.seed passes the run-config range check
+    seeds = [base.episode_seed(launcher_seed, episode) for episode in range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + episodes)]
+    if seeds[-1] > seed_max:
+        raise ValueError(f"episode_seeds refuses launcher_seed={launcher_seed} with episodes={episodes}: episode {episodes} would reset with seed {seeds[-1]}, above seed_max {seed_max}; the base checks --seed against its run-config seed range and turns a refusal into parser.error before Kit starts (O run_autonomous.py:174, N run_autonomous.py:244) but reseeds later episodes unchecked, so we keep every episode seed inside that range; derive the launcher seed modulo seed_modulus(seed_max, episodes)")
     return seeds
 
 
@@ -79,16 +104,18 @@ def abort_schedule_digest(abort_every: int, abort_trigger_step: int) -> str:
     return digest16(canonical_json({"abort_every": int(abort_every), "abort_trigger_step": int(abort_trigger_step)}))
 
 
-def seed_records(project_seed: int, pair_id: str, abort_every: int, abort_trigger_step: int) -> list[dict]:
-    """We return one record per substream stating which seed the base code consumes and which are recorded only."""
-    seeds = substream_seeds(project_seed, pair_id)
+def seed_records(project_seed: int, pair_id: str, abort_every: int, abort_trigger_step: int, modulus: int) -> list[dict]:
+    """We return one record per substream stating which seed the base code consumes, which are recorded only, and which post-run check holds each claim."""
+    seeds = substream_seeds(project_seed, pair_id, modulus)
     schedule = abort_schedule_digest(abort_every, abort_trigger_step)
-    # agent3.md section 4 (4.1 to 4.3) verified: the launcher's one --seed drives the reset draws through Isaac Lab reset(seed); abort injection is deterministic from the configuration; the only other draw is per-step sensor noise, live only when sensor_noise_std is above 0.
+    # O interface/isaac/isaac_physx_bridge.py:149-156 / N interface/isaac/isaac_physx_bridge.py:226-234: the episode seed reaches the Isaac Lab reset, which seeds torch before the initial-direction draws (O and N autonomous/environment/flight_math.py:246-248)
+    # O autonomous/environment/inspection_environment.py:204-207 / N autonomous/environment/inspection_environment.py:229-232: per-step sensor noise draws from the shared torch generator only when sensor_noise_std is above 0
+    # N autonomous/environment/surface_survey.py:130: the regional survey samples its surface points from its own fixed-seed generator, so no harness seed reaches it
     consumed = {
-        "initial_conditions": ("launcher_seed", "passed to the launcher as --seed; Isaac Lab reset draws initial distance, speed and direction from it, and the base code reseeds episode e with launcher_seed + e - 1"),
-        "faults": ("abort_schedule", f"abort schedule is deterministic from configuration, digest {schedule} over abort_every and abort_trigger_step; seed recorded, not consumed"),
-        "sensing_noise": ("unused_v1_recorded", "the harness passes no noise seed; the base code draws per-step sensor noise only when the run's manifest.json mission.sensor_noise_std is above 0, so this seed is recorded, not consumed, and a run whose manifest reports a positive sensor_noise_std is outside the configuration this record describes"),
-        "policy_sampling": ("unused_v1_recorded", "the scripted controller and the view planner are deterministic so no sampling draw consumes this seed"),
+        "initial_conditions": ("launcher_seed", f"passed to the launcher as --seed after reduction modulo {modulus}; the harness passes no --flight-experiment, so the base loads no scenario plan whose per-scenario seeds would replace this rule and reseeds episode e with launcher_seed + e - 1 inside its seed range; Isaac Lab reset draws initial distance, speed and direction from it; after the run matching_start requires the telemetry seed column to equal launcher_seed + e - 1 in both arms and both arms' normalized manifest.json, which records config.seed and arguments.flight_experiment (empty when no plan was loaded), to be equal"),
+        "faults": ("abort_schedule", f"abort schedule is deterministic from configuration, digest {schedule} over abort_every and abort_trigger_step; seed recorded, not consumed; after the run matching_start requires both arms' normalized manifest.json, which records arguments.abort_every and arguments.abort_trigger_step, to be equal"),
+        "sensing_noise": ("unused_v1_recorded", "the harness passes no noise seed; the base code draws per-step sensor noise from the shared torch generator only when mission.sensor_noise_std is above 0, so this seed is recorded, not consumed; after the run verify_arm rejects an arm whose manifest.json mission.sensor_noise_std is above 0, because such a run is outside the configuration this record describes"),
+        "policy_sampling": ("unused_v1_recorded", "the scripted controller and the view planner are deterministic, and the regional survey, when used, draws its sample points from its own fixed-seed generator, so no sampling draw consumes this seed; after the run matching_start requires both arms' normalized manifest.json, which records config.controller, to be equal"),
     }
     records = []
     for stream in STREAMS:
@@ -102,5 +129,5 @@ def seed_records(project_seed: int, pair_id: str, abort_every: int, abort_trigge
             "consumed_by": consumed_by,
             "note": note,
         })
-    print(f"seed_records pair_id={pair_id} project_seed={project_seed} derivation={DERIVATION_VERSION} streams={len(records)} launcher_seed={seeds['initial_conditions']} abort_schedule_digest={schedule}", flush=True)
+    print(f"seed_records pair_id={pair_id} project_seed={project_seed} derivation={DERIVATION_VERSION} modulus={modulus} streams={len(records)} launcher_seed={seeds['initial_conditions']} abort_schedule_digest={schedule}", flush=True)
     return records

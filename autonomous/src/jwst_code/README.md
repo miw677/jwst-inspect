@@ -170,7 +170,7 @@ for the separate format and native runtime results.
 
 `python -m launchers.run_qualify --level 3` runs the team's acceptance recipe on this checkout (the test suite,
 the unified CLI driven as a member would, the nine gate flights compared byte for byte with the baseline in
-`qualify/baseline.json`, and one smoke per optional capability) and writes `latest.json` and a summary; the
+`qualify/baseline.json`, and one smoke per optional capability or alternative configuration) and writes `latest.json` and a summary; the
 small files are published to `/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder.
 See `qualify/README.md` and HOW_TO_USE.md section 2.9.
 

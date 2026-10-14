@@ -10,6 +10,8 @@ from __future__ import annotations
 import csv
 import json
 import math
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -65,6 +67,9 @@ class RunReading:
     failed_checks: list[str] = field(default_factory=list)
     mission: dict[str, Any] = field(default_factory=dict)
     thruster_model: bool = False
+    scene_mode: str | None = None
+    u2_path: str | None = None
+    u2_validation: dict[str, Any] | None = None
     source_table_entries: int = 0
     hashes: dict[str, str] = field(default_factory=dict)
     ledger: dict[str, Any] | None = None
@@ -77,6 +82,21 @@ class RunReading:
     @property
     def events(self) -> int:
         return sum(int(_as_float(self.episode.get(k, 0)) or 0) for k in EVENT_FIELDS)
+
+
+def validate_u2_package(package: Path) -> dict[str, Any]:
+    """Run the receiver validator every U2 package ships (standard library only), the way Group 2 checks a handoff."""
+    tool = package / "tools" / "u2_native_validation.py"
+    if not tool.is_file():
+        return {"ran": False, "passed": False, "counts": "", "failed": ["tools/u2_native_validation.py missing"]}
+    try:
+        result = subprocess.run([sys.executable, str(tool), str(package)], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"ran": False, "passed": False, "counts": "", "failed": [f"validator did not run: {error}"]}
+    lines = (result.stdout + result.stderr).splitlines()
+    counts = next((line for line in lines if line.startswith("PASS=")), "")
+    failed = [line.split()[1] for line in lines if line.startswith("FAIL ") and len(line.split()) > 1]
+    return {"ran": True, "passed": result.returncode == 0, "counts": counts, "failed": failed}
 
 
 def read_run(directory: Path) -> RunReading:
@@ -104,6 +124,10 @@ def read_run(directory: Path) -> RunReading:
         mission = manifest.get("mission") or {}
         reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
+        reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
+        reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
+        if reading.u2_path:
+            reading.u2_validation = validate_u2_package(Path(reading.u2_path))
         reading.source_table_entries = len(manifest.get("source_sha256") or {})
     for name in HASHED_FILES:
         if (directory / name).is_file():
@@ -185,6 +209,17 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("drift.json missing (drift check not run)")
         elif not reading.drift.get("target_class_met"):
             reasons.append(f"drift class not met: final {reading.drift.get('final_drift_m')} m")
+    if "coverage_at_least" in expectation and _as_float(reading.episode.get("final_coverage")) < expectation["coverage_at_least"]:
+        reasons.append(f"coverage {reading.episode.get('final_coverage')} below {expectation['coverage_at_least']}")
+    if "scene_mode" in expectation and reading.scene_mode != expectation["scene_mode"]:
+        reasons.append(f"manifest scene.group1_scene_mode = {reading.scene_mode!r}, expected {expectation['scene_mode']!r}")
+    if expectation.get("u2_package"):
+        if not reading.u2_path:
+            reasons.append("manifest runtime.u2_handoff.path missing (U2 export did not start)")
+        elif not (reading.u2_validation or {}).get("passed"):
+            failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
+            reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
+                           + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
     return {"green": not reasons, "reasons": reasons}
 
 
@@ -198,4 +233,5 @@ def summary_row(reading: RunReading) -> dict[str, Any]:
         "abort_injected": e.get("abort_injected"), "abort_success": e.get("abort_success"),
         "gate_applicable": reading.gate_applicable, "gate_green": reading.gate_green,
         "telemetry_sha256": reading.hashes.get("telemetry.csv"), "episodes_sha256": reading.hashes.get("episodes.csv"),
+        **({"u2_validation": reading.u2_validation["counts"]} if reading.u2_validation else {}),
     }

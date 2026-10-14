@@ -1,14 +1,19 @@
 {
-  "schema_version": "r2p-records-v1",
-  "description": "Column lists, key columns and typed columns of every R2P harness table, and the required keys of every JSON document; README section 7 is the contract this file encodes.",
+  "schema_version": "r2p-records-v2",
+  "description": "Column lists, key columns and typed columns of every R2P harness table, the pass-through blocks of the two tables that carry a launcher header verbatim, and the required keys of every JSON document; README section 7 is the contract this file encodes.",
   "sources": {
-    "telemetry_header": "telemetry.csv line 1 of the capture run cited in the design document, Slurm job 10038 (jwst-telemetry-v6, 72 columns, agent1.md section 1.2)",
-    "episode_header": "episodes.csv line 1 of the same run (jwst-episode-metrics-v7, 45 columns, agent1.md section 1.3)"
+    "telemetry_headers": "metrics/telemetry.csv line 1 of real arms: jwst-telemetry-v6 with 72 columns on the GitLab base e62cbf7 (attempt r2p_20261004T204910Z_f57f67f2, Slurm job 10451) and jwst-telemetry-v11 with 86 columns on the in-tree base (attempt r2p_20261006T012618Z_a94135a7, Slurm job 11103); v11 only adds columns and keeps the v6 order",
+    "episode_headers": "metrics/episodes.csv line 1 of the same arms: jwst-episode-metrics-v7 with 45 columns and jwst-episode-metrics-v12 with 61 columns, additions only",
+    "passthrough_required": "the telemetry and episode roles the harness reads (the key columns, the seed, the six commanded and thirteen state columns behind action_digest and state_digest, and the episode status and termination reason); every one carries the same name in both observed headers, and base.py resolves their aliases",
+    "frame_capture_fields": "captured_at and capture_kind are written per committed frame by the in-tree base interface/group2/group2_capture.py:197-198 and are absent on the GitLab base"
   },
   "conventions": {
     "booleans": "the strings true and false",
     "missing": "the empty string; a key column is never empty",
-    "encoding": "UTF-8 CSV with a header row, written atomically"
+    "encoding": "UTF-8 CSV with a header row, written atomically",
+    "passthrough": "a table with a passthrough block holds its declared prefix columns followed by one launcher header verbatim and in the launcher's order; every row of one table carries the same header, the header holds every required column, and its sha256 rides in the pair_manifest column the block names",
+    "versions": "a document that declares version_keys is refused before any shape check when it carries another value for any of them; documents are never migrated between versions",
+    "optional_keys": "an optional item key may be absent or null; a present value obeys the key's enumeration"
   },
   "type_definitions": {
     "hex16": "exactly 16 lowercase hexadecimal characters, the first 16 hex of a sha256",
@@ -22,7 +27,12 @@
     "launch_mode": "one of livestream, viz_kit, headless_cameras, the R2P_LAUNCH_MODE values of README section 3",
     "renderer_code_name": "one of RealTimePathTracing, PathTracing, the base code renderer tokens recorded in frame.json (README section 5)",
     "freeze_check": "one of passed, failed_or_incomplete, the values group2_capture.py writes at lines 194 and 206",
-    "policy_id": "one of scripted, bc, ppo, the policy table of README section 6"
+    "policy_id": "one of scripted, bc, ppo, the policy table of README section 6",
+    "timestamp": "an ISO-8601 date and time with an explicit UTC offset, as the in-tree base writes captured_at",
+    "lifecycle": "one of exited_after_flight, session_closed_by_harness, terminated_by_harness, how an arm's launcher process ended (README section 2)",
+    "control_ownership": "one of automatic, violated, not_recorded, the status base.control_ownership reports for an arm",
+    "base_root_source": "one of knob, in_tree, which source base.resolve_base_root took the base root from",
+    "capture_kind": "one of automatic, manual, the values the in-tree base group2_capture.py writes at line 198"
   },
   "enums": {
     "arm": [
@@ -57,6 +67,24 @@
       "scripted",
       "bc",
       "ppo"
+    ],
+    "lifecycle": [
+      "exited_after_flight",
+      "session_closed_by_harness",
+      "terminated_by_harness"
+    ],
+    "control_ownership": [
+      "automatic",
+      "violated",
+      "not_recorded"
+    ],
+    "base_root_source": [
+      "knob",
+      "in_tree"
+    ],
+    "capture_kind": [
+      "automatic",
+      "manual"
     ]
   },
   "tables": {
@@ -119,7 +147,30 @@
         "accepted",
         "acceptance_reasons",
         "wall_s",
-        "exit_status"
+        "exit_status",
+        "base_root_source",
+        "base_tree_sha256",
+        "base_profile_digest",
+        "config_schema",
+        "survey_mode",
+        "inspection_target",
+        "continuous",
+        "simulation_device",
+        "policy_device",
+        "factory_root_effective",
+        "runtime_assets_manifest_sha256",
+        "telemetry_header_sha256",
+        "episode_header_sha256",
+        "effective_conditions_sha256",
+        "lifecycle",
+        "control_ownership",
+        "survey_mode_planned",
+        "observation_delay_steps",
+        "command_delay_steps",
+        "relative_motion",
+        "cw_mean_motion_radps",
+        "cw_orbit_period_s",
+        "published_thrusters"
       ],
       "keys": [
         "pair_id",
@@ -156,7 +207,21 @@
         "saved_rows": "int",
         "frame_pairs": "int",
         "wall_s": "float",
-        "exit_status": "int"
+        "exit_status": "int",
+        "base_root_source": "base_root_source",
+        "base_tree_sha256": "hex64",
+        "continuous": "bool",
+        "runtime_assets_manifest_sha256": "hex64",
+        "telemetry_header_sha256": "hex64",
+        "episode_header_sha256": "hex64",
+        "effective_conditions_sha256": "hex64",
+        "lifecycle": "lifecycle",
+        "control_ownership": "control_ownership",
+        "observation_delay_steps": "int",
+        "command_delay_steps": "int",
+        "cw_mean_motion_radps": "float",
+        "cw_orbit_period_s": "float",
+        "published_thrusters": "bool"
       }
     },
     "seed_records": {
@@ -209,80 +274,38 @@
         "arm",
         "mode",
         "action_digest",
-        "state_digest",
-        "episode_id",
-        "seed",
-        "step",
-        "dt_s",
-        "phase",
-        "episode_status",
-        "termination_reason",
-        "time_out",
-        "position_x_m",
-        "position_y_m",
-        "position_z_m",
-        "quaternion_x",
-        "quaternion_y",
-        "quaternion_z",
-        "quaternion_w",
-        "range_m",
-        "standoff_error_m",
-        "linear_velocity_x_mps",
-        "linear_velocity_y_mps",
-        "linear_velocity_z_mps",
-        "speed_mps",
-        "angular_velocity_x_radps",
-        "angular_velocity_y_radps",
-        "angular_velocity_z_radps",
-        "angular_speed_radps",
-        "commanded_force_x_normalized",
-        "commanded_force_y_normalized",
-        "commanded_force_z_normalized",
-        "applied_force_x_normalized",
-        "applied_force_y_normalized",
-        "applied_force_z_normalized",
-        "commanded_torque_x_normalized",
-        "commanded_torque_y_normalized",
-        "commanded_torque_z_normalized",
-        "applied_torque_x_normalized",
-        "applied_torque_y_normalized",
-        "applied_torque_z_normalized",
-        "translation_effort_ns",
-        "attitude_effort_nms",
-        "navigation_goal_index",
-        "nbv_goal_reached_event",
-        "cycle_id",
-        "coverage_fraction",
-        "new_coverage",
-        "cycle_completed",
-        "unique_coverage_fraction",
-        "coverage_target",
-        "camera_pointing_error_deg",
-        "camera_aligned",
-        "reward",
-        "maneuver_reward",
-        "task_success",
-        "hover_position_error_m",
-        "hover_completed_event",
-        "hover_failed_event",
-        "hover_inspect_completed_event",
-        "hover_inspect_failed_event",
-        "abort_id",
-        "abort_requested",
-        "abort_trigger_event",
-        "abort_success",
-        "abort_completed_event",
-        "abort_failed_event",
-        "return_trigger_event",
-        "return_completed_event",
-        "return_failed_event",
-        "corridor_angle_deg",
-        "keepout_violation",
-        "corridor_violation",
-        "velocity_violation",
-        "angular_velocity_violation",
-        "outside_range"
+        "state_digest"
       ],
+      "passthrough": {
+        "source": "metrics/telemetry.csv of each arm",
+        "required": [
+          "episode_id",
+          "seed",
+          "step",
+          "commanded_force_x_normalized",
+          "commanded_force_y_normalized",
+          "commanded_force_z_normalized",
+          "commanded_torque_x_normalized",
+          "commanded_torque_y_normalized",
+          "commanded_torque_z_normalized",
+          "position_x_m",
+          "position_y_m",
+          "position_z_m",
+          "quaternion_x",
+          "quaternion_y",
+          "quaternion_z",
+          "quaternion_w",
+          "linear_velocity_x_mps",
+          "linear_velocity_y_mps",
+          "linear_velocity_z_mps",
+          "angular_velocity_x_radps",
+          "angular_velocity_y_radps",
+          "angular_velocity_z_radps"
+        ],
+        "header_digest_table": "pair_manifest",
+        "header_digest_column": "telemetry_header_sha256",
+        "schema_column": "telemetry_schema"
+      },
       "keys": [
         "pair_id",
         "arm",
@@ -297,64 +320,28 @@
         "episode_id": "int",
         "step": "int",
         "action_digest": "hex16",
-        "state_digest": "hex16"
-      },
-      "telemetry_schema": "jwst-telemetry-v6",
-      "telemetry_columns_start": 5,
-      "telemetry_column_count": 72
+        "state_digest": "hex16",
+        "seed": "int"
+      }
     },
     "episode_records": {
       "file": "episode_records.csv",
       "columns": [
         "pair_id",
         "arm",
-        "mode",
-        "episode_id",
-        "seed",
-        "steps",
-        "duration_s",
-        "episode_status",
-        "termination_reason",
-        "partial",
-        "task_success",
-        "episode_return",
-        "maneuver_reward",
-        "final_coverage",
-        "unique_coverage_fraction",
-        "completed_cycles",
-        "time_to_coverage_target_s",
-        "nbv_goals_reached",
-        "min_range_m",
-        "standoff_mae_m",
-        "standoff_max_error_m",
-        "p95_pointing_error_deg",
-        "camera_aligned_fraction",
-        "max_speed_mps",
-        "max_angular_speed_radps",
-        "path_length_m",
-        "translation_effort_ns",
-        "attitude_effort_nms",
-        "hover_count",
-        "hover_steps",
-        "hover_completed_count",
-        "hover_failed_count",
-        "hover_inspect_completed_count",
-        "hover_inspect_failed_count",
-        "abort_injected",
-        "abort_count",
-        "abort_steps",
-        "abort_completed_count",
-        "abort_failed_count",
-        "abort_success",
-        "abort_response_time_s",
-        "return_to_inspect_count",
-        "return_failed_count",
-        "keepout_violation_count",
-        "corridor_violation_count",
-        "velocity_violation_count",
-        "angular_velocity_violation_count",
-        "outside_range_count"
+        "mode"
       ],
+      "passthrough": {
+        "source": "metrics/episodes.csv of each arm",
+        "required": [
+          "episode_id",
+          "episode_status",
+          "termination_reason"
+        ],
+        "header_digest_table": "pair_manifest",
+        "header_digest_column": "episode_header_sha256",
+        "schema_column": "episode_schema"
+      },
       "keys": [
         "pair_id",
         "arm",
@@ -366,10 +353,7 @@
         "arm": "arm",
         "mode": "mode",
         "episode_id": "int"
-      },
-      "episode_schema": "jwst-episode-metrics-v7",
-      "episode_columns_start": 3,
-      "episode_column_count": 45
+      }
     },
     "frame_records": {
       "file": "frame_records.csv",
@@ -396,7 +380,9 @@
         "inspector_spec_sha256",
         "samples_per_pixel",
         "telemetry_step_match",
-        "next_action_digest"
+        "next_action_digest",
+        "captured_at",
+        "capture_kind"
       ],
       "keys": [
         "pair_id",
@@ -427,7 +413,9 @@
         "factory_sha256": "hex64",
         "inspector_spec_sha256": "hex64",
         "samples_per_pixel": "int",
-        "next_action_digest": "hex16"
+        "next_action_digest": "hex16",
+        "captured_at": "timestamp",
+        "capture_kind": "capture_kind"
       }
     },
     "divergence": {
@@ -516,10 +504,16 @@
         "derivation_version",
         "schema_version",
         "project_seed",
+        "seed_max",
         "settings",
         "knob_snapshot",
+        "base",
         "pairs"
       ],
+      "version_keys": {
+        "schema_version": "r2p-records-v2",
+        "derivation_version": "r2p-seeds-v2"
+      },
       "items": {
         "policy": {
           "kind": "object",
@@ -548,6 +542,45 @@
             "run_id",
             "arm_root"
           ]
+        },
+        "base": {
+          "kind": "object",
+          "required_keys": [
+            "contract_version",
+            "root",
+            "root_source",
+            "tree_sha256",
+            "tree_files",
+            "git",
+            "interpreter",
+            "profile_file",
+            "profile_digest",
+            "seed_range",
+            "session_close_supported",
+            "storage_dir_name",
+            "save_intervals",
+            "optional_pins",
+            "survey_mode_offered",
+            "survey_mode_base_default",
+            "condition_flags_offered",
+            "conditions",
+            "dry_validation"
+          ]
+        },
+        "base.dry_validation": {
+          "kind": "object",
+          "required_keys": [
+            "config_schema",
+            "stream",
+            "capture_enabled",
+            "factory_root_effective",
+            "survey_mode",
+            "inspection_target",
+            "continuous",
+            "u2_handoff",
+            "config_sha256",
+            "arms"
+          ]
         }
       },
       "enums": {
@@ -555,21 +588,15 @@
           "closed_loop_null",
           "closed_loop"
         ],
-        "policy.policy_id": [
-          "scripted",
-          "bc",
-          "ppo"
+        "policy.policy_id": "policy_id",
+        "pairs.arms.arm": "arm",
+        "pairs.arms.renderer_code_name": "renderer_code_name",
+        "base.contract_version": [
+          "r2p-base-contract-v1"
         ],
-        "pairs.arms.arm": [
-          "rasterized",
-          "path_traced"
-        ],
-        "pairs.arms.renderer_code_name": [
-          "RealTimePathTracing",
-          "PathTracing"
-        ]
+        "base.root_source": "base_root_source"
       },
-      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan refuses in version one"
+      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan still refuses; an enumeration given as a string names an entry of the top-level enums; base is the plan-time record of the base adapter (plan section 5.4) and seed_max the ceiling the launcher seeds were derived under; from version 1.2 the base block also records whether the base's run-config defaults carry survey_mode, the survey mode they default to, the condition flags its parser offers, and conditions, the survey pin and condition flags every arm passes (README section 2)"
     },
     "run_receipt": {
       "file": "exports/run_receipt.json",
@@ -598,10 +625,15 @@
             "max_rss_kib",
             "gpu_peak_process_mib",
             "accepted"
+          ],
+          "optional_keys": [
+            "lifecycle"
           ]
         }
       },
-      "enums": {}
+      "enums": {
+        "arms.lifecycle": "lifecycle"
+      }
     },
     "validation_report": {
       "file": "exports/validation_report.json",
@@ -611,6 +643,9 @@
         "checks",
         "overall"
       ],
+      "version_keys": {
+        "schema_version": "r2p-records-v2"
+      },
       "items": {
         "checks": {
           "kind": "list",

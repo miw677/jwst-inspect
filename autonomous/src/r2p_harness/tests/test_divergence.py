@@ -1,8 +1,11 @@
-"""We test the step, hash, explanation and frame divergence functions against the real probe runs on disk, skipping every test whose real artifact is absent."""
+"""We test the step, hash, explanation, field group and frame divergence functions against the real probe runs and harness attempts on disk, skipping every test whose real artifact is absent."""
 
 from __future__ import annotations
 
+import ast
 import copy
+import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,6 +40,21 @@ R2_STEP0_MEAN_RT = 29.6
 R2_STEP0_MEAN_PT = 33.2
 MEAN_TOLERANCE = 0.5
 needs_shell_hash = pytest.mark.skipif(shutil.which("sha256sum") is None or shutil.which("tail") is None, reason="tail or sha256sum not on PATH")
+# the v1 proof arms (old base, job 10451) and the v1.1 probe routes (new base, jobs 11103 and 11109) come from the shared conftest fixtures
+V11_LIVESTREAM, V11_HEADLESS = "livestream", "headless_cameras"
+V6_TELEMETRY_SCHEMA = "jwst-telemetry-v6"
+V11_TELEMETRY_SCHEMA = "jwst-telemetry-v11"
+V6_COLUMN_COUNT = 72
+V11_COLUMN_COUNT = 86
+# the v1 rule lives in these module names; the v1 proof's own commit supplies their values
+V1_RULE_NAMES = ("OBSERVATION_PREFIXES", "TIMING_COLUMNS", "ACTION_PREFIXES", "classify_column")
+REGION_COVERAGE_SUFFIX = "_coverage_fraction"
+# v11 additions the plan keeps in other: control ownership, manual recovery and safety (N recorder.py:91-92,108-112)
+V11_OTHER_ADDITIONS = (
+    "control_mode", "manual_assisted", "manual_steps", "automatic_steps",
+    "recovery_state", "recovery_id", "recovery_event", "recovery_failure",
+    "collision_detected", "collision_monitor_available", "safety_failed",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +76,63 @@ def _shell_data_sha(path: Path) -> str:
     """We compute the data-row digest with tail and sha256sum so the test shares no code with the module."""
     out = subprocess.run(f"tail -n +2 {path.as_posix()} | sha256sum", shell=True, capture_output=True, text=True, check=True).stdout
     return out.split()[0]
+
+
+def _arm_telemetry(arm_root: Path) -> tuple[Path, dict]:
+    """We find the one telemetry file of a real harness arm root with its run manifest."""
+    found = sorted(arm_root.glob("run/*/metrics/telemetry.csv"))
+    assert len(found) == 1, f"expected one telemetry under {arm_root}, detected {[path.as_posix() for path in found]}"
+    manifest = json.loads((found[0].parent / "manifest.json").read_text(encoding="utf-8"))
+    return found[0], manifest
+
+
+def _header(path: Path) -> list[str]:
+    """We return the launcher header of a real telemetry file in column order."""
+    return list(records.read_csv_rows(path)[0])
+
+
+def _v1_classifier(v1_arm_root: Path):
+    """We rebuild classify_column exactly as the v1 proof ran it, from the harness commit its identity recorded or, when that commit lives only in another forge, from any commit of this clone whose module bytes hash to the digest the identity recorded."""
+    # arm root is <attempt>/pairs/<pair_id>/<arm>, and identity.json sits at the attempt root
+    identity_path = v1_arm_root.parents[2] / "identity.json"
+    if not identity_path.is_file():
+        pytest.skip(f"real v1 identity absent: {identity_path}")
+    if shutil.which("git") is None:
+        pytest.skip("git not on PATH")
+    module = Path(divergence.__file__).resolve()
+    harness = json.loads(identity_path.read_text(encoding="utf-8"))["harness_identity"]
+    commit, recorded = harness["commit"], harness["module_sha256"][module.name]
+    top = subprocess.run(["git", "-C", module.parent.as_posix(), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0:
+        pytest.skip(f"harness source is not in a git clone: {top.stderr.strip()}")
+    relative = module.relative_to(Path(top.stdout.strip()).resolve()).as_posix()
+    shown = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"{commit}:{relative}"], capture_output=True)
+    if shown.returncode != 0:
+        # the recorded commit names the forge v1 ran from; the same bytes reached this clone under another commit, found by the digest the v1 identity recorded
+        listed = subprocess.run(["git", "-C", top.stdout.strip(), "log", "--all", "--format=%H", "--", relative], capture_output=True, text=True)
+        candidates = listed.stdout.split()
+        print(f"v1 harness commit {commit} absent from this clone; searching {len(candidates)} commits that touch {relative} for sha256 {recorded}", flush=True)
+        for candidate in candidates:
+            blob = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"{candidate}:{relative}"], capture_output=True)
+            if blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == recorded:
+                shown, commit = blob, candidate
+                print(f"v1 harness source found at commit {candidate}: {relative} hashes to the recorded {recorded}", flush=True)
+                break
+        else:
+            pytest.skip(f"v1 harness source absent: neither the recorded commit nor any of the {len(candidates)} commits of this clone that touch {relative} holds a module hashing to the recorded {recorded}")
+    digest = hashlib.sha256(shown.stdout).hexdigest()
+    assert digest == recorded, f"{commit}:{relative} hashes to {digest} but the v1 identity recorded {recorded}"
+    tree = ast.parse(shown.stdout.decode("utf-8"), filename=f"{commit}:{relative}")
+    kept = [
+        node for node in tree.body
+        if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in V1_RULE_NAMES for t in node.targets))
+        or (isinstance(node, ast.FunctionDef) and node.name in V1_RULE_NAMES)
+    ]
+    defined = sorted(node.name if isinstance(node, ast.FunctionDef) else node.targets[0].id for node in kept)
+    assert defined == sorted(V1_RULE_NAMES), f"{commit}:{relative} defines {defined}, expected {sorted(V1_RULE_NAMES)}"
+    namespace: dict = {}
+    exec(compile(ast.Module(body=kept, type_ignores=[]), f"{commit}:{relative}", "exec"), namespace)
+    return commit, namespace["classify_column"]
 
 
 @pytest.fixture
@@ -195,6 +270,75 @@ def test_classify_column_groups():
     for column in ("position_x_m", "quaternion_w", "linear_velocity_y_mps", "angular_velocity_z_radps", "range_m", "standoff_error_m", "coverage_fraction", "new_coverage", "camera_pointing_error_deg", "camera_aligned"):
         assert divergence.classify_column(column) == "observation", column
     assert divergence.classify_column("reward") == "other" and divergence.classify_column("phase") == "other"
+
+
+def test_classify_column_region_coverage_suffix():
+    # per-region coverage columns are observations by suffix, the whole-target coverage columns keep their prefix answer, and the operator and safety additions stay other
+    for column in ("mirror_coverage_fraction", "sunshield_coverage_fraction", "unique_coverage_fraction", "coverage_fraction"):
+        assert divergence.classify_column(column) == "observation", column
+    for column in V11_OTHER_ADDITIONS + ("inspection_target",):
+        assert divergence.classify_column(column) == "other", column
+    assert divergence.classify_column("sim_time_s") == "timing"
+    assert divergence.OBSERVATION_SUFFIXES == (REGION_COVERAGE_SUFFIX,)
+
+
+def test_classify_column_keeps_v1_group_for_every_v6_name(v1_arm_roots):
+    # every column of the real v6 header the v1 proof wrote keeps the group that the v1 proof's own classify_column gave it
+    telemetry, manifest = _arm_telemetry(v1_arm_roots[ARM])
+    assert manifest["telemetry_schema"] == V6_TELEMETRY_SCHEMA
+    header = _header(telemetry)
+    assert len(header) == len(set(header)) == V6_COLUMN_COUNT
+    commit, v1_classify = _v1_classifier(v1_arm_roots[ARM])
+    v1_groups = {column: v1_classify(column) for column in header}
+    changed = {column: (group, divergence.classify_column(column)) for column, group in v1_groups.items() if divergence.classify_column(column) != group}
+    assert changed == {}, f"v6 columns changed group since harness commit {commit}: {changed}"
+    assert set(v1_groups.values()) == set(divergence.FIELD_GROUPS)
+    # the suffix rule is the whole change: the v1 rule left region coverage in other
+    assert v1_classify("mirror_coverage_fraction") == "other" and divergence.classify_column("mirror_coverage_fraction") == "observation"
+
+
+def test_classify_column_v11_additions(v1_arm_roots, probe_arm_roots):
+    # the real v11 header keeps every v6 column in order; of its additions only region coverage is observation, and control ownership, recovery and safety stay other
+    v6_path, _ = _arm_telemetry(v1_arm_roots[ARM])
+    v11_path, manifest = _arm_telemetry(probe_arm_roots[V11_LIVESTREAM])
+    assert manifest["telemetry_schema"] == V11_TELEMETRY_SCHEMA
+    v6, v11 = _header(v6_path), _header(v11_path)
+    assert len(v11) == len(set(v11)) == V11_COLUMN_COUNT
+    assert [column for column in v11 if column in v6] == v6
+    added = [column for column in v11 if column not in v6]
+    assert len(added) == V11_COLUMN_COUNT - V6_COLUMN_COUNT
+    groups = {column: divergence.classify_column(column) for column in added}
+    observed = sorted(column for column, group in groups.items() if group == "observation")
+    assert observed and observed == sorted(column for column in added if column.endswith(REGION_COVERAGE_SUFFIX))
+    assert "mirror_coverage_fraction" in observed
+    assert set(groups.values()) == {"observation", "other"}
+    assert set(V11_OTHER_ADDITIONS) <= set(added)
+    for column in V11_OTHER_ADDITIONS:
+        assert groups[column] == "other", column
+
+
+def test_compare_steps_real_v11_routes_and_region_coverage_explanation(probe_arm_roots):
+    # the livestream and headless routes of one new-base pair agree over all v11 columns, and a changed region coverage or control ownership cell is explained in its group
+    live_path, _ = _arm_telemetry(probe_arm_roots[V11_LIVESTREAM])
+    head_path, _ = _arm_telemetry(probe_arm_roots[V11_HEADLESS])
+    live, head = records.read_csv_rows(live_path), records.read_csv_rows(head_path)
+    assert divergence.telemetry_data_sha256(live_path) == divergence.telemetry_data_sha256(head_path)
+    same = divergence.compare_steps(live, head, 0.0)
+    assert same["divergence_detected"] is False and same["steps_compared"] == len(live) == len(head)
+    assert same["details"]["columns_compared"] == V11_COLUMN_COUNT - len(divergence.KEY_COLUMNS)
+    assert same["explanation"] == divergence.NO_DIVERGENCE_EXPLANATION
+    index = len(head) // 2
+    step = int(head[index]["step"])
+    coverage = [dict(row) for row in head]
+    coverage[index]["mirror_coverage_fraction"] = str(float(coverage[index]["mirror_coverage_fraction"]) + 1.0)
+    moved = divergence.compare_steps(live, coverage, 0.0)
+    assert moved["first_divergence_step"] == step and moved["differing_columns_at_first"] == ["mirror_coverage_fraction"]
+    assert moved["explanation"] == f"At step {step} the arms first differ in observation fields mirror_coverage_fraction; timing, action fields agree."
+    ownership = [dict(row) for row in head]
+    ownership[index]["control_mode"] = ownership[index]["control_mode"] + "_changed"
+    taken = divergence.compare_steps(live, ownership, 0.0)
+    assert taken["differing_columns_at_first"] == ["control_mode"] and taken["details"]["non_numeric_differing_cells"] == 1
+    assert taken["explanation"] == f"At step {step} the arms first differ in other fields control_mode; observation, timing, action fields agree."
 
 
 def test_explain_first_divergence(different_scene_rows, latest_run_root):

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import csv
 import datetime
+import hashlib
 import json
+import os
 from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
-from r2p_harness import arms, divergence, export, pairs, records, schema, streams
+from r2p_harness import arms, base, divergence, export, identity, pairs, records, schema, streams
 
 # README section 8, in order; every report carries all nine names
 CHECK_NAMES = (
@@ -36,21 +39,48 @@ TRUE_STATE_KEY = "true_state"
 SACCT_STATE_COLUMN = "State"
 SACCT_ID_COLUMN = "JobID"
 SACCT_COMPLETED = "COMPLETED"
-FREEZE_PASSED = "passed"
+FREEZE_PASSED = base.FREEZE_CHECK_PASSED
 TRUE_TEXT = "true"
 FALSE_TEXT = "false"
 NULL_MODE = "closed_loop_null"
 REPLAY_MODE = "replay"
 TRUTH_FIREWALL_NOTE = "declared oracle track: state-only policy"
-# identity.json keys written by identity.input_identity and identity.resolve_scene_pointer for the legacy scene pointer
-SCENE_VERSION_KEY = "scene_resolved_version_path"
+# cli run writes the identity.input_identity document under this key of identity.json, the key cli.identity_inputs reads
+IDENTITY_INPUTS_KEY = "inputs"
+# identity.input_identity keys: the main scene entry, the effective Factory root and the scene pointer records of the lock chain or the legacy pointer
+SCENE_KEY = "scene"
+SCENE_SOURCE_KEY = "scene_source"
+SCENE_MAIN_ENTRY_KEY = "main_entry"
+SCENE_MAIN_SHA_KEY = "main_entry_sha256"
+# identity.input_identity records the base root it hashed under this key, the root the main entry is made base-relative against
+IDENTITY_BASE_ROOT_KEY = "base_root"
+# the plan-time tree sidecar cli plan writes beside plan.json, whose per-file entries give the content of the base the arms flew by base-relative path
+BASE_TREE_FILE = "base_tree.json"
 SCENE_POINTERS_KEY = "pointers"
+FACTORY_EFFECTIVE_KEY = "factory_root_effective"
+SCENE_VERSION_KEY = "scene_resolved_version_path"
+POINTER_PATH_KEY = "pointer_path"
+POINTER_METHOD_KEY = "resolution_method"
+POINTER_CHAIN_KEY = "chain"
 POINTER_VERSION_KEY = "version_path"
 POINTER_CURRENT_KEY = "current_version_path"
 POINTER_IS_CURRENT_KEY = "resolved_is_current"
-# agent3.md (determinism) sections 2.1 and 4.2 verified: telemetry rows start at step 1 and episode k runs with launcher seed plus k minus 1
-FIRST_TELEMETRY_STEP = 1
-FIRST_EPISODE_ID = 1
+# base.published_version hop keys: the lock document, the copy's digest and the digest of the source it was copied from
+HOP_DOCUMENT_KEY = "document"
+HOP_SHA_KEY = "sha256"
+HOP_SOURCE_SHA_KEY = "source_sha256"
+# the pair_manifest column collect fills from effective_conditions, compared within each pair
+CONDITIONS_COLUMN = "effective_conditions_sha256"
+# a key one normalized manifest holds and the other lacks
+ABSENT = object()
+ABSENT_TEXT = "absent"
+# the published report names a root outside the attempt by every token cli.public_path_tokens writes into published documents plus the planned base root; the Factory root is a team path and stays as written, as in identity_records, unless it lies under the home or scratch roots those tokens cover
+BASE_ROOT_TOKEN = "R2P_BASE_ROOT"
+# base._locate labels a file found inside the arm's own run directory as recorded or by basename; manifest_outside names a file outside it, possibly the other arm's
+OWN_RUN_FOUND = ("manifest", "basename")
+# base facts: telemetry rows start at this control step and episodes count from this id
+FIRST_TELEMETRY_STEP = base.FIRST_TELEMETRY_STEP
+FIRST_EPISODE_ID = base.FIRST_EPISODE_ID
 
 
 class AttemptInputs:
@@ -67,7 +97,11 @@ class AttemptInputs:
         if self.plan is not None and self.plan.get("attempt_root") not in (None, self.root.as_posix()):
             print(f"run_checks notice: plan attempt_root {self.plan.get('attempt_root')} differs from the root under check {self.root}; arm roots are read from the plan", flush=True)
         self._tables: dict[str, list[dict] | None] = {}
+        self._headers: dict[str, list[str] | None] = {}
         self._receipts: dict[tuple[str, str], dict | None] = {}
+        self._outputs: dict[tuple[str, str], dict] = {}
+        self._identity_doc: dict | None = None
+        self._identity: dict | None = None
 
     def table_path(self, name: str) -> Path:
         """We name the export file of TABLE in the layout of README section 4."""
@@ -79,6 +113,54 @@ class AttemptInputs:
             path = self.table_path(name)
             self._tables[name] = records.read_csv_rows(path) if path.is_file() else None
         return self._tables[name]
+
+    def header(self, name: str):
+        """We read the written header row of one export table once, returning None when its file is absent and refusing a file without one."""
+        if name not in self._headers:
+            path = self.table_path(name)
+            header = None
+            if path.is_file():
+                with open(path, newline="", encoding="utf-8") as fh:
+                    header = next(csv.reader(fh), None)
+                if not header:
+                    raise ValueError(f"{path} has no header row")
+            self._headers[name] = header
+        return self._headers[name]
+
+    def metrics_dir(self, arm: dict) -> Path:
+        """We name the launcher metrics directory of one arm in the harness layout pairs/<pair_id>/<arm>/run/<run_id>/metrics."""
+        return Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR
+
+    def outputs(self, arm: dict) -> dict:
+        """We locate one arm's run files once through base.output_map, which reads the run's own manifest and status."""
+        key = (arm["arm_root"], arm["run_id"])
+        if key not in self._outputs:
+            self._outputs[key] = base.output_map(self.metrics_dir(arm))
+        return self._outputs[key]
+
+    def manifest(self, arm: dict):
+        """We read the manifest.json the output map located for one arm, or None when it found none."""
+        path = self.outputs(arm)["manifest"]
+        return None if path is None else _read_json(path)
+
+    def identity_document(self):
+        """We read identity.json once and return the whole document, or None without the file, refusing a document that is not an object."""
+        if self._identity_doc is None and self.identity_path().is_file():
+            doc = _read_json(self.identity_path())
+            if not isinstance(doc, dict):
+                raise ValueError(f"{self.identity_path()} holds {type(doc).__name__}, expected an object")
+            self._identity_doc = doc
+        return self._identity_doc
+
+    def identity_inputs(self):
+        """We return the input identity block of identity.json, the document itself when it carries no inputs key, or None without the file."""
+        doc = self.identity_document()
+        if self._identity is None and doc is not None:
+            block = doc.get(IDENTITY_INPUTS_KEY, doc)
+            if not isinstance(block, dict):
+                raise ValueError(f"{self.identity_path()} key {IDENTITY_INPUTS_KEY!r} holds {type(block).__name__}, expected the identity.input_identity object")
+            self._identity = block
+        return self._identity
 
     def receipt(self, pair: dict, arm: dict):
         """We load one arm receipt through arms.load_receipt, or None when the arm never wrote one."""
@@ -92,9 +174,9 @@ class AttemptInputs:
         """We name the receipt file of one arm."""
         return Path(arm["arm_root"]) / arms.RECEIPT_NAME
 
-    def telemetry_path(self, arm: dict) -> Path:
-        """We name the launcher telemetry of one arm in the harness layout pairs/<pair_id>/<arm>/run/<run_id>/metrics."""
-        return Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR / records.TELEMETRY_FILE
+    def telemetry_path(self, arm: dict):
+        """We return the launcher telemetry of one arm as base.output_map locates it through the run's manifest, or None when the map finds none."""
+        return self.outputs(arm)["telemetry"]
 
     def sacct_path(self) -> Path:
         """We name the accounting file the receipt step writes."""
@@ -113,8 +195,8 @@ class AttemptInputs:
         candidate = Path(image_path)
         if candidate.is_absolute():
             return candidate if candidate.is_file() else None
-        for base in (self.root, Path(arm["arm_root"])):
-            resolved = base / candidate
+        for anchor in (self.root, Path(arm["arm_root"])):
+            resolved = anchor / candidate
             if resolved.is_file():
                 return resolved
         return None
@@ -130,6 +212,8 @@ def run_checks(attempt_root) -> dict:
     inputs = AttemptInputs(attempt_root)
     attempt_id = inputs.plan["attempt_id"] if inputs.plan is not None else inputs.root.name
     print(f"run_checks start attempt_root={inputs.root} attempt_id={attempt_id} plan_present={inputs.plan is not None} checks={len(CHECK_NAMES)}", flush=True)
+    tokens = public_path_tokens(inputs)
+    print(f"run_checks public path tokens={[token for _, token in tokens]} roots={len(tokens)}", flush=True)
     evaluators = {
         "matching_start": check_matching_start,
         "modes_distinguishable": check_modes_distinguishable,
@@ -144,7 +228,7 @@ def run_checks(attempt_root) -> dict:
     checks = []
     for name in CHECK_NAMES:
         print(f"run_checks check name={name} start", flush=True)
-        result = public_result(evaluators[name](inputs), inputs.root)
+        result = public_result(evaluators[name](inputs), inputs.root, tokens)
         if result["name"] != name:
             raise ValueError(f"run_checks: evaluator for {name} returned a result named {result['name']!r}")
         checks.append(result)
@@ -169,28 +253,39 @@ def run_checks(attempt_root) -> dict:
 
 
 def check_matching_start(inputs: AttemptInputs) -> dict:
-    """We require both arms of every pair to share the step 0 true_state of their first frame, the first telemetry row, the plan seeds and the abort schedule digest."""
+    """We require both arms of every pair to share the step 0 true_state of their first frame, the first telemetry row, the plan seeds re-derived under the plan's modulus, the abort schedule digest and their normalized manifest.json, and every written pair_manifest conditions digest to equal the one recomputed for its arm."""
     name = "matching_start"
     missing = _missing_inputs(inputs, plan=True, tables=("step_records", "frame_records", "seed_records"), non_empty=("step_records", "frame_records", "seed_records"))
     if missing:
         return _not_run(name, missing, _table_evidence(inputs, "step_records", "frame_records", "seed_records"))
     plan = inputs.plan
     settings = plan["settings"]
+    modulus = streams.seed_modulus(int(plan["seed_max"]), int(settings["episodes"]))
     step_rows = inputs.table("step_records")
     frame_rows = inputs.table("frame_records")
     seed_rows = {(row["pair_id"], row["stream"]): row for row in inputs.table("seed_records")}
-    evidence = _table_evidence(inputs, "step_records", "frame_records", "seed_records") + [inputs.plan_path.as_posix()]
+    # the pair_manifest digest of the normalized manifests may stay empty for both arms; once collect writes a cell it must equal the digest recomputed for that arm
+    conditions_cells = {(row["pair_id"], row["arm"]): row.get(CONDITIONS_COLUMN, "") for row in (inputs.table("pair_manifest") or [])}
+    evidence = _table_evidence(inputs, "step_records", "frame_records", "seed_records", "pair_manifest") + [inputs.plan_path.as_posix()]
     problems: list[str] = []
     arms_compared = 0
-    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP}", flush=True)
+    manifests_compared = 0
+    manifest_keys_differing = 0
+    conditions_cells_verified = 0
+    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP} seed_max={plan['seed_max']} seed_modulus={modulus} pair_manifest_rows={len(conditions_cells)}", flush=True)
     first_rows: dict[tuple[str, str], dict[int, dict]] = {}
-    for row in tqdm(step_rows, desc=f"{name} step rows", unit="row"):
-        if row["mode"] == plan["mode"] and int(row["step"]) == FIRST_TELEMETRY_STEP and row["arm"] in pairs.ARMS:
-            first_rows.setdefault((row["pair_id"], row["arm"]), {})[int(row["episode_id"])] = row
-    print(f"{name} first telemetry rows found for {len(first_rows)} (pair, arm) groups", flush=True)
+    header_problem = _launcher_header_problem(inputs, "step_records")
+    if header_problem:
+        problems.append(f"{header_problem}; the first telemetry rows are not compared")
+    else:
+        # the schema's pass-through block requires the launcher columns episode_id, seed and step under these names
+        for row in tqdm(step_rows, desc=f"{name} step rows", unit="row"):
+            if row["mode"] == plan["mode"] and int(row["step"]) == FIRST_TELEMETRY_STEP and row["arm"] in pairs.ARMS:
+                first_rows.setdefault((row["pair_id"], row["arm"]), {})[int(row["episode_id"])] = row
+    print(f"{name} first telemetry rows found for {len(first_rows)} (pair, arm) groups header_readable={header_problem is None}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
-        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"]):
+        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"], modulus):
             row = seed_rows.get((pid, expected["stream"]))
             if row is None:
                 problems.append(f"pair {pid}: seed_records.csv lacks stream {expected['stream']}")
@@ -200,10 +295,10 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
                 problems.append(f"pair {pid} stream {expected['stream']}: seed record differs in {differing}; detected {[row[c] for c in differing]} expected {[str(expected[c]) for c in differing]}")
         by_arm = {arm: first_rows.get((pid, arm), {}) for arm in pairs.ARMS}
         for arm in pairs.ARMS:
-            if not by_arm[arm]:
+            if not by_arm[arm] and header_problem is None:
                 problems.append(f"pair {pid} arm {arm}: no {plan['mode']} row at step {FIRST_TELEMETRY_STEP} in step_records.csv")
             for episode_id, row in sorted(by_arm[arm].items()):
-                expected_seed = int(pair["launcher_seed"]) + episode_id - FIRST_EPISODE_ID
+                expected_seed = base.episode_seed(pair["launcher_seed"], episode_id)
                 if int(row["seed"]) != expected_seed:
                     problems.append(f"pair {pid} arm {arm} episode {episode_id}: telemetry seed detected {row['seed']} expected {expected_seed} (plan launcher_seed {pair['launcher_seed']} plus episode offset)")
         arm_a, arm_b = pairs.ARMS
@@ -214,13 +309,46 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
                 problems.append(f"pair {pid}: step {FIRST_TELEMETRY_STEP} rows cover episodes {sorted(episodes_a)} in {arm_a} and {sorted(episodes_b)} in {arm_b}")
             for episode_id in sorted(episodes_a & episodes_b):
                 row_a, row_b = by_arm[arm_a][episode_id], by_arm[arm_b][episode_id]
-                differing = [c for c in row_a if c != "arm" and c in row_b and row_a[c] != row_b[c]]
+                # the arm label and any column the base declares per process rather than per flight state are expected to differ
+                differing = [c for c in row_a if c != "arm" and c not in base.VOLATILE_TELEMETRY_COLUMNS and c in row_b and row_a[c] != row_b[c]]
                 if differing:
                     problems.append(f"pair {pid} episode {episode_id}: telemetry row {FIRST_TELEMETRY_STEP} differs in columns {differing}")
         problems.extend(_compare_first_frames(inputs, pair, frame_rows, evidence))
+        found, differences, verified, conditions_problems = _compare_conditions(inputs, pair, conditions_cells, evidence)
+        manifests_compared += int(found == len(pairs.ARMS))
+        manifest_keys_differing += differences
+        conditions_cells_verified += verified
+        problems.extend(conditions_problems)
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"pairs={len(plan['pairs'])} arms_compared={arms_compared} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"pairs={len(plan['pairs'])} conditions_cells_verified={conditions_cells_verified} arms_compared={arms_compared} manifests_compared={manifests_compared} manifest_keys_differing={manifest_keys_differing} seed_modulus={modulus} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
     return _result(name, status, details, evidence)
+
+
+def effective_conditions(arm_root, outputs: dict) -> dict:
+    """We normalize one arm's manifest.json with base.normalize_manifest under its arm root, its status.json run id and its capture-stream folder, and return it with the sha256 of its canonical JSON, the value a pair_manifest effective_conditions_sha256 cell carries."""
+    manifest_path = outputs.get("manifest")
+    if manifest_path is None:
+        raise FileNotFoundError(f"effective_conditions: no {base.MANIFEST_FILE} for arm root {arm_root}; output map found {outputs.get('found', {}).get('manifest')} under {outputs.get('metrics')}; notes {outputs.get('notes')}")
+    run_id = outputs.get("run_id")
+    if not run_id:
+        raise ValueError(f"effective_conditions: {base.STATUS_FILE} under {outputs.get('metrics')} names run_id {run_id!r}; the normalization needs the run id the base used")
+    manifest = _read_json(Path(manifest_path))
+    if not isinstance(manifest, dict):
+        raise ValueError(f"effective_conditions: {manifest_path} holds {type(manifest).__name__}, expected an object")
+    stream = outputs["capture_stream"].name if outputs.get("capture_stream") is not None else ""
+    normalized = base.normalize_manifest(manifest, Path(arm_root), run_id, stream)
+    digest = hashlib.sha256(streams.canonical_json(normalized).encode("utf-8")).hexdigest()
+    return {"manifest_path": Path(manifest_path), "run_id": run_id, "capture_stream": stream, "normalized": normalized, "sha256": digest}
+
+
+def manifest_differences(left, right, prefix: str = "") -> list[tuple]:
+    """We list every dotted key path at which two normalized manifests differ, with the value each side holds there or ABSENT."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        out = []
+        for key in sorted(set(left) | set(right), key=str):
+            out.extend(manifest_differences(left.get(key, ABSENT), right.get(key, ABSENT), f"{prefix}.{key}" if prefix else str(key)))
+        return out
+    return [] if left == right else [(prefix or "<root>", left, right)]
 
 
 def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
@@ -235,6 +363,9 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     capture_every = int(settings["capture_every"])
     max_steps = int(settings["max_steps"])
     episodes = int(settings["episodes"])
+    header_problem = _launcher_header_problem(inputs, "step_records")
+    if header_problem:
+        return _result(name, STATUS_FAIL, f"problems=1: {header_problem}; the step rows cannot be grouped by episode and step", evidence)
     step_rows = inputs.table("step_records")
     frame_rows = inputs.table("frame_records")
     allowed_modes = set(schema.enum_values("mode"))
@@ -365,7 +496,7 @@ def expected_explanation_phrases(columns: list[str]) -> list[str]:
 
 
 def check_null_control(inputs: AttemptInputs) -> dict:
-    """We require the two arms of every closed_loop_null pair to hash to the same telemetry data rows and to report no divergence at the configured tolerance."""
+    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance."""
     name = "null_control"
     tolerance = divergence.divergence_tolerance()
     missing = _missing_inputs(inputs, plan=True, tables=("divergence",))
@@ -380,10 +511,14 @@ def check_null_control(inputs: AttemptInputs) -> dict:
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
             path = inputs.telemetry_path(arm)
-            if path.is_file():
-                telemetry[(pair["pair_id"], arm["arm"])] = path
+            found = inputs.outputs(arm)["found"].get("telemetry", "missing")
+            if path is None or not path.is_file():
+                missing.append(f"{inputs.metrics_dir(arm).as_posix()} telemetry (output map found {found})")
+            elif found not in OWN_RUN_FOUND:
+                # a file outside the arm's own run directory may be the other arm's, and one file hashed twice would satisfy tolerance 0
+                missing.append(f"{inputs.metrics_dir(arm).as_posix()} telemetry (output map found {found} at {path.as_posix()}, outside the arm's own run directory {inputs.outputs(arm)['run_dir'].as_posix()}; expected one of {list(OWN_RUN_FOUND)})")
             else:
-                missing.append(path.as_posix())
+                telemetry[(pair["pair_id"], arm["arm"])] = path
     if missing:
         return _not_run(name, missing, evidence)
     rows = {(row["pair_id"], row["arm_a"], row["arm_b"]): row for row in inputs.table("divergence")}
@@ -516,7 +651,7 @@ def check_frame_pairing(inputs: AttemptInputs) -> dict:
 
 
 def check_schema_valid(inputs: AttemptInputs) -> dict:
-    """We run schema.validate_table over every export table and schema.validate_document over the plan and the run receipt."""
+    """We run schema.validate_table over every export table, holding each pass-through table to the launcher header written in its own file and that header's sha256 to every row of the table the schema names for it, and schema.validate_document over the plan and the run receipt."""
     name = "schema_valid"
     tables = schema.tables()
     missing = _missing_inputs(inputs, plan=True, tables=tuple(tables))
@@ -529,13 +664,27 @@ def check_schema_valid(inputs: AttemptInputs) -> dict:
     evidence.extend([inputs.plan_path.as_posix(), receipt_path.as_posix()])
     problems: list[str] = []
     validated = 0
-    print(f"{name} start tables={len(tables)} documents=2 plan={inputs.plan_path} run_receipt={receipt_path}", flush=True)
+    launchers: dict[str, tuple[list[str], str, dict]] = {}
+    passthrough_tables = [table for table in tables if schema.passthrough(table) is not None]
+    print(f"{name} start tables={len(tables)} passthrough_tables={passthrough_tables} documents=2 plan={inputs.plan_path} run_receipt={receipt_path}", flush=True)
     for table in tqdm(tables, desc=f"{name} tables", unit="table"):
+        block = schema.passthrough(table)
         try:
-            schema.validate_table(table, inputs.table(table))
+            if block is None:
+                schema.validate_table(table, inputs.table(table))
+            else:
+                # README section 7: the written header is the harness prefix followed by the launcher header verbatim, so the file itself names the header its rows carry
+                launcher = schema.launcher_header(table, inputs.header(table))
+                schema.validate_table(table, inputs.table(table), passthrough=launcher)
+                launchers[table] = (launcher, base.header_sha256(launcher), block)
             validated += 1
         except ValueError as exc:
             problems.append(f"table {table}: {exc}")
+    header_notes = []
+    for table, (launcher, digest, block) in launchers.items():
+        table_problems, launcher_schemas = _header_digest_problems(inputs, table, launcher, digest, block)
+        problems.extend(table_problems)
+        header_notes.append(f"{table} launcher_columns={len(launcher)} header_sha256={digest[:16]} {block['schema_column']}={launcher_schemas}")
     for document, obj in (("plan", inputs.plan), ("run_receipt", _read_json(receipt_path))):
         try:
             schema.validate_document(document, obj)
@@ -543,21 +692,45 @@ def check_schema_valid(inputs: AttemptInputs) -> dict:
         except ValueError as exc:
             problems.append(f"document {document}: {exc}")
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"tables={len(tables)} documents=2 validated={validated} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"tables={len(tables)} documents=2 validated={validated} " + " ".join(header_notes) + f" problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
     return _result(name, status, details, evidence)
 
 
+def _header_digest_problems(inputs: AttemptInputs, table: str, launcher: list[str], digest: str, block: dict) -> tuple[list[str], list[str]]:
+    """We require the header sha256 of pass-through TABLE in its digest column on every row of the digest table, and one launcher schema name across those rows."""
+    digest_table, column, schema_column = block["header_digest_table"], block["header_digest_column"], block["schema_column"]
+    rows = inputs.table(digest_table) or []
+    problems = []
+    if not rows:
+        problems.append(f"table {table}: {digest_table}{TABLE_SUFFIX} holds 0 rows, so no {column} cell names the {len(launcher)}-column launcher header of {table}{TABLE_SUFFIX}")
+    for row in rows:
+        recorded = row.get(column, "")
+        if recorded != digest:
+            problems.append(f"table {table}: {digest_table} row pair {row.get('pair_id')} arm {row.get('arm')} (accepted {row.get('accepted')}) {column} detected {recorded or 'empty'} expected {digest}, the sha256 of the {len(launcher)}-column launcher header written in {table}{TABLE_SUFFIX}")
+    launcher_schemas = sorted({row.get(schema_column, "") for row in rows if row.get(schema_column, "")})
+    if len(launcher_schemas) > 1:
+        problems.append(f"table {table}: {digest_table} names {len(launcher_schemas)} launcher schemas {launcher_schemas} in {schema_column}; one attempt carries one launcher header")
+    print(f"schema_valid header table={table} launcher_columns={len(launcher)} header_sha256={digest[:16]} {digest_table}_rows={len(rows)} {column}_mismatches={sum(1 for row in rows if row.get(column, '') != digest)} {schema_column}={launcher_schemas}", flush=True)
+    return problems, launcher_schemas
+
+
 def check_inputs_pinned(inputs: AttemptInputs) -> dict:
-    """We require every pinned identity record to match its expected hash and the scene pointer to have resolved to a published version path, flagging a version that is not the current one."""
+    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode and conditions, flagging a retired version or a team snapshot copy without failing it."""
     name = "inputs_pinned"
-    missing = _missing_inputs(inputs, plan=False, tables=("identity_records",))
+    missing = _missing_inputs(inputs, plan=True, tables=("identity_records",))
+    if not inputs.identity_path().is_file():
+        missing.append(inputs.identity_path().as_posix())
     evidence = _table_evidence(inputs, "identity_records")
     if missing:
         return _not_run(name, missing, evidence)
+    evidence.append(inputs.identity_path().as_posix())
     rows = inputs.table("identity_records")
+    doc = inputs.identity_inputs()
     problems: list[str] = []
     pinned = [row for row in rows if row["expected_sha256"]]
-    print(f"{name} start rows={len(rows)} pinned={len(pinned)} identity={inputs.identity_path()} present={inputs.identity_path().is_file()}", flush=True)
+    lock_pinned = [row for row in pinned if identity.LOCK_PIN_SOURCE in row["source"]]
+    matching = sum(1 for row in pinned if row["matches_expected"] == TRUE_TEXT)
+    print(f"{name} start rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} identity={inputs.identity_path()} arms={sum(len(pair['arms']) for pair in inputs.plan['pairs'])}", flush=True)
     if not pinned:
         problems.append("identity_records.csv has 0 rows with an expected_sha256; the base code pins the inspector spec, the Factory source and the Group 2 schema (README section 6)")
     for row in tqdm(rows, desc=f"{name} rows", unit="row"):
@@ -565,25 +738,75 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
             problems.append(f"{row['name']}: {row['path']} sha256 detected {row['sha256'] or 'missing'} expected {row['expected_sha256']} (matches_expected {row['matches_expected']!r}, source {row['source']})")
         if not row["sha256"]:
             problems.append(f"{row['name']}: no sha256 recorded for {row['path']} (source {row['source']})")
-    version, source = _scene_version(inputs)
-    if source is None:
-        missing = [inputs.identity_path().as_posix(), inputs.table_path("pair_manifest").as_posix()]
-        return _not_run(name, missing, evidence)
-    evidence.append(source)
+    # the document carries every lock link of every composed file, which the exported rows do not, so its own pin check runs again here
+    try:
+        pin_lines = identity.pin_check(doc)
+    except (KeyError, TypeError, ValueError) as exc:
+        pin_lines = [f"the input identity cannot be pin-checked: {type(exc).__name__}: {exc}"]
+    problems.extend(f"identity.json pin_check: {line}" for line in pin_lines)
+    scene = doc.get(SCENE_KEY) if isinstance(doc.get(SCENE_KEY), dict) else {}
+    pointers = [pointer for pointer in (scene.get(SCENE_POINTERS_KEY) or []) if isinstance(pointer, dict)]
+    first = pointers[0] if pointers else {}
+    version = str(doc.get(SCENE_VERSION_KEY) or first.get(POINTER_VERSION_KEY) or "")
+    main_entry = str(scene.get(SCENE_MAIN_ENTRY_KEY) or "")
+    entry_sha = str(scene.get(SCENE_MAIN_SHA_KEY) or "")
+    identity_root = str(doc.get(IDENTITY_BASE_ROOT_KEY) or (inputs.identity_document() or {}).get(IDENTITY_BASE_ROOT_KEY) or "")
+    plan_root = str(inputs.plan["base"].get("root") or "")
+    main_relative, _root = base.base_relative(main_entry, [identity_root])
+    tree_entries, tree_problem = _plan_tree_entries(inputs)
+    if tree_problem:
+        problems.append(tree_problem)
+    elif main_relative and entry_sha and tree_entries.get(main_relative) != entry_sha:
+        problems.append(f"the identity hashes its main entry {main_relative!r} as sha256 {entry_sha}, detected against {tree_entries.get(main_relative) or 'no entry'} in the plan's {BASE_TREE_FILE}; the identity describes another base than the plan validated")
+    conditions = inputs.plan["base"].get(pairs.CONDITIONS_KEY)
+    if not isinstance(conditions, dict):
+        problems.append(f"plan base block carries no {pairs.CONDITIONS_KEY}; the planned survey mode and condition flags cannot be held to the arms' manifests")
+    condition_counts: dict[str, int] = {}
+    factory = str(doc.get(FACTORY_EFFECTIVE_KEY) or "")
     if not version:
-        problems.append(f"{SCENE_VERSION_KEY} is empty in {source}; the legacy scene pointer did not resolve to a published version")
+        problems.append(f"{SCENE_VERSION_KEY} is empty in {inputs.identity_path()}; the scene target did not resolve to a published version through the lock chain or the legacy pointer")
     elif not Path(version).is_dir():
-        problems.append(f"{SCENE_VERSION_KEY} {version} from {source} is not a directory on this workstation")
-    pointer = _scene_pointer(inputs, version)
-    is_current = pointer.get(POINTER_IS_CURRENT_KEY, "") if pointer else ""
-    current = pointer.get(POINTER_CURRENT_KEY, "") if pointer else ""
+        problems.append(f"{SCENE_VERSION_KEY} {version} from {inputs.identity_path()} is not a directory on this workstation")
+    if not main_entry:
+        problems.append(f"{inputs.identity_path()} records no {SCENE_KEY}.{SCENE_MAIN_ENTRY_KEY} for scene_source {scene.get(SCENE_SOURCE_KEY)!r}; the entry cross-check needs the scene file the base composed")
+    if not factory:
+        problems.append(f"{inputs.identity_path()} records no {FACTORY_EFFECTIVE_KEY}; the Factory cross-check needs the root the base loaded its Factory from")
+    arms_checked = 0
+    entry_methods: dict[str, int] = {}
+    for pair in inputs.plan["pairs"]:
+        for arm in pair["arms"]:
+            manifest = inputs.manifest(arm)
+            where = f"pair {pair['pair_id']} arm {arm['arm']}"
+            if not isinstance(manifest, dict):
+                problems.append(f"{where}: no readable {base.MANIFEST_FILE} under {inputs.metrics_dir(arm)} (output map found {inputs.outputs(arm)['found'].get('manifest')}), so its composed scene and Factory root are unknown")
+                continue
+            evidence.append(inputs.outputs(arm)["manifest"].as_posix())
+            arms_checked += 1
+            source_usd = base.manifest_field(manifest, "scene_source_usd")
+            if main_entry:
+                arm_roots, root_problems = _arm_base_roots(arm, manifest)
+                problems.extend(f"{where}: {line}" for line in root_problems)
+                found, method = _scene_entry_problem(where, main_entry, main_relative, [identity_root, plan_root], source_usd, arm_roots, tree_entries, manifest.get(base.MANIFEST_SOURCES_KEY))
+                entry_methods[method] = entry_methods.get(method, 0) + 1
+                problems.extend(found)
+            if isinstance(conditions, dict):
+                for key, check in base.condition_checks(manifest, conditions).items():
+                    condition_counts[check["status"]] = condition_counts.get(check["status"], 0) + 1
+                    if check["status"] in base.CONDITION_FAILING:
+                        detected = "absent although the arm passed it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
+                        problems.append(f"{where}: planned condition {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} (rule {check['rule']}, {check['status']})")
+            recorded_factory = base.manifest_field(manifest, "factory_root_effective")
+            if factory and not _same_path(factory, recorded_factory):
+                problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
+    flags = _scene_flags(pointers)
+    is_current = first.get(POINTER_IS_CURRENT_KEY, "")
     current_text = "unknown" if is_current == "" else (TRUE_TEXT if is_current is True else FALSE_TEXT)
-    flags = []
-    if is_current is False:
-        # README section 12: the base code composes the target through a legacy pointer that resolves to a retired version; we flag it here without failing a run the base code cannot compose otherwise
-        flags.append(f"flag: the legacy scene pointer resolved to {version} while current is {current or 'unknown'}; the run composed a retired asset version (README section 12 known limit)")
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"rows={len(rows)} pinned={len(pinned)} matching={sum(1 for row in pinned if row['matches_expected'] == TRUE_TEXT)} scene_version={version or 'none'} scene_is_current={current_text} current_version={current or 'none'} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
+    details = (
+        f"rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} matching={matching} pin_check_mismatches={len(pin_lines)}"
+        f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
+        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} problems={len(problems)}"
+    ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
 
 
@@ -629,53 +852,177 @@ def _compare_first_frames(inputs: AttemptInputs, pair: dict, frame_rows: list[di
     return problems
 
 
-def _scene_version(inputs: AttemptInputs) -> tuple[str, str | None]:
-    """We read the resolved scene version path from identity.json, falling back to the pair manifest, and return the value with its source path or None when neither exists."""
-    identity_path = inputs.identity_path()
-    if identity_path.is_file():
-        found = _find_key(_read_json(identity_path), SCENE_VERSION_KEY)
-        return ("" if found is None else str(found)), identity_path.as_posix()
-    manifest_rows = inputs.table("pair_manifest")
-    if manifest_rows is not None:
-        values = sorted({row[SCENE_VERSION_KEY] for row in manifest_rows})
-        value = values[0] if len(values) == 1 else ""
-        if len(values) > 1:
-            print(f"inputs_pinned notice: pair_manifest.csv names {len(values)} distinct {SCENE_VERSION_KEY} values {values}; treating the column as unresolved", flush=True)
-        return value, inputs.table_path("pair_manifest").as_posix()
-    return "", None
-
-
-def _scene_pointer(inputs: AttemptInputs, version: str) -> dict:
-    """We return the resolve_scene_pointer record of identity.json whose version_path is VERSION, the first pointer when none matches, or an empty dict without identity.json."""
-    identity_path = inputs.identity_path()
-    if not identity_path.is_file():
-        return {}
-    pointers = _find_key(_read_json(identity_path), SCENE_POINTERS_KEY)
-    if not isinstance(pointers, list):
-        print(f"inputs_pinned notice: {identity_path} carries no {SCENE_POINTERS_KEY} list, so the current-version flag is unknown", flush=True)
-        return {}
-    candidates = [p for p in pointers if isinstance(p, dict)]
-    for pointer in candidates:
-        if version and str(pointer.get(POINTER_VERSION_KEY, "")) == version:
-            return pointer
-    return candidates[0] if candidates else {}
-
-
-def _find_key(obj, key: str):
-    """We return the first non-empty value stored under KEY anywhere in a nested JSON object, or None."""
-    if isinstance(obj, dict):
-        if key in obj and obj[key] not in (None, ""):
-            return obj[key]
-        for value in obj.values():
-            found = _find_key(value, key)
-            if found is not None:
-                return found
-    elif isinstance(obj, list):
-        for value in obj:
-            found = _find_key(value, key)
-            if found is not None:
-                return found
+def _launcher_header_problem(inputs: AttemptInputs, table: str):
+    """We return why the written header of pass-through TABLE cannot be read by its required launcher column names, or None when it can."""
+    try:
+        schema.launcher_header(table, inputs.header(table))
+    except ValueError as exc:
+        return f"{table}{TABLE_SUFFIX} header: {exc}"
     return None
+
+
+def _compare_conditions(inputs: AttemptInputs, pair: dict, conditions_cells: dict, evidence: list[str]) -> tuple[int, int, int, list[str]]:
+    """We normalize the manifest.json of each arm of PAIR, name every key at which the two differ with both values, hold each written pair_manifest digest to the one recomputed for its arm and the pair to both cells or neither, and return the arms normalized, the keys differing, the cells verified and the problems."""
+    pid = pair["pair_id"]
+    found: dict[str, dict] = {}
+    problems: list[str] = []
+    for arm in pair["arms"]:
+        try:
+            found[arm["arm"]] = effective_conditions(arm["arm_root"], inputs.outputs(arm))
+        except (FileNotFoundError, ValueError) as exc:
+            problems.append(f"pair {pid} arm {arm['arm']}: normalized manifest unavailable: {exc}")
+            continue
+        evidence.append(found[arm["arm"]]["manifest_path"].as_posix())
+    arm_a, arm_b = pairs.ARMS
+    differences: list[tuple] = []
+    if arm_a in found and arm_b in found:
+        differences = manifest_differences(found[arm_a]["normalized"], found[arm_b]["normalized"])
+        if differences:
+            listed = "; ".join(f"{key}: {arm_a} {_shown(value_a)} versus {arm_b} {_shown(value_b)}" for key, value_a, value_b in differences)
+            problems.append(f"pair {pid}: normalized {base.MANIFEST_FILE} differs between arms in {len(differences)} keys {[key for key, _, _ in differences]}: {listed}")
+    # the cells are the published claim that both arms flew under one set of conditions, so a written cell must equal the digest of its arm's own record
+    cells = {arm: conditions_cells.get((pid, arm), "") for arm in pairs.ARMS}
+    filled = [arm for arm in pairs.ARMS if cells[arm]]
+    if filled and len(filled) != len(pairs.ARMS):
+        empty = [arm for arm in pairs.ARMS if not cells[arm]]
+        problems.append(f"pair {pid}: pair_manifest {CONDITIONS_COLUMN} is filled for {filled} and empty for {empty}; a pair carries the digest for both arms or for neither")
+    if len(filled) == len(pairs.ARMS) and cells[arm_a] != cells[arm_b]:
+        problems.append(f"pair {pid}: pair_manifest {CONDITIONS_COLUMN} differs between arms, {arm_a} {cells[arm_a]} versus {arm_b} {cells[arm_b]}")
+    verified = 0
+    for arm in filled:
+        if arm not in found:
+            continue
+        verified += 1
+        if cells[arm] != found[arm]["sha256"]:
+            problems.append(f"pair {pid} arm {arm}: pair_manifest {CONDITIONS_COLUMN} detected {cells[arm]} expected {found[arm]['sha256']}, the sha256 recomputed from the arm's own normalized {base.MANIFEST_FILE}")
+    digests = {label: entry["sha256"][:16] for label, entry in found.items()}
+    recorded = {arm: cell[:16] for arm, cell in cells.items()}
+    print(f"matching_start pair {pid}: manifests normalized={len(found)} keys_differing={len(differences)} conditions_sha256={digests} pair_manifest_cells={recorded} cells_verified={verified}", flush=True)
+    return len(found), len(differences), verified, problems
+
+
+def _scene_flags(pointers: list[dict]) -> list[str]:
+    """We flag, without failing, a scene target that resolved to a retired version and one composed from a copy outside its published version that a lock chain ties to it."""
+    flags = []
+    for pointer in pointers:
+        target = str(pointer.get(POINTER_PATH_KEY) or "")
+        version = str(pointer.get(POINTER_VERSION_KEY) or "")
+        method = pointer.get(POINTER_METHOD_KEY)
+        chain = [hop for hop in (pointer.get(POINTER_CHAIN_KEY) or []) if isinstance(hop, dict)]
+        route = "lock chain" if method == base.METHOD_LOCK_CHAIN else "legacy scene pointer"
+        if pointer.get(POINTER_IS_CURRENT_KEY) is False:
+            # README section 12: the base composes a target that resolves to a retired version; we flag it without failing a run the base cannot compose otherwise
+            flags.append(f"flag: the {route} resolved {target} to {version} while current is {pointer.get(POINTER_CURRENT_KEY) or 'unknown'}; the run composed a retired asset version (README section 12 known limit)")
+        if method == base.METHOD_LOCK_CHAIN and chain and version and not _inside(target, version):
+            # change plan section 13: the composed file is a team snapshot copy; its published version is reached only through the lock documents
+            rewritten = [hop for hop in chain if hop.get(HOP_SOURCE_SHA_KEY) and hop.get(HOP_SHA_KEY) != hop.get(HOP_SOURCE_SHA_KEY)]
+            documents = [hop.get(HOP_DOCUMENT_KEY) for hop in chain]
+            flags.append(f"flag: the run composed {target}, a team snapshot copy outside the published version {version}, which it reaches through {len(chain)} lock hop(s) {documents}; {len(rewritten)} of them are rewritten copies whose lock entry sha256 differs from their source_sha256 (README section 12 snapshot provenance)")
+    return flags
+
+
+def _plan_tree_entries(inputs: AttemptInputs) -> tuple[dict, str | None]:
+    """We read the per-file entries of the attempt's plan-time base tree sidecar, the content of the base the plan validated keyed by base-relative path, returning a named problem instead when the sidecar is absent, unreadable or not the plan's tree."""
+    path = inputs.root / BASE_TREE_FILE
+    planned = (inputs.plan or {}).get("base", {}).get("tree_sha256")
+    if not path.is_file():
+        return {}, f"{BASE_TREE_FILE} is absent from the attempt root; plan writes it beside plan.json with the per-file sha256 of the base it validated, so the code the arms flew cannot be compared with it"
+    try:
+        tree = _read_json(path)
+    except (OSError, ValueError) as exc:
+        return {}, f"{path} is unreadable: {type(exc).__name__}: {exc}; the code the arms flew cannot be compared with the planned base"
+    entries = tree.get(base.TREE_ENTRIES_KEY) if isinstance(tree, dict) else None
+    if not isinstance(entries, dict) or tree.get("sha256") != planned:
+        detected = tree.get("sha256") if isinstance(tree, dict) else type(tree).__name__
+        return {}, f"{BASE_TREE_FILE} records tree {detected} with {len(entries) if isinstance(entries, dict) else 'no'} entries, detected against the plan's tree_sha256 {planned}; the sidecar does not describe the base the plan validated"
+    return entries, None
+
+
+def _arm_base_roots(arm: dict, manifest: dict) -> tuple[list[tuple[str, str]], list[str]]:
+    """We list the base roots one arm recorded for itself, the one its manifest's --scene-usd default names and the one its launcher.argv.json names, each with where it came from, and a named problem for an argv record that cannot be read."""
+    roots, problems = [], []
+    recorded = base.manifest_base_root(manifest)
+    if recorded:
+        roots.append((recorded, f"manifest {'.'.join(base.MANIFEST_FIELDS['arguments_scene_usd'])}"))
+    argv = Path(arm["arm_root"]) / arms.ARGV_NAME
+    if argv.is_file():
+        try:
+            doc = _read_json(argv)
+        except (OSError, ValueError) as exc:
+            doc = None
+            problems.append(f"{argv} is unreadable: {type(exc).__name__}: {exc}")
+        if isinstance(doc, dict):
+            # v1.1 records base_root; v1 launched from the base root, so its cwd names it
+            for key in ("base_root", "cwd"):
+                if isinstance(doc.get(key), str) and doc[key]:
+                    roots.append((doc[key], f"{arms.ARGV_NAME} {key}"))
+                    break
+    return roots, problems
+
+
+def _scene_entry_problem(where: str, main_entry: str, main_relative, planned_roots: list[str], source_usd, arm_roots: list, tree_entries: dict, sources) -> tuple[list[str], str]:
+    """We compare the scene entry an arm's manifest names with the identity's main entry, as the same path, else relative to the base root each side used, else by suffix only when the arm recorded no root at all, and we compare the arm's own per-file source hashes with the plan's base tree, which an arm flown from another root must pass; we return every named problem and the method used."""
+    field = ".".join(base.MANIFEST_FIELDS["scene_source_usd"])
+    head = f"{where}: manifest {field} detected {source_usd!r} expected the identity's main scene entry {main_entry}"
+    planned = [root for root in planned_roots if root]
+    shown_planned = planned[0] if planned else "unrecorded"
+    if not isinstance(source_usd, str) or not source_usd:
+        return [f"{head}; the manifest names no scene entry"], "missing"
+    recorded = [root for root, _label in arm_roots]
+    arm_relative, arm_root = base.base_relative(source_usd, recorded)
+    how = next((label for root, label in arm_roots if root == arm_root), "")
+    same_root = arm_root is not None and any(_same_path(arm_root, root) for root in planned)
+    if _same_path(main_entry, source_usd):
+        method = "same_path"
+    elif main_relative is None:
+        return [f"{head}; the identity's entry lies outside its base root {shown_planned}, so only the absolute paths compare and they differ"], "absolute"
+    elif arm_relative is not None:
+        method = "base_relative"
+        if arm_relative != main_relative:
+            return [f"{head}; base-relative {arm_relative!r} under the arm's base root {arm_root} ({how}) against {main_relative!r} under the identity's base root {shown_planned}"], method
+    elif recorded:
+        return [f"{head}; the path lies under none of the base roots the arm recorded {[f'{root} ({label})' for root, label in arm_roots]}, so it is not compared by suffix"], "unrooted"
+    else:
+        method = "suffix"
+        if not base.path_suffix_matches(source_usd, main_relative):
+            return [f"{head}; the arm recorded no base root and the path does not end in the identity's base-relative {main_relative!r} under {shown_planned}"], method
+    flown_from = f"{arm_root} ({how})" if arm_root else "an unrecorded base root"
+    if isinstance(sources, dict) and sources:
+        if not tree_entries:
+            # the absent or foreign tree is named once at the check level
+            return [], method
+        differing = sorted(relative for relative, sha in sources.items() if tree_entries.get(relative) != sha)
+        if differing:
+            return [f"{head}; the arm flew from {flown_from} and its manifest {base.MANIFEST_SOURCES_KEY} lists {len(differing)} of {len(sources)} files whose sha256 differs from the plan's {BASE_TREE_FILE} of {shown_planned}: {differing[:8]}"], f"{method}+content"
+        return [], f"{method}+content"
+    if same_root or (method == "same_path" and arm_root is None):
+        return [], method
+    return [f"{head}; the arm flew from {flown_from}, not the planned {shown_planned}, and its manifest records no {base.MANIFEST_SOURCES_KEY}, so nothing shows it flew the planned code"], method
+
+
+def _same_path(expected: str, detected) -> bool:
+    """We say whether a path a run recorded names the same file as the expected one, as written or once symlinks are resolved."""
+    if not expected or not isinstance(detected, str) or not detected:
+        return False
+    return expected == detected or os.path.realpath(expected) == os.path.realpath(detected)
+
+
+def _inside(path: str, root: str) -> bool:
+    """We say whether PATH lies at or under ROOT once symlinks are resolved."""
+    if not path or not root:
+        return False
+    resolved, top = Path(os.path.realpath(path)), Path(os.path.realpath(root))
+    return resolved == top or top in resolved.parents
+
+
+def _shown(value) -> str:
+    """We render one normalized manifest value for a problem line, naming an absent key as absent."""
+    if value is ABSENT:
+        return ABSENT_TEXT
+    try:
+        return json.dumps(value, sort_keys=True)
+    except (TypeError, ValueError):
+        return repr(value)
 
 
 def _missing_inputs(inputs: AttemptInputs, plan: bool, tables: tuple = (), non_empty: tuple = ()) -> list[str]:
@@ -702,14 +1049,36 @@ def _not_run(name: str, missing: list[str], evidence: list[str]) -> dict:
     return _result(name, STATUS_NOT_RUN, f"inputs missing ({len(missing)}): {', '.join(missing)}", evidence)
 
 
-def public_result(result: dict, root: Path) -> dict:
-    """We render one check result for the published report: every evidence path and every path in details becomes relative to the attempt ROOT, and paths outside it stay as they are."""
+def public_path_tokens(inputs: AttemptInputs) -> list[tuple[str, str]]:
+    """We list the (absolute root, token) pairs the published report replaces, longest first: every root cli.public_path_tokens replaces for identity.json, then the planned base root as written and resolved."""
+    # cli imports this module at its call sites, so we import cli at ours and never at module load
+    from r2p_harness import cli
+    roots = list(cli.public_path_tokens(inputs.identity_document()))
+    # a Factory root R2P_FACTORY_ROOT points into the member's home or scratch is covered by the HOME and SCRATCH tokens, and a team Factory root stays as written
+    named = [(inputs.plan["base"]["root"] if inputs.plan is not None else None, BASE_ROOT_TOKEN)]
+    for root, token in named:
+        if isinstance(root, str) and root.startswith("/"):
+            roots += [(Path(root).as_posix(), token), (Path(os.path.realpath(root)).as_posix(), token)]
+    return sorted(set(roots), key=lambda item: (-len(item[0]), item))
+
+
+def public_text(text: str, root, tokens=()) -> str:
+    """We make every path in TEXT under the attempt ROOT relative to it and replace every remaining token root with ${TOKEN}."""
+    prefix = Path(root).as_posix()
+    text = str(text).replace(prefix + "/", "").replace(prefix, ".")
+    for path, token in tokens:
+        text = text.replace(path, f"${{{token}}}")
+    return text
+
+
+def public_result(result: dict, root: Path, tokens=()) -> dict:
+    """We render one check result for the published report: every evidence path and every path in details becomes relative to the attempt ROOT, and a path outside it under a token root names that token instead of the private tree."""
     prefix = Path(root).as_posix()
     evidence = []
     for item in result["evidence"]:
         text = str(item)
-        evidence.append(text[len(prefix) + 1:] if text.startswith(prefix + "/") else ("." if text == prefix else text))
-    details = str(result["details"]).replace(prefix + "/", "").replace(prefix, ".")
+        evidence.append(text[len(prefix) + 1:] if text.startswith(prefix + "/") else ("." if text == prefix else public_text(text, root, tokens)))
+    details = public_text(result["details"], root, tokens)
     return {**result, "details": details, "evidence": sorted(set(evidence))}
 
 

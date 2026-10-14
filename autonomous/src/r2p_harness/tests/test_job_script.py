@@ -1,0 +1,268 @@
+"""We test the job script's own helpers in bash against stored and live scheduler records and a plan built by the real CLI, and its refusals before any work, starting no job and touching no GPU."""
+
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from r2p_harness import arms, base, cli, slurm
+
+SRC = Path(__file__).resolve().parents[2]
+JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
+# every member job on this card holds gres/shard:user=<n>, and the node lists that type once (V1/job/sacct.json, the P sacct.txt files)
+SHARD_TYPE_ENTRY = re.compile(r"^shard:user:\d+$")
+ALLOC_SHARD_COUNT = re.compile(r"(?:^|,)gres/shard:user=(\d+)(?:,|$)")
+# a CPU-only job of ours whose sacct row stayed empty for its first second while the controller already held its AllocTRES (W11 evidence)
+CPU_JOB_ID = "11207"
+W11_EVIDENCE = Path(os.environ.get("R2P_TEST_W11_EVIDENCE") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_w11_evidence")
+CPU_JOB_RECORD = "job_11207_accounting.txt"
+CPU_JOB_SACCT_READS = "cpu_sacct_read.log"
+# the knobs a plan resolves that are kept so the attempt is planned on the base under test with its interpreter; every other plan knob is cleared to its default
+KEPT_KNOBS = ("R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", *base.BASE_READ_ENV)
+PLAN_INPUT_LINES = 5
+SELECT_LINES = 3
+ALLOCATION_LINES = 5
+EXIT_USAGE = 64
+EXIT_REFUSED = 3
+PRIVATE_PREFIXES = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
+# select_gres_entry flattens the newlines of free text it quotes with this joiner
+LINE_JOINER = ";"
+
+
+def _bash(function: str, *args: str, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
+    """We source the job script without running main and call one of its functions with ARGS."""
+    if shutil.which("bash") is None:
+        pytest.fail("bash is not on PATH, so the job script cannot be exercised")
+    command = ["bash", "-c", 'source "$1"; shift; fn="$1"; shift; "${fn}" "$@"', "_", JOB_SCRIPT.as_posix(), function, *args]
+    result = subprocess.run(command, input=stdin, capture_output=True, text=True, check=False, env=env)
+    print(f"job_script {function} exit={result.returncode} stdout_lines={len(result.stdout.splitlines())} stderr_tail={result.stderr.strip()[-300:]!r}", flush=True)
+    return result
+
+
+def _selected(node_gres: str, alloc_tres: str) -> tuple[str, str, str]:
+    """We run select_gres_entry and return its entry, count and reason lines."""
+    result = _bash("select_gres_entry", node_gres, alloc_tres)
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.split("\n")
+    assert len(lines) == SELECT_LINES + 1 and lines[-1] == "", result.stdout
+    return lines[0], lines[1], lines[2]
+
+
+def _pipe_rows(text: str) -> list[dict]:
+    """We read pipe-delimited sacct text with a header row into one dict per row."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    header = lines[0].split("|")
+    return [dict(zip(header, line.split("|"))) for line in lines[1:]]
+
+
+def _v1_job(v1_arm_roots) -> Path:
+    """We return the job folder of the v1 proof attempt, the parent of its pairs folder."""
+    return v1_arm_roots["rasterized"].parents[2] / "job"
+
+
+def _live_node_gres() -> str:
+    """We read the live node GRES list the way the job script does, skipping when sinfo is unavailable."""
+    if shutil.which("sinfo") is None:
+        pytest.skip("sinfo is not on PATH on this host")
+    result = subprocess.run(["sinfo", "-h", "-o", "%G"], capture_output=True, text=True, check=False)
+    if result.returncode != 0 or not result.stdout.strip():
+        pytest.skip(f"sinfo gave no node GRES list: exit={result.returncode} stderr={result.stderr.strip()!r}")
+    return result.stdout.strip()
+
+
+def _tree_listing(root: Path) -> list[str]:
+    """We list every path under ROOT relative to it, the evidence that a refusal wrote nothing."""
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+
+
+@pytest.fixture
+def planned_attempt(base_root, scratch_tmp_root, monkeypatch, capsys) -> tuple[Path, dict]:
+    """We plan one default attempt on the base under test through the CLI under private scratch and return its root and plan."""
+    for name in cli.PLAN_KNOBS:
+        if name not in KEPT_KNOBS:
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("R2P_RUN_ROOT", scratch_tmp_root.as_posix())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_OK, out[-3000:]
+    roots = sorted(scratch_tmp_root.iterdir())
+    assert len(roots) == 1, roots
+    return roots[0], cli.load_attempt(roots[0])
+
+
+def test_job_script_parses_and_reads_no_base_root_of_its_own():
+    # change plan W11: bash -n passes, R2P_BASE_ROOT is neither defaulted nor exported, the retired roots are not consulted, frames come from expected_frame_pairs and the count from AllocTRES
+    result = subprocess.run(["bash", "-n", JOB_SCRIPT.as_posix()], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    script = JOB_SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"^\s*(?:local\s+|export\s+)?R2P_BASE_ROOT=", script, re.MULTILINE)
+    assert not re.search(r"^\s*export\b[^\n]*\bR2P_BASE_ROOT\b", script, re.MULTILINE)
+    assert "INSPECTION_ROOT" not in script and "/jwst_inspect/" not in script
+    assert "arms.expected_frame_pairs(plan)" in script and "archived_steps" not in script
+    assert 'allocation_gres "${SLURM_JOB_ID}"' in script and 'sacct -j "${job_id}" -X -n -P -o AllocTRES' in script
+    assert '--identity "shards=${alloc_shards}"' in script and '"shards=${SLURM_SHARDS_ON_NODE' not in script
+    # the GitTemu gate refuses private path literals, and the project prose rules refuse tabs and em dashes
+    assert not any(prefix in script for prefix in PRIVATE_PREFIXES)
+    assert "\t" not in script and "\u2014" not in script
+
+
+def test_select_gres_entry_names_the_allocated_type_from_the_v1_job_record(v1_arm_roots):
+    # job 10451 recorded the whole node list as device.gres and its own AllocTRES in sacct.json; the helper picks the one shard:user entry and the recorded count
+    job = _v1_job(v1_arm_roots)
+    sizing = json.loads((job / "sizing.json").read_text(encoding="utf-8"))
+    node_gres = sizing["device"]["gres"]
+    rows = json.loads((job / "sacct.json").read_text(encoding="utf-8"))
+    assert rows, job / "sacct.json"
+    for row in rows:
+        entry, count, reason = _selected(node_gres, row["AllocTRES"])
+        assert SHARD_TYPE_ENTRY.match(entry) and entry in node_gres.split(",") and entry != node_gres, (entry, node_gres)
+        assert count == ALLOC_SHARD_COUNT.search(row["AllocTRES"]).group(1) == sizing["identity"]["shards"], (row["JobID"], count)
+        assert reason == ""
+
+
+def test_select_gres_entry_matches_the_live_node_list_for_every_probe_job(probe_arm_roots):
+    # the v1.1 probe jobs 11099, 11103 and 11109 kept their sacct rows beside the attempts; each row resolves against the live node list to one entry and its count
+    node_gres = _live_node_gres()
+    some_arm = next(iter(probe_arm_roots.values()))
+    texts = [root.parents[2] / "sacct.txt" for root in probe_arm_roots.values()]
+    texts.append(some_arm.parents[4] / "sacct_11099_harness.txt")
+    checked = 0
+    for path in texts:
+        if not path.is_file():
+            pytest.skip(f"real artifact absent: {path}")
+        for row in _pipe_rows(path.read_text(encoding="utf-8")):
+            entry, count, reason = _selected(node_gres, row["AllocTRES"])
+            assert SHARD_TYPE_ENTRY.match(entry) and reason == "", (row["JobID"], entry, reason)
+            assert count == ALLOC_SHARD_COUNT.search(row["AllocTRES"]).group(1), (row["JobID"], count)
+            checked += 1
+    assert checked >= len(texts), checked
+
+
+def test_select_gres_entry_reports_unknown_with_its_reason_for_a_real_cpu_job(v1_arm_roots):
+    # job 11207 held no shard: its accounting row and the empty row read at its start both give unknown for entry and count with a named reason
+    node_gres = json.loads((_v1_job(v1_arm_roots) / "sizing.json").read_text(encoding="utf-8"))["device"]["gres"]
+    rows = [row for row in slurm.sacct_rows(CPU_JOB_ID) if row["JobID"] == CPU_JOB_ID]
+    if not rows:
+        pytest.skip(f"sacct holds no allocation row for job {CPU_JOB_ID} on this host")
+    entry, count, reason = _selected(node_gres, rows[0]["AllocTRES"])
+    assert (entry, count) == ("unknown", "unknown")
+    assert "holds 0 typed gres/shard:<type>=<n> items" in reason and rows[0]["AllocTRES"] in reason
+    entry, count, reason = _selected(node_gres, "")
+    assert (entry, count) == ("unknown", "unknown") and "AllocTRES '' holds 0" in reason
+
+
+def test_select_gres_entry_keeps_three_lines_for_a_two_line_alloc_tres(v1_arm_roots):
+    # sacct without -X prints job 10451's allocation and step rows as two lines with one typed item each; the refusal quotes both on one line, so no field after the reason moves
+    job = _v1_job(v1_arm_roots)
+    node_gres = json.loads((job / "sizing.json").read_text(encoding="utf-8"))["device"]["gres"]
+    rows = json.loads((job / "sacct.json").read_text(encoding="utf-8"))
+    typed = [row for row in rows if ALLOC_SHARD_COUNT.search(row["AllocTRES"])]
+    assert len(typed) > 1, job / "sacct.json"
+    entry, count, reason = _selected(node_gres, "\n".join(row["AllocTRES"] for row in rows))
+    assert (entry, count) == ("unknown", "unknown")
+    assert f"holds {len(typed)} typed gres/shard:<type>=<n> items" in reason and LINE_JOINER.join(row["AllocTRES"] for row in rows) in reason, reason
+
+
+def test_allocation_gres_reads_the_v1_job_from_accounting(v1_arm_roots):
+    # the scheduler still holds job 10451, so the job's own read path takes AllocTRES from sacct and names the shard:user entry and the recorded count
+    if shutil.which("sacct") is None or shutil.which("sinfo") is None:
+        pytest.skip("sacct or sinfo is not on PATH on this host")
+    job = _v1_job(v1_arm_roots)
+    sizing = json.loads((job / "sizing.json").read_text(encoding="utf-8"))
+    allocation = [row for row in json.loads((job / "sacct.json").read_text(encoding="utf-8")) if row["JobID"] == sizing["identity"]["job_id"]]
+    assert len(allocation) == 1, job / "sacct.json"
+    result = _bash("allocation_gres", allocation[0]["JobID"], allocation[0]["NodeList"])
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.split("\n")
+    assert len(lines) == ALLOCATION_LINES + 1 and lines[-1] == "", result.stdout
+    entry, count, reason, alloc_tres, source = lines[:ALLOCATION_LINES]
+    if not alloc_tres:
+        pytest.skip(f"the scheduler no longer holds job {allocation[0]['JobID']}: {result.stderr.strip()!r}")
+    assert (source, alloc_tres) == ("sacct", allocation[0]["AllocTRES"])
+    assert SHARD_TYPE_ENTRY.match(entry) and count == sizing["identity"]["shards"] and reason == "", lines
+    assert f"r2p_pairs gres read job_id={allocation[0]['JobID']}" in result.stderr and "alloc_source=sacct" in result.stderr
+
+
+def test_allocation_gres_inside_this_allocation_agrees_with_the_controller():
+    # inside a real allocation the helper's AllocTRES equals the controller's, whichever tool supplied it; on a login session there is no own job to read
+    job_id = os.environ.get("SLURM_JOB_ID")
+    if not job_id:
+        pytest.skip("SLURM_JOB_ID is unset, so this session is not inside an allocation and has no own AllocTRES")
+    result = _bash("allocation_gres", job_id, os.environ.get("SLURMD_NODENAME", ""))
+    assert result.returncode == 0, result.stderr
+    entry, count, reason, alloc_tres, source = result.stdout.split("\n")[:ALLOCATION_LINES]
+    controller = subprocess.run(["bash", "-c", 'source "$1"; scontrol show job "$2" | parse_scontrol_alloc_tres', "_", JOB_SCRIPT.as_posix(), job_id], capture_output=True, text=True, check=False).stdout.strip()
+    assert source in ("sacct", "scontrol") and set(alloc_tres.split(",")) == set(controller.split(",")), (source, alloc_tres, controller)
+    assert (reason == "") == (entry != "unknown"), (entry, count, reason)
+
+
+def test_scontrol_fallback_reads_the_controller_alloc_tres_of_a_real_job():
+    # the stored controller view of job 11207 parses to the TRES its accounting row holds, and the reads inside that job at its start were empty, the case the fallback serves
+    record = W11_EVIDENCE / CPU_JOB_RECORD
+    reads = W11_EVIDENCE / CPU_JOB_SACCT_READS
+    for path in (record, reads):
+        if not path.is_file():
+            pytest.skip(f"real artifact absent: {path}")
+    sacct_text, _sep, scontrol_text = record.read_text(encoding="utf-8").partition("\n\n")
+    allocation = [row for row in _pipe_rows(sacct_text) if row["JobID"] == CPU_JOB_ID]
+    assert len(allocation) == 1, sacct_text
+    result = _bash("parse_scontrol_alloc_tres", stdin=scontrol_text)
+    assert result.returncode == 0, result.stderr
+    parsed = result.stdout.strip()
+    assert parsed and set(parsed.split(",")) == set(allocation[0]["AllocTRES"].split(",")), (parsed, allocation[0]["AllocTRES"])
+    empty_reads = re.findall(r"sacct read \d+ at \S+: \[\] exit=0", reads.read_text(encoding="utf-8"))
+    assert empty_reads, reads
+
+
+def test_plan_inputs_reads_a_planned_attempt_as_the_harness_does(planned_attempt):
+    # the job's plan helper, run by the Isaac Lab interpreter the job uses, returns the frame count of arms.expected_frame_pairs, the render settings and the planned base root
+    root, plan = planned_attempt
+    expected_frames = arms.expected_frame_pairs(plan)
+    block = plan["base"]
+    result = _bash("plan_inputs", base.interpreter().as_posix(), SRC.as_posix(), (root / cli.PLAN_FILE).as_posix())
+    assert result.returncode == 0, result.stderr[-3000:]
+    lines = result.stdout.splitlines()
+    assert len(lines) == PLAN_INPUT_LINES, result.stdout
+    settings = plan["settings"]
+    assert lines == [str(expected_frames), f"{settings['resolution_w']}x{settings['resolution_h']}", str(settings["pt_spp"]), block["root"], block["root_source"]]
+    assert expected_frames > 0
+    # the helper's own evidence line goes to the job log on stderr, never among the values the script reads back
+    assert f"frame_pairs={expected_frames}" in result.stderr and "expected_frame_pairs" not in result.stdout
+
+
+def test_plan_inputs_refuses_a_v1_plan_in_one_line(v1_arm_roots):
+    # a v1 plan carries no base block, so the helper exits 3 naming it and prints no values
+    plan_path = v1_arm_roots["rasterized"].parents[2] / cli.PLAN_FILE
+    result = _bash("plan_inputs", base.interpreter().as_posix(), SRC.as_posix(), plan_path.as_posix())
+    assert result.returncode == EXIT_REFUSED and result.stdout == ""
+    assert f"r2p_pairs plan inputs refused plan={plan_path}: ValueError:" in result.stderr and "has no base block" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_main_refuses_outside_an_allocation_and_writes_nothing(planned_attempt):
+    # a shell without SLURM_JOB_ID, the login session, is refused with exit 64 before the job folder is touched
+    root, _plan = planned_attempt
+    env = {name: value for name, value in os.environ.items() if name != "SLURM_JOB_ID"}
+    before = _tree_listing(root)
+    result = subprocess.run(["bash", JOB_SCRIPT.as_posix(), root.as_posix()], capture_output=True, text=True, check=False, env=env)
+    print(f"job_script main exit={result.returncode} stdout={result.stdout.strip()!r}", flush=True)
+    assert result.returncode == EXIT_USAGE
+    assert "r2p_pairs refuses to run outside a Slurm allocation: SLURM_JOB_ID is unset" in result.stdout
+    assert _tree_listing(root) == before
+
+
+def test_main_refuses_an_attempt_without_a_plan_inside_an_allocation(scratch_tmp_root):
+    # inside a real allocation, a root without plan.json is refused with exit 64 before anything is written; on a login session this branch is unreachable
+    if not os.environ.get("SLURM_JOB_ID"):
+        pytest.skip("SLURM_JOB_ID is unset, so this session is not inside an allocation and the plan check is never reached")
+    result = subprocess.run(["bash", JOB_SCRIPT.as_posix(), scratch_tmp_root.as_posix()], capture_output=True, text=True, check=False)
+    assert result.returncode == EXIT_USAGE
+    assert f"r2p_pairs expects an attempt root with plan.json as its first argument, detected '{scratch_tmp_root}'" in result.stdout
+    assert _tree_listing(scratch_tmp_root) == []
