@@ -266,6 +266,8 @@ def close_up_settings(config):
     return {
         "close_up_trigger_step": section["trigger_step"], "close_up_radius_m": float(section["radius_m"]),
         "close_up_hold_steps": section["hold_steps"],
+        "close_up_fuel_margin": float(section.get("fuel_margin", 2.0)),
+        "close_up_min_speed_mps": float(section.get("min_speed_mps", 0.01)),
         "close_up_direction_xyz": None if direction is None else tuple(float(v) for v in direction),
     }
 
@@ -483,7 +485,8 @@ def _build_default_config(*, legacy, scene="group1"):
         "solar_dynamics": False,
         "u2_handoff": False,
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
-        "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50},
+        "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
+                     "fuel_margin": 2.0, "min_speed_mps": 0.01},
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -635,6 +638,12 @@ def _validate_close_up(config):
     if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not math.isfinite(radius) or radius < 0:
         raise ValueError("close_up.radius_m must be 0 (midway) or a positive distance in metres")
     section["radius_m"] = float(radius)
+    for key, low, label in (("fuel_margin", 1.0, "at least 1"), ("min_speed_mps", 0.0, "positive")):
+        value = section.setdefault(key, {"fuel_margin": 2.0, "min_speed_mps": 0.01}[key])
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                or value < low or (low == 0.0 and value == 0)):
+            raise ValueError(f"close_up.{key} must be a finite number, {label}")
+        section[key] = float(value)
     direction = section["direction_xyz"]
     if direction is not None:
         if (not isinstance(direction, (list, tuple)) or len(direction) != 3

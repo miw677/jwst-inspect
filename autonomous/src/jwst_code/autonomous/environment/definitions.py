@@ -78,6 +78,7 @@ MANEUVER_EVENT_PREFIXES = ("hover", "hover_inspect", "abort", "return")
 CLOSE_UP_STEP_FIELDS = (
     "close_up_active", "close_up_hold_steps", "close_up_started_event", "close_up_completed_event",
     "close_up_aborted_event", "close_up_refused_event", "close_up_target_radius_m",
+    "close_up_fuel_refused_event", "close_up_fuel_needed_kg",
 )
 MANEUVER_EVENT_FIELDS = tuple(
     f"{prefix}_{outcome}_event" for prefix in MANEUVER_EVENT_PREFIXES for outcome in ("completed", "failed")
@@ -247,6 +248,11 @@ class FreeFlyerConfig:
     close_up_direction_xyz: tuple[float, float, float] | None = None
     close_up_hold_steps: int = 50
     close_up_trigger_step: int = -1
+    # With a propellant model, a close-up starts only if the tank stays above the reserve after it: the estimate is
+    # the episode's measured burn rate x (hold time + in-and-out travel at the current speed, never slower than
+    # close_up_min_speed_mps) x close_up_fuel_margin. Without a propellant model there is no tank to check.
+    close_up_fuel_margin: float = 2.0
+    close_up_min_speed_mps: float = 0.01
 
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
@@ -329,6 +335,10 @@ class FreeFlyerConfig:
             raise ValueError("close_up_hold_steps must be a positive integer")
         if type(self.close_up_trigger_step) is not int or self.close_up_trigger_step < -1:
             raise ValueError("close_up_trigger_step must be -1 (disabled) or a step number")
+        if not np.isfinite(self.close_up_fuel_margin) or self.close_up_fuel_margin < 1:
+            raise ValueError("close_up_fuel_margin must be finite and at least 1")
+        if not np.isfinite(self.close_up_min_speed_mps) or self.close_up_min_speed_mps <= 0:
+            raise ValueError("close_up_min_speed_mps must be finite and positive")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:

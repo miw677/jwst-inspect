@@ -869,7 +869,11 @@ standoff tolerance of the target is refused with a reason. The hold uses the Hov
 shows `phase = hover` and `hover_completed_event` on arrival, and `abort_trigger_event` at the retreat;
 `telemetry.jsonl` adds `close_up_active`, `close_up_hold_steps` and `close_up_started/completed/aborted/refused_event`
 to separate close-up steps from ordinary hover. The flags fill the run configuration's `close_up` section (`trigger_step`,
-`radius_m`, `direction_xyz`, `hold_steps`), so a saved JSON or `--set close_up.trigger_step=900` sets the same fields. Use `return_to_inspect` from the outer orbit to resume.
+`radius_m`, `direction_xyz`, `hold_steps`, `fuel_margin`, `min_speed_mps`), so a saved JSON or `--set close_up.trigger_step=900` sets the same fields. Use `return_to_inspect` from the outer orbit to resume.
+With a propellant model (`--published-thrusters`) a close-up starts only if the tank stays above the propellant reserve
+afterwards: the need is the episode's measured burn rate x (hold time + in-and-out travel at the current speed, at least
+`min_speed_mps`, default 0.01 m/s) x `fuel_margin` (default 2). Otherwise it is refused with `close_up_fuel_refused_event`
+(and `close_up_fuel_needed_kg` in `telemetry.jsonl`) and inspection continues; a scheduled close-up is not retried.
 
 ### 2.6 Saved settings and reproducible searches
 

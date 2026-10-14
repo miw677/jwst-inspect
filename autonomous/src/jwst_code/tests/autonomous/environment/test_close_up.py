@@ -218,10 +218,12 @@ def test_close_up_section_defaults_validation_set_and_saved_config(tmp_path):
     from interface.run_config import apply_to_args, close_up_settings, defaults, mission_config, validate_config
 
     config = defaults()
-    assert config["close_up"] == {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50}
+    assert config["close_up"] == {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
+                                  "fuel_margin": 2.0, "min_speed_mps": 0.01}
     assert close_up_settings(config)["close_up_trigger_step"] == -1
     for bad in ({"trigger_step": -2}, {"trigger_step": 1.5}, {"hold_steps": 0}, {"radius_m": -1.0},
-                {"radius_m": True}, {"direction_xyz": [0, 0, 0]}, {"direction_xyz": [1, 0]}):
+                {"radius_m": True}, {"direction_xyz": [0, 0, 0]}, {"direction_xyz": [1, 0]},
+                {"fuel_margin": 0.5}, {"min_speed_mps": 0}, {"fuel_margin": True}):
         with pytest.raises(ValueError, match="close_up"):
             validate_config({**config, "close_up": {**config["close_up"], **bad}})
     with pytest.raises(ValueError, match="Unknown|unknown"):
@@ -238,3 +240,69 @@ def test_close_up_section_defaults_validation_set_and_saved_config(tmp_path):
     edited = apply_to_args(build_parser().parse_args(["--run-config", str(path), "--close-up-hold-steps", "90",
                                                       "--set", "close_up.trigger_step=1200"]))
     assert edited["close_up"]["hold_steps"] == 90 and edited["close_up"]["trigger_step"] == 1200
+
+
+
+# --- propellant: a close-up only starts if the tank stays above the reserve afterwards ---------------------------
+def _valve_env_at_standoff(**mission):
+    from interface.group1.group1_inspector import inspector_mission
+    cfg = replace(inspector_mission(FreeFlyerConfig(), use_published_thrusters=True), episode_length_steps=6000,
+                  close_up_hold_steps=30, **mission)
+    env = inspecting(cfg)
+    env.step_count[:] = 1000                      # 100 s flown
+    env._propellant_used_kg[:] = 0.01             # measured burn rate 1e-4 kg/s
+    return env, cfg, state((cfg.standoff_m, 0.0, 0.0))
+
+
+def _needed_kg(cfg, supplied):
+    distance = cfg.standoff_m - cfg.close_up_target_radius_m
+    duration = cfg.close_up_hold_steps * cfg.dt_s + 2 * distance / cfg.close_up_min_speed_mps
+    return cfg.close_up_fuel_margin * (0.01 / (1000 * cfg.dt_s)) * duration
+
+
+def test_close_up_starts_when_the_tank_stays_above_the_reserve():
+    env, cfg, supplied = _valve_env_at_standoff()
+    reserve = cfg.propellant_reserve_fraction * cfg.thruster_model["propellant_kg"]
+    env.thrusters.fuel_kg[:] = reserve + _needed_kg(cfg, supplied) + 1e-3
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    assert bool(env._close_up_active[0]) and not bool(env._close_up_fuel_refused_event[0])
+    assert float(env._close_up_fuel_needed_kg[0]) == pytest.approx(_needed_kg(cfg, supplied), rel=1e-6)
+
+
+def test_close_up_is_refused_when_it_would_dip_into_the_reserve():
+    env, cfg, supplied = _valve_env_at_standoff()
+    reserve = cfg.propellant_reserve_fraction * cfg.thruster_model["propellant_kg"]
+    env.thrusters.fuel_kg[:] = reserve + _needed_kg(cfg, supplied) - 1e-3
+    result = env.request_flight_command("close_up", supplied)
+    assert not result["accepted"] and "propellant" in result["reason"]
+    assert int(env._phase[0]) == MissionPhase.INSPECT and not env._close_up_active.any()
+    assert bool(env._close_up_fuel_refused_event[0]) and bool(env._close_up_refused_event[0])
+
+
+def test_close_up_is_refused_once_the_reserve_rule_has_fired():
+    env, cfg, supplied = _valve_env_at_standoff()
+    env._propellant_reserve[:] = True
+    result = env.request_flight_command("close_up", supplied)
+    assert not result["accepted"] and "reserve" in result["reason"].lower()
+
+
+def test_scheduled_close_up_without_enough_propellant_is_skipped_and_not_retried():
+    env, cfg, supplied = _valve_env_at_standoff(close_up_trigger_step=10)
+    env.thrusters.fuel_kg[:] = cfg.propellant_reserve_fraction * cfg.thruster_model["propellant_kg"] + 1e-6
+    env._start_scheduled_close_up(supplied)
+    assert not env._close_up_active.any() and bool(env._close_up_fuel_refused_event[0])
+    assert int(env._close_up_trigger_step[0]) == -1
+
+
+def test_a_vehicle_without_a_propellant_model_has_no_fuel_check():
+    env = inspecting()
+    assert env.thrusters is None
+    assert env.request_flight_command("close_up", state((25.0, 0.0, 0.0)))["accepted"]
+    assert not env._close_up_fuel_refused_event.any()
+
+
+@pytest.mark.parametrize("field,value", [("close_up_fuel_margin", 0.5), ("close_up_min_speed_mps", 0.0),
+                                         ("close_up_fuel_margin", float("nan"))])
+def test_fuel_knobs_are_validated(field, value):
+    with pytest.raises(ValueError, match=field):
+        replace(BASE, **{field: value})
