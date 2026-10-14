@@ -53,6 +53,8 @@ SCRIPTED_RANGES = {
     "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
     # Propellant-saving deadbands (0 = off), D.6 follow-up.
     "velocity_deadband_mps": (0, 0.1), "attitude_deadband_deg": (0, 10), "angular_rate_deadband_radps": (0, 0.1),
+    # Coasting orbit (0 = off), D.6 follow-up.
+    "standoff_hold_band_m": (0, 5), "pointing_rate_feedforward": (0, 1),
 }
 LEGACY_SCRIPTED_RANGES = {
     "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),

@@ -384,9 +384,19 @@ class ScriptedControllerConfig:
     attitude_deadband_deg: float = 0.0
     angular_rate_deadband_radps: float = 0.0
 
+    # Coasting orbit (D.6 follow-up), all 0 = off. standoff_hold_band_m: during inspection, inside this distance of
+    # the standoff the radial part of the velocity error is ignored, so the inspector coasts on straight chords and
+    # corrects range only near the band edge. pointing_rate_feedforward (0-1): add that fraction of the sightline's
+    # own turn rate, (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it.
+    standoff_hold_band_m: float = 0.0
+    pointing_rate_feedforward: float = 0.0
+
     def __post_init__(self) -> None:
-        """Check the propellant-saving deadbands; the remaining fields are checked by the run configuration."""
-        for name in ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps"):
+        """Check the propellant-saving settings; the remaining fields are checked by the run configuration."""
+        if not 0 <= self.pointing_rate_feedforward <= 1:
+            raise ValueError("pointing_rate_feedforward must be between 0 and 1")
+        for name in ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps",
+                     "standoff_hold_band_m", "pointing_rate_feedforward"):
             value = getattr(self, name)
             if isinstance(value, bool) or not np.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
