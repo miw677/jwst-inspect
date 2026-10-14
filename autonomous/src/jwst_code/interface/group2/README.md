@@ -151,7 +151,8 @@ safely drive this policy.
 
 - `group2_reader.py`: existing flat Factory releases, frame metadata and lazy model inputs; no live capture.
 - `group2_adapter.py`: prediction validation, state/observation conversion and
-  truth-state serialization; no policy execution or NBV state.
+  truth-state serialization; no policy execution or NBV state. Its public API is pinned (U3):
+  `u3_contract.py`, `U3_ADAPTER_CONTRACT.md` (version policy, report schema, integration receipt, defect reports).
 - `group2_capture.py`: paired live capture and transition links.
 - `group2_storage.py`: cache, archives, retention and flight-data CSV generation/export.
 

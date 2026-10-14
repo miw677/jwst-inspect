@@ -1,0 +1,189 @@
+{
+  "schema": "group3-inspection-report-v1",
+  "adapter_api_version": "group3-perception-adapter-api-v1",
+  "source_episode_schema": "jwst-episode-metrics-v12",
+  "header_fields": [
+    {
+      "name": "report_schema",
+      "type": "str",
+      "unit": "",
+      "meaning": "REPORT_SCHEMA_VERSION of this record"
+    },
+    {
+      "name": "adapter_api_version",
+      "type": "str",
+      "unit": "",
+      "meaning": "ADAPTER_API_VERSION the producing code was pinned to"
+    },
+    {
+      "name": "observation_version",
+      "type": "str",
+      "unit": "",
+      "meaning": "policy observation contract the flight used"
+    },
+    {
+      "name": "episode_schema",
+      "type": "str",
+      "unit": "",
+      "meaning": "episodes.csv schema the episode fields were read from"
+    },
+    {
+      "name": "scene",
+      "type": "str",
+      "unit": "",
+      "meaning": "scene identity the flight resolved (for example jwst, simple)"
+    },
+    {
+      "name": "policy",
+      "type": "str",
+      "unit": "",
+      "meaning": "policy that flew the episode (for example scripted, bc, ppo)"
+    },
+    {
+      "name": "render_condition",
+      "type": "str",
+      "unit": "",
+      "meaning": "rendering condition of the run (for example rasterized, path_traced, none)"
+    }
+  ],
+  "episode_fields": [
+    {
+      "name": "episode_id",
+      "type": "int",
+      "unit": "",
+      "meaning": "episode index within the run"
+    },
+    {
+      "name": "seed",
+      "type": "int",
+      "unit": "",
+      "meaning": "episode seed"
+    },
+    {
+      "name": "steps",
+      "type": "int",
+      "unit": "step",
+      "meaning": "control steps flown"
+    },
+    {
+      "name": "duration_s",
+      "type": "float",
+      "unit": "s",
+      "meaning": "simulated episode duration"
+    },
+    {
+      "name": "episode_status",
+      "type": "str",
+      "unit": "",
+      "meaning": "recorder status (completed, interrupted, ...)"
+    },
+    {
+      "name": "termination_reason",
+      "type": "str",
+      "unit": "",
+      "meaning": "why the episode ended"
+    },
+    {
+      "name": "task_success",
+      "type": "bool",
+      "unit": "",
+      "meaning": "mission success flag"
+    },
+    {
+      "name": "final_coverage",
+      "type": "float",
+      "unit": "fraction 0..1",
+      "meaning": "inspected surface fraction at the end"
+    },
+    {
+      "name": "time_to_coverage_target_s",
+      "type": "float|nan",
+      "unit": "s",
+      "meaning": "time to reach the coverage target; nan if never reached"
+    },
+    {
+      "name": "min_range_m",
+      "type": "float",
+      "unit": "m",
+      "meaning": "closest approach to the target origin"
+    },
+    {
+      "name": "standoff_mae_m",
+      "type": "float",
+      "unit": "m",
+      "meaning": "mean absolute standoff error"
+    },
+    {
+      "name": "max_speed_mps",
+      "type": "float",
+      "unit": "m/s",
+      "meaning": "peak linear speed"
+    },
+    {
+      "name": "max_angular_speed_radps",
+      "type": "float",
+      "unit": "rad/s",
+      "meaning": "peak angular speed"
+    },
+    {
+      "name": "path_length_m",
+      "type": "float",
+      "unit": "m",
+      "meaning": "flown path length"
+    },
+    {
+      "name": "translation_effort_ns",
+      "type": "float",
+      "unit": "N*s",
+      "meaning": "translation impulse (effort, not propellant mass)"
+    },
+    {
+      "name": "abort_injected",
+      "type": "bool",
+      "unit": "",
+      "meaning": "an abort was injected this episode"
+    },
+    {
+      "name": "abort_success",
+      "type": "bool",
+      "unit": "",
+      "meaning": "the injected abort completed; false when none was injected"
+    },
+    {
+      "name": "abort_response_time_s",
+      "type": "float|nan",
+      "unit": "s",
+      "meaning": "abort response time; nan when no abort was injected"
+    },
+    {
+      "name": "keepout_violation_count",
+      "type": "int",
+      "unit": "count",
+      "meaning": "steps inside the keep-out zone"
+    },
+    {
+      "name": "corridor_violation_count",
+      "type": "int",
+      "unit": "count",
+      "meaning": "steps outside the approach corridor"
+    },
+    {
+      "name": "velocity_violation_count",
+      "type": "int",
+      "unit": "count",
+      "meaning": "steps above the velocity limit"
+    },
+    {
+      "name": "collision_count",
+      "type": "int",
+      "unit": "count",
+      "meaning": "collisions detected"
+    },
+    {
+      "name": "safety_failed",
+      "type": "bool",
+      "unit": "",
+      "meaning": "any safety failure in the episode"
+    }
+  ]
+}
