@@ -18,6 +18,12 @@ BASELINE_SCHEMA = "g3-qualification-baseline-v1"
 HASHED_FILES = ("telemetry.csv", "episodes.csv")
 
 
+def reference_runs(baseline: dict[str, Any]) -> str | None:
+    """The published folder whose runs are byte-identical to the baseline (small files per run), if recorded."""
+    value = baseline.get("reference_runs")
+    return str(value) if value else None
+
+
 def load_baseline(path: Path | None = None) -> dict[str, Any]:
     """Read and check the pointer; a malformed pointer must fail loudly, never compare against nothing."""
     data = json.loads((path or BASELINE_PATH).read_text(encoding="utf-8"))

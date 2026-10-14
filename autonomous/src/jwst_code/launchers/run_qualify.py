@@ -28,7 +28,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from qualify import recipe, report, runs  # noqa: E402
-from qualify.baseline import load_baseline  # noqa: E402
+from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
@@ -55,6 +55,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Print the commands; submit nothing.")
     parser.add_argument("--poll", type=float, default=30.0, help="Seconds between job polls.")
     parser.add_argument("--activate", default=DEFAULT_ACTIVATE, help="Isaac Lab environment activate script.")
+    parser.add_argument("--campaign", choices=sorted(recipe.CAMPAIGNS), default=None,
+                        help="Measure one capability at the gate's scale (100 seeds per scene) instead of qualifying: "
+                             "flights are judged for information and compared with the reference runs, never byte for byte.")
+    parser.add_argument("--reference", default=None,
+                        help="Folder of reference runs (<scene>-<seed>/episodes.csv ...) for a campaign; default from baseline.json.")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
                         help="Most unfinished flight submissions held at once (the member QOS allows 24 submitted jobs; "
                              "the driver, the smokes and the drift check need the rest).")
@@ -93,6 +98,8 @@ class Qualifier:
         self.root = scratch / f"{self.identity['head'] or 'unknown'}_{stamp}"
         self.level = recipe.level(args.level, full=args.full)
         self.baseline = load_baseline()
+        reference = args.reference or reference_runs(self.baseline)
+        self.reference = Path(reference) if reference else None
         self.status = {
             "schema": report.STATUS_SCHEMA, "branch": args.branch or self.identity["branch"], "level": args.level,
             "full": args.full, "identity": self.identity, "baseline": self.baseline["baseline"],
@@ -195,27 +202,14 @@ class Qualifier:
             reading = runs.read_run(self.root / flight.directory)
             judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
             records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
-                                    "judgement": judgement, "measure": read_measure(self.root / flight.directory)}
+                                    "judgement": judgement, "measure": read_measure(self.root / flight.directory),
+                                    "metrics": runs.campaign_metrics(reading)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
 
-    def run_flights(self) -> None:
-        reach, rest = recipe.reachability_flights(), [f for f in self.level.flights if f.seed != recipe.REACHABILITY_SEED]
-        # (a) the measurement flights, on the partition exempt from the plan gate
-        jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
-        self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
-        self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
-        self.checkpoint()
-        self.wait(list(jobs.values()), timeout_s=2 * 3600)
-        block = self.read_flights(reach, jobs)
-        self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
-        self.checkpoint()
-        for name, record in block["runs"].items():
-            if not self.args.dry_run:
-                self.say(f"{name}: {'green' if record['judgement']['green'] else 'NOT green'} "
-                         f"byte-identical={record['judgement']['byte_identical']} {record['judgement']['reasons']}")
-        # (b) plans from the measured walls, then the rest on batch, and the smokes on interactive
-        comments = {}
+    def plans_from(self, reach, block, jobs) -> dict[str, str]:
+        """Write one plan per scene from the measured walls and VRAM; return the --comment values the plan gate accepts."""
+        comments: dict[str, str] = {}
         for flight in reach:
             measure = block["runs"][flight.name]["measure"] or {}
             wall, vram = int(measure.get("wall_s") or 0), int(measure.get("vram_mib") or 0)
@@ -233,6 +227,65 @@ class Qualifier:
                 continue
             write_plan(plan_path, scene=flight.scene, wall_s=wall, vram_mib=vram, source_job=str(jobs[flight.name]))
             comments[flight.scene] = self.slurm.plan_comment(plan_path)
+        return comments
+
+    def run_campaign(self) -> None:
+        """Fly one capability at the gate's seeds and compare its metrics with the reference runs."""
+        campaign = recipe.CAMPAIGNS[self.args.campaign]
+        flights = campaign.flights()
+        reach = [f for f in flights if f.seed == recipe.REACHABILITY_SEED]
+        rest = [f for f in flights if f.seed != recipe.REACHABILITY_SEED]
+        self.status["campaign"] = {"name": campaign.name, "scenes": list(campaign.scenes), "extra_args": list(campaign.extra_args),
+                                   "survey_mode": campaign.survey_mode, "note": campaign.note,
+                                   "reference": str(self.reference) if self.reference else None}
+        jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
+        self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
+        self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
+        self.checkpoint()
+        self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        block = self.read_flights(reach, jobs)
+        comments = self.plans_from(reach, block, jobs)
+        rest = [f for f in rest if f.scene in comments]
+        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                             window=self.args.window, timeout_s=12 * 3600)
+        self.say(f"submitted {len(rest_jobs)} campaign flights (window {self.args.window})")
+        self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
+        self.checkpoint()
+        self.wait(list(rest_jobs.values()), timeout_s=12 * 3600)
+        all_jobs = {**jobs, **rest_jobs}
+        self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
+        if self.args.dry_run:
+            return
+        campaign_rows = {name: record["metrics"] for name, record in self.status["levels"]["flights"]["runs"].items()}
+        reference_rows: dict[str, dict] = {}
+        if self.reference and self.reference.is_dir():
+            for flight in reach + rest:
+                run_dir = self.reference / flight.directory
+                if (run_dir / "episodes.csv").is_file():
+                    reference_rows[flight.name] = runs.campaign_metrics(runs.read_run(run_dir))
+        self.status["campaign"]["reference_count"] = len(reference_rows)
+        self.status["campaign"]["comparison"] = report.campaign_comparison(campaign_rows, reference_rows) if reference_rows else []
+        at_bar = [n for n, r in self.status["levels"]["flights"]["runs"].items() if r["judgement"]["green"]]
+        self.say(f"campaign flights complete: {len(at_bar)}/{len(flights)} at the gate's bar; reference runs read: {len(reference_rows)}")
+        self.checkpoint()
+
+    def run_flights(self) -> None:
+        reach, rest = recipe.reachability_flights(), [f for f in self.level.flights if f.seed != recipe.REACHABILITY_SEED]
+        # (a) the measurement flights, on the partition exempt from the plan gate
+        jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
+        self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
+        self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
+        self.checkpoint()
+        self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        block = self.read_flights(reach, jobs)
+        self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
+        self.checkpoint()
+        for name, record in block["runs"].items():
+            if not self.args.dry_run:
+                self.say(f"{name}: {'green' if record['judgement']['green'] else 'NOT green'} "
+                         f"byte-identical={record['judgement']['byte_identical']} {record['judgement']['reasons']}")
+        # (b) plans from the measured walls, then the rest on batch, and the smokes on interactive
+        comments = self.plans_from(reach, block, jobs)
         rest = [f for f in rest if f.scene in comments]
         rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
                              window=self.args.window, timeout_s=(12 if self.args.full else 3) * 3600)
@@ -264,26 +317,31 @@ class Qualifier:
     # -- all ------------------------------------------------------------------------------------------------
     def run(self) -> int:
         self.say(f"tree {self.tree} head {self.identity['head']} branch {self.status['branch']} "
-                 f"modified {self.identity['modified']} level {self.args.level}{' full' if self.args.full else ''}")
+                 f"modified {self.identity['modified']} " + (f"campaign {self.args.campaign}" if self.args.campaign else
+                 f"level {self.args.level}{' full' if self.args.full else ''}"))
         if self.identity["modified"] and not self.args.allow_dirty:
             self.say("the tree has uncommitted changes; commit them or pass --allow-dirty")
             return 2
         if not self.args.dry_run:
             self.root.mkdir(parents=True, exist_ok=True)
         self.checkpoint()
-        if self.level.tests:
-            self.run_tests()
-        if self.level.cli:
-            self.run_cli()
-        if self.level.flights:
-            self.run_flights()
+        if self.args.campaign:
+            self.run_campaign()
+        else:
+            if self.level.tests:
+                self.run_tests()
+            if self.level.cli:
+                self.run_cli()
+            if self.level.flights:
+                self.run_flights()
         if self.args.dry_run:
             self.say("dry run complete; nothing was submitted")
             return 0
         report.finalize(self.status)
         report.write_status(self.root, self.status)   # the verdict is on disk before any copy to the team folder
         if self.args.publish:
-            destination = report.TEAM_ROOT / self.identity["head"]
+            destination = report.TEAM_ROOT / (f"{self.identity['head']}_campaign-{self.args.campaign}" if self.args.campaign
+                                              else self.identity["head"])
             try:
                 report.publish(self.root, destination, execute=self.execute)
                 self.status["published"] = str(destination)
@@ -295,7 +353,7 @@ class Qualifier:
                 self.say(f"publish failed; the results stay in scratch: {error}")
         self.say(f"verdict {self.status['verdict']}" + (": " + "; ".join(self.status["reasons"]) if self.status["reasons"] else ""))
         self.say(f"status {self.root / 'latest.json'}")
-        return {"GREEN": 0, "RED": 1, "INCOMPLETE": 2}[self.status["verdict"]]
+        return {"GREEN": 0, "MEASURED": 0, "RED": 1, "INCOMPLETE": 2}[self.status["verdict"]]
 
 
 def main(argv=None, *, execute=None, sleep=time.sleep, log=print) -> int:
