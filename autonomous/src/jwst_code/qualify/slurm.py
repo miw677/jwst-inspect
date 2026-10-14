@@ -67,11 +67,15 @@ class Slurm:
         return states
 
     def wait(self, job_ids: list[str], *, poll_s: float = 30, timeout_s: float = 4 * 3600,
-             progress: Callable[[dict[str, dict[str, Any]]], None] | None = None) -> dict[str, dict[str, Any]]:
-        """Poll sacct until every job is terminal or the timeout passes; return the last states seen."""
+             progress: Callable[[dict[str, dict[str, Any]]], None] | None = None,
+             until_any: bool = False) -> dict[str, dict[str, Any]]:
+        """Poll sacct until every job is terminal (or, with ``until_any``, at least one) or the timeout passes."""
         deadline = time.monotonic() + timeout_s
         states = self.states(job_ids)
-        while any(states.get(j, {}).get("state", "PENDING") not in TERMINAL_STATES for j in job_ids):
+        def waiting():
+            terminal = [states.get(j, {}).get("state", "PENDING") in TERMINAL_STATES for j in job_ids]
+            return not any(terminal) if until_any else not all(terminal)
+        while waiting():
             if time.monotonic() > deadline:
                 break
             self.sleep(poll_s)

@@ -31,11 +31,13 @@ from qualify import recipe, report, runs  # noqa: E402
 from qualify.baseline import load_baseline  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
 from qualify.slurm import (  # noqa: E402
+    TERMINAL_STATES,
     BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
     flight_job, read_measure, run_command, tests_job_argv, write_flight_wrapper, write_plan,
 )
 
 PYTEST_TAIL = re.compile(r"(?:(?P<failed>\d+) failed, )?(?P<passed>\d+) passed")
+DEFAULT_WINDOW = 16          # QOS `normal`: MaxSubmitJobsPU 24 per member, minus the driver and up to seven smokes
 FALLBACK_VRAM_MIB = 666      # the lane campaigns' measured peak when the sampler reads nothing (documented in the plan)
 
 
@@ -53,7 +55,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Print the commands; submit nothing.")
     parser.add_argument("--poll", type=float, default=30.0, help="Seconds between job polls.")
     parser.add_argument("--activate", default=DEFAULT_ACTIVATE, help="Isaac Lab environment activate script.")
-    parser.add_argument("--lanes", type=int, default=4, help="Dependency lanes for the 100-seed gate.")
+    parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
+                        help="Most unfinished flight submissions held at once (the member QOS allows 24 submitted jobs; "
+                             "the driver, the smokes and the drift check need the rest).")
     return parser
 
 
@@ -112,13 +116,13 @@ class Qualifier:
             return "dry"
         return self.slurm.submit(argv, env=env)
 
-    def wait(self, job_ids, *, timeout_s):
+    def wait(self, job_ids, *, timeout_s, until_any=False):
         if self.args.dry_run or not job_ids:
             return {}
         def progress(states):
             done = sum(1 for j in job_ids if states.get(j, {}).get("state") in ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT"))
             self.say(f"{done}/{len(job_ids)} jobs finished")
-        return self.slurm.wait(job_ids, poll_s=self.args.poll, timeout_s=timeout_s, progress=progress)
+        return self.slurm.wait(job_ids, poll_s=self.args.poll, timeout_s=timeout_s, progress=progress, until_any=until_any)
 
     # -- level 1 --------------------------------------------------------------------------------------------
     def run_tests(self) -> None:
@@ -152,19 +156,35 @@ class Qualifier:
         self.checkpoint()
 
     # -- level 3 --------------------------------------------------------------------------------------------
-    def fly(self, flights, *, partition, time_limit, comments=None, lanes=1) -> dict[str, str]:
+    def fly(self, flights, *, partition, time_limit, comments=None, window=None, timeout_s=4 * 3600) -> dict[str, str]:
+        """Submit flights, holding at most ``window`` unfinished submissions at once.
+
+        The member QOS caps submitted jobs (24 on this box), so a 100-seed set cannot be queued up front; when the
+        window is full the driver waits for any flight to finish before submitting the next. Slurm's slice cap
+        already limits how many run at once, so no dependency chains are needed. Dry runs submit nothing to wait on.
+        """
         wrapper = write_flight_wrapper(self.root / "flight.sbatch") if not self.args.dry_run else self.root / "flight.sbatch"
         jobs: dict[str, str] = {}
-        previous: list[str | None] = [None] * max(1, lanes)
-        for index, flight in enumerate(flights):
-            out_dir = self.root / flight.directory
-            argv, env = flight_job(wrapper, self.tree, flight, out_dir, log_path=self.root / f"{flight.directory}.log",
-                                   partition=partition, time_limit=time_limit,
-                                   comment=(comments or {}).get(flight.scene))
-            lane = index % max(1, lanes)
-            if lanes > 1 and previous[lane]:
-                argv.insert(1, f"--dependency=afterany:{previous[lane]}")
-            jobs[flight.name] = previous[lane] = self.submit(argv, env=env)
+        active: dict[str, str] = {}
+        queue = list(flights)
+        limit = None if self.args.dry_run or not window else max(1, window)
+        while queue:
+            while queue and (limit is None or len(active) < limit):
+                flight = queue.pop(0)
+                out_dir = self.root / flight.directory
+                argv, env = flight_job(wrapper, self.tree, flight, out_dir, log_path=self.root / f"{flight.directory}.log",
+                                       partition=partition, time_limit=time_limit,
+                                       comment=(comments or {}).get(flight.scene))
+                jobs[flight.name] = self.submit(argv, env=env)
+                active[jobs[flight.name]] = flight.name
+            if queue:
+                states = self.wait(list(active), timeout_s=timeout_s, until_any=True)
+                finished = [j for j in active if states.get(j, {}).get("state") in TERMINAL_STATES]
+                if not finished:
+                    raise RuntimeError(f"no flight finished within {timeout_s} s while {len(queue)} were still to submit")
+                for job_id in finished:
+                    del active[job_id]
+                self.say(f"{len(jobs)}/{len(flights)} flights submitted, {len(queue)} to go")
         return jobs
 
     def read_flights(self, flights, jobs, *, smoke=False) -> dict:
@@ -214,10 +234,10 @@ class Qualifier:
             write_plan(plan_path, scene=flight.scene, wall_s=wall, vram_mib=vram, source_job=str(jobs[flight.name]))
             comments[flight.scene] = self.slurm.plan_comment(plan_path)
         rest = [f for f in rest if f.scene in comments]
-        lanes = self.args.lanes if len(rest) > 12 else 1
-        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments, lanes=lanes)
+        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                             window=self.args.window, timeout_s=(12 if self.args.full else 3) * 3600)
         smoke_jobs = self.fly(list(self.level.smokes), partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
-        self.say(f"submitted {len(rest_jobs)} batch flights ({lanes} lane(s)) and {len(smoke_jobs)} smokes")
+        self.say(f"submitted {len(rest_jobs)} batch flights (window {self.args.window}) and {len(smoke_jobs)} smokes")
         self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
         self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
         self.checkpoint()

@@ -405,6 +405,26 @@ def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, mo
     assert any("publish failed" in line for line in logs)
 
 
+def test_fly_holds_at_most_the_window_of_unfinished_submissions(tmp_path, short_recipe, monkeypatch):
+    # QOS `normal` allows 24 submitted jobs per member: the full gate must be fed through a window, not queued whole.
+    args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--level", "3", "--full",
+                                                  "--scratch", str(tmp_path / "scratch"), "--poll", "0", "--window", "3"])
+    qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path), sleep=lambda _: None, log=lambda _: None)
+    qualifier.root.mkdir(parents=True)
+    submitted, widest = [], []
+    monkeypatch.setattr(qualifier, "submit", lambda argv, env=None: submitted.append(env["SEED"]) or f"j{len(submitted)}")
+    def wait(job_ids, *, timeout_s, until_any=False):
+        widest.append(len(job_ids)); assert until_any
+        return {job_ids[0]: {"state": "COMPLETED"}}                 # the oldest unfinished flight lands
+    monkeypatch.setattr(qualifier, "wait", wait)
+    flights = recipe.gate_flights("jwst")[:10]
+    jobs = qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3)
+    assert len(jobs) == 10 and submitted == [str(f.seed) for f in flights] and max(widest) == 3 and len(widest) == 7
+    monkeypatch.setattr(qualifier, "wait", lambda job_ids, **kw: {j: {"state": "RUNNING"} for j in job_ids})
+    with pytest.raises(RuntimeError, match="no flight finished"):
+        qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3, timeout_s=1)
+
+
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):
     def execute(argv, **kwargs):
         if argv[0] == "git" and argv[3] == "status":
