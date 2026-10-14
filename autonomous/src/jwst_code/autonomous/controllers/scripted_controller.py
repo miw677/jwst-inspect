@@ -40,6 +40,9 @@ class ScriptedFlightController:
             raise ValueError("angular velocity damping gain must be positive")
         if self.mission_cfg.max_torque_nm <= 0 or self.mission_cfg.angular_velocity_limit_radps <= 0:
             raise ValueError("torque and angular speed limits must be positive")
+        if self.policy_cfg.standoff_hold_band_m > self.mission_cfg.standoff_tolerance_m:
+            raise ValueError("standoff_hold_band_m must not exceed mission standoff_tolerance_m: coasting past the "
+                             "tolerance leaves the inspection phase and resets its hold counter")
 
         # World-frame camera-up direction from the preceding target attitude, one (N, 3) batch.
         self._camera_up: torch.Tensor | None = None
@@ -97,7 +100,9 @@ class ScriptedFlightController:
         if band > 0:
             # Coasting orbit: inside the hold band, leave range to coast on the chord and correct only the
             # tangential motion; the full radial correction returns near the band edge.
-            coasting = inspect & (standoff_error.abs() < band)
+            # Never inside the early-escape buffer: the keep-out escape below is a radial request and would be
+            # cancelled with the rest of the radial correction.
+            coasting = inspect & (standoff_error.abs() < band) & (range_m >= mission.keepout_m * 1.25)
             radial_error = (velocity_error * radial).sum(dim=1, keepdim=True) * radial
             velocity_error = torch.where(coasting[:, None], velocity_error - radial_error, velocity_error)
         deadband = self.policy_cfg.velocity_deadband_mps
@@ -315,6 +320,12 @@ class ScriptedFlightController:
         desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
         reference_rate = torch.zeros_like(desired_angular_velocity) if feedforward is None else feedforward
         desired_angular_velocity = desired_angular_velocity + reference_rate
+        if feedforward is not None:
+            # The PD request was capped before the feedforward was added; keep the sum within the mission's
+            # angular-speed limit so the orbit-rate term cannot push a slew into a violation.
+            rate_norm = torch.linalg.norm(desired_angular_velocity, dim=1, keepdim=True)
+            desired_angular_velocity = desired_angular_velocity * (
+                self.mission_cfg.angular_velocity_limit_radps / rate_norm.clamp_min(1e-12)).clamp(max=1.0)
 
         torque = self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
         deadband_rad = math.radians(self.policy_cfg.attitude_deadband_deg)

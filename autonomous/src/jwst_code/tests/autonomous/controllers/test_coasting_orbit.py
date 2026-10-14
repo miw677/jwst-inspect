@@ -4,6 +4,7 @@ from autonomous.controllers.scripted_controller import ScriptedFlightController
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.environment.definitions import ScriptedControllerConfig
 from autonomous.environment.definitions import build_observation
+import math
 import pytest
 import torch
 
@@ -29,13 +30,45 @@ def _force(policy, monkeypatch, *, position=(26.0, 0.0, 0.0), inspect=True):
 
 
 def test_hold_band_ignores_the_radial_error_only_inside_the_band_during_inspection(monkeypatch):
-    # FreeFlyerConfig standoff is 25 m, so 26 m is 1 m out.
-    band = ScriptedControllerConfig(standoff_hold_band_m=1.5)
-    coasting = _force(band, monkeypatch)
+    # FreeFlyerConfig standoff is 25 m, so 25.5 m is 0.5 m out; the band may not exceed the 1 m standoff tolerance.
+    band = ScriptedControllerConfig(standoff_hold_band_m=0.8)
+    coasting = _force(band, monkeypatch, position=(25.5, 0.0, 0.0))
     assert coasting[0] == 0 and coasting[1] > 0                      # tangential kept, radial left to coast
-    assert _force(ScriptedControllerConfig(), monkeypatch)[0] < 0      # default corrects the outward drift
-    assert _force(ScriptedControllerConfig(standoff_hold_band_m=0.5), monkeypatch)[0] < 0   # outside the band
-    assert _force(band, monkeypatch, inspect=False)[0] < 0            # approach and holds keep full control
+    assert _force(ScriptedControllerConfig(), monkeypatch, position=(25.5, 0.0, 0.0))[0] < 0   # default corrects
+    assert _force(ScriptedControllerConfig(standoff_hold_band_m=0.3), monkeypatch,
+                  position=(25.5, 0.0, 0.0))[0] < 0                  # outside the band
+    assert _force(band, monkeypatch, position=(25.5, 0.0, 0.0), inspect=False)[0] < 0   # approach and holds
+
+
+def test_hold_band_never_covers_the_keep_out_escape_buffer(monkeypatch):
+    # keepout 20 m: the escape kick fires below 25 m, inside the inner half of any band around the 25 m standoff.
+    band = ScriptedControllerConfig(standoff_hold_band_m=0.8)
+    assert _force(band, monkeypatch, position=(24.8, 0.0, 0.0))[0] < 0   # radial correction kept in the buffer
+    assert _force(band, monkeypatch, position=(25.2, 0.0, 0.0))[0] == 0  # coasting just outside it
+
+
+def test_hold_band_is_validated_against_the_standoff_tolerance():
+    mission = FreeFlyerConfig()
+    ScriptedFlightController(mission, ScriptedControllerConfig(standoff_hold_band_m=mission.standoff_tolerance_m))
+    with pytest.raises(ValueError, match="standoff_hold_band_m"):
+        ScriptedFlightController(mission, ScriptedControllerConfig(standoff_hold_band_m=mission.standoff_tolerance_m + 0.1))
+
+
+def test_feedforward_sum_stays_within_the_angular_speed_limit():
+    mission = FreeFlyerConfig()
+    controller = ScriptedFlightController(mission, ScriptedControllerConfig(pointing_rate_feedforward=1.0))
+    requests = []
+    original = controller.torque_for_angular_velocity
+    controller.torque_for_angular_velocity = (
+        lambda obs, request, **kw: requests.append(request.clone()) or original(obs, request, **kw))
+    quarter_turn = torch.tensor([[0.0, 0.0, math.sin(math.pi / 4), math.cos(math.pi / 4)]], dtype=torch.float64)
+    controller.torque_for_attitude(_observation(), quarter_turn)                                  # capped PD request
+    controller.torque_for_attitude(_observation(), quarter_turn,
+                                   feedforward=torch.tensor([[0.0, 0.0, 0.1]], dtype=torch.float64))
+    capped, summed = (torch.linalg.norm(r, dim=1)[0] for r in requests)
+    assert capped <= mission.angular_velocity_limit_radps + 1e-12
+    assert summed <= mission.angular_velocity_limit_radps + 1e-12
+    assert summed > capped - 1e-12                                     # the feedforward was not simply dropped
 
 
 def test_feedforward_requests_the_sightline_turn_rate():
