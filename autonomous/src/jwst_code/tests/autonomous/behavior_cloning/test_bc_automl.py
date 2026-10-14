@@ -124,3 +124,22 @@ def test_five_layer_mlp_trains_with_expanded_causal_windows(tmp_path, history):
     prediction = model(torch.zeros(1, history * 44))
     assert prediction.shape == (1, 6) and torch.isfinite(prediction).all() and prediction.abs().max() <= 1
     assert payload['hidden_sizes'] == [32] * 5
+
+
+def test_published_candidate_keeps_its_training_environment_record(tmp_path):
+    """publish_candidate copies training_env.json with the model, and still works for older candidates."""
+    from autonomous.behavior_cloning.p3_automl_search import publish_candidate
+
+    source = tmp_path / "candidate"
+    source.mkdir()
+    for name, text in (("policy.pt", "weights"), ("training_report.json", "{}"),
+                       ("bc_run_config.json", '{"controller": "bc", "checkpoint": "old"}'),
+                       ("training_env.json", '{"render_condition": "not_in_loop"}')):
+        (source / name).write_text(text, encoding="utf-8")
+    publish_candidate(source, tmp_path / "model")
+    assert json.loads((tmp_path / "model/training_env.json").read_text()) == {"render_condition": "not_in_loop"}
+    assert json.loads((tmp_path / "model/bc_run_config.json").read_text())["checkpoint"] == str(
+        (tmp_path / "model/policy.pt").resolve())
+    (source / "training_env.json").unlink()
+    publish_candidate(source, tmp_path / "older")
+    assert (tmp_path / "older/policy.pt").is_file() and not (tmp_path / "older/training_env.json").exists()
