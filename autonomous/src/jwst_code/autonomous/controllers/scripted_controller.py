@@ -11,6 +11,8 @@ physics stepping, scene loading or image capture.
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 from autonomous.environment.definitions import (
@@ -90,8 +92,20 @@ class ScriptedFlightController:
             radial, range_m, standoff_error, abort, inspect, navigation_goal,
             flight_phase=flight_phase, orbit_normal=orbit_normal, hover_position_m=hover_position_m,
         )
-        acceleration = self.policy_cfg.velocity_gain_per_s * (desired_velocity - velocity)
+        velocity_error = desired_velocity - velocity
+        deadband = self.policy_cfg.velocity_deadband_mps
+        if deadband > 0:
+            # Coast while the error is below what the valves can usefully correct (propellant saving). Only during
+            # inspection: abort, return and hover must settle within settled_speed_tolerance_mps, which a deadband
+            # above that tolerance would otherwise prevent for good.
+            coast = inspect & (torch.linalg.norm(velocity_error, dim=1) < deadband)
+            velocity_error = torch.where(coast[:, None], torch.zeros_like(velocity_error), velocity_error)
+        acceleration = self.policy_cfg.velocity_gain_per_s * velocity_error
         normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
+        if deadband > 0:
+            # Saturate as a vector so thrust keeps the requested direction; per-axis clipping turns every
+            # saturated request into a diagonal (+-1, +-1, +-1) that the valves then share three ways.
+            normalized_force = normalized_force / normalized_force.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
 
         # Assemble force and attitude-control torque, each with per-axis actuator limits.
         action = obs.new_zeros((obs.shape[0], ACTION_SIZE))
@@ -281,7 +295,17 @@ class ScriptedFlightController:
         )
         desired_angular_velocity = self._compute_target_angular_velocity(orientation_error, remaining_angle)
 
-        return self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
+        torque = self.torque_for_angular_velocity(observation, desired_angular_velocity, current_quaternion=current)
+        deadband_rad = math.radians(self.policy_cfg.attitude_deadband_deg)
+        if deadband_rad > 0:
+            # Coast while the attitude error is inside the deadband and the body is barely turning (propellant
+            # saving). The turn rate is compared with zero, not with the PD request, which is itself
+            # proportional to the error and would keep the valves pulsing inside the deadband.
+            angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * self.mission_cfg.angular_velocity_limit_radps
+            turning = torch.linalg.norm(angular_velocity, dim=1)
+            quiet = (remaining_angle[:, 0] < deadband_rad) & (turning < self.policy_cfg.angular_rate_deadband_radps)
+            torque = torch.where(quiet[:, None], torch.zeros_like(torque), torque)
+        return torque
 
     def torque_for_angular_velocity(
         self, observation: torch.Tensor, desired_angular_velocity: torch.Tensor,
@@ -315,6 +339,9 @@ class ScriptedFlightController:
             )
             torque_world = rotate_vectors_xyzw(current, torque_body)
         normalized_torque = torque_world / mission.max_torque_nm
+        if self.policy_cfg.attitude_deadband_deg > 0:
+            # Propellant-saving mode saturates the torque as a vector, keeping the requested axis (see act()).
+            normalized_torque = normalized_torque / normalized_torque.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
         return normalized_torque.clamp(-1.0, 1.0)
 
     def _compute_target_angular_velocity(

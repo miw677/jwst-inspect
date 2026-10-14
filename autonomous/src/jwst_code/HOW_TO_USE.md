@@ -831,6 +831,20 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
+**Propellant reserve and propellant-saving deadbands (D.6 follow-up).** With the valve model, once the
+remaining propellant falls to `mission.propellant_reserve_fraction` of the initial load (default 0.25; 0 turns
+the rule off), the inspector starts the abort retreat at once (onboard, no comms delay), refuses Return,
+Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
+the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
+`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
+deadbands, all 0 (off) by default, stop the valves pulsing against errors they cannot resolve:
+`--set scripted.velocity_deadband_mps=V` coasts while the velocity error is below V, and
+`scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
+attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
+deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
+diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
+(2 degrees) so images still count.
+
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
 `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
