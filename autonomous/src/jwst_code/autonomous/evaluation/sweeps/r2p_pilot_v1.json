@@ -1,0 +1,13 @@
+{
+  "name": "r2p_pilot_v1",
+  "note": "Proposal for I.2, not yet agreed with the G3-09 owners. BC enters when F.7 publishes a checkpoint; sun angle, materials and anomaly levels enter once the scene offers them as knobs.",
+  "dimensions": {
+    "policy": ["scripted", "bc"],
+    "render": ["rasterized", "path_traced"]
+  },
+  "episodes_per_cell": 100,
+  "max_steps": 8000,
+  "eval_seed_start": 600000,
+  "training_seeds": [],
+  "gpu_slices": 6
+}

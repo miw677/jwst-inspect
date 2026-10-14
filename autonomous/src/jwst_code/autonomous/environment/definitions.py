@@ -82,6 +82,8 @@ CLOSE_UP_STEP_FIELDS = (
 MANEUVER_EVENT_FIELDS = tuple(
     f"{prefix}_{outcome}_event" for prefix in MANEUVER_EVENT_PREFIXES for outcome in ("completed", "failed")
 )
+# Propellant-reserve markers (telemetry.jsonl only): the rule is active, and the step it triggered.
+RESERVE_STEP_FIELDS = ("propellant_reserve_active", "propellant_reserve_event")
 
 
 class TerminationCode(IntEnum):
@@ -94,6 +96,7 @@ class TerminationCode(IntEnum):
     RECOVERY_FAILED = 6
     COLLISION = 7
     INVALID_STATE = 8
+    PROPELLANT_RESERVE = 9
 
 
 TERMINATION_NAMES = {
@@ -106,6 +109,7 @@ TERMINATION_NAMES = {
     TerminationCode.RECOVERY_FAILED: "recovery_failed",
     TerminationCode.COLLISION: "collision",
     TerminationCode.INVALID_STATE: "invalid_state",
+    TerminationCode.PROPELLANT_RESERVE: "propellant_reserve",
 }
 
 
@@ -221,6 +225,12 @@ class FreeFlyerConfig:
     observation_delay_steps: int = 0
     command_delay_steps: int = 0
 
+    # Propellant reserve (D.6 follow-up). With a valve model, once the remaining propellant falls to this fraction
+    # of the initial load, the inspector starts the abort retreat (no return, no new inspection) and the run ends
+    # as "propellant_reserve" on reaching the holding orbit, instead of emptying the tank near the target.
+    # 0 disables the rule; ideal actuation carries no propellant, so the rule never applies to it.
+    propellant_reserve_fraction: float = 0.25
+
     # Relative motion about the target (E.1). "none" keeps free-space dynamics; "cw" adds the Hill/Clohessy-Wiltshire
     # gravity-gradient and Coriolis acceleration for mean motion cw_mean_motion_radps. The Hill frame's radial and
     # along-track axes are given in world axes; cross-track completes the right-handed frame (radial x along-track).
@@ -289,6 +299,8 @@ class FreeFlyerConfig:
         for name in ("observation_delay_steps", "command_delay_steps"):
             if type(getattr(self, name)) is not int or getattr(self, name) < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
+        if not np.isfinite(self.propellant_reserve_fraction) or not 0 <= self.propellant_reserve_fraction < 1:
+            raise ValueError("propellant_reserve_fraction must be in [0, 1)")
 
         # Relative-motion model and Hill frame.
         if self.relative_motion_model not in ("none", "cw"):
@@ -395,6 +407,34 @@ class ScriptedControllerConfig:
     # Attitude: pointing response and angular-velocity feedback.
     attitude_gain_per_s2: float = 0.80
     angular_velocity_gain_per_s: float = 1.20
+
+    # Propellant saving (D.6 follow-up), all 0 = off. Inside a deadband the controller commands nothing and
+    # coasts, instead of pulsing valves on every step against errors the valves cannot resolve: translation
+    # while the velocity error is below velocity_deadband_mps; attitude while the attitude error is below
+    # attitude_deadband_deg and the body turns slower than angular_rate_deadband_radps (both must be set).
+    # A channel with its deadband set also saturates as a vector, keeping the requested direction.
+    velocity_deadband_mps: float = 0.0
+    attitude_deadband_deg: float = 0.0
+    angular_rate_deadband_radps: float = 0.0
+
+    # Coasting orbit (D.6 follow-up), all 0 = off. standoff_hold_band_m: during inspection, inside this distance of
+    # the standoff the radial part of the velocity error is ignored, so the inspector coasts on straight chords and
+    # corrects range only near the band edge. pointing_rate_feedforward (0-1): add that fraction of the sightline's
+    # own turn rate, (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it.
+    standoff_hold_band_m: float = 0.0
+    pointing_rate_feedforward: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Check the propellant-saving settings; the remaining fields are checked by the run configuration."""
+        if not 0 <= self.pointing_rate_feedforward <= 1:
+            raise ValueError("pointing_rate_feedforward must be between 0 and 1")
+        for name in ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps",
+                     "standoff_hold_band_m", "pointing_rate_feedforward"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not np.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
+        if (self.attitude_deadband_deg > 0) != (self.angular_rate_deadband_radps > 0):
+            raise ValueError("attitude_deadband_deg and angular_rate_deadband_radps are set together")
 
 
 # ========================================================================================================

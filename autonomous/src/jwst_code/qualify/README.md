@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 1 | the package test suite on the CPU lane | 3 min |
 | 2 | level 1 + Haibin's unified CLI driven as a member would, against this checkout (`--capabilities`, a dry run of a scripted headless flight, `--list`; `--cli-flight` adds a real flight the CLI submits itself) | + 1 min |
-| 3 | levels 1–2 + the nine gate flights at the recorded bar (seed 50 and the seven drift seeds on both scenes), each compared byte for byte with the baseline, + one smoke per optional capability or alternative configuration (valves and the propellant ledger, comms delays with an injected abort, Clohessy-Wiltshire forces followed by the drift check, the `regions` survey mode, the Roman scene, the U2 handoff export, a close-up inspection scheduled at step 900) | + 35 min |
+| 3 | levels 1–2 + the nine gate flights at the recorded bar (seed 50 and the seven drift seeds on both scenes), each compared byte for byte with the baseline, + one smoke per optional capability or alternative configuration (valves and the propellant ledger, comms delays with an injected abort, Clohessy-Wiltshire forces followed by the drift check, the `regions` survey mode, the Roman scene, the U2 handoff export, the valve vehicle with the propellant-saving deadbands, a close-up inspection scheduled at step 900) | + 40 min |
 | 3 `--full` | + the 100-seed gate on both scenes, in dependency lanes on `batch` | + 5 h |
 
 ```bash

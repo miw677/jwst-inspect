@@ -51,6 +51,10 @@ CADENCES = (1, 10, 50, 100)
 SCRIPTED_RANGES = {
     **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "scripted"},
     "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
+    # Propellant-saving deadbands (0 = off), D.6 follow-up.
+    "velocity_deadband_mps": (0, 0.1), "attitude_deadband_deg": (0, 10), "angular_rate_deadband_radps": (0, 0.1),
+    # Coasting orbit (0 = off), D.6 follow-up.
+    "standoff_hold_band_m": (0, 5), "pointing_rate_feedforward": (0, 1),
 }
 LEGACY_SCRIPTED_RANGES = {
     "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),
@@ -67,6 +71,7 @@ LEGACY_MISSION_RANGES = {
 MISSION_RANGES = {
     **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "mission"},
     "max_thrust_n": (0.5, 1), "max_torque_nm": (0.05, 0.1),
+    "propellant_reserve_fraction": (0, 0.9),   # valve propellant kept for the retreat; 0 = rule off
 }
 REWARD_RANGES = {
     "coverage": (0, 20), "standoff": (0, 2), "effort": (0, 0.2),
@@ -161,6 +166,7 @@ def validate_config(raw, *, check_files=False):
         _apply_linked_motion_settings(config)
     _validate_capture_settings(config)
     _validate_asset_paths(config, check_files=check_files)
+    ScriptedControllerConfig(**config["scripted"])   # pairing rules of the propellant-saving deadbands
     return config
 
 

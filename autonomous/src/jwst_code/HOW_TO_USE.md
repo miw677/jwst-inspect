@@ -831,6 +831,27 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
+**Propellant reserve and propellant-saving deadbands (D.6 follow-up).** With the valve model, once the
+remaining propellant falls to `mission.propellant_reserve_fraction` of the initial load (default 0.25; 0 turns
+the rule off), the inspector starts the abort retreat at once (onboard, no comms delay), refuses Return,
+Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
+the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
+`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
+deadbands, all 0 (off) by default, stop the valves pulsing against errors they cannot resolve:
+`--set scripted.velocity_deadband_mps=V` coasts while the velocity error is below V, and
+`scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
+attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
+deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
+diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
+(2 degrees) so images still count.
+Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
+error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
+corrects range near the band edge (the controller rejects a band above `standoff_tolerance_m`, since coasting
+past it drops the phase back to approach, and never coasts inside the keep-out escape buffer);
+`scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the attitude
+request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate; the summed
+turn-rate request stays within `angular_velocity_limit_radps`.
+
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
 `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
@@ -1171,6 +1192,62 @@ If BC reports an Isaac startup timeout, inspect the affected `worker.log`. Start
 flight status is published; it does not shorten a flight that has started. Completed artifacts and partial records
 remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
+### 2.9 Safety reports and the R2P gap
+
+`launchers.run_report` turns saved flights into a report. It reads only `metrics/episodes.csv`,
+`manifest.json` and, when present, `telemetry.csv`; it needs no GPU, Isaac or Slurm. Label each run with
+its policy (`bc`, `ppo`, or `scripted` as the coverage-floor reference) and render condition
+(`rasterized` or `path_traced`). Runs are not auto-labelled by condition because flights do not yet record it.
+A policy label that contradicts the manifest's controller, or a condition that contradicts a recorded
+`render_condition`, is refused. Repeat `--run` with several checkpoints of one policy in one condition to get a
+consistency-across-training-seeds table; their R2P gap is then pooled and unpaired.
+
+```bash
+# One policy, one environment:
+python -m launchers.run_report --run bc rasterized /data/scratch/$USER/cli/headless/bc/<flight-id> \
+  --out /data/scratch/$USER/reports/bc_raster
+# R2P for both policies (adds the path-traced − rasterized gap section):
+python -m launchers.run_report \
+  --run bc rasterized <bc-raster> --run bc path_traced <bc-pt> \
+  --run ppo rasterized <ppo-raster> --run ppo path_traced <ppo-pt> \
+  --out /data/scratch/$USER/reports/r2p_bc_ppo
+```
+
+| Output | Contents |
+| --- | --- |
+| `report.md` | At-a-glance table, training environment and seed hygiene, R2P gap per policy (overall and per mission phase), consistency across checkpoints, per-run detail, score method and provenance. |
+| `run_summary.csv` | One row per run with bootstrap CI columns, tail, near-miss and training-relation fields. |
+| `episode_scores.csv` | One row per episode: safety score, its four components, distance, near misses, time to contact, standoff, coverage and abort fields. |
+| `r2p_gap.csv` | Per policy and metric: rasterized, path-traced, gap, 95% CI, pairing and reading. |
+| `r2p_phase_gap.csv` | Per policy and mission phase: step share, standoff MAE, violations and coverage gained in each condition (needs telemetry). |
+| `checkpoint_consistency.csv` | Spread of per-checkpoint means when one policy/condition has several runs. |
+| `r2p_eval_rows.csv` | Rows in the `interface/raster_vs_path_traced_eval.csv` layout. |
+| `report.json` | Settings, input SHA-256 hashes and every summary. |
+
+The **safety score** (0–100) is zero for any episode that enters the keep-out sphere or leaves an abort
+unfinished. Otherwise it is a weighted mean of coverage (0.50), clearance from the keep-out sphere (0.20),
+standoff MAE against the 5% bar (0.15) and speed/spin/corridor/range violations (0.15). Weights and bars are
+environment knobs: `REPORT_COVERAGE_WEIGHT`, `REPORT_CLEARANCE_WEIGHT`, `REPORT_STANDOFF_WEIGHT`,
+`REPORT_MOTION_WEIGHT`, `REPORT_MOTION_VIOLATION_SCALE_STEPS`, `STANDOFF_MAE_FRAC`, `POLICY_COVERAGE_FLOOR_FRAC`,
+`R2P_BOOTSTRAP_N` (≥1000), `REPORT_BOOTSTRAP_LEVEL` and `REPORT_BOOTSTRAP_SEED`. Coverage must keep the largest weight.
+Gaps use the interface convention path-traced − rasterized, are paired by seed when both runs flew the same
+seeds, and are read as degraded/improved only when the 95% bootstrap CI excludes zero. A keep-out entry that
+appears only under path tracing is always marked degraded. With `telemetry.csv` the report adds near misses
+(`REPORT_NEAR_MISS_MARGIN_M`, default 2 m outside keep-out), lowest time to contact, steps at
+`REPORT_NEAR_SPEED_FRAC` of the speed limit, a per-phase breakdown, and the worst-`REPORT_TAIL_FRACTION` tail.
+
+**Training environment.** Flights copy the policy's training record into `manifest.json` (`runtime.training_env`):
+render condition seen in training, observation type, scene, source and train/validation/test seeds. The report
+labels each run in-distribution, transfer, state-only or unknown, and flags evaluation seeds reused from training.
+BC writes the record automatically (inside `policy.pt` and as `training_env.json` beside it; older checkpoints
+derive it from their stored splits). BC and PPO currently read state only, so their record says `not_in_loop`.
+PPO trains outside this package; record each checkpoint once, or its runs show *unknown*:
+
+```bash
+python -m launchers.record_training_env --checkpoint <ppo-run>/model_1500.pt --render-condition not_in_loop \
+  --scene jwst --train-seeds 1 2 3 4 5 --source "Isaac Lab rsl_rl PPO, <commit>, <run id>"
+```
+
 
 ### 2.9 Qualify a checkout against the baseline
 
@@ -1267,6 +1344,28 @@ The requested GPU time applies to the job. Closing the terminal after queued sub
 it; stop the printed owned Slurm job with `scancel <job-id>`. Completed checkpoints remain on disk.
 For a preparation coordinator, its cleanup also cancels its owned measurement/worker jobs. Dependencies
 are checked in the selected environment; this launcher never installs or upgrades packages.
+
+### Long training on the long partition (resumable segments)
+
+A multi-day training runs as a **campaign**: one root, many trainer processes (segments), each resuming from the
+newest durable checkpoint of the previous one. A requeue, a cancelled job or a resubmission of the same root continues
+where it stopped; updates already saved are not trained again.
+
+```bash
+# Create the campaign (CPU, no job). The training flags are the same as run_ppo_training.
+python -m launchers.run_ppo_campaign init --root /data/scratch/$USER/ppo/seed-050 --scene jwst --seed 50 \
+    --total-iterations 4000 --segment-iterations 400 --gpu-slices 4
+# Run it on long with the same slice count and a measured plan; resubmit the same command to continue.
+sbatch --gres=shard:4 --comment="$(jwst-gpu-plan comment plan.json)" -o /data/scratch/$USER/ppo/seed-050/job_%j.log \
+    sbatch/train_ppo_long.sbatch /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign status --root /data/scratch/$USER/ppo/seed-050
+python -m launchers.run_ppo_campaign curves --root /data/scratch/$USER/ppo/seed-050 --out /data/scratch/$USER/ppo/seed-050/curves.csv
+```
+
+Layout: `campaign.json` (request and target), `heartbeat.json` (progress and liveness), `segments/seg_NNN/`
+(an ordinary training run each, plus `segment.json`). **Retention:** `--retain-last N` keeps every segment final
+checkpoint plus the newest N periodic ones and deletes older periodic checkpoints after each segment; the default 0
+keeps every checkpoint. A sweep is one campaign root per seed. Code: `autonomous/ppo/campaign.py`.
 
 ## BC saved results and recovery demonstrations
 
