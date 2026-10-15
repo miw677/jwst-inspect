@@ -235,9 +235,11 @@ class Qualifier:
         flights = campaign.flights()
         reach = [f for f in flights if f.seed == recipe.REACHABILITY_SEED]
         rest = [f for f in flights if f.seed != recipe.REACHABILITY_SEED]
+        reference = Path(self.args.reference) if self.args.reference else (Path(campaign.reference) if campaign.reference else self.reference)
+        self.reference = reference
         self.status["campaign"] = {"name": campaign.name, "scenes": list(campaign.scenes), "extra_args": list(campaign.extra_args),
                                    "survey_mode": campaign.survey_mode, "note": campaign.note,
-                                   "reference": str(self.reference) if self.reference else None}
+                                   "reference": str(reference) if reference else None}
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
