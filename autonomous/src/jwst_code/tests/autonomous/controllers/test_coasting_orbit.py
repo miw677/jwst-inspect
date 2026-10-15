@@ -145,3 +145,22 @@ def test_hold_band_reentry_fraction_is_validated_and_one_means_no_hysteresis(mon
             standoff_hold_band_m=0.8, standoff_hold_band_reentry_fraction=0.0))
     plain = ScriptedControllerConfig(standoff_hold_band_m=0.8, standoff_hold_band_reentry_fraction=1.0)
     assert _force(plain, monkeypatch, position=(25.6, 0.0, 0.0))[0] == 0
+
+
+def test_a_coast_ends_early_enough_to_brake_inside_the_band(monkeypatch):
+    # Drifting outward at 0.3 m/s, 0.3 m from the 0.8 m band edge, cannot stop in time on the 0.5 N / 12 kg vehicle:
+    # the radial correction comes back now, not at the edge (where the chord's outward speed overshot the tolerance).
+    controller = ScriptedFlightController(FreeFlyerConfig(), ScriptedControllerConfig(standoff_hold_band_m=0.8))
+    monkeypatch.setattr(controller, "_compute_target_velocity",
+                        lambda *a, **k: torch.tensor([[0.0, 0.02, 0.0]], dtype=torch.float64))
+
+    def radial(range_m, radial_speed):
+        observation = _observation(position=(range_m, 0.0, 0.0), velocity=(radial_speed, 0.0, 0.0))
+        return float(controller.act(observation, inspection_enabled=True)[0, 0])
+
+    assert radial(25.3, 0.0) == 0           # inside the re-entry band, at rest: coast
+    assert radial(25.5, 0.3) < 0            # still inside the band, but too fast outward to stop before its edge
+    controller.reset()
+    assert radial(25.3, 0.0) == 0
+    assert radial(25.5, 0.005) == 0         # slow drift: room enough to brake, keep coasting
+    assert radial(25.5, -0.3) == 0          # moving back toward the standoff is never a reason to stop coasting

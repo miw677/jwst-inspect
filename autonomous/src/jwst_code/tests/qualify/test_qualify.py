@@ -652,3 +652,17 @@ def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, mon
     assert len(status["levels"]["matrix"]["runs"]) == 8 and site.plan_checks == 1     # one step budget, one plan
     summary = (tmp_path / "team" / "abc1234_matrix" / "summary.md").read_text()
     assert "# Variation matrix" in summary and "| delays+cw | 54 abort |" in summary
+
+
+def test_matrix_only_flies_the_combinations_that_include_the_named_features(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "MATRIX_FEATURES", tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("delays", "cw", "coast")))
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "coast", "--scratch", str(tmp_path / "scratch"),
+                             "--poll", "0"], execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert status["matrix"]["flights"] == 8 and status["matrix"]["only"] == "coast", "\n".join(logs)
+    assert all("coast" in r["features"] for r in status["levels"]["matrix"]["runs"].values())
+    assert (tmp_path / "team" / "abc1234_matrix-coast").is_dir() and code in (0, 1)
+    assert run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "warp", "--scratch", str(tmp_path / "s2")],
+                            execute=FakeSite(tmp_path), log=logs.append) == 2

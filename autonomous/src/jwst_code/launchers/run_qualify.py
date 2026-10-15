@@ -62,6 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--matrix", action="store_true",
                         help="Fly every combination of the optional features (recipe.MATRIX_FEATURES) on a nominal and an "
                              "abort seed, and judge each flight on what every feature it carries must achieve.")
+    parser.add_argument("--matrix-only", default=None, metavar="FEATURE[,FEATURE]",
+                        help="With --matrix: fly only the combinations that include every named feature (re-checking one fix).")
     parser.add_argument("--reference", default=None,
                         help="Folder of reference runs (<scene>-<seed>/episodes.csv ...) for a campaign; default from baseline.json.")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
@@ -283,6 +285,12 @@ class Qualifier:
         One measurement flight per step budget (ideal and valve vehicles differ by 25x) writes the plan for the rest.
         """
         flights = recipe.matrix_flights()
+        if self.args.matrix_only:
+            wanted = {name.strip() for name in self.args.matrix_only.split(",") if name.strip()}
+            unknown = wanted - {f.name for f in recipe.MATRIX_FEATURES}
+            if unknown:
+                raise ValueError(f"--matrix-only names unknown features: {sorted(unknown)}")
+            flights = [f for f in flights if wanted <= set(f.features)]
         budget = lambda flight: f"{flight.scene}:{flight.steps}"
         reach = list({budget(f): f for f in reversed(flights)}.values())          # the first flight of each budget
         rest = [f for f in flights if f not in reach]
@@ -291,7 +299,7 @@ class Qualifier:
                                  "seeds": [list(s) for s in recipe.MATRIX_SEEDS], "scene": recipe.MATRIX_SCENE,
                                  "max_steps": recipe.MAX_STEPS, "valve_max_steps": recipe.VALVE_MAX_STEPS,
                                  "valve_maneuver_steps": recipe.VALVE_MANEUVER_STEPS,
-                                 "flights": len(flights)}
+                                 "flights": len(flights), "only": self.args.matrix_only}
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
         self.status["levels"]["matrix"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
@@ -399,7 +407,7 @@ class Qualifier:
         report.write_status(self.root, self.status)   # the verdict is on disk before any copy to the team folder
         if self.args.publish:
             destination = report.TEAM_ROOT / (f"{self.identity['head']}_campaign-{self.args.campaign}" if self.args.campaign
-                                              else f"{self.identity['head']}_matrix" if self.args.matrix
+                                              else f"{self.identity['head']}_matrix" + (f"-{self.args.matrix_only.replace(',', '+')}" if self.args.matrix_only else "") if self.args.matrix
                                               else self.identity["head"])
             try:
                 report.publish(self.root, destination, execute=self.execute)

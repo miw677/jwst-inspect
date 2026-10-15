@@ -118,8 +118,15 @@ class ScriptedFlightController:
             if self._coasting is None or self._coasting.shape != standoff_error.shape:
                 self._coasting = torch.zeros_like(inspect)
             reentry = band * self.policy_cfg.standoff_hold_band_reentry_fraction
-            inside = standoff_error.abs() < torch.where(self._coasting, torch.full_like(range_m, band),
-                                                        torch.full_like(range_m, reentry))
+            edge = torch.where(self._coasting, torch.full_like(range_m, band), torch.full_like(range_m, reentry))
+            # Braking-aware edge: the coast also ends once the radial speed away from the standoff is more than the
+            # maneuvers' braking rule allows for the room left to the edge. Ending at the edge itself overshot the
+            # standoff tolerance (the chord's outward speed at a 0.8 m edge needs ~0.2 m to stop), which dropped
+            # the phase back to approach outside the corridor (variation matrix, 2026-10-15).
+            away_mps = ((velocity * radial).sum(dim=1) * standoff_error.sign()).clamp_min(0)
+            room_m = (edge - standoff_error.abs()).clamp_min(0)
+            brakeable_mps = self._maneuver_radial_speed(room_m, float("inf")).abs()
+            inside = (standoff_error.abs() < edge) & (away_mps <= brakeable_mps)
             coasting = inspect & inside & (range_m >= mission.keepout_m * 1.25)
             self._coasting = coasting.detach().clone()
             radial_error = (velocity_error * radial).sum(dim=1, keepdim=True) * radial
