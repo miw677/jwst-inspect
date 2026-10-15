@@ -563,14 +563,17 @@ def test_matrix_covers_every_combination_on_both_seeds():
     assert len(flights) == 2 ** len(names) * len(recipe.MATRIX_SEEDS) and len({f.name for f in flights}) == len(flights)
     assert {f.features for f in flights} == {c for size in range(len(names) + 1) for c in combinations(names, size)}
     assert all(f.scene == recipe.MATRIX_SCENE and not f.compare_with_baseline for f in flights)
-    assert all(f.steps == (recipe.VALVE_MAX_STEPS if "valves" in f.features else recipe.MAX_STEPS) for f in flights)
+    for f in flights:
+        expected = (recipe.MAX_STEPS if "valves" not in f.features else recipe.VALVE_MANEUVER_STEPS
+                    if f.abort or "close_up" in f.features else recipe.VALVE_MAX_STEPS)
+        assert f.steps == expected, f.name
     assert all((f.survey_mode == "regions") == ("regions" in f.features) for f in flights)
     assert sum(f.abort for f in flights) == len(flights) // 2
     both = next(f for f in flights if f.features == ("valves", "close_up"))
     assert both.extra_args == ("--published-thrusters", "--close-up-at-step", "900")
     _, env = slurm.flight_job(Path("w"), Path("t"), both, Path("o"), log_path=Path("l"), partition="batch",
                               time_limit="01:00:00")
-    assert env["MAX_STEPS"] == str(recipe.VALVE_MAX_STEPS)
+    assert env["MAX_STEPS"] == str(recipe.VALVE_MANEUVER_STEPS)
 
 
 def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, coverage_ok=True):
@@ -607,6 +610,7 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
 
 def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_recipe, monkeypatch):
     monkeypatch.setattr(recipe, "VALVE_MAX_STEPS", STEPS)
+    monkeypatch.setattr(recipe, "VALVE_MANEUVER_STEPS", STEPS)
     features = tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("valves", "delays", "saver", "close_up"))
     flights = recipe.matrix_flights(features)
     for flight in flights:   # savers burn less than their twins: 0.03 kg without, 0.02 kg with

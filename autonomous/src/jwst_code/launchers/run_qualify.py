@@ -290,6 +290,7 @@ class Qualifier:
                                                "note": f.note} for f in recipe.MATRIX_FEATURES],
                                  "seeds": [list(s) for s in recipe.MATRIX_SEEDS], "scene": recipe.MATRIX_SCENE,
                                  "max_steps": recipe.MAX_STEPS, "valve_max_steps": recipe.VALVE_MAX_STEPS,
+                                 "valve_maneuver_steps": recipe.VALVE_MANEUVER_STEPS,
                                  "flights": len(flights)}
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))

@@ -180,16 +180,29 @@ MATRIX_FEATURES = (
 )
 MATRIX_SCENE = "jwst"                         # the valve model exists only on the Group 1 vehicle
 MATRIX_SEEDS = ((50, False), (54, True))      # a nominal gate seed and the first gate seed with the injected abort
-# The valve vehicle needs far longer than the ideal one: 25 mN valves on 162 kg. Measured on
-# gwen-sarapata/optional-features-followups (see the merge request): the budget a nominal valve flight needs to
-# reach the coverage target, with margin. Ideal-actuation flights keep the gate's MAX_STEPS.
-VALVE_MAX_STEPS = 200_000
+# The valve vehicle needs far longer than the ideal one: 25 mN valves on 162 kg (about 8e-5 m/s^2). Measured on
+# gwen-sarapata/optional-features-followups, seeds 50 and 54 (2026-10-15): a nominal valve flight starts inspecting
+# near step 7,100 and gains coverage at about 0.0083 per 1,000 steps, so it reaches 0.95 near step 111,000; an abort
+# injected at the first inspection step reaches the holding orbit by about step 15,000 and completes by about 18,000.
+# Flights that must reach the coverage target get VALVE_MAX_STEPS; flights that end in the holding orbit (an
+# injected abort, or the close-up's retreat) get VALVE_MANEUVER_STEPS, about twice what they need. Ideal-actuation
+# flights keep the gate's MAX_STEPS.
+VALVE_MAX_STEPS = 140_000
+VALVE_MANEUVER_STEPS = 40_000
 
 
-def matrix_flights(features: tuple[Feature, ...] = MATRIX_FEATURES) -> list[Flight]:
-    """Every subset of ``features`` (the empty one included) on each matrix seed, in a fixed order."""
+def matrix_steps(features: tuple[str, ...], abort: bool) -> int:
+    """The step budget of one matrix flight (0 = the gate's MAX_STEPS)."""
+    if "valves" not in features:
+        return 0
+    return VALVE_MANEUVER_STEPS if abort or "close_up" in features else VALVE_MAX_STEPS
+
+
+def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
+    """Every subset of ``features`` (default MATRIX_FEATURES) on each matrix seed, the empty one included, in a fixed order."""
     from itertools import combinations
 
+    features = MATRIX_FEATURES if features is None else features
     flights = []
     for size in range(len(features) + 1):
         for subset in combinations(features, size):
@@ -199,7 +212,7 @@ def matrix_flights(features: tuple[Feature, ...] = MATRIX_FEATURES) -> list[Flig
             for seed, abort in MATRIX_SEEDS:
                 flights.append(Flight(f"matrix-{'+'.join(names) or 'none'}-{seed:03d}", MATRIX_SCENE, seed, abort=abort,
                                       extra_args=args, compare_with_baseline=False, survey_mode=survey,
-                                      max_steps=VALVE_MAX_STEPS if "valves" in names else 0, features=names))
+                                      max_steps=matrix_steps(names, abort), features=names))
     return flights
 
 
