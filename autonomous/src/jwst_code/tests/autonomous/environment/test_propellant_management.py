@@ -234,10 +234,11 @@ def test_valve_vehicle_saturates_as_a_vector_without_any_deadband(monkeypatch):
     force = controller.act(_observation(cfg=VALVES), inspection_enabled=True)[0, :3]
     assert float(force.abs().max()) == pytest.approx(1.0)
     torch.testing.assert_close(force, torch.tensor([1.0, 0.2, 0.0], dtype=force.dtype))
-    request = torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64)
-    torque = controller.torque_for_angular_velocity(_observation(cfg=VALVES), request)[0]
-    assert float(torque.abs().max()) == pytest.approx(1.0)
-    assert float(torque[1] / torque[0]) == pytest.approx(0.2, rel=1e-6)
+    ideal = ScriptedFlightController(inspector_mission(FreeFlyerConfig()), ScriptedControllerConfig())
+    monkeypatch.setattr(ideal, "_compute_target_velocity",
+                        lambda *a, **k: torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64))
+    clipped = ideal.act(_observation(cfg=ideal.mission_cfg), inspection_enabled=True)[0, :3]
+    torch.testing.assert_close(clipped, torch.tensor([1.0, 1.0, 0.0], dtype=clipped.dtype))   # ideal path unchanged
 
 
 def test_attitude_deadband_must_stay_below_the_camera_alignment_tolerance():
@@ -320,3 +321,30 @@ def test_a_reserve_reached_while_a_recovery_returns_turns_it_back_to_the_holding
     assert rows[triggered]["phase"] == "abort"
     assert recovery[-1] == "completed" and bool(terminated[0])
     assert rows[-1]["termination_reason"] == "propellant_reserve" and rows[-1]["phase"] == "outer_orbit"
+
+
+def test_valve_inspection_requests_only_the_radial_speed_it_can_brake():
+    # Ideal vehicle: the proportional range request (0.35/s x error). Valve vehicle: the maneuvers' braking rule, so
+    # a 0.5 m range error asks for a few mm/s instead of the 0.175 m/s that overshot the band on the valves.
+    def radial_request(mission, error_m):
+        controller = ScriptedFlightController(mission, ScriptedControllerConfig())
+        position = torch.tensor([[mission.standoff_m + error_m, 0.0, 0.0]], dtype=torch.float64)
+        radial = position / position.norm(dim=1, keepdim=True)
+        rng = position.norm(dim=1)
+        desired = controller._compute_target_velocity(
+            radial, rng, rng - mission.standoff_m, torch.zeros(1, dtype=torch.bool), torch.ones(1, dtype=torch.bool),
+            torch.tensor([[0.0, 1.0, 0.0]], dtype=torch.float64))
+        return float(desired[0, 0]), float(desired[0, 1])
+
+    ideal = inspector_mission(FreeFlyerConfig())
+    ideal_radial, _ = radial_request(ideal, 0.5)
+    assert ideal_radial < 0                                    # inward, toward the standoff
+    braking = ScriptedFlightController(VALVES, ScriptedControllerConfig())._maneuver_radial_speed(
+        torch.tensor([-0.5], dtype=torch.float64), 0.9 * VALVES.velocity_limit_mps)
+    valve_radial, valve_tangent = radial_request(VALVES, 0.5)
+    proportional = -ScriptedControllerConfig().radial_gain_per_s * 0.5
+    assert abs(valve_radial) < abs(proportional) / 10       # far below the proportional request
+    assert valve_tangent > abs(valve_radial)                  # the thrust budget goes to the orbit
+    # The radial term is the braking rule's; the later speed caps scale both terms alike, so their ratio shows it.
+    assert valve_radial / valve_tangent == pytest.approx(float(braking[0]) / ScriptedControllerConfig().orbit_speed_mps,
+                                                         rel=1e-6)

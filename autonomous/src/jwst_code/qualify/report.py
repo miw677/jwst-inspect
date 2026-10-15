@@ -44,7 +44,7 @@ def verdict(status: dict[str, Any]) -> tuple[str, list[str]]:
     cli = status.get("levels", {}).get("cli")
     if cli and cli.get("state") == "red":
         reasons.append(f"cli: {cli.get('reason')}")
-    for section in ("flights", "smokes"):
+    for section in ("flights", "smokes", "matrix"):
         block = status.get("levels", {}).get(section)
         if not block:
             continue
@@ -149,10 +149,46 @@ def render_campaign(status: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_matrix(status: dict[str, Any]) -> str:
+    """The variation-matrix report: one row per combination and seed, with what each feature had to achieve."""
+    ident = status.get("identity", {}); matrix = status.get("matrix", {})
+    names = [f["name"] for f in matrix.get("features", [])]
+    seeds = ", ".join(f"{s} (abort)" if a else str(s) for s, a in matrix.get("seeds", []))
+    lines = [f"# Variation matrix on `{ident.get('head')}` ({status.get('branch', '?')}): **{status.get('verdict')}**", ""]
+    if status.get("reasons"):
+        lines += [f"{len(status['reasons'])} flight(s) not green; reasons per flight in the table.", ""]
+    lines += [f"Every combination of {len(names)} optional features ({', '.join(names)}) on the {matrix.get('scene')} scene, "
+              f"seeds {seeds}: {matrix.get('flights')} flights. Ideal-actuation flights fly {matrix.get('max_steps'):,} steps, "
+              f"valve flights {matrix.get('valve_max_steps'):,}. Tree `{ident.get('tree')}`, head `{ident.get('head')}`, "
+              f"started {status.get('started_at')}, finished {status.get('finished_at')}.", ""]
+    for feature in matrix.get("features", []):
+        switch = " ".join(feature["extra_args"]) or f"survey_mode={feature['survey_mode']}"
+        lines.append(f"- `{feature['name']}`: {feature['note']} (`{switch}`)")
+    block = status.get("levels", {}).get("matrix", {})
+    records = block.get("runs", {})
+    green = sum(1 for r in records.values() if r.get("judgement", {}).get("green"))
+    lines += ["", f"**Flights:** {block.get('state')}, {green}/{len(records)} green", "",
+              "| Features | Seed | Steps | Ended | Coverage | Abort ok | Close-up started/completed/timeout | Reserve fired "
+              "| Propellant (kg) | Events | Reasons |", "| --- |" + " --- |" * 10]
+    for record in records.values():
+        s = record.get("summary", {}); j = record.get("judgement", {}); ev = s.get("step_events") or {}
+        lines.append("| " + " | ".join([
+            "+".join(record.get("features", [])) or "(none)", f"{record.get('seed')}{' abort' if record.get('abort') else ''}",
+            str(s.get("steps")), str(s.get("termination_reason")), _number(s.get("coverage")),
+            str(s.get("abort_success")) if record.get("abort") else "",
+            f"{ev.get('close_up_started_event', '')}/{ev.get('close_up_completed_event', '')}/{ev.get('close_up_timeout_event', '')}",
+            str(ev.get("propellant_reserve_event", "")), _number(s.get("propellant_used_kg"), 4), str(s.get("events")),
+            "; ".join(j.get("reasons", []))]) + " |")
+    lines += ["", f"Outputs: `{status.get('output_root')}`; published: `{status.get('published', '')}`", ""]
+    return "\n".join(lines)
+
+
 def render_summary(status: dict[str, Any]) -> str:
     """A short Markdown summary a merge request can link."""
     if status.get("campaign"):
         return render_campaign(status)
+    if status.get("matrix"):
+        return render_matrix(status)
     ident = status.get("identity", {})
     lines = [f"# Qualification of `{ident.get('head')}` ({status.get('branch', '?')}): **{status.get('verdict')}**", ""]
     if status.get("reasons"):

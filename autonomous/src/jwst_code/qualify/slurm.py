@@ -96,12 +96,13 @@ class Slurm:
 # PLAN JSON (the one-episode plan the lane campaigns carried; same fields as measure/write_plan95_v2.py)
 # =============================================================================
 def write_plan(path: Path, *, scene: str, wall_s: int, vram_mib: int, source_job: str,
-               util_pct: float = 23.0, util_source: str = "") -> dict[str, Any]:
+               util_pct: float = 23.0, util_source: str = "", steps: int | None = None) -> dict[str, Any]:
     """Write a one-episode, one-worker plan from a measured wall and VRAM peak, naming the job they came from."""
     if wall_s <= 0 or vram_mib <= 0:
         raise ValueError("wall_s and vram_mib must be positive measured numbers")
+    steps = steps or recipe.MAX_STEPS
     plan = {
-        "job": (f"G3 qualification: 1 bounded {recipe.MAX_STEPS:,}-step episode (CONTINUOUS=0) on the {scene} scene, "
+        "job": (f"G3 qualification: 1 bounded {steps:,}-step episode (CONTINUOUS=0) on the {scene} scene, "
                 f"one Isaac Sim worker, one job per seed"),
         "gres_shards": GPU_SLICES, "workers": 1, "independent_units": 1,
         "per_worker_vram_mib": {"value": int(vram_mib), "source": (
@@ -109,7 +110,7 @@ def write_plan(path: Path, *, scene: str, wall_s: int, vram_mib: int, source_job
             f"10 s during job {source_job} (qualify_measure.json in its run directory)")},
         "single_worker_profile": {
             "unit_wall_s": {"value": int(wall_s), "source": (
-                f"job {source_job}: one bounded {recipe.MAX_STEPS:,}-step episode on the {scene} scene, launcher wall "
+                f"job {source_job}: one bounded {steps:,}-step episode on the {scene} scene, launcher wall "
                 f"including boot (qualify_measure.json)")},
             "gpu_util_pct": {"value": util_pct, "source": util_source or (
                 "jwst-gpu-preflight probe sm_median during job 8305 (2026-09-28), card shared with the seat only; "
@@ -195,6 +196,7 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
     env.update({
         "TREE": str(tree), "SCENE_SOURCE": scene["scene_source"], "SEED": str(flight.seed),
         "ABORT_EVERY": "1" if flight.abort else "0", "OUT_DIR": str(out_dir), "SURVEY_MODE": flight.survey_mode,
+        "MAX_STEPS": str(flight.steps),
         "EXTRA_ARGS": " ".join(flight.extra_args),
         **({"U2_HANDOFF_ROOT": str(out_dir / "u2_handoff")} if "--u2-handoff" in flight.extra_args else {}),
     })

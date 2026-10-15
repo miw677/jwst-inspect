@@ -31,8 +31,13 @@ EPISODE_FIELDS = (
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
-    "close_up_trigger_step",
+    "close_up_trigger_step", "propellant_reserve_fraction",
 )
+SCRIPTED_FIELDS = ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps",
+                   "standoff_hold_band_m", "pointing_rate_feedforward")
+# One-step markers counted from telemetry.jsonl for the variation matrix (telemetry.csv does not carry them).
+STEP_EVENTS = ("close_up_started_event", "close_up_completed_event", "close_up_aborted_event", "close_up_refused_event",
+               "close_up_fuel_refused_event", "close_up_timeout_event", "propellant_reserve_event")
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -74,6 +79,8 @@ class RunReading:
     hashes: dict[str, str] = field(default_factory=dict)
     ledger: dict[str, Any] | None = None
     drift: dict[str, Any] | None = None
+    scripted: dict[str, Any] = field(default_factory=dict)
+    step_events: dict[str, int] | None = None
 
     @property
     def completed(self) -> bool:
@@ -99,8 +106,27 @@ def validate_u2_package(package: Path) -> dict[str, Any]:
     return {"ran": True, "passed": result.returncode == 0, "counts": counts, "failed": failed}
 
 
-def read_run(directory: Path) -> RunReading:
-    """Read status, gate, the last episode row, the manifest's mission, hashes, the ledger and a drift check."""
+def count_step_events(path: Path) -> dict[str, int] | None:
+    """Count the steps on which each STEP_EVENTS marker is true in a telemetry.jsonl, streaming; None when absent."""
+    if not path.is_file():
+        return None
+    counts = dict.fromkeys(STEP_EVENTS, 0)
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            if '_event": true' not in line:      # most steps carry no marker; skip parsing them
+                continue
+            row = json.loads(line)
+            for name in STEP_EVENTS:
+                counts[name] += row.get(name) is True
+    return counts
+
+
+def read_run(directory: Path, *, step_events: bool = False) -> RunReading:
+    """Read status, gate, the last episode row, the manifest's mission, hashes, the ledger and a drift check.
+
+    ``step_events`` also counts the one-step markers of telemetry.jsonl (the variation matrix's close-up and
+    reserve checks).
+    """
     reading = RunReading(name=directory.name, directory=directory)
     status = _read_json(directory / "status.json")
     if status is None:
@@ -123,6 +149,7 @@ def read_run(directory: Path) -> RunReading:
     if manifest is not None:
         mission = manifest.get("mission") or {}
         reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
+        reading.scripted = {k: ((manifest.get("config") or {}).get("scripted") or {}).get(k) for k in SCRIPTED_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
         reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
         reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
@@ -141,6 +168,8 @@ def read_run(directory: Path) -> RunReading:
         except OSError:
             reading.ledger = None
     reading.drift = _read_json(directory / "drift.json")
+    if step_events:
+        reading.step_events = count_step_events(directory / "telemetry.jsonl")
     return reading
 
 
@@ -181,8 +210,11 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
     return {"green": not reasons, "byte_identical": byte_identical, "reasons": reasons}
 
 
-def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
-    """Judge a capability smoke: it completed, and the output records what the capability claims."""
+def judge_smoke(reading: RunReading, flight: recipe.Flight, others: dict[str, RunReading] | None = None) -> dict[str, Any]:
+    """Judge a capability smoke: it completed, and the output records what the capability claims.
+
+    ``others`` holds the other smokes of the same run, for expectations that compare two flights.
+    """
     reasons: list[str] = []
     if not reading.completed:
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
@@ -202,6 +234,18 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
         used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
         if not (used > 0):
             reasons.append("propellant ledger shows no propellant used")
+    for key, value in expectation.get("scripted", {}).items():
+        if reading.scripted.get(key) != value:
+            reasons.append(f"manifest config.scripted.{key} = {reading.scripted.get(key)!r}, expected {value!r}")
+    if expectation.get("less_propellant_than"):
+        name = expectation["less_propellant_than"]
+        other = (others or {}).get(name)
+        used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
+        reference = _as_float(((other.ledger if other else None) or {}).get("propellant_used_kg"))
+        if not math.isfinite(reference):
+            reasons.append(f"no propellant figure from {name} to compare with")
+        elif not used < reference:
+            reasons.append(f"propellant used {used:.5f} kg is not below {name}'s {reference:.5f} kg")
     for key, value in expectation.get("episode", {}).items():
         if _as_float(reading.episode.get(key)) != float(value):
             reasons.append(f"episodes.csv {key} = {reading.episode.get(key)!r}, expected {value!r}")
@@ -224,6 +268,107 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
                            + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
     return {"green": not reasons, "reasons": reasons}
+
+
+# What each matrix feature must leave in the manifest when it is on, and when it is off (no feature leaks into a
+# flight that did not ask for it). Keys are ("mission"|"scripted"|"thruster", field).
+MATRIX_RECORD = {
+    "valves": ({("thruster", "present"): True}, {("thruster", "present"): False}),
+    "delays": ({("mission", "observation_delay_steps"): 2, ("mission", "command_delay_steps"): 5},
+               {("mission", "observation_delay_steps"): 0, ("mission", "command_delay_steps"): 0}),
+    "cw": ({("mission", "relative_motion_model"): "cw"}, {("mission", "relative_motion_model"): "none"}),
+    "saver": ({("scripted", "velocity_deadband_mps"): 0.002, ("scripted", "attitude_deadband_deg"): 1.0,
+               ("scripted", "angular_rate_deadband_radps"): 0.002},
+              {("scripted", "velocity_deadband_mps"): 0.0, ("scripted", "attitude_deadband_deg"): 0.0,
+               ("scripted", "angular_rate_deadband_radps"): 0.0}),
+    "coast": ({("scripted", "standoff_hold_band_m"): 0.8, ("scripted", "pointing_rate_feedforward"): 1.0},
+              {("scripted", "standoff_hold_band_m"): 0.0, ("scripted", "pointing_rate_feedforward"): 0.0}),
+    "close_up": ({("mission", "close_up_trigger_step"): 900}, {("mission", "close_up_trigger_step"): -1}),
+    "regions": ({("mission", "survey_mode"): "regions"}, {("mission", "survey_mode"): "directional"}),
+}
+# Features that exist to save propellant: with the valve model, a flight with one must burn less per step than the
+# same combination without it.
+PROPELLANT_SAVERS = ("saver", "coast")
+
+
+def _recorded(reading: RunReading, where: str, key: str):
+    if where == "thruster":
+        return reading.thruster_model
+    return (reading.mission if where == "mission" else reading.scripted).get(key)
+
+
+def propellant_rate(reading: RunReading) -> float:
+    """Propellant used per control step (kg); NaN without a valve ledger."""
+    used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
+    steps = _as_float(reading.episode.get("steps"))
+    return used / steps if steps > 0 else math.nan
+
+
+def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) -> dict[str, dict[str, Any]]:
+    """Judge every variation-matrix flight on what each of its features must achieve with the others on.
+
+    Every flight: completed its budget (or stopped on the propellant reserve), zero safety events, each feature
+    recorded on or off as requested. Injected abort: completed. Nominal without a close-up: the coverage target.
+    Close-up, nominal: started once, held to completion, retreat completed. Reserve: if it fired, the run ended on it
+    with the retreat completed. Propellant savers with the valve model: less propellant per step than the same
+    combination without them, on the same seed.
+    """
+    by_key = {(f.features, f.seed): f for f in flights}
+    judged = {}
+    for flight in flights:
+        reading = readings[flight.name]
+        reasons: list[str] = []
+        if not reading.completed:
+            judged[flight.name] = {"green": False, "reasons": [f"not completed (state {reading.state}"
+                                                               f"{': ' + reading.error if reading.error else ''})"]}
+            continue
+        e = reading.episode
+        stopped_on_reserve = e.get("termination_reason") == "propellant_reserve"
+        if int(_as_float(e.get("steps"))) != flight.steps and not stopped_on_reserve:
+            reasons.append(f"steps {e.get('steps')} != {flight.steps} (ended {e.get('termination_reason')!r})")
+        if reading.events or _as_bool(e.get("safety_failed")):
+            reasons.append(f"{reading.events} safety event(s): " + ", ".join(
+                f"{k}={e[k]}" for k in EVENT_FIELDS if _as_float(e.get(k, 0)) > 0))
+        for feature, (on, off) in MATRIX_RECORD.items():
+            for (where, key), value in (on if feature in flight.features else off).items():
+                got = _recorded(reading, where, key)
+                if got != value:
+                    reasons.append(f"{feature} {'on' if feature in flight.features else 'off'}: recorded {key}={got!r}, expected {value!r}")
+        if flight.abort and not (_as_bool(e.get("abort_injected")) and _as_bool(e.get("abort_success"))):
+            reasons.append("injected abort missing or not completed")
+        events = reading.step_events or {}
+        if not flight.abort and "close_up" not in flight.features and not stopped_on_reserve:
+            if _as_float(e.get("final_coverage")) < recipe.COVERAGE_TARGET:
+                reasons.append(f"coverage {_as_float(e.get('final_coverage')):.3f} below {recipe.COVERAGE_TARGET}")
+        if not flight.abort and "close_up" in flight.features:
+            if reading.step_events is None:
+                reasons.append("telemetry.jsonl missing: close-up events not readable")
+            elif events.get("close_up_started_event") != 1 or events.get("close_up_completed_event") != 1:
+                reasons.append(f"close-up started {events.get('close_up_started_event')} / completed "
+                               f"{events.get('close_up_completed_event')} (timeout {events.get('close_up_timeout_event')}, "
+                               f"fuel refused {events.get('close_up_fuel_refused_event')}), expected 1 / 1")
+            elif _as_float(e.get("abort_completed_count")) < 1:
+                reasons.append("the close-up's retreat did not complete")
+        if events.get("close_up_timeout_event"):
+            reasons.append(f"close-up timed out {events['close_up_timeout_event']} time(s) (the hover never settled)")
+        if events.get("propellant_reserve_event") and not (stopped_on_reserve and _as_bool(e.get("abort_success"))):
+            reasons.append(f"the propellant reserve fired but the run ended {e.get('termination_reason')!r} "
+                           f"with abort_success={e.get('abort_success')}")
+        if _as_bool((reading.ledger or {}).get("propellant_exhausted")):
+            reasons.append("propellant exhausted")
+        if "valves" in flight.features:
+            for saver in PROPELLANT_SAVERS:
+                if saver not in flight.features:
+                    continue
+                twin = by_key.get((tuple(f for f in flight.features if f != saver), flight.seed))
+                if twin is None or not readings[twin.name].completed:
+                    reasons.append(f"{saver}: no completed twin without it to compare propellant with")
+                    continue
+                rate, twin_rate = propellant_rate(reading), propellant_rate(readings[twin.name])
+                if not rate < twin_rate:
+                    reasons.append(f"{saver}: {rate * 1e6:.3f} mg/step is not below {twin_rate * 1e6:.3f} mg/step without it")
+        judged[flight.name] = {"green": not reasons, "reasons": reasons}
+    return judged
 
 
 # Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).

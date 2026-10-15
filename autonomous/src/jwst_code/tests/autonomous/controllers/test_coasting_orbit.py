@@ -30,9 +30,10 @@ def _force(policy, monkeypatch, *, position=(26.0, 0.0, 0.0), inspect=True):
 
 
 def test_hold_band_ignores_the_radial_error_only_inside_the_band_during_inspection(monkeypatch):
-    # FreeFlyerConfig standoff is 25 m, so 25.5 m is 0.5 m out; the band may not exceed the 1 m standoff tolerance.
+    # FreeFlyerConfig standoff is 25 m, so 25.3 m is 0.3 m out, inside the 0.4 m re-entry band (0.5 x 0.8 m); the
+    # band may not exceed the 1 m standoff tolerance.
     band = ScriptedControllerConfig(standoff_hold_band_m=0.8)
-    coasting = _force(band, monkeypatch, position=(25.5, 0.0, 0.0))
+    coasting = _force(band, monkeypatch, position=(25.3, 0.0, 0.0))
     assert coasting[0] == 0 and coasting[1] > 0                      # tangential kept, radial left to coast
     assert _force(ScriptedControllerConfig(), monkeypatch, position=(25.5, 0.0, 0.0))[0] < 0   # default corrects
     assert _force(ScriptedControllerConfig(standoff_hold_band_m=0.3), monkeypatch,

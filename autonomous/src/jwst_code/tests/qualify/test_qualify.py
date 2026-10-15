@@ -357,6 +357,7 @@ class FakeSite:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
                 manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
+                manifest.setdefault("config", {}).setdefault("scripted", {n: 0.0 for n in runs.SCRIPTED_FIELDS})
                 manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
@@ -510,3 +511,138 @@ def test_pytest_tail_parser():
     assert run_qualify.parse_pytest_tail("....\n1858 passed, 13 warnings in 141.99s (0:02:21)\n") == (1858, 0)
     assert run_qualify.parse_pytest_tail("3 failed, 1855 passed, 13 warnings in 142.69s\n") == (1855, 3)
     assert run_qualify.parse_pytest_tail("no summary here") == (None, None)
+
+
+# =============================================================================
+# THE STRENGTHENED PROPELLANT-SAVER SMOKE AND THE VARIATION MATRIX
+# =============================================================================
+LEDGER_HEADER = ("episode_id,seed,steps,propellant_model,wet_mass_kg,specific_impulse_s,propellant_initial_kg,"
+                 "thruster_impulse_ns,propellant_used_kg,propellant_remaining_kg,delta_v_used_mps,propellant_exhausted,partial\n")
+
+
+def _with_valves(run_dir: Path, used_kg: float, *, steps: int = STEPS) -> None:
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest["mission"]["thruster_model"] = {"names": ["v1"]}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    (run_dir / "propellant_ledger.csv").write_text(
+        LEDGER_HEADER + f"1,50,{steps},valves,162.1,60.0,2.0,10.0,{used_kg},{2.0 - used_kg},0.05,False,False\n")
+
+
+def _set_scripted(run_dir: Path, **values) -> None:
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    scripted = {name: 0.0 for name in runs.SCRIPTED_FIELDS}
+    scripted.update(values)
+    manifest.setdefault("config", {})["scripted"] = scripted
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_propellant_saver_smoke_needs_its_deadbands_and_less_propellant_than_the_valve_smoke(tmp_path, short_recipe):
+    saver_flight = next(f for f in recipe.SMOKES if f.name == "smoke-propellant-saver")
+    valves = fly(tmp_path / "smoke-valves", seed=50)
+    _with_valves(valves, 0.0266)
+    saver = fly(tmp_path / "smoke-propellant-saver", seed=50)
+    _with_valves(saver, 0.0219)
+    _set_scripted(saver, velocity_deadband_mps=0.002, attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
+    others = {"smoke-valves": runs.read_run(valves)}
+    assert runs.judge_smoke(runs.read_run(saver), saver_flight, others)["green"]
+    _with_valves(saver, 0.0300)                                   # burns more than without the deadbands
+    assert "not below smoke-valves" in " ".join(runs.judge_smoke(runs.read_run(saver), saver_flight, others)["reasons"])
+    _with_valves(saver, 0.0219)
+    _set_scripted(saver)                                          # the deadbands never reached the controller
+    assert "velocity_deadband_mps" in " ".join(runs.judge_smoke(runs.read_run(saver), saver_flight, others)["reasons"])
+    assert "no propellant figure" in " ".join(runs.judge_smoke(runs.read_run(saver), saver_flight, {})["reasons"])
+
+
+def test_matrix_covers_every_combination_on_both_seeds():
+    from itertools import combinations
+
+    flights = recipe.matrix_flights()
+    names = [x.name for x in recipe.MATRIX_FEATURES]
+    assert len(flights) == 2 ** len(names) * len(recipe.MATRIX_SEEDS) and len({f.name for f in flights}) == len(flights)
+    assert {f.features for f in flights} == {c for size in range(len(names) + 1) for c in combinations(names, size)}
+    assert all(f.scene == recipe.MATRIX_SCENE and not f.compare_with_baseline for f in flights)
+    assert all(f.steps == (recipe.VALVE_MAX_STEPS if "valves" in f.features else recipe.MAX_STEPS) for f in flights)
+    assert all((f.survey_mode == "regions") == ("regions" in f.features) for f in flights)
+    assert sum(f.abort for f in flights) == len(flights) // 2
+    both = next(f for f in flights if f.features == ("valves", "close_up"))
+    assert both.extra_args == ("--published-thrusters", "--close-up-at-step", "900")
+    _, env = slurm.flight_job(Path("w"), Path("t"), both, Path("o"), log_path=Path("l"), partition="batch",
+                              time_limit="01:00:00")
+    assert env["MAX_STEPS"] == str(recipe.VALVE_MAX_STEPS)
+
+
+def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, coverage_ok=True):
+    """A real recorder output dressed as a matrix flight: records each feature on or off as requested."""
+    run_dir = fly(root / flight.name, seed=flight.seed, abort=flight.abort, degraded=not coverage_ok)
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    mission = manifest["mission"]
+    mission.update(observation_delay_steps=2 if "delays" in flight.features else 0,
+                   command_delay_steps=5 if "delays" in flight.features else 0,
+                   relative_motion_model="cw" if "cw" in flight.features else "none",
+                   close_up_trigger_step=900 if "close_up" in flight.features else -1,
+                   survey_mode="regions" if "regions" in flight.features else "directional")
+    scripted = {name: 0.0 for name in runs.SCRIPTED_FIELDS}
+    if "saver" in flight.features:
+        scripted.update(velocity_deadband_mps=0.002, attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
+    if "coast" in flight.features:
+        scripted.update(standoff_hold_band_m=0.8, pointing_rate_feedforward=1.0)
+    manifest["config"] = {"scripted": scripted}
+    if leak:
+        mission.update(leak)
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    if "valves" in flight.features:
+        _with_valves(run_dir, used if used is not None else 0.03)
+    marks = dict(events or {})
+    if "close_up" in flight.features and not flight.abort and events is None:
+        marks = {"close_up_started_event": 1, "close_up_completed_event": 1}
+        _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1")
+    with (run_dir / "telemetry.jsonl").open("a", encoding="utf-8") as handle:
+        for name, count in marks.items():
+            for _ in range(count):
+                handle.write(json.dumps({name: True}) + "\n")
+    return run_dir
+
+
+def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "VALVE_MAX_STEPS", STEPS)
+    features = tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("valves", "delays", "saver", "close_up"))
+    flights = recipe.matrix_flights(features)
+    for flight in flights:   # savers burn less than their twins: 0.03 kg without, 0.02 kg with
+        _matrix_run(tmp_path, flight, used=0.02 if "saver" in flight.features else 0.03)
+    readings = {f.name: runs.read_run(tmp_path / f.name, step_events=True) for f in flights}
+    judged = runs.judge_matrix(readings, flights)
+    assert all(j["green"] for j in judged.values()), {k: v for k, v in judged.items() if not v["green"]}
+    # A saver that does not save, a feature leaking into a flight that did not ask for it, a close-up that never
+    # completed, and a nominal flight below the coverage target are each named.
+    saver = next(f for f in flights if f.features == ("valves", "saver") and not f.abort)
+    _matrix_run(tmp_path / "bad", saver, used=0.04)
+    leaked = next(f for f in flights if f.features == ("delays",) and not f.abort)
+    _matrix_run(tmp_path / "bad", leaked, leak={"relative_motion_model": "cw"})
+    close = next(f for f in flights if f.features == ("close_up",) and not f.abort)
+    _matrix_run(tmp_path / "bad", close, events={"close_up_started_event": 1, "close_up_timeout_event": 1})
+    plain = next(f for f in flights if f.features == () and not f.abort)
+    _matrix_run(tmp_path / "bad", plain, coverage_ok=False)
+    bad = {**readings, **{f.name: runs.read_run(tmp_path / "bad" / f.name, step_events=True)
+                          for f in (saver, leaked, close, plain)}}
+    judged = runs.judge_matrix(bad, flights)
+    assert "saver:" in " ".join(judged[saver.name]["reasons"])
+    assert "cw off" in " ".join(judged[leaked.name]["reasons"])
+    reasons = " ".join(judged[close.name]["reasons"])
+    assert "close-up started 1 / completed 0" in reasons and "timed out" in reasons
+    assert "coverage" in " ".join(judged[plain.name]["reasons"])
+    assert sum(not j["green"] for j in judged.values()) == 4
+
+
+def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "MATRIX_FEATURES", tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("delays", "cw")))
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site = FakeSite(tmp_path)
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--matrix", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=site, sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert status["verdict"] == "GREEN" and status["matrix"]["flights"] == 8
+    assert len(status["levels"]["matrix"]["runs"]) == 8 and site.plan_checks == 1     # one step budget, one plan
+    summary = (tmp_path / "team" / "abc1234_matrix" / "summary.md").read_text()
+    assert "# Variation matrix" in summary and "| delays+cw | 54 abort |" in summary

@@ -51,10 +51,16 @@ class Flight:
     compare_with_baseline: bool = True
     drift_check: bool = False
     survey_mode: str = SURVEY_MODE
+    max_steps: int = 0                      # 0 = the recipe's MAX_STEPS
+    features: tuple[str, ...] = ()          # matrix flights: the optional features switched on
 
     @property
     def directory(self) -> str:
         return self.name
+
+    @property
+    def steps(self) -> int:
+        return self.max_steps or MAX_STEPS
 
 
 def reachability_flights() -> list[Flight]:
@@ -103,7 +109,11 @@ SMOKE_EXPECTATIONS = {
     "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
-    "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
+    # The deadbands must be the ones requested, and the same seed must burn less than the valve smoke without them.
+    "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used",
+                               "scripted": {"velocity_deadband_mps": 0.002, "attitude_deadband_deg": 1.0,
+                                            "angular_rate_deadband_radps": 0.002},
+                               "less_propellant_than": "smoke-valves"},
     # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
                        "abort_success": True},
@@ -142,6 +152,55 @@ CAMPAIGNS = {
                         note="the regions survey mode, which Dashboard and CLI users get by default"),
     "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
 }
+
+
+@dataclass(frozen=True)
+class Feature:
+    """One optional flight capability as the variation matrix switches it on."""
+
+    name: str
+    extra_args: tuple[str, ...] = ()
+    survey_mode: str | None = None
+    note: str = ""
+
+
+# The variation matrix (`--matrix`): every combination of these features, each combination flown on a nominal seed
+# and on a seed with the injected abort, judged on what each feature must achieve with all the others on. A new
+# optional feature joins this list in the merge request that adds it (CLAUDE.md, "every variation turned on").
+MATRIX_FEATURES = (
+    Feature("valves", ("--published-thrusters",), note="Group 1's valve model, its propellant ledger and the 0.25 reserve"),
+    Feature("delays", ("--observation-delay-steps", "2", "--command-delay-steps", "5"), note="comms delays"),
+    Feature("cw", ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"), note="Clohessy-Wiltshire relative motion"),
+    Feature("saver", ("--set", "scripted.velocity_deadband_mps=0.002", "--set", "scripted.attitude_deadband_deg=1.0",
+                      "--set", "scripted.angular_rate_deadband_radps=0.002"), note="propellant-saving deadbands"),
+    Feature("coast", ("--set", "scripted.standoff_hold_band_m=0.8", "--set", "scripted.pointing_rate_feedforward=1.0"),
+            note="coasting orbit: standoff hold band and sightline-rate feedforward"),
+    Feature("close_up", ("--close-up-at-step", "900"), note="C.4 close-up scheduled at step 900"),
+    Feature("regions", survey_mode="regions", note="the regions survey"),
+)
+MATRIX_SCENE = "jwst"                         # the valve model exists only on the Group 1 vehicle
+MATRIX_SEEDS = ((50, False), (54, True))      # a nominal gate seed and the first gate seed with the injected abort
+# The valve vehicle needs far longer than the ideal one: 25 mN valves on 162 kg. Measured on
+# gwen-sarapata/optional-features-followups (see the merge request): the budget a nominal valve flight needs to
+# reach the coverage target, with margin. Ideal-actuation flights keep the gate's MAX_STEPS.
+VALVE_MAX_STEPS = 200_000
+
+
+def matrix_flights(features: tuple[Feature, ...] = MATRIX_FEATURES) -> list[Flight]:
+    """Every subset of ``features`` (the empty one included) on each matrix seed, in a fixed order."""
+    from itertools import combinations
+
+    flights = []
+    for size in range(len(features) + 1):
+        for subset in combinations(features, size):
+            names = tuple(f.name for f in subset)
+            args = tuple(token for f in subset for token in f.extra_args)
+            survey = next((f.survey_mode for f in subset if f.survey_mode), SURVEY_MODE)
+            for seed, abort in MATRIX_SEEDS:
+                flights.append(Flight(f"matrix-{'+'.join(names) or 'none'}-{seed:03d}", MATRIX_SCENE, seed, abort=abort,
+                                      extra_args=args, compare_with_baseline=False, survey_mode=survey,
+                                      max_steps=VALVE_MAX_STEPS if "valves" in names else 0, features=names))
+    return flights
 
 
 @dataclass(frozen=True)
