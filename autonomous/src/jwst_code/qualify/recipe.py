@@ -109,6 +109,40 @@ SMOKE_EXPECTATIONS = {
 
 
 @dataclass(frozen=True)
+class Campaign:
+    """A capability measured at the gate's scale: the 100 gate seeds per scene with the capability switched on.
+
+    Campaign flights are never compared byte for byte (the capability changes the flight on purpose); the report
+    compares their metrics with the reference runs of the baseline instead.
+    """
+
+    name: str
+    scenes: tuple[str, ...]
+    extra_args: tuple[str, ...] = ()
+    survey_mode: str = SURVEY_MODE
+    note: str = ""
+
+    def flights(self) -> list[Flight]:
+        return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=self.extra_args,
+                       compare_with_baseline=False, survey_mode=self.survey_mode)
+                for scene in self.scenes for seed in GATE_SEEDS]
+
+
+# One campaign per optional capability or alternative configuration: `python -m launchers.run_qualify --campaign NAME`.
+CAMPAIGNS = {
+    "valves": Campaign("valves", ("jwst",), ("--published-thrusters",),
+                       note="Group 1's published thruster valve model with the propellant ledger and reserve (Group 1 scene only)"),
+    "delays": Campaign("delays", GATE_SCENES, ("--observation-delay-steps", "2", "--command-delay-steps", "5"),
+                       note="comms delays: policy observations two steps late, ground commands five steps late"),
+    "cw": Campaign("cw", ("jwst",), ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
+                   note="Clohessy-Wiltshire relative motion at a 5,554 s orbit period"),
+    "regions": Campaign("regions", GATE_SCENES, survey_mode="regions",
+                        note="the regions survey mode, which Dashboard and CLI users get by default"),
+    "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
+}
+
+
+@dataclass(frozen=True)
 class Level:
     """What a level runs; higher levels include the lower ones."""
 

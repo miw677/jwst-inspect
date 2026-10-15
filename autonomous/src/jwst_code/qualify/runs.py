@@ -223,6 +223,30 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
     return {"green": not reasons, "reasons": reasons}
 
 
+# Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).
+CAMPAIGN_METRICS = (
+    ("final_coverage", "coverage", 3), ("time_to_coverage_target_s", "0.95 reached at (s)", 1),
+    ("standoff_mae_m", "standoff MAE (m)", 4), ("min_range_m", "closest approach (m)", 2),
+    ("p95_pointing_error_deg", "pointing p95 (deg)", 2), ("max_speed_mps", "max speed (m/s)", 3),
+    ("path_length_m", "path length (m)", 1),
+)
+LEDGER_METRICS = (("propellant_used_kg", "propellant used (kg)", 4), ("delta_v_used_mps", "delta-v used (m/s)", 3),
+                  ("thruster_impulse_ns", "thruster impulse (N s)", 1))
+
+
+def campaign_metrics(reading: RunReading) -> dict[str, float]:
+    """Per-flight numbers for the campaign comparison (NaN where a flight did not record a value)."""
+    episode = reading.episode
+    out = {key: _as_float(episode.get(key)) for key, _, _ in CAMPAIGN_METRICS}
+    out["events"] = float(reading.events) if episode else math.nan
+    injected = _as_bool(episode.get("abort_injected"))
+    out["abort_success"] = (1.0 if _as_bool(episode.get("abort_success")) else 0.0) if injected else math.nan
+    out["at_bar"] = math.nan if injected else (1.0 if out["final_coverage"] >= recipe.COVERAGE_TARGET else 0.0)
+    for key, _, _ in LEDGER_METRICS:
+        out[key] = _as_float((reading.ledger or {}).get(key))
+    return out
+
+
 def summary_row(reading: RunReading) -> dict[str, Any]:
     """Compact numbers for the report."""
     e = reading.episode

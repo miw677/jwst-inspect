@@ -6,6 +6,8 @@
   "evidence": "/data/groups/autonomous/runs/g3-02_gate95_main_9f2cc35",
   "note": "100-seed gate at the recorded bar on both scenes, 2026-10-06 (jobs 11217 onward); telemetry.csv and episodes.csv are byte-identical on main 9f2cc35, c4eb62b and 85d37ce with every setting at its default. Replace this file only through a merge request that links the new evidence folder."
  },
+ "reference_runs": "/data/groups/autonomous/runs/qualify/f92970f",
+ "reference_runs_note": "The full level-3 qualification of main 1a88918 (+ the submit-window fix) on 2026-10-14: all 200 runs byte-identical to the baseline, small files published per run; campaigns compare their metrics against these runs.",
  "runs": {
   "jwst-050": {
    "scene": "jwst",
