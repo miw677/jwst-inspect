@@ -26,11 +26,12 @@ EVENT_FIELDS = (
 EPISODE_FIELDS = (
     "steps", "final_coverage", "time_to_coverage_target_s", "standoff_mae_m", "min_range_m",
     "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
-    "termination_reason", "safety_failed", *EVENT_FIELDS,
+    "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count", *EVENT_FIELDS,
 )
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
+    "close_up_trigger_step",
 )
 
 
@@ -201,6 +202,9 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
         used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
         if not (used > 0):
             reasons.append("propellant ledger shows no propellant used")
+    for key, value in expectation.get("episode", {}).items():
+        if _as_float(reading.episode.get(key)) != float(value):
+            reasons.append(f"episodes.csv {key} = {reading.episode.get(key)!r}, expected {value!r}")
     if expectation.get("abort_success") and not _as_bool(reading.episode.get("abort_success")):
         reasons.append("injected abort did not complete")
     if expectation.get("drift_class_met"):
@@ -220,6 +224,30 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
                            + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
     return {"green": not reasons, "reasons": reasons}
+
+
+# Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).
+CAMPAIGN_METRICS = (
+    ("final_coverage", "coverage", 3), ("time_to_coverage_target_s", "0.95 reached at (s)", 1),
+    ("standoff_mae_m", "standoff MAE (m)", 4), ("min_range_m", "closest approach (m)", 2),
+    ("p95_pointing_error_deg", "pointing p95 (deg)", 2), ("max_speed_mps", "max speed (m/s)", 3),
+    ("path_length_m", "path length (m)", 1),
+)
+LEDGER_METRICS = (("propellant_used_kg", "propellant used (kg)", 4), ("delta_v_used_mps", "delta-v used (m/s)", 3),
+                  ("thruster_impulse_ns", "thruster impulse (N s)", 1))
+
+
+def campaign_metrics(reading: RunReading) -> dict[str, float]:
+    """Per-flight numbers for the campaign comparison (NaN where a flight did not record a value)."""
+    episode = reading.episode
+    out = {key: _as_float(episode.get(key)) for key, _, _ in CAMPAIGN_METRICS}
+    out["events"] = float(reading.events) if episode else math.nan
+    injected = _as_bool(episode.get("abort_injected"))
+    out["abort_success"] = (1.0 if _as_bool(episode.get("abort_success")) else 0.0) if injected else math.nan
+    out["at_bar"] = math.nan if injected else (1.0 if out["final_coverage"] >= recipe.COVERAGE_TARGET else 0.0)
+    for key, _, _ in LEDGER_METRICS:
+        out[key] = _as_float((reading.ledger or {}).get(key))
+    return out
 
 
 def summary_row(reading: RunReading) -> dict[str, Any]:

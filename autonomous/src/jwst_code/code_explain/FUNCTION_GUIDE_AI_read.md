@@ -234,7 +234,7 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.1. `autonomous/environment/definitions.py`
 
-**Source:** [autonomous/environment/definitions.py](../autonomous/environment/definitions.py) · 527 lines · 14 functions
+**Source:** [autonomous/environment/definitions.py](../autonomous/environment/definitions.py) · 623 lines · 17 functions
 
 **Responsibility:** Shared data contracts and configuration for the Group 3 task core.
 
@@ -254,21 +254,23 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `RewardWeights.__post_init__` | Method | 133 | Keep signed maneuver settings valid for both direct Python use and Dashboard runs. |
-| `FreeFlyerConfig.__post_init__` | Method | 227 | Check configuration constraints before the task uses these values. |
-| `FreeFlyerConfig.abort_orbit_radius_m` | Method | 308 | Place the holding circle beyond clearance with room remaining inside the outer safety boundary. |
-| `FreeFlyerConfig.angular_braking_angle_rad` | Method | 314 | Conservative scalar stop angle plus two degrees and configured physical-actuator delay. |
-| `FreeFlyerConfig.braking_reserve` | Method | 327 | Retain 20 percent braking headroom for pulsing/control tracking on physical valves. |
-| `FreeFlyerConfig.settled_speed_tolerance_mps` | Method | 332 | Require near-zero motion relative to the physical vehicle's smaller speed envelope. |
-| `FreeFlyerConfig.braking_delay_s` | Method | 337 | Inspector planning includes transport/control delay, plus valve delay when valves are selected. |
-| `TargetRelativeState.to_policy_observation` | Method | 385 | Build (N, 18) observations, broadcasting scalar coverage/abort inputs. |
-| `as_float_array` | Function | 430 | Convert numeric or boolean arrays to floats using their existing backend. |
-| `_concatenate` | Function | 436 | Join observation components using their existing array backend. |
-| `_as_column` | Function | 446 | Turn one (N,) signal into an (N, 1) observation column. |
-| `_broadcast_signal` | Function | 452 | Expand one scalar mission signal to the kinematic batch size. |
-| `build_observation` | Function | 466 | Assemble (N, 18) policy observations in the OBS_* field order. |
-| `build_telemetry` | Function | 515 | Pack required telemetry fields and the observation version for recording. |
-
+| `RewardWeights.__post_init__` | Method | 144 | Keep signed maneuver settings valid for both direct Python use and Dashboard runs. |
+| `FreeFlyerConfig.__post_init__` | Method | 258 | Check configuration constraints before the task uses these values. |
+| `FreeFlyerConfig.validate_close_up_radius` | Method | 356 | Require an explicit close-up radius strictly between keep-out + tolerance and standoff - tolerance. |
+| `FreeFlyerConfig.close_up_target_radius_m` | Method | 371 | Close-up radius in metres; the default sits midway between the keep-out shell and the standoff. |
+| `FreeFlyerConfig.abort_orbit_radius_m` | Method | 376 | Place the holding circle beyond clearance with room remaining inside the outer safety boundary. |
+| `FreeFlyerConfig.angular_braking_angle_rad` | Method | 382 | Conservative scalar stop angle plus two degrees and configured physical-actuator delay. |
+| `FreeFlyerConfig.braking_reserve` | Method | 395 | Retain 20 percent braking headroom for pulsing/control tracking on physical valves. |
+| `FreeFlyerConfig.settled_speed_tolerance_mps` | Method | 400 | Require near-zero motion relative to the physical vehicle's smaller speed envelope. |
+| `FreeFlyerConfig.braking_delay_s` | Method | 405 | Inspector planning includes transport/control delay, plus valve delay when valves are selected. |
+| `ScriptedControllerConfig.__post_init__` | Method | 450 | Check the propellant-saving settings; the remaining fields are checked by the run configuration. |
+| `TargetRelativeState.to_policy_observation` | Method | 481 | Build (N, 18) observations, broadcasting scalar coverage/abort inputs. |
+| `as_float_array` | Function | 526 | Convert numeric or boolean arrays to floats using their existing backend. |
+| `_concatenate` | Function | 532 | Join observation components using their existing array backend. |
+| `_as_column` | Function | 542 | Turn one (N,) signal into an (N, 1) observation column. |
+| `_broadcast_signal` | Function | 548 | Expand one scalar mission signal to the kinematic batch size. |
+| `build_observation` | Function | 562 | Assemble (N, 18) policy observations in the OBS_* field order. |
+| `build_telemetry` | Function | 611 | Pack required telemetry fields and the observation version for recording. |
 <a id="flight-math"></a>
 
 ### 3.2. `autonomous/environment/flight_math.py`
@@ -384,9 +386,9 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.5. `autonomous/environment/inspection_environment.py`
 
-**Source:** [autonomous/environment/inspection_environment.py](../autonomous/environment/inspection_environment.py) · 1187 lines · 42 functions
+**Source:** [autonomous/environment/inspection_environment.py](../autonomous/environment/inspection_environment.py) · 1335 lines · 49 functions
 
-**Responsibility:** Group 3 inspection state, actuator processing and reset/step evaluation.
+**Responsibility:** Group 3 inspection state, close-up maneuvers, actuator processing and reset/step evaluation.
 
 **Policy use:** `Shared`.
 
@@ -407,48 +409,54 @@ Functions follow their definition order in each source file. Qualified names ret
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `InspectionEnvironment.__init__` | Method | 47 | Allocate task arrays; reset() selects the initial state and navigation goal. |
-| `InspectionEnvironment.reset` | Method | 173 | Reset selected task histories and return initial kinematics for the caller to write into physics. |
-| `InspectionEnvironment.build_policy_observation` | Method | 269 | Build the shared (N, 18) policy observation from kinematics and current task history. |
-| `InspectionEnvironment._delay_observation` | Method | 288 | Return the observation from observation_delay_steps control steps ago (comms delay, D.3). |
-| `InspectionEnvironment.compute_target_direction` | Method | 308 | Return desired camera pointing directions (N, 3) toward the visual target, in world axes. |
-| `InspectionEnvironment.compute_camera_pointing` | Method | 323 | Return actual camera boresight (N, 3), pointing error in degrees (N,), and aligned flags (N,). |
-| `InspectionEnvironment.get_controller_inputs` | Method | 332 | Attach current maneuver, navigation and pointing inputs without changing the supplied observation. |
-| `InspectionEnvironment.request_flight_command` | Method | 360 | Apply an eligible maneuver at the physical control boundary and return its acceptance status. |
-| `InspectionEnvironment._deliver_due_commands` | Method | 388 | Apply queued ground commands due at or before step_id, oldest first, at a control boundary. |
-| `InspectionEnvironment._apply_flight_command` | Method | 400 | Apply an eligible maneuver now; return acceptance, or the reason it no longer applies. |
-| `InspectionEnvironment.flight_state` | Method | 442 | Describe the current phase and legal controls, including the pre-action state used by capture. |
-| `InspectionEnvironment.enable_interactive_recovery` | Method | 456 | Explicitly opt one interactive Scripted body into recovery; this is never a saved mission option. |
-| `InspectionEnvironment.set_manual_control` | Method | 464 | Allow radius/contact safety recovery only during actual manual ownership or requested recovery. |
-| `InspectionEnvironment.update_collision_observation` | Method | 472 | Receive this control step's real contact observation; absence of a monitor is explicitly unknown. |
-| `InspectionEnvironment.recovery_status` | Method | 487 | Return authoritative interaction state without querying or changing physical state. |
-| `InspectionEnvironment.note_runtime_failure` | Method | 494 | Latch native failure evidence without inventing a physical step or changing the last valid kinematics. |
-| `InspectionEnvironment.request_manual_recovery` | Method | 501 | Begin one bounded retreat/return from the current real state; never reset body or task history. |
-| `InspectionEnvironment._begin_abort` | Method | 527 | Start retreats for a boolean (N,) selection and preserve their original tangential motion. |
-| `InspectionEnvironment.prepare_action` | Method | 550 | Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m. |
-| `InspectionEnvironment.physical_wrench` | Method | 584 | Rotate the valve wrench each physics substep; record its actual mean world-axis action. |
-| `InspectionEnvironment.step` | Method | 603 | Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,). |
-| `InspectionEnvironment._freeze_inactive_histories` | Method | 704 | Preserve completed rows while explicit batch callers continue other episodes without auto-reset. |
-| `InspectionEnvironment._update_surface_survey` | Method | 722 | Measure the current optical view, then select guidance for the next action after scoring this one. |
-| `InspectionEnvironment._advance_task_state` | Method | 754 | Update task history and return shared geometry, progress and safety results. |
-| `InspectionEnvironment._apply_interactive_safety` | Method | 800 | Retain violations while selectively preventing native auto-reset during interactive ownership. |
-| `InspectionEnvironment._advance_recovery` | Method | 817 | Require a stable safe arrival at each sphere before automatically returning and resuming inspection. |
-| `InspectionEnvironment._fail_recovery` | Method | 843 | Latch an unsuccessful recovery without changing the body or clearing recorded violations. |
-| `InspectionEnvironment._advance_maneuver` | Method | 847 | Enter orbit/inspection control after arrival, without settling the request reward yet. |
-| `InspectionEnvironment._settle_maneuver` | Method | 874 | Settle each pending request once from physical outcomes, and return the measured hover error. |
-| `InspectionEnvironment._advance_propellant_ledger` | Method | 917 | Add this control step's impulse, propellant and delta-v to the episode ledger (D.4). |
-| `InspectionEnvironment.hill_rotation` | Method | 943 | Return the (3, 3) world-to-Hill rotation: rows are radial, along-track and cross-track in world axes. |
-| `InspectionEnvironment.relative_motion_acceleration` | Method | 949 | Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled. |
-| `InspectionEnvironment.relative_motion_force` | Method | 965 | Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass. |
-| `InspectionEnvironment._check_propellant_reserve` | Method | 969 | Start the abort retreat once the valve tank falls to the reserve; latch the rule for the episode. |
-| `InspectionEnvironment._ledger_telemetry` | Method | 990 | Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model. |
-| `InspectionEnvironment._calculate_step_metrics` | Method | 1003 | Measure effort/pointing, settle request outcomes, then calculate reward and termination codes. |
-| `InspectionEnvironment._build_step_telemetry` | Method | 1059 | Build the complete step snapshot without changing history or evaluating more rules. |
-| `InspectionEnvironment._update_coverage_cycles` | Method | 1125 | Start new coverage cycles only after the completed-cycle snapshot has been assembled. |
-| `InspectionEnvironment.set_abort_trigger_step` | Method | 1143 | Set the episode-local abort trigger for all environments; a negative step disables the trigger. |
-| `InspectionEnvironment.set_episode_step_limit` | Method | 1147 | Set scalar or per-row deadlines; inactive rows retain their terminal deadline. |
-| `InspectionEnvironment.compensate_manual_step` | Method | 1173 | Reserve one manual physics step without consuming the automatic flight budget. |
-| `InspectionEnvironment.get_last_telemetry` | Method | 1182 | Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step. |
-
+| `InspectionEnvironment.reset` | Method | 186 | Reset selected task histories and return initial kinematics for the caller to write into physics. |
+| `InspectionEnvironment.build_policy_observation` | Method | 286 | Build the shared (N, 18) policy observation from kinematics and current task history. |
+| `InspectionEnvironment._delay_observation` | Method | 305 | Return the observation from observation_delay_steps control steps ago (comms delay, D.3). |
+| `InspectionEnvironment.compute_target_direction` | Method | 325 | Return desired camera pointing directions (N, 3) toward the visual target, in world axes. |
+| `InspectionEnvironment.compute_camera_pointing` | Method | 340 | Return actual camera boresight (N, 3), pointing error in degrees (N,), and aligned flags (N,). |
+| `InspectionEnvironment.get_controller_inputs` | Method | 349 | Attach current maneuver, navigation and pointing inputs without changing the supplied observation. |
+| `InspectionEnvironment.request_flight_command` | Method | 377 | Apply an eligible maneuver at the physical control boundary and return its acceptance status. |
+| `InspectionEnvironment._deliver_due_commands` | Method | 405 | Apply queued ground commands due at or before step_id, oldest first, at a control boundary. |
+| `InspectionEnvironment._apply_flight_command` | Method | 417 | Apply an eligible maneuver now; return acceptance, or the reason it no longer applies. |
+| `InspectionEnvironment.close_up_points` | Method | 472 | Return the (N, 3) close-up points: the target radius along the designated or current direction. |
+| `InspectionEnvironment.close_up_path_clearance_m` | Method | 482 | Return the (N,) smallest distance from the target to the straight segment from position to point. |
+| `InspectionEnvironment.close_up_fuel_needed_kg` | Method | 489 | Estimate the (N,) propellant a close-up from here burns, from this episode's measured burn rate. |
+| `InspectionEnvironment._begin_close_up` | Method | 504 | Start close-ups for an (N,) selection in INSPECT; return the (N,) mask refused (path or propellant). |
+| `InspectionEnvironment._start_scheduled_close_up` | Method | 534 | Fire a scheduled close-up at the first INSPECT step at or after close_up_trigger_step. |
+| `InspectionEnvironment._advance_close_up` | Method | 542 | Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once. |
+| `InspectionEnvironment._close_up_telemetry` | Method | 567 | Close-up markers for telemetry.jsonl; telemetry.csv keeps its published column set. |
+| `InspectionEnvironment.flight_state` | Method | 582 | Describe the current phase and legal controls, including the pre-action state used by capture. |
+| `InspectionEnvironment.enable_interactive_recovery` | Method | 596 | Explicitly opt one interactive Scripted body into recovery; this is never a saved mission option. |
+| `InspectionEnvironment.set_manual_control` | Method | 604 | Allow radius/contact safety recovery only during actual manual ownership or requested recovery. |
+| `InspectionEnvironment.update_collision_observation` | Method | 612 | Receive this control step's real contact observation; absence of a monitor is explicitly unknown. |
+| `InspectionEnvironment.recovery_status` | Method | 627 | Return authoritative interaction state without querying or changing physical state. |
+| `InspectionEnvironment.note_runtime_failure` | Method | 634 | Latch native failure evidence without inventing a physical step or changing the last valid kinematics. |
+| `InspectionEnvironment.request_manual_recovery` | Method | 641 | Begin one bounded retreat/return from the current real state; never reset body or task history. |
+| `InspectionEnvironment._begin_abort` | Method | 667 | Start retreats for a boolean (N,) selection and preserve their original tangential motion. |
+| `InspectionEnvironment.prepare_action` | Method | 690 | Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m. |
+| `InspectionEnvironment.physical_wrench` | Method | 724 | Rotate the valve wrench each physics substep; record its actual mean world-axis action. |
+| `InspectionEnvironment.step` | Method | 743 | Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,). |
+| `InspectionEnvironment._freeze_inactive_histories` | Method | 848 | Preserve completed rows while explicit batch callers continue other episodes without auto-reset. |
+| `InspectionEnvironment._update_surface_survey` | Method | 869 | Measure the current optical view, then select guidance for the next action after scoring this one. |
+| `InspectionEnvironment._advance_task_state` | Method | 901 | Update task history and return shared geometry, progress and safety results. |
+| `InspectionEnvironment._apply_interactive_safety` | Method | 947 | Retain violations while selectively preventing native auto-reset during interactive ownership. |
+| `InspectionEnvironment._advance_recovery` | Method | 964 | Require a stable safe arrival at each sphere before automatically returning and resuming inspection. |
+| `InspectionEnvironment._fail_recovery` | Method | 990 | Latch an unsuccessful recovery without changing the body or clearing recorded violations. |
+| `InspectionEnvironment._advance_maneuver` | Method | 994 | Enter orbit/inspection control after arrival, without settling the request reward yet. |
+| `InspectionEnvironment._settle_maneuver` | Method | 1021 | Settle each pending request once from physical outcomes, and return the measured hover error. |
+| `InspectionEnvironment._advance_propellant_ledger` | Method | 1064 | Add this control step's impulse, propellant and delta-v to the episode ledger (D.4). |
+| `InspectionEnvironment.hill_rotation` | Method | 1090 | Return the (3, 3) world-to-Hill rotation: rows are radial, along-track and cross-track in world axes. |
+| `InspectionEnvironment.relative_motion_acceleration` | Method | 1096 | Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled. |
+| `InspectionEnvironment.relative_motion_force` | Method | 1112 | Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass. |
+| `InspectionEnvironment._check_propellant_reserve` | Method | 1116 | Start the abort retreat once the valve tank falls to the reserve; latch the rule for the episode. |
+| `InspectionEnvironment._ledger_telemetry` | Method | 1137 | Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model. |
+| `InspectionEnvironment._calculate_step_metrics` | Method | 1150 | Measure effort/pointing, settle request outcomes, then calculate reward and termination codes. |
+| `InspectionEnvironment._build_step_telemetry` | Method | 1206 | Build the complete step snapshot without changing history or evaluating more rules. |
+| `InspectionEnvironment._update_coverage_cycles` | Method | 1273 | Start new coverage cycles only after the completed-cycle snapshot has been assembled. |
+| `InspectionEnvironment.set_abort_trigger_step` | Method | 1291 | Set the episode-local abort trigger for all environments; a negative step disables the trigger. |
+| `InspectionEnvironment.set_episode_step_limit` | Method | 1295 | Set scalar or per-row deadlines; inactive rows retain their terminal deadline. |
+| `InspectionEnvironment.compensate_manual_step` | Method | 1321 | Reserve one manual physics step without consuming the automatic flight budget. |
+| `InspectionEnvironment.get_last_telemetry` | Method | 1330 | Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step. |
 <a id="scripted-controller"></a>
 
 ### 3.6. `autonomous/controllers/scripted_controller.py`

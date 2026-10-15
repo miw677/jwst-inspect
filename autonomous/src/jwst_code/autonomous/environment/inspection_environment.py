@@ -110,6 +110,19 @@ class InspectionEnvironment:
         self._orbit_normal = torch.zeros_like(self._departure_tangent)
         # Fixed target-relative position in metres, captured only when a hover request is accepted.
         self._hover_position_m = torch.zeros_like(self._departure_tangent)
+        # Close-up inspection (C.4): active flag, settled hold counter, scheduled trigger and one-step events.
+        cfg.validate_close_up_radius()   # against the zones this environment actually flies
+        self._close_up_active = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
+        self._close_up_hold_steps = torch.zeros(num_envs, dtype=torch.long, device=self.device)
+        self._close_up_trigger_step = torch.full(
+            (num_envs,), cfg.close_up_trigger_step, dtype=torch.long, device=self.device,
+        )
+        self._close_up_started_event = torch.zeros_like(self._close_up_active)
+        self._close_up_completed_event = torch.zeros_like(self._close_up_active)
+        self._close_up_aborted_event = torch.zeros_like(self._close_up_active)
+        self._close_up_refused_event = torch.zeros_like(self._close_up_active)
+        self._close_up_fuel_refused_event = torch.zeros_like(self._close_up_active)
+        self._close_up_fuel_needed_kg = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
 
         # Normalized commands and their delayed, actually applied values: (N, 6).
         self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
@@ -213,6 +226,10 @@ class InspectionEnvironment:
         self._inspection_started[env_ids] = False
         self._abort_requested[env_ids] = False
         self._abort_trigger_step[env_ids] = self.mission_cfg.abort_trigger_step
+        self._close_up_trigger_step[env_ids] = self.mission_cfg.close_up_trigger_step
+        self._close_up_active[env_ids] = False
+        self._close_up_hold_steps[env_ids] = 0
+        self._close_up_fuel_needed_kg[env_ids] = 0
         self._episode_id[env_ids] += 1
         self._episode_seed[env_ids] = int(seed)
         self.step_count[env_ids] = 0
@@ -437,7 +454,130 @@ class InspectionEnvironment:
             self._pending_maneuver[eligible] = int(Maneuver.HOVER_INSPECT)
             self._hover_position_m[eligible] = 0
             self._phase[eligible] = int(MissionPhase.INSPECT)
+            self._close_up_active[eligible] = False
+        elif command == "close_up":
+            refused = self._begin_close_up(eligible, state)
+            if env_mask is None and not (eligible & ~refused).any():
+                if bool((eligible & self._close_up_fuel_refused_event).any()):
+                    return {"accepted": False, "command": command,
+                            "reason": "Not enough propellant for the close-up while keeping the reserve"}
+                return {"accepted": False, "command": command,
+                        "reason": "The straight path to the close-up point would pass inside the keep-out margin"}
+            eligible &= ~refused
         return {"accepted": eligible if env_mask is not None else True, "command": command}
+
+    # ====================================================================================================
+    # CLOSE-UP INSPECTION (C.4)
+    # ====================================================================================================
+    def close_up_points(self, position_m: torch.Tensor) -> torch.Tensor:
+        """Return the (N, 3) close-up points: the target radius along the designated or current direction."""
+        cfg = self.mission_cfg
+        if cfg.close_up_direction_xyz is not None:
+            direction = torch.as_tensor(cfg.close_up_direction_xyz, dtype=position_m.dtype, device=position_m.device)
+            direction = (direction / torch.linalg.norm(direction)).expand_as(position_m)
+        else:
+            direction = position_m / torch.linalg.norm(position_m, dim=1, keepdim=True).clamp_min(1e-8)
+        return direction * cfg.close_up_target_radius_m
+
+    def close_up_path_clearance_m(self, position_m: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
+        """Return the (N,) smallest distance from the target to the straight segment from position to point."""
+        delta = points - position_m
+        length2 = (delta * delta).sum(dim=1).clamp_min(1e-12)
+        t = (-(position_m * delta).sum(dim=1) / length2).clamp(0, 1)
+        return torch.linalg.norm(position_m + t[:, None] * delta, dim=1)
+
+    def close_up_fuel_needed_kg(self, state: TargetRelativeState, points: torch.Tensor) -> torch.Tensor:
+        """Estimate the (N,) propellant a close-up from here burns, from this episode's measured burn rate.
+
+        Time = hold + travel in and out at the current speed (at least close_up_min_speed_mps); the measured rate
+        carries the real control losses, which an ideal delta-v estimate would miss. Zero before any burn.
+        """
+        cfg = self.mission_cfg
+        elapsed_s = (self.step_count.to(torch.float64) * self.step_dt).clamp_min(self.step_dt)
+        rate_kg_s = self._propellant_used_kg.to(torch.float64) / elapsed_s
+        distance_m = torch.linalg.norm(points - state.position_m, dim=1).to(torch.float64)
+        speed = torch.linalg.norm(state.linear_velocity_mps, dim=1).to(torch.float64)
+        speed = speed.clamp_min(cfg.close_up_min_speed_mps)
+        duration_s = cfg.close_up_hold_steps * self.step_dt + 2 * distance_m / speed
+        return cfg.close_up_fuel_margin * rate_kg_s * duration_s
+
+    def _begin_close_up(self, selected: torch.Tensor, state: TargetRelativeState) -> torch.Tensor:
+        """Start close-ups for an (N,) selection in INSPECT; return the (N,) mask refused (path or propellant).
+
+        With a propellant model the close-up also needs fuel - estimated need >= reserve (close_up_fuel_needed_kg).
+
+        The point is held with the existing Hover maneuver, so the controller, its safety escape radius and the
+        hover completion event are reused unchanged; the close-up flags mark these steps in telemetry.jsonl.
+        """
+        cfg = self.mission_cfg
+        position_m = state.position_m
+        points = self.close_up_points(position_m)
+        clear = self.close_up_path_clearance_m(position_m, points) >= cfg.keepout_m + cfg.standoff_tolerance_m
+        fuel_ok = torch.ones_like(selected)
+        if self.thrusters is not None:
+            needed = self.close_up_fuel_needed_kg(state, points)
+            reserve_kg = cfg.propellant_reserve_fraction * self.thrusters.model["propellant_kg"]
+            fuel_ok = (self.thrusters.fuel_kg - needed >= reserve_kg) & ~self._propellant_reserve
+            self._close_up_fuel_needed_kg = torch.where(selected, needed, self._close_up_fuel_needed_kg)
+        start = selected & clear & fuel_ok
+        refused = selected & ~(clear & fuel_ok)
+        self._close_up_fuel_refused_event |= selected & clear & ~fuel_ok
+        self._pending_maneuver[start] = int(Maneuver.HOVER)
+        self._hover_position_m[start] = points[start].to(self._hover_position_m.dtype)
+        self._phase[start] = int(MissionPhase.HOVER)
+        self._close_up_active[start] = True
+        self._close_up_hold_steps[start] = 0
+        self._close_up_started_event |= start
+        self._close_up_refused_event |= refused
+        return refused
+
+    def _start_scheduled_close_up(self, state: TargetRelativeState) -> None:
+        """Fire a scheduled close-up at the first INSPECT step at or after close_up_trigger_step."""
+        due = ((self._close_up_trigger_step >= 0) & (self.step_count >= self._close_up_trigger_step)
+               & (self._phase == MissionPhase.INSPECT) & ~self._close_up_active)
+        if due.any():
+            self._begin_close_up(due, state)
+            self._close_up_trigger_step[due] = -1
+
+    def _advance_close_up(self, state: TargetRelativeState, speed_mps: torch.Tensor,
+                          evaluation: MissionEvaluation, angular_velocity_violation: torch.Tensor) -> None:
+        """Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once."""
+        cfg = self.mission_cfg
+        active = self._close_up_active & (self._phase == MissionPhase.HOVER)
+        ended_elsewhere = self._close_up_active & ~active   # an Abort command, the propellant reserve or recovery
+        self._close_up_active &= active  # Continue/Abort commands or recovery end the close-up.
+        self._close_up_aborted_event |= ended_elsewhere
+        if not active.any():
+            return
+        unsafe = (evaluation.keepout_violation | evaluation.corridor_violation | evaluation.velocity_violation
+                  | evaluation.outside_range | angular_velocity_violation | self._invalid_state)
+        retreat_now = active & unsafe & ~evaluation.terminated
+        settled = (torch.linalg.norm(state.position_m - self._hover_position_m, dim=1) < HOVER_POSITION_TOLERANCE_M) \
+            & (speed_mps < cfg.settled_speed_tolerance_mps)
+        self._close_up_hold_steps += (active & ~unsafe & settled).long()
+        finished = active & ~unsafe & (self._close_up_hold_steps >= cfg.close_up_hold_steps)
+        retreat = retreat_now | finished
+        if retreat.any():
+            self._begin_abort(retreat, state.position_m, state.linear_velocity_mps)
+            self._close_up_active[retreat] = False
+        self._close_up_completed_event |= finished
+        self._close_up_aborted_event |= retreat_now
+        self._close_up_active &= ~evaluation.terminated
+
+    def _close_up_telemetry(self) -> dict[str, torch.Tensor]:
+        """Close-up markers for telemetry.jsonl; telemetry.csv keeps its published column set."""
+        return {
+            "close_up_active": self._close_up_active.clone(),
+            "close_up_hold_steps": self._close_up_hold_steps.clone(),
+            "close_up_started_event": self._close_up_started_event.clone(),
+            "close_up_completed_event": self._close_up_completed_event.clone(),
+            "close_up_aborted_event": self._close_up_aborted_event.clone(),
+            "close_up_refused_event": self._close_up_refused_event.clone(),
+            "close_up_fuel_refused_event": self._close_up_fuel_refused_event.clone(),
+            "close_up_fuel_needed_kg": self._close_up_fuel_needed_kg.clone(),
+            "close_up_target_radius_m": torch.full_like(self._close_up_hold_steps, 0, dtype=torch.float32)
+            + self.mission_cfg.close_up_target_radius_m,
+        }
 
     def flight_state(self, index: int = 0) -> dict[str, Any]:
         """Describe the current phase and legal controls, including the pre-action state used by capture."""
@@ -627,6 +767,7 @@ class InspectionEnvironment:
             self._deliver_due_commands(state, current_step_id - 1)
         self._advance_propellant_ledger()
         self._check_propellant_reserve(state)
+        self._start_scheduled_close_up(state)
 
         # Keep the transition step in its maneuver score, even if completion changes the phase/pending request.
         maneuver_step = (
@@ -659,6 +800,7 @@ class InspectionEnvironment:
         metrics = self._calculate_step_metrics(
             state, range_m, speed_mps, radial_velocity_mps, progress, evaluation, time_out, maneuver_step,
         )
+        self._advance_close_up(state, speed_mps, evaluation, metrics["angular_velocity_violation"])
         self._unique_covered |= progress.covered
         unique_coverage_fraction = self._unique_covered.float().mean(dim=1)
         self._had_violation |= (
@@ -687,6 +829,8 @@ class InspectionEnvironment:
         self._update_coverage_cycles(radial_direction, cycle_completed)
         for event in (
             self._abort_event, self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
+            self._close_up_started_event, self._close_up_completed_event, self._close_up_aborted_event,
+            self._close_up_refused_event, self._close_up_fuel_refused_event,
         ):
             event.zero_()
 
@@ -710,7 +854,10 @@ class InspectionEnvironment:
             "_abort_completed_count", "_abort_succeeded", "_abort_event", "_return_event", "_pending_maneuver",
             "_maneuver_completed_events", "_maneuver_failed_events", "_had_violation", "_departure_tangent",
             "_orbit_normal", "_hover_position_m", "_thruster_impulse_ns", "_propellant_used_kg", "_delta_v_used_mps",
-            "_propellant_reserve", "_propellant_reserve_event", "_propellant_reserve_stop")),
+            "_propellant_reserve", "_propellant_reserve_event", "_propellant_reserve_stop",
+            "_close_up_active", "_close_up_hold_steps", "_close_up_trigger_step",
+            "_close_up_started_event", "_close_up_completed_event", "_close_up_aborted_event",
+            "_close_up_refused_event", "_close_up_fuel_refused_event", "_close_up_fuel_needed_kg")),
             (self.planner, ("goal_direction", "goal_index", "goal_reached_event", "_patrol_active", "_patrol_covered"))]
         if self.surface_survey is not None:
             if not self._tensor_survey:
@@ -1120,6 +1267,7 @@ class InspectionEnvironment:
             **self._ledger_telemetry(),
             "propellant_reserve_active": self._propellant_reserve.clone(),
             "propellant_reserve_event": self._propellant_reserve_event.clone(),
+            **self._close_up_telemetry(),
         }
 
     def _update_coverage_cycles(

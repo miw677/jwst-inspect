@@ -332,6 +332,13 @@ The default coverage target is `0.95`. Success is an assessment, not an end-of-f
 
 The core owns these physical behaviors regardless of which UI requests them. `task_rules.allowed_flight_commands()` defines eligibility; `InspectionEnvironment.request_flight_command()` rechecks it against the current state and identities. Unavailable requests are rejected, not queued for a later phase.
 
+Close-up inspection uses the same Hover and Abort controller paths. The core validates the approach segment
+and propellant reserve, counts settled hold steps, and then starts the existing retreat. Its markers are
+recorded in telemetry.jsonl; the published CSV columns stay unchanged. Addressed batch commands return
+the accepted rows, including partial close-up refusal. Completed batch rows keep their close-up timers and
+events while other rows continue. GPU BC batching, checkpoint validation and ordinary flight entrypoints
+retain their existing owners.
+
 | Maneuver | Core state / transition owner | Controller / geometry behavior |
 | --- | --- | --- |
 | Hover | `request_flight_command("hover", ...)` accepts `inspect` and saves the actual position at acceptance; phase becomes `hover`. | Scripted `_compute_target_velocity()` brakes and corrects displacement back to that saved point while attitude control keeps aiming at JWST. The target does not drift with the current body position. |

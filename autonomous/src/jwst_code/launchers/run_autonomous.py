@@ -337,6 +337,14 @@ def build_parser() -> argparse.ArgumentParser:
                         help="World-axis unit vector of the Hill radial direction (default +X).")
     parser.add_argument("--hill-along-track-axis", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),
                         help="World-axis unit vector of the Hill along-track direction (default +Y).")
+    parser.add_argument("--close-up-at-step", type=int, default=None, metavar="STEP",
+                        help="C.4: start a close-up inspection at the first INSPECT step at or after STEP.")
+    parser.add_argument("--close-up-radius-m", type=float, default=None, metavar="METRES",
+                        help="Close-up radius (default midway between keep-out and standoff).")
+    parser.add_argument("--close-up-direction", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"),
+                        help="Target-relative direction of the designated surface point (default: line of sight).")
+    parser.add_argument("--close-up-hold-steps", type=int, default=None, metavar="STEPS",
+                        help="Settled steps to hold at the close-up point before retreating (default 50).")
     parser.add_argument(
         "--published-thrusters", action=argparse.BooleanOptionalAction, default=False,
         help="Group 1 only: fly the published cold-gas valves (minimum impulse, saturation, valve delay, "
