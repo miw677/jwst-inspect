@@ -74,6 +74,12 @@ class Maneuver(IntEnum):
 # Reward/config names and recorded event names share this order. Preserve the published return event name.
 MANEUVER_NAMES = ("hover", "hover_inspect", "abort", "abort_inspect")
 MANEUVER_EVENT_PREFIXES = ("hover", "hover_inspect", "abort", "return")
+# Close-up markers (C.4) recorded in telemetry.jsonl; telemetry.csv keeps its published columns.
+CLOSE_UP_STEP_FIELDS = (
+    "close_up_active", "close_up_hold_steps", "close_up_started_event", "close_up_completed_event",
+    "close_up_aborted_event", "close_up_refused_event", "close_up_target_radius_m",
+    "close_up_fuel_refused_event", "close_up_fuel_needed_kg",
+)
 MANEUVER_EVENT_FIELDS = tuple(
     f"{prefix}_{outcome}_event" for prefix in MANEUVER_EVENT_PREFIXES for outcome in ("completed", "failed")
 )
@@ -234,6 +240,20 @@ class FreeFlyerConfig:
     hill_radial_axis_xyz: tuple[float, float, float] = (1.0, 0.0, 0.0)
     hill_along_track_axis_xyz: tuple[float, float, float] = (0.0, 1.0, 0.0)
 
+    # Close-up inspection (C.4): on the close_up command or at close_up_trigger_step (-1 disables), fly to the point
+    # at close_up_radius_m (0 = midway between keep-out and standoff) on the line from the target to the designated
+    # surface direction (None = the current line of sight), hold there for close_up_hold_steps once settled, then
+    # retreat to the outer orbit. Any safety flag during the close-up starts the retreat at once.
+    close_up_radius_m: float = 0.0
+    close_up_direction_xyz: tuple[float, float, float] | None = None
+    close_up_hold_steps: int = 50
+    close_up_trigger_step: int = -1
+    # With a propellant model, a close-up starts only if the tank stays above the reserve after it: the estimate is
+    # the episode's measured burn rate x (hold time + in-and-out travel at the current speed, never slower than
+    # close_up_min_speed_mps) x close_up_fuel_margin. Without a propellant model there is no tank to check.
+    close_up_fuel_margin: float = 2.0
+    close_up_min_speed_mps: float = 0.01
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
@@ -301,6 +321,23 @@ class FreeFlyerConfig:
                 or not np.isclose(np.linalg.norm(radial), 1, atol=1e-9)
                 or not np.isclose(np.linalg.norm(along), 1, atol=1e-9) or abs(radial @ along) > 1e-9):
             raise ValueError("Hill radial and along-track axes must be orthogonal unit vectors")
+
+        # Close-up inspection: the radius is checked against the zones by validate_close_up_radius() once the
+        # scene's zones are final (the launcher's first mission carries the default 20 / 25 m zones).
+        if not np.isfinite(self.close_up_radius_m) or self.close_up_radius_m < 0:
+            raise ValueError("close_up_radius_m must be zero (midway) or a positive distance in metres")
+        if self.close_up_direction_xyz is not None:
+            direction = np.asarray(self.close_up_direction_xyz, dtype=float)
+            if direction.shape != (3,) or not np.isfinite(direction).all() or np.linalg.norm(direction) < 1e-9:
+                raise ValueError("close_up_direction_xyz must be a finite non-zero 3-vector")
+        if type(self.close_up_hold_steps) is not int or self.close_up_hold_steps < 1:
+            raise ValueError("close_up_hold_steps must be a positive integer")
+        if type(self.close_up_trigger_step) is not int or self.close_up_trigger_step < -1:
+            raise ValueError("close_up_trigger_step must be -1 (disabled) or a step number")
+        if not np.isfinite(self.close_up_fuel_margin) or self.close_up_fuel_margin < 1:
+            raise ValueError("close_up_fuel_margin must be finite and at least 1")
+        if not np.isfinite(self.close_up_min_speed_mps) or self.close_up_min_speed_mps <= 0:
+            raise ValueError("close_up_min_speed_mps must be finite and positive")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:
@@ -315,7 +352,25 @@ class FreeFlyerConfig:
             raise ValueError("camera_alignment_tolerance_deg must be between 0 and 180")
 
 
+    def validate_close_up_radius(self) -> None:
+        """Require an explicit close-up radius strictly between keep-out + tolerance and standoff - tolerance.
+
+        Called where the zones are final: the environment at construction. The launcher builds its first mission
+        before the Group 1 scene applies its own zones, so a radius legal on the scene must not fail there.
+        """
+        if self.close_up_radius_m != 0 and not (
+                self.keepout_m + self.standoff_tolerance_m < self.close_up_radius_m
+                < self.standoff_m - self.standoff_tolerance_m):
+            raise ValueError(f"close_up_radius_m {self.close_up_radius_m} must lie between keep-out + tolerance "
+                             f"({self.keepout_m + self.standoff_tolerance_m}) and standoff - tolerance "
+                             f"({self.standoff_m - self.standoff_tolerance_m})")
+
     # Derived maneuver geometry and attitude-control parameters.
+    @property
+    def close_up_target_radius_m(self) -> float:
+        """Close-up radius in metres; the default sits midway between the keep-out shell and the standoff."""
+        return self.close_up_radius_m or 0.5 * (self.keepout_m + self.standoff_m)
+
     @property
     def abort_orbit_radius_m(self) -> float:
         """Place the holding circle beyond clearance with room remaining inside the outer safety boundary."""

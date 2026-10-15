@@ -860,6 +860,21 @@ exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
 ~55 m class (exit code 0 when met, 1 when not).
 
+**Close-up inspection (C.4).** During inspection, the `close_up` command (`--command close_up --control-dir <metrics>`,
+the Dashboard control API) or `--close-up-at-step N` flies to a point at `--close-up-radius-m` (default midway between
+the keep-out shell and the standoff) on the line to `--close-up-direction X Y Z` (default the current line of sight).
+It holds there for `--close-up-hold-steps` settled steps (default 50), then retreats to the outer orbit through the
+Abort maneuver; any safety flag retreats at once. A close-up whose straight path would pass within keep-out +
+standoff tolerance of the target is refused with a reason. The hold uses the Hover maneuver, so `telemetry.csv`
+shows `phase = hover` and `hover_completed_event` on arrival, and `abort_trigger_event` at the retreat;
+`telemetry.jsonl` adds `close_up_active`, `close_up_hold_steps` and `close_up_started/completed/aborted/refused_event`
+to separate close-up steps from ordinary hover. The flags fill the run configuration's `close_up` section (`trigger_step`,
+`radius_m`, `direction_xyz`, `hold_steps`, `fuel_margin`, `min_speed_mps`), so a saved JSON or `--set close_up.trigger_step=900` sets the same fields. Use `return_to_inspect` from the outer orbit to resume.
+With a propellant model (`--published-thrusters`) a close-up starts only if the tank stays above the propellant reserve
+afterwards: the need is the episode's measured burn rate x (hold time + in-and-out travel at the current speed, at least
+`min_speed_mps`, default 0.01 m/s) x `fuel_margin` (default 2). Otherwise it is refused with `close_up_fuel_refused_event`
+(and `close_up_fuel_needed_kg` in `telemetry.jsonl`) and inspection continues; a scheduled close-up is not retried.
+
 ### 2.6 Saved settings and reproducible searches
 
 `--config` accepts a saved flight config, or BC settings/workflow JSON when a learning stage is selected:

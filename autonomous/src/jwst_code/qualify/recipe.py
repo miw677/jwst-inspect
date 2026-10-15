@@ -91,6 +91,8 @@ SMOKES = (
         "--published-thrusters", "--set", "scripted.velocity_deadband_mps=0.002",
         "--set", "scripted.attitude_deadband_deg=1.0", "--set", "scripted.angular_rate_deadband_radps=0.002",
     ), compare_with_baseline=False),
+    # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
+    Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -102,6 +104,9 @@ SMOKE_EXPECTATIONS = {
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
     "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
+    # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
+    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
+                       "abort_success": True},
 }
 
 

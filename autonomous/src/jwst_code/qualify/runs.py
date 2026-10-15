@@ -26,11 +26,12 @@ EVENT_FIELDS = (
 EPISODE_FIELDS = (
     "steps", "final_coverage", "time_to_coverage_target_s", "standoff_mae_m", "min_range_m",
     "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
-    "termination_reason", "safety_failed", *EVENT_FIELDS,
+    "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count", *EVENT_FIELDS,
 )
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
+    "close_up_trigger_step",
 )
 
 
@@ -201,6 +202,9 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
         used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
         if not (used > 0):
             reasons.append("propellant ledger shows no propellant used")
+    for key, value in expectation.get("episode", {}).items():
+        if _as_float(reading.episode.get(key)) != float(value):
+            reasons.append(f"episodes.csv {key} = {reading.episode.get(key)!r}, expected {value!r}")
     if expectation.get("abort_success") and not _as_bool(reading.episode.get("abort_success")):
         reasons.append("injected abort did not complete")
     if expectation.get("drift_class_met"):

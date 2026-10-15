@@ -30,6 +30,7 @@ FLIGHT_COMMAND_PHASES = {
     "return_to_inspect": (MissionPhase.OUTER_ORBIT,),
     "hover": (MissionPhase.INSPECT,),
     "continue_inspection": (MissionPhase.HOVER,),
+    "close_up": (MissionPhase.INSPECT,),
 }
 HOVER_POSITION_TOLERANCE_M = 0.2
 MANEUVER_CRUISE_SPEED_FRACTION = 0.5

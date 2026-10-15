@@ -30,7 +30,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "regions" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
@@ -65,6 +65,16 @@ def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
 # RECORDED FLIGHTS
 # =============================================================================
 FAKE_U2_VALIDATOR = "import sys\nprint(\"PASS native.schema  ok\")\nprint(\"PASS=1 FAIL=0 SKIP=0\")\nsys.exit(0)\n"
+
+
+def _patch_episode(path: Path, **fields) -> None:
+    """Overwrite fields of the last episode row the way a real flight would have recorded them."""
+    import csv
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle); rows = list(reader); names = reader.fieldnames
+    rows[-1].update(fields)
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=names); writer.writeheader(); writer.writerows(rows)
 
 
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
@@ -162,6 +172,14 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     tool.write_text(FAKE_U2_VALIDATOR)
     reading = runs.read_run(run_dir)
     assert runs.judge_smoke(reading, recipe.SMOKES[5])["green"] and runs.summary_row(reading)["u2_validation"] == "PASS=1 FAIL=0 SKIP=0"
+    close_up = next(f for f in recipe.SMOKES if f.name == "smoke-close-up")
+    run_dir = fly(tmp_path / "smoke-close-up", seed=50)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest["mission"]["close_up_trigger_step"] = 900
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), close_up)["reasons"])
+    assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
+    _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
+    assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
 
 
 # =============================================================================
@@ -332,6 +350,9 @@ class FakeSite:
                 manifest = json.loads((out / "manifest.json").read_text())
                 if "--relative-motion" in extra:
                     manifest["mission"]["relative_motion_model"] = "cw"
+                if "--close-up-at-step" in extra:
+                    manifest["mission"]["close_up_trigger_step"] = int(extra[extra.index("--close-up-at-step") + 1])
+                    _patch_episode(out / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
@@ -385,6 +406,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
     assert smokes["smoke-regions"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
+    assert smokes["smoke-close-up"]["judgement"]["green"]
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2
