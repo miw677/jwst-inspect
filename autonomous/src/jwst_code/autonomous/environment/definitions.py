@@ -259,6 +259,9 @@ class FreeFlyerConfig:
     # scales with the vehicle (an ideal Inspector and the cold-gas valves differ by 25x in cruise speed).
     close_up_timeout_steps: int = 0
     close_up_timeout_factor: float = 10.0
+    # After a completed (or timed-out) close-up's retreat reaches the outer orbit, return to inspection on its own, as
+    # the operator's Continue would; False parks in the outer orbit. A safety retreat never returns by itself.
+    close_up_return: bool = True
 
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
@@ -350,6 +353,8 @@ class FreeFlyerConfig:
             raise ValueError("close_up_timeout_steps must exceed close_up_hold_steps, or the hold can never finish")
         if not np.isfinite(self.close_up_timeout_factor) or self.close_up_timeout_factor < 1:
             raise ValueError("close_up_timeout_factor must be finite and at least 1")
+        if type(self.close_up_return) is not bool:
+            raise ValueError("close_up_return must be True or False")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:

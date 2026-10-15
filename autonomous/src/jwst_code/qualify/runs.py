@@ -26,7 +26,8 @@ EVENT_FIELDS = (
 EPISODE_FIELDS = (
     "steps", "final_coverage", "time_to_coverage_target_s", "standoff_mae_m", "min_range_m",
     "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
-    "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count", *EVENT_FIELDS,
+    "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count", "return_to_inspect_count",
+    *EVENT_FIELDS,
 )
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
@@ -304,6 +305,13 @@ def propellant_rate(reading: RunReading) -> float:
     return used / steps if steps > 0 else math.nan
 
 
+def delta_v_rate(reading: RunReading) -> float:
+    """Delta-v used per control step (m/s); NaN without a ledger."""
+    used = _as_float((reading.ledger or {}).get("delta_v_used_mps"))
+    steps = _as_float(reading.episode.get("steps"))
+    return used / steps if steps > 0 else math.nan
+
+
 def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) -> dict[str, dict[str, Any]]:
     """Judge every variation-matrix flight on what each of its features must achieve with the others on.
 
@@ -337,7 +345,8 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
         if flight.abort and not (_as_bool(e.get("abort_injected")) and _as_bool(e.get("abort_success"))):
             reasons.append("injected abort missing or not completed")
         events = reading.step_events or {}
-        if not flight.abort and "close_up" not in flight.features and not stopped_on_reserve:
+        # Every nominal flight must finish its job: a close-up returns to inspection and still reaches the target.
+        if not flight.abort and not stopped_on_reserve:
             if _as_float(e.get("final_coverage")) < recipe.COVERAGE_TARGET:
                 reasons.append(f"coverage {_as_float(e.get('final_coverage')):.3f} below {recipe.COVERAGE_TARGET}")
         if not flight.abort and "close_up" in flight.features:
@@ -349,6 +358,8 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
                                f"fuel refused {events.get('close_up_fuel_refused_event')}), expected 1 / 1")
             elif _as_float(e.get("abort_completed_count")) < 1:
                 reasons.append("the close-up's retreat did not complete")
+            elif _as_float(e.get("return_to_inspect_count")) < 1:
+                reasons.append("the flight never returned to inspection after the close-up")
         if events.get("close_up_timeout_event"):
             reasons.append(f"close-up timed out {events['close_up_timeout_event']} time(s) (the hover never settled)")
         if events.get("propellant_reserve_event") and not (stopped_on_reserve and _as_bool(e.get("abort_success"))):
@@ -356,14 +367,19 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
                            f"with abort_success={e.get('abort_success')}")
         if _as_bool((reading.ledger or {}).get("propellant_exhausted")):
             reasons.append("propellant exhausted")
-        if "valves" in flight.features:
-            for saver in PROPELLANT_SAVERS:
-                if saver not in flight.features:
-                    continue
-                twin = by_key.get((tuple(f for f in flight.features if f != saver), flight.seed))
-                if twin is None or not readings[twin.name].completed:
-                    reasons.append(f"{saver}: no completed twin without it to compare propellant with")
-                    continue
+        for saver in PROPELLANT_SAVERS:
+            if saver not in flight.features:
+                continue
+            twin = by_key.get((tuple(f for f in flight.features if f != saver), flight.seed))
+            if twin is None or not readings[twin.name].completed:
+                reasons.append(f"{saver}: no completed twin without it to compare propellant with")
+                continue
+            # A propellant-saving feature must not cost more: delta-v per step on every vehicle, propellant per step
+            # with the valve model.
+            dv, twin_dv = delta_v_rate(reading), delta_v_rate(readings[twin.name])
+            if not dv <= twin_dv:
+                reasons.append(f"{saver}: delta-v {dv * 1e3:.3f} mm/s per step is above {twin_dv * 1e3:.3f} without it")
+            if "valves" in flight.features:
                 rate, twin_rate = propellant_rate(reading), propellant_rate(readings[twin.name])
                 if not rate < twin_rate:
                     reasons.append(f"{saver}: {rate * 1e6:.3f} mg/step is not below {twin_rate * 1e6:.3f} mg/step without it")

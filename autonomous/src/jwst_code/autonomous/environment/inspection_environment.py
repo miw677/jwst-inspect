@@ -120,6 +120,8 @@ class InspectionEnvironment:
         self._close_up_fuel_needed_kg = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
         self._close_up_deadline = torch.zeros(num_envs, dtype=torch.long, device=self.device)
         self._close_up_timeout_event = torch.zeros_like(self._close_up_active)
+        self._close_up_return_pending = torch.zeros_like(self._close_up_active)
+        self._close_up_return_abort_id = torch.zeros_like(self.step_count)
 
         # Normalized commands and their delayed, actually applied values: (N, 6).
         self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
@@ -223,6 +225,8 @@ class InspectionEnvironment:
         self._close_up_hold_steps[env_ids] = 0
         self._close_up_fuel_needed_kg[env_ids] = 0
         self._close_up_deadline[env_ids] = 0
+        self._close_up_return_pending[env_ids] = False
+        self._close_up_return_abort_id[env_ids] = 0
         self._episode_id[env_ids] += 1
         self._episode_seed[env_ids] = int(seed)
         self.step_count[env_ids] = 0
@@ -538,6 +542,18 @@ class InspectionEnvironment:
         records close_up_timeout_event, instead of holding position at the close radius until the step limit.
         """
         cfg = self.mission_cfg
+        # Back to inspection once the close-up's own retreat has completed (close_up_return): a scheduled flight has
+        # nobody to send Continue, and parking in the outer orbit ended its coverage at the close-up (!16 campaign:
+        # coverage 0.20 on every nominal seed). Only that retreat (same abort id), never after the propellant reserve.
+        back = (self._close_up_return_pending & self._maneuver_completed_events[:, Maneuver.ABORT]
+                & (self._abort_id == self._close_up_return_abort_id) & ~self._propellant_reserve & ~evaluation.terminated)
+        if back.any():
+            self._pending_maneuver[back] = int(Maneuver.ABORT_INSPECT)
+            self._phase[back] = int(MissionPhase.RETURN)
+            self._abort_requested[back] = False
+            self._return_event[back] = True
+            self._hold_steps[back] = 0
+        self._close_up_return_pending &= ~back & (self._abort_id == self._close_up_return_abort_id)
         active = self._close_up_active & (self._phase == MissionPhase.HOVER)
         ended_elsewhere = self._close_up_active & ~active   # an Abort command, the propellant reserve or recovery
         self._close_up_active &= active  # Continue/Abort commands or recovery end the close-up.
@@ -556,6 +572,10 @@ class InspectionEnvironment:
         if retreat.any():
             self._begin_abort(retreat, state.position_m, state.linear_velocity_mps)
             self._close_up_active[retreat] = False
+            # A completed or timed-out hold returns to inspection after its retreat; a safety retreat stays out.
+            returning = (finished | timed_out) & cfg.close_up_return
+            self._close_up_return_pending |= returning
+            self._close_up_return_abort_id = torch.where(returning, self._abort_id, self._close_up_return_abort_id)
         self._close_up_completed_event |= finished
         self._close_up_aborted_event |= retreat_now
         self._close_up_timeout_event |= timed_out

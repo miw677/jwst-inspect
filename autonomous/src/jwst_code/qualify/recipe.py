@@ -114,8 +114,8 @@ SMOKE_EXPECTATIONS = {
                                "scripted": {"velocity_deadband_mps": 0.002, "attitude_deadband_deg": 1.0,
                                             "angular_rate_deadband_radps": 0.002},
                                "less_propellant_than": "smoke-valves"},
-    # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
-    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
+    # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once, and the flight must then have returned to inspection on its own.
+    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1, "return_to_inspect_count": 1},
                        "abort_success": True},
 }
 
@@ -189,13 +189,18 @@ MATRIX_SEEDS = ((50, False), (54, True))      # a nominal gate seed and the firs
 # flights keep the gate's MAX_STEPS.
 VALVE_MAX_STEPS = 210_000
 VALVE_MANEUVER_STEPS = 40_000
+# A nominal valve close-up flight also returns to inspection and must still reach the target: the inspection budget
+# plus the close-up's own excursion (hold, retreat, return), sized like the abort-ending flights.
+VALVE_CLOSE_UP_STEPS = VALVE_MAX_STEPS + VALVE_MANEUVER_STEPS
 
 
 def matrix_steps(features: tuple[str, ...], abort: bool) -> int:
     """The step budget of one matrix flight (0 = the gate's MAX_STEPS)."""
     if "valves" not in features:
         return 0
-    return VALVE_MANEUVER_STEPS if abort or "close_up" in features else VALVE_MAX_STEPS
+    if abort:
+        return VALVE_MANEUVER_STEPS
+    return VALVE_CLOSE_UP_STEPS if "close_up" in features else VALVE_MAX_STEPS
 
 
 def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:

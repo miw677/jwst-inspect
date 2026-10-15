@@ -178,7 +178,7 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
     reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), close_up)["reasons"])
     assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
-    _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
+    _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True", return_to_inspect_count="1")
     assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
 
 
@@ -352,7 +352,7 @@ class FakeSite:
                     manifest["mission"]["relative_motion_model"] = "cw"
                 if "--close-up-at-step" in extra:
                     manifest["mission"]["close_up_trigger_step"] = int(extra[extra.index("--close-up-at-step") + 1])
-                    _patch_episode(out / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
+                    _patch_episode(out / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True", return_to_inspect_count="1")
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
@@ -522,12 +522,17 @@ LEDGER_HEADER = ("episode_id,seed,steps,propellant_model,wet_mass_kg,specific_im
                  "thruster_impulse_ns,propellant_used_kg,propellant_remaining_kg,delta_v_used_mps,propellant_exhausted,partial\n")
 
 
-def _with_valves(run_dir: Path, used_kg: float, *, steps: int = STEPS) -> None:
+def _with_valves(run_dir: Path, used_kg: float, *, steps: int = STEPS, delta_v: float = 0.05) -> None:
     manifest = json.loads((run_dir / "manifest.json").read_text())
     manifest["mission"]["thruster_model"] = {"names": ["v1"]}
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
     (run_dir / "propellant_ledger.csv").write_text(
-        LEDGER_HEADER + f"1,50,{steps},valves,162.1,60.0,2.0,10.0,{used_kg},{2.0 - used_kg},0.05,False,False\n")
+        LEDGER_HEADER + f"1,50,{steps},valves,162.1,60.0,2.0,10.0,{used_kg},{2.0 - used_kg},{delta_v},False,False\n")
+
+
+def _ideal_ledger(run_dir: Path, delta_v: float, *, steps: int = STEPS) -> None:
+    """The ledger an ideal-actuation flight writes: delta-v and impulse, no propellant."""
+    (run_dir / "propellant_ledger.csv").write_text(LEDGER_HEADER + f"1,50,{steps},ideal,162.1,,,10.0,,,{delta_v},False,False\n")
 
 
 def _set_scripted(run_dir: Path, **values) -> None:
@@ -564,8 +569,8 @@ def test_matrix_covers_every_combination_on_both_seeds():
     assert {f.features for f in flights} == {c for size in range(len(names) + 1) for c in combinations(names, size)}
     assert all(f.scene == recipe.MATRIX_SCENE and not f.compare_with_baseline for f in flights)
     for f in flights:
-        expected = (recipe.MAX_STEPS if "valves" not in f.features else recipe.VALVE_MANEUVER_STEPS
-                    if f.abort or "close_up" in f.features else recipe.VALVE_MAX_STEPS)
+        expected = (recipe.MAX_STEPS if "valves" not in f.features else recipe.VALVE_MANEUVER_STEPS if f.abort
+                    else recipe.VALVE_CLOSE_UP_STEPS if "close_up" in f.features else recipe.VALVE_MAX_STEPS)
         assert f.steps == expected, f.name
     assert all((f.survey_mode == "regions") == ("regions" in f.features) for f in flights)
     assert sum(f.abort for f in flights) == len(flights) // 2
@@ -573,10 +578,10 @@ def test_matrix_covers_every_combination_on_both_seeds():
     assert both.extra_args == ("--published-thrusters", "--close-up-at-step", "900")
     _, env = slurm.flight_job(Path("w"), Path("t"), both, Path("o"), log_path=Path("l"), partition="batch",
                               time_limit="01:00:00")
-    assert env["MAX_STEPS"] == str(recipe.VALVE_MANEUVER_STEPS)
+    assert env["MAX_STEPS"] == str(recipe.VALVE_CLOSE_UP_STEPS)
 
 
-def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, coverage_ok=True):
+def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, coverage_ok=True, dv=None):
     """A real recorder output dressed as a matrix flight: records each feature on or off as requested."""
     run_dir = fly(root / flight.name, seed=flight.seed, abort=flight.abort, degraded=not coverage_ok)
     manifest = json.loads((run_dir / "manifest.json").read_text())
@@ -595,12 +600,16 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
     if leak:
         mission.update(leak)
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    delta_v = dv if dv is not None else (0.04 if "saver" in flight.features else 0.05)
     if "valves" in flight.features:
-        _with_valves(run_dir, used if used is not None else 0.03)
+        _with_valves(run_dir, used if used is not None else 0.03, delta_v=delta_v)
+    else:
+        _ideal_ledger(run_dir, delta_v)
     marks = dict(events or {})
     if "close_up" in flight.features and not flight.abort and events is None:
         marks = {"close_up_started_event": 1, "close_up_completed_event": 1}
-        _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1")
+        _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1",
+                       return_to_inspect_count="1")
     with (run_dir / "telemetry.jsonl").open("a", encoding="utf-8") as handle:
         for name, count in marks.items():
             for _ in range(count):
@@ -611,6 +620,7 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
 def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_recipe, monkeypatch):
     monkeypatch.setattr(recipe, "VALVE_MAX_STEPS", STEPS)
     monkeypatch.setattr(recipe, "VALVE_MANEUVER_STEPS", STEPS)
+    monkeypatch.setattr(recipe, "VALVE_CLOSE_UP_STEPS", STEPS)
     features = tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("valves", "delays", "saver", "close_up"))
     flights = recipe.matrix_flights(features)
     for flight in flights:   # savers burn less than their twins: 0.03 kg without, 0.02 kg with
@@ -637,6 +647,16 @@ def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_rec
     assert "close-up started 1 / completed 0" in reasons and "timed out" in reasons
     assert "coverage" in " ".join(judged[plain.name]["reasons"])
     assert sum(not j["green"] for j in judged.values()) == 4
+    # A saver that costs delta-v on the ideal vehicle, and a close-up that never went back to inspecting, are named too.
+    ideal_saver = next(f for f in flights if f.features == ("delays", "saver") and not f.abort)
+    _matrix_run(tmp_path / "bad2", ideal_saver, dv=0.09)
+    parked = next(f for f in flights if f.features == ("delays", "close_up") and not f.abort)
+    run_dir = _matrix_run(tmp_path / "bad2", parked)
+    _patch_episode(run_dir / "episodes.csv", return_to_inspect_count="0")
+    judged = runs.judge_matrix({**readings, **{f.name: runs.read_run(tmp_path / "bad2" / f.name, step_events=True)
+                                              for f in (ideal_saver, parked)}}, flights)
+    assert "saver: delta-v" in " ".join(judged[ideal_saver.name]["reasons"])
+    assert "never returned to inspection" in " ".join(judged[parked.name]["reasons"])
 
 
 def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):

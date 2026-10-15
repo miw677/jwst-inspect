@@ -270,6 +270,7 @@ def close_up_settings(config):
         "close_up_min_speed_mps": float(section.get("min_speed_mps", 0.01)),
         "close_up_timeout_steps": int(section.get("timeout_steps", 0)),
         "close_up_timeout_factor": float(section.get("timeout_factor", 10.0)),
+        "close_up_return": bool(section.get("return", True)),
         "close_up_direction_xyz": None if direction is None else tuple(float(v) for v in direction),
     }
 
@@ -488,7 +489,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "u2_handoff": False,
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
         "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
-                     "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0},
+                     "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0, "return": True},
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -652,6 +653,8 @@ def _validate_close_up(config):
     if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor < 1:
         raise ValueError("close_up.timeout_factor must be a finite number, at least 1")
     section["timeout_factor"] = float(factor)
+    if type(section.setdefault("return", True)) is not bool:
+        raise ValueError("close_up.return must be true or false")
     direction = section["direction_xyz"]
     if direction is not None:
         if (not isinstance(direction, (list, tuple)) or len(direction) != 3

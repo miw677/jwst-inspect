@@ -244,12 +244,12 @@ def test_close_up_section_defaults_validation_set_and_saved_config(tmp_path):
 
     config = defaults()
     assert config["close_up"] == {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
-                                  "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0}
+                                  "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0, "return": True}
     assert close_up_settings(config)["close_up_trigger_step"] == -1
     for bad in ({"trigger_step": -2}, {"trigger_step": 1.5}, {"hold_steps": 0}, {"radius_m": -1.0},
                 {"radius_m": True}, {"direction_xyz": [0, 0, 0]}, {"direction_xyz": [1, 0]},
                 {"fuel_margin": 0.5}, {"min_speed_mps": 0}, {"fuel_margin": True}, {"timeout_steps": -1},
-                {"timeout_steps": 2.5}, {"timeout_factor": 0.5}, {"timeout_factor": True}):
+                {"timeout_steps": 2.5}, {"timeout_factor": 0.5}, {"timeout_factor": True}, {"return": 1}):
         with pytest.raises(ValueError, match="close_up"):
             validate_config({**config, "close_up": {**config["close_up"], **bad}})
     with pytest.raises(ValueError, match="Unknown|unknown"):
@@ -395,3 +395,46 @@ def test_timeout_knobs_reach_the_mission_through_the_run_config():
                                                       "--set", "close_up.timeout_factor=4"]))
     settings = close_up_settings(config)
     assert settings["close_up_timeout_steps"] == 900 and settings["close_up_timeout_factor"] == 4.0
+
+
+# --- back to inspection after the close-up -------------------------------------------------------------------------
+@pytest.mark.parametrize("direction", [None, (1.0, 0.3, 0.0), (0.8, -0.2, 0.5)])
+def test_a_completed_close_up_returns_to_inspection_after_its_retreat(direction):
+    env = inspecting(replace(BASE, close_up_direction_xyz=direction))
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    rows, phases, _ = fly(env, supplied, steps=5000, stop_at_orbit=False)
+    assert phases[:4] == ["hover", "abort", "outer_orbit", "return"] and phases[-1] == "inspect", phases
+    assert sum(r["close_up_completed_event"] for r in rows) == 1
+    assert sum(r["abort_completed_event"] for r in rows) == 1 and any(r["return_completed_event"] for r in rows)
+    assert not any(r["keepout_violation"] or r["corridor_violation"] or r["velocity_violation"] for r in rows)
+
+
+def test_a_timed_out_close_up_also_returns_but_a_safety_retreat_stays_out():
+    env = inspecting()
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    deadline = int(env._close_up_deadline[0])
+    _, phases, _ = fly(env, supplied, before_step=_jitter, steps=deadline + 5000, stop_at_orbit=False)
+    assert "return" in phases and phases[-1] == "inspect"
+
+    env = inspecting()
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+
+    def overspeed(k, env, s):
+        if k == 40:
+            s.linear_velocity_mps[0] = torch.tensor([0.0, 3 * env.mission_cfg.velocity_limit_mps, 0.0])
+
+    _, phases, _ = fly(env, supplied, before_step=overspeed, steps=4000, stop_at_orbit=False)
+    assert "outer_orbit" in phases and "return" not in phases       # the operator decides after a safety retreat
+
+
+def test_close_up_return_can_be_switched_off():
+    env = inspecting(replace(BASE, close_up_return=False))
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    _, phases, _ = fly(env, supplied, steps=5000, stop_at_orbit=False)
+    assert phases[-1] == "outer_orbit" and "return" not in phases
+    with pytest.raises(ValueError, match="close_up_return"):
+        replace(BASE, close_up_return=1)
