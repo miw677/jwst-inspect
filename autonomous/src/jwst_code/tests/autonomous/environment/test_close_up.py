@@ -423,10 +423,13 @@ def test_a_timed_out_close_up_also_returns_but_a_safety_retreat_stays_out():
     assert env.request_flight_command("close_up", supplied)["accepted"]
 
     def overspeed(k, env, s):
+        # 10 % over the speed limit: a real safety flag the 0.5 N test vehicle can still recover from (three times the
+        # limit, as the 60-step safety test uses, carries it out of the 50 m range before the long flight here ends).
         if k == 40:
-            s.linear_velocity_mps[0] = torch.tensor([0.0, 3 * env.mission_cfg.velocity_limit_mps, 0.0])
+            s.linear_velocity_mps[0] = torch.tensor([0.0, 1.1 * env.mission_cfg.velocity_limit_mps, 0.0])
 
-    _, phases, _ = fly(env, supplied, before_step=overspeed, steps=4000, stop_at_orbit=False)
+    rows, phases, _ = fly(env, supplied, before_step=overspeed, steps=4000, stop_at_orbit=False)
+    assert any(r["close_up_aborted_event"] for r in rows)              # the safety flag ended the close-up
     assert "outer_orbit" in phases and "return" not in phases       # the operator decides after a safety retreat
 
 
