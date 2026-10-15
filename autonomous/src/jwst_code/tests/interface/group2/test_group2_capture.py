@@ -199,6 +199,22 @@ def test_pair_records_each_renderer_wall_time(monkeypatch):
     assert (cost["realtime_renderer"], cost["pathtraced_renderer"]) == ("RealtimeCapture", "PathTracing")
     factory.last_render_s = {"realtime": 0.25}
     assert capture_module.render_cost_record(factory) is None
+    # A path-traced render that fails keeps the seconds it burned, named as the failed renderer.
+    clock = iter([30.0, 30.25, 40.0, 49.0])
+    monkeypatch.setattr(capture_module.time, "perf_counter", lambda: next(clock))
+
+    def failing_renderer(camera, mode, name, spp):
+        yield
+        if spp is not None:
+            raise TimeoutError("Viewport capture did not complete")
+
+    monkeypatch.setattr(factory, "_capture_renderer_steps", failing_renderer)
+    with pytest.raises(TimeoutError):
+        list(factory.capture_pair_steps(4, "/SensorCamera"))
+    partial = capture_module.failed_render_cost_record(factory)
+    assert partial["complete"] is False and partial["failed_renderer"] == "pathtraced"
+    assert partial["realtime_s"] == 0.25 and partial["pathtraced_s"] == 9.0
+    assert capture_module.render_cost_record(factory) is None    # both keys present, but the pair did not complete
 
 def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_path):
     """Keep transition identity tied to the captured episode rather than the next auto-reset episode."""
@@ -297,7 +313,11 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
         take(episode=2, seed=12, step=1, dt_s=.1, true_state=state())
     assert capture.next_frame_id == 2
     assert len((tmp_path / "frames.jsonl").read_text().splitlines()) == 2
-    assert json.loads((tmp_path / "failed_0002.json").read_text())["freeze_check"] == "failed_or_incomplete"
+    failed = json.loads((tmp_path / "failed_0002.json").read_text())
+    assert failed["freeze_check"] == "failed_or_incomplete"
+    # H.4: the failed record carries this frame's timing (none: it failed before rendering), never the last pair's.
+    assert failed["render_cost"]["complete"] is False
+    assert failed["render_cost"]["realtime_s"] is None and failed["render_cost"]["pathtraced_s"] is None
     assert read_latest(capture.storage.root)["record"]["frame_id"] == 1
     capture.storage.close()
 

@@ -86,8 +86,65 @@ def test_cli_finds_captures_writes_tables_and_refuses_overwrite(tmp_path, capsys
     with (out / "render_cost_episodes.csv").open(newline="") as stream:
         episodes = list(csv.DictReader(stream))
     assert len(episodes) == 2 and {e["pathtraced_median_s"] for e in episodes} == {"4.0", "3.0"}
-    assert "render_cost done sources=2 frames=2 episodes=2" in capsys.readouterr().out
+    assert "render_cost done sources=2 frames=2 failed=0 episodes=2" in capsys.readouterr().out
     with pytest.raises(FileExistsError):
         render_cost.main([str(tmp_path / "run"), "--out", str(out)])
     with pytest.raises(FileNotFoundError):
         render_cost.find_frames([tmp_path / "missing"])
+
+
+def _failed(path, frame_id, episode_id, realtime_s, pathtraced_s, failed_renderer):
+    """We write one failed_NNNN.json the way capture records a pair that failed part-way."""
+    record = _frame(frame_id, episode_id, realtime_s, pathtraced_s)
+    record["render_cost"].update(complete=False, failed_renderer=failed_renderer)
+    record.update(capture_status="failed", freeze_check="failed_or_incomplete", error="Viewport capture did not complete")
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_failed_captures_keep_the_time_they_burned(tmp_path):
+    """We count a failed pair's partial times, so a cost projection sees capture time that produced no frame."""
+    frames = _write(tmp_path / "frames.jsonl", [_frame(0, 1, 0.5, 4.0), _frame(2, 1, 0.5, 6.0)])
+    _failed(tmp_path / "failed_0001.json", 1, 1, 0.5, 9.0, "pathtraced")     # path tracing timed out after 9 s
+    _failed(tmp_path / "failed_0003.json", 3, 1, 0.7, None, "realtime")      # failed before path tracing started
+    rows = render_cost.frame_costs(frames) + render_cost.failed_costs(frames)
+    assert [r["capture_status"] for r in rows] == ["committed", "committed", "failed", "failed"]
+    assert rows[3]["pathtraced_s"] == "" and rows[3]["pathtraced_over_realtime"] == ""
+    (one,) = render_cost.episode_costs(rows)
+    assert one["frames"] == 2 and one["pathtraced_median_s"] == 5.0          # statistics over committed frames
+    assert one["failed_frames"] == 2 and one["failed_s"] == pytest.approx(0.5 + 9.0 + 0.7)
+
+
+def test_an_episode_with_only_failed_captures_still_reports_its_cost(tmp_path):
+    """We keep an episode whose every capture failed, with empty statistics and its burned time."""
+    frames = _write(tmp_path / "frames.jsonl", [])
+    _failed(tmp_path / "failed_0000.json", 0, 4, 0.5, 9.0, "pathtraced")
+    (only,) = render_cost.episode_costs(render_cost.frame_costs(frames) + render_cost.failed_costs(frames))
+    assert only["frames"] == 0 and only["pathtraced_median_s"] == "" and only["failed_s"] == pytest.approx(9.5)
+
+
+def test_manual_photos_are_excluded_like_the_paired_records_exclude_them(tmp_path, capsys):
+    """We skip manual photo rows, as records.py does, so frame counts agree between the two tables."""
+    manual = _frame(1, 1, 0.5, 40.0)
+    manual["capture_kind"] = "manual"
+    automatic = _frame(0, 1, 0.5, 4.0)
+    automatic["capture_kind"] = "automatic"
+    rows = render_cost.frame_costs(_write(tmp_path / "frames.jsonl", [automatic, manual]))
+    assert [r["frame_id"] for r in rows] == [0]
+    assert "1 manual photo rows" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["1.5", "-0.1"])
+def test_the_tail_quantile_is_range_checked(tmp_path, monkeypatch, value):
+    """We refuse a quantile outside [0, 1] instead of raising deep inside the arithmetic or returning the maximum."""
+    monkeypatch.setenv("R2P_RENDER_COST_QUANTILE", value)
+    rows = render_cost.frame_costs(_write(tmp_path / "frames.jsonl", [_frame(0, 1, 0.5, 4.0)]))
+    with pytest.raises(ValueError, match="R2P_RENDER_COST_QUANTILE"):
+        render_cost.episode_costs(rows)
+
+
+def test_the_tail_quantile_is_recorded_in_the_episode_table(tmp_path, monkeypatch):
+    """We name the quantile the *_p95_s columns hold, so a table read later says what it measured."""
+    monkeypatch.setenv("R2P_RENDER_COST_QUANTILE", "0.9")
+    rows = render_cost.frame_costs(_write(tmp_path / "frames.jsonl", [_frame(i, 1, 0.5, float(i)) for i in range(11)]))
+    (one,) = render_cost.episode_costs(rows)
+    assert one["tail_quantile"] == 0.9 and one["pathtraced_p95_s"] == pytest.approx(9.0)

@@ -207,6 +207,8 @@ class Group2Capture:
         storage = self.manual_storage if manual else self.storage
         if storage is None:
             raise RuntimeError("Automatic capture is disabled")
+        # Timings belong to this frame only: a failure before rendering must not inherit the previous pair's times.
+        self.factory.last_render_s, self.factory.last_render_failed = {}, None
         try:
             with self._freeze_physics() as paused:
                 with hide_flight_guides(self.viewport.stage):
@@ -237,6 +239,10 @@ class Group2Capture:
         except Exception as exc:
             record.setdefault("freeze_check", "failed_or_incomplete")
             record.update(capture_status="failed", error=str(exc))
+            if "render_cost" not in record:   # a commit failure already carries the complete timing
+                partial = failed_render_cost_record(self.factory)
+                if partial is not None:
+                    record["render_cost"] = partial
             (self.output / f"failed_{frame_id:04d}.json").write_text(
                 json.dumps(record, indent=2, allow_nan=False), encoding="utf-8",
             )
@@ -333,12 +339,34 @@ def render_cost_record(factory) -> dict | None:
     sections are unchanged; `frame.json` and `frames.jsonl` carry it.
     """
     seconds = getattr(factory, "last_render_s", None)
-    if not seconds or set(seconds) != {"realtime", "pathtraced"}:
+    if not seconds or set(seconds) != {"realtime", "pathtraced"} or getattr(factory, "last_render_failed", None):
         return None
     return {
-        "clock": "time.perf_counter",
-        "scope": "renderer switch, frame wait, readback and PNG decode with physics frozen",
+        "clock": "time.perf_counter", "scope": RENDER_COST_SCOPE,
         "realtime_s": seconds["realtime"], "pathtraced_s": seconds["pathtraced"],
+        "realtime_renderer": factory.realtime_renderer, "pathtraced_renderer": factory.pathtraced_renderer,
+        "samples_per_pixel": factory.pathtracing_spp, "resolution": [factory.width, factory.height],
+    }
+
+
+# Each time is a capture cost, not one render at the configured samples per pixel (H.4 review, merge request !17).
+RENDER_COST_SCOPE = ("capture cost per frame: renderer settings switch, the viewport frames the display waits for, "
+                     "readback and PNG encode and decode, with physics frozen; not one render at samples_per_pixel")
+
+
+def failed_render_cost_record(factory) -> dict | None:
+    """Return what a failed pair's capture cost before it failed: each renderer's seconds or None if never reached.
+
+    The failing renderer's time runs until the failure (`failed_renderer`); `complete` is False. None when the factory
+    records no timings at all (a stand-in without a render path).
+    """
+    if not hasattr(factory, "last_render_s"):
+        return None
+    seconds = dict(factory.last_render_s or {})
+    return {
+        "clock": "time.perf_counter", "scope": RENDER_COST_SCOPE, "complete": False,
+        "failed_renderer": getattr(factory, "last_render_failed", None),
+        "realtime_s": seconds.get("realtime"), "pathtraced_s": seconds.get("pathtraced"),
         "realtime_renderer": factory.realtime_renderer, "pathtraced_renderer": factory.pathtraced_renderer,
         "samples_per_pixel": factory.pathtracing_spp, "resolution": [factory.width, factory.height],
     }
@@ -409,14 +437,21 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
 
             Each renderer's wall time (settings switch, frame wait, readback and PNG decode, physics frozen) is kept
             in `last_render_s` so the frame record can carry the per-frame cost at the configured settings (H.4).
+            A renderer that fails keeps the time it burned until the failure, named by `last_render_failed`, so the
+            failed record still shows what the attempt cost.
             """
-            self.last_render_s = {}
+            self.last_render_s, self.last_render_failed = {}, None
             for label, mode, name, spp in (
                 ("realtime", self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
                 ("pathtraced", self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
                 started = time.perf_counter()
-                yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                try:
+                    yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                except BaseException:
+                    self.last_render_s[label] = time.perf_counter() - started
+                    self.last_render_failed = label
+                    raise
                 self.last_render_s[label] = time.perf_counter() - started
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
