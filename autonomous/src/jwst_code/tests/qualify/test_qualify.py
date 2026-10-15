@@ -357,7 +357,9 @@ class FakeSite:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
                 manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
-                manifest.setdefault("config", {}).setdefault("scripted", {n: 0.0 for n in runs.SCRIPTED_FIELDS})
+                if not isinstance(manifest.get("config"), dict):   # the bare recorder writes "config": null
+                    manifest["config"] = {}
+                manifest["config"].setdefault("scripted", {n: 0.0 for n in runs.SCRIPTED_FIELDS})
                 manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
@@ -532,7 +534,7 @@ def _set_scripted(run_dir: Path, **values) -> None:
     manifest = json.loads((run_dir / "manifest.json").read_text())
     scripted = {name: 0.0 for name in runs.SCRIPTED_FIELDS}
     scripted.update(values)
-    manifest.setdefault("config", {})["scripted"] = scripted
+    manifest["config"] = {**(manifest.get("config") or {}), "scripted": scripted}
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
 
 
