@@ -369,7 +369,12 @@ class ScriptedFlightController:
             # proportional to the error and would keep the valves pulsing inside the deadband.
             angular_velocity = observation[:, OBS_ANGULAR_VELOCITY] * self.mission_cfg.angular_velocity_limit_radps
             turning = torch.linalg.norm(angular_velocity - reference_rate, dim=1)   # relative to the orbit's turn
-            quiet = (remaining_angle[:, 0] < deadband_rad) & (turning < self.policy_cfg.angular_rate_deadband_radps)
+            # With delayed observations the error read here is observation_delay_steps old: judge the deadband on
+            # where the turn has carried it since, or the body coasts past the deadband and every correction comes
+            # late and larger (+14 % propellant with a 2-step delay, 2026-10-15). No delay: unchanged.
+            lead_s = self.mission_cfg.observation_delay_steps * self.mission_cfg.dt_s
+            predicted = remaining_angle[:, 0] + turning * lead_s
+            quiet = (predicted < deadband_rad) & (turning < self.policy_cfg.angular_rate_deadband_radps)
             torque = torch.where(quiet[:, None], torch.zeros_like(torque), torque)
         return torque
 
