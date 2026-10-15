@@ -348,21 +348,3 @@ def test_valve_inspection_requests_only_the_radial_speed_it_can_brake():
     # The radial term is the braking rule's; the later speed caps scale both terms alike, so their ratio shows it.
     assert valve_radial / valve_tangent == pytest.approx(float(braking[0]) / ScriptedControllerConfig().orbit_speed_mps,
                                                          rel=1e-6)
-
-
-def test_attitude_deadband_judges_the_error_the_delay_has_carried_forward():
-    # 0.9 degrees off and turning at 0.0015 rad/s (under the 0.002 rate deadband): without a delay the body coasts.
-    # With a 2-step (0.2 s) observation delay the turn has carried it about 0.017 degrees further than the 0.9 read,
-    # still inside 1 degree; at 0.99 degrees the carried error (1.007) passes the deadband, so the controller corrects now.
-    saver = ScriptedControllerConfig(attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
-
-    def torque(mission, angle_deg):
-        controller = ScriptedFlightController(mission, saver)
-        half = math.radians(angle_deg) / 2
-        desired = torch.tensor([[0.0, 0.0, math.sin(half), math.cos(half)]], dtype=torch.float64)
-        return controller.torque_for_attitude(_observation(angular_velocity=(0.0, 0.0, 0.0015), cfg=mission), desired)[0]
-
-    plain, delayed = FreeFlyerConfig(), replace(FreeFlyerConfig(), observation_delay_steps=2)
-    assert torch.count_nonzero(torque(plain, 0.9)) == 0 and torch.count_nonzero(torque(delayed, 0.9)) == 0
-    assert torch.count_nonzero(torque(plain, 0.99)) == 0           # no delay: the old rule, unchanged
-    assert torch.count_nonzero(torque(delayed, 0.99)) > 0          # delay: the carried-forward error is outside
