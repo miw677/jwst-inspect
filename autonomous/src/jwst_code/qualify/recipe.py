@@ -155,15 +155,18 @@ CAMPAIGNS = {
         note="the coasting orbit: hold band 0.8 m and full sightline-rate feedforward (D.6 follow-up)"),
     "close-up": Campaign("close-up", ("jwst",), ("--close-up-at-step", "900"),
                          note="a close-up inspection scheduled at step 900 with hold and retreat (C.4)"),
-    # A first all-constraints configuration; the team's D.6 acceptance set is Gwen's to define and may differ.
-    "all-constraints": Campaign(
-        "all-constraints", ("jwst",),
+    # Every merged constraint at once, valve model included. Measured 2026-10-15: not flyable at the gate's budget (the
+    # valve vehicle's 0.0246 m/s authority is below the CW drift speed at standoff range, every flight left max range).
+    # Kept as the data point it is; the team's recorded D.6 acceptance set is Gwen's to define.
+    "all-constraints-with-valves": Campaign(
+        "all-constraints-with-valves", ("jwst",),
         ("--published-thrusters", "--observation-delay-steps", "2", "--command-delay-steps", "5",
          "--relative-motion", "cw", "--cw-orbit-period-s", "5554",
          "--set", "scripted.velocity_deadband_mps=0.002", "--set", "scripted.attitude_deadband_deg=1.0",
          "--set", "scripted.angular_rate_deadband_radps=0.002",
          "--set", "scripted.standoff_hold_band_m=0.8", "--set", "scripted.pointing_rate_feedforward=1.0"),
-        note="every merged constraint on at once: valves, comms delays, CW motion, deadbands, coasting (a proposal, not the recorded D.6 set)"),
+        note="every merged constraint on at once, valve model included: valves, comms delays, CW motion, deadbands, coasting "
+             "(measured infeasible at the gate's budget on 2026-10-15; not the recorded D.6 set)"),
 }
 
 
