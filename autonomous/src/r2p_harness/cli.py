@@ -1,34 +1,44 @@
-"""We drive the paired harness from the command line: plan an attempt, run its arms inside an allocation, collect the exports, append the accounting receipt and rerun the checks."""
+"""We drive the paired harness from the command line: check a base, plan an attempt the base validated, run its arms inside an allocation, collect the exports, append the accounting receipt and rerun the checks."""
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import getpass
 import json
 import os
 import re
+import tempfile
+import time
 from pathlib import Path
 
-from r2p_harness import export, knobs, pairs, schema, streams
+from r2p_harness import base, export, knobs, pairs, schema
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
-# README section 3: every knob the plan snapshot records, plus the arm worker knob this module reads (README section 3 does not list it yet)
+# README section 3 and change plan section 8: every knob the plan snapshot records, including the arm worker knob this module reads
 PLAN_KNOBS = (
-    "R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", "R2P_RUN_ROOT", "JWST_PROJECT_SEED",
+    "R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT",
     "R2P_EPISODES", "R2P_MAX_STEPS", "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED",
     "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP", "R2P_SAVE_MODE", "R2P_KEEP_EPISODES",
     "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT",
     "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_DEVICE", "KIT_PORTABLE_ROOT",
-    "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
+    "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_KILL_GRACE_S", "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S", "R2P_LOG_TAIL_LINES",
+    "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
     "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS",
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
 IDENTITY_SUMMARY_COLUMNS = (
     "inspector_profile_sha256", "inspector_spec_sha256", "inspector_asset_sha256", "factory_replicator_sha256",
     "factory_labels_sha256", "scene_entry_sha256", "scene_resolved_version_path", "scene_resolved_manifest_sha256",
 )
+# change plan section 9: the pair_manifest columns read from each arm's own manifest.json through base.MANIFEST_FIELDS, empty where the base did not write them
+MANIFEST_COLUMNS = ("config_schema", "survey_mode", "inspection_target", "continuous", "simulation_device", "policy_device", "factory_root_effective", "runtime_assets_manifest_sha256")
+CONDITIONS_COLUMN = "effective_conditions_sha256"
+# the plan base block facts each pair_manifest row carries
+BASE_BLOCK_COLUMNS = (("base_root_source", "root_source"), ("base_tree_sha256", "tree_sha256"), ("base_profile_digest", "profile_digest"))
 # identity.input_identity keeps its hashed inputs under one of these list keys and its summary flat or under this key
 IDENTITY_ROWS_KEYS = ("items", "records")
 IDENTITY_SUMMARY_KEY = "summary"
@@ -37,12 +47,19 @@ IDENTITY_GIT_KEY = "git"
 # README section 5: the replay rows are the source arm's rows relabeled, so these tables must key by mode
 MODE_KEYED_TABLES = ("step_records", "episode_records", "frame_records")
 REPLAY_MODE = "replay"
+# the profile document's recorder column lists, in the order of the two pass-through tables, the header a table carries when no arm was accepted
+PROFILE_HEADER_KEYS = {"step_records": base.RECORDER_TELEMETRY_ATTR, "episode_records": base.RECORDER_EPISODE_ATTR}
+PROFILE_RECORDER_SECTION = base.ROLES["recorder"]["section"]
 JOB_ID_KEYS = ("job_id", "slurm_job_id")
 PROCESS_PEAK_KEY = "per_process_peak_mib"
 PLAN_FILE = "plan.json"
 IDENTITY_FILE = "identity.json"
 RECEIPT_FILE = "arm_receipt.json"
 MANIFEST_FILE = "manifest.json"
+# change plan section 5.4: the probe profile the plan recorded, whose digest the base block carries
+BASE_PROFILE_FILE = "base_profile.json"
+# the plan-time tree digest with its per-file entries, so the drift gate can name the paths that changed; the base block keeps only its sha256 and file count
+BASE_TREE_FILE = "base_tree.json"
 JOB_DIR = "job"
 EXPORTS_DIR = "exports"
 JOB_IDENTITY_FILE = "job_identity.json"
@@ -57,15 +74,52 @@ VALIDATION_FILE = "validation_report.json"
 EXIT_OK = 0
 EXIT_ARM_FAILED = 1
 EXIT_VALIDATION_FAILED = 1
+EXIT_DOCTOR_FAILED = 1
 EXIT_REFUSED = 3
+# change plan section 5.3: the status vocabulary of base.Finding; only fail stops a plan or fails a doctor run
+STATUS_PASS = "pass"
+STATUS_FAIL = "fail"
+STATUS_WARN = "warn"
+# the scenario id of the in-memory plan doctor dry-validates; it never reaches disk
+DOCTOR_SCENARIO = "doctor"
+DOCTOR_PAIRS = 1
+# the output map entries an accepted arm needs; the gate table is recorded but no reader consumes it
+AGAINST_RUN_REQUIRED_OUTPUTS = ("status", "manifest", "telemetry", "episodes", "capture_stream", "image_root")
+AGAINST_RUN_OPTIONAL_OUTPUTS = ("gate",)
+# refusals a plan, run or doctor step turns into one named line; a TypeError, AttributeError or other defect still raises with its traceback
+REFUSALS = (OSError, ValueError, RuntimeError, ImportError)
+# change plan B11: identity failures that run reports as EXIT_REFUSED with the message instead of a traceback
+IDENTITY_REFUSALS = (OSError, ValueError, RuntimeError, KeyError)
+# an absent, moved or foreign plan.json behind --attempt, which every attempt subcommand reports as EXIT_REFUSED in one line; a plan of another harness version can also lack a key load_plan reads
+ATTEMPT_REFUSALS = (OSError, ValueError, RuntimeError, KeyError)
+# the item name doctor gives a refused R2P_LAUNCH_MODE, which base.check_profile also uses for its own launch mode verdict
+LAUNCH_MODE_ITEM = "launch_mode"
+# the detected value of a doctor step that did not run because an earlier item failed
+NOT_EVALUATED = "not evaluated"
+# base.check_profile items that read the scenario settings besides the profile: these three, range:<key> per base.RANGE_SETTINGS key, and the parser-choice flag of each single settings key of base.LAUNCH_FLAGS
+PROFILE_SETTINGS_ITEMS = ("storage:save_mode", "scene_mode", "range:capture_every")
+# base.LAUNCH_FLAGS names a value the harness supplies with this prefix and a settings key without it
+HARNESS_SOURCE_PREFIX = "harness."
+# the doctor steps that need the scenario settings, the scratch folder or an earlier step, each reported as not evaluated, naming the failed items, when it did not run
+DOCTOR_GATED_STEPS = (
+    ("probe:storage", f"the base storage guard accepts one of {list(base.STORAGE_DIR_CANDIDATES)}"),
+    ("base_block", "a base block composed from this base's own probe documents"),
+    ("plan:build", "a plan whose seeds fit the base seed range"),
+    ("dry_validation", "the base validator's verdict on every arm argv"),
+    ("identity", "every pinned and composed input hashed at the effective roots"),
+)
 # the arm worker knob and why version one refuses more than one: arms.launcher_argv binds every Kit process to the one R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT pair (agent0.md section 10 names distinct ports as the condition for concurrent arms) and no ladder has measured two arms on the current base code
 ARM_WORKERS_KNOB = "R2P_ARM_WORKERS"
 ARM_WORKERS_CONSTRAINT = "arms.launcher_argv gives every arm the same livestream signal and UDP ports from R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT, and no measured ladder of concurrent arms exists on the current base code; per-arm ports in arms.launcher_argv plus a ladder inside an allocation are the prerequisites"
-# identity.json keys whose absolute paths the exports replace with the knob that set them, so a published package names no private tree
-IDENTITY_PATH_TOKENS = (("base_root", "R2P_BASE_ROOT"), ("factory_root", "R2P_FACTORY_ROOT"))
-# the two roots that no knob names: the repository holding this package and the account home that the git toplevels sit under
+# identity.json keys whose absolute paths the exports replace with the knob that set them; the Factory root is a team path and stays as written (change plan W10), and validate.BASE_ROOT_TOKEN names the same knob
+BASE_ROOT_TOKEN = "R2P_BASE_ROOT"
+IDENTITY_PATH_TOKENS = (("base_root", BASE_ROOT_TOKEN),)
+# the roots that no knob names: the repository holding this package, the account home that the git toplevels sit under, and the member's private scratch that sacct WorkDir and SubmitLine cells and foreign attempt roots name
 HARNESS_REPO_TOKEN = "HARNESS_REPO"
 HOME_TOKEN = "HOME"
+SCRATCH_TOKEN = "SCRATCH"
+# pairs.check_run_root allows attempts under <this>/<account> or the team run folder; a stable workstation path, not a private one
+SCRATCH_PARENT = Path("/data/scratch")
 # sacct MaxRSS cells: a bare number is bytes (sacct --noconvert on job 10138 printed 6441603072 for 6290628K), a suffix names the unit
 SACCT_MAX_RSS_COLUMN = "MaxRSS"
 SACCT_JOB_ID_COLUMN = "JobID"
@@ -78,13 +132,18 @@ SACCT_NON_FINAL_STATES = ("PENDING", "RUNNING", "COMPLETING", "SUSPENDED", "REQU
 _PACKAGE_DIR = Path(__file__).resolve().parent
 # the repository that holds this package: identity describes the code that ran, so no knob may point it elsewhere
 _HARNESS_REPO = _PACKAGE_DIR.parents[2]
+# the plan base block facts the run receipt republishes so G3-09 can tell two bases' attempts apart
+RECEIPT_BASE_KEYS = ("contract_version", "root", "root_source", "tree_sha256", "tree_files", "profile_digest", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins", *pairs.CAPABILITY_KEYS, pairs.CONDITIONS_KEY)
+# README section 7: the pair_manifest columns that name the planned survey mode and condition flags of the plan base block, empty for an orbit rate or period the plan omits
+SURVEY_PLANNED_COLUMN = "survey_mode_planned"
+RECEIPT_DRY_KEYS = ("config_schema", "stream", "capture_enabled", "factory_root_effective", "survey_mode", "inspection_target", "continuous", "u2_handoff", "config_sha256")
 
 
 def main(argv: list[str] | None = None) -> int:
     """We parse the subcommand and dispatch to it, returning the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate}
+    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate}
     return int(handlers[args.command](args))
 
 
@@ -92,7 +151,10 @@ def build_parser() -> argparse.ArgumentParser:
     """We build the argparse tree of README section 6."""
     parser = argparse.ArgumentParser(prog="python -m r2p_harness.cli", description="G3-08 paired rasterized-versus-path-traced harness")
     sub = parser.add_subparsers(dest="command", required=True)
-    plan = sub.add_parser("plan", help="write an attempt root and its plan.json")
+    doctor = sub.add_parser("doctor", help="check the configured base against everything the harness relies on, in seconds and without a GPU")
+    doctor.add_argument("--json", default=None, help="write every finding to this JSON file")
+    doctor.add_argument("--against-run", default=None, help="also apply the output map and the record readers to this real prior arm root (pairs/<pair_id>/<arm>)")
+    plan = sub.add_parser("plan", help="probe the base, dry-validate every arm argv with it and write an attempt root with its plan.json")
     plan.add_argument("--scenario", required=True, help="short scenario identifier recorded as scenario_id")
     plan.add_argument("--pairs", type=int, required=True, help="number of pairs to plan")
     plan.add_argument("--policy", default="scripted", choices=sorted(pairs.POLICIES), help="policy identifier; must equal R2P_CONTROLLER")
@@ -103,22 +165,119 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def cmd_plan(args) -> int:
-    """We build the plan, create the attempt layout of README section 4 and print the attempt root on the final line."""
-    print(f"plan start scenario={args.scenario} pairs={args.pairs} policy={args.policy} run_root={args.run_root or 'knob R2P_RUN_ROOT'}", flush=True)
-    # run-time knobs are resolved here through their owning modules so the plan records values, not raw environment strings
+def cmd_doctor(args) -> int:
+    """We check the configured base item by item, print every finding with detected, expected and evidence, optionally read a real prior arm, write the JSON report and exit 0 only when no item failed."""
+    started = time.monotonic()
     from r2p_harness import arms
-    arms.launch_mode()
-    arms.supervision_knobs()
-    arm_workers_knob()
-    snapshot = knobs.snapshot(list(PLAN_KNOBS))
-    attempt_root = None
-    if args.run_root:
-        attempt_root = pairs.check_run_root(Path(args.run_root)) / pairs.new_attempt_id()
-    plan = pairs.build_plan(args.scenario, args.pairs, args.policy, attempt_root, snapshot)
+    findings: list[base.Finding] = []
+    against = Path(os.path.abspath(os.path.expanduser(args.against_run))) if args.against_run else None
+    print(f"doctor start json={args.json or 'none'} against_run={against or 'none'}", flush=True)
+    launch_mode = settings = None
+    try:
+        launch_mode = arms.launch_mode()
+    except ValueError as exc:
+        _add(findings, LAUNCH_MODE_ITEM, STATUS_FAIL, str(exc), list(arms.LAUNCH_MODES), "R2P_LAUNCH_MODE")
+    try:
+        settings = pairs.scenario_settings()
+    except ValueError as exc:
+        _add(findings, "settings", STATUS_FAIL, str(exc), "scenario knobs the harness accepts", "pairs.scenario_settings")
+    try:
+        # plan resolves these before it writes anything, so doctor names the same refusals
+        resolved = {"supervision": arms.supervision_knobs(), ARM_WORKERS_KNOB: arm_workers_knob(), **deferred_knobs()}
+    except ValueError as exc:
+        _add(findings, "run_knobs", STATUS_FAIL, str(exc), "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+    else:
+        _add(findings, "run_knobs", STATUS_PASS, resolved, "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+    run_root = None
+    try:
+        run_root = pairs.check_run_root(pairs.default_run_root())
+    except REFUSALS as exc:
+        _add(findings, "run_root", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "the member's private scratch or the team run folder", "pairs.check_run_root")
+    # the base checks need neither the scenario knobs nor the scratch folder, so a refused knob never hides a base finding
+    probed = probe_base_static(findings)
+    if "profile" in probed:
+        doctor_profile_findings(probed["profile"], settings, launch_mode, findings)
+    else:
+        _skip(findings, "check_profile", "the profile checked against the flags, roles, pins and ranges the harness needs")
+    if "profile" in probed and settings is not None and run_root is not None:
+        # the storage guard probe and the in-memory plan need a folder in the member's scratch; it is removed on exit
+        # doctor writes only its --json and this folder, so it borrows the nearest existing ancestor of the run root as plan does and never creates the run root
+        with tempfile.TemporaryDirectory(prefix="r2p_doctor_", dir=_existing_ancestor(run_root)) as tmp:
+            print(f"doctor scratch={tmp} (removed on exit)", flush=True)
+            probe_storage(probed, settings, Path(tmp), findings)
+            plan = specs = None
+            if probed.get("block") is not None and launch_mode is not None:
+                plan, specs = validated_plan(DOCTOR_SCENARIO, DOCTOR_PAIRS, settings["controller"], Path(tmp) / pairs.new_attempt_id(), probed, findings)
+            if plan is not None:
+                identity_findings(plan, launch_mode, probed, _requested_factory_root(specs), findings)
+    ran = {finding.item for finding in findings}
+    for item, expected in DOCTOR_GATED_STEPS:
+        # a step that ran left its own item or items named <step>:<part>, such as identity:pins
+        if item not in ran and not any(name.startswith(f"{item}:") for name in ran):
+            _skip(findings, item, expected)
+    if against is not None:
+        against_run_findings(against, probed.get("profile"), settings, findings)
+    elapsed = round(time.monotonic() - started, 2)
+    counts = {status: sum(1 for finding in findings if finding.status == status) for status in sorted({finding.status for finding in findings})}
+    overall = STATUS_FAIL if any(finding.status == STATUS_FAIL for finding in findings) else STATUS_PASS
+    for index, finding in enumerate(findings, start=1):
+        print(f"doctor item {index}/{len(findings)} {finding.item} status={finding.status} detected={_short(finding.detected)} expected={_short(finding.expected)} evidence={finding.evidence}", flush=True)
+    root = probed.get("root")
+    report = {
+        "command": "doctor",
+        "contract_version": base.BASE_CONTRACT_VERSION,
+        "schema_version": schema.SCHEMA_VERSION,
+        "written_utc": utc_now(),
+        "elapsed_s": elapsed,
+        "base_root": None if root is None else root.path.as_posix(),
+        "base_root_source": None if root is None else root.source,
+        "launch_mode": launch_mode,
+        "settings": settings,
+        "against_run": None if against is None else against.as_posix(),
+        "counts": counts,
+        "overall": overall,
+        "items": [_plain(finding.as_dict()) for finding in findings],
+    }
+    if args.json:
+        export.atomic_write_json(Path(os.path.abspath(os.path.expanduser(args.json))), report)
+    failed = [finding.item for finding in findings if finding.status == STATUS_FAIL]
+    print(f"doctor done base_root={report['base_root']} source={report['base_root_source']} launch_mode={launch_mode} items={len(findings)} counts={counts} overall={overall} failed={failed} elapsed_s={elapsed} json={args.json or 'none'}", flush=True)
+    return EXIT_OK if overall == STATUS_PASS else EXIT_DOCTOR_FAILED
+
+
+def cmd_plan(args) -> int:
+    """We probe the base, build the plan, let the base validate every arm argv, preview the identity, and only then create the attempt layout of README section 4 and print the attempt root on the final line."""
+    started = time.monotonic()
+    print(f"plan start scenario={args.scenario} pairs={args.pairs} policy={args.policy} run_root={args.run_root or 'knob R2P_RUN_ROOT'}", flush=True)
+    from r2p_harness import arms
+    findings: list[base.Finding] = []
+    try:
+        # run, collect and job knobs are resolved here through their owning readers so the plan records values, not raw environment strings, and a refused one stops the plan before anything is written
+        launch_mode = arms.launch_mode()
+        arms.supervision_knobs()
+        arm_workers_knob()
+        deferred_knobs()
+        settings = pairs.scenario_settings()
+        run_root = pairs.check_run_root(Path(args.run_root) if args.run_root else pairs.default_run_root())
+        attempt_root = run_root / pairs.new_attempt_id()
+        if attempt_root.exists():
+            raise FileExistsError(f"the attempt root {attempt_root} already exists; attempt ids are minted fresh so a collision means a stale directory")
+        # the storage guard probe works in a temporary folder under the run root's nearest existing directory, so a refused plan leaves the run root as it found it, absent included
+        with tempfile.TemporaryDirectory(prefix="r2p_plan_", dir=_existing_ancestor(run_root)) as tmp:
+            print(f"plan scratch={tmp} (removed on exit) run_root={run_root} run_root_exists={run_root.is_dir()}", flush=True)
+            probed = probe_base(settings, launch_mode, Path(tmp), findings)
+        if _refuse_failed("plan", findings):
+            return EXIT_REFUSED
+        plan, specs = validated_plan(args.scenario, args.pairs, args.policy, attempt_root, probed, findings)
+        if _refuse_failed("plan", findings):
+            return EXIT_REFUSED
+        identity_findings(plan, launch_mode, probed, _requested_factory_root(specs), findings)
+        if _refuse_failed("plan", findings):
+            return EXIT_REFUSED
+    except REFUSALS as exc:
+        print(f"plan refuses: {type(exc).__name__}: {exc}; nothing was written under the run root", flush=True)
+        return EXIT_REFUSED
     root = Path(plan["attempt_root"])
-    if root.exists():
-        raise FileExistsError(f"plan refuses {root}: the attempt root already exists; attempt ids are minted fresh so a collision means a stale directory")
     root.mkdir(parents=True, exist_ok=False)
     created = [root]
     for sub in (JOB_DIR, EXPORTS_DIR):
@@ -129,20 +288,33 @@ def cmd_plan(args) -> int:
             arm_root = Path(arm["arm_root"])
             arm_root.mkdir(parents=True, exist_ok=False)
             created.append(arm_root)
+    export.atomic_write_json(root / BASE_PROFILE_FILE, probed["profile"])
+    export.atomic_write_json(root / BASE_TREE_FILE, probed["tree"])
+    # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
     pairs.write_plan(plan, root / PLAN_FILE)
-    print(f"plan done attempt_id={plan['attempt_id']} pairs={len(plan['pairs'])} arms={sum(len(p['arms']) for p in plan['pairs'])} directories={len(created)} plan={root / PLAN_FILE}", flush=True)
+    block = plan[pairs.BASE_KEY]
+    dry = block[pairs.DRY_VALIDATION_KEY]
+    print(f"plan base root={block['root']} root_source={block['root_source']} tree_sha256={block['tree_sha256'][:16]} tree_files={block['tree_files']} session_close_supported={block['session_close_supported']} storage_dir_name={block['storage_dir_name']} optional_pins={block['optional_pins']} seed_range={block['seed_range']} config_schema={dry['config_schema']} stream={dry['stream']} capture_enabled={dry['capture_enabled']} factory_root_effective={dry['factory_root_effective']} survey_mode={dry['survey_mode']} inspection_target={dry['inspection_target']} continuous={dry['continuous']} u2_handoff={dry['u2_handoff']}", flush=True)
+    conditions = block[pairs.CONDITIONS_KEY]
+    survey = conditions[base.SURVEY_MODE_FIELD]
+    print(f"plan survey_mode planned={survey['value']} route={survey['route']} base_default={survey['base_default']} resolved_by_dry_validation={dry['survey_mode']}", flush=True)
+    for key, entry in conditions["flags"].items():
+        print(f"plan condition {key} value={entry['value']!r} neutral={entry['neutral']!r} flag={entry['flag']} offered={entry['offered']} passed={entry['passed']} argv={entry['argv']} parsed_by_base={((dry.get(pairs.CONDITIONS_KEY) or {}).get('parsed') or {}).get(key, 'not offered')!r}", flush=True)
+    print(f"plan condition mission composed_by_base={(dry.get(pairs.CONDITIONS_KEY) or {}).get('mission')} non_neutral={conditions['non_neutral']}", flush=True)
+    for pair in plan["pairs"]:
+        print(f"plan pair index={pair['pair_index']} pair_id={pair['pair_id']} launcher_seed={pair['launcher_seed']} run_ids={[arm['run_id'] for arm in pair['arms']]}", flush=True)
+    warned = [finding.item for finding in findings if finding.status != STATUS_PASS]
+    print(f"plan done attempt_id={plan['attempt_id']} scenario_digest={plan['scenario_digest']} seed_max={plan['seed_max']} pairs={len(plan['pairs'])} arms={sum(len(p['arms']) for p in plan['pairs'])} directories={len(created)} findings={len(findings)} not_pass={warned} profile={root / BASE_PROFILE_FILE} tree={root / BASE_TREE_FILE} plan={root / PLAN_FILE} elapsed_s={time.monotonic() - started:.2f}", flush=True)
     print(f"ATTEMPT_ROOT={root}", flush=True)
     return EXIT_OK
 
 
 def cmd_run(args) -> int:
-    """We refuse outside an allocation, record identity and job files, then run every arm not yet accepted in plan order."""
-    root = attempt_root_from(args.attempt)
-    job_id = os.environ.get("SLURM_JOB_ID", "")
-    if not job_id:
-        print(f"run refuses attempt={root}: SLURM_JOB_ID is unset, so this shell is not inside a Slurm allocation and no GPU is reachable; README section 9 names the srun and sbatch forms", flush=True)
+    """We refuse a drifted base, a changed argv or an unbuildable identity before anything is written, refuse outside an allocation, record identity and job files, then run every arm not yet accepted in plan order."""
+    loaded = attempt_from(args.attempt, "run")
+    if loaded is None:
         return EXIT_REFUSED
-    plan = load_attempt(root)
+    root, plan = loaded
     from r2p_harness import arms, identity, slurm
     settings = plan["settings"]
     try:
@@ -150,14 +322,29 @@ def cmd_run(args) -> int:
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; nothing was written because the mode is validated before identity.json", flush=True)
         return EXIT_REFUSED
-    workers = arm_workers_knob()
-    if workers is None:
+    try:
+        workers = arm_workers_knob()
+    except ValueError as exc:
+        print(f"run refuses attempt={root}: {exc}; nothing was written because the worker count is validated before identity.json", flush=True)
         return EXIT_REFUSED
-    base_root = base_root_knob()
-    factory_root = factory_root_knob()
+    gate = base_gate(plan, root, "run")
+    if gate is None:
+        return EXIT_REFUSED
+    base_root, profile = gate
+    specs = argv_gate(plan, root, "run")
+    if specs is None:
+        return EXIT_REFUSED
     repo = harness_repo()
-    print(f"run identity job_id={job_id} base_root={base_root} factory_root={factory_root} harness_repo={repo} launch_mode={launch_mode} workers={workers}", flush=True)
-    document = identity_document(plan, job_id, launch_mode, base_root, factory_root, repo)
+    job_id = os.environ.get("SLURM_JOB_ID", "")
+    print(f"run identity job_id={job_id or 'unset'} base_root={base_root.path} source={base_root.source} harness_repo={repo} launch_mode={launch_mode} workers={workers}", flush=True)
+    try:
+        document = identity_document(plan, job_id, launch_mode, base_root, profile, repo, _requested_factory_root(specs))
+    except IDENTITY_REFUSALS as exc:
+        print(f"run refuses attempt={root}: identity.json could not be built: {type(exc).__name__}: {exc}; nothing was written and no arm launched", flush=True)
+        return EXIT_REFUSED
+    if not job_id:
+        print(f"run refuses attempt={root}: SLURM_JOB_ID is unset, so this shell is not inside a Slurm allocation and no GPU is reachable; the base, argv and identity gates passed and nothing was written; README section 9 names the srun and sbatch forms", flush=True)
+        return EXIT_REFUSED
     mismatches = document["pin_mismatches"]
     identity.write_identity(root / IDENTITY_FILE, document)
     if mismatches:
@@ -192,7 +379,7 @@ def cmd_run(args) -> int:
             ok = receipt.get("accepted") is True
             accepted += int(ok)
             failed += int(not ok)
-            print(f"run arm {index}/{total} finish pair_id={pair['pair_id']} arm={arm['arm']} accepted={ok} wall_s={receipt.get('wall_s')} exit_status={receipt.get('exit_status')} reasons={receipt.get('reasons')}", flush=True)
+            print(f"run arm {index}/{total} finish pair_id={pair['pair_id']} arm={arm['arm']} accepted={ok} wall_s={receipt.get('wall_s')} exit_status={receipt.get('exit_status')} lifecycle={receipt.get('lifecycle')} reasons={receipt.get('reasons')}", flush=True)
     effective = concurrent_arms_from_receipts(plan, arms, job_id)
     summary = {
         "schema_version": schema.SCHEMA_VERSION,
@@ -215,62 +402,107 @@ def cmd_run(args) -> int:
 
 
 def cmd_collect(args) -> int:
-    """We build every table from accepted arms, validate each against the schema, write the receipt, run the checks and seal the package."""
-    root = attempt_root_from(args.attempt)
-    plan = load_attempt(root)
+    """We build every table from accepted arms with one launcher header per pass-through table, validate each against the schema, write the receipt, run the checks and seal the package."""
+    loaded = attempt_from(args.attempt, "collect")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, plan = loaded
     for table in MODE_KEYED_TABLES:
         require_mode_key(table)
     from r2p_harness import arms, slurm, validate
+    identity_doc = required_json(root / IDENTITY_FILE, root, "collect", "run writes it inside the allocation before any arm launches, so this attempt never ran or stopped at its gates")
+    if identity_doc is None:
+        return EXIT_REFUSED
+    job_identity = required_json(root / JOB_DIR / JOB_IDENTITY_FILE, root, "collect", "run writes it once identity.json passed its pin check, so this attempt stopped before any arm launched")
+    if job_identity is None:
+        return EXIT_REFUSED
+    try:
+        profile = load_base_profile(root, plan)
+    except (OSError, ValueError) as exc:
+        print(f"collect refuses attempt={root}: {exc}", flush=True)
+        return EXIT_REFUSED
     exports = root / EXPORTS_DIR
     exports.mkdir(exist_ok=True)
-    identity_doc = read_json(root / IDENTITY_FILE)
-    job_identity = read_json(root / JOB_DIR / JOB_IDENTITY_FILE)
     sacct_path = root / JOB_DIR / SACCT_FILE
     sacct_rows = read_json(sacct_path) if sacct_path.is_file() else []
     settings = plan["settings"]
     mode = plan["mode"]
-    tolerance = knob_float("R2P_DIVERGENCE_TOLERANCE", 0.0)
+    block = plan[pairs.BASE_KEY]
+    tolerance = divergence_tolerance()
     source_arm = replay_source_arm()
-    print(f"collect start attempt={root} pairs={len(plan['pairs'])} mode={mode} replay_source_arm={source_arm} tolerance={tolerance} sacct_rows={len(sacct_rows)}", flush=True)
+    print(f"collect start attempt={root} pairs={len(plan['pairs'])} mode={mode} replay_source_arm={source_arm} tolerance={tolerance} sacct_rows={len(sacct_rows)} base_root_source={block['root_source']} storage_dir_name={block['storage_dir_name']}", flush=True)
     tables = {name: [] for name in schema.tables()}
     tables["identity_records"] = identity_rows_from(identity_doc)
+    launcher: dict[str, dict[tuple, object]] = {name: {} for name in PROFILE_HEADER_KEYS}
+    joined = []
     for pair in plan["pairs"]:
         pair_id = pair["pair_id"]
-        tables["seed_records"].extend(streams.seed_records(plan["project_seed"], pair_id, settings["abort_every"], settings["abort_trigger_step"]))
+        tables["seed_records"].extend(pair["seed_records"])
         telemetry: dict[str, Path] = {}
+        conditions: dict[str, str] = {}
+        arm_rows = []
         for arm in pair["arms"]:
             label = arm["arm"]
             arm_root = Path(arm["arm_root"])
-            paths = arms.arm_paths(arm_root, arm["run_id"])
+            paths = arms.arm_paths(arm_root, arm["run_id"], block["storage_dir_name"])
+            outputs = base.output_map(paths["out_dir"])
             receipt = load_receipt_if_present(arms, arm_root)
             accepted = receipt is not None and receipt.get("accepted") is True
-            status = read_json_if_present(paths["status_json"])
-            manifest = read_json_if_present(paths["out_dir"] / MANIFEST_FILE)
+            status = read_json_if_present(outputs["status"] or paths["status_json"])
+            manifest = read_json_if_present(outputs["manifest"] or paths["out_dir"] / MANIFEST_FILE)
             frame_pairs_seen = None
+            if outputs["manifest"] is not None:
+                try:
+                    conditions[label] = validate.effective_conditions(arm_root, outputs)["sha256"]
+                except (OSError, ValueError) as exc:
+                    print(f"collect conditions pair_id={pair_id} arm={label} unavailable: {exc}", flush=True)
             if accepted:
-                built, run = collect_arm_tables(root, plan, pair, arm, settings, source_arm)
+                built, run, tables_by_name = collect_arm_tables(root, plan, pair, arm, settings, source_arm)
                 for name, rows in built.items():
                     tables[name].extend(rows)
+                for name, table in tables_by_name.items():
+                    launcher[name][(pair_id, label)] = table
                 telemetry[label] = Path(run["telemetry"])
                 frame_pairs_seen = len(run["step_dirs"])
+                if run["manual_frames"]:
+                    print(f"collect manual_frames pair_id={pair_id} arm={label} count={len(run['manual_frames'])}: the base recorded operator photos, which frame_records reports and leaves out of frame_records.csv; rows {run['manual_frames']}", flush=True)
             else:
                 reason = f"no {RECEIPT_FILE}" if receipt is None else f"receipt reasons={receipt.get('reasons')}"
                 print(f"collect arm pair_id={pair_id} arm={label} accepted=False ({reason}); its records are not exported and the pair manifest row says so", flush=True)
-            tables["pair_manifest"].append(pair_manifest_row(plan, pair, arm, identity_doc, receipt, status, manifest, job_identity, frame_pairs_seen))
+            arm_rows.append((pair, arm, receipt, status, manifest, frame_pairs_seen))
+        # validate.matching_start reads a pair's conditions digest for both arms or for neither
+        if len(conditions) != len(pairs.ARMS):
+            if conditions:
+                print(f"collect conditions pair_id={pair_id} written for neither arm: normalized manifests exist for {sorted(conditions)} only, and a pair carries the digest for both arms or for neither", flush=True)
+            conditions = {}
+        joined.extend((*entry, conditions.get(entry[1]["arm"], "")) for entry in arm_rows)
         arm_a, arm_b = pairs.ARMS
         if arm_a in telemetry and arm_b in telemetry:
             tables["divergence"].append(pair_divergence_row(pair_id, mode, telemetry[arm_a], telemetry[arm_b], tolerance))
         else:
             print(f"collect divergence pair_id={pair_id} skipped: accepted telemetry for {arm_a}={arm_a in telemetry} {arm_b}={arm_b in telemetry}", flush=True)
+    headers = {}
+    for name, found in launcher.items():
+        header = attempt_header(name, found, profile)
+        if header is None:
+            print(f"collect refuses attempt={root}: the accepted arms of this attempt carry {len({table.header_sha256 for table in found.values()})} different {name} launcher headers {sorted({(key, table.header_sha256[:16]) for key, table in found.items()})}; one attempt carries one launcher header, so its arms ran on different bases", flush=True)
+            return EXIT_REFUSED
+        headers[name] = header
+    digests = {schema.passthrough(name)["header_digest_column"]: base.header_sha256(header) for name, header in headers.items()}
+    for pair, arm, receipt, status, manifest, seen, conditions_sha256 in joined:
+        tables["pair_manifest"].append(pair_manifest_row(plan, pair, arm, identity_doc, receipt, status, manifest, job_identity, seen, digests, conditions_sha256))
     written = []
     for name in schema.tables():
         rows = tables[name]
-        schema.validate_table(name, rows)
-        written.append((export.write_csv(exports / f"{name}.csv", rows, schema.columns(name)), f"rows={len(rows)}"))
+        header = headers.get(name)
+        schema.validate_table(name, rows, passthrough=header)
+        written.append((export.write_csv(exports / f"{name}.csv", rows, schema.columns(name, header)), f"rows={len(rows)}" + ("" if header is None else f" launcher_columns={len(header)}")))
     receipt_doc = build_run_receipt(root, plan, identity_doc, job_identity, sacct_rows, arms, slurm)
     receipt_path = export.atomic_write_json(exports / RUN_RECEIPT_FILE, receipt_doc)
     written.append((receipt_path, f"arms={len(receipt_doc['arms'])} sacct_rows={len(sacct_rows)}"))
-    validation = validate.run_checks(root)
+    validation = checks_or_refusal(validate, root, "collect")
+    if validation is None:
+        return EXIT_REFUSED
     written.append((exports / VALIDATION_FILE, f"checks={len(validation['checks'])} overall={validation['overall']}"))
     written.append((export.write_package_readme(exports, plan, validation), "readme"))
     manifest_path = export.write_manifest(exports)
@@ -290,28 +522,38 @@ def cmd_collect(args) -> int:
 
 def cmd_receipt(args) -> int:
     """We fetch the final sacct rows for the recorded job id, store them, rewrite the run receipt, rerun every check against the accounting and reseal the package."""
-    root = attempt_root_from(args.attempt)
-    plan = load_attempt(root)
+    loaded = attempt_from(args.attempt, "receipt")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, plan = loaded
     from r2p_harness import arms, slurm, validate
-    job_identity = read_json(root / JOB_DIR / JOB_IDENTITY_FILE)
+    job_identity = required_json(root / JOB_DIR / JOB_IDENTITY_FILE, root, "receipt", "run writes it once identity.json passed its pin check, so no job of this attempt launched an arm")
+    if job_identity is None:
+        return EXIT_REFUSED
     job_id = first_present(job_identity, JOB_ID_KEYS)
     if not job_id:
-        raise ValueError(f"receipt: {root / JOB_DIR / JOB_IDENTITY_FILE} carries no job id under {JOB_ID_KEYS}; keys {sorted(job_identity)}")
+        print(f"receipt refuses attempt={root}: {root / JOB_DIR / JOB_IDENTITY_FILE} carries no job id under {JOB_ID_KEYS}, detected keys {sorted(job_identity) if isinstance(job_identity, dict) else type(job_identity).__name__}; run writes it inside the allocation, so no job of this attempt launched an arm; nothing was written", flush=True)
+        return EXIT_REFUSED
+    identity_doc = required_json(root / IDENTITY_FILE, root, "receipt", "run writes it before any arm launches")
+    if identity_doc is None:
+        return EXIT_REFUSED
     print(f"receipt start attempt={root} job_id={job_id}", flush=True)
     rows = slurm.sacct_rows(str(job_id))
     if not rows:
-        raise ValueError(f"receipt: sacct returned no rows for job {job_id}; refusing to record an empty accounting")
+        print(f"receipt refuses attempt={root} job_id={job_id}: sacct returned no rows, detected 0 against at least 1, and the receipt never records an empty accounting; rerun it once sacct answers for the job; nothing was written", flush=True)
+        return EXIT_REFUSED
     states = sorted({str(row.get(SACCT_STATE_COLUMN, "")).strip() for row in rows})
     non_final = sorted(state for state in states if state and state.split()[0] in SACCT_NON_FINAL_STATES)
     if non_final:
         print(f"receipt refuses attempt={root} job_id={job_id}: accounting states {states} include non-final {non_final}; the receipt records only a job that has ended, so rerun it after the job leaves {sorted(SACCT_NON_FINAL_STATES)}", flush=True)
         return EXIT_REFUSED
     export.atomic_write_json(root / JOB_DIR / SACCT_FILE, rows)
-    identity_doc = read_json(root / IDENTITY_FILE)
     receipt_doc = build_run_receipt(root, plan, identity_doc, job_identity, rows, arms, slurm)
     exports = root / EXPORTS_DIR
     export.atomic_write_json(exports / RUN_RECEIPT_FILE, receipt_doc)
-    report = validate.run_checks(root)
+    report = checks_or_refusal(validate, root, "receipt")
+    if report is None:
+        return EXIT_REFUSED
     for check in report["checks"]:
         print(f"receipt check name={check['name']} status={check['status']} details={check.get('details')}", flush=True)
     export.write_package_readme(exports, plan, report)
@@ -322,11 +564,15 @@ def cmd_receipt(args) -> int:
 
 def cmd_validate(args) -> int:
     """We rerun the acceptance checks, print each verdict and refresh the package README and manifest when exports exist."""
-    root = attempt_root_from(args.attempt)
-    plan = load_attempt(root)
+    loaded = attempt_from(args.attempt, "validate")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, plan = loaded
     from r2p_harness import validate
     print(f"validate start attempt={root}", flush=True)
-    report = validate.run_checks(root)
+    report = checks_or_refusal(validate, root, "validate")
+    if report is None:
+        return EXIT_REFUSED
     for check in report["checks"]:
         print(f"validate check name={check['name']} status={check['status']} details={check.get('details')}", flush=True)
     exports = root / EXPORTS_DIR
@@ -335,6 +581,391 @@ def cmd_validate(args) -> int:
         export.write_manifest(exports)
     print(f"validate done attempt={root} checks={len(report['checks'])} overall={report['overall']}", flush=True)
     return EXIT_OK if report["overall"] == "pass" else EXIT_VALIDATION_FAILED
+
+
+def checks_or_refusal(validate, root: Path, label: str):
+    """We run the acceptance checks of the attempt ROOT and turn an unreadable or malformed input they raise on into one refusal line naming it, returning the report or None."""
+    try:
+        return validate.run_checks(root)
+    except ATTEMPT_REFUSALS as exc:
+        print(f"{label} refuses attempt={root}: the acceptance checks could not read their inputs: {type(exc).__name__}: {exc}; repair or remove the named file and rerun {label}", flush=True)
+        return None
+
+
+def probe_base(settings: dict, launch_mode, scratch_parent: Path, findings: list) -> dict:
+    """We resolve the base and its interpreter, digest its tree, probe its profile and storage guard, check the profile against SETTINGS in LAUNCH_MODE and compose the draft base block, adding one finding per item and stopping at the first step later steps depend on."""
+    out = probe_base_static(findings)
+    if "profile" not in out:
+        return out
+    findings.extend(base.check_profile(out["profile"], settings, str(launch_mode)))
+    return probe_storage(out, settings, scratch_parent, findings)
+
+
+def probe_base_static(findings: list) -> dict:
+    """We resolve the base and its interpreter, digest its tree, read its git identity and probe its profile, the steps that need neither the scenario settings nor a scratch folder, adding one finding per item and stopping at the first failure."""
+    from r2p_harness import identity
+    out: dict = {"block": None}
+    try:
+        root = base.resolve_base_root()
+    except REFUSALS as exc:
+        _add(findings, "base_root", STATUS_FAIL, f"{type(exc).__name__}: {exc}", f"R2P_BASE_ROOT or the in-tree {base.IN_TREE_BASE_NAME} holding {base.LAUNCHER_MODULE}", "base.resolve_base_root")
+        return out
+    out["root"] = root
+    _add(findings, "base_root", STATUS_PASS, root.path.as_posix(), f"a {base.IN_TREE_BASE_NAME} directory holding {base.LAUNCHER_MODULE}", f"source {root.source}")
+    try:
+        python = base.interpreter()
+    except REFUSALS as exc:
+        _add(findings, "interpreter", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "the Isaac Lab interpreter under R2P_ISAACLAB_ROOT", "base.interpreter")
+        return out
+    _add(findings, "interpreter", STATUS_PASS, str(python), "the Isaac Lab interpreter under R2P_ISAACLAB_ROOT", "base.interpreter")
+    try:
+        tree = base.tree_digest(root)
+    except REFUSALS as exc:
+        _add(findings, "tree", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "file content, no Git LFS pointer", "base.tree_digest")
+        return out
+    out["tree"] = tree
+    _add(findings, "tree", STATUS_PASS, {"files": tree["files"], "bytes": tree["bytes"], "sha256": tree["sha256"]}, "file content, no Git LFS pointer", "base.tree_digest")
+    try:
+        git = identity.git_identity(root.path)
+    except REFUSALS as exc:
+        _add(findings, "git", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a readable git identity or a directory outside any repository", "identity.git_identity")
+        return out
+    out["git"] = git
+    git_detected = {"commit": git["commit"], "subtree": git["subtree"], "dirty": git["dirty"], "branch": git["branch"]}
+    _add(findings, "git", STATUS_PASS if git["is_repository"] else STATUS_WARN, git_detected, "a committed base subtree", git["git_error"] or f"toplevel {git['toplevel']}")
+    try:
+        profile = base.run_probe(root, "profile")
+    except REFUSALS as exc:
+        _add(findings, "probe:profile", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "exit 0 with a profile document", base.PROBE_MODULE)
+        return out
+    out["profile"] = profile
+    _add(findings, "probe:profile", STATUS_PASS, {"elapsed_s": profile["probe_run"]["elapsed_s"], "digest": base.profile_digest(profile)}, "exit 0 with a profile document", f"{base.PROBE_MODULE} profile")
+    return out
+
+
+def probe_storage(out: dict, settings: dict, scratch_parent: Path, findings: list) -> dict:
+    """We probe the base storage guard of the statically probed base OUT inside SCRATCH_PARENT for the SETTINGS save mode and compose the draft base block when no item has failed, adding one finding per step."""
+    root, tree, profile, git = out["root"], out["tree"], out["profile"], out["git"]
+    try:
+        storage = base.run_probe(root, "storage", {"scratch": Path(scratch_parent).as_posix(), "save_mode": settings["save_mode"], "keep_episodes": settings["keep_episodes"]})
+        chosen = base.storage_choice(storage)
+    except REFUSALS as exc:
+        _add(findings, "probe:storage", STATUS_FAIL, f"{type(exc).__name__}: {exc}", f"the base storage guard accepts one of {list(base.STORAGE_DIR_CANDIDATES)}", f"{base.PROBE_MODULE} storage")
+        return out
+    out["storage"] = storage
+    _add(findings, "probe:storage", STATUS_PASS, chosen, list(base.STORAGE_DIR_CANDIDATES), f"{storage.get('storage_module')} verdicts {storage.get('results')}")
+    if any(finding.status == STATUS_FAIL for finding in findings):
+        return out
+    try:
+        block = pairs.base_block(root, tree, profile, storage, git, BASE_PROFILE_FILE)
+    except REFUSALS as exc:
+        _add(findings, "base_block", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a base block composed from this base's own probe documents", "pairs.base_block")
+        return out
+    out["block"] = block
+    _add(findings, "base_block", STATUS_PASS, {key: block[key] for key in ("root_source", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins")}, base.BASE_CONTRACT_VERSION, "pairs.base_block")
+    return out
+
+
+def doctor_profile_findings(profile: dict, settings, launch_mode, findings: list) -> None:
+    """We check the probed profile through base.check_profile, reporting the items it reads from the scenario settings as not evaluated when the settings failed and leaving a refused launch mode to the one finding doctor already holds, so every item name stays unique."""
+    derived = settings_profile_items(profile) if settings is None else set()
+    checked = base.check_profile(profile, settings or {}, str(launch_mode))
+    skipped = []
+    for finding in checked:
+        if launch_mode is None and finding.item == LAUNCH_MODE_ITEM:
+            continue
+        if finding.item in derived:
+            skipped.append(finding.item)
+            _add(findings, finding.item, STATUS_WARN, NOT_EVALUATED, finding.expected, "skipped because settings failed, so the scenario value this item checks is unknown")
+            continue
+        findings.append(finding)
+    if launch_mode is None:
+        _add(findings, f"{LAUNCH_MODE_ITEM}:flags", STATUS_WARN, NOT_EVALUATED, "the per-mode flags of base.LAUNCH_MODE_FLAGS among the parser options", f"skipped because {LAUNCH_MODE_ITEM} failed, so no mode names its flags")
+    print(f"doctor profile_check items={len(checked)} settings_evaluated={settings is not None} launch_mode_evaluated={launch_mode is not None} not_evaluated={skipped}", flush=True)
+
+
+def settings_profile_items(profile: dict) -> set[str]:
+    """We name the base.check_profile items that read the scenario settings for PROFILE: PROFILE_SETTINGS_ITEMS, one range per base.RANGE_SETTINGS key and the parser-choice flag of each single settings key in base.LAUNCH_FLAGS."""
+    flags = profile.get("flags") or {}
+    items = set(PROFILE_SETTINGS_ITEMS) | {f"range:{key}" for key in base.RANGE_SETTINGS} | {base.SURVEY_MODE_FIELD} | {f"condition:{key}" for key in base.CONDITION_KEYS}
+    for source, flag in base.LAUNCH_FLAGS:
+        if len(source.split()) == 1 and not source.startswith(HARNESS_SOURCE_PREFIX) and (flags.get(flag) or {}).get("choices"):
+            items.add(f"flag:{flag}")
+    return items
+
+
+def validated_plan(scenario: str, pairs_count: int, policy: str, attempt_root: Path, probed: dict, findings: list):
+    """We build the draft plan on the probed base block, build every arm argv, let the base's own validator judge them all in one probe call and attach its verdict, returning the complete plan and the launch specs or None with a failed finding."""
+    from r2p_harness import arms
+    try:
+        draft = pairs.build_plan(scenario, pairs_count, policy, attempt_root, {}, probed["block"])
+    except REFUSALS as exc:
+        _add(findings, "plan:build", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a plan whose seeds fit the base seed range", "pairs.build_plan")
+        return None, None
+    _add(findings, "plan:build", STATUS_PASS, {"scenario_digest": draft["scenario_digest"], "seed_max": draft["seed_max"], "pairs": len(draft["pairs"])}, f"seed_max within {probed['block']['seed_range']}", "pairs.build_plan")
+    specs = {}
+    try:
+        for pair in draft["pairs"]:
+            for arm in pair["arms"]:
+                specs[arm["run_id"]] = arms.launcher_argv(draft, pair, arm["arm"], draft["settings"])
+    except REFUSALS as exc:
+        _add(findings, "plan:argv", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "an argv for every arm from base.LAUNCH_FLAGS", "arms.launcher_argv")
+        return None, None
+    # the launch knobs are read by now and plan and doctor read the run, collect and job knobs first, so the snapshot records values; only the base.BASE_READ_ENV names pass through as raw environment entries
+    draft["knob_snapshot"] = knobs.snapshot(list(PLAN_KNOBS))
+    try:
+        verdicts = base.run_probe(probed["root"], "validate", {"argvs": {run_id: spec["argv"] for run_id, spec in specs.items()}})
+    except REFUSALS as exc:
+        _add(findings, "probe:validate", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "exit 0 with a verdict per argv", f"{base.PROBE_MODULE} validate")
+        return None, None
+    try:
+        dry = pairs.dry_validation_block(draft, verdicts)
+        plan = pairs.attach_dry_validation(draft, dry)
+    except REFUSALS as exc:
+        _add(findings, "dry_validation", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "every argv accepted with capture enabled, the launcher seed and one resolved config", f"{verdicts.get('run_config_module')}.{base.ROLES['run_config']['apply']}")
+        return None, None
+    detected = {key: dry[key] for key in RECEIPT_DRY_KEYS}
+    _add(findings, "dry_validation", STATUS_PASS, detected, "every argv accepted with capture enabled, the launcher seed and one resolved config", f"{verdicts.get('run_config_module')}.{base.ROLES['run_config']['apply']} arms={len(specs)}")
+    return plan, specs
+
+
+def identity_findings(plan: dict, launch_mode: str, probed: dict, factory_root_requested: str, findings: list):
+    """We preview the identity of PLAN on the probed base and add the pin, scene and renderer findings, returning the identity document or None."""
+    try:
+        document = identity_document(plan, "", launch_mode, probed["root"], probed["profile"], harness_repo(), factory_root_requested)
+    except IDENTITY_REFUSALS as exc:
+        _add(findings, "identity", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "every pinned and composed input hashed at the effective roots", "identity.input_identity")
+        return None
+    inputs = document["inputs"]
+    pinned = sum(1 for record in inputs["records"] if record["expected_sha256"])
+    matched = sum(1 for record in inputs["records"] if record["matches_expected"] is True)
+    mismatches = document["pin_mismatches"]
+    _add(findings, "identity:pins", STATUS_FAIL if mismatches else STATUS_PASS, {"pinned": pinned, "matched": matched, "mismatches": mismatches}, "every pin matches the bytes at the effective roots", f"factory_root_effective {inputs['factory_root_effective']}")
+    scene = inputs.get("scene") or {}
+    pointer = (scene.get("pointers") or [{}])[0]
+    _add(findings, "identity:scene", STATUS_PASS if inputs.get("scene_resolved_version_path") else STATUS_FAIL, {"main_entry": scene.get("main_entry"), "version_path": inputs.get("scene_resolved_version_path"), "method": pointer.get("resolution_method"), "is_current": pointer.get("resolved_is_current")}, "the scene resolves to a published version", "identity.input_identity scene")
+    unknown = document["renderer_settings"]["unknown"]
+    _add(findings, "identity:renderer", STATUS_WARN if unknown else STATUS_PASS, {"digest": document["renderer_settings_digest"], "unknown": unknown}, "every renderer setting read from the code that renders", "identity.renderer_settings")
+    return document
+
+
+def against_run_findings(arm_root: Path, profile, fallback_settings, findings: list) -> None:
+    """We apply the output map, the run locator, the three record readers and the control ownership check to a real prior arm in the README section 4 layout, reading its settings from its own attempt plan when one exists."""
+    from r2p_harness import arms, records
+    root = Path(arm_root)
+    try:
+        run_id = arms.arm_run_id(root)
+    except ValueError as exc:
+        _add(findings, "run:arm_root", STATUS_FAIL, str(exc), "pairs/<pair_id>/<arm>", "arms.arm_run_id")
+        return
+    pair_id, label = root.parent.name, root.name
+    _add(findings, "run:arm_root", STATUS_PASS if root.is_dir() else STATUS_FAIL, root.as_posix(), "an existing arm root pairs/<pair_id>/<arm>", f"planned run id {run_id}")
+    if not root.is_dir():
+        return
+    plan_path = root.parents[2] / PLAN_FILE
+    plan_doc = read_json(plan_path) if plan_path.is_file() else None
+    settings = (plan_doc or {}).get("settings") or fallback_settings
+    _add(findings, "run:settings", STATUS_PASS if settings else STATUS_FAIL, None if not settings else {key: settings.get(key) for key in ("max_steps", "capture_every", "resolution_w", "resolution_h", "pt_spp")}, "the settings the run flew", plan_path.as_posix() if plan_doc else "the current scenario knobs, because the attempt holds no plan.json")
+    if not settings:
+        return
+    if not (plan_doc or {}).get("mode") and settings.get("controller") not in pairs.POLICIES:
+        _add(findings, "run:mode", STATUS_FAIL, settings.get("controller"), sorted(pairs.POLICIES), "the attempt names no mode and its controller is not a known policy")
+        return
+    mode = (plan_doc or {}).get("mode") or pairs.plan_mode(pairs.POLICIES[settings["controller"]])
+    metrics = root / arms.RUN_DIR / run_id / arms.METRICS_DIR
+    if not metrics.is_dir():
+        found = sorted((root / arms.RUN_DIR).glob(f"*/{arms.METRICS_DIR}"))
+        metrics = found[0] if len(found) == 1 else metrics
+    outputs = base.output_map(metrics)
+    for name in (*AGAINST_RUN_REQUIRED_OUTPUTS, *AGAINST_RUN_OPTIONAL_OUTPUTS):
+        found = outputs[name] is not None
+        status = STATUS_PASS if found else (STATUS_WARN if name in AGAINST_RUN_OPTIONAL_OUTPUTS else STATUS_FAIL)
+        _add(findings, f"run:output:{name}", status, None if outputs[name] is None else Path(outputs[name]).as_posix(), "located through the run's own manifest and status", f"found by {outputs['found'].get(name, 'missing')}")
+    try:
+        run = records.find_run_dir(root)
+    except REFUSALS as exc:
+        _add(findings, "run:find_run_dir", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "one metrics directory with capture outputs", "records.find_run_dir")
+        return
+    _add(findings, "run:find_run_dir", STATUS_PASS, {"run_id": run["run_id"], "state": run["state"], "steps": len(run["step_dirs"]), "capture_dir": run["capture_dir"].name}, "one metrics directory with capture outputs", f"capture found by {run['found'].get('capture_stream')}")
+    _add(findings, "run:manual_frames", STATUS_WARN if run["manual_frames"] else STATUS_PASS, len(run["manual_frames"]), 0, "frames.jsonl capture_kind")
+    tables = {}
+    for name, reader in (("step_records", records.step_records), ("episode_records", records.episode_records)):
+        try:
+            table = reader(pair_id, label, mode, run)
+        except REFUSALS as exc:
+            _add(findings, f"run:{name}", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "every required launcher role resolved", f"records.{name}")
+            continue
+        tables[name] = table
+        _add(findings, f"run:{name}", STATUS_PASS, {"rows": len(table.rows), "launcher_columns": len(table.header), "schema": table.schema, "header_sha256": table.header_sha256}, "every required launcher role resolved", table.source.as_posix())
+        expected = ((profile or {}).get(PROFILE_RECORDER_SECTION) or {}).get(PROFILE_HEADER_KEYS[name])
+        if expected is not None:
+            same = list(expected) == table.launcher_header
+            _add(findings, f"run:{name}:header", STATUS_PASS if same else STATUS_WARN, f"{len(table.launcher_header)} columns {table.schema} renamed {table.renamed}", f"{len(expected)} columns of the configured base's recorder", "the run was recorded by this base's recorder" if same else "the run was recorded by another recorder version; consumers read by column name")
+    try:
+        frames = records.frame_records(pair_id, label, mode, run, settings)
+    except REFUSALS as exc:
+        _add(findings, "run:frame_records", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "two rows per automatic committed capture step", "records.frame_records")
+    else:
+        _add(findings, "run:frame_records", STATUS_PASS, {"rows": len(frames), "captured_at_filled": sum(1 for row in frames if row["captured_at"])}, "two rows per automatic committed capture step", run["frames"].as_posix())
+    if "step_records" in tables:
+        manifest = read_json(outputs["manifest"]) if outputs["manifest"] is not None else {}
+        control = base.control_ownership(manifest, tables["step_records"].header, tables["step_records"].rows)
+        _add(findings, "run:control_ownership", STATUS_FAIL if control["status"] == base.CONTROL_VIOLATED else STATUS_PASS, control["status"], [base.CONTROL_AUTOMATIC, base.CONTROL_NOT_RECORDED], json.dumps(control["details"], default=str))
+
+
+def base_gate(plan: dict, root: Path, label: str):
+    """We refuse a base root that moved, an interpreter that changed, a base tree whose digest differs from the plan's, naming every differing path, and a profile that no longer digests to the plan's, returning the base root and profile or None."""
+    block = plan[pairs.BASE_KEY]
+    try:
+        base_root = base.resolve_base_root(planned=block["root"])
+        python = base.interpreter()
+        tree = base.tree_digest(base_root)
+    except REFUSALS as exc:
+        print(f"{label} refuses attempt={root}: {type(exc).__name__}: {exc}; nothing was written", flush=True)
+        return None
+    if base_root.source != block["root_source"]:
+        print(f"{label} notice base root {base_root.path} resolved from {base_root.source}, planned from {block['root_source']}; the path is the planned one", flush=True)
+    if str(python) != str(block["interpreter"]):
+        print(f"{label} refuses attempt={root}: Isaac Lab interpreter detected {python} differs from the planned {block['interpreter']}; the base was probed and validated with the planned one, so set R2P_ISAACLAB_ROOT back or plan again", flush=True)
+        return None
+    if tree["sha256"] != block["tree_sha256"]:
+        drifted, unnamed = drifted_paths(root, block, tree)
+        for path in drifted or ():
+            print(f"{label} drift path={path}", flush=True)
+        detail = f"the differing paths could not be named: {unnamed}" if drifted is None else f"{len(drifted)} path(s) differ, first {drifted[:5]}"
+        print(f"{label} refuses attempt={root}: base tree {base_root.path} digests to {tree['sha256']} over {tree['files']} files, detected against the planned {block['tree_sha256']} over {block['tree_files']} files; {detail}; the plan's profile and dry validation describe another base, so restore it or plan again", flush=True)
+        return None
+    try:
+        profile = load_base_profile(root, plan)
+    except (OSError, ValueError) as exc:
+        print(f"{label} refuses attempt={root}: {exc}", flush=True)
+        return None
+    print(f"{label} base gate passed root={base_root.path} source={base_root.source} tree_sha256={tree['sha256'][:16]} files={tree['files']} profile_digest={block['profile_digest'][:16]} interpreter={python}", flush=True)
+    return base_root, profile
+
+
+def drifted_paths(root: Path, block: dict, current: dict) -> tuple[list[str] | None, str]:
+    """We name every path that differs between the plan-time tree sidecar and the CURRENT tree digest, returning None with the reason instead of a count when the sidecar is absent, unreadable or does not digest to the plan's tree."""
+    sidecar = root / BASE_TREE_FILE
+    if not sidecar.is_file():
+        return None, f"{sidecar} is absent"
+    try:
+        planned = read_json(sidecar)
+        if not isinstance(planned, dict) or planned.get("sha256") != block["tree_sha256"]:
+            return None, f"{sidecar} records {planned.get('sha256') if isinstance(planned, dict) else type(planned).__name__}, not the planned {block['tree_sha256']}"
+        return base.tree_diff(planned, current), ""
+    except (OSError, ValueError) as exc:
+        return None, f"{sidecar} is unreadable: {type(exc).__name__}: {exc}"
+
+
+def argv_gate(plan: dict, root: Path, label: str):
+    """We rebuild every arm argv and refuse one whose digest differs from the argv the base validated at plan time, returning the launch specs by run id or None."""
+    from r2p_harness import arms
+    specs = {}
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            try:
+                specs[arm["run_id"]] = arms.launcher_argv(plan, pair, arm["arm"], plan["settings"])
+            except REFUSALS as exc:
+                print(f"{label} refuses attempt={root}: pair {pair['pair_id']} arm {arm['arm']}: {type(exc).__name__}: {exc}; nothing was written", flush=True)
+                return None
+    print(f"{label} argv gate passed arms={len(specs)}: every argv_sha256 equals the one the base validated at plan time", flush=True)
+    return specs
+
+
+def load_base_profile(root: Path, plan: dict) -> dict:
+    """We read base_profile.json of the attempt and refuse one that does not digest to the plan's profile_digest."""
+    path = root / BASE_PROFILE_FILE
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is absent; plan writes the base profile beside plan.json, so plan again")
+    profile = read_json(path)
+    recorded = plan[pairs.BASE_KEY]["profile_digest"]
+    detected = base.profile_digest(profile)
+    if detected != recorded:
+        raise ValueError(f"{path} digests to {detected}, detected against the plan's profile_digest {recorded}; the profile was edited after the plan was built, so plan again")
+    return profile
+
+
+def identity_document(plan: dict, job_id: str, launch_mode: str, base_root, profile: dict, repo: Path, factory_root_requested: str) -> dict:
+    """We assemble identity.json for one attempt from the planned base, its profile and the dry-validated config: harness and base code identity, every hashed input at the effective Factory root, the renderer settings and the pin mismatches, so plan, run and an offline rebuild write the same document."""
+    from r2p_harness import identity
+    settings = plan["settings"]
+    block = plan[pairs.BASE_KEY]
+    dry = block[pairs.DRY_VALIDATION_KEY]
+    effective = dry["factory_root_effective"]
+    inputs = identity.input_identity(base_root, profile, settings, effective, factory_root_requested, config=dry["config"])
+    renderer = identity.renderer_settings(settings, effective, profile, config=dry["config"])
+    mismatches = list(identity.pin_check(inputs))
+    tree_sha256 = inputs["base_tree"]["sha256"]
+    root = base_root.path if isinstance(base_root, base.BaseRoot) else Path(base_root)
+    document = {
+        "schema_version": schema.SCHEMA_VERSION,
+        "contract_version": base.BASE_CONTRACT_VERSION,
+        "attempt_id": plan["attempt_id"],
+        "recorded_utc": utc_now(),
+        "slurm_job_id": job_id,
+        "base_root": root.as_posix(),
+        "base_root_source": inputs["base_root_source"],
+        "base_tree_sha256": tree_sha256,
+        "base_tree_matches_plan": tree_sha256 == block["tree_sha256"],
+        "base_profile_digest": inputs["profile_digest"],
+        "factory_root_effective": inputs["factory_root_effective"],
+        "factory_root_requested": inputs["factory_root_requested"],
+        "harness_repo": Path(repo).as_posix(),
+        "launch_mode": launch_mode,
+        "base_identity": inputs["base_git"],
+        "harness_identity": identity.harness_identity(repo),
+        "inputs": inputs,
+        "renderer_settings": renderer,
+        "renderer_settings_digest": identity.renderer_settings_digest(renderer),
+        "pin_mismatches": mismatches,
+    }
+    print(f"identity_document attempt_id={plan['attempt_id']} job_id={job_id!r} launch_mode={launch_mode} records={len(inputs.get('records', []))} pin_mismatches={len(mismatches)} base_tree_sha256={tree_sha256[:16]} matches_plan={document['base_tree_matches_plan']} factory_root_effective={effective} requested={factory_root_requested or 'none'} renderer_digest={document['renderer_settings_digest'][:16]}", flush=True)
+    return document
+
+
+def arm_workers_knob() -> int:
+    """We read the arm worker count knob and refuse, for the caller to report in one line, a count below one or above the one worker version one supports, naming the constraint."""
+    workers = knob_int(ARM_WORKERS_KNOB, 1)
+    if workers < 1:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers}: configured {workers} workers, at least 1 required")
+    if workers > 1:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers}: configured {workers} workers, supported 1 in version one; {ARM_WORKERS_CONSTRAINT}")
+    return workers
+
+
+def divergence_tolerance() -> float:
+    """We read the step divergence tolerance collect compares the two arms' telemetry with."""
+    return knob_float("R2P_DIVERGENCE_TOLERANCE", 0.0)
+
+
+def deferred_knobs() -> dict:
+    """We read every plan knob whose reader runs only in run, collect or the job script, with that reader's inline default, so plan records the value the later step applies when the environment leaves it unset and refuses a malformed one before anything is written."""
+    return {
+        "R2P_DIVERGENCE_TOLERANCE": divergence_tolerance(),
+        "R2P_REPLAY_SOURCE_ARM": replay_source_arm(),
+        # base.close_session reads it when a streamed arm's session closes
+        "R2P_SESSION_CLOSE_STALL_S": knob_float("R2P_SESSION_CLOSE_STALL_S", 60.0),
+        # records.frame_records reads these when collect builds the frame rows
+        "R2P_IMAGE_STATS": knob_bool("R2P_IMAGE_STATS", True),
+        "R2P_SATURATION_LEVEL": knob_int("R2P_SATURATION_LEVEL", 250),
+        # slurm.start_gpu_sampler reads it inside the job
+        "R2P_GPU_SAMPLE_S": knob_float("R2P_GPU_SAMPLE_S", 1.0),
+        # sbatch/r2p_pairs.sbatch passes these to jwst-gpu-preflight probe, whose --seconds and --warmup-s take floats
+        "R2P_PROBE_SECONDS": knob_float("R2P_PROBE_SECONDS", 300.0),
+        "R2P_PROBE_WARMUP_S": knob_float("R2P_PROBE_WARMUP_S", 60.0),
+    }
+
+
+def attempt_from(text: str, label: str):
+    """We resolve and load the attempt the --attempt argument names, printing one refusal line for LABEL and returning None when its plan is absent, of another harness version or recorded for another root, else the root and plan."""
+    root = Path(os.path.abspath(os.path.expanduser(text)))
+    try:
+        root = attempt_root_from(text)
+        return root, load_attempt(root)
+    except ATTEMPT_REFUSALS as exc:
+        print(f"{label} refuses attempt={root}: {type(exc).__name__}: {exc}; nothing was written", flush=True)
+        return None
 
 
 def attempt_root_from(text: str) -> Path:
@@ -353,58 +984,36 @@ def load_attempt(root: Path) -> dict:
     return plan
 
 
-def base_root_knob() -> Path:
-    """We resolve the base package directory: R2P_BASE_ROOT, else INSPECTION_ROOT, else the team default clone path."""
-    default = os.environ.get("INSPECTION_ROOT") or (Path.home() / "jwst_inspect" / "autonomous" / "src" / "jwst_code").as_posix()
-    return Path(knob_str("R2P_BASE_ROOT", default))
-
-
-def factory_root_knob() -> Path:
-    """We resolve the Group 2 Factory root."""
-    return Path(knob_str("R2P_FACTORY_ROOT", "/data/groups/benchmark/source/src/generation"))
-
-
 def harness_repo() -> Path:
     """We name the repository that holds this package, three levels above it, because identity must describe the code that actually ran."""
     return _HARNESS_REPO
 
 
-def identity_document(plan: dict, job_id: str, launch_mode: str, base_root: Path, factory_root: Path, repo: Path) -> dict:
-    """We assemble identity.json for one attempt: harness and base code identity, every hashed input, the renderer settings and the pin mismatches, so run and an offline rebuild write the same document."""
-    from r2p_harness import identity
-    settings = plan["settings"]
-    inputs = identity.input_identity(base_root, factory_root, settings)
-    renderer = identity.renderer_settings(settings, factory_root, base_root)
-    mismatches = list(identity.pin_check(inputs))
-    document = {
-        "schema_version": schema.SCHEMA_VERSION,
-        "attempt_id": plan["attempt_id"],
-        "recorded_utc": utc_now(),
-        "slurm_job_id": job_id,
-        "base_root": Path(base_root).as_posix(),
-        "factory_root": Path(factory_root).as_posix(),
-        "harness_repo": Path(repo).as_posix(),
-        "launch_mode": launch_mode,
-        "base_identity": identity.git_identity(base_root),
-        "harness_identity": identity.harness_identity(repo),
-        "inputs": inputs,
-        "renderer_settings": renderer,
-        "renderer_settings_digest": identity.renderer_settings_digest(renderer),
-        "pin_mismatches": mismatches,
-    }
-    print(f"identity_document attempt_id={plan['attempt_id']} job_id={job_id!r} launch_mode={launch_mode} records={len(inputs.get('records', []))} pin_mismatches={len(mismatches)} renderer_digest={document['renderer_settings_digest'][:16]}", flush=True)
-    return document
-
-
-def arm_workers_knob():
-    """We read the arm worker count knob and refuse more than one worker in version one with the constraint named, returning None on refusal."""
-    workers = knob_int(ARM_WORKERS_KNOB, 1)
-    if workers < 1:
-        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} must be at least 1")
-    if workers > 1:
-        print(f"run refuses {ARM_WORKERS_KNOB}={workers}: configured {workers} workers, supported 1 in version one; {ARM_WORKERS_CONSTRAINT}", flush=True)
+def required_json(path: Path, root: Path, label: str, why: str):
+    """We read a JSON file a subcommand cannot proceed without, printing one refusal line and returning None when it is absent."""
+    if not path.is_file():
+        print(f"{label} refuses attempt={root}: {path} is absent; {why}; nothing was written", flush=True)
         return None
-    return workers
+    return read_json(path)
+
+
+def attempt_header(table: str, found: dict, profile: dict):
+    """We return the one launcher header the accepted arms of an attempt carry for TABLE, the probed recorder columns when no arm was accepted, or None when two arms carry different headers."""
+    digests = {entry.header_sha256 for entry in found.values()}
+    expected = list(((profile or {}).get(PROFILE_RECORDER_SECTION) or {}).get(PROFILE_HEADER_KEYS[table]) or [])
+    if len(digests) > 1:
+        return None
+    if digests:
+        first = next(iter(found.values()))
+        header, launcher = list(first.header), list(first.launcher_header)
+        source = f"{len(found)} accepted arm table(s)"
+    else:
+        from r2p_harness import records
+        # the tables carry the launcher header under the harness column names, so the probed recorder columns pass through the same mapping
+        header, launcher = records.harness_header(table, expected), expected
+        source = f"{BASE_PROFILE_FILE} {PROFILE_RECORDER_SECTION}.{PROFILE_HEADER_KEYS[table]}, because no arm was accepted"
+    print(f"collect launcher header table={table} source={source} columns={len(header)} header_sha256={base.header_sha256(header)[:16]} renamed={[c for c in launcher if c not in header]} equals_profile={launcher == expected}", flush=True)
+    return header
 
 
 def provisional_only(validation: dict) -> bool:
@@ -425,12 +1034,6 @@ def relative_to_root(path, root: Path) -> str:
         return candidate.relative_to(root).as_posix()
     except ValueError:
         return candidate.as_posix()
-
-
-def relativize_text(text: str, root: Path) -> str:
-    """We strip the attempt ROOT prefix from every path mentioned in TEXT."""
-    prefix = root.as_posix()
-    return text.replace(prefix + "/", "").replace(prefix, ".")
 
 
 def parse_max_rss_kib(cell) -> int | None:
@@ -501,7 +1104,7 @@ def require_mode_key(table: str) -> list[str]:
     """We refuse to export both modes into TABLE unless the schema keys it by mode, because the replay rows repeat the source arm's keys."""
     keys = schema.keys(table)
     if "mode" not in keys:
-        raise ValueError(f"collect: README section 7 keys {table} by mode but the schema file keys it by {keys}; the replay rows relabeled from the source arm would collide with its {pairs.MODES[1]} rows, so schemas/r2p_v1.json must add mode to the key before collect can export both modes")
+        raise ValueError(f"collect: README section 7 keys {table} by mode but the schema file keys it by {keys}; the replay rows relabeled from the source arm would collide with its {pairs.MODES[1]} rows, so schemas/{schema.SCHEMA_PATH.name} must add mode to the key before collect can export both modes")
     return keys
 
 
@@ -512,7 +1115,7 @@ def utc_now() -> str:
 
 def read_json(path: Path):
     """We read a required JSON file and fail loudly when it is absent."""
-    if not path.is_file():
+    if not Path(path).is_file():
         raise FileNotFoundError(f"required file missing: {path}")
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
@@ -520,7 +1123,7 @@ def read_json(path: Path):
 
 def read_json_if_present(path: Path):
     """We read an optional JSON file, returning None when it is absent and printing that it is."""
-    if not path.is_file():
+    if path is None or not Path(path).is_file():
         print(f"collect: optional file absent {path}", flush=True)
         return None
     return read_json(path)
@@ -560,13 +1163,14 @@ def identity_inputs(identity_doc: dict) -> dict:
 
 
 def identity_rows_from(identity_doc: dict) -> list[dict]:
-    """We turn the hashed inputs of identity.json into validated identity_records rows, replacing each root the document names with the knob token that set it."""
+    """We turn the hashed inputs of identity.json into validated identity_records rows, replacing the base root it records, the harness repository, the home directory and the private scratch with their tokens."""
     from r2p_harness import identity
     inputs = identity_inputs(identity_doc)
     if not any(inputs.get(key) for key in IDENTITY_ROWS_KEYS):
         raise ValueError(f"identity.json inputs holds no identity rows under {IDENTITY_ROWS_KEYS}; identity.input_identity always hashes at least the pinned inputs")
     rows = identity.identity_records(inputs)
-    tokens = identity_path_tokens(identity_doc)
+    # identity.json from run and plan always records its base root; a bare inputs block records none of its roots, so its rows pass through as hashed
+    tokens = public_path_tokens(identity_doc) if identity_path_tokens(identity_doc) else []
     rewritten = 0
     for row in rows:
         tokened = tokenize_path(row["path"], tokens)
@@ -597,12 +1201,25 @@ def tokenize_path(path: str, tokens: list[tuple[str, str]]) -> str:
 
 
 def public_path_tokens(identity_doc: dict) -> list[tuple[str, str]]:
-    """We extend the identity root tokens with the harness repository and the home directory, longest root first, so a published document names no private tree."""
+    """We extend the identity root tokens with the harness repository, the home directory and the member's private scratch, longest root first, so a published document names no private tree."""
     tokens = identity_path_tokens(identity_doc)
     repo = identity_doc.get("harness_repo") if isinstance(identity_doc, dict) else None
     tokens.append((Path(repo).as_posix() if isinstance(repo, str) and repo.startswith("/") else harness_repo().as_posix(), HARNESS_REPO_TOKEN))
     tokens.append((Path.home().as_posix(), HOME_TOKEN))
+    tokens.append(((SCRATCH_PARENT / getpass.getuser()).as_posix(), SCRATCH_TOKEN))
     return sorted(tokens, key=lambda item: len(item[0]), reverse=True)
+
+
+def public_value(value, root: Path, tokens: list[tuple[str, str]]):
+    """We copy a JSON value with every string made relative to the attempt ROOT and every remaining token root replaced, recursing into dicts and lists, for a document published inside exports/."""
+    from r2p_harness import validate
+    if isinstance(value, dict):
+        return {key: public_value(item, root, tokens) for key, item in value.items()}
+    if isinstance(value, list):
+        return [public_value(item, root, tokens) for item in value]
+    if isinstance(value, str):
+        return validate.public_text(value, root, tokens)
+    return value
 
 
 def public_identity(block, tokens: list[tuple[str, str]]):
@@ -632,60 +1249,70 @@ def identity_summary(identity_doc: dict) -> dict:
     return values
 
 
-def collect_arm_tables(root: Path, plan: dict, pair: dict, arm: dict, settings: dict, source_arm: str) -> tuple[dict, dict]:
-    """We build one accepted arm's step, episode and frame rows in the plan mode, add the replay rows and the frame divergence when it is the replay source arm, and return the rows by table with the located run."""
+def collect_arm_tables(root: Path, plan: dict, pair: dict, arm: dict, settings: dict, source_arm: str) -> tuple[dict, dict, dict]:
+    """We build one accepted arm's step, episode and frame rows in the plan mode, add the replay rows and the frame divergence when it is the replay source arm, and return the rows by table, the located run and the launcher tables of the plan mode."""
     from r2p_harness import divergence, records
     pair_id, label, mode = pair["pair_id"], arm["arm"], plan["mode"]
     run = records.find_run_dir(Path(arm["arm_root"]))
     if run["run_id"] != arm["run_id"]:
         print(f"collect notice pair_id={pair_id} arm={label} run_id detected {run['run_id']!r} in the launcher outputs, planned {arm['run_id']!r}; the pair manifest carries the planned id and the receipt's acceptance verdict governs", flush=True)
     built = {"step_records": [], "episode_records": [], "frame_records": [], "frame_divergence": []}
+    launcher = {}
     # README section 5: the source arm yields both modes, and records.* select the capture-step subset themselves in replay mode
     modes = (mode, REPLAY_MODE) if label == source_arm else (mode,)
     for table_mode in modes:
-        built["step_records"].extend(records.step_records(pair_id, label, table_mode, run))
-        built["episode_records"].extend(records.episode_records(pair_id, label, table_mode, run))
+        for name, reader in (("step_records", records.step_records), ("episode_records", records.episode_records)):
+            table = reader(pair_id, label, table_mode, run)
+            # both modes read the one launcher file, so they carry one header
+            if name in launcher and launcher[name].header_sha256 != table.header_sha256:
+                raise ValueError(f"collect_arm_tables pair {pair_id} arm {label}: {name} header of mode {table_mode} differs from mode {mode} ({table.header_sha256} against {launcher[name].header_sha256})")
+            launcher.setdefault(name, table)
+            built[name].extend(table.rows)
         frame_rows = records.frame_records(pair_id, label, table_mode, run, settings, image_root=root)
         built["frame_records"].extend(frame_rows)
         if table_mode == REPLAY_MODE:
             built["frame_divergence"] = divergence.frame_divergence_rows(frame_rows, root=root)
     counts = {name: len(rows) for name, rows in built.items()}
-    print(f"collect arm pair_id={pair_id} arm={label} accepted=True modes={list(modes)} run_id={run['run_id']} state={run['state']} rows={counts}", flush=True)
-    return built, run
+    headers = {name: f"{len(table.header)}:{table.header_sha256[:16]}" for name, table in launcher.items()}
+    print(f"collect arm pair_id={pair_id} arm={label} accepted=True modes={list(modes)} run_id={run['run_id']} state={run['state']} rows={counts} launcher_headers={headers} manual_frames={len(run['manual_frames'])}", flush=True)
+    return built, run, launcher
 
 
 def pair_divergence_row(pair_id: str, mode: str, path_a: Path, path_b: Path, tolerance: float) -> dict:
     """We compare the two arms' telemetry of one pair step by step and return its divergence.csv row."""
     from r2p_harness import divergence, records
     arm_a, arm_b = pairs.ARMS
-    rows_a, rows_b = records.read_csv_rows(path_a), records.read_csv_rows(path_b)
+    rows_a, rows_b = records.read_harness_rows("step_records", path_a), records.read_harness_rows("step_records", path_b)
     result = divergence.compare_steps(rows_a, rows_b, tolerance)
     row = divergence.divergence_row(pair_id, mode, arm_a, arm_b, result, tolerance, divergence.telemetry_data_sha256(path_a), divergence.telemetry_data_sha256(path_b))
     print(f"collect divergence pair_id={pair_id} mode={mode} steps_compared={row['steps_compared']} detected={row['divergence_detected']} first_step={row['first_divergence_step']!r} sha_equal={row['telemetry_sha256_a'] == row['telemetry_sha256_b']}", flush=True)
     return row
 
 
-def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, receipt, status, manifest, job_identity: dict, frame_pairs_seen) -> dict:
-    """We join plan, identity, receipt, launcher manifest and status into one pair_manifest row for one arm."""
+def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, receipt, status, manifest, job_identity: dict, frame_pairs_seen, header_digests: dict, conditions_sha256: str = "") -> dict:
+    """We join plan, base block, identity, receipt, the attempt's launcher header digests and the arm's own manifest and status into one pair_manifest row."""
     settings = plan["settings"]
     seeds = pair["seeds"]
     policy = plan["policy"]
-    base = identity_doc.get("base_identity") or {}
+    block = plan[pairs.BASE_KEY]
+    base_git = identity_doc.get("base_identity") or {}
     harness = identity_doc.get("harness_identity") or {}
     if "commit" not in harness and isinstance(harness.get(IDENTITY_GIT_KEY), dict):
         harness = harness[IDENTITY_GIT_KEY]
     manifest = manifest or {}
-    runtime = manifest.get("runtime") or {}
     status = status or {}
+    tokens = public_path_tokens(identity_doc)
     receipt_dict = receipt or {}
     attempt_root = Path(plan["attempt_root"])
     reasons = receipt_dict.get("reasons") if receipt is not None else [f"no {RECEIPT_FILE} under {relative_to_root(arm['arm_root'], attempt_root)}"]
     reasons_text = "; ".join(str(reason) for reason in reasons) if isinstance(reasons, (list, tuple)) else ("" if reasons is None else str(reasons))
-    reasons_text = relativize_text(reasons_text, attempt_root)
+    # a launcher log tail in the reasons can name the base or the clone, so the exported text names them by token
+    reasons_text = public_value(reasons_text, attempt_root, tokens)
     counts = receipt_dict.get("counts") if isinstance(receipt_dict.get("counts"), dict) else {}
     frame_pairs = counts.get("frame_pairs")
     if frame_pairs is None:
         frame_pairs = "" if frame_pairs_seen is None else frame_pairs_seen
+    control = receipt_dict.get("control_ownership")
     row = {
         "pair_id": pair["pair_id"],
         "pair_index": pair["pair_index"],
@@ -717,27 +1344,38 @@ def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, rec
         "controller": settings["controller"],
         "checkpoint": settings["checkpoint"],
         "launch_mode": identity_doc.get("launch_mode", ""),
-        "base_code_commit": base.get("commit", ""),
-        "base_code_dirty": base.get("dirty", ""),
+        "base_code_commit": base_git.get("commit", ""),
+        "base_code_dirty": base_git.get("dirty", ""),
         "harness_commit": harness.get("commit", ""),
         "harness_dirty": harness.get("dirty", ""),
         "renderer_settings_digest": identity_doc.get("renderer_settings_digest", ""),
-        "isaac_sim_version": runtime.get("isaac_sim_version", ""),
-        "isaac_lab_version": runtime.get("isaac_lab_version", ""),
-        "telemetry_schema": manifest.get("telemetry_schema", ""),
-        "episode_schema": manifest.get("episode_schema", ""),
-        "observation_version": manifest.get("observation_version", ""),
+        "isaac_sim_version": base.manifest_field(manifest, "isaac_sim_version", ""),
+        "isaac_lab_version": base.manifest_field(manifest, "isaac_lab_version", ""),
+        "telemetry_schema": base.manifest_field(manifest, "telemetry_schema", ""),
+        "episode_schema": base.manifest_field(manifest, "episode_schema", ""),
+        "observation_version": base.manifest_field(manifest, "observation_version", ""),
         "run_id": arm["run_id"],
         "slurm_job_id": first_present(job_identity, JOB_ID_KEYS) or receipt_dict.get("slurm_job_id", "") or identity_doc.get("slurm_job_id", ""),
-        "status_state": status.get("state", ""),
-        "saved_rows": status.get("saved_rows", ""),
+        "status_state": base.status_field(status, "state", ""),
+        "saved_rows": base.status_field(status, "saved_rows", ""),
         "frame_pairs": frame_pairs,
         "accepted": receipt is not None and receipt_dict.get("accepted") is True,
         "acceptance_reasons": reasons_text,
         "wall_s": receipt_dict.get("wall_s", ""),
         "exit_status": receipt_dict.get("exit_status", ""),
+        CONDITIONS_COLUMN: conditions_sha256 or "",
+        "lifecycle": receipt_dict.get("lifecycle") or "",
+        # arms.run_arm records the base.control_ownership verdict, an arranged receipt may carry its status alone
+        "control_ownership": (control.get("status") if isinstance(control, dict) else control) or "",
     }
+    row.update({column: block[key] for column, key in BASE_BLOCK_COLUMNS})
+    # a team path such as the Factory snapshot stays as written, while a root under the member's home or scratch is named by its token, as in identity_records
+    row.update({column: public_value(base.manifest_field(manifest, column, ""), attempt_root, tokens) for column in MANIFEST_COLUMNS})
+    row.update(header_digests)
     row.update(identity_summary(identity_doc))
+    conditions = block[pairs.CONDITIONS_KEY]
+    row[SURVEY_PLANNED_COLUMN] = conditions[base.SURVEY_MODE_FIELD]["value"]
+    row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in conditions["flags"].items()})
     expected = schema.columns("pair_manifest")
     unknown = sorted(set(row) - set(expected))
     missing = [column for column in expected if column not in row]
@@ -757,7 +1395,7 @@ def process_peak_mib(summary, pid):
 
 
 def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: dict, sacct_rows: list, arms, slurm) -> dict:
-    """We assemble run_receipt.json from the job identity, accounting rows, arm receipts, the run summary and the sampler summary, with every harness path relative to the attempt root."""
+    """We assemble run_receipt.json from the job identity, accounting rows, arm receipts, the run summary, the sampler summary and the planned base, with every harness path relative to the attempt root and every private root named by its token."""
     sampler_path = root / JOB_DIR / SAMPLER_FILE
     probe_path = root / JOB_DIR / PROBE_FILE
     probe_samples_path = root / JOB_DIR / PROBE_SAMPLES_FILE
@@ -765,6 +1403,8 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
     if gpu_summary is not None and "path" in gpu_summary:
         gpu_summary["path"] = relative_to_root(gpu_summary["path"], root)
     run_summary = read_run_summary(root)
+    # the receipt ships inside exports/, so every block names its roots by token; identity.json and job/sacct.json in the attempt root keep the resolved paths
+    tokens = public_path_tokens(identity_doc)
     entries = []
     rss_sources = {}
     for pair in plan["pairs"]:
@@ -776,32 +1416,40 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
             max_rss_kib, rss_steps = max_rss_kib_from_sacct(sacct_rows, arm_job_id)
             if rss_steps:
                 rss_sources[str(arm_job_id)] = rss_steps
+            control = receipt_dict.get("control_ownership")
+            session_close = receipt_dict.get("session_close") if isinstance(receipt_dict.get("session_close"), dict) else {}
             entries.append({
                 "pair_id": pair["pair_id"],
                 "arm": arm["arm"],
                 "run_id": arm["run_id"],
                 "wall_s": receipt_dict.get("wall_s"),
                 "exit_status": receipt_dict.get("exit_status"),
+                "lifecycle": receipt_dict.get("lifecycle"),
+                "session_close_outcome": session_close.get("outcome"),
+                "session_close_exit_status": session_close.get("exit_status"),
+                "control_ownership": control.get("status") if isinstance(control, dict) else control,
                 "max_rss_kib": max_rss_kib,
                 "max_rss_steps": rss_steps,
                 "gpu_peak_process_mib": process_peak_mib(gpu_summary, receipt_dict.get("pid")),
                 "pid": receipt_dict.get("pid"),
                 "slurm_job_id": arm_job_id,
                 "accepted": receipt is not None and receipt_dict.get("accepted") is True,
-                "reasons": [relativize_text(str(reason), root) for reason in receipt_dict.get("reasons", [])] if receipt is not None else [f"no {RECEIPT_FILE} under {relative_to_root(arm_root, root)}"],
+                "reasons": [public_value(str(reason), root, tokens) for reason in receipt_dict.get("reasons", [])] if receipt is not None else [f"no {RECEIPT_FILE} under {relative_to_root(arm_root, root)}"],
                 "receipt_path": relative_to_root(arm_root / RECEIPT_FILE, root) if receipt is not None else None,
             })
     any_ran = any(entry["pid"] is not None or entry["wall_s"] is not None for entry in entries)
     workers_requested = run_summary.get("workers_requested") if isinstance(run_summary, dict) else None
     workers_effective = run_summary.get("workers_effective") if isinstance(run_summary, dict) else (concurrent_arms_from_receipts(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
-    # the receipt ships inside exports/, so the identity blocks name their roots by token; identity.json in the attempt root keeps the resolved paths
-    tokens = public_path_tokens(identity_doc)
+    block = plan[pairs.BASE_KEY]
+    base_summary = {key: block[key] for key in RECEIPT_BASE_KEYS}
+    base_summary[pairs.DRY_VALIDATION_KEY] = {key: block[pairs.DRY_VALIDATION_KEY][key] for key in RECEIPT_DRY_KEYS}
     document = {
         "attempt_id": plan["attempt_id"],
         "schema_version": schema.SCHEMA_VERSION,
         "written_utc": utc_now(),
-        "job_identity": job_identity,
-        "sacct_rows": sacct_rows,
+        # sacct WorkDir and SubmitLine cells name the clone and the attempt root, so the published copy names them relative or by token
+        "job_identity": public_value(job_identity, root, tokens),
+        "sacct_rows": public_value(sacct_rows, root, tokens),
         "workers_requested": workers_requested,
         "workers_effective": workers_effective,
         "workers_constraint": ARM_WORKERS_CONSTRAINT,
@@ -812,14 +1460,65 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
         "probe_path": relative_to_root(probe_path, root) if probe_path.is_file() else None,
         "probe_samples_path": relative_to_root(probe_samples_path, root) if probe_samples_path.is_file() else None,
         "sampler_path": relative_to_root(sampler_path, root) if sampler_path.is_file() else None,
+        "base": public_identity(base_summary, tokens),
         "harness_identity": public_identity(identity_doc.get("harness_identity"), tokens),
         "base_identity": public_identity(identity_doc.get("base_identity"), tokens),
         "path_tokens": [f"${{{name}}}" for _, name in tokens],
         "path_tokens_source": f"{IDENTITY_FILE} in the attempt root resolves every token to the path the attempt used",
     }
     schema.validate_document("run_receipt", document)
-    print(f"run_receipt attempt_id={plan['attempt_id']} arms={len(entries)} accepted={sum(1 for e in entries if e['accepted'])} sacct_rows={len(sacct_rows)} max_rss_kib={[e['max_rss_kib'] for e in entries]} workers_requested={workers_requested} workers_effective={workers_effective} gpu_summary={'present' if gpu_summary is not None else 'absent'} probe={document['probe_path']} sampler={document['sampler_path']}", flush=True)
+    print(f"run_receipt attempt_id={plan['attempt_id']} arms={len(entries)} accepted={sum(1 for e in entries if e['accepted'])} lifecycles={[e['lifecycle'] for e in entries]} sacct_rows={len(sacct_rows)} max_rss_kib={[e['max_rss_kib'] for e in entries]} workers_requested={workers_requested} workers_effective={workers_effective} gpu_summary={'present' if gpu_summary is not None else 'absent'} probe={document['probe_path']} sampler={document['sampler_path']} base_root_source={block['root_source']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
     return document
+
+
+def _add(findings: list, item: str, status: str, detected, expected, evidence: str) -> None:
+    """We append one finding in the base.Finding shape."""
+    findings.append(base.Finding(item, status, detected, expected, str(evidence)))
+
+
+def _skip(findings: list, item: str, expected) -> None:
+    """We append a not-evaluated warning for a doctor step that did not run, naming the failed items that stopped it."""
+    blocking = [finding.item for finding in findings if finding.status == STATUS_FAIL]
+    _add(findings, item, STATUS_WARN, NOT_EVALUATED, expected, f"skipped because {blocking} failed")
+
+
+def _existing_ancestor(path: Path) -> Path:
+    """We return PATH itself or its nearest ancestor that exists as a directory, the folder a probe may work in without creating PATH."""
+    candidate = Path(path)
+    while not candidate.is_dir() and candidate != candidate.parent:
+        candidate = candidate.parent
+    return candidate
+
+
+def _refuse_failed(label: str, findings: list) -> bool:
+    """We print one refusal line per failed finding with detected and expected side by side and say whether any failed."""
+    failed = [finding for finding in findings if finding.status == STATUS_FAIL]
+    for finding in failed:
+        print(f"{label} refuses item={finding.item} detected={_short(finding.detected)} expected={_short(finding.expected)} evidence={finding.evidence}", flush=True)
+    if failed:
+        print(f"{label} refuses: {len(failed)} of {len(findings)} findings failed {[finding.item for finding in failed]}; nothing was written under the run root", flush=True)
+    return bool(failed)
+
+
+def _requested_factory_root(specs) -> str:
+    """We return the Factory root the arm argvs request, the empty string when they leave the base's pinned default in place."""
+    if not specs:
+        return ""
+    requested = {spec["factory_root_requested"] for spec in specs.values()}
+    if len(requested) != 1:
+        raise ValueError(f"arm argvs request different Factory roots {sorted(requested)}; one plan flies one Factory")
+    return next(iter(requested))
+
+
+def _short(value) -> str:
+    """We render a finding value on one line for a print."""
+    text = value if isinstance(value, str) else json.dumps(_plain(value), sort_keys=True)
+    return text.replace("\n", " ").replace("\t", " ")
+
+
+def _plain(value):
+    """We turn a finding value into plain JSON, paths and other objects as their text."""
+    return json.loads(json.dumps(value, default=str))
 
 
 if __name__ == "__main__":

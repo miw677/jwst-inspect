@@ -180,7 +180,8 @@ def publish_candidate(source, output):
     """Copy one completed candidate into the standard model artifact layout and fix its playback path."""
     source, output = Path(source).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("policy.pt", "training_report.json", "bc_run_config.json", "training_progress.json"):
+    for name in ("policy.pt", "training_report.json", "bc_run_config.json", "training_progress.json",
+                 "training_env.json"):
         if (source / name).is_file():
             temporary = output / (name + ".tmp")
             shutil.copyfile(source / name, temporary)

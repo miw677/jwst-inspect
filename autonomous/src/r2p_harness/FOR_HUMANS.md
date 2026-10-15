@@ -1,0 +1,114 @@
+# G3-08 R2P Harness For Humans
+
+A short tour of this folder for a person, not a machine. The full contract is `README.md`; the design is `docs/g3_08_r2p_paired_harness.md`. Card: G3-08 in the project alignment document.
+
+## Contents
+
+- [1. The Question](#1-the-question)
+- [2. Words We Use](#2-words-we-use)
+- [3. One Run, Start To Finish](#3-one-run-start-to-finish)
+- [4. What Each File Does](#4-what-each-file-does)
+- [5. Where The Outputs Go](#5-where-the-outputs-go)
+- [6. The Nine Checks](#6-the-nine-checks)
+- [7. What We Learned So Far](#7-what-we-learned-so-far)
+- [8. How It Got Here](#8-how-it-got-here)
+- [9. Known Gaps](#9-known-gaps)
+
+## 1. The Question
+
+Policies are usually trained on fast, approximate images and would meet physically accurate images in a more realistic test. R2P asks how much worse a policy does when its camera images change from the first kind to the second, with everything else held fixed. Here the fast images are "RT", the RTX Real-Time mode, which the harness labels `rasterized` (Group 2 still has to confirm it counts as the protocol's rasterized renderer), and the accurate ones are "PT", RTX path tracing.
+
+This harness is the measuring instrument. It flies the same mission twice with the same seeds. At every capture step each flight freezes and takes one RT and one PT picture of the same moment. The harness records everything and checks that the two flights match in everything that should not change. Today no policy looks at images, so both flights are identical and the arm name only says which pictures a future visual policy would use.
+
+The harness does not fly anything itself. It drives the team's flight package `autonomous/src/jwst_code` (built on Isaac Sim and Isaac Lab; Haibin owns the flight core, and Gwen added the delay, published-thruster and orbital-motion flags) as an external program, the same way a member would launch it, and reads what it writes.
+
+## 2. Words We Use
+
+- **Base:** the flight package the harness drives, `autonomous/src/jwst_code` by default.
+- **Pair:** one scenario flown twice with the same seed. Its id is a hash of the scenario settings, the policy and the pair index, so the same settings always give the same pair ids.
+- **Arm:** one of the two flights of a pair, named `rasterized` or `path_traced` after the pictures a future visual policy would see. Both flights take both kinds of picture.
+- **Attempt:** one planned batch of pairs, with its own folder of outputs.
+- **Closed loop:** the policy flies and reacts as it goes, so a visual policy may act differently on the two arms and the flights may drift apart.
+- **Null control:** a closed-loop pair flown by a policy that does not look at images (today the scripted baseline). Both arms must produce byte-identical telemetry. If they do not, something other than the pictures is leaking into the comparison.
+- **Replay:** the capture steps of one flight, where both renderers photographed the same frozen state, so a perception model can be scored on identical inputs.
+- **Capture:** every `R2P_CAPTURE_EVERY` steps (100 by default) the base freezes physics and takes one RT and one PT picture of the same view.
+
+## 3. One Run, Start To Finish
+
+Run from `autonomous/src` with the Isaac Lab interpreter `/data/shared/env/IsaacLab/env_isaaclab/bin/python`.
+
+1. **`python -m r2p_harness.cli doctor`** (seconds, no GPU): asks the base what it offers and checks it against everything the harness relies on. Run this first whenever the base code changes; it names each mismatch.
+2. **`python -m r2p_harness.cli plan --scenario jwst_nominal --pairs 3`** (seconds, no GPU): derives pairs and seeds, builds every arm's launch command, and has the base's own validator approve each command before any GPU time is spent. It writes the attempt folder and prints its path.
+3. **`srun -p interactive --gres=shard:6 --cpus-per-task=8 --mem=32G --time=03:00:00 bash ../sbatch/r2p_pairs.sbatch <attempt>`**: flies every arm one after another, closes each flight's streamed session when it is done, then collects and checks the outputs. The check of the scheduler's accounting stays provisional until the next step.
+4. **`python -m r2p_harness.cli receipt --attempt <attempt>`**: after the job ends, adds the scheduler's accounting and gives the final verdict.
+
+Every limit is an environment knob with a default (`R2P_MAX_STEPS`, `R2P_CAPTURE_EVERY`, `R2P_SURVEY_MODE`, `R2P_LAUNCH_MODE` and the rest); `README.md` section 3 lists them all.
+
+## 4. What Each File Does
+
+- **`cli.py`:** the commands above: doctor, plan, run, collect, receipt, validate.
+- **`base.py`:** what the harness knows about the base: which modules and flags to use, where outputs land, which columns mean what, how to close a session. Each fact carries the file and line it came from. A few file-format constants live next to their only reader (`records.py`, `divergence.py`, `streams.py`, `identity.py`), also with their source lines.
+- **`base_probe.py`:** runs inside the base's own Python, without starting Isaac Sim, and reports what the base really offers: flags, columns, pins, scenes, seed range, and its validator's verdict on each planned command.
+- **`pairs.py`:** turns the knobs into a plan of pairs and arms and writes or reads `plan.json`.
+- **`streams.py`:** derives pair ids and seeds; the same inputs always give the same seeds, and seeds stay inside the range the base accepts.
+- **`arms.py`:** launches one arm, watches it on a stall window, closes its session, and accepts the arm only if the launcher exited 0 and its outputs pass every check. A clean exit alone is never enough.
+- **`identity.py`:** hashes everything that can change a run: the base code, the scene and its layers, the inspector vehicle, the Group 2 capture code, renderer settings.
+- **`records.py`:** turns an arm's raw outputs into step, episode and frame rows.
+- **`divergence.py`:** compares the two arms of a pair row by row and picture by picture, and says where they first differ.
+- **`validate.py`:** the nine checks of section 6.
+- **`export.py`:** writes the exports atomically with a sha256 manifest.
+- **`schema.py`** and **`schemas/r2p_v2.json`:** the exact shape of every exported table and document.
+- **`slurm.py`:** reads the allocation, samples the GPU, fetches accounting.
+- **`knobs.py`:** reads every limit from the environment and prints the value it used.
+- **`decisions.md`:** the harness decisions, one line each.
+- **`tests/`:** run against the real base and real run outputs; nothing fakes Isaac Sim or the scheduler.
+- **`../../sbatch/r2p_pairs.sbatch`:** the job script that runs inside the allocation.
+
+## 5. Where The Outputs Go
+
+Attempts go under `R2P_RUN_ROOT`, by default your own scratch `jwst_output/r2p_harness/`, in folders named `r2p_<UTC time>_<hex>`. Inside one attempt:
+
+- **`plan.json`, `base_profile.json`, `base_tree.json`:** what was planned and the exact base it was planned against.
+- **`identity.json`:** the hashes of section 4.
+- **`job/`:** what the Slurm job saw (allocation, GPU samples, sizing, probe), plus `sacct.json`, the scheduler accounting that `cli receipt` adds after the job ends.
+- **`pairs/<pair>/<arm>/`:** each flight's launch command, log, receipt, and the base's own outputs under `run/` (telemetry, episode table, pictures).
+- **`exports/`:** the tables other tasks read (`pair_manifest`, `step_records`, `episode_records`, `frame_records`, `divergence`, `frame_divergence`, `seed_records`, `identity_records`), `run_receipt.json`, `validation_report.json` and a sha256 manifest.
+
+## 6. The Nine Checks
+
+- **`matching_start`:** both arms start from the same state with the same seeds and conditions.
+- **`modes_distinguishable`:** closed-loop and replay rows are kept apart.
+- **`divergence_trace`:** each pair says whether and where its arms diverged.
+- **`null_control`:** for a policy that does not see images, the two arms' telemetry is identical.
+- **`truth_firewall`:** meant to show that a visual policy cannot see ground truth. It is not built yet: it reads "not applicable" for the scripted baseline, which flies on state by design, and "not run" for any policy that uses images.
+- **`clean_headless_export`:** every arm was accepted and the Slurm job completed.
+- **`frame_pairing`:** every capture step has both an RT and a PT picture of the same frozen state.
+- **`schema_valid`:** every export has the declared shape.
+- **`inputs_pinned`:** every pinned input matches its hash, the scene traces to its published version, and every arm flew the planned base, survey mode and conditions.
+
+## 7. What We Learned So Far
+
+The numbers live in the attempts' `exports/` and in the merge requests that delivered each version.
+
+- **The flights are deterministic.** The same pair gives byte-identical telemetry in both arms, across Slurm jobs, and across the GitTemu and GitLab copies of the base. Only the older base code v1 flew gave different telemetry.
+- **RT and PT never give the same picture** of the same state.
+- **Neither renderer gives the same picture twice.** RT repeats differ only a little; PT repeats sometimes differ a lot. We ask for 128 samples per pixel, but the capture waits for a number of frames, not a number of samples, so an image-level R2P gap has to be read against this PT noise floor until capture uses a fixed sample count.
+- **Pictures need a visual Kit launch today.** The base's capture code renders through a Kit viewport and switches capture off for a launch without one. The default is the streamed launch (`--livestream 2 --viz kit`, no viewer connected); `--viz kit` also works. `plan` refuses a plain headless launch because the base would fly without taking pictures. Headless capture needs a change to that capture code.
+- **One arm takes several minutes** at full settings (2400 steps, 24 captures at 2464x2056), and arms run one at a time on six slices. Running two at once would need separate stream ports per arm and a measured memory ladder; one streamed arm already uses more than half of six slices.
+
+## 8. How It Got Here
+
+Proof folders are named in UTC, so a run flown in the evening Pacific time carries the next day's date.
+
+- **v1 (October 4):** the first harness, run on the GitLab base of that day (GitTemu request 157). Job 10435 flew both arms, but Slurm marked the job FAILED, so one check failed; the repeat, job 10451 (`r2p_20261004T204910Z_f57f67f2`), passed all nine checks.
+- **v1.1 (October 6):** we moved to the copy of `jwst_code` inside the GitTemu monorepo. That code had changed a lot, and v1 stopped on it before flying anything (job 11099). v1.1 gathers base knowledge into `base.py`, asks the base at plan time instead of assuming, closes the streamed session the base leaves open after a flight, fixes a seed range bug, and reads tables by column name. It flew the base's default regional survey (job 11211, `r2p_20261006T101406Z_e7b94615`).
+- **v1.2 (October 6, evening):** moved to Gwen's GitLab repository, the team's repository of record. Pins `survey_mode` to `directional` like the team's gate, and pins the delay, published-thruster and orbital-motion flags at off, with a knob each (`R2P_OBSERVATION_DELAY_STEPS`, `R2P_COMMAND_DELAY_STEPS`, `R2P_PUBLISHED_THRUSTERS`, `R2P_RELATIVE_MOTION`). The checks now also work when an attempt is re-read from another checkout (job 11890, `r2p_20261007T030114Z_180717eb`, GitLab merge request 7). On our three pairs the survey pin changed nothing: within 2400 steps coverage never reaches the point where the regional survey takes over, so the v1.1 and v1.2 telemetry is byte-identical.
+
+## 9. Known Gaps
+
+- **No visual policy yet:** the perception-action pair the card asks for waits for a policy that consumes images (G3-19, G2-23); today every pair is a null control.
+- **Only the scripted policy is supported:** behaviour cloning takes no pictures on the current base, and PPO has no verified paired run.
+- **RT is the RTX real-time mode;** Group 2 still has to confirm it counts as the rasterized arm.
+- **The scene comes from the team's runtime snapshot,** traced to its published version through the lock files, not loaded from the published asset itself.
+- **Non-neutral conditions** (delays, published thrusters, orbital motion) pass the base's own check at plan time, but no arm has flown them yet.
+- **The PT noise floor is not fixed,** and the minimum GPU slice count for one arm is not measured.

@@ -7,19 +7,26 @@ import getpass
 import hashlib
 import json
 import os
+import shutil
+import uuid
 from pathlib import Path
 
 import pytest
 
-from r2p_harness import export, pairs, schema
+from r2p_harness import base, export, identity, pairs, schema
 
 SCENARIO_KNOBS = [
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
-    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED",
+    "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
+    # the survey pin and the condition flags of version 1.2
+    "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 ]
 # a scratch-shaped attempt root that build_plan accepts without creating anything on disk
 ATTEMPT = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/r2p_20261004T000000Z_deadbeef")
+# the storage guard probe behind the plan base block runs only in a real folder under the member's scratch
+SCRATCH_TEST_BASE = ATTEMPT.parent / "_pytest"
+PROFILE_FILE = "base_profile.json"
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +34,22 @@ def clean_knobs(monkeypatch):
     """We clear every scenario knob so the plan used by the README test comes from the documented defaults."""
     for name in SCENARIO_KNOBS:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(scope="module")
+def plan_block(base_root) -> dict:
+    """We compose the plan base block once from the real base: tree digest, profile, storage guard verdict and git record."""
+    with pytest.MonkeyPatch.context() as mp:
+        for name in SCENARIO_KNOBS:
+            mp.delenv(name, raising=False)
+        settings = pairs.scenario_settings()
+    scratch = SCRATCH_TEST_BASE / f"export_{uuid.uuid4().hex[:8]}"
+    scratch.mkdir(parents=True)
+    try:
+        storage = base.run_probe(base_root, "storage", {"scratch": scratch.as_posix(), "save_mode": settings["save_mode"], "keep_episodes": settings["keep_episodes"]})
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return pairs.base_block(base_root, base.tree_digest(base_root), base.run_probe(base_root, "profile"), storage, identity.git_identity(base_root.path), PROFILE_FILE)
 
 
 def _read_csv(path: Path) -> tuple[list[str], list[dict]]:
@@ -166,9 +189,9 @@ def test_sha256_file_matches_hashlib(tmp_path):
     assert export.sha256_file(path) == hashlib.sha256(data).hexdigest()
 
 
-def test_write_package_readme_reads_numbers_from_plan_and_report(tmp_path):
+def test_write_package_readme_reads_numbers_from_plan_and_report(tmp_path, plan_block):
     # the README names attempt, scenario, pair count, modes, commits, validation overall and files, and lists every export
-    plan = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {})
+    plan = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {}, plan_block)
     attempt = tmp_path / "attempt"
     exports = attempt / "exports"
     exports.mkdir(parents=True)
@@ -212,9 +235,9 @@ def test_write_package_readme_reads_numbers_from_plan_and_report(tmp_path):
     assert "**Identity source:** `identity.json` in the attempt root beside `exports/` (present)." in text
 
 
-def test_write_package_readme_without_identity_names_unavailable(tmp_path):
+def test_write_package_readme_without_identity_names_unavailable(tmp_path, plan_block):
     # with no identity.json beside the exports the commits read unavailable rather than an invented value, and the plan mode is the only mode
-    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {})
+    plan = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, plan_block)
     exports = tmp_path / "attempt" / "exports"
     exports.mkdir(parents=True)
     validation = {"attempt_id": plan["attempt_id"], "schema_version": schema.SCHEMA_VERSION, "checks": [], "overall": "fail"}

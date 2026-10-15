@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from autonomous.environment.definitions import (
-    MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, TERMINATION_NAMES, FreeFlyerConfig, TerminationCode,
+    MANEUVER_EVENT_FIELDS, OBSERVATION_VERSION, PHASE_NAMES, RESERVE_STEP_FIELDS, TERMINATION_NAMES, FreeFlyerConfig,
+    TerminationCode,
 )
 from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
@@ -179,7 +180,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         "cycle_id", "cycle_completed", "completed_cycles", "unique_coverage_fraction",
         "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
-        *LEDGER_STEP_FIELDS,
+        *LEDGER_STEP_FIELDS, *RESERVE_STEP_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)

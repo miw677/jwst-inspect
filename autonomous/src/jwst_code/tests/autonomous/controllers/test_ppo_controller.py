@@ -31,6 +31,19 @@ def test_loader_rejects_wrong_runner_config(tmp_path, monkeypatch, bad_config):
         ppo.PPOFlightController(SimpleNamespace(device="cpu", num_envs=1), path)
     assert "wrapped" not in calls
 
+def test_metadata_carries_the_training_record_or_says_unknown(tmp_path, monkeypatch):
+    from autonomous.evaluation.training_provenance import TRAINING_ENV_SCHEMA, write_training_sidecar
+
+    install_loader_doubles(monkeypatch)
+    path = checkpoint_bundle(tmp_path)
+    environment = SimpleNamespace(device="cpu", num_envs=1)
+    assert ppo.PPOFlightController(environment, path).metadata["training_env"]["render_condition"] == "unknown"
+    record = {"schema": TRAINING_ENV_SCHEMA, "policy": "ppo", "render_condition": "rasterized",
+              "seeds": {"train": [1, 2, 3]}}
+    write_training_sidecar(path, record)
+    assert ppo.PPOFlightController(environment, path).metadata["training_env"] == record
+
+
 def test_weight_load_error_is_not_hidden_by_scripted_fallback(tmp_path, monkeypatch):
     """Weight load error is not hidden by scripted fallback."""
     install_loader_doubles(monkeypatch, load_error=RuntimeError("checkpoint shape mismatch"))

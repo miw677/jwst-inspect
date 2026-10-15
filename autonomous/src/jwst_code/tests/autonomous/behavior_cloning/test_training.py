@@ -32,6 +32,11 @@ def test_training_split_normalization_reload_and_mission_mismatch(tmp_path):
     assert progress["state"] == "completed" and progress["history"] == report["history"]
     assert progress["best_epoch"] == report["best_epoch"] and progress["device"] == "cpu"
     controller = BCFlightController(mission, str(tmp_path / "model/policy.pt"))
+    training_env = controller.metadata["training_env"]
+    assert training_env == payload["training_env"] == report["training_env"]
+    assert training_env["render_condition"] == "not_in_loop"
+    assert training_env["seeds"]["train"] == sorted(int(entry["seed"]) for entry in splits["train"])
+    assert json.loads((tmp_path / "model/training_env.json").read_text()) == training_env
     inputs = policy_inputs(25.1)
     direct = model(HistoryEncoder(mission, 2).encode(inputs))
     assert torch.allclose(controller.act(**inputs), direct)
@@ -68,3 +73,17 @@ def test_split_groups_duplicate_initial_conditions_together():
     assert sum(any(entry["seed"] == 10 for entry in values) for values in splits.values()) == 1
     with pytest.raises(ValueError, match="three qualified"):
         split_episodes(episodes[:3], 20)
+
+
+def test_checkpoint_saved_before_training_records_existed_still_reports_its_training_environment(tmp_path):
+    """Older policy.pt files carry no training_env; the controller derives it from the stored seed splits."""
+    torch.set_num_threads(2)
+    mission = fixture_dataset(tmp_path / "data")
+    train_candidate(tmp_path / "data", tmp_path / "model", epochs=2, patience=2, learning_rate=.01,
+                    seed=17, hidden_sizes=(16,), batch_size=16)
+    _, payload = load_checkpoint(tmp_path / "model/policy.pt")
+    current = payload.pop("training_env")
+    torch.save(payload, tmp_path / "legacy.pt")
+    derived = BCFlightController(mission, str(tmp_path / "legacy.pt")).metadata["training_env"]
+    assert derived["seeds"] == current["seeds"] and derived["render_condition"] == "not_in_loop"
+    assert derived["scene"] is None  # the scene is only known when training wrote the record itself
