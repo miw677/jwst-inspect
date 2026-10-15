@@ -13,6 +13,7 @@ import threading
 import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.evaluation.metrics import load_inspection_history
 from interface.flight_control import CONTROL_COMMANDS, FlightControl
 from interface.flight_session import SESSION_OPEN, read_session
 from autonomous.environment.task_rules import allowed_flight_commands
@@ -31,7 +32,11 @@ from interface.task_storage import TaskStorage
 # ---- Task, control and result contracts -------------------------------------------------------
 
 TERMINAL = {"completed", "stopped", "failed", "cancelled", "interrupted"}
-DOWNLOAD_ARTIFACTS = {"telemetry.csv", "episodes.csv", "gate.json", "manifest.json", "worker.log"}
+DOWNLOAD_ARTIFACTS = {
+    "telemetry.csv", "telemetry.jsonl", "episodes.csv", "gate.json", "manifest.json", "worker.log",
+    "inspection_tasks.json", "propellant_ledger.csv", "surface_samples.json", "surface_samples.npz",
+    "solar_dynamics.csv",
+}
 ARCHIVE_FIELDS = ("cadence_steps", "episode_id", "episode_key", "pairs", "last_control_step", "status")
 HISTORY_LIMIT = 100
 POLL_INTERVAL_S = 3
@@ -238,6 +243,22 @@ class FlightTasks:
                 list(allowed_flight_commands(phase)) if status["state"] == "running" else []
             )
             child["manifest"] = read_json(folder / "manifest.json")
+            child["available_artifacts"] = []
+            for name in sorted(DOWNLOAD_ARTIFACTS):
+                try:
+                    self._child_artifact_path(directory, child, name)
+                except FileNotFoundError:
+                    continue
+                child["available_artifacts"].append(name)
+            for name, field in (("gate.json", "gate"), ("inspection_tasks.json", "inspection_tasks")):
+                child[field] = read_json(folder / name) if name in child["available_artifacts"] else None
+            expected_run = (child["manifest"] or {}).get("run_id")
+            if child["inspection_tasks"] is not None:
+                load_inspection_history(folder, run_id=expected_run)
+            gate = child["gate"]
+            if gate is not None and (gate.get("schema") == "jwst-gate-v2" or gate.get("run_id")):
+                if not expected_run or gate.get("run_id") != expected_run:
+                    raise ValueError("Gate run_id differs from the telemetry manifest")
 
             stream = read_json(folder / "stream.json")
             if stream and stream.get("run_id") == child["id"] and stream.get("job_id") == child["job_id"]:
@@ -298,7 +319,11 @@ class FlightTasks:
         child = next((child for child in self.get(run_id)["children"] if child["scene"] == scene), None)
         if child is None:
             raise ValueError("Invalid scene")
-        folder = self.backend.output_folder(self._run_directory(run_id), child).resolve()
+        return self._child_artifact_path(self._run_directory(run_id), child, name)
+
+    def _child_artifact_path(self, directory, child, name):
+        """Share managed-file checks between availability listings and actual downloads."""
+        folder = self.backend.output_folder(directory, child).resolve()
         separate_logs = name == "worker.log" and child.get("result_layout") == "metrics"
         artifact_root = folder.parent / "logs" if separate_logs else folder
         if name == "worker.log" and child.get("worker_log_layout") == "run_root":

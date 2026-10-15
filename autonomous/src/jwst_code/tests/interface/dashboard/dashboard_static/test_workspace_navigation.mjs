@@ -29,7 +29,7 @@ const context=vm.createContext({$, $$,policies,root:{},busy:false,policy:'bc',ru
   operatorControls:{update:()=>{}},chosen:()=>undefined,text:()=>{},
   workbench:{setPolicy:()=>{},activeTask:()=>null,refreshHandoffControl:()=>{}},
   selectionVersion:0,displayedEpisode:null,view:'group1',series:{},Series:class {},lastImageKey:'',
-  pendingLifecycle:null,clearImages:()=>{},render:()=>{},
+  pendingLifecycle:null,inheritedFlightSettings:{},coverageView:null,coverageVisit:'latest',clearImages:()=>{},render:()=>{},
   updateLifecycle:previous=>{lifecyclePrevious=previous;},runs:[],poll:()=>{},
   terminal:new Set(['completed','stopped','failed','cancelled','interrupted']),
   Option:class {constructor(text,value){this.text=text;this.value=value;}},sceneName:()=> 'JWST'});

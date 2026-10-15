@@ -24,6 +24,54 @@ def flight(*argv, saved=None):
 
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+def test_segment_flags_reach_the_same_worker_config_as_dashboard(mode):
+    actual = flight('--mode', mode, '--scene', 'jwst', '--inspection-mode', 'segment_total_nbv',
+                    '--segment-regions', 'bus', 'solar_array', '--segment-coverage-target', '0.95',
+                    '--capture-semantic-gt')
+    expected = validate_config({'inspection_mode': 'segment_total_nbv', 'segment_regions': ['bus', 'solar_array'],
+                               'segment_coverage_target': .95, 'capture': {'semantic_gt': True}})
+    for name in ('inspection_mode', 'segment_regions', 'segment_planning_mode',
+                 'segment_completion_rule', 'segment_coverage_target', 'inspection_task_semantics'):
+        assert actual[name] == expected[name]
+    assert actual['capture']['semantic_gt'] is True
+
+
+@pytest.mark.parametrize('flag,value', [('--segment-planning-mode', 'global'),
+                                        ('--segment-completion-rule', 'aggregate')])
+def test_cli_rejects_retired_component_workflows(flag, value):
+    with pytest.raises(ValueError, match='retired'):
+        flight('--inspection-mode', 'segment_total_nbv', flag, value)
+
+
+def test_live_cli_switches_modes_through_shared_control_without_launching(monkeypatch, tmp_path, capsys):
+    from interface.flight_control import FlightControl
+
+    identity = '20261015_1200_scripted_headless_1234'
+    metrics = tmp_path / 'metrics'
+    latest = {'episode_id': 7, 'phase': 'inspect', 'inspection_mode': 'total_nbv',
+              'region_inspection_available': True}
+    atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+    def control(run_id, command, **parameters):
+        assert run_id == identity
+        return {'request_id': FlightControl.request(metrics, command, **parameters)}
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: SimpleNamespace(control=control))
+    previous = None
+    for mode in ('segment_total_nbv', 'total_nbv', 'segment_total_nbv', 'total_nbv'):
+        arguments = ['--output', str(tmp_path), '--command', 'inspection_task', '--run-id', identity,
+                     '--command-arg', 'mode=' + mode]
+        if mode == 'segment_total_nbv':
+            arguments += ['--command-arg', 'regions=mirror,bus', '--command-arg', 'coverage_target=0.95']
+        assert cli.execute_cli(arguments) == 0
+        request = json.loads((metrics / 'control.json').read_text())['flight_request']
+        assert request['parameters']['mode'] == mode and request['episode_id'] == 7
+        assert request['id'] != previous
+        assert json.loads(capsys.readouterr().out)['request_id'] == request['id']
+        previous = request['id']
+        latest['inspection_mode'] = mode
+        atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
 def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
     assert flight('--mode', mode)['u2_handoff'] is False
     assert flight('--mode', mode, saved={'u2_handoff': True})['u2_handoff'] is True
@@ -88,7 +136,7 @@ def test_fresh_defaults_match_dashboard(mode):
     assert actual == validate_config({"stream": mode == "webrtc"})
     assert actual["continuous"] is True and actual["episode_length_steps"] == 8000
     assert actual["scene"] == "group1" and actual["group1_scene_mode"] == "jwst"
-    assert actual["survey_mode"] == "regions"
+    assert actual["survey_mode"] == "directional" and actual["inspection_mode"] == "total_nbv"
 
 
 def test_region_mode_uses_shared_config_and_old_run_retains_directional_navigation():
@@ -109,20 +157,26 @@ def test_inspection_target_is_identical_in_cli_dashboard_and_worker(target, scen
     from interface.run_config import apply_to_args, mission_config
     from launchers.run_autonomous import build_parser
     from autonomous.environment.definitions import FreeFlyerConfig
+    if scene == 'roman' and target != 'whole':
+        with pytest.raises(ValueError, match='JWST or Solar'):
+            flight('--scene', scene, '--mode', mode, '--inspection-target', target)
+        return
     config = flight('--scene', scene, '--mode', mode, '--inspection-target', target)
     expected = validate_config({'scene': 'group1', 'group1_scene_mode': scene,
                                 'stream': mode == 'webrtc', 'inspection_target': target})
     assert config == expected
     native = build_parser().parse_args([])
     worker_config = apply_to_args(native, raw_config=config)
-    assert mission_config(FreeFlyerConfig(), worker_config).inspection_target == target
-    assert native.inspection_target == target
-    assert flight(saved=config)['inspection_target'] == target
+    mission = mission_config(FreeFlyerConfig(), worker_config)
+    assert mission.inspection_target == 'whole' and native.inspection_target == 'whole'
+    if target != 'whole':
+        assert mission.inspection_mode == 'segment_total_nbv' and mission.segment_regions == (target,)
+    assert flight(saved=config)['inspection_mode'] == config['inspection_mode']
     assert flight('--inspection-target', 'whole', saved=config)['inspection_target'] == 'whole'
 
 
 def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target():
-    for extra, message in [(['--scene', 'simple'], 'Group 1'),
+    for extra, message in [(['--scene', 'simple'], 'JWST or Solar'),
                            (['--controller', 'bc'], 'Scripted'),
                            (['--require-green'], 'require_green')]:
         with pytest.raises(ValueError, match=message):
@@ -136,7 +190,7 @@ def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target()
     assert flight(saved=old)['inspection_target'] == 'whole'
     old['survey_mode'] = 'directional'
     restored = flight('--inspection-target', 'mirror', saved=old)
-    assert restored['inspection_target'] == 'mirror' and restored['survey_mode'] == 'regions'
+    assert restored['segment_regions'] == ['mirror'] and restored['inspection_mode'] == 'segment_total_nbv'
     from launchers.run_autonomous import build_parser
     from interface.run_config import apply_to_args
     native = build_parser().parse_args(['--inspection-target', 'mirror', '--require-green'])

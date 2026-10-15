@@ -63,6 +63,7 @@ class IsaacInspectionEnvCfg(DirectRLEnvCfg):
     group1_scene_usd_path: str = os.environ.get("GROUP1_SCENE_USD", "")
     group1_scene_mode: str = os.environ.get("GROUP1_SCENE_MODE", DEFAULT_GROUP1_SCENE_MODE)
     target_usd_path: str = os.environ.get("JWST_TARGET_USD", "")
+    enable_region_inspection: bool = False
     # Bind the Inspector authored in the loaded scene rather than spawning another body.
     inspector: RigidObjectCfg = RigidObjectCfg(
         prim_path=INSPECTOR_PRIM_PATTERN,
@@ -87,6 +88,8 @@ def build_environment_config(args: argparse.Namespace, run_config):
     cfg.seed = args.seed
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
+    cfg.enable_region_inspection = (args.controller == "scripted" and args.scene_source == "group1"
+                                    and args.group1_scene_mode in {"jwst", "solar"})
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
     # Comms delays (D.3) and relative motion (E.1) live in the mission config, so the manifest records them.
     cfg.mission = replace(
@@ -108,6 +111,7 @@ def build_environment_config(args: argparse.Namespace, run_config):
     from autonomous.environment.parameter_settings import experiment_mission
 
     cfg.mission = experiment_mission(cfg.mission, getattr(args, "experiment_plan", None))
+    cfg.enable_region_inspection &= cfg.mission.continuous_inspection
     policy = load_policy_module(args.controller, "isaac")
     if hasattr(policy, "configure_mission"):
         cfg.mission = policy.configure_mission(cfg.mission, args)
@@ -207,6 +211,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             group1_scene_mode=self.cfg.group1_scene_mode,
             target_usd_path=self.cfg.target_usd_path,
             mission=self.cfg.mission,
+            enable_region_inspection=self.cfg.enable_region_inspection,
         )
         self.cfg.mission = self._loaded_scene.mission
         self._mission_origin_offset_m = self._loaded_scene.mission_origin_m

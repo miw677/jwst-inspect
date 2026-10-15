@@ -91,7 +91,7 @@ def validate_settings(raw: dict) -> dict:
     config = validate_config(settings["base_config"])
     if config["schema"] != RUN_CONFIG_SCHEMA:
         raise ValueError("New teacher studies require a current run configuration; preserve historical studies separately")
-    if config["inspection_target"] != "whole":
+    if config["inspection_target"] != "whole" or config["inspection_mode"] != "total_nbv":
         raise ValueError("Teacher search currently qualifies whole-target inspection only")
     if config["controller"] != "scripted" or config["capture"]["enabled"] or config["stream"]:
         raise ValueError("Tuning requires Scripted, headless numerical flights with capture disabled")
@@ -148,7 +148,7 @@ def optimization_settings(options):
     settings["base_config"].update(episode_length_steps=options["steps"],
                                     group1_scene_mode="solar" if options["scene"] == "simple" else options["scene"],
                                     continuous=options.get("continuous", True),
-                                    survey_mode=options.get("survey_mode", "regions"),
+                                    survey_mode=options.get("survey_mode", "directional"),
                                     solar_dynamics=options.get("solar_dynamics", False))
     settings.update(budget=options["trials"], startup_trials=initial_exploration_sets(options["trials"]),
                     search_batch_size=options.get("search_batch_size", 1))

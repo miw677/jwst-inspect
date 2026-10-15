@@ -82,8 +82,10 @@ def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch, mode):
     monkeypatch.setattr(loader, "configure_inspector", lambda *args: None)
     from interface.group1 import group1_survey
     from types import SimpleNamespace
-    def survey(stage, mount, origin, *, scene_mode):
+    def survey(stage, mount, origin, *, scene_mode, inspection_mode, enable_region_inspection=False):
         assert scene_mode == mode
+        assert inspection_mode == "total_nbv"
+        assert not enable_region_inspection
         return SimpleNamespace(provenance={"target": "roman" if mode == "roman" else "jwst"})
     monkeypatch.setattr(group1_survey, "read_surface_survey", survey)
     result = loader.load_scene(object(), scene_source="group1", simple_scene_usd_path=tmp_path / "absent.usd",

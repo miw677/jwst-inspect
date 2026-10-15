@@ -142,6 +142,7 @@ def run_inspection(
                 scenario_scheduler.after_step(row)
             if on_step_end is not None:
                 on_step_end(step, action, row)
+            _record_inspection_history(environment, recorder, episode)
             budget = scenario_scheduler.budget_status() if scenario_scheduler is not None else None
             if budget is None:
                 recorder.append(row)
@@ -158,6 +159,10 @@ def run_inspection(
         if on_episode_end is not None:
             on_episode_end(not stopped)
         failure = scenario_scheduler.failure_reason if scenario_scheduler is not None else None
+        core = getattr(environment, "task", environment)
+        if hasattr(core, "finish_inspection_tasks"):
+            core.finish_inspection_tasks("stopped" if stopped else (failure or "terminated"))
+        _record_inspection_history(environment, recorder, episode)
         recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else failure)
         if on_episode_recorded is not None:
             on_episode_recorded(episode, not stopped)
@@ -168,6 +173,15 @@ def run_inspection(
 
 def _consume_flight_command(control, environment, recorder, *, episode, scenario_scheduler, manual_controller):
     """Apply one legal maneuver before scheduling or capture; retain the authoritative acknowledgement."""
+    pending = getattr(control, "pending_flight_ack", None)
+    if pending is not None:
+        delivered = environment.flight_state().get("last_delivered_command")
+        if (delivered and delivered.get("command") == pending["command"]
+                and delivered.get("due_step_id") == pending["due_step_id"]):
+            result = {**pending, **delivered, "queued": False}
+            recorder.update_runtime(last_flight_command=result)
+            control.publish_operator({**control.operator_status, "last_flight_command": result}, force=True)
+            control.pending_flight_ack = None
     request = control.consume_flight_request()
     if request is not None:
         # Public episode IDs belong to this loop; native engines may perform extra automatic resets.
@@ -177,11 +191,25 @@ def _consume_flight_command(control, environment, recorder, *, episode, scenario
         elif int(request["episode_id"]) != episode:
             result = {"accepted": False, "command": request["command"], "reason": "Episode changed"}
         else:
-            result = environment.request_flight_command(request["command"], abort_id=request["abort_id"])
+            parameters = {"parameters": request["parameters"]} if request["command"] == "inspection_task" else {}
+            result = environment.request_flight_command(request["command"], abort_id=request["abort_id"], **parameters)
         recorder.update_runtime(last_flight_command={"id": request["id"], **result})
+        if request["command"] == "inspection_task":
+            _record_inspection_history(environment, recorder, episode, flush=True)
+            ack = {"id": request["id"], **result}
+            control.pending_flight_ack = ack if result.get("queued") else None
+            control.publish_operator({**control.operator_status, "last_flight_command": ack}, force=True)
         if result.get("accepted") and manual_controller is not None:
             manual_controller.release()
             environment.set_manual_control(False)
+
+
+def _record_inspection_history(environment, recorder, episode, *, flush=False):
+    """Persist core-owned task identities even when two commands arrive before a measured control row."""
+    core = getattr(environment, "task", environment)
+    planner = getattr(core, "segment_planner", None)
+    if planner is not None and hasattr(recorder, "record_inspection_tasks"):
+        recorder.record_inspection_tasks(episode, core.get_inspection_history(), flush=flush)
 
 
 def _process_operator_input(control, environment, controller, manual_controller, lighting, *,

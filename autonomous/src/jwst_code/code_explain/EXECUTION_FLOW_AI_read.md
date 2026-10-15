@@ -596,8 +596,8 @@ Route-dependent control/configuration/stream files may also appear. New runs do 
 
 [recorder.py](../autonomous/evaluation/recorder.py) defines column order and writes the files. [metrics.py](../autonomous/evaluation/metrics.py): `OnlineEpisodeMetrics.append()` / `summary()` supply the common online and offline aggregation rules. `recompute_episode_metrics()` groups a saved telemetry CSV by episode and applies the same implementation.
 
-- **`telemetry.csv` — 86 columns, schema `jwst-telemetry-v11`:** one post-action row per real control step, with `episode_id`. Finalization amends the last real CSV row's outcome; it does not add a fictitious physics step. `control_mode` and `manual_assisted` identify operator-assisted rows.
-- **`episodes.csv` — 61 columns, schema `jwst-episode-metrics-v12`:** completed episode rows plus one current cumulative row while an episode runs. Recorder flushes replace that current summary periodically; completion fixes the row. `manual_assisted` and `manual_steps` identify assisted episodes.
+- **`telemetry.csv` — schema `jwst-telemetry-v13`:** one post-action row per real control step, with `episode_id`. Finalization amends the last real CSV row's outcome; it does not add a fictitious physics step. `control_mode` and `manual_assisted` identify operator-assisted rows. Fresh regional visit fields are appended; see [the inspection contract](../SEGMENT_NBV.md#output-contract).
+- **`episodes.csv` — schema `jwst-episode-metrics-v14`:** completed episode rows plus one current cumulative row while an episode runs. Recorder flushes replace that current summary periodically; completion fixes the row. `manual_assisted` and `manual_steps` identify assisted episodes. Task/visit counts retain earlier outcomes within the episode.
 - Ten uninterrupted 6,000-step episodes produce **60,000 telemetry rows and 10 episode rows**, excluding headers. Early termination or manual stopping produces fewer real-step rows.
 - The tables below follow the exact header order. Fractions use `0..1`, not percentages. Normalized actions are dimensionless, bounded per axis by `-1..1`.
 - Maneuver events are one-step facts in telemetry; episode summaries count them and total `maneuver_reward`. That amount is already part of `reward` / `episode_return`, so it must not be added to the total again. The separate `hover_count` and `abort_count` describe maneuver use, not successful outcomes.
@@ -1260,7 +1260,7 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+1,000-step increments. New runs use `jwst-run-config-v9`; new authored teacher studies use
 `jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
 Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
@@ -1502,19 +1502,43 @@ uses JWST geometry/labels and is the only mode that starts the Solar display run
 validation retain artifact lineage; model physics/observation compatibility is checked before inference.
 GPU scheduling, control, recording and capture stay in their existing common owners.
 
-### Selected-region Scripted flow — 2026-10-02
+### Fresh regional inspection and runtime switching — 2026-10-15
 
-Dashboard selector / CLI `--inspection-target` -> shared `run_config.validate_config()` and
-`mission_config()` -> `FreeFlyerConfig.inspection_target` -> `SurfaceSurvey.plan()` filters the region's
-reachable viewpoints -> environment supplies navigation and optical pointing -> unchanged Scripted controller.
-Whole-target mode retains its coverage floor; regional-only mode starts immediately at Inspection and revisits
-only its selected surfaces. Hover freezes navigation with regional aim; Abort/Return use normal maneuver guidance.
+Shared CLI/Dashboard/native config -> `run_config.validate_config()` -> Group 1 labelled geometry ->
+`InspectionEnvironment` with `SegmentNBVPlanner` and `SurfaceSurvey` -> `SegmentScriptedFlightController` ->
+the shared physical action/safety interface. Eligible single-Inspector Scripted JWST/Solar flights load the
+eight-family geometry even when starting Total, allowing later mode switches. The original `NBVPlanner`
+and Scripted guidance continue to own Total navigation; regional navigation is selected by active mode.
+`SurfaceSurvey` owns optical measurement, not navigation. The obsolete two-region planner is removed.
 
-Both CSV headers add the string `inspection_target`. Regional-only rows have no coverage threshold or task-success
-claim (blank CSV / null JSON). The same `OnlineEpisodeMetrics` reproduces this result offline; whole-direction,
-mirror, sunshield and safety values remain available. The recorder marks regional gates not applicable even for
-completed non-continuous runs. Mixed target batches cannot be counted as a qualified whole-target gate.
-BC teacher search, model contracts and flight qualification reject regional-only missions until supported.
+At eligible measurement steps, `SurfaceSurvey.observe(requested=...)` returns current valid observations
+for both episode-unseen samples and current-visit samples requiring another observation. Historical surface
+bits accumulate for all families; the active visit only accepts new measurements after its arrival/start
+conditions. `SegmentNBVPlanner` chooses each region using fresh missing samples, retains it until its visit
+reaches the threshold, and selects the next unfinished visit. All selected visits complete then physical Hover.
+Incidental historical coverage does not complete a future visit. No valid view is an incomplete outcome.
+
+The pre-action boundary consumes `inspection_task` with either `mode=segment_total_nbv` plus regions/target,
+or `mode=total_nbv`. Commands can switch repeatedly in either direction during legal automatic Inspect/Hover.
+Each new regional command creates zero-based visits, even for historically complete surfaces. Returning
+to Total preserves original direction cycles and resumes from the actual position. Replacement/interruption
+does not clear physical state, episode, time, fuel or safety history. A delayed request is not displayed as
+applied until the worker confirms it; repeated delivery of one request does not create duplicate visits.
+
+Original `coverage_fraction` / `unique_coverage_fraction`, historical eight-family `*_sample_coverage`, and
+fresh `region_visit_coverage` are separate quantities. `inspection_task_semantics=fresh_region_visit_v1`
+marks the new contract. `inspection_tasks.json` v2 retains per-task/per-visit outcomes; telemetry v13 and
+episode metrics v14 append visit identity, lifecycle and counts. Old global/aggregate results remain readable
+but are rejected as new task settings. Graph selection is display-only, selecting Total or one recorded visit
+with its own zero baseline and target; it never issues `inspection_task` or resets a ledger.
+
+Opt-in GT runs within the existing RT/PT physics freeze: RT plus semantic annotator -> canonicalized fine
+classes -> component IDs -> PT -> freeze validation -> atomic storage publication. Image metadata carries
+the pre-action task/visit identity, fresh progress and eight historical coverages; it never feeds GT into
+controller inputs or changes Group 2 label/mask meanings. Normal outputs stay under the executing account's
+`/data/scratch/<account>/jwst_output/`. Native switching and 95% coverage qualification are separate checks;
+implemented fresh visits do not establish that all sampled surfaces are reachable.
+See [SEGMENT_NBV.md](../SEGMENT_NBV.md) for coverage formulas, schema versions and compatibility limits.
 
 ## Manual photo command path (2026-10-02)
 
@@ -1649,3 +1673,16 @@ sidecar is rejected before replacing the model.
 Coasting, propellant-saving deadbands and reserve handling remain in the shared Scripted controller and
 inspection environment. Batched inputs use the existing per-row parameter adapter; completed rows retain
 their event histories. BC does not define another copy of these mission rules.
+
+## Recorded coverage and gate flow
+
+Measured steps update original directional coverage, eight cumulative sample ledgers and the active fresh
+visit. A new regional command creates new task/visit identities without clearing historical coverage.
+The recorder passes steps and authoritative command history into `OnlineEpisodeMetrics`; the same
+accumulator replays exported telemetry offline. `compute_gate_summary()` emits Common/Total/Regional
+sections, while `_build_run_gate()` records whether the run is eligible for formal qualification.
+
+`FlightTasks.get()` verifies run identities and exposes saved results to CLI and Dashboard. Chart buttons
+select Total, eight-region history or one fresh visit; they never send control commands. The gate view
+renders backend verdicts. Qualification reads the same task ledger/geometry and copies them into its
+report bundle. Missing or interrupted visits stay visible rather than inheriting historical coverage.

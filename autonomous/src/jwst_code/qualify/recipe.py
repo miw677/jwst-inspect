@@ -1,7 +1,7 @@
 """The acceptance recipe: which flights are flown at which level, and how each is launched.
 
 Levels: 1 = the package test suite; 2 = Haibin's unified CLI driven as a user would; 3 = the gate flights
-compared byte for byte with the baseline plus one smoke per optional capability; ``--full`` adds the 100-seed gate.
+compared with the authenticated baseline plus one smoke per optional capability; ``--full`` adds the 100-seed gate.
 The numbers here are the team's recorded bar (decisions.md 2026-09-30) and the sign-off set of 2026-10-04.
 """
 
@@ -80,8 +80,9 @@ SMOKES = (
            extra_args=("--observation-delay-steps", "2", "--command-delay-steps", "5"), compare_with_baseline=False),
     Flight("smoke-cw", "jwst", 50, extra_args=("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
            compare_with_baseline=False, drift_check=True),
-    # The survey mode Dashboard and CLI users get by default (the gate flies directional explicitly).
-    Flight("smoke-regions", "jwst", 50, compare_with_baseline=False, survey_mode="regions"),
+    # Component planning is opt-in; measured completion continues in physical Hover.
+    Flight("smoke-segment", "jwst", 50, extra_args=("--inspection-mode", "segment_total_nbv", "--continuous", "1"),
+           compare_with_baseline=False),
     # The second pinned Group 1 scene.
     Flight("smoke-roman", "roman", 50, compare_with_baseline=False),
     # The U2 handoff export for Group 2, headless (records only, no images).
@@ -100,7 +101,9 @@ SMOKE_EXPECTATIONS = {
     "smoke-valves": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
     "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
     "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
-    "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
+    "smoke-segment": {"mission": {"inspection_mode": "segment_total_nbv"},
+                      "episode": {"total_sample_count": 4096}, "regional_artifacts": True},
+    # This smoke proves integration and records incomplete visits honestly; 95% completion is judged separately.
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
     "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
@@ -138,8 +141,6 @@ CAMPAIGNS = {
                        note="comms delays: policy observations two steps late, ground commands five steps late"),
     "cw": Campaign("cw", ("jwst",), ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
                    note="Clohessy-Wiltshire relative motion at a 5,554 s orbit period"),
-    "regions": Campaign("regions", GATE_SCENES, survey_mode="regions",
-                        note="the regions survey mode, which Dashboard and CLI users get by default"),
     "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
 }
 

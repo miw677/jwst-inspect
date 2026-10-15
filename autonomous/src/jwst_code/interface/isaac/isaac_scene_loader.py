@@ -95,6 +95,7 @@ def load_scene(
     target_usd_path: str | Path | None,
     mission: FreeFlyerConfig,
     group1_scene_mode: str = DEFAULT_GROUP1_SCENE_MODE,
+    enable_region_inspection: bool = False,
 ) -> LoadedScene:
     """Validate the selection, mount its assets and return the common load result."""
 
@@ -119,7 +120,8 @@ def load_scene(
         from interface.group1.group1_survey import read_surface_survey
 
         survey_geometry = read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
-                                              scene_mode=group1_scene_mode)
+                                              scene_mode=group1_scene_mode, inspection_mode=mission.inspection_mode,
+                                              enable_region_inspection=enable_region_inspection)
         return LoadedScene(
             scene_source="group1",
             source_usd=group1.source_usd,

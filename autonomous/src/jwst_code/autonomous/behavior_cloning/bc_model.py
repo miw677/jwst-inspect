@@ -31,7 +31,7 @@ CONTRACT_FIELDS = (
 
 def mission_contract(mission) -> dict:
     """Freeze physics, action scaling and observation units; omit reward weights and episode duration."""
-    if mission.inspection_target != "whole":
+    if mission.inspection_target != "whole" or mission.inspection_mode != "total_nbv":
         raise ValueError("BC currently requires whole-target inspection; regional training is not qualified")
     values = asdict(mission)
     contract = {name: values[name] for name in CONTRACT_FIELDS}

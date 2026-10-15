@@ -45,6 +45,10 @@ else:
 
 # GENERATION (needs repository, NumPy and Torch)
 # ========================================================================================================
+# v13 appends regional-visit metrics; U2 still projects the same named v12 state/action/event fields.
+COMPATIBLE_TELEMETRY_SCHEMAS = (EXPECTED_TELEMETRY_SCHEMA, "jwst-telemetry-v13")
+
+
 class StandInRigidBody:
     """Semi-implicit Euler rigid body with world-frame wrench; a stand-in for PhysX, not a replacement."""
 
@@ -99,7 +103,7 @@ def simulate(*, seed: int, max_steps: int, fault: dict | None) -> dict:
         raise RuntimeError(f"core OBSERVATION_VERSION changed: {definitions.OBSERVATION_VERSION}")
     if definitions.OBSERVATION_SIZE != len(OBS_FIELD_NAMES):
         raise RuntimeError("core OBSERVATION_SIZE no longer matches OBS_FIELD_NAMES")
-    if recorder_module.TELEMETRY_SCHEMA_VERSION != EXPECTED_TELEMETRY_SCHEMA:
+    if recorder_module.TELEMETRY_SCHEMA_VERSION not in COMPATIBLE_TELEMETRY_SCHEMAS:
         raise RuntimeError(f"telemetry schema changed: {recorder_module.TELEMETRY_SCHEMA_VERSION}")
 
     cfg = FreeFlyerConfig()
@@ -228,7 +232,7 @@ def simulate(*, seed: int, max_steps: int, fault: dict | None) -> dict:
             "natural_termination": last_row["termination_reason"] if natural_end else "",
             "final_phase": last_row["phase"], "resolved_config": resolved,
             "truth": truth_rows, "observations": obs_rows, "commands": cmd_rows, "events": events,
-            "torch_version": torch.__version__}
+            "torch_version": torch.__version__, "source_telemetry_schema": recorder_module.TELEMETRY_SCHEMA_VERSION}
 
 
 def _git_revision(repo_root: Path) -> dict:
@@ -370,6 +374,7 @@ def generate(out_dir: Path, *, seed: int, max_steps: int, fault_onset_step: int,
             "fixture_kind": FIXTURE_KIND, "measured_simulator_output": False,
             "python": platform.python_version(), "platform": platform.platform(),
             "torch": nominal["torch_version"],
+            "source_telemetry_schema": nominal["source_telemetry_schema"],
             "determinism": "torch.manual_seed(seed) before reset; CPU only; identical hashes expected for the same "
                            "Torch version, not guaranteed across Torch versions",
             "command": f"python -m interface.group2.u2_handoff generate --out <dir> --seed {seed} "

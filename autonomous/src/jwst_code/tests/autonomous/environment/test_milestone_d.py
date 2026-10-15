@@ -148,9 +148,9 @@ def test_recorder_writes_ledger_and_manifest_without_changing_published_csv_head
     fly(VALVES, [[1.0, 0, 0, 0, 0, 0]] * 15, root=tmp_path / "run", episodes=2)
     run = tmp_path / "run"
     with (run / "telemetry.csv").open(newline="", encoding="utf-8") as stream:
-        assert tuple(next(csv.reader(stream))) == TELEMETRY_CSV_COLUMNS and len(TELEMETRY_CSV_COLUMNS) == 86
+        assert tuple(next(csv.reader(stream))) == TELEMETRY_CSV_COLUMNS and len(TELEMETRY_CSV_COLUMNS) == 118
     with (run / "episodes.csv").open(newline="", encoding="utf-8") as stream:
-        assert tuple(next(csv.reader(stream))) == EPISODE_CSV_COLUMNS and len(EPISODE_CSV_COLUMNS) == 61
+        assert tuple(next(csv.reader(stream))) == EPISODE_CSV_COLUMNS and len(EPISODE_CSV_COLUMNS) == 97
     ledger = read_ledger(run / LEDGER_FILE)
     assert [row["episode_id"] for row in ledger] == ["1", "2"] and all(row["partial"] == "False" for row in ledger)
     last = json.loads((run / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()[-1])

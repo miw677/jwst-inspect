@@ -12,7 +12,7 @@ assert.match(html,/id="ja-u2-handoff" type="checkbox"\s*\/>Export U2 handoff pac
 const nodes=new Map();
 const $=selector=>{
   if(!nodes.has(selector))nodes.set(selector,{value:'',checked:false,disabled:false,min:0,max:360,dataset:{},
-    selectedOptions:[{textContent:'JWST'}],querySelectorAll:()=>[]});
+    selectedOptions:[{textContent:'JWST'}],querySelectorAll:()=>[],replaceChildren(){}});
   return nodes.get(selector);
 };
 const cadences=[1,10,50,100].map(value=>({value:String(value),checked:value===100}));
@@ -20,12 +20,14 @@ const retained=cadences.map(node=>({dataset:{keep:node.value},value:1}));
 const $$=selector=>selector==='[name="ja-v2-cadence"]'?cadences:selector==='[data-keep]'?retained:[];
 const select=selector=>selector==='[name="ja-v2-cadence"]:checked'?cadences.find(node=>node.checked):$(selector);
 const defaults={controller:'scripted',scene:'group1',group1_scene_mode:'jwst',checkpoint:'',
+  inspection_mode:'total_nbv',segment_regions:['mirror','structure','sunshield','bus','solar_array','antenna','sensor','mli'],
   continuous:true,episode_length_steps:8000,episodes:1,wall_time_minutes:60,stream:true,u2_handoff:false,
   mission:{max_thrust_n:1,velocity_limit_mps:.5,angular_velocity_limit_radps:.1,max_torque_nm:1},
   capture:{enabled:true,archive:true,factory_root:'/factory',cadence_steps:100,
     keep_by_cadence:{1:1,10:3,50:3,100:5}}};
 let learningActive=null;
 const context=vm.createContext({$:select,$$,defaults,structuredClone,bindings:{},specs:[],motionProfiles:{},
+  document:{createElement:()=>({dataset:{},append(){}}),createTextNode:text=>({textContent:text})},
   policy:'scripted',policies:['scripted','bc','ppo'].map(name=>({name})),inheritedFlightSettings:{},
   capabilities:{can_launch:true,controllers:{scripted:true,bc:true,ppo:true},live_capture:true},
   root:{},run:null,busy:false,previousScene:null,rotationDirty:false,rotationExact:.1,view:'group1',

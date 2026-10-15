@@ -15,7 +15,7 @@ STATUS_SCHEMA = "g3-qualification-status-v1"
 TEAM_ROOT = Path("/data/groups/autonomous/runs/qualify")
 TEAM_GROUP = "jwst-autonomous"
 SMALL_FILES = ("status.json", "gate.json", "episodes.csv", "manifest.json", "propellant_ledger.csv", "drift.json",
-               "qualify_measure.json")
+               "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz")
 
 
 def utc_now() -> str:
@@ -76,18 +76,35 @@ def _number(value, digits=3):
 
 
 def _flights_table(block: dict[str, Any], *, compared: bool) -> list[str]:
-    head = "| Run | State | Steps | Coverage | 0.95 at (s) | MAE (m) | Closest (m) | Events | Gate app./green |"
-    head += " Byte-identical | Reasons |" if compared else " Reasons |"
+    head = "| Run | State | Steps | Coverage | 0.95 at (s) | MAE (m) | Closest (m) | Events | Gate app./green | Common / Total / Regional |"
+    head += " Byte-identical | Original CSV fields identical | Reasons |" if compared else " Reasons |"
     lines = [head, "| --- |" + " --- |" * (head.count("|") - 2)]
     for name, record in block.get("runs", {}).items():
         s = record.get("summary", {}); j = record.get("judgement", {})
         cells = [name, str(s.get("state")), str(s.get("steps")), _number(s.get("coverage")), _number(s.get("time_to_target_s"), 1),
                  _number(s.get("standoff_mae_m"), 4), _number(s.get("min_range_m"), 2), str(s.get("events")),
-                 f"{s.get('gate_applicable')}/{s.get('gate_green')}"]
+                 f"{s.get('gate_applicable')}/{s.get('gate_green')}",
+                 " / ".join(s.get("gate_sections", {}).get(section, {}).get("status", "legacy")
+                            for section in ("common", "total", "regional"))]
         if compared:
             cells.append(str(j.get("byte_identical")))
+            cells.append(str(j.get("legacy_fields_identical")))
         cells.append("; ".join(j.get("reasons", [])))
         lines.append("| " + " | ".join(cells) + " |")
+    regional_runs = {name: record for name, record in block.get("runs", {}).items()
+                     if record.get("summary", {}).get("inspection_tasks")}
+    if regional_runs:
+        lines += ["", "Regional visits (fresh coverage for each command):", "",
+                  "| Run | Episode | Task | Visit | Region | Coverage | Target | Status |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for name, record in regional_runs.items():
+            for task in record["summary"]["inspection_tasks"]:
+                for visit in task.get("visits", []):
+                    lines.append("| " + " | ".join(map(str, (
+                        name, task.get("episode_id"), task.get("inspection_task_id"), visit.get("region_visit_id"),
+                        visit.get("region"), _number(visit.get("coverage")), _number(task.get("segment_coverage_target")),
+                        visit.get("status"),
+                    ))) + " |")
     return lines
 
 

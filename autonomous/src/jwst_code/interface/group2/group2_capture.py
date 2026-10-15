@@ -22,6 +22,7 @@ import numpy as np
 from autonomous.evaluation.artifact_io import json_safe
 from interface.group2.group2_adapter import serialize_inspector_state
 from interface.group2.group2_storage import Group2Storage
+from interface.group2.component_gt import GT_FIELDS, ComponentSemanticLayer, write_component_gt
 from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path, verify_runtime_assets
 from interface.isaac.isaac_camera_display import (
     CaptureCamera, hide_flight_guides, pause_physics_for_rendering,
@@ -51,7 +52,7 @@ class Group2Capture:
         self, *, factory_root, out_dir, scene_metadata, snapshot, storage_root,
         save_mode=0, keep_episodes=3, resolution=(2464, 2056), pt_spp=128,
         cadence_steps=None, archive_enabled=True, retention_root=None,
-        automatic_enabled=True, manual_root=None,
+        automatic_enabled=True, manual_root=None, semantic_gt=False,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
 
@@ -84,7 +85,15 @@ class Group2Capture:
         self.storage = None
         self.manual_storage = None
         self.manual_root = manual_root
+        self.semantic_gt = semantic_gt
+        self.semantic_layer = None
+        self.factory = None
         try:
+            if semantic_gt:
+                if scene_metadata.get("scene_source") != "group1" or scene_metadata.get("group1_scene_mode") == "roman":
+                    raise ValueError("Component GT requires the JWST or Solar scene")
+                mount = scene_metadata["inspector_prim"].rsplit("/", 1)[0]
+                self.semantic_layer = ComponentSemanticLayer(self.viewport.stage, mount)
             self._initialize_sensor_viewport(ViewportWidget, resolution)
             self._initialize_factory(base_factory, vp.capture_viewport_to_file, resolution, pt_spp)
             if automatic_enabled:
@@ -129,16 +138,29 @@ class Group2Capture:
     def close(self):
         """Release the sensor widget, camera and storage; attempt later releases even if an earlier one fails."""
         try:
-            if self.sensor_widget is not None or self.sensor_camera is not None:
+            factory = getattr(self, "factory", None)
+            annotator = getattr(factory, "seg_annotator", None)
+            layer = getattr(self, "semantic_layer", None)
+            if annotator is not None or layer is not None or self.sensor_widget is not None or self.sensor_camera is not None:
                 with self._freeze_physics():
                     try:
-                        if self.sensor_widget is not None:
-                            self.sensor_widget.destroy()
-                            self.sensor_widget = None
+                        if annotator is not None:
+                            annotator.detach([factory.render_product_path])
+                            factory.seg_annotator = None
                     finally:
-                        if self.sensor_camera is not None:
-                            self.sensor_camera.close()
-                            self.sensor_camera = None
+                        try:
+                            if layer is not None:
+                                layer.close()
+                                self.semantic_layer = None
+                        finally:
+                            try:
+                                if self.sensor_widget is not None:
+                                    self.sensor_widget.destroy()
+                                    self.sensor_widget = None
+                            finally:
+                                if self.sensor_camera is not None:
+                                    self.sensor_camera.close()
+                                    self.sensor_camera = None
         finally:
             try:
                 if self.storage is not None:
@@ -174,7 +196,7 @@ class Group2Capture:
         self.factory = factory_class({
             "project": {"root": str(self.output)}, "output": {"directory": "."},
             "camera": {"resolution": {"width": resolution[0], "height": resolution[1]}},
-            "dataset": {"sensors": {}},
+            "dataset": {"sensors": {"semantic_segmentation": True} if self.semantic_gt else {}},
             "renderer": {"mode": "counterfactual", "pathtraced": {"samples_per_pixel": pt_spp}},
         })
 
@@ -196,6 +218,7 @@ class Group2Capture:
         record["phase"] = phase
         record["captured_at"] = datetime.now().astimezone().isoformat(timespec="microseconds")
         record["capture_kind"] = "manual" if manual else "automatic"
+        record.update((context or {}).get("inspection", {}))
         if manual:
             from interface.group2.manual_capture import ManualCaptureStorage
 
@@ -221,6 +244,12 @@ class Group2Capture:
 
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
+            gt_files = {}
+            if getattr(self, "semantic_gt", False):
+                gt_files = {key: Path(self.factory.output_dir) / filename for key, filename in GT_FIELDS.items()}
+                record.update(schema_version="group3-live-capture-v3", semantic_gt_verified=True,
+                              semantic_gt_renderer="realtime", semantic_gt_render_product=self.factory.render_product_path,
+                              **self.factory.last_semantic_metadata)
             record.update(self._group2_alignment(record))
             cost = render_cost_record(self.factory)
             if cost is not None:
@@ -229,6 +258,7 @@ class Group2Capture:
                 record,
                 realtime_rgb=Path(self.factory.output_dir) / f"rgb_rt_{frame_id:04d}.png",
                 pathtraced_rgb=Path(self.factory.output_dir) / f"rgb_pt_{frame_id:04d}.png",
+                **gt_files,
             )
             with (self.output / "frames.jsonl").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, allow_nan=False) + "\n")
@@ -303,7 +333,9 @@ class Group2Capture:
         folder = f"step_{record['control_step']:08d}"
         return {
             "group2_schema_reference": self.schema_reference, "group2_schema_sha256": GROUP2_SCHEMA_SHA256,
-            "group2_contract_scope": "continuous_flight_rgb_camera_and_pair_subset",
+            "group2_contract_scope": ("continuous_flight_rgb_semantic_gt_camera_and_pair_subset"
+                                      if record.get("semantic_gt_verified") else
+                                      "continuous_flight_rgb_camera_and_pair_subset"),
             "cameras": {self.camera_path: {
                 "strategy": "continuous_physx_flight", "camera_path": self.camera_path,
                 "position": position.tolist(), "look_at": (position + forward * distance).tolist(),
@@ -378,6 +410,7 @@ def load_verified_factory_class(root: str):
     module.__dict__["__builtins__"] = {**vars(builtins), "__import__": capture_import}
     # Execute verified bytes without creating __pycache__ beside the external source.
     exec(compile(source, str(path), "exec"), module.__dict__)
+    module.ReplicatorManager.canonicalize_semantic_mask = staticmethod(labels.canonicalize_colorized_mask)
     return module.ReplicatorManager
 
 
@@ -397,11 +430,18 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
 
         def initialize(self, camera_path):
             """Bind the reviewed Factory interface to the sensor dimensions/product without creating another."""
+            if getattr(self, "initialized", False):
+                return
             resolution = self.config["camera"]["resolution"]
             self.width, self.height = int(resolution["width"]), int(resolution["height"])
             self.render_product_path = viewport.render_product_path
             # Keep the live sensor path explicit: upstream annotator generation advances its own orchestrator.
             self.capture_strategy = "viewport"
+            if self.config.get("dataset", {}).get("sensors", {}).get("semantic_segmentation"):
+                import omni.replicator.core as rep
+                self.seg_annotator = rep.AnnotatorRegistry.get_annotator(
+                    "semantic_segmentation", init_params={"colorize": True})
+                self.seg_annotator.attach([self.render_product_path])
             self.initialized = True
 
         def capture_pair_steps(self, frame_id, camera_path):
@@ -417,6 +457,12 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             ):
                 started = time.perf_counter()
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                if label == "realtime" and getattr(self, "seg_annotator", None) is not None:
+                    data = self.seg_annotator.get_data()
+                    pixels, mapping = self.canonicalize_semantic_mask(data["data"], data["info"]["idToLabels"])
+                    semantic = write_component_gt(self.output_dir, pixels, mapping, frame_id=frame_id,
+                                                  resolution=(self.width, self.height))
+                    self.last_semantic_metadata = {key: value for key, value in semantic.items() if key != "files"}
                 self.last_render_s[label] = time.perf_counter() - started
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):

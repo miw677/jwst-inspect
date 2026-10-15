@@ -14,6 +14,7 @@ from pathlib import Path
 
 from autonomous.environment.definitions import MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig
 from autonomous.environment.flight_math import compute_torque_and_braking
+from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS, SegmentTask
 from autonomous.environment.parameter_settings import (
     CONTROL_GRIDS,
     CONTROL_PARAMETERS,
@@ -32,7 +33,8 @@ from interface.runtime_assets import canonical_group2_factory_root, runtime_asse
 
 # ---- Schema versions, UI defaults and accepted ranges ------------------------------------------
 
-VERSION = "jwst-run-config-v8"
+VERSION = "jwst-run-config-v9"
+PRE_SEGMENT_VERSION = "jwst-run-config-v8"
 CONTINUOUS_SPEED_VERSION = "jwst-run-config-v7"
 IDEAL_VERSION = "jwst-run-config-v6"
 PHYSICAL_VERSION = "jwst-run-config-v5"
@@ -194,8 +196,13 @@ def native_form_fields(config):
                        "group": "Scene & mission", "kind": "int", "minimum": low, "maximum": high})
     fields += [
         {"path": "continuous", "label": "Continuous inspection", "group": "Scene & mission", "kind": "bool"},
-        {"path": "inspection_target", "label": "Inspection target", "group": "Scene & mission",
-         "kind": "choice", "choices": ["whole", "mirror", "sunshield"]},
+        {"path": "inspection_mode", "label": "Inspection mode", "group": "Scene & mission",
+         "kind": "choice", "choices": ["total_nbv", "segment_total_nbv"],
+         "choice_labels": ["Total NBV", "Segment NBV"]},
+        {"path": "segment_regions", "label": "Component regions", "group": "Scene & mission",
+         "kind": "multi_choice", "choices": list(SEGMENT_REGIONS)},
+        {"path": "segment_coverage_target", "label": "Required coverage (0–1)", "group": "Scene & mission",
+         "kind": "float", "minimum": .01, "maximum": 1},
         {"path": "solar_dynamics", "label": "Solar orbital dynamics", "group": "Scene & mission", "kind": "bool"},
     ]
     ranges = control_space(config)
@@ -210,6 +217,7 @@ def native_form_fields(config):
                        "group": "Inspection & scoring", "kind": "float", "minimum": low, "maximum": high})
     for name, label, kind, choices in (
         ("enabled", "Automatic capture", "bool", None), ("archive", "Save automatic images", "bool", None),
+        ("semantic_gt", "Save semantic GT", "bool", None),
         ("factory_root", "Camera source directory", "text", None),
         ("cadence_steps", "Capture every (steps)", "choice", list(CADENCES)),
         ("pt_spp", "PT samples per pixel", "int", None),
@@ -250,6 +258,11 @@ def mission_config(base, config):
     return replace(
         base, **parameters, **close_up_settings(config), continuous_inspection=config["continuous"],
         survey_mode=config["survey_mode"], inspection_target=config["inspection_target"],
+        inspection_mode=config["inspection_mode"], segment_regions=tuple(config["segment_regions"]),
+        inspection_task_semantics=config["inspection_task_semantics"],
+        segment_planning_mode=config["segment_planning_mode"],
+        segment_completion_rule=config["segment_completion_rule"],
+        segment_coverage_target=config["segment_coverage_target"],
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
@@ -359,7 +372,12 @@ def apply_to_args(args, *, raw_config=None):
         config["inspection_target"] = args.inspection_target
         if args.inspection_target != "whole":
             config["survey_mode"] = "regions"
-    for name, argument in (("enabled", "capture"), ("archive", "capture_archive")):
+    for field in ("inspection_mode", "segment_regions", "segment_planning_mode", "segment_completion_rule",
+                  "segment_coverage_target"):
+        value = getattr(args, field, None)
+        if value is not None:
+            config[field] = value
+    for name, argument in (("enabled", "capture"), ("archive", "capture_archive"), ("semantic_gt", "capture_semantic_gt")):
         value = getattr(args, argument, None)
         if value is not None:
             config["capture"][name] = value
@@ -425,13 +443,14 @@ def apply_to_args(args, *, raw_config=None):
             if config["scripted"][name] > config["mission"]["velocity_limit_mps"] + 1e-12:
                 raise ValueError(f"scripted.{name} must not exceed mission.velocity_limit_mps")
     config = validate_config(config)
-    if config["inspection_target"] != "whole" and getattr(args, "require_green", False):
-        raise ValueError("--require-green applies to whole-target inspection; regional acceptance is not defined")
+    if config["inspection_mode"] == "segment_total_nbv" and getattr(args, "require_green", False):
+        raise ValueError("--require-green (require_green) is the legacy Total NBV gate; use explicit Segment acceptance")
 
     # Publish the resolved selection and budget for all runtime consumers.
     args.scene_source = config["scene"]
     args.group1_scene_mode = config["group1_scene_mode"]
     args.inspection_target = config["inspection_target"]
+    args.inspection_mode = config["inspection_mode"]
     args.controller = config["controller"]
     args.checkpoint = config["checkpoint"]
     args.episodes = config["episodes"]
@@ -480,8 +499,12 @@ def _build_default_config(*, legacy, scene="group1"):
         "group1_scene_mode": "jwst",
         "episode_length_steps": DEFAULT_EPISODE_STEPS, "episodes": 1, "seed": 20260904, "continuous": True,
         "display_speed": DEFAULT_RENDER_STRIDE,
-        "survey_mode": "regions",
+        "survey_mode": "directional",
         "inspection_target": "whole",
+        "inspection_mode": "total_nbv", "segment_regions": list(SEGMENT_REGIONS),
+        "inspection_task_semantics": "fresh_region_visit_v1",
+        "segment_planning_mode": "sequential", "segment_completion_rule": "per_region",
+        "segment_coverage_target": .95,
         "solar_dynamics": False,
         "u2_handoff": False,
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
@@ -490,7 +513,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
-            "enabled": True, "archive": True, "cadence_steps": 100,
+            "enabled": True, "archive": True, "semantic_gt": False, "cadence_steps": 100,
             "keep_by_cadence": {"1": 1, "10": 3, "50": 3, "100": 5},
             "factory_root": runtime_asset_path("group2_factory").as_posix(),
             "resolution": [2464, 2056], "pt_spp": 128,
@@ -513,6 +536,9 @@ def _normalize_config_input(raw) -> tuple[dict, bool]:
     if "parallel" in supplied and type(supplied.pop("parallel")) is not bool:
         raise ValueError("parallel must be boolean in an older configuration")
     version = supplied.get("schema", VERSION)
+    # v8 has exactly the same motion settings as v9. Never apply historical actuator/speed migration to it.
+    if version == PRE_SEGMENT_VERSION:
+        version = VERSION
     if version not in (VERSION, CONTINUOUS_SPEED_VERSION, IDEAL_VERSION, PHYSICAL_VERSION, WRENCH_VERSION, LINKED_VERSION,
                        STEP_VERSION, LEGACY_VERSION):
         raise ValueError("Unsupported schema")
@@ -614,6 +640,19 @@ def _validate_run_settings(config):
     for name in ("continuous", "stream", "u2_handoff"):
         if type(config[name]) is not bool:
             raise ValueError(f"{name} must be boolean")
+    if config["segment_planning_mode"] != "sequential" or config["segment_completion_rule"] != "per_region":
+        raise ValueError("Segment global/aggregate tasks are retired; choose sequential regional reinspection "
+                         "with per_region completion, or Total NBV")
+    if config["inspection_task_semantics"] != "fresh_region_visit_v1":
+        raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
+    if config["inspection_target"] in ("mirror", "sunshield"):
+        # A specific old region has an unambiguous replacement. The new threshold is explicit in saved config.
+        config.update(inspection_mode="segment_total_nbv", segment_regions=[config["inspection_target"]],
+                      segment_planning_mode="sequential", segment_completion_rule="per_region",
+                      inspection_target="whole", survey_mode="directional")
+    if config["survey_mode"] == "regions":
+        raise ValueError("The two-region planner is retired; choose Total NBV with survey_mode=directional "
+                         "or Segment NBV with explicit segment_regions")
     if config["survey_mode"] not in ("directional", "regions"):
         raise ValueError("survey_mode must be directional or regions")
     if config["inspection_target"] not in ("whole", "mirror", "sunshield"):
@@ -623,6 +662,19 @@ def _validate_run_settings(config):
             raise ValueError("Regional inspection currently requires Scripted with a Group 1 scene")
         if config["survey_mode"] != "regions":
             raise ValueError("Regional inspection requires survey_mode=regions")
+    if config["inspection_mode"] not in ("total_nbv", "segment_total_nbv"):
+        raise ValueError("Choose Total NBV or Segment NBV")
+    task = SegmentTask(tuple(config["segment_regions"]) if isinstance(config["segment_regions"], list)
+                       else config["segment_regions"], config["segment_planning_mode"],
+                       config["segment_completion_rule"], config["segment_coverage_target"])
+    config["segment_regions"] = list(task.regions)
+    if config["inspection_mode"] == "segment_total_nbv":
+        if config["scene"] != "group1" or config["group1_scene_mode"] == "roman" or config["controller"] != "scripted":
+            raise ValueError("Segment NBV requires Scripted with the JWST or Solar scene")
+        if not config["continuous"]:
+            raise ValueError("Segment NBV requires continuous inspection to Hover after completion")
+        if config["survey_mode"] != "directional" or config["inspection_target"] != "whole":
+            raise ValueError("Use segment_regions instead of the retired two-region selectors")
 
 
 def _validate_close_up(config):
@@ -699,9 +751,11 @@ def _apply_linked_motion_settings(config):
 def _validate_capture_settings(config):
     """Validate capture switches, cadence, retention and image settings; disable capture when streaming is off."""
     capture = config["capture"]
-    for key in ("enabled", "archive"):
+    for key in ("enabled", "archive", "semantic_gt"):
         if type(capture[key]) is not bool:
             raise ValueError(f"capture.{key} must be boolean")
+    if capture["semantic_gt"] and (config["scene"] != "group1" or config["group1_scene_mode"] == "roman"):
+        raise ValueError("Semantic GT currently requires the JWST or Solar scene")
     if not config["stream"]:
         capture["enabled"] = False
     capture["cadence_steps"] = _validate_number(capture["cadence_steps"], 1, 100, "capture cadence", integer=True)

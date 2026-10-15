@@ -318,7 +318,7 @@ def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_re
     baseline = {name: item["value"] for name, item in space.items()}
     assert baseline["orbit_speed_mps"] == .5
     assert settings["schema"] == "jwst-scripted-tuning-v8"
-    assert settings["base_config"]["schema"] == "jwst-run-config-v8"
+    assert settings["base_config"]["schema"] == "jwst-run-config-v9"
     assert "fixed_parameters" not in settings
     options = dict(bounds=settings["bounds"], baseline=baseline, budget=16, seed=19,
                    dependencies=TEACHER_SPEED_DEPENDENCIES, scene=scene)

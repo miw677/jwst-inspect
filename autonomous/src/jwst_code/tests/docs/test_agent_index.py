@@ -36,6 +36,7 @@ KNOWN_FIRST_SEGMENTS = {
 # Files that flights, training or campaigns produce; they are described, not shipped.
 PRODUCED_FILES = {
     "status.json", "gate.json", "episodes.csv", "telemetry.csv", "telemetry.jsonl", "manifest.json",
+    "inspection_tasks.json",
     "policy.pt", "training_env.json", "training_manifest.json", "agent.yaml", "plan.json", "lane_chain.txt",
     "truth_state.csv", "observations.csv", "commands.csv", "events.csv", "contract.json", "comparison.json",
     "synthetic_schema_v2.json", "replicator.py", "class_labels.py", "observation_contract_v1.json",

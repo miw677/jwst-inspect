@@ -18,6 +18,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
     from autonomous.environment.definitions import MissionPhase
     from autonomous.environment.flight_loop import run_inspection
     from autonomous.evaluation.metrics import recompute_episode_metrics
+    from autonomous.evaluation.recorder import EPISODE_CSV_COLUMNS
     from interface.flight_control import FlightControl
     from tests.helpers import recorder
 
@@ -100,8 +101,11 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
         assert [r["steps"] for r in rebuilt] == [total_steps, total_steps]
         with (tmp_path / "episodes.csv").open(newline="") as stream:
             saved_summaries = list(csv.DictReader(stream))
-        for saved, reconstructed in zip(saved_summaries, rebuilt):
-            for field, value in reconstructed.items():
+        for saved, reconstructed, online in zip(saved_summaries, rebuilt, records.summaries, strict=True):
+            assert set(saved) == set(EPISODE_CSV_COLUMNS)
+            assert reconstructed["inspection_evidence"] == online["inspection_evidence"]
+            for field in EPISODE_CSV_COLUMNS:
+                value = reconstructed[field]
                 if isinstance(value, bool):
                     assert saved[field] == str(value)
                 elif isinstance(value, (int, float)):

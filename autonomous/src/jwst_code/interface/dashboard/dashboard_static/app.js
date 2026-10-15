@@ -1,10 +1,12 @@
 import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyControls,maneuverRewardFields,controlSliderState} from './parameters.js';
-import {Series,fields,simTime,chartSeries,coverageField,coverageStatus,flightSteps} from './telemetry.js';
+import {Series,fields,simTime,chartSeries,coverageStatus,flightSteps,freshRegionVisit,regionNames,
+  regionVisits,selectedRegionVisit,regionHistorySeries} from './telemetry.js';
 import {TelemetryChart} from './charts.js';
 import {overviewState} from './stream_state.js';
 import {BCWorkbench} from './bc_workbench.js';
 import {setupFlightControls} from './flight_controls.js';
 import {deliveryDetails} from './handoff_view.js';
+import {renderGate} from './gate_view.js';
 
 const root=document.getElementById('jwst-autonomous-preview-v5');
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
@@ -22,6 +24,7 @@ function sceneName(scene,config=run?.config||{group1_scene_mode:$('#ja-scene-sel
 }
 const colors={simple:'#91cd21',group1:'#65a9ff'};
 let scoreRangeMode='detail';
+let coverageView=null,coverageVisit='latest';
 const charts=Object.fromEntries(Object.keys(fields).map(key=>[key,new TelemetryChart($('#ja-plot-'+key),key,
   key==='reward'?{tooltip:$('#ja-score-tooltip'),rangeNote:$('#ja-score-range-note')}:{})]));
 const bindings={
@@ -118,7 +121,8 @@ function applyMotionRanges(profile,speedLimitValue=Number($('#ja-speed').value))
 }
 function configToForm(c) {
   c={...c,episode_length_steps:configuredSteps(c)};
-  inheritedFlightSettings={continuous:c.continuous??defaults.continuous,survey_mode:c.survey_mode??'directional'};
+  inheritedFlightSettings={continuous:c.continuous??defaults.continuous,survey_mode:c.survey_mode??'directional',
+    segment_planning_mode:c.segment_planning_mode??'sequential',segment_completion_rule:c.segment_completion_rule??'per_region'};
   applyMotionRanges(motionProfiles[c.scene==='both'?view:c.scene],c.mission.velocity_limit_mps);
   for(const [path,id] of Object.entries(bindings)) $('#'+id).value=getPath(c,path)??(path==='reward.attitude_effort'?0:getPath(defaults,path));
   rotationExact=c.mission.angular_velocity_limit_radps;rotationDirty=false;
@@ -129,10 +133,19 @@ function configToForm(c) {
   const profile=motionProfiles[scene];
   $('#ja-thrust').value=c.mission.max_thrust_n??profile?.thrust_default_n;
   $('#ja-scene-select').value=scene==='simple'?'simple':(c.group1_scene_mode??defaults.group1_scene_mode);
-  $('#ja-inspection-target').value=c.inspection_target??'whole';
+  $('#ja-inspection-mode').value=c.inspection_mode??'total_nbv';
+  const selected=c.segment_regions??defaults.segment_regions;
+  $('#ja-segment-regions').replaceChildren(...defaults.segment_regions.map(name=>{
+    const label=document.createElement('label');label.className='ja-field';
+    const input=document.createElement('input');input.type='checkbox';input.value=name;
+    input.dataset.segmentRegion=name;input.checked=selected.includes(name);
+    label.append(input,document.createTextNode(' '+name.replaceAll('_',' ')));return label;
+  }));
+  $('#ja-segment-threshold').value=100*(c.segment_coverage_target??.95);
   $('#ja-solar-dynamics').checked=c.solar_dynamics??false;
   $('#ja-capture').checked=c.capture.enabled&&capabilities?.live_capture!==false;$('#ja-archive').checked=c.capture.archive;
   $('#ja-u2-handoff').checked=c.u2_handoff===true;
+  $('#ja-semantic-gt').checked=c.capture.semantic_gt===true;
   $('#ja-factory').value=c.capture.factory_root;$('#ja-stream').checked=c.stream;
   $('#ja-gpu-time-override').checked=c.wall_time_override??(c.wall_time_minutes!==60);
   $('#ja-gpu-time').value=c.wall_time_minutes??60;
@@ -155,10 +168,13 @@ function readForm() {
   }
   c.controller=policy;c.checkpoint=policies.find(item=>item.name===policy)?.checkpoint?$('#ja-checkpoint').value.trim():'';
   c.group1_scene_mode=scene==='simple'?defaults.group1_scene_mode:scene;
-  c.inspection_target=$('#ja-inspection-target').value;
+  c.inspection_mode=$('#ja-inspection-mode').value;
+  c.inspection_target='whole';c.survey_mode='directional';
+  c.segment_regions=$$('[data-segment-region]:checked').map(n=>n.value);
+  c.segment_coverage_target=Number($('#ja-segment-threshold').value)/100;
   c.solar_dynamics=scene==='solar'&&$('#ja-solar-dynamics').checked;
-  if(c.inspection_target!=='whole')c.survey_mode='regions';
   c.capture.enabled=$('#ja-capture').checked;c.capture.archive=$('#ja-archive').checked;
+  c.capture.semantic_gt=$('#ja-semantic-gt').checked;
   c.u2_handoff=['scripted','bc'].includes(policy)&&$('#ja-u2-handoff').checked;
   c.capture.factory_root=$('#ja-factory').value.trim();c.capture.cadence_steps=Number($('[name="ja-v2-cadence"]:checked').value);
   $$('[data-keep]').forEach(n=>c.capture.keep_by_cadence[n.dataset.keep]=Number(n.value));
@@ -197,10 +213,11 @@ function formChanged() {
     }
   }
   previousScene=scene;
-  const regionalAvailable=scene==='group1'&&policy==='scripted';
-  $('#ja-inspection-target-field').hidden=!regionalAvailable;
-  $('#ja-inspection-target').disabled=!regionalAvailable;
-  if(!regionalAvailable)$('#ja-inspection-target').value='whole';
+  const regionalAvailable=scene==='group1'&&policy==='scripted'&&$('#ja-scene-select').value!=='roman';
+  if(scene==='simple'||$('#ja-scene-select').value==='roman')$('#ja-semantic-gt').checked=false;
+  $('#ja-inspection-mode option[value="segment_total_nbv"]').disabled=!regionalAvailable;
+  if(!regionalAvailable)$('#ja-inspection-mode').value='total_nbv';
+  $('#ja-segment-settings').hidden=!regionalAvailable;
   if(!$('#ja-stream').checked)$('#ja-capture').checked=false;
   if(!['scripted','bc'].includes(policy))$('#ja-u2-handoff').checked=false;
   const angular=$('#ja-rotation'),max=Number(angular.max),min=Number(angular.min);
@@ -242,9 +259,13 @@ function refreshControls() {
   $('#ja-capture').disabled=locked||!$('#ja-stream').checked||capabilities?.live_capture===false;
   $('#ja-u2-handoff').disabled=locked||!['scripted','bc'].includes(policy)||!!workbench?.activeTask();
   $('#ja-archive').disabled=locked||!$('#ja-stream').checked||!$('#ja-capture').checked||capabilities?.live_capture===false;
+  $('#ja-semantic-gt').disabled=locked||!$('#ja-stream').checked||['simple','roman'].includes($('#ja-scene-select').value);
   $('#ja-factory').disabled=locked||capabilities?.live_capture===false;
   $('#ja-reset').disabled=locked;$('#ja-load-config').disabled=!run||locked;
   refreshPolicyControls(root,policies,policy,locked);
+  const segmentMode=$('#ja-inspection-mode').value==='segment_total_nbv';
+  for(const id of ['ja-coverage-angle','ja-nbv-tolerance'])$('#'+id).disabled=locked||segmentMode;
+  text('#ja-completion-behavior',segmentMode?'Every selected region → fresh inspection → Hover':'100% → 0% · Keep inspecting');
   // These buttons navigate workspaces; changing flight parameters stays locked above.
   $$('[data-policy]').forEach(button=>button.disabled=busy||!policies.find(item=>item.name===button.dataset.policy)?.available);
   workbench?.setPolicy(policy,run);
@@ -267,12 +288,33 @@ function refreshControls() {
   text('#ja-take-photo',photoPending?'Capturing…':'Take photo · RT / PT');
   text('#ja-photo-status',photoPending?'Capturing RT / PT…':photo.error||(photo.last_photo?`Saved: ${photo.last_photo.capture_id}`:photo.reason||'Available during live flight'));
   const phase=child?.status.latest?.phase;
+  const latest=child?.status.latest;
+  const canApply=!busy&&child?.status.state==='running'&&run?.config.controller==='scripted'
+    &&latest?.region_inspection_available===true&&commands.includes('inspection_task')
+    &&['inspect','hover'].includes(phase)&&latest?.control_mode!=='manual';
+  $('#ja-segment-settings').hidden=active()?policy!==run?.config.controller||latest?.region_inspection_available!==true:
+    $('#ja-inspection-mode option[value="segment_total_nbv"]').disabled;
+  if(canApply)$('#ja-segment-settings').querySelectorAll('input,select').forEach(n=>n.disabled=false);
+  $('#ja-apply-segment-task').disabled=!canApply;
+  $('#ja-resume-total').disabled=!canApply||latest?.inspection_mode!=='segment_total_nbv';
+  const ack=child?.status.operator?.last_flight_command||child?.manifest?.runtime?.last_flight_command;
+  const commandState=ack?.command==='inspection_task'?(ack.accepted?
+    (ack.queued?' · Request queued':' · Request applied'):` · ${ack.reason||'Request rejected'}`):'';
+  const taskLabel=latest?.inspection_mode==='segment_total_nbv'?
+    `Segment NBV · ${latest.active_region||'Selecting region'} · ${latest.region_visit_status||latest.inspection_task_status||'pending'}`:
+    latest?.inspection_mode==='total_nbv'?'Total NBV active':'Waiting for flight state';
+  const legacySettings=inheritedFlightSettings.segment_planning_mode==='global'||
+    inheritedFlightSettings.segment_completion_rule==='aggregate';
+  text('#ja-segment-status',active()?taskLabel+commandState:legacySettings?
+    'These archived settings use a retired task mode. Reset defaults before starting a new run.':
+    'Selections apply when starting a regional inspection.');
   const abortCommand=phase==='outer_orbit'||phase==='return'?'return_to_inspect':'abort';
   $('#ja-abort').disabled=busy||!commands.includes(abortCommand);
   $('#ja-abort').dataset.command=abortCommand;
   text('#ja-abort',phase==='abort'?'Retreating…':phase==='return'?'Returning…':phase==='outer_orbit'?'Return to inspect':'Abort now');
   const hoverCommand=phase==='hover'?'continue_inspection':'hover';
-  $('#ja-hover').disabled=busy||!commands.includes(hoverCommand);
+  $('#ja-hover').disabled=busy||!commands.includes(hoverCommand)||phase==='hover'&&
+    latest?.inspection_mode==='segment_total_nbv'&&latest?.inspection_task_status==='completed';
   $('#ja-hover').dataset.command=hoverCommand;
   text('#ja-hover',phase==='hover'?'Continue inspection':'Hover');
   text('#ja-hover-status',phase==='hover'?'Position hold active · time and capture continue':'Hold position while time and capture continue.');
@@ -283,19 +325,70 @@ function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view)
 function chosen(){const cs=selectedChildren();return cs.find(c=>c.scene==='group1')||cs[0];}
 function clock(value){if(!Number.isFinite(value))return '—';const ticks=Math.round(Math.max(0,value)*10),v=Math.floor(ticks/10);return [Math.floor(v/3600),Math.floor(v/60)%60,v%60].map(n=>String(n).padStart(2,'0')).join(':')+(ticks%10?'.'+ticks%10:'');}
 function display(value,digits=2){return value==null||!Number.isFinite(Number(value))?'—':Number(value).toFixed(digits);}
+function renderCoverage(rows,inspection,history=null) {
+  const selectedView=coverageView??((run?.config??inspection).inspection_mode==='segment_total_nbv'?'region':'total');
+  const regional=selectedView==='region',historical=selectedView==='history',visits=regionVisits(rows,history);
+  let visit=selectedRegionVisit(rows,coverageVisit,history);
+  const selector=$('#ja-region-visit');
+  if(coverageVisit!=='latest'&&!visit){coverageVisit='latest';visit=selectedRegionVisit(rows,'latest',history);}
+  selector.replaceChildren(new Option('Follow latest inspection','latest'),...visits.map(item=>
+    new Option(`${item.region.replaceAll('_',' ')} · Visit ${item.ordinal} · ${item.last.region_visit_status}`,item.id)));
+  selector.value=coverageVisit;
+  $('#ja-region-visit-field').hidden=!regional||!visits.length;
+  $$('[data-coverage-view]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.coverageView===selectedView));
+  const last=rows.at(-1),legacy=regional&&!visits.length&&!rows.some(freshRegionVisit)&&
+    last?.inspection_mode==='segment_total_nbv';
+  const value=historical?null:regional?
+    (visit?.last.region_visit_coverage??(legacy?last.selected_sample_coverage:null)):last?.coverage_fraction;
+  text('#ja-metric-coverage',display(value==null?null:value*100,1));
+  const card=$('#ja-metric-coverage').closest('.ja-chart');
+  card.querySelector('.ja-chart-value').hidden=historical;
+  card.querySelector('.ja-chart-title').textContent=historical?'Regional history':!regional?'Total coverage':visit?
+    `${visit.region.replaceAll('_',' ')} · Visit ${visit.ordinal}`:legacy?'Archived selected-region coverage':'Regional inspection coverage';
+  card.querySelector('.ja-chart-en').textContent=historical?'Eight regions · cumulative surface coverage':
+    !regional?'Current cycle · direction coverage':legacy?
+    'Historical cumulative surface coverage':'This inspection · starts at 0%';
+  text('#ja-coverage-status',historical?'Episode history continues through Total and regional inspections':
+    !regional?`Cycle ${last?.cycle_id??'—'} · ${last?.completed_cycles??'—'} completed`:visit?
+    `${visit.last.region_visit_status} · ${visit.last.region_visit_observed_count??'—'} / ${visit.last.region_visit_sample_count??'—'} samples · Target ${display(visit.last.segment_coverage_target*100,1)}%`:
+    legacy?'Archived task semantics; no fresh inspection record':'No regional inspection has started');
+  const percent=field=>display(last?.[field]==null?null:last[field]*100,1)+'%';
+  text('#ja-unique-coverage',`Unique episode direction coverage: ${percent('unique_coverage_fraction')}`);
+  const historicalValues=regionNames.filter(name=>last?.[name+'_sample_coverage']!=null)
+    .map(name=>`${name.replaceAll('_',' ')} ${percent(name+'_sample_coverage')}`);
+  text('#ja-region-history',!historical&&historicalValues.length?'Historical surface coverage · '+historicalValues.join(' · '):'');
+  const legend=$('#ja-region-legend');legend.hidden=!historical;
+  if(historical)legend.replaceChildren(...regionHistorySeries(rows).map(item=>{
+    const entry=document.createElement('span'),swatch=document.createElement('i'),label=document.createElement('span');
+    swatch.style.background=item.color;
+    label.textContent=`${item.label} · ${Number.isFinite(item.value)?display(item.value*100,1)+'%':'Unavailable'}`;
+    entry.append(swatch,label);return entry;
+  }));
+}
 // Adapt the selected run to the shared renderer; display settings never enter the flight configuration.
 function draw(key) {
-  const datasets=selectedChildren().map(child=>({
+  const selectedView=coverageView??(run?.config.inspection_mode==='segment_total_nbv'?'region':'total');
+  const rows=series[chosen()?.scene]?.rows||[],visit=selectedRegionVisit(rows,coverageVisit);
+  const historicalChart=key==='coverage'&&selectedView==='history';
+  const datasets=historicalChart?regionHistorySeries(rows):selectedChildren().map(child=>({
     id:`${run.id}:${child.scene}:${series[child.scene]?.episode}`,label:sceneName(child.scene),color:colors[child.scene],
-    data:chartSeries(series[child.scene]?.rows||[],key,run.config.inspection_target)
+    data:chartSeries(series[child.scene]?.rows||[],key,run.config.inspection_target,
+      {view:selectedView,visitId:coverageVisit})
   }));
-  charts[key].render(datasets,{mode:scoreRangeMode});
+  const region=selectedView==='region';
+  const regionalChart=key==='coverage'&&region;
+  charts[key].emptyLabel=historicalChart?'Regional surface coverage is unavailable in this recording':
+    regionalChart?'No regional inspection has started':'Waiting for recorded telemetry';
+  charts[key].render(datasets,{mode:scoreRangeMode,xmax:rows.at(-1)?simTime(rows.at(-1)):undefined,
+    threshold:regionalChart&&visit?visit.last.segment_coverage_target*100:null,
+    startTime:regionalChart&&visit?visit.first.region_visit_start_step*visit.first.dt_s:null});
 }
 function render() {
   const child=chosen(),data=series[child?.scene]?.rows||[],last=data.at(-1),label=child?sceneName(child.scene):sceneName(view);
   const maxSteps=run?configuredSteps(run.config):Number($('#ja-steps').value);
-  const steps=flightSteps(last,maxSteps),target=last?.inspection_target??run?.config.inspection_target??$('#ja-inspection-target').value;
-  const coverage=coverageStatus(last,target);
+  const steps=flightSteps(last,maxSteps),target=last?.inspection_target??run?.config.inspection_target??'whole';
+  const inspection=last??run?.config??readForm().config;
+  const coverage=coverageStatus(inspection,target);
   text('#ja-view-note',sceneName(view)+' · display filter only');
   $$('[data-group1-label]').forEach(n=>{n.textContent=sceneName('group1');});
   $$('[data-view]').forEach(n=>{n.textContent=sceneName(n.dataset.view);n.setAttribute('aria-pressed',n.dataset.view===view);n.disabled=!!run&&!run.children.some(c=>c.scene===n.dataset.view);});
@@ -311,22 +404,22 @@ function render() {
   $('#ja-duration-progress').setAttribute('aria-valuetext',steps.progress===null?'Automatic steps not recorded':`${steps.automatic} of ${maxSteps} automatic steps`);
   text('#ja-cycle-label',label+(coverage.regional?` · ${coverage.name} surface coverage`:' · inspection cycle '+(coverage.cycle??'—')));
   text('#ja-cycle-progress',coverage.name+' '+display(coverage.value==null?null:coverage.value*100,1)+'%');
-  text('#ja-cycle-count',coverage.regional?'Acceptance threshold not set':(coverage.cycles??'—')+' completed');
-  text('#ja-cycle-event',coverage.regional?'Surface coverage accumulates across inspection cycles.':
+  const segment=inspection.inspection_mode==='segment_total_nbv';
+  text('#ja-cycle-count',segment?`Target ${display(inspection.segment_coverage_target*100,1)}% · ${inspection.inspection_task_status??'Waiting for telemetry'}`:
+    coverage.regional?'Acceptance threshold not set':(coverage.cycles??'—')+' completed');
+  text('#ja-cycle-event',segment?(freshRegionVisit(inspection)?
+    'Each requested region starts at 0%. All selected regions must finish before Hover. Total coverage continues.':
+    'Archived task: completion used cumulative surface coverage.'):
+    coverage.regional?'Surface coverage accumulates across inspection cycles.':
     'At 100%: restart coverage while inspecting, preserving motion and cumulative score. Hover defers the restart until inspection resumes.');
   for(const key of Object.keys(fields)){
-    const field=key==='coverage'?coverageField(last,target):fields[key];
-    const value=last?.[field];
+    const value=last?.[fields[key]];
     text('#ja-metric-'+key,display(value==null?null:value*(key==='coverage'?100:1),key==='coverage'?1:2));draw(key);
   }
   text('#ja-score-step',`${label} · STEP ${last?.step??'—'} · 0.1 s / control step`);
   text('#ja-score-total-note',`${label} · Σ rₜ · retained across coverage cycles`);
-  const targetName={whole:'Cycle',mirror:'Mirror',sunshield:'Sunshield'}[target]||'Cycle';
-  const coverageCard=$('#ja-metric-coverage').closest('.ja-chart');
-  coverageCard.querySelector('.ja-chart-title').textContent=targetName+' coverage';
-  coverageCard.querySelector('.ja-chart-en').textContent=target==='whole'?'Cycle coverage · direction proxy':'Surface coverage · no acceptance threshold set';
-  const percent=field=>display(last?.[field]==null?null:last[field]*100,1)+'%';
-  text('#ja-unique-coverage',`${label} · Whole directions: ${percent('unique_coverage_fraction')} · Mirror: ${percent('mirror_coverage_fraction')} · Sunshield: ${percent('sunshield_coverage_fraction')}`);
+  renderCoverage(data,inspection,child?.inspection_tasks);
+  renderGate($('#ja-gate-results'),child?.gate??child?.status.gate,child?.inspection_tasks);
   $('#ja-metrics .ja-heading .ja-kicker').textContent=`Recorded data · ${label} values in cards · peaks preserved for display`;
   $$('.ja-legend>span').forEach((n,i)=>n.hidden=view!==['simple','group1'][i]);
   for(const scene of ['simple','group1']) {
@@ -357,14 +450,17 @@ function render() {
   const delivery=deliveryDetails(run?.handoff_packages,{taskState:child?.status.state,open:deliveryOpen});
   if(delivery)$('#ja-log-events').append(delivery);
   text('#ja-log-notice','Every step is appended to disk; files flush at least once per second while stepping. Stop saves partial statistics. Download CSV for all raw rows.');
-  $('#ja-downloads').replaceChildren(...selectedChildren().flatMap(c=>['telemetry.csv','episodes.csv','gate.json','manifest.json',...(c.backend==='seat'?[]:['worker.log'])].map(file=>{const a=document.createElement('a');a.href=`/api/runs/${run.id}/download?`+new URLSearchParams({scene:c.scene,file});a.textContent=sceneName(c.scene)+' / '+file;return a;})));
+  $('#ja-downloads').replaceChildren(...selectedChildren().flatMap(c=>(c.available_artifacts??[
+    'telemetry.csv','episodes.csv','gate.json','manifest.json',...(c.backend==='seat'?[]:['worker.log'])
+  ]).map(file=>{const a=document.createElement('a');a.href=`/api/runs/${run.id}/download?`+
+    new URLSearchParams({scene:c.scene,file});a.textContent=sceneName(c.scene)+' / '+file;return a;})));
   const episodes=new Set(run?.children.flatMap(c=>[...(c.status.summaries||[]).map(s=>s.episode_id),c.status.latest?.episode_id].filter(Boolean))||[]),select=$('#ja-episode-view'),old=select.value;
   select.replaceChildren(new Option('Latest common episode','live'),...[...episodes].sort((a,b)=>a-b).map(e=>new Option('Episode '+e,e)));select.value=[...select.options].some(n=>n.value===old)?old:'live';
   refreshControls();
 }
 function selectRun(value,preserveLifecycle=false){
   if(!preserveLifecycle)pendingLifecycle=null;
-  selectionVersion++;displayedEpisode=null;run=value;
+  selectionVersion++;displayedEpisode=null;run=value;coverageView=null;coverageVisit='latest';
   if(run&&!run.children.some(c=>c.scene===view))view=run.children[0]?.scene||'group1';
   // Locked flight settings must describe the selected active task, including CLI-started flights.
   // Browsing BC learning while a Scripted flight runs must keep the BC workspace selected.
@@ -430,7 +526,7 @@ root.addEventListener('input',event=>{if(!event.target.dataset.liveControl&&even
 $('#ja-reset').addEventListener('click',()=>configToForm(defaults));
 $('#ja-load-config').addEventListener('click',()=>configToForm(run.config));
 $('#ja-history').addEventListener('change',()=>{selectRun(runs.find(r=>r.id===$('#ja-history').value)||null);poll();});
-$('#ja-episode-view').addEventListener('change',()=>{selectionVersion++;displayedEpisode=null;for(const c of run?.children||[])series[c.scene]=new Series();render();poll();});
+$('#ja-episode-view').addEventListener('change',()=>{selectionVersion++;displayedEpisode=null;coverageVisit='latest';for(const c of run?.children||[])series[c.scene]=new Series();render();poll();});
 async function action(stop=false){
   if(busy)return;busy=true;refreshControls();
   try{
@@ -470,6 +566,26 @@ async function maneuver(command) {
 $('#ja-abort').addEventListener('click',()=>maneuver($('#ja-abort').dataset.command));
 $('#ja-hover').addEventListener('click',()=>maneuver($('#ja-hover').dataset.command));
 $('#ja-take-photo').addEventListener('click',()=>maneuver('take_photo'));
+async function inspectionTask(mode) {
+  if(busy||!active())return;
+  const parameters={mode};
+  if(mode==='segment_total_nbv'){
+    parameters.regions=$$('[data-segment-region]:checked').map(node=>node.value);
+    parameters.coverage_target=Number($('#ja-segment-threshold').value)/100;
+  }
+  busy=true;refreshControls();
+  try{
+    run=await request(`/api/runs/${run.id}/control`,{command:'inspection_task',...parameters});
+    message((mode==='total_nbv'?'Total NBV':'New regional inspection')+' requested · awaiting worker confirmation');
+  }catch(error){message(error.message,true);}
+  finally{busy=false;render();poll();}
+}
+$('#ja-apply-segment-task').addEventListener('click',()=>inspectionTask('segment_total_nbv'));
+$('#ja-resume-total').addEventListener('click',()=>inspectionTask('total_nbv'));
+$$('[data-coverage-view]').forEach(button=>button.addEventListener('click',()=>{
+  coverageView=button.dataset.coverageView;render();
+}));
+$('#ja-region-visit').addEventListener('change',()=>{coverageVisit=$('#ja-region-visit').value;render();});
 async function init(){try{const boot=await request('/api/config');({defaults,capabilities,token,policies}=boot);motionProfiles=boot.motion_profiles||{};const fields=setupPolicyControls(root,policies);for(const field of fields)bindings[field.path]=field.id;specs=setupParameters(root,fields);
   workbench=new BCWorkbench(root,{request,isFlightActive:active,
     getHandoff:()=>$('#ja-u2-handoff').checked,

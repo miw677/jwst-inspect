@@ -217,7 +217,7 @@ class FreeFlyerConfig:
     camera_up_axis_body: str = "y"  # Optical forward stays -X; the published Inspector uses +Z up.
 
     thruster_model: dict | None = None  # Verified body-frame valve geometry and allocation certificate.
-    survey_mode: str = "regions"  # Group 1 only; directional retains the original navigation for comparisons.
+    survey_mode: str = "directional"  # Retained for historical configuration readers.
     inspection_target: str = "whole"  # Regional missions have descriptive coverage, without a success threshold.
     external_dynamics: dict | None = None  # Immutable provenance for an optional external force provider.
     asset_baseline: dict | None = None  # Fixed vehicle/target asset identity for replay and learned policies.
@@ -255,10 +255,31 @@ class FreeFlyerConfig:
     close_up_fuel_margin: float = 2.0
     close_up_min_speed_mps: float = 0.01
 
+    # Component planning is opt-in. Legacy observation/action shapes and Total NBV remain unchanged.
+    inspection_mode: str = "total_nbv"
+    inspection_task_semantics: str = "fresh_region_visit_v1"
+    segment_regions: tuple[str, ...] = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")
+    segment_planning_mode: str = "sequential"
+    segment_completion_rule: str = "per_region"
+    segment_coverage_target: float = .95
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
         # Time and rigid body.
+        if self.inspection_mode not in ("total_nbv", "segment_total_nbv"):
+            raise ValueError("inspection_mode must be total_nbv or segment_total_nbv")
+        if self.inspection_task_semantics != "fresh_region_visit_v1":
+            raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
+        if self.segment_planning_mode != "sequential" or self.segment_completion_rule != "per_region":
+            raise ValueError("Segment global/aggregate tasks are retired; use sequential/per_region or Total NBV")
+        if self.inspection_mode == "segment_total_nbv":
+            from autonomous.environment.segment_nbv_planner import SegmentTask
+            SegmentTask.from_config(self)
+            if self.inspection_target != "whole" or self.survey_mode != "directional":
+                raise ValueError("Segment NBV uses segment_regions, not legacy survey selectors")
+            if not self.continuous_inspection:
+                raise ValueError("Segment tasks require continuous inspection so completion can Hover")
         if self.survey_mode not in ("directional", "regions"):
             raise ValueError("survey_mode must be directional or regions")
         if self.inspection_target not in ("whole", "mirror", "sunshield"):

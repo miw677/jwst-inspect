@@ -1,5 +1,31 @@
 # JWST Autonomous — Dashboard Guide
 
+## Component inspection controls — 2026-10-15
+
+**Initial inspection mode** selects original Total NBV or Segment NBV. Regional inspection exposes eight
+checkboxes and a target percentage; each chosen region receives a fresh visit, starting at zero, and must
+reach the threshold before the next region. Historical coverage never skips a selected visit. The native
+Isaac panel uses the same validated command (target as a 0–1 fraction). During legal automatic Inspect/Hover,
+**Start regional inspection** and **Switch to Total NBV** allow repeated switching in either direction,
+including before a visit finishes. Position, episode and original direction coverage remain continuous.
+All selected visits complete then Hover; starting another regional task creates new visit IDs and zero
+progress. Pause/Resume and unfinished Hover/Continue preserve progress. The worker acknowledgement owns
+the displayed active mode; edited form selections do not change flight ownership.
+
+The coverage card has display-only **Total coverage / Regional inspection** buttons. Total displays the
+original current-cycle direction curve and unique episode direction coverage. Regional follows the latest
+visit or the selected historical visit, with region, visit number, zero baseline and target line. Different
+visits are not connected across their 95%/0% boundary. Changing the graph or history selector sends no command;
+manual view selection survives polling. Historical eight-family coverage is listed separately. Archived
+global/aggregate task results retain their historical interpretation; those options cannot start a new run.
+Total-only direction angle/tolerance controls remain initial-flight settings. Unsupported scene/policy
+combinations are rejected: runtime regional inspection is for single-Inspector Scripted JWST/Solar flights.
+
+**Save semantic GT** in Camera & capture adds labels to same-frame RT/PT output on JWST/Solar. New task/visit
+metadata accompanies images without changing the Group 2 taxonomy or mask meanings. Normal flight and image
+output remains beneath the executing account's `/data/scratch/<account>/jwst_output/` root.
+Full formulas, output fields, migration and capture limits: [Segment NBV guide](../SEGMENT_NBV.md).
+
 Dashboard and native Isaac share Manual flight & camera direction, Lighting and Camera & capture groups.
 They sit after Scene and before Controller. Both send the same commands to the active worker.
 Start/Pause/Resume follows session state. Stop saves one flight and leaves Live Isaac open;
@@ -531,7 +557,7 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+1,000-step increments. New runs use `jwst-run-config-v9`; new authored teacher studies use
 `jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
 Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
@@ -822,13 +848,18 @@ Flight parameters are built by
 `environment/parameter_settings.build_scripted_config()` before controller construction.
 This cleanup changes no Dashboard controls, CLI arguments, output schemas or selection rules.
 
-### Scripted target selector — 2026-10-02
+### Scripted inspection and coverage views — 2026-10-15
 
-Choose **Whole target**, **Mirror** or **Sunshield** below Run scene. The last two change both the observation
-positions and camera aim. They work on JWST, Roman and Solar. Simple and BC keep whole-target missions.
-The main coverage card follows this choice; the footer shows all three coverage values. Regional-only runs
-show no acceptance threshold. Their records keep the target name and safety results; they cannot be counted
-as a passed whole-target gate. CLI uses the same setting with `--inspection-target`.
+Choose original **Total NBV**, or regional inspection with one or more of the eight component families.
+Regional inspection currently supports single-Inspector Scripted JWST/Solar flights. During legal
+Inspect/Hover, Start regional inspection creates fresh visits from zero; Switch to Total NBV resumes the
+original planner. CLI and native Isaac controls submit the same acknowledged commands.
+
+The coverage card offers Total coverage, Regional history and Regional inspection. These are display
+choices only: original directional coverage, all eight historical component curves, or one fresh visit
+with its requested target and history selector. Missing component measurements stay unavailable.
+The results show the saved Common, Total and Regional gate sections and each task/visit outcome.
+Formal qualification and individual visit completion remain distinct. Downloads list only available files.
 
 ## Take photo
 

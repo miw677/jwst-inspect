@@ -29,7 +29,7 @@ SETTINGS = {
     "training_automl": True, "dagger_enabled": False, "dagger_rounds": 1, "dagger_episodes": 4,
     "dagger_epochs": 100,
     "patience": 15, "wall_time_override": False, "wall_minutes": 240, "continuous": True,
-    "survey_mode": "regions", "solar_dynamics": False, "u2_handoff": False,
+    "survey_mode": "directional", "solar_dynamics": False, "u2_handoff": False,
     "flight_backend": "gpu_batch", "batch_environments": 32,
     "training_data_device": "auto", "checkpoint_every": 1, "continue_from": "", "continue_from_sha256": "",
 }

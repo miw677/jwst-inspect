@@ -1,4 +1,4 @@
-"""Read one recorded flight and judge it: completed, at the bar, and (when it should be) byte-identical.
+"""Read one recorded flight and judge completion, applicable gate sections and explicit baseline equivalence.
 
 Completion is read from ``status.json``, never from a job's exit code: a Slurm step can end with exit 0 before
 the flight finishes (the launcher-step fault seen on 2026-09-30). Every number comes from the files the
@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from qualify import recipe
-from qualify.baseline import HASHED_FILES, expected_hashes, sha256_of
+from qualify.baseline import HASHED_FILES, compare_additive_schema, expected_hashes, sha256_of
+from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS, SEGMENT_TELEMETRY_DEFAULTS
 
 EVENT_FIELDS = (
     "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
@@ -26,12 +27,14 @@ EVENT_FIELDS = (
 EPISODE_FIELDS = (
     "steps", "final_coverage", "time_to_coverage_target_s", "standoff_mae_m", "min_range_m",
     "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
-    "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count", *EVENT_FIELDS,
+    "episode_id", "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count",
+    "path_length_m", "inspection_task_count", "completed_task_count", "region_visit_count",
+    "completed_region_visit_count", *EVENT_FIELDS, *SEGMENT_TELEMETRY_DEFAULTS,
 )
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
-    "close_up_trigger_step",
+    "close_up_trigger_step", "inspection_mode", "segment_regions", "segment_coverage_target",
 )
 
 
@@ -74,6 +77,10 @@ class RunReading:
     hashes: dict[str, str] = field(default_factory=dict)
     ledger: dict[str, Any] | None = None
     drift: dict[str, Any] | None = None
+    gate_sections: dict[str, Any] = field(default_factory=dict)
+    inspection_tasks: list[dict[str, Any]] = field(default_factory=list)
+    surface_samples: dict[str, Any] | None = None
+    artifact_errors: list[str] = field(default_factory=list)
 
     @property
     def completed(self) -> bool:
@@ -81,7 +88,8 @@ class RunReading:
 
     @property
     def events(self) -> int:
-        return sum(int(_as_float(self.episode.get(k, 0)) or 0) for k in EVENT_FIELDS)
+        return sum(int(value) for key in EVENT_FIELDS
+                   if math.isfinite(value := _as_float(self.episode.get(key, 0))))
 
 
 def validate_u2_package(package: Path) -> dict[str, Any]:
@@ -119,6 +127,7 @@ def read_run(directory: Path) -> RunReading:
         reading.gate_applicable = gate.get("applicable")
         reading.gate_green = gate.get("gate_green")
         reading.failed_checks = [k for k, v in (gate.get("checks") or {}).items() if v is False]
+        reading.gate_sections = gate.get("sections") or {}
     manifest = _read_json(directory / "manifest.json")
     if manifest is not None:
         mission = manifest.get("mission") or {}
@@ -129,6 +138,7 @@ def read_run(directory: Path) -> RunReading:
         if reading.u2_path:
             reading.u2_validation = validate_u2_package(Path(reading.u2_path))
         reading.source_table_entries = len(manifest.get("source_sha256") or {})
+    _read_regional_artifacts(reading, manifest or {})
     for name in HASHED_FILES:
         if (directory / name).is_file():
             reading.hashes[name] = sha256_of(directory / name)
@@ -144,14 +154,56 @@ def read_run(directory: Path) -> RunReading:
     return reading
 
 
+def _read_regional_artifacts(reading: RunReading, manifest: dict[str, Any]) -> None:
+    """Read published regional evidence without requiring the large telemetry stream to be copied."""
+    from autonomous.evaluation.metrics import load_inspection_history
+
+    directory = reading.directory
+    if (directory / "inspection_tasks.json").is_file():
+        try:
+            histories = load_inspection_history(directory, run_id=manifest.get("run_id"))
+            reading.inspection_tasks = [{"episode_id": episode, **task}
+                                        for episode, tasks in histories.items() for task in tasks]
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            reading.artifact_errors.append(f"inspection_tasks.json: {error}")
+    path = directory / "surface_samples.json"
+    if path.is_file():
+        reading.surface_samples = _read_json(path)
+        evidence = reading.surface_samples or {}
+        if evidence.get("samples_file") != "surface_samples.npz":
+            reading.artifact_errors.append("surface_samples.json: unsupported samples_file")
+        elif not (directory / "surface_samples.npz").is_file():
+            reading.artifact_errors.append("surface_samples.npz missing")
+        elif sha256_of(directory / "surface_samples.npz") != evidence.get("samples_sha256"):
+            reading.artifact_errors.append("surface_samples.npz hash does not match provenance")
+        else:
+            import numpy as np
+            try:
+                with np.load(directory / "surface_samples.npz", allow_pickle=False) as samples:
+                    ids, regions = samples["sample_id"], samples["region_id"]
+                    if (tuple(evidence.get("region_names", ())) != SEGMENT_REGIONS
+                            or not np.array_equal(ids, np.arange(len(ids)))
+                            or regions.shape != ids.shape
+                            or set(regions.tolist()) != set(range(len(SEGMENT_REGIONS)))
+                            or samples["position_m"].shape != (len(ids), 3)
+                            or samples["normal"].shape != (len(ids), 3)
+                            or not np.isfinite(samples["position_m"]).all()
+                            or not np.isfinite(samples["normal"]).all()):
+                        raise ValueError("invalid component sample IDs, families or geometry shape")
+                    if len(ids) != _as_float(reading.episode.get("total_sample_count")):
+                        raise ValueError("sample population differs from episodes.csv")
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                reading.artifact_errors.append(f"surface_samples.npz: {error}")
+
+
 def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
-    """Judge a gate flight: completed, at the recorded bar, and byte-identical to the baseline when expected."""
+    """Judge a gate flight at the recorded bar and report byte identity separately from additive-schema equality."""
     reasons: list[str] = []
     if not reading.completed:
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
         return {"green": False, "byte_identical": None, "reasons": reasons}
     episode = reading.episode
-    if int(_as_float(episode.get("steps"))) != recipe.MAX_STEPS:
+    if _as_float(episode.get("steps")) != recipe.MAX_STEPS:
         reasons.append(f"steps {episode.get('steps')} != {recipe.MAX_STEPS}")
     if reading.events:
         reasons.append(f"{reading.events} safety event(s): " + ", ".join(
@@ -162,12 +214,21 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
         if not _as_bool(episode.get("abort_injected")) or not _as_bool(episode.get("abort_success")):
             reasons.append("injected abort missing or not completed")
     else:
-        if _as_float(episode.get("final_coverage")) < recipe.COVERAGE_TARGET:
+        regional = reading.gate_sections.get("regional", {}).get("applicable") is True
+        total = reading.gate_sections.get("total", {}).get("applicable", not regional)
+        if total and not _as_float(episode.get("final_coverage")) >= recipe.COVERAGE_TARGET:
             reasons.append(f"coverage {episode.get('final_coverage')} below {recipe.COVERAGE_TARGET}")
         if reading.gate_applicable is not True or reading.gate_green is not True:
             reasons.append(f"gate applicable={reading.gate_applicable} green={reading.gate_green} "
                            f"failed={reading.failed_checks}")
+        if regional:
+            reasons.extend(reading.artifact_errors)
+            if not reading.inspection_tasks:
+                reasons.append("inspection_tasks.json missing or contains no valid tasks")
+            if not reading.surface_samples:
+                reasons.append("surface_samples.json missing or invalid")
     byte_identical: bool | None = None
+    comparison = {"legacy_fields_identical": None, "comparison": None}
     if flight.compare_with_baseline and baseline is not None:
         expected = expected_hashes(baseline, flight.name)
         if expected is None:
@@ -177,8 +238,14 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
             differing = [f for f in HASHED_FILES if reading.hashes.get(f) != expected[f]]
             byte_identical = not differing
             if differing:
-                reasons.append("differs from the baseline: " + ", ".join(differing))
-    return {"green": not reasons, "byte_identical": byte_identical, "reasons": reasons}
+                comparison = compare_additive_schema(reading.directory, baseline, flight.name)
+                if not comparison["legacy_fields_identical"]:
+                    reasons.append("differs from the baseline: " + ", ".join(differing))
+                    reasons.extend(comparison["reasons"])
+            else:
+                comparison["comparison"] = "byte_identical"
+    return {**comparison, "green": not reasons, "byte_identical": byte_identical, "reasons": reasons,
+            "gate_sections": reading.gate_sections}
 
 
 def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
@@ -187,10 +254,12 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
     if not reading.completed:
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
         return {"green": False, "reasons": reasons}
-    if int(_as_float(reading.episode.get("steps"))) != recipe.MAX_STEPS:
+    if _as_float(reading.episode.get("steps")) != recipe.MAX_STEPS:
         reasons.append(f"steps {reading.episode.get('steps')} != {recipe.MAX_STEPS}")
     if reading.events:
         reasons.append(f"{reading.events} safety event(s)")
+    if _as_bool(reading.episode.get("safety_failed")):
+        reasons.append("safety_failed")
     expectation = recipe.SMOKE_EXPECTATIONS.get(flight.name, {})
     for key, value in expectation.get("mission", {}).items():
         if key == "thruster_model":
@@ -212,10 +281,26 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("drift.json missing (drift check not run)")
         elif not reading.drift.get("target_class_met"):
             reasons.append(f"drift class not met: final {reading.drift.get('final_drift_m')} m")
-    if "coverage_at_least" in expectation and _as_float(reading.episode.get("final_coverage")) < expectation["coverage_at_least"]:
+    if "coverage_at_least" in expectation and not (
+            _as_float(reading.episode.get("final_coverage")) >= expectation["coverage_at_least"]):
         reasons.append(f"coverage {reading.episode.get('final_coverage')} below {expectation['coverage_at_least']}")
     if "scene_mode" in expectation and reading.scene_mode != expectation["scene_mode"]:
         reasons.append(f"manifest scene.group1_scene_mode = {reading.scene_mode!r}, expected {expectation['scene_mode']!r}")
+    if expectation.get("regional_artifacts"):
+        reasons.extend(reading.artifact_errors)
+        if not reading.inspection_tasks:
+            reasons.append("inspection_tasks.json missing or contains no valid tasks")
+        if not reading.surface_samples:
+            reasons.append("surface_samples.json missing or invalid")
+        for name in ("common", "regional"):
+            section = reading.gate_sections.get(name, {})
+            if not section.get("applicable"):
+                reasons.append(f"gate section {name} missing or not applicable")
+            elif name == "common" and section.get("safety_passed") is not True:
+                reasons.append("common gate checks did not pass")
+            elif name == "regional" and any(section.get("checks", {}).get(check) is not True for check in (
+                    "authoritative_history_complete", "valid_visit_evidence")):
+                reasons.append("regional gate has missing or invalid visit evidence")
     if expectation.get("u2_package"):
         if not reading.u2_path:
             reasons.append("manifest runtime.u2_handoff.path missing (U2 export did not start)")
@@ -223,7 +308,8 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
             reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
                            + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
-    return {"green": not reasons, "reasons": reasons}
+    return {"green": not reasons, "reasons": reasons,
+            "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
 
 
 # Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).
@@ -259,6 +345,11 @@ def summary_row(reading: RunReading) -> dict[str, Any]:
         "min_range_m": e.get("min_range_m"), "events": reading.events if e else None,
         "abort_injected": e.get("abort_injected"), "abort_success": e.get("abort_success"),
         "gate_applicable": reading.gate_applicable, "gate_green": reading.gate_green,
+        "gate_sections": reading.gate_sections,
+        "inspection_tasks": reading.inspection_tasks,
+        "artifact_errors": reading.artifact_errors,
+        "path_length_m": e.get("path_length_m"), "inspection_mode": e.get("inspection_mode"),
+        "region_visit_coverage": e.get("region_visit_coverage"), "active_region": e.get("active_region"),
         "telemetry_sha256": reading.hashes.get("telemetry.csv"), "episodes_sha256": reading.hashes.get("episodes.csv"),
         **({"u2_validation": reading.u2_validation["counts"]} if reading.u2_validation else {}),
     }

@@ -1,4 +1,4 @@
-"""Geometric regional coverage and safe-shell survey goals, independent of USD and the renderer.
+"""Geometric regional coverage and optical visibility, independent of USD and the renderer.
 
 Coverage estimates the area seen in a deterministic surface sample. It is not image recognition or proof
 of illumination. All labelled surface area stays in the denominator, including hidden internal surfaces.
@@ -15,15 +15,11 @@ from autonomous.environment.definitions import MissionPhase
 
 REGIONS = ("mirror", "sunshield")
 REGION_COLUMNS = tuple(f"{name}_coverage_fraction" for name in REGIONS)
-# Optical validity and goal timing have one owner for scalar and tensor execution.
+# Optical validity has one owner for scalar and tensor execution.
 INCIDENCE_MAX_DEG = 75
 MAXIMUM_SURFACE_M_PER_PIXEL = .02
 MEASUREMENT_PERIOD_S = 1.0
 MINIMUM_CAMERA_DEPTH_M = .01
-GOAL_REACHED_DISTANCE_M = 1.0
-GOAL_MINIMUM_HOLD_S = 1.0
-GOAL_TIMEOUT_S = 120
-GOAL_TRAVEL_WEIGHT = .1
 
 
 class TriangleVisibility:
@@ -115,11 +111,15 @@ class SurveyGeometry:
     tan_half_fov: np.ndarray
     focal_pixels: np.ndarray
     provenance: dict
+    region_names: tuple[str, ...] = REGIONS
+    triangle_ids: np.ndarray | None = None
+    barycentric: np.ndarray | None = None
 
     @classmethod
     def from_triangles(cls, triangles, regions, double_sided, *, camera_rotation, camera_offset_m,
-                       tan_half_fov, focal_pixels, provenance, samples_per_region=512):
-        """Area-stratify current labelled triangles; sample both regions independently and reproducibly."""
+                       tan_half_fov, focal_pixels, provenance, samples_per_region=512, region_names=REGIONS,
+                       sample_order=None):
+        """Area-stratify labelled triangles, optionally retaining an older sequence of random draws."""
         triangles = np.asarray(triangles, dtype=np.float64)
         regions = np.asarray(regions)
         rotation, offset = np.asarray(camera_rotation), np.asarray(camera_offset_m)
@@ -129,15 +129,22 @@ class SurveyGeometry:
                 or not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6)
                 or not np.isclose(np.linalg.det(rotation), 1) or np.any(fov <= 0) or np.any(focal <= 0)):
             raise ValueError("Invalid optical camera calibration")
-        if type(samples_per_region) is not int or samples_per_region < 1 or not np.isin(regions, [-1, 0, 1]).all():
+        region_names = tuple(region_names)
+        sample_order = region_names if sample_order is None else tuple(sample_order)
+        if (not region_names or len(set(region_names)) != len(region_names)
+                or type(samples_per_region) is not int or samples_per_region < 1
+                or len(sample_order) != len(region_names) or set(sample_order) != set(region_names)
+                or not np.isin(regions, range(-1, len(region_names))).all()):
             raise ValueError("Invalid regional surface sampling configuration")
         cross = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
         areas = np.linalg.norm(cross, axis=1) / 2
         if regions.shape != areas.shape or np.asarray(double_sided).shape != areas.shape:
             raise ValueError("Every triangle needs one region and sidedness entry")
         points, normals, labels, weights, sides, totals = [], [], [], [], [], {}
+        triangle_ids, barycentrics = [], []
         rng = np.random.default_rng(23017)
-        for region, name in enumerate(REGIONS):
+        for name in sample_order:
+            region = region_names.index(name)
             ids = np.flatnonzero((regions == region) & (areas > 1e-12))
             if not len(ids):
                 raise ValueError(f"No usable labelled {name} surface triangles")
@@ -149,11 +156,15 @@ class SurveyGeometry:
             root = np.sqrt(uv[:, 0])
             barycentric = np.column_stack((1 - root, root * (1 - uv[:, 1]), root * uv[:, 1]))
             points.append(np.einsum("ij,ijk->ik", barycentric, triangles[selected]))
+            triangle_ids.append(selected)
+            barycentrics.append(barycentric)
             normals.append(cross[selected] / (2 * areas[selected, None]))
             labels.extend([region] * samples_per_region)
             weights.extend([cumulative[-1] / samples_per_region] * samples_per_region)
             sides.extend(np.asarray(double_sided)[selected])
-        metadata = {**provenance, "schema": "jwst-surface-survey-v1", "samples_per_region": samples_per_region,
+        metadata = {**provenance, "schema": "jwst-surface-survey-v2", "samples_per_region": samples_per_region,
+                    "region_names": list(region_names), "sample_order": list(sample_order),
+                    "sample_id": "stable zero-based row in this geometry",
                     "sample_seed": 23017, "area_m2": totals, "denominator": "all labelled mesh surface area",
                     "incidence_max_deg": INCIDENCE_MAX_DEG,
                     "maximum_surface_m_per_pixel": MAXIMUM_SURFACE_M_PER_PIXEL,
@@ -161,125 +172,78 @@ class SurveyGeometry:
                     "interpretation": "sampled geometric visibility; not photometric or perception validation"}
         return cls(np.concatenate(points), np.concatenate(normals), np.asarray(labels), np.asarray(weights),
                    np.asarray(sides), TriangleVisibility(triangles), np.asarray(camera_rotation),
-                   np.asarray(camera_offset_m), np.asarray(tan_half_fov), np.asarray(focal_pixels), metadata)
+                   np.asarray(camera_offset_m), np.asarray(tan_half_fov), np.asarray(focal_pixels), metadata,
+                   region_names, np.concatenate(triangle_ids), np.concatenate(barycentrics))
+
+    def visible_samples(self, position, body_rotation, ids=None):
+        """Evaluate actual or proposed camera poses with the same optical and occlusion rules."""
+        if ids is None:
+            ids = np.arange(len(self.points))
+        rotation = body_rotation @ self.camera_rotation
+        origin = position + body_rotation @ self.camera_offset_m
+        delta = self.points[ids] - origin
+        camera = delta @ rotation
+        depth = -camera[:, 2]
+        distances = np.linalg.norm(delta, axis=1)
+        incidence = np.sum(self.normals[ids] * -delta, axis=1) / np.maximum(distances, 1e-9)
+        incidence = np.where(self.double_sided[ids], np.abs(incidence), incidence)
+        gsd = distances / (self.focal_pixels.min() * np.maximum(incidence, 1e-9))
+        valid = ((depth > MINIMUM_CAMERA_DEPTH_M) & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG)))
+                 & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
+                 & (np.abs(camera[:, 0]) <= depth * self.tan_half_fov[0])
+                 & (np.abs(camera[:, 1]) <= depth * self.tan_half_fov[1]))
+        result = np.zeros(len(self.points), dtype=bool)
+        selected = ids[valid]
+        result[selected] = self.visibility.clear(origin, self.points[selected])
+        return result
 
 
 class SurfaceSurvey:
-    """Keep cumulative regional observations and locked safe-shell goals separately for each episode."""
+    """Measure cumulative labelled surface observations separately for each episode."""
 
     def __init__(self, geometry: SurveyGeometry, cfg, num_envs):
         self.geometry, self.cfg = geometry, cfg
         count = len(geometry.points)
         self.covered = np.zeros((num_envs, count), dtype=bool)
-        self.attempted = np.zeros_like(self.covered)
-        self.goal = np.full(num_envs, -1, dtype=int)
-        self.goal_age_s = np.zeros(num_envs)
         self.next_measurement_s = np.zeros(num_envs)
-        # A goal lies on the existing safety shell; region zones never relax keep-out or standoff rules.
-        normals = geometry.normals.copy()
-        outward = np.sum(normals * geometry.points, axis=1)
-        normals[geometry.double_sided & (outward < 0)] *= -1
-        projection = np.sum(geometry.points * normals, axis=1)
-        discriminant = projection ** 2 + cfg.standoff_m ** 2 - np.sum(geometry.points ** 2, axis=1)
-        distance = -projection + np.sqrt(np.maximum(0, discriminant))
-        self.viewpoints = geometry.points + distance[:, None] * normals
-        self.reachable = (discriminant > 0) & (distance > 0)
-        ids = np.flatnonzero(self.reachable)
-        self.reachable[ids] &= geometry.visibility.clear(self.viewpoints[ids], geometry.points[ids])
-        self.selected = np.ones(len(geometry.points), dtype=bool)
-        if cfg.inspection_target != "whole":
-            self.selected = geometry.region == REGIONS.index(cfg.inspection_target)
-            if not np.any(self.reachable & self.selected):
-                raise ValueError(f"No reachable {cfg.inspection_target} viewpoints on the safe inspection shell")
 
     def reset(self, indices):
         """Clear only selected episodes; scene sampling and the static visibility tree are shared."""
         self.covered[indices] = False
-        self.attempted[indices] = False
-        self.goal[indices] = -1
-        self.goal_age_s[indices] = self.next_measurement_s[indices] = 0
+        self.next_measurement_s[indices] = 0
 
     def fractions(self):
-        """Return cumulative area estimates (N, 2); hidden surfaces are not removed from the denominator."""
+        """Return cumulative area estimates (N, region count); hidden surfaces are not removed from the denominator."""
         g = self.geometry
         return np.column_stack([self.covered[:, g.region == region] @ g.weights_m2[g.region == region]
-                                / g.weights_m2[g.region == region].sum() for region in range(len(REGIONS))])
+                                / g.weights_m2[g.region == region].sum() for region in range(len(g.region_names))])
 
-    def observe(self, positions, rotations, phases, times_s):
-        """Count inspection/hover views inside the optical frustum at at most 2 cm per physical sensor pixel."""
+    def observe(self, positions, rotations, phases, times_s, requested=None):
+        """Return newly measured visibility, optionally rechecking samples needed by a fresh region visit.
+
+        The default only tests historically unseen samples, preserving the original Total NBV workload.
+        A requested mask adds repeat observations; cadence and optical validity still apply to both ledgers.
+        """
         g = self.geometry
+        requested = np.zeros_like(self.covered) if requested is None else np.asarray(requested, dtype=bool)
+        if requested.shape != self.covered.shape:
+            raise ValueError("Requested observation mask must match the survey coverage shape")
+        observed = np.zeros_like(self.covered)
         for i in range(len(positions)):
             if phases[i] not in (MissionPhase.INSPECT, MissionPhase.HOVER) or times_s[i] < self.next_measurement_s[i]:
                 continue
             self.next_measurement_s[i] = times_s[i] + MEASUREMENT_PERIOD_S
-            rotation = rotations[i] @ g.camera_rotation
-            origin = positions[i] + rotations[i] @ g.camera_offset_m
-            ids = np.flatnonzero(~self.covered[i])
-            delta = g.points[ids] - origin
-            camera = delta @ rotation
-            depth = -camera[:, 2]
-            distances = np.linalg.norm(delta, axis=1)
-            incidence = np.sum(g.normals[ids] * -delta, axis=1) / np.maximum(distances, 1e-9)
-            incidence = np.where(g.double_sided[ids], np.abs(incidence), incidence)
-            ground_sample_distance = distances / (g.focal_pixels.min() * np.maximum(incidence, 1e-9))
-            mask = ((depth > MINIMUM_CAMERA_DEPTH_M) & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG)))
-                    & (ground_sample_distance <= MAXIMUM_SURFACE_M_PER_PIXEL)
-                    & (np.abs(camera[:, 0]) <= depth * g.tan_half_fov[0])
-                    & (np.abs(camera[:, 1]) <= depth * g.tan_half_fov[1]))
-            ids = ids[mask]
-            self.covered[i, ids] |= g.visibility.clear(origin, g.points[ids])
-
-    def plan(self, positions, phases, whole_coverage):
-        """Visit selected surfaces; whole-target flights first satisfy their directional coverage floor.
-
-        Regional flights revisit their own surfaces when unseen goals run out. Attempt resets never change
-        measured coverage, and an obstructed goal cannot hold navigation indefinitely.
-        """
-        for i, position in enumerate(positions):
-            regional = self.cfg.inspection_target != "whole"
-            if phases[i] != MissionPhase.INSPECT or (not regional and whole_coverage[i] <= self.cfg.coverage_target):
-                continue
-            goal = self.goal[i]
-            if goal >= 0:
-                self.goal_age_s[i] += self.cfg.dt_s
-                reached = np.linalg.norm(position - self.viewpoints[goal]) <= GOAL_REACHED_DISTANCE_M
-                finished = self.covered[i, goal] and (
-                    not regional or (reached and self.goal_age_s[i] >= GOAL_MINIMUM_HOLD_S))
-                if not finished and self.goal_age_s[i] < GOAL_TIMEOUT_S:
-                    continue
-                self.attempted[i, goal] = True
-            eligible = self.reachable & self.selected
-            candidates = np.flatnonzero(eligible & ~self.covered[i] & ~self.attempted[i])
-            if regional and not len(candidates):
-                if not np.any(eligible & ~self.attempted[i]):
-                    self.attempted[i] = False
-                candidates = np.flatnonzero(eligible & ~self.attempted[i])
-            self.goal[i] = -1
-            if not len(candidates):
-                continue
-            # Prioritize the less-covered region, then the shortest shell travel. Lock until seen or timed out.
-            fractions = self.fractions()[i]
-            score = fractions[self.geometry.region[candidates]] + GOAL_TRAVEL_WEIGHT * (
-                1 - self.viewpoints[candidates] @ position / max(1e-9, self.cfg.standoff_m * np.linalg.norm(position)))
-            self.goal[i] = candidates[np.argmin(score)]
-            self.goal_age_s[i] = 0
-
-    def guidance(self, phases, *, pointing=False):
-        """Return shell directions and aim points; regional Hover retains the selected surface aim."""
-        phases = np.asarray(phases)
-        allowed = phases == MissionPhase.INSPECT
-        if pointing and self.cfg.inspection_target != "whole":
-            allowed |= phases == MissionPhase.HOVER
-        active = (self.goal >= 0) & allowed
-        ids = np.maximum(0, self.goal)
-        return active, self.viewpoints[ids] / self.cfg.standoff_m, self.geometry.points[ids]
+            ids = np.flatnonzero(~self.covered[i] | requested[i])
+            observed[i] = g.visible_samples(positions[i], rotations[i], ids)
+            self.covered[i] |= observed[i]
+        return observed
 
 
 class TensorSurfaceSurvey(SurfaceSurvey):
     """Explicit tensor backend for batched search; CPU survey remains the default everywhere else.
 
-    Static safe-shell geometry is prepared once by the same initializer. Optical tests, cumulative area,
-    regional goal selection and finite-ray occlusion then stay on the selected device in float64.
+    Optical tests, cumulative area and finite-ray occlusion stay on the selected device in float64.
+    Navigation belongs to the mission planner, not this measurement ledger.
     """
 
     def __init__(self, geometry, cfg, num_envs, device):
@@ -288,14 +252,13 @@ class TensorSurfaceSurvey(SurfaceSurvey):
 
         super().__init__(geometry, cfg, num_envs)
         self.visibility = TensorTriangleVisibility(geometry.visibility, device)
-        for name in ("covered", "attempted", "goal", "goal_age_s", "next_measurement_s",
-                     "viewpoints", "reachable", "selected"):
+        for name in ("covered", "next_measurement_s"):
             setattr(self, name, torch.as_tensor(getattr(self, name), device=device))
         for name in ("points", "normals", "region", "double_sided", "camera_rotation", "camera_offset_m",
                      "tan_half_fov", "focal_pixels"):
             setattr(self, name, torch.as_tensor(getattr(geometry, name), device=device))
         weights = torch.as_tensor(geometry.weights_m2, device=device)
-        region_mask = self.region[:, None] == torch.arange(len(REGIONS), device=device)[None, :]
+        region_mask = self.region[:, None] == torch.arange(len(geometry.region_names), device=device)[None, :]
         self.area_weights = weights[:, None] * region_mask
         self.area_weights /= self.area_weights.sum(dim=0)
 
@@ -303,10 +266,14 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         """Use the same full-area denominator for every environment and region."""
         return self.covered.double() @ self.area_weights
 
-    def observe(self, positions, rotations, phases, times_s):
-        """Evaluate the same optical thresholds and BVH endpoints for the complete active batch."""
+    def observe(self, positions, rotations, phases, times_s, requested=None):
+        """Return fresh visibility on the tensor device, using the same optional repeat-observation mask."""
         import torch
 
+        requested = (torch.zeros_like(self.covered) if requested is None else
+                     torch.as_tensor(requested, dtype=torch.bool, device=self.covered.device))
+        if requested.shape != self.covered.shape:
+            raise ValueError("Requested observation mask must match the survey coverage shape")
         due = ((phases == MissionPhase.INSPECT) | (phases == MissionPhase.HOVER))
         due &= times_s >= self.next_measurement_s
         self.next_measurement_s = torch.where(due, times_s + MEASUREMENT_PERIOD_S, self.next_measurement_s)
@@ -319,46 +286,10 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         incidence = (self.normals[None] * -delta).sum(dim=2) / distances.clamp_min(1e-9)
         incidence = torch.where(self.double_sided, incidence.abs(), incidence)
         gsd = distances / (self.focal_pixels.min() * incidence.clamp_min(1e-9))
-        eligible = (due[:, None] & ~self.covered & (depth > MINIMUM_CAMERA_DEPTH_M)
+        eligible = (due[:, None] & (~self.covered | requested) & (depth > MINIMUM_CAMERA_DEPTH_M)
                     & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG))) & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
                     & (camera[:, :, 0].abs() <= depth * self.tan_half_fov[0])
                     & (camera[:, :, 1].abs() <= depth * self.tan_half_fov[1]))
-        self.covered |= self.visibility.clear(origin, self.points, eligible)
-
-    def plan(self, positions, phases, whole_coverage):
-        """Update independent locked goals with the original reach, revisit and timeout rules."""
-        import torch
-
-        regional = self.cfg.inspection_target != "whole"
-        active = (phases == MissionPhase.INSPECT) & (regional | (whole_coverage > self.cfg.coverage_target))
-        rows = torch.arange(len(positions), device=positions.device)
-        ids = self.goal.clamp_min(0)
-        has_goal = self.goal >= 0
-        self.goal_age_s += (active & has_goal) * self.cfg.dt_s
-        reached = torch.linalg.vector_norm(positions.double() - self.viewpoints[ids], dim=1) <= GOAL_REACHED_DISTANCE_M
-        finished = self.covered[rows, ids] & (
-            (reached & (self.goal_age_s >= GOAL_MINIMUM_HOLD_S)) if regional else True)
-        replan = active & (~has_goal | finished | (self.goal_age_s >= GOAL_TIMEOUT_S))
-        self.attempted[rows, ids] |= replan & has_goal
-        eligible = self.reachable & self.selected
-        candidates = eligible & ~self.covered & ~self.attempted
-        if regional:
-            revisit = replan & ~candidates.any(dim=1)
-            restart = revisit & ~(eligible & ~self.attempted).any(dim=1)
-            self.attempted &= ~restart[:, None]
-            candidates = torch.where(revisit[:, None], eligible & ~self.attempted, candidates)
-        denominator = (self.cfg.standoff_m * torch.linalg.vector_norm(positions.double(), dim=1)).clamp_min(1e-9)
-        score = self.fractions()[:, self.region] + GOAL_TRAVEL_WEIGHT * (
-            1 - positions.double() @ self.viewpoints.T / denominator[:, None])
-        score = score.masked_fill(~candidates, float("inf"))
-        selected = torch.where(candidates.any(dim=1), score.argmin(dim=1), -1)
-        self.goal = torch.where(replan, selected, self.goal)
-        self.goal_age_s = torch.where(replan & (selected >= 0), 0., self.goal_age_s)
-
-    def guidance(self, phases, *, pointing=False):
-        """Keep guidance and sample selection on the same device as the flight state."""
-        allowed = phases == MissionPhase.INSPECT
-        if pointing and self.cfg.inspection_target != "whole":
-            allowed |= phases == MissionPhase.HOVER
-        ids = self.goal.clamp_min(0)
-        return (self.goal >= 0) & allowed, self.viewpoints[ids] / self.cfg.standoff_m, self.points[ids]
+        observed = self.visibility.clear(origin, self.points, eligible)
+        self.covered |= observed
+        return observed

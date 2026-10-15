@@ -1,200 +1,90 @@
 # How to Use JWST Autonomous
 
-**Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
-refer to records outside this package. Those records are not included in a `jwst_code` checkout;
-the package documentation and source links remain clickable.
+**Personal guide for hzhang — GitLab package.**
 
-## Select the source once
-
-Run this block first in each new **PowerShell** window. Replace `name` with your workstation username.
-The default below selects the shared source for both Dashboard and remote CLI commands:
-
-```powershell
-$wsUser = "name"
-$ws = "$wsUser@jwst-ws"
-$project = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code"
-```
-
-All later PowerShell examples reuse this selection. For a personal development test, replace only the `$project`
-value above with your own workstation package, for example
-`/home/hzhang/jwst_inspect/autonomous/src/jwst_code`, then run the block. The code defaults do not need
-editing. Stop an existing Dashboard API using its original source selection before changing the path;
-startup and stop commands below derive their script path from the current `$project` each time.
-In a new window, restore the same account, source and any custom output root before controlling an
-existing session. Source selection leaves per-account outputs and pinned resource versions unchanged.
-
-**Dashboard:** the source-selection block, SSH and a browser are sufficient. No laptop code checkout
-or local Python setup is required; continue to [Open and close the page](#11-open-and-close-the-page).
-
-**Laptop CLI only:** also run this once in the same PowerShell window before using CLI examples.
-Replace the local path with your matching package checkout, and `python` with your installed
-interpreter if needed. `$localProject` is the laptop package; `$project` above is the workstation code
-that will execute the request.
-
-```powershell
-$localProject = "C:\path\to\your\GitLab-clone\autonomous\src\jwst_code"
-$python = "python"
-Set-Location $localProject
-```
-
-Keep this package as the working directory when running CLI examples. On the workstation itself,
-enter the intended package and run `python -m launchers.run_cli --local ...`; it uses that local code
-directly, rather than these PowerShell variables or the remote `--project` default.
-Bash examples below run in a separate Linux shell and use its selected package directory; they do not
-inherit PowerShell variables.
-
-## Shared source and personal outputs
-
-The shared workstation package is
-`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`.
-With the default selection, CLI and Dashboard use this source under the account that starts them. Members of our team and
-other teams need read/traverse access to the code and pinned resources; a personal workstation clone
-is not required for normal use. Laptop CLI prerequisites are separate from Dashboard access, as shown
-in [Select the source once](#select-the-source-once).
-
-The Dashboard command below starts `sbatch/run_dashboard.sh` from the selected `$project`. The script,
-API and submitted workers resolve their code from that same package root. CLI uses it by default for
-remote commands. The package must include `autonomous/`, `interface/`, `gpu/`, `launchers/` and `sbatch/`;
-authored resources must contain actual bytes rather than Git LFS pointer text. After the code in this
-directory is updated, restart an existing Dashboard API before using the new version.
-
-New results belong to the executing account: `/data/scratch/<account>/jwst_output` by default.
-Dashboard and CLI use this same root. Numerical flight results are under
-`scripted/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics`, or
-`<policy>/flights/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics` for learned policies.
-BC learning stages use `bc/learning`, reusable models use `bc/model`, resource profiles use
-`gpu/profiles`, and Group 2 images/handoffs use `group2/`. All are below the selected output root.
-The API session remains private to its owner under `service/api`; common source does not share
-another account's live controls or private history. Existing saved results remain in their original
-locations. To share results, explicitly select a team-readable per-account or per-run directory owned by your
-account with `--output` (or `JWST_OUTPUT_ROOT` for both entries); use that same root for later
-status/history/control commands. Dashboard requires its output root to be owned by the executing account.
-Saved dataset, teacher and model paths must also be readable by the executing account.
-
-Choose one of two user entry points:
-
-| Entry | Use it for |
-| --- | --- |
-| [Dashboard](#1-dashboard) | Configure and observe flights, run the BC workbench, inspect results and use live controls. |
-| [Unified CLI](#2-unified-cli) | Run the same flights and BC stages from PowerShell or automation, without starting the Dashboard. |
-
-Both entries use the same configuration validation, task managers, Slurm submission and result layout.
-Headless and WebRTC are flight modes within either entry. You do not need to submit `sbatch` jobs manually.
-The `.sh` / `.sbatch` files and native Python workers remain internal runtime dependencies.
-
-Shared settings live in `interface/run_config.py` and `interface/learning_requests.py`; BC training
-uses the unified CLI below. `p3_train.py` provides training functions rather than a separate command.
-Both entries call `interface/flight_tasks.py` and `interface/learning_tasks.py`. Use CLI named options
-or `--set FIELD=JSON` for run settings, and named BC options or `--learning-set FIELD=JSON` for learning
-settings; these go through the same validation as the Dashboard. `--dry-run` prints the resolved request
-without submitting a job.
-
-Use the matching package version on your computer and the workstation. The CLI does not upload source,
-assets, datasets or models. Flight qualification still depends on each saved flight's result, not its
-code or package checks.
-
-The workstation also needs the fixed runtime snapshot at
-`/data/groups/autonomous/runs/g3_runtime_20261003`. Dashboard and CLI select it automatically through
-`interface/runtime_assets.json`; do not point normal runs back to an upstream `current` release.
-It holds the JWST, Roman and Inspector assets, complete Solar inputs, and the three Group 2 capture
-files (Factory renderer, label helper and schema). It does not enable a Group 2 neural perception model.
-The snapshot contains 429 files, about 3.94 GB, and stays outside the Git source tree. Other accounts
-on this workstation can use the same readable snapshot. Another workstation needs the matching snapshot
-installed as well as the code and Python dependencies. Missing or changed files stop startup clearly.
-The vehicle baseline in `interface/group1/asset_lock.json` stays unchanged for existing BC contracts;
-this resource lock does not freeze the shared Isaac/Python environment or other platform services.
-
-New Scripted flights default to **JWST / Group 1, one episode, 8,000 steps, continuous inspection on,
-seed 20260904 and display stride 4**. Physics/control steps are 0.1 seconds; 8,000 steps represent
-13 minutes 20 seconds of simulation, not a guaranteed wall-clock duration. Explicit saved settings
-and BC teacher/model lineage can supply different values.
-
-Ordinary single-environment Scripted and BC flights use CPU simulation and policy inference by default.
-GPU rendering and the
-Slurm allocation remain in place; PPO playback and BC/PPO model training still use CUDA. The commands
-below select the flight default automatically. Actual devices are saved in `metrics/manifest.json`
-as `runtime.simulation_device` and `runtime.policy_device`.
+[Start Dashboard](#11-start-dashboard) | [Stop Dashboard](#stop-dashboard) | [Use CLI](#2-unified-cli)
 
 ## 1. Dashboard
 
-### 1.1 Open and close the page
+<a id="11-open-and-close-the-page"></a>
+### 1.1 Start Dashboard
 
-After [selecting the source](#select-the-source-once), run this block in the same **PowerShell** window
-on the computer where you will open the browser. It uses the selected `$project`:
-
-```powershell
-$dashboard = "$project/sbatch/run_dashboard.sh"
-$apiPort = ssh $ws "bash $dashboard"
-$apiExit = $LASTEXITCODE
-$apiPort = "$apiPort".Trim()
-if ($apiExit -ne 0 -or $apiPort -notmatch '^\d+$') {
-    throw "Dashboard API is not ready. Check the startup message and retry before opening the tunnel."
-}
-ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$apiPort" $ws
-```
-
-This common directory must contain
-`launchers/`, `interface/`, `autonomous/`, `gpu/` and `sbatch/` from the matching package version.
-
-Open **http://localhost:8089/** and keep the tunnel window open. If local port 8089 is occupied, change
-that port in both the tunnel command and the browser URL. This starts/reuses the CPU API; a GPU task
-starts only when you submit a flight or learning stage.
-
-After an API restart, the page automatically refreshes a rejected request token and retries once without
-resetting your settings. This requires a reachable API; if it is stopped, reopen it with the block above.
-Network failures are not automatically resubmitted.
-
-Choose GPU slices and the optional time limit **on the Dashboard** before starting a task.
-The shared backend prepares any required GPU plan automatically. A first Headless/BC batch may
-show **Preparing** or **Measuring** before the production GPU job starts; no plan path is needed.
-
-The backend uses the existing workstation Isaac environment, normally `/data/shared/env/IsaacLab`.
-If a different compatible installation is configured, set `ISAACLAB_ROOT` in the remote launch environment.
-
-To close everything, use **Close session & release GPU** for a live flight and cancel any active learning job
-first. Wait for their recorded status, then press **Ctrl+C** in the tunnel window and run:
+In **Windows PowerShell**, run these three lines first. `$project` defaults to your personal
+**server directory**; change that line when needed. Use an absolute Linux path, not a Windows path.
 
 ```powershell
-$dashboard = "$project/sbatch/run_dashboard.sh"
-ssh $ws "bash $dashboard --stop"
+$ws = "hzhang@jwst-ws"
+$project = "/home/hzhang/jwst_inspect/autonomous/src/jwst_code"
+$port = ssh $ws "bash '$project/sbatch/run_dashboard.sh'"
 ```
 
-Closing the browser or tunnel alone does not stop a flight or learning job.
+For the shared GitLab version, set `$project` to
+`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`.
+Stop the current API using its original project before changing `$project`.
+
+The server displays its progress and the browser address:
+
+```text
+Waiting for API job <job-id>: PENDING
+Ready. Keep the SSH tunnel open, then open http://localhost:8089/
+```
+
+**PENDING means queued: keep waiting, without pressing Ctrl+C.** It can take several minutes.
+**After `Ready` appears and the PowerShell prompt returns**, run this in the **same window**:
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L "8089:127.0.0.1:$port" $ws
+```
+
+Open **http://localhost:8089/** and keep PowerShell open. No further tunnel output is normal.
+Choose the policy and **Headless / Live WebRTC**, then click **Start run**.
+
+If startup reports an error, times out, or was interrupted, repeat the first block and wait for `Ready`
+before running the tunnel command. Do not reuse a previous session's remote port.
+
+### Stop Dashboard
+
+**Finish your tasks first:**
+
+| Running task | What to click |
+| --- | --- |
+| Flight | **Stop & keep results**; wait until saving has finished. |
+| Live WebRTC session | After saving the flight, **Close session & release GPU**. |
+| BC or another learning job | **Cancel job**; wait until cancellation is confirmed. |
+
+Then press **Ctrl+C** in the tunnel window and run this command in the **same PowerShell window**.
+It uses the same `$ws` and `$project` as startup:
+
+```powershell
+ssh $ws "bash '$project/sbatch/run_dashboard.sh' --stop"
+```
+
+In a new PowerShell window, first copy the two variable-setting lines from **Start Dashboard**,
+using the project you actually started, then run the stop command above.
+
+**This command stops only the Dashboard API.** Closing the browser or tunnel alone does not stop remote tasks.
+Saved results are kept. For another flight in the same Live session, use **Stop & keep results** and
+then **Start run**; use **Close session & release GPU** when finished with the session.
 
 #### If you already closed the browser
 
-You can reopen the Dashboard and use **Close session & release GPU** / **Cancel job**. To shut down without
-the page, open a new **PowerShell** window and first run [Select the source once](#select-the-source-once)
-with the same account and source used at startup. Then follow these steps; CLI local setup is unnecessary.
-
-**1. Stop your Dashboard API.** This stops the page's backend; flight and BC jobs are separate.
-Use the same `$project` as at startup (and the same `JWST_DASHBOARD_ROOT` if you customized it).
+Reopen the page with the startup commands and follow **Stop Dashboard** above.
+If the page cannot be opened, use a new PowerShell window. First set `$ws` and `$project`
+as described above, then run:
 
 ```powershell
-$dashboard = "$project/sbatch/run_dashboard.sh"
-ssh $ws "bash $dashboard --stop"
+# Find the numeric JOBID of the flight or learning job you want to stop.
+ssh hzhang@jwst-ws "squeue -u hzhang"
+# Replace JOB_ID. Cancel only the intended job; repeat for other intended jobs.
+ssh hzhang@jwst-ws "scancel JOB_ID"
+# Stop the page backend and check the remaining jobs.
+ssh $ws "bash '$project/sbatch/run_dashboard.sh' --stop"
+ssh hzhang@jwst-ws "squeue -u hzhang"
 ```
 
-**2. List your remaining remote jobs.** This includes running and queued tasks.
-
-```powershell
-ssh $ws "squeue -u $wsUser"
-```
-
-**3. Cancel the flight, BC or GPU-measurement job you want to stop.** Replace `JOB_ID` with its
-numeric `JOBID` from the list, not the timestamp-based Dashboard/CLI run ID. Repeat for other jobs
-you want to stop; leave unrelated experiments alone. The command is **`scancel`**.
-
-```powershell
-$jobId = "JOB_ID"
-ssh $ws "scancel $jobId"
-```
-
-Run step 2 again to confirm those jobs have disappeared. If there are no job rows, your Slurm queue
-is empty. In an existing tunnel window, press **Ctrl+C** to close the local connection too.
-These commands do not delete saved CSV, images, datasets or models. Direct `scancel` can leave the
-last step/epoch or final summary incomplete; normal page/CLI cancellation gives the application a
-chance to finish saving. CLI tasks can also be stopped with [the CLI cancellation commands](#24-inspect-control-and-stop-tasks).
+**JOBID** is the numeric Slurm ID, not the Dashboard's timestamp-based run ID. Direct cancellation may
+interrupt the last save. Prefer [CLI cancellation](#24-inspect-control-and-stop-tasks) for a managed workflow.
+If a tunnel window is still open, press **Ctrl+C** there too.
 
 ### 1.2 Scripted flight
 
@@ -263,8 +153,6 @@ independent state, metrics and checkpoints; each trajectory advances in causal s
 
 GPU BC requires headless operation, capture and U2 handoff off, ideal actuation, no Solar forces or CW,
 zero sensor noise and no command delay. Unsupported combinations fail before submission and in the worker.
-The BC form hides Solar orbital dynamics for new GPU tasks. If an older saved draft enabled it,
-the checked field remains visible until you explicitly uncheck it; historical run settings are preserved.
 Ordinary flight settings remain separate. The resource profiler measures the requested batch capacity;
 larger capacities require evidence that they fit the allocation and improve throughput.
 
@@ -417,27 +305,20 @@ time. View log includes the coordinator and current stage worker, so dependency 
 <a id="0-unified-powershell--workstation-cli"></a>
 ## 2. Unified CLI
 
-### 2.1 Use the selected source
+### 2.1 Start using the CLI
 
-First complete [Select the source once](#select-the-source-once), including its **Laptop CLI only**
-block. Each example below reuses `$python`, `$ws` and `$project` in that PowerShell window.
-Run one example at a time. In a new window, repeat the setup before using the commands.
+Run this setup once in a new **PowerShell** window. These paths are for this computer and your
+personal workstation checkout. Dashboard startup is not needed.
 
-The local Python process forwards argument data over SSH. The workstation runs the shared task managers
-and submits Slurm automatically. No Dashboard API is required. You can override the destination with
-`--host`, `--project` and `--remote-python`. Without `--project`, the CLI selects
-`/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code`; `JWST_CLI_PROJECT` can override it. The default remote interpreter is
-`/data/shared/env/IsaacLab/env_isaaclab/bin/python` (`JWST_CLI_PYTHON` can override it).
+```powershell
+Set-Location F:/Harvard/Capstone/jwst_code
+$python = "E:/anaconda/envs/harvard/python.exe"
+$ws = "hzhang@jwst-ws"
+$project = "/home/hzhang/jwst_inspect/autonomous/src/jwst_code"
+```
 
-The documented commands explicitly pass the selected `$project`, which takes priority over
-`JWST_CLI_PROJECT`. For a development test, change the single source-selection block above;
-all subsequent CLI and Dashboard commands use that choice. For your own commands that omit
-`--project`, `JWST_CLI_PROJECT` can select the remote source. These settings select the source when
-forwarding from Windows or explicitly using `--host`; they do not switch code for a local Linux invocation.
-On the workstation, enter your personal package and run `python -m launchers.run_cli --local ...`
-to test that code directly. Neither approach requires changing the source defaults.
-For a development Dashboard, invoke that personal package's `sbatch/run_dashboard.sh`; stop your
-previous API before switching code roots, and use the same account/output root to read saved results.
+Then run one flight or learning command below in this window. Repeat this CLI setup in a new window.
+The local CLI forwards the request over SSH and manages its own Slurm jobs; it does not upload files.
 
 Inspect help and a configuration **locally**, without submitting or creating results:
 
@@ -447,7 +328,7 @@ Inspect help and a configuration **locally**, without submitting or creating res
 ```
 
 `--local` disables SSH forwarding; on Windows use it for help/configuration checks, not native GPU flights.
-Without `--local`, a dry-run resolves on the workstation. On the workstation, activate its existing project
+On Windows, without `--local`, a dry-run resolves on the workstation. On the workstation, activate its existing project
 environment and enter the package directory; use `python -m launchers.run_cli --local ...` with the same
 options. This is the same CLI entry, and GPU allocation checks still apply.
 
@@ -687,7 +568,9 @@ Replace the final operation in either command with one of these argument groups:
 Playback submits the same one-episode Live model flight as the Dashboard, with capture disabled.
 Queries and imports do not launch a flight. For multi-scene historical results, add `--result-scene SCENE`
 to telemetry or artifact requests; it can be omitted when the selected task has one scene.
-Artifact names are limited to `telemetry.csv`, `episodes.csv`, `gate.json`, `manifest.json` and `worker.log`.
+Artifact names include `telemetry.csv`, `telemetry.jsonl`, `episodes.csv`, `gate.json`, `manifest.json`,
+`inspection_tasks.json`, `surface_samples.json`, `surface_samples.npz`, `propellant_ledger.csv`, `solar_dynamics.csv` and `worker.log`.
+The saved run reports `available_artifacts`; optional files appear only when that run produced them.
 
 Image and artifact queries return verified server paths by default. Add `--include-data` to include
 file bytes as base64 in the JSON response over SSH: `data_base64` for an artifact, or
@@ -858,27 +741,6 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
-**Propellant reserve and propellant-saving deadbands (D.6 follow-up).** With the valve model, once the
-remaining propellant falls to `mission.propellant_reserve_fraction` of the initial load (default 0.25; 0 turns
-the rule off), the inspector starts the abort retreat at once (onboard, no comms delay), refuses Return,
-Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
-the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
-`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
-deadbands, all 0 (off) by default, stop the valves pulsing against errors they cannot resolve:
-`--set scripted.velocity_deadband_mps=V` coasts while the velocity error is below V, and
-`scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
-attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
-deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
-diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
-(2 degrees) so images still count.
-Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
-error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
-corrects range near the band edge (the controller rejects a band above `standoff_tolerance_m`, since coasting
-past it drops the phase back to approach, and never coasts inside the keep-out escape buffer);
-`scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the attitude
-request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate; the summed
-turn-rate request stays within `angular_velocity_limit_radps`.
-
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and
 `--hill-along-track-axis X Y Z` place the Hill frame in world axes (defaults +X, +Y). The settings are recorded in
@@ -886,21 +748,6 @@ turn-rate request stays within `angular_velocity_limit_radps`.
 exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
 ~55 m class (exit code 0 when met, 1 when not).
-
-**Close-up inspection (C.4).** During inspection, the `close_up` command (`--command close_up --control-dir <metrics>`,
-the Dashboard control API) or `--close-up-at-step N` flies to a point at `--close-up-radius-m` (default midway between
-the keep-out shell and the standoff) on the line to `--close-up-direction X Y Z` (default the current line of sight).
-It holds there for `--close-up-hold-steps` settled steps (default 50), then retreats to the outer orbit through the
-Abort maneuver; any safety flag retreats at once. A close-up whose straight path would pass within keep-out +
-standoff tolerance of the target is refused with a reason. The hold uses the Hover maneuver, so `telemetry.csv`
-shows `phase = hover` and `hover_completed_event` on arrival, and `abort_trigger_event` at the retreat;
-`telemetry.jsonl` adds `close_up_active`, `close_up_hold_steps` and `close_up_started/completed/aborted/refused_event`
-to separate close-up steps from ordinary hover. The flags fill the run configuration's `close_up` section (`trigger_step`,
-`radius_m`, `direction_xyz`, `hold_steps`, `fuel_margin`, `min_speed_mps`), so a saved JSON or `--set close_up.trigger_step=900` sets the same fields. Use `return_to_inspect` from the outer orbit to resume.
-With a propellant model (`--published-thrusters`) a close-up starts only if the tank stays above the propellant reserve
-afterwards: the need is the episode's measured burn rate x (hold time + in-and-out travel at the current speed, at least
-`min_speed_mps`, default 0.01 m/s) x `fuel_margin` (default 2). Otherwise it is refused with `close_up_fuel_refused_event`
-(and `close_up_fuel_needed_kg` in `telemetry.jsonl`) and inspection continues; a scheduled close-up is not retried.
 
 ### 2.6 Saved settings and reproducible searches
 
@@ -923,7 +770,7 @@ retain saved values or the shared defaults. `--set FIELD=JSON` applies validated
 `--learning-set FIELD=JSON` applies BC settings edits, including authored parameter/training search spaces.
 Unknown fields, invalid bounds/grids and nonfinite values are rejected. Explicit saved `continuous=false`
 is retained unless changed for a new flight/search. Collection and validation retain their frozen lineage.
-New flight configs use `jwst-run-config-v8`; v7 files keep their exact stored values, including 0.45 m/s.
+New flight configs use `jwst-run-config-v9`; v7 files keep their exact stored values, including 0.45 m/s.
 Omitted v7 Inspector fields use that version's 0.45 m/s inspection, 1.5/0.8 alignment/damping and 8 N/6 N·m
 defaults. Historical independently configured commands remain readable with their original semantics.
 Explicit CLI speed edits use current ranges/grids even on v7; lowering its safety ceiling clamps inherited
@@ -1269,6 +1116,7 @@ If BC reports an Isaac startup timeout, inspect the affected `worker.log`. Start
 flight status is published; it does not shorten a flight that has started. Completed artifacts and partial records
 remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
+
 ### 2.9 Safety reports and the R2P gap
 
 `launchers.run_report` turns saved flights into a report. It reads only `metrics/episodes.csv`,
@@ -1325,8 +1173,7 @@ python -m launchers.record_training_env --checkpoint <ppo-run>/model_1500.pt --r
   --scene jwst --train-seeds 1 2 3 4 5 --source "Isaac Lab rsl_rl PPO, <commit>, <run id>"
 ```
 
-
-### 2.9 Qualify a checkout against the baseline
+### 2.10 Qualify a checkout against the baseline
 
 `launchers.run_qualify` runs the team's acceptance recipe on the checkout you are in and compares the result
 with the baseline recorded in `qualify/baseline.json`. Run it on the workstation, under your own account,
@@ -1334,12 +1181,12 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights byte for byte, six smokes (~15-30 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (~5 h)
 ```
 
-Outputs land in `/data/scratch/<you>/qualify/<head>_<time>/` (`latest.json`, `summary.md`, one directory per
+Outputs land in `/data/scratch/<you>/jwst_output/qualify/<head>_<time>/` (`latest.json`, `summary.md`, one directory per
 flight); the small files are copied to `/data/groups/autonomous/runs/qualify/<head>/` unless `--no-publish`.
 The verdict is GREEN, RED or INCOMPLETE (exit code 0, 1, 2). Open a merge request only with a green run of its
 head, and link the published folder. Details and the baseline rule: `qualify/README.md`.
@@ -1422,28 +1269,6 @@ it; stop the printed owned Slurm job with `scancel <job-id>`. Completed checkpoi
 For a preparation coordinator, its cleanup also cancels its owned measurement/worker jobs. Dependencies
 are checked in the selected environment; this launcher never installs or upgrades packages.
 
-### Long training on the long partition (resumable segments)
-
-A multi-day training runs as a **campaign**: one root, many trainer processes (segments), each resuming from the
-newest durable checkpoint of the previous one. A requeue, a cancelled job or a resubmission of the same root continues
-where it stopped; updates already saved are not trained again.
-
-```bash
-# Create the campaign (CPU, no job). The training flags are the same as run_ppo_training.
-python -m launchers.run_ppo_campaign init --root /data/scratch/$USER/ppo/seed-050 --scene jwst --seed 50 \
-    --total-iterations 4000 --segment-iterations 400 --gpu-slices 4
-# Run it on long with the same slice count and a measured plan; resubmit the same command to continue.
-sbatch --gres=shard:4 --comment="$(jwst-gpu-plan comment plan.json)" -o /data/scratch/$USER/ppo/seed-050/job_%j.log \
-    sbatch/train_ppo_long.sbatch /data/scratch/$USER/ppo/seed-050
-python -m launchers.run_ppo_campaign status --root /data/scratch/$USER/ppo/seed-050
-python -m launchers.run_ppo_campaign curves --root /data/scratch/$USER/ppo/seed-050 --out /data/scratch/$USER/ppo/seed-050/curves.csv
-```
-
-Layout: `campaign.json` (request and target), `heartbeat.json` (progress and liveness), `segments/seg_NNN/`
-(an ordinary training run each, plus `segment.json`). **Retention:** `--retain-last N` keeps every segment final
-checkpoint plus the newest N periodic ones and deletes older periodic checkpoints after each segment; the default 0
-keeps every checkpoint. A sweep is one campaign root per seed. Code: `autonomous/ppo/campaign.py`.
-
 ## BC saved results and recovery demonstrations
 
 Each of the five result areas has its own **History** selector. Pick a dated Dashboard or CLI record to see
@@ -1472,49 +1297,45 @@ The training labels remain the teacher's clean commands, while history contains 
 to the actuator. Dataset manifests record the mode, seed and measured burst counts/steps. These initial
 settings need flight validation; they are not a guarantee of improved BC performance.
 
-### Regional coverage and comparison runs
+### Total NBV and fresh regional inspection
 
-New JWST/Solar runs use JWST v2 and regional survey guidance. Both telemetry.csv and episodes.csv put
-`mirror_coverage_fraction` and `sunshield_coverage_fraction` beside `unique_coverage_fraction`.
-Regional values estimate visible surface area; the whole-target value counts viewing directions. They need
-not reach the same percentage. Blank regional cells in old/Simple runs mean unavailable.
+Select **Total NBV** for the original whole-direction inspection. **Segment NBV** on JWST or Solar checks
+one/multiple/all of eight component families, one at a time. Each new regional command starts a fresh visit
+at zero even when historical coverage is already 100%. Each selected region must reach the threshold
+(95% by default); all complete then Hover. The stored mode token remains `segment_total_nbv`.
 
-For an ordinary-navigation comparison, use `survey_mode: "directional"` in a Dashboard/CLI JSON configuration,
-or CLI `--set 'survey_mode="directional"'`. For a new BC workflow, use
-`--stage optimize --learning-set 'survey_mode="directional"'`. Set `regions` for the new behavior.
-Later BC stages inherit the teacher's mode. Old saved configurations/checkpoints retain directional navigation;
-regional BC behavior needs new demonstrations/training. Existing safety gates remain unchanged.
-Solar v3 supplies the background ephemeris by default. External forces require the separate
-**Solar orbital dynamics** option described below; selecting the Solar scene alone does not enable them.
-
-### Choose a Scripted inspection target
-
-For JWST, Roman or Solar, choose **Inspection target** below **Run scene**:
-
-| Choice | What it does |
-| --- | --- |
-| Whole target (default) | Survey whole-target directions, then unseen regional surfaces. |
-| Mirror | Visit mirror observation points and aim at the mirror from the start of Inspection. |
-| Sunshield | Visit sunshield observation points and aim at the sunshield from the start of Inspection. |
-
-The same choice is available from the configured Windows PowerShell window through the unified CLI:
+During legal automatic Inspect/Hover, Dashboard and native Isaac provide **Start regional inspection**
+and **Switch to Total NBV**. Switch in either direction repeatedly, including before a regional task finishes.
+The old task keeps its completion/interruption outcome. Position, time, episode, fuel and original directional
+coverage are retained. Pause/Resume and an unfinished visit's Hover/Continue do not start a new visit.
 
 ```powershell
-& $python -m launchers.run_cli --host $ws --project $project --controller scripted --scene jwst --mode headless --inspection-target mirror
+& $python -m launchers.run_cli --host $ws --project $project --controller scripted --scene jwst --mode headless --inspection-mode segment_total_nbv --segment-regions mirror bus --segment-coverage-target 0.95
+
+# Existing flight: repeat these commands to switch in either direction.
+$run = "YOUR_FLIGHT_RUN_ID"
+& $python -m launchers.run_cli --host $ws --project $project --run-id $run --command inspection_task --command-arg mode=segment_total_nbv --command-arg regions=mirror,bus --command-arg coverage_target=0.95
+& $python -m launchers.run_cli --host $ws --project $project --run-id $run --command inspection_task --command-arg mode=total_nbv
 ```
 
-Replace `mirror` with `sunshield` or `whole`. Replace `headless` with `webrtc` for live viewing, or `jwst`
-with `roman` or `solar`. Existing GPU slices, time and output options still apply. Selecting a regional target
-explicitly enables regional guidance, including when opening an old saved configuration.
+Set `$run` to the running flight ID. Use `--inspection-mode total_nbv` to start with the original planner.
+Omitting `--segment-regions` selects all eight for a new regional flight. Global/aggregate Segment tasks are
+retired; new launches reject those saved settings instead of silently changing their meaning.
+The Dashboard chart's **Total coverage / Regional history / Current inspection** buttons only change the view.
+Total shows the original direction cycle and episode unique coverage. Regional history plots all eight
+cumulative component curves, including during Total flights. Regional inspection shows one fresh visit,
+with a history selector and a zero baseline. Historical coverage does not complete a revisit.
+The result panel and CLI share `gate.json` with Common, Total and Regional sections. Per-visit completion
+is separate from formal batch qualification; missing evidence and interrupted tasks never appear passed.
 
-The coverage card shows the selected region; its footer also shows whole-direction, mirror and sunshield
-coverage. CSVs preserve all three and add `inspection_target`. A regional flight does **not** need whole-target
-95% coverage. Its regional pass threshold is not set yet: `task_success` and `coverage_target` are blank/null,
-and `gate.json` reports `applicable: false` and `gate_green: null`. Safety violations, flight termination and
-partial results are still recorded. Unseen/hidden area is not deleted from the denominator.
+Add `--capture-semantic-gt` to a camera-enabled `--mode webrtc` flight for same-frame label output.
+The original two-region selector is retired; saved named selections migrate explicitly. Segment BC/PPO,
+Roman and Simple are not supported. Hidden geometry is retained in the denominator, so 95%/100% completion
+is not guaranteed. Normal flight/image output remains under `/data/scratch/<account>/jwst_output/`;
+visit metadata extends the output without changing Group 2 image labels. See [the full guide](SEGMENT_NBV.md)
+for formulas, task commands, schemas and GT export. This implementation is not a native 95% qualification.
 
-This selector currently applies to Scripted on labelled Group 1 scenes. Simple and BC remain whole-target;
-BC needs its own regional demonstrations, training and acceptance rules before enabling these mission choices.
+Solar continues using the pinned v3 background; optional external orbital forces remain separate.
 
 ## One-shot photos and automatic image folders
 
@@ -1594,7 +1415,7 @@ It adds published orbital gravity, Earth harmonics and solar radiation pressure,
 while retaining our Inspector mass, inertia, propulsion and speed limits. Control always uses target-relative
 position/velocity. JWST and Roman standalone scenes do not receive these forces.
 
-The CLI options below can be added to the PowerShell launch commands above after the shared setup:
+The CLI options below can be added to the PowerShell launch commands above after the CLI setup:
 
 ```text
 --controller scripted --scene solar --mode headless --set solar_dynamics=true
@@ -1618,3 +1439,62 @@ passed 91 and 96 checks, with no failures and two skips each. This replaces the 
 that had not started the updater. Failed launches now expose the underlying exception and return a
 nonzero status. Longer controller stability and PhysX-versus-RK4 station keeping remain unverified;
 do not treat this short test as completed G3-05 acceptance.
+
+<a id="shared-source-and-personal-outputs"></a>
+## Runtime and output notes
+
+
+This local guide runs the existing personal package at
+/home/hzhang/jwst_inspect/autonomous/src/jwst_code. Dashboard and CLI use the same package.
+After updating its code, stop and restart an existing Dashboard API.
+Keep any custom output-root setting the same for startup, stop and later task commands.
+
+New results belong to the executing account: `/data/scratch/<account>/jwst_output` by default.
+Dashboard and CLI use this same root. Numerical flight results are under
+`scripted/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics`, or
+`<policy>/flights/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics` for learned policies.
+BC learning stages use `bc/learning`, reusable models use `bc/model`, resource profiles use
+`gpu/profiles`, and Group 2 images/handoffs use `group2/`. All are below the selected output root.
+The API session remains private to its owner under `service/api`; common source does not share
+another account's live controls or private history. Existing saved results remain in their original
+locations. To share results, explicitly select a team-readable per-account or per-run directory owned by your
+account with `--output` (or `JWST_OUTPUT_ROOT` for both entries); use that same root for later
+status/history/control commands. Dashboard requires its output root to be owned by the executing account.
+Saved dataset, teacher and model paths must also be readable by the executing account.
+
+Both entries use the same configuration validation, task managers, Slurm submission and result layout.
+Headless and WebRTC are flight modes within either entry. You do not need to submit `sbatch` jobs manually.
+The `.sh` / `.sbatch` files and native Python workers remain internal runtime dependencies.
+
+Shared settings live in `interface/run_config.py` and `interface/learning_requests.py`; BC training
+uses the unified CLI below. `p3_train.py` provides training functions rather than a separate command.
+Both entries call `interface/flight_tasks.py` and `interface/learning_tasks.py`. Use CLI named options
+or `--set FIELD=JSON` for run settings, and named BC options or `--learning-set FIELD=JSON` for learning
+settings; these go through the same validation as the Dashboard. `--dry-run` prints the resolved request
+without submitting a job.
+
+Use the matching package version on your computer and the workstation. The CLI does not upload source,
+assets, datasets or models. Flight qualification still depends on each saved flight's result, not its
+code or package checks.
+
+The workstation also needs the fixed runtime snapshot at
+`/data/groups/autonomous/runs/g3_runtime_20261003`. Dashboard and CLI select it automatically through
+`interface/runtime_assets.json`; do not point normal runs back to an upstream `current` release.
+It holds the JWST, Roman and Inspector assets, complete Solar inputs, and the three Group 2 capture
+files (Factory renderer, label helper and schema). It does not enable a Group 2 neural perception model.
+The snapshot contains 429 files, about 3.94 GB, and stays outside the Git source tree. Other accounts
+on this workstation can use the same readable snapshot. Another workstation needs the matching snapshot
+installed as well as the code and Python dependencies. Missing or changed files stop startup clearly.
+The vehicle baseline in `interface/group1/asset_lock.json` stays unchanged for existing BC contracts;
+this resource lock does not freeze the shared Isaac/Python environment or other platform services.
+
+New Scripted flights default to **JWST / Group 1, one episode, 8,000 steps, continuous inspection on,
+seed 20260904 and display stride 4**. Physics/control steps are 0.1 seconds; 8,000 steps represent
+13 minutes 20 seconds of simulation, not a guaranteed wall-clock duration. Explicit saved settings
+and BC teacher/model lineage can supply different values.
+
+Ordinary single-environment Scripted and BC flights use CPU simulation and policy inference by default.
+GPU rendering and the
+Slurm allocation remain in place; PPO playback and BC/PPO model training still use CUDA. The commands
+below select the flight default automatically. Actual devices are saved in `metrics/manifest.json`
+as `runtime.simulation_device` and `runtime.policy_device`.

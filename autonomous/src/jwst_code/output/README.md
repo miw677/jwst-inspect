@@ -23,6 +23,7 @@ and complete output details.
 |   |-- manual_capture/<scripted-flight-id>/
 |   `-- u2_handoff/{scripted,bc}/<run-id>/  # delivery records, separate from image retention
 |-- gpu/profiles/                        # reusable resource measurements
+|-- qualify/<head>_<time>/               # qualification logs and per-flight results
 `-- service/api/                         # API state and logs
 ```
 
@@ -39,3 +40,11 @@ Current managed image capture is Scripted-only; existing BC image archives remai
 Downloaded samples may contain only selected images. Their download manifests and original metadata
 describe what was copied and retain workstation paths as provenance. Missing sampled images are not
 new capture failures. Generated results are excluded from Git; this README is the tracked exception.
+
+Each flight's numerical bundle contains telemetry, episode summaries, a manifest and one three-part gate.
+Regional flights also retain `inspection_tasks.json`; supported geometry is recorded in
+`surface_samples.json` and `surface_samples.npz`, even for eligible Total flights. The telemetry keeps all
+eight cumulative component fractions and the independent fresh-visit fraction. Optional propulsion and
+Solar dynamics ledgers remain separate files. CLI and Dashboard list the actual available downloads.
+The qualification tool's optional team publication still uses its explicit shared destination; changing
+the personal default root does not migrate older results or publish ordinary flight outputs.

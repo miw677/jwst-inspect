@@ -1,5 +1,23 @@
 # Group 2 Data Interface
 
+## Component GT extension — 2026-10-15
+
+Opt-in `capture.semantic_gt` adds same-frame fine semantic GT and a stable eight-family ID mask to the
+existing RT/PT capture. Metadata is `group3-live-capture-v3` for GT captures; RGB-only capture retains v2.
+The full image is labelled, independent of selected inspection regions. Background 0 and inspector 9
+remain separate from the eight target families; the supplemental ID mask reserves 255 for unlabelled pixels.
+`flight_data.csv` appends task/coverage context, four GT paths, taxonomy and GT verification fields.
+Automatic/manual storage publishes the entire file set atomically after physics-freeze validation.
+
+`component_gt.py` owns the temporary USD semantic layer, mapping validation and portable Factory export.
+Existing pinned Factory files and dependency hashes remain unchanged. The published Group 2 reader at
+139a127 loaded four actual native frames through `index_factory`, color decoding and `SegDS`; this is
+format evidence, not model or navigation qualification. Its UNLABELLED-to-background behavior remains
+unchanged; the extra ID mask preserves ignore 255 for consumers that explicitly support it.
+
+See [SEGMENT_NBV.md](../../SEGMENT_NBV.md) for filenames, taxonomy, export commands, seed-grouped splits,
+coverage semantics and the separation between supervision output and truth navigation.
+
 **Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
 refer to records outside this package. Those records are not included in a `jwst_code` checkout;
 the package documentation and source links remain clickable.

@@ -45,6 +45,44 @@ def test_old_scene_directory_remains_readable_without_migration(tmp_path):
     assert not (folder.parent/'metrics').exists()
 
 
+@pytest.mark.parametrize('layout', ['cli', 'dashboard'])
+def test_result_views_and_downloads_share_gate_and_regional_artifacts(tmp_path, layout):
+    """CLI and Dashboard expose the same saved verdict, visit ledger and geometry evidence."""
+    run_id = 'd' * 32
+    folder = tmp_path / run_id / 'group1'
+    folder.mkdir(parents=True)
+    atomic_json(folder.parent / 'comparison.json', {
+        'id': run_id, 'created_at': 1, 'children': [
+            {'scene': 'group1', 'id': run_id + '_group1', 'state': 'completed', 'job_id': '123'}]})
+    gate = {'schema': 'jwst-gate-v2', 'run_id': run_id, 'sections': {'regional': {'status': 'passed'}}}
+    tasks = {'schema': 'jwst-inspection-tasks-v2', 'run_id': run_id,
+             'tasks': [{'episode_id': 1, 'inspection_task_id': 1}]}
+    atomic_json(folder / 'manifest.json', {'run_id': run_id})
+    atomic_json(folder / 'gate.json', gate)
+    atomic_json(folder / 'inspection_tasks.json', tasks)
+    payloads = {'telemetry.jsonl': b'{"step":1}\n', 'propellant_ledger.csv': b'step,fuel\n1,0.1\n',
+                'surface_samples.json': b'{"sample_count":4096}', 'surface_samples.npz': b'geometry'}
+    for name, data in payloads.items():
+        (folder / name).write_bytes(data)
+    manager = FlightTasks(tmp_path, layout=layout)
+    child = manager.get(run_id)['children'][0]
+    assert child['gate'] == gate and child['inspection_tasks'] == tasks
+    assert set(child['available_artifacts']) == set(payloads) | {'gate.json', 'inspection_tasks.json', 'manifest.json'}
+    for name, data in payloads.items():
+        assert manager.artifact_path(run_id, 'group1', name).read_bytes() == data
+    with pytest.raises(FileNotFoundError, match='not yet available'):
+        manager.artifact_path(run_id, 'group1', 'episodes.csv')
+    with pytest.raises(ValueError, match='Invalid artifact'):
+        manager.artifact_path(run_id, 'group1', '../control.json')
+    atomic_json(folder / 'inspection_tasks.json', {**tasks, 'run_id': 'another-flight'})
+    with pytest.raises(ValueError, match='history run_id differs'):
+        manager.get(run_id)
+    atomic_json(folder / 'inspection_tasks.json', tasks)
+    atomic_json(folder / 'gate.json', {**gate, 'run_id': 'another-flight'})
+    with pytest.raises(ValueError, match='Gate run_id differs'):
+        manager.get(run_id)
+
+
 def capture(scope, run, *, cadence=10, keep=3, episode=1, archive=True, central=False):
     image_root = scope/run if central else scope/run/'group2_capture'
     storage = Group2Storage(image_root, retention_root=scope,

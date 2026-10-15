@@ -48,7 +48,8 @@ function formFixture(scene='group1') {
   }));
   const elements=new Map();
   const $=selector=>{
-    if(!elements.has(selector))elements.set(selector,{value:'',checked:false,selectedOptions:[{textContent:'Test scene'}]});
+    if(!elements.has(selector))elements.set(selector,{value:'',checked:false,selectedOptions:[{textContent:'Test scene'}],
+      replaceChildren:(...children)=>{elements.get(selector).children=children;}});
     return elements.get(selector);
   };
   for(const [path,id] of Object.entries(bindings)){
@@ -58,10 +59,12 @@ function formFixture(scene='group1') {
   elements.set('#ja-rotation',rangeField(5,10,.01,10));
   $('#ja-scene-select').value=scene==='simple'?'simple':'jwst';
   const config={scene,controller:'scripted',checkpoint:'',episode_length_steps:8000,group1_scene_mode:'jwst',
+    inspection_mode:'total_nbv',segment_regions:['mirror','structure','sunshield','bus','solar_array','antenna','sensor','mli'],
     mission:{velocity_limit_mps:.8,max_thrust_n:8,max_torque_nm:6,angular_velocity_limit_radps:Math.PI/18},
     scripted:{approach_speed_mps:.6,orbit_speed_mps:profiles[scene].inspection_default_mps,abort_speed_mps:.8},
     capture:{enabled:false,archive:false,cadence_steps:100,keep_by_cadence:{100:1},factory_root:''},stream:false};
   const context=vm.createContext({$, $$:()=>[],controlSliderState,bindings,motionProfiles:profiles,previousScene:scene,
+    document:{createElement:()=>({dataset:{},append(){}}),createTextNode:text=>({textContent:text})},
     defaults:config,capabilities:{},configuredSteps:c=>c.episode_length_steps,
     getPath:(obj,path)=>path.split('.').reduce((obj,key)=>obj?.[key],obj),
     rotationExact:Math.PI/18,rotationDirty:false,policy:'scripted',view:scene,inheritedFlightSettings:{},
@@ -92,6 +95,14 @@ for(const scene of ['group1','simple']){
   form.context.formChanged();
   assert.deepEqual(form.values(),[.6,target==='group1'?.5:.65,.8]);
   assert.equal(Number(form.$('#ja-command-orbit').step),target==='group1'?.1:.01);
+}
+{
+  const form=formFixture();
+  form.context.configToForm({...form.config,inspection_mode:'segment_total_nbv',
+    segment_planning_mode:'global',segment_completion_rule:'aggregate'});
+  assert.equal(form.context.inheritedFlightSettings.segment_planning_mode,'global');
+  assert.equal(form.context.inheritedFlightSettings.segment_completion_rule,'aggregate',
+    'Loading archived settings must reach backend migration validation rather than silently changing task semantics');
 }
 
 // An active CLI flight initially selected from history must replace default stream/capture checkboxes.

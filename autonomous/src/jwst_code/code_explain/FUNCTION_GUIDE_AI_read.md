@@ -945,7 +945,7 @@ state and camera geometry stay shared. This visual preset does not change the So
 
 ### 3.19. Regional surface survey and Solar v3 adapters
 
-Core visibility, coverage and safe-shell selection live in `surface_survey.py`. Group 1 adapters only read
+Core optical visibility and measurement live in `surface_survey.py`; component view selection lives in `segment_nbv_planner.py`. Group 1 adapters only read
 semantic geometry, optical calibration and published background ephemeris. See README for metric assumptions.
 
 **autonomous/environment/surface_survey.py**
@@ -954,13 +954,11 @@ semantic geometry, optical calibration and published background ephemeris. See R
 | --- | ---: | --- |
 | `TriangleVisibility.__init__` | 23 |  |
 | `TriangleVisibility.clear` | 48 | Return one unobstructed-segment flag per origin/target pair, using two-sided occluders. |
-| `SurveyGeometry.from_triangles` | 111 | Area-stratify current labelled triangles; sample both regions independently and reproducibly. |
+| `SurveyGeometry.from_triangles` | 111 | Area-stratify current labelled triangles; sample each configured region independently with triangle/barycentric provenance. |
 | `SurfaceSurvey.__init__` | 160 |  |
 | `SurfaceSurvey.reset` | 185 | Clear only selected episodes; scene sampling and the static visibility tree are shared. |
-| `SurfaceSurvey.fractions` | 192 | Return cumulative area estimates (N, 2); hidden surfaces are not removed from the denominator. |
+| `SurfaceSurvey.fractions` | 192 | Return cumulative area estimates (N, regions); hidden surfaces are not removed from the denominator. |
 | `SurfaceSurvey.observe` | 198 | Count inspection/hover views inside the optical frustum at at most 2 cm per physical sensor pixel. |
-| `SurfaceSurvey.plan` | 221 | Visit selected surfaces immediately for regional missions; whole-target missions first meet the directional floor. |
-| `SurfaceSurvey.guidance` | 255 | Return shell directions and surface aim points; selected-region Hover retains optical aim without navigation. |
 
 **interface/group1/group1_survey.py**
 
@@ -1205,7 +1203,7 @@ context decisions, rather than separate Dashboard and CLI rules.
 | `defaults` | Function | 86 | Return an independent JSON-ready configuration, with motion fields linked by core formulas. |
 | `scripted_defaults` | Function | 94 | Read supported Scripted values from the core, applying the shared Inspector baseline when selected. |
 | `motion_profiles` | Function | 103 | Expose scene-specific physical inputs to the UI; all limits derive from the same core configuration. |
-| `validate_config` | Function | 131 | Validate v8 scene ranges and speed relationships; preserve explicit historical run values and v7 omitted-field defaults. |
+| `validate_config` | Function | 131 | Validate v9 mode choices and scene ranges and speed relationships; preserve explicit historical run values and v7 omitted-field defaults. |
 | `describe_policies` | Function | 166 | Describe all policy buttons and implemented forms without importing native engines or models. |
 | `native_form_fields` | Function | 180 | Describe native fields from shared scene ranges, selected speed ceilings and command grids. |
 | `load_config` | Function | 218 | Read one UTF-8 JSON file and validate its contents without checking workstation asset existence. |
@@ -1833,7 +1831,7 @@ validation and selected/teacher tables; CSV fields and the 18-D state / 6-D acti
 `initial_exploration_sets()` owns the derived warm-up count shared by the API and authored studies.
 `control_grid()` resolves the scene's grids from `CONTROL_GRIDS`; `control_range()` resolves scene bounds
 and selected speed ceilings. `snap_control_value()` and `control_space()` apply these same rules to native
-values and descriptors. `DEFAULT_INSPECTION_SPEED_MPS` is 0.5. New run configs use v8; v7 stored values
+values and descriptors. `DEFAULT_INSPECTION_SPEED_MPS` is 0.5. New run configs use v9; v7 stored values
 and omitted-field defaults remain historical, while newly explicit CLI speed edits follow current rules.
 `teacher_control_space()` validates initial commands and the conditional search bounds.
 `validate_settings()` writes tuning-v8 settings for all 14 registered controls, including inspection speed.
@@ -2103,15 +2101,40 @@ uses JWST geometry/labels and is the only mode that starts the Solar display run
 validation retain artifact lineage; model physics/observation compatibility is checked before inference.
 GPU scheduling, control, recording and capture stay in their existing common owners.
 
-### Inspection target call boundaries — 2026-10-02
+### Inspection mode call boundaries — 2026-10-15
 
-`FreeFlyerConfig.inspection_target` is `whole`, `mirror` or `sunshield`. `run_config` owns shared
-Dashboard/CLI defaults and supported combinations. `SurfaceSurvey.plan` owns the region filter and revisit
-history; it never changes safety radii or coverage denominators. `InspectionEnvironment` forwards guidance
-and records the target. `build_telemetry_row`, `OnlineEpisodeMetrics` and `FlightRunRecorder` keep regional
-completion unassessed while preserving safety counts. `compute_gate_summary` cannot certify a regional or
-mixed-target batch. BC contract/search/assessment guards prevent accidental use with whole-target models.
+`run_config` owns shared Total/regional mode, regions and threshold validation. New regional tasks require
+sequential/per-region; old global/aggregate settings are rejected for launch while historical result readers
+retain their meaning. `normalize_inspection_command()` is the common CLI/Dashboard/Isaac command contract:
+`mode=segment_total_nbv` with regions/target starts fresh visits; `mode=total_nbv` returns to original guidance.
+`SegmentTask` is immutable task intent. `replace_task()` creates new visit identities and clears only fresh
+visit progress/planning attempts. `SegmentNBVPlanner.update()` selects safe-shell poses using this visit's
+missing samples and requires each selected region to finish, independently of historical surface coverage.
+`telemetry()` exposes the fresh semantic marker, active mode, visit lifecycle/counts/fraction and historical
+eight-family fractions. `SurveyGeometry.visible_samples()` is shared by prediction and measurement;
+`SurfaceSurvey.observe(requested=...)` returns real current observations, including historically seen points
+required by a fresh visit, while keeping its episode-wide observed-bit ledger cumulative.
 
+`SegmentScriptedFlightController` dispatches by active mode, adds regional goal arrival braking and reuses
+the original Scripted guidance for Total. `InspectionEnvironment.request_inspection_task()` owns legal
+runtime switching in both directions; `flight_state()` exposes only available commands. Original direction
+coverage continues under its existing rules during regional flight. `flight_loop._consume_flight_command()`
+publishes authoritative delayed acknowledgements. Switching preserves episode/physics/safety state;
+Pause/Resume does not create another visit. Completion and no-valid-view use the existing physical Hover.
+
+Dashboard `telemetry.js` selects recorded Total or a specific fresh visit, retains task/visit boundary events
+during display decimation and preserves old cumulative-result interpretation. `charts.js` renders the
+visit zero baseline, target and start marker on the episode time axis. `app.js` keeps chart/history viewing
+separate from `inspection_task` commands; user chart selection survives polling.
+
+`component_gt.write_component_gt()` validates colors/classes and creates stable family masks.
+`ComponentSemanticLayer` attaches/removes anonymous runtime USD labels. `export_factory()` validates
+completed paired captures and writes portable Group 2 files plus seed-grouped splits/provenance.
+Existing `group2_capture`, storage and U2 recorders own capture lifetime, atomic storage and image indexing.
+`FlightRunRecorder.record_surface_samples()` writes the stable sample manifest. Telemetry v13, episode
+metrics v14 and task-history v2 retain fresh visits and previous task outcomes. Group 2 frame/flight-data/U2
+context receives the same pre-action visit metadata without changing semantic labels or masks. See
+[SEGMENT_NBV.md](../SEGMENT_NBV.md) for output locations, formulas, commands and qualification limits.
 
 ### 3.56. `interface/learning_requests.py`
 
@@ -2327,10 +2350,10 @@ USD/config references can change copied bytes without changing the original vehi
   of radius flags; a subscription alone did not enable reports under the CPU startup default.
 - `OnlineEpisodeMetrics._record_recovery()` counts outcomes by episode-local recovery identity. `append()`
   accumulates manual/automatic steps, contact steps/segments and sticky safety failure. Online and CSV replay
-  use the same implementation. Recorder v11/v12 exports retain these fields and accept prior headers.
+  use the same implementation. Telemetry v13 / episode v14 retain these fields and accept prior headers.
 - Native and browser controls use authoritative operator feedback. Manual commands are locked during
-  recovery; Pause/Stop remain available. Selected-target coverage labels and Cycle values share the same
-  whole/mirror/sunshield selection.
+  recovery; Pause/Stop remain available. The coverage card separates original Total direction cycles from
+  fresh regional visits, with historical surface coverage listed independently.
 
 ### `interface/isaac/isaac_contact_monitor.py`
 
@@ -2693,7 +2716,7 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 
 **Source:** [autonomous/environment/surface_survey.py](../autonomous/environment/surface_survey.py) · 364 lines · 15 functions
 
-**Responsibility:** Geometric regional coverage and safe-shell survey goals, independent of USD and the renderer.
+**Responsibility:** Geometric regional coverage and optical visibility, independent of USD and the renderer.
 
 **Function reference**
 
@@ -2702,18 +2725,14 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 | `TriangleVisibility.__init__` | Method | 32 | See the enclosing lifecycle contract. |
 | `TriangleVisibility.__init__.build` | Function | 41 | See the enclosing lifecycle contract. |
 | `TriangleVisibility.clear` | Method | 57 | Return one unobstructed-segment flag per origin/target pair, using two-sided occluders. |
-| `SurveyGeometry.from_triangles` | Method | 120 | Area-stratify current labelled triangles; sample both regions independently and reproducibly. |
+| `SurveyGeometry.from_triangles` | Method | 120 | Area-stratify current labelled triangles; sample each configured region independently with triangle/barycentric provenance. |
 | `SurfaceSurvey.__init__` | Method | 170 | See the enclosing lifecycle contract. |
 | `SurfaceSurvey.reset` | Method | 195 | Clear only selected episodes; scene sampling and the static visibility tree are shared. |
-| `SurfaceSurvey.fractions` | Method | 202 | Return cumulative area estimates (N, 2); hidden surfaces are not removed from the denominator. |
+| `SurfaceSurvey.fractions` | Method | 202 | Return cumulative area estimates (N, regions); hidden surfaces are not removed from the denominator. |
 | `SurfaceSurvey.observe` | Method | 208 | Count inspection/hover views inside the optical frustum at at most 2 cm per physical sensor pixel. |
-| `SurfaceSurvey.plan` | Method | 232 | Visit selected surfaces; whole-target flights first satisfy their directional coverage floor. |
-| `SurfaceSurvey.guidance` | Method | 267 | Return shell directions and aim points; regional Hover retains the selected surface aim. |
 | `TensorSurfaceSurvey.__init__` | Method | 285 | See the enclosing lifecycle contract. |
 | `TensorSurfaceSurvey.fractions` | Method | 302 | Use the same full-area denominator for every environment and region. |
 | `TensorSurfaceSurvey.observe` | Method | 306 | Evaluate the same optical thresholds and BVH endpoints for the complete active batch. |
-| `TensorSurfaceSurvey.plan` | Method | 328 | Update independent locked goals with the original reach, revisit and timeout rules. |
-| `TensorSurfaceSurvey.guidance` | Method | 358 | Keep guidance and sample selection on the same device as the flight state. |
 
 ### 3.72. `autonomous/environment/surface_visibility_gpu.py`
 
@@ -2849,3 +2868,18 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 | `ProcessCasePublisher.install_stop_handlers.request_stop` | Function | 38 | See the enclosing lifecycle contract. |
 | `ProcessCasePublisher.close` | Method | 46 | Restore application-owned signal handlers after this flight releases its checkpoint publisher. |
 | `ProcessCasePublisher.publish` | Method | 52 | Snapshot finalized metrics and one dataset shard without closing the ongoing native flight. |
+
+## Three coverage views and gate contract — 2026-10-15
+
+| Owner / entry | Contract |
+| --- | --- |
+| `metrics.load_inspection_history` | Validate optional v1/v2 history and match v2 run identity before replay/publication. |
+| `OnlineEpisodeMetrics.summary` | Preserve original CSV metrics; attach JSON-only mode, visit and Hover evidence. |
+| `metrics.compute_regional_gate` | Verify fresh counts, thresholds, command history and completion; never use historical coverage. |
+| `metrics.compute_gate_summary` | Return Common/Total/Regional sections and preserve legacy pure Total checks. |
+| `recorder._build_run_gate` | Apply full-run qualification eligibility separately from section/task outcomes. |
+| `recorder._copy_surface_samples` | Preserve verified sample/candidate geometry on export; reject incompatible merged geometry. |
+| `FlightTasks.get` / `artifact_path` | Share saved verdicts and checked available files between CLI and Dashboard. |
+| `telemetry.regionHistorySeries` / `regionLabel` | Build eight independent cumulative chart series and component labels. |
+| `gate_view.renderGate` / `regionalGateRows` | Display saved sections and task/visit results without recomputing acceptance. |
+| `qualify.read_run` / `compare_additive_schema` | Preserve component evidence and explicitly distinguish byte vs original-field equality. |

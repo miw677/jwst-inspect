@@ -94,6 +94,7 @@ class _IsaacFlightRun:
         self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
         self.handoff = self.captured_frame = None
         self.case_publisher = None
+        self.episode_id = None
         self.automatic_capture = self.photo_available = self.diagnostic_saved = False
         self.dataset_status, self.dataset_error = "failed", ""
 
@@ -168,6 +169,10 @@ class _IsaacFlightRun:
             from interface.isaac.isaac_flight_controls import IsaacFlightControls
             self.flight_panel = IsaacFlightControls(self.control, config=self.run_config, session=self.session)
         self.recorder = FlightRunRecorder(self.args, self.environment.mission_cfg)
+        core = getattr(self.environment, "task", None)
+        planner = getattr(core, "segment_planner", None)
+        if planner is not None:
+            self.recorder.record_surface_samples(core.surface_survey.geometry, planner)
         self.learning.start_recording(
             self.controller, self.recorder, self.run_config, mission=self.environment.mission_cfg,
         )
@@ -260,6 +265,7 @@ class _IsaacFlightRun:
 
     def on_episode_start(self, episode, seed):
         """Reset background time, warm up the first overview and start capture; return False on warm-up stop."""
+        self.episode_id = episode
         if self.solar_scene is not None:
             self.solar_scene.update(0.0)
         if episode == 1 and self.viewport is not None:
@@ -301,6 +307,7 @@ class _IsaacFlightRun:
                     true_state=self.environment.get_true_state(), phase=self.environment.flight_state()["phase"],
                     manual=True, context={"run_id": self.args.run_id, "controller": self.args.controller,
                                           "control_mode": control_mode,
+                                          "inspection": self._capture_inspection_context(),
                                           "telemetry": str(Path(self.args.out_dir) / "telemetry.csv"),
                                           "request_id": request["id"]},
                 )
@@ -315,9 +322,16 @@ class _IsaacFlightRun:
                 self.captured_frame = self.group2_capture.capture(
                     episode=episode, seed=seed, step=step, dt_s=self.environment.step_dt,
                     true_state=self.environment.get_true_state(), phase=self.environment.flight_state()["phase"],
+                    context={"inspection": self._capture_inspection_context()},
                 )
             finally:
                 self.control.publish_capture(force=True, busy=False)
+
+    def _capture_inspection_context(self):
+        """Copy pre-action coverage/task facts, never the later action's post-state coverage."""
+        from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS
+        state = self.environment.flight_state()
+        return {key: state.get(key, default) for key, default in SEGMENT_TELEMETRY_DEFAULTS.items()}
 
     def on_transition_start(self, episode, seed, step, inputs, action, *, control_mode):
         """Record the already selected input/command; never rebuild an observation or query a policy."""
@@ -367,6 +381,10 @@ class _IsaacFlightRun:
         self.dataset_status = "failed"
         self.dataset_error = str(exc)
         if self.recorder is not None and not self.recorder.closed:
+            core = getattr(self.environment, "task", None)
+            if getattr(core, "segment_planner", None) is not None and self.episode_id is not None:
+                core.finish_inspection_tasks("failed")
+                self.recorder.record_inspection_tasks(self.episode_id, core.get_inspection_history())
             recovery = self.environment.note_runtime_failure(str(exc))
             if self.manual_controller is not None:
                 recovery["manual_assisted"] = self.manual_controller.status()["manual_assisted"]
@@ -455,7 +473,9 @@ def run_interactive_session(args, config, application, run_flight):
             from interface.run_config import REWARD_RANGES
             fresh = vars(args).copy()
             for key in (*CONTROL_PARAMETERS, *("reward_" + name for name in REWARD_RANGES),
-                        "inspection_target", "angular_speed_limit", "capture", "capture_archive",
+                        "inspection_target", "inspection_mode", "segment_regions", "segment_planning_mode",
+                        "segment_completion_rule", "segment_coverage_target", "angular_speed_limit", "capture", "capture_archive",
+                        "capture_semantic_gt",
                         "episodes", "seed", "max_steps", "continuous"):
                 fresh.pop(key, None)
             fresh.update(config_edits=[], run_config="", group2_save_mode=None, legacy_capture_storage=False)
@@ -569,6 +589,7 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
         storage_root=args.group2_storage_root, save_mode=args.group2_save_mode,
         retention_root=args.group2_retention_root, keep_episodes=args.group2_keep_episodes,
         automatic_enabled=automatic, manual_root=manual_root,
+        semantic_gt=bool(run_config and run_config["capture"].get("semantic_gt", False)),
         **storage_options,
     )
     try:

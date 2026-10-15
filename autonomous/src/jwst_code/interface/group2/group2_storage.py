@@ -16,6 +16,8 @@ import stat
 import tempfile
 import time
 import uuid
+from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS
+from interface.group2.component_gt import GT_FIELDS, capture_file_fields
 
 
 # ---- Storage layout and export contracts ------------------------------------------------------
@@ -39,6 +41,8 @@ CSV_COLUMNS = (
     "inspector_profile", "inspector_spec_sha256", "factory_sha256", "body_world_pose_xyzw_gt",
     "camera_world_transform_gt", "camera_in_body_transform", "matrix_convention", "camera_look_at_semantics",
 )
+CSV_COLUMNS += (*tuple(SEGMENT_TELEMETRY_DEFAULTS), *tuple(GT_FIELDS), "taxonomy_version", "semantic_gt_verified",
+                "semantic_gt_renderer", "visible_pixel_count", "ignore_pixel_count")
 STATE_FIELDS = (
     ("position_m", 3), ("quaternion_xyzw", 4),
     ("linear_velocity_mps", 3), ("angular_velocity_radps", 3),
@@ -145,7 +149,7 @@ class Group2Storage:
         self.incoming.mkdir()
         return self.incoming
 
-    def commit_pair(self, record: dict, *, realtime_rgb, pathtraced_rgb) -> dict:
+    def commit_pair(self, record: dict, *, realtime_rgb, pathtraced_rgb, **semantic_files) -> dict:
         """Validate and publish a complete pair, append its archive row, then recycle live files."""
         if self._lock is None or self.episode is None:
             raise RuntimeError("No active storage episode")
@@ -154,7 +158,14 @@ class Group2Storage:
             raise ValueError("Captured control steps must strictly increase within an episode")
         if any(record[key] != self.episode[key] for key in ("episode_id", "seed")):
             raise ValueError("Frame does not belong to the active episode")
-        sources = {"realtime_rgb": Path(realtime_rgb), "pathtraced_rgb": Path(pathtraced_rgb)}
+        if set(semantic_files) - GT_FIELDS.keys():
+            raise ValueError("Unexpected semantic capture files")
+        record = {**record, **{key: str(value) for key, value in semantic_files.items()}}
+        fields = capture_file_fields(record)
+        sources = {"realtime_rgb": Path(realtime_rgb), "pathtraced_rgb": Path(pathtraced_rgb),
+                   **{key: Path(value) for key, value in semantic_files.items()}}
+        if set(sources) != set(fields):
+            raise ValueError("Semantic files must be supplied with the complete capture")
         for path in sources.values():
             path = validate_storage_path(self.root, path)
             if not path.is_relative_to(self.incoming) or not path.is_file() or not path.stat().st_size:
@@ -178,7 +189,7 @@ class Group2Storage:
                 "path_lifetime": "live cache; archive availability requires checking archive_record",
             },
         )
-        record.update({key: str(live_pair / name) for key, name in RGB_FIELDS.items()})
+        record.update({key: str(live_pair / name) for key, name in fields.items()})
 
         # A complete archive and live directory must exist before latest.json points to them.
         self._publish_pair_files(record, sources, live_pair, archive_pair)
@@ -287,16 +298,17 @@ class Group2Storage:
         pending = self.live / "pending"
         self._remove_storage_path(pending)
         pending.mkdir()
-        for key, name in RGB_FIELDS.items():
+        fields = capture_file_fields(record)
+        for key, name in fields.items():
             sources[key].replace(pending / name)
         _write_json_atomic(pending / "frame.json", record)
         if archive_pair:
             archive_pending = self.live / "archive_pending"
             self._remove_storage_path(archive_pending)
             archive_pending.mkdir()
-            for name in RGB_FIELDS.values():
+            for name in fields.values():
                 shutil.copyfile(pending / name, archive_pending / name)
-            archived_record = dict(record, **{key: str(archive_pair / name) for key, name in RGB_FIELDS.items()})
+            archived_record = dict(record, **{key: str(archive_pair / name) for key, name in fields.items()})
             _write_json_atomic(archive_pending / "frame.json", archived_record)
             archive_pending.rename(archive_pair)
         pending.rename(live_pair)
@@ -394,7 +406,7 @@ def flight_data_row(record: dict) -> list:
     row = [step, seconds, f"{folder}/rgb_rt.png", f"{folder}/rgb_pt.png", *values,
            record.get("episode_id"), record.get("phase", "unknown")]
     for key in CSV_COLUMNS[len(row):]:
-        value = record.get(key)
+        value = f"{folder}/{GT_FIELDS[key]}" if key in GT_FIELDS and key in record else record.get(key)
         if isinstance(value, (dict, list, tuple, bool)):
             value = json.dumps(value, allow_nan=False, separators=(",", ":"))
         row.append(value)
@@ -456,7 +468,10 @@ def export_episode(episode_dir) -> Path:
                 row = flight_data_row(record)
                 if folder.name != f"step_{row[0]:08d}" or row[0] <= previous_step:
                     raise ValueError(f"Frame directory and control step disagree: {folder}")
-                for relative in row[2:4]:
+                relatives = [*row[2:4], *(row[CSV_COLUMNS.index(key)] for key in GT_FIELDS
+                                         if record.get(key))]
+                capture_file_fields(record)  # Reject partial GT records before replacing the table.
+                for relative in relatives:
                     image = validate_storage_path(root, root / relative)
                     if not image.is_file() or not image.stat().st_size:
                         raise ValueError(f"Missing or empty archived image: {image}")

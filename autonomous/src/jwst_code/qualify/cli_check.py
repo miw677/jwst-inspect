@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from qualify.slurm import DEFAULT_ACTIVATE, cpu_step_argv, run_command
+from interface.run_config import VERSION as RUN_CONFIG_VERSION
 
 CLI = "python -m launchers.run_cli --local"
 
@@ -43,8 +44,9 @@ def check_answer(name: str, output: Any) -> str | None:
         return None if isinstance(output, dict) and "can_launch" in output else "no JSON with can_launch"
     if name == "dry-run-scripted-headless":
         config = output.get("config", {}) if isinstance(output, dict) else {}
-        if config.get("schema") != "jwst-run-config-v8" or config.get("controller") != "scripted":
-            return "resolved configuration missing or not the scripted flight on schema jwst-run-config-v8"
+        if (not isinstance(config, dict) or config.get("schema") != RUN_CONFIG_VERSION
+                or config.get("controller") != "scripted"):
+            return f"resolved configuration missing or not the scripted flight on schema {RUN_CONFIG_VERSION}"
         return None
     if name == "list":
         return None if isinstance(output, list) else "no JSON list of tasks"

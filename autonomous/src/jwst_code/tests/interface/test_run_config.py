@@ -16,6 +16,39 @@ import math
 import pytest
 
 
+def test_fresh_region_config_has_one_workflow_and_preserves_original_total_default():
+    from interface.run_config import native_form_fields
+
+    config = validate_config({})
+    assert config["inspection_mode"] == "total_nbv"
+    assert config["inspection_task_semantics"] == "fresh_region_visit_v1"
+    assert mission_config(FreeFlyerConfig(), config).inspection_task_semantics == "fresh_region_visit_v1"
+    fields = {field["path"]: field for field in native_form_fields(config)}
+    assert fields["inspection_mode"]["choice_labels"] == ["Total NBV", "Segment NBV"]
+    assert "segment_planning_mode" not in fields and "segment_completion_rule" not in fields
+
+
+def test_retired_workflows_are_rejected_before_legacy_target_migration():
+    for target in ("whole", "mirror"):
+        for field, value in (("segment_planning_mode", "global"), ("segment_completion_rule", "aggregate")):
+            with pytest.raises(ValueError, match="retired"):
+                validate_config({"inspection_target": target, field: value})
+            with pytest.raises(ValueError, match="retired"):
+                FreeFlyerConfig(**{field: value})
+    with pytest.raises(ValueError, match="fresh_region_visit_v1"):
+        validate_config({"inspection_task_semantics": "historical_coverage"})
+
+
+def test_launcher_reports_retired_region_flags_and_keeps_them_out_of_help():
+    from launchers.run_autonomous import build_parser
+
+    parser = build_parser()
+    assert "--segment-planning-mode" not in parser.format_help()
+    assert "--segment-completion-rule" not in parser.format_help()
+    with pytest.raises(ValueError, match="retired"):
+        apply_to_args(parser.parse_args(["--segment-planning-mode", "global"]))
+
+
 def test_u2_recording_is_independent_of_headless_capture_and_rejects_non_boolean():
     assert defaults()['u2_handoff'] is False
     assert validate_config({'stream': False})['u2_handoff'] is False
@@ -223,7 +256,7 @@ def test_propulsion_values_reach_mission_and_scripted_config(tmp_path,thrust,spe
         supplied['scripted'][name] = min(supplied['scripted'][name], speed)
     # Start with stale derived defaults, as a caller editing a saved JSON may do.
     resolved=validate_config(supplied)
-    assert resolved['schema']=='jwst-run-config-v8'
+    assert resolved['schema']=='jwst-run-config-v9'
     assert resolved['mission']['max_torque_nm']==pytest.approx(torque)
     assert resolved['scripted']['braking_distance_m']==pytest.approx(distance)
     assert validate_config(resolved)==resolved

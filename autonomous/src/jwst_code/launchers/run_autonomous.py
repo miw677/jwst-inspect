@@ -407,8 +407,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target-usd", default="", help="Optional target-only USD replacement for the simple scene.")
     parser.add_argument(
         "--inspection-target", choices=("whole", "mirror", "sunshield"), default=None,
-        help="Scripted survey target; default whole. Regional coverage has no pass/fail threshold yet.",
+        help="Historical two-region selector; use --inspection-mode and --segment-regions for new tasks.",
     )
+    parser.add_argument("--inspection-mode", choices=("total_nbv", "segment_total_nbv"), default=None,
+                        help="Total NBV or fresh component-based Segment NBV (Scripted).")
+    parser.add_argument("--segment-regions", nargs="+", default=None,
+                        help="Component names: mirror structure sunshield bus solar_array antenna sensor mli.")
+    # Read legacy flags only to report an explicit migration error; new runs have one regional workflow.
+    parser.add_argument("--segment-planning-mode", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--segment-completion-rule", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--segment-coverage-target", type=float, default=None,
+                        help="Inclusive coverage fraction; 0.95 or 1.0 are typical thresholds.")
 
     # Gate exit status and optional overview diagnostic.
     parser.add_argument(
@@ -450,6 +459,8 @@ def build_parser() -> argparse.ArgumentParser:
     # Group 2 capture and retention follow Dashboard defaults when a viewport is active.
     parser.add_argument("--capture", action=argparse.BooleanOptionalAction, default=None,
                         help="Enable/disable RT/PT capture; headless does not capture viewport images.")
+    parser.add_argument("--capture-semantic-gt", action=argparse.BooleanOptionalAction, default=None,
+                        help="Save same-camera semantic colors, class labels and component-ID truth masks.")
     parser.add_argument("--capture-archive", action=argparse.BooleanOptionalAction, default=None,
                         help="Enable/disable saving each capture, matching the Dashboard switch.")
     parser.add_argument(

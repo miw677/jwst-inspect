@@ -168,6 +168,40 @@ def test_panel_press_release_focus_loss_and_teardown(monkeypatch, tmp_path):
         assert "Recovery failed" in panel._status.text and "Safety failed" in panel._status.text
         assert panel._motion_status.text == "Return timed out"
         assert not any(button.enabled for button in panel._mode_buttons.values())
+        # Task form edits are a draft; both live actions use the same durable inspection_task protocol.
+        region_state = {**live, "active": False, "inspection_mode": "total_nbv",
+                        "region_inspection_available": True, "recovery_state": "idle"}
+        control.publish_operator(region_state, force=True)
+        from autonomous.evaluation.artifact_io import atomic_json
+        atomic_json(tmp_path / "status.json", {"state": "running", "latest": region_state})
+        panel._on_frame(None)
+        assert panel._apply_task.enabled and not panel._resume_total.enabled
+        assert all(widget.enabled for widget in panel._segment_widgets)
+        assert not (tmp_path / "control.json").exists()
+        panel._set_region("bus", False)
+        assert not (tmp_path / "control.json").exists()
+        panel._apply_task.callbacks["clicked_fn"]()
+        requested = json.loads((tmp_path / "control.json").read_text())["flight_request"]
+        assert requested["parameters"]["mode"] == "segment_total_nbv"
+        assert "bus" not in requested["parameters"]["regions"]
+        region_state.update(inspection_mode="segment_total_nbv", phase="hover", inspection_task_status="completed")
+        control.publish_operator(region_state, force=True)
+        atomic_json(tmp_path / "status.json", {"state": "running", "latest": region_state})
+        panel._on_frame(None)
+        assert panel._apply_task.enabled and panel._resume_total.enabled
+        assert not panel._hover.enabled
+        panel._resume_total.callbacks["clicked_fn"]()
+        assert json.loads((tmp_path / "control.json").read_text())["flight_request"]["parameters"] == {
+            "mode": "total_nbv",
+        }
+        region_state.update(inspection_mode="total_nbv")
+        control.publish_operator(region_state, force=True)
+        panel._on_frame(None)
+        assert panel._hover.enabled, "A completed regional history cannot block Total's manual Hover resume"
+        FlightControl.request(tmp_path, "pause")
+        panel._on_frame(None)
+        assert not panel._apply_task.enabled and not panel._resume_total.enabled
+        FlightControl.request(tmp_path, "resume")
         control.publish_operator(live, force=True)
         control.publish_capture(force=True, state="running", available=True, episode_id=1)
         panel._on_frame(None)

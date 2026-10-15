@@ -17,6 +17,8 @@ class IsaacFlightControls:
         self.session = session
         self.config = deepcopy(config or {})
         self._config_widgets = []
+        self._segment_widgets = []
+        self._total_widgets = []
         self.control = control
         self.root = control.path.parent
         self._held = None
@@ -43,6 +45,10 @@ class IsaacFlightControls:
                                                 tooltip="Close Isaac and release this session's GPU")
                     self._stop = ui.Button("Stop & keep results", height=28, clicked_fn=lambda: self._send("stop"))
                     self._config_group(ui, "Scene & mission", expanded=True)
+                    self._apply_task = ui.Button("Start regional inspection", height=28,
+                                                 clicked_fn=self._apply_segment_task)
+                    self._resume_total = ui.Button("Switch to Total NBV", height=28,
+                                                   clicked_fn=lambda: self._send("inspection_task", mode="total_nbv"))
                     with ui.CollapsableFrame("Manual flight & camera direction", collapsed=True):
                         with ui.VStack(spacing=5):
                             with ui.HStack(height=28, spacing=5):
@@ -117,8 +123,10 @@ class IsaacFlightControls:
         self.config["scene"] = "simple" if scene == "simple" else "group1"
         self.config["group1_scene_mode"] = "jwst" if scene == "simple" else scene
         self.config["solar_dynamics"] = self.config.get("solar_dynamics", False) and scene == "solar"
-        if scene == "simple":
+        if scene in {"simple", "roman"}:
             self.config["inspection_target"] = "whole"
+            self.config["inspection_mode"] = "total_nbv"
+            self.config["capture"]["semantic_gt"] = False
         # A scene switch applies its actuator/gain/speed bounds together, on that scene's command grid.
         for key, bounds in control_space(self.config).items():
             section = self.config[bounds["section"]]
@@ -140,12 +148,25 @@ class IsaacFlightControls:
             value = self.config
             for key in path:
                 value = value.get(key, False) if isinstance(value, dict) else value
+            if field["kind"] == "multi_choice":
+                with ui.VStack(spacing=3):
+                    ui.Label(field["label"], height=20)
+                    for region in field["choices"]:
+                        with ui.HStack(height=24):
+                            widget = ui.CheckBox(width=24)
+                            widget.model.set_value(region in value)
+                            widget.model.add_value_changed_fn(lambda model, r=region: self._set_region(r, model.as_bool))
+                            ui.Label(region.replace("_", " "))
+                            self._config_widgets.append(widget)
+                            self._segment_widgets.append(widget)
+                            self._field_models.append((path, "region", region, widget.model))
+                continue
             with ui.HStack(height=26, spacing=6):
                 ui.Label(field["label"], width=190, word_wrap=True)
                 kind = field["kind"]
                 if kind == "choice":
                     choices = field["choices"]
-                    widget = ui.ComboBox(choices.index(value), *map(str, choices))
+                    widget = ui.ComboBox(choices.index(value), *field.get("choice_labels", list(map(str, choices))))
                     widget.model.add_item_changed_fn(lambda model, _, p=path, c=choices:
                                                      self._set_config(p, c[model.get_item_value_model().as_int]))
                 else:
@@ -156,6 +177,10 @@ class IsaacFlightControls:
                     widget.model.add_value_changed_fn(lambda model, p=path, g=getter:
                                                       self._set_config(p, getattr(model, g)))
                 self._config_widgets.append(widget)
+                if path[0].startswith("segment_"):
+                    self._segment_widgets.append(widget)
+                if path in (["mission", "coverage_half_angle_deg"], ["mission", "nbv_goal_tolerance_deg"]):
+                    self._total_widgets.append(widget)
                 self._field_models.append((path, kind, field.get("choices"), widget.model))
                 if path == ["solar_dynamics"]:
                     self._solar_field = widget
@@ -183,8 +208,20 @@ class IsaacFlightControls:
                 self.config["scripted"][name] = min(self.config["scripted"][name], maximum)
         if path[-1] in CONTROL_GRIDS:
             self._reload_fields()
-        if path == ["inspection_target"] and value != "whole":
-            self.config["survey_mode"] = "regions"
+
+    def _set_region(self, region, selected):
+        """Edit the component task draft; application still requires an explicit worker request."""
+        if self._syncing:
+            return
+        regions = set(self.config["segment_regions"])
+        regions.add(region) if selected else regions.discard(region)
+        from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
+        self.config["segment_regions"] = [name for name in SEGMENT_REGIONS if name in regions]
+
+    def _apply_segment_task(self):
+        """Submit the same task payload as CLI and Dashboard, leaving the live state to the worker."""
+        return self._send("inspection_task", mode="segment_total_nbv", regions=self.config["segment_regions"],
+                          coverage_target=self.config["segment_coverage_target"])
 
     def _reload_fields(self):
         """Reflect scene-dependent draft values without firing a second round of edits."""
@@ -194,7 +231,9 @@ class IsaacFlightControls:
                 value = self.config
                 for key in path:
                     value = value[key]
-                if kind == "choice":
+                if kind == "region":
+                    model.set_value(choices in value)
+                elif kind == "choice":
                     model.get_item_value_model().set_value(choices.index(value))
                 else:
                     model.set_value(value)
@@ -240,7 +279,7 @@ class IsaacFlightControls:
             FlightControl.request(self.root, command, **parameters)
             if command != "manual_input":
                 name = "automatic recovery" if command == "automatic" else command.replace("_", " ")
-                self._notice = "Requested " + name + (" · awaiting worker" if command in OPERATOR_COMMANDS else "")
+                self._notice = "Requested " + name + (" · awaiting worker" if command in OPERATOR_COMMANDS or command == "inspection_task" else "")
                 self._message.text = self._notice
             if command in {"manual", "automatic"}:
                 previous_ack = self.control.operator_status.get("last_command", {}).get("id")
@@ -347,6 +386,14 @@ class IsaacFlightControls:
 
     def _update_motion_lease(self, state, *, active, recovering):
         """Acknowledge worker decisions and revoke or renew only this focused panel's input lease."""
+        flight = state.get("last_flight_command", {})
+        identity = (flight.get("id"), flight.get("queued"))
+        if flight.get("command") == "inspection_task" and identity != getattr(self, "_last_task_ack", None):
+            self._last_task_ack = identity
+            self._notice = (flight.get("reason", "Task rejected") if not flight.get("accepted") else
+                            "Task queued · waiting for command delivery" if flight.get("queued") else
+                            "Total NBV applied" if flight.get("inspection_mode") == "total_nbv" else
+                            f"Regional task {flight.get('inspection_task_id')} applied")
         last = state.get("last_command", {})
         if last.get("id") and last["id"] != self._last_ack:
             self._last_ack = last["id"]
@@ -413,6 +460,9 @@ class IsaacFlightControls:
         self._mode_buttons["automatic"].enabled = active and not self._pending_mode
         self._hover.text = "Continue inspection" if phase == "hover" else "Hover"
         self._hover.enabled = running and not recovering and phase in {"inspect", "hover"}
+        if (state.get("inspection_mode") == "segment_total_nbv"
+                and state.get("inspection_task_status") == "completed" and phase == "hover"):
+            self._hover.enabled = False
         self._abort.text = "Return to inspect" if phase == "outer_orbit" else "Abort"
         self._abort.enabled = running and not recovering and phase in {"inspect", "hover", "outer_orbit"}
 
@@ -432,6 +482,19 @@ class IsaacFlightControls:
                 self._status.text += " · Safety failed"
         for widget in self._config_widgets:
             widget.enabled = idle and self.config.get("controller") == "scripted"
+        can_switch = (lifecycle == "running" and self.control.command() not in {"pause", "stop"}
+                      and state.get("phase") in {"inspect", "hover"} and not state.get("active")
+                      and recovery not in {"retreat", "return", "failed"})
+        can_apply = can_switch and state.get("region_inspection_available", False)
+        for widget in getattr(self, "_segment_widgets", []):
+            widget.enabled = can_apply or (idle and self.config.get("inspection_mode") == "segment_total_nbv")
+        for widget in getattr(self, "_total_widgets", []):
+            widget.enabled = idle and self.config.get("inspection_mode") == "total_nbv"
+        if hasattr(self, "_apply_task"):
+            self._apply_task.enabled = can_apply
+            self._apply_task.text = "Start regional inspection · from 0%"
+        if hasattr(self, "_resume_total"):
+            self._resume_total.enabled = can_switch and state.get("inspection_mode") == "segment_total_nbv"
         if hasattr(self, "_solar_field"):
             self._solar_field.enabled = idle and self.config.get("controller") == "scripted" and (
                 self.config.get("scene") == "group1" and self.config.get("group1_scene_mode") == "solar")

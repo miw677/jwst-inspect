@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from autonomous.environment.surface_survey import REGIONS, SurveyGeometry
+from autonomous.environment.segment_nbv_planner import SEGMENT_CLASSES, SEGMENT_REGIONS, TAXONOMY_VERSION
 from interface.group1.asset_baseline import asset_path
 
 
@@ -71,20 +72,33 @@ def read_target_meshes(stage, mount_prim):
         yield relative, semantic, triangles, bool(mesh.GetDoubleSidedAttr().Get())
 
 
-def read_surface_survey(stage, mount_prim, mission_origin_m, *, scene_mode="jwst", registry_path=None):
+def read_surface_survey(stage, mount_prim, mission_origin_m, *, scene_mode="jwst", registry_path=None,
+                        inspection_mode="total_nbv", enable_region_inspection=False):
     """Read target-specific labels and current meshes, plus the configured camera's true extrinsics."""
     from pxr import UsdGeom
 
     region_classes, provenance = _read_region_contract(scene_mode, registry_path)
+    names = REGIONS
+    if inspection_mode == "segment_total_nbv" or enable_region_inspection:
+        if scene_mode == "roman":
+            raise ValueError("Segment Total NBV currently requires the JWST eight-family geometry")
+        names, region_classes = SEGMENT_REGIONS, tuple(SEGMENT_CLASSES.values())
+        provenance.update(taxonomy_version=TAXONOMY_VERSION, region_classes=SEGMENT_CLASSES)
+    sample_order = tuple(name for name in (*REGIONS, *names) if name in names)
+    sample_order = tuple(dict.fromkeys(sample_order))
     triangles, labels, sidedness = [], [], []
-    mesh_paths = {name: [] for name in REGIONS}
+    mesh_paths = {name: [] for name in names}
+    triangle_spans, triangle_offset = [], 0
     for path, semantic, mesh, double_sided in read_target_meshes(stage, mount_prim):
         region = next((i for i, classes in enumerate(region_classes) if semantic in classes), -1)
         triangles.append(mesh - np.asarray(mission_origin_m))
         labels.extend([region] * len(mesh))
         sidedness.extend([double_sided] * len(mesh))
+        triangle_spans.append({"mesh_path": path, "semantic_class": semantic,
+                               "start": triangle_offset, "count": len(mesh)})
+        triangle_offset += len(mesh)
         if region >= 0:
-            mesh_paths[REGIONS[region]].append(path)
+            mesh_paths[names[region]].append(path)
     if not triangles:
         raise ValueError("No Group 1 target render geometry")
     camera_prim = stage.GetPrimAtPath(mount_prim + "/Inspector/InspectionCamera")
@@ -106,9 +120,11 @@ def read_surface_survey(stage, mount_prim, mission_origin_m, *, scene_mode="jwst
         np.concatenate(triangles), labels, sidedness,
         camera_rotation=camera_to_body[:3, :3].T, camera_offset_m=camera_to_body[3, :3],
         tan_half_fov=aperture / (2 * focal), focal_pixels=resolution * focal / aperture,
+        region_names=names, sample_order=sample_order,
         provenance={**provenance, "source_layers": source_layers,
                     "mesh_mapping": "current inherited semantic:class and composed mesh coordinates",
-                    "mesh_paths": mesh_paths, "sensor_resolution_px": resolution.tolist()},
+                    "mesh_paths": mesh_paths, "triangle_spans": triangle_spans,
+                    "sensor_resolution_px": resolution.tolist()},
     )
 
 

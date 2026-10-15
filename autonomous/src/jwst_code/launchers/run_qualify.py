@@ -1,21 +1,20 @@
-"""Qualify one checkout against the team baseline: tests, Haibin's CLI, and the gate flights byte for byte.
+"""Qualify one checkout against the team baseline: tests, the shared CLI and explicitly compared gate flights.
 
 Run on the workstation from any clone, under your own account; GPU work goes through Slurm. Examples:
 
   python -m launchers.run_qualify --level 1                       # the test suite on the CPU lane
-  python -m launchers.run_qualify --level 3                       # + CLI checks + nine flights + three smokes (~25 min)
+  python -m launchers.run_qualify --level 3                       # + CLI checks + nine flights + capability smokes
   python -m launchers.run_qualify --level 3 --full                # + the 100-seed gate on both scenes
   python -m launchers.run_qualify --level 3 --dry-run             # print every command, submit nothing
   python -m launchers.run_qualify --level 3 --tree ~/jwst_inspect_mr --branch jcirone/topic
 
-Outputs: /data/scratch/<you>/qualify/<head>_<time>/ (latest.json, summary.md, one directory per flight);
+Outputs: /data/scratch/<you>/jwst_output/qualify/<head>_<time>/ (latest.json, summary.md, one directory per flight);
 small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --no-publish. Exit code 0 GREEN,
 1 RED, 2 INCOMPLETE. The baseline is qualify/baseline.json; change it only through a merge request.
 """
 from __future__ import annotations
 
 import argparse
-import getpass
 import re
 import shlex
 import sys
@@ -30,6 +29,7 @@ if __package__ in (None, ""):
 from qualify import recipe, report, runs  # noqa: E402
 from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
+from interface.task_storage import default_output_root  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
     BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
@@ -46,7 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tree", default=str(PROJECT_ROOT.parents[2]), help="Repository checkout to qualify (default: this one).")
     parser.add_argument("--level", type=int, choices=(1, 2, 3), default=3)
     parser.add_argument("--full", action="store_true", help="Level 3 also flies the 100-seed gate on both scenes.")
-    parser.add_argument("--scratch", default=None, help="Output root (default /data/scratch/<user>/qualify).")
+    parser.add_argument("--scratch", default=None,
+                        help="Output root (default <shared output root>/qualify; honors JWST_OUTPUT_ROOT).")
     parser.add_argument("--branch", default=None, help="Branch name to record (default: the tree's current branch).")
     parser.add_argument("--publish", action=argparse.BooleanOptionalAction, default=True,
                         help="Copy the small files to the team folder when done.")
@@ -94,7 +95,7 @@ class Qualifier:
         self.tree = Path(args.tree).expanduser().resolve()
         self.identity = tree_identity(self.tree, execute=execute)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        scratch = Path(args.scratch) if args.scratch else Path(f"/data/scratch/{getpass.getuser()}/qualify")
+        scratch = Path(args.scratch) if args.scratch else Path(default_output_root(PROJECT_ROOT)) / "qualify"
         self.root = scratch / f"{self.identity['head'] or 'unknown'}_{stamp}"
         self.level = recipe.level(args.level, full=args.full)
         self.baseline = load_baseline()

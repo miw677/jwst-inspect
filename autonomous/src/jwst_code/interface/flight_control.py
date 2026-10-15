@@ -13,7 +13,7 @@ import uuid
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES, allowed_flight_commands
 
-FLIGHT_COMMANDS = frozenset(FLIGHT_COMMAND_PHASES)
+FLIGHT_COMMANDS = frozenset(FLIGHT_COMMAND_PHASES) | {"inspection_task"}
 OPERATOR_COMMANDS = frozenset({"manual", "automatic", "brake", "turn_stop", "look_at_target", "manual_speed",
                                "lighting", "reset_lighting", "manual_input"})
 CONTROL_COMMANDS = {"start", "pause", "resume", "stop", "close_session", "take_photo"} | FLIGHT_COMMANDS | OPERATOR_COMMANDS
@@ -62,27 +62,42 @@ class FlightControl:
             return FlightControl.request_photo(root)
         if command in OPERATOR_COMMANDS:
             return FlightControl.request_operator(root, command, parameters)
-        if parameters:
+        if command == "inspection_task":
+            from autonomous.environment.segment_nbv_planner import normalize_inspection_command
+            parameters = normalize_inspection_command(parameters)
+        elif parameters:
             raise ValueError("This flight command has no parameters")
         path = Path(root) / "control.json"
         control = read_json(path, {"command": "resume"})
         if command in FLIGHT_COMMANDS:
             status = read_json(Path(root) / "status.json", {})
             latest = status.get("latest") or {}
+            allowed = list(allowed_flight_commands(latest.get("phase", "")))
+            can_restore_total = (command == "inspection_task" and parameters.get("mode") == "total_nbv"
+                                 and latest.get("inspection_mode") == "segment_total_nbv")
+            inspection_available = latest.get("region_inspection_available") or can_restore_total
+            if inspection_available and latest.get("phase") in {"inspect", "hover"}:
+                allowed.append("inspection_task")
+            if command == "inspection_task":
+                operator = read_json(Path(root) / "operator_status.json", {})
+                if operator.get("active") or operator.get("recovery_state") in {"retreat", "return", "failed"}:
+                    raise ValueError("Inspection mode changes require automatic inspection outside recovery")
             if (
                 status.get("state") != "running" or control.get("command") in {"pause", "stop"}
-                or command not in allowed_flight_commands(latest.get("phase", ""))
+                or command not in allowed
             ):
                 raise ValueError(f"{command} is unavailable in the current flight state")
             control["flight_request"] = {
                 "id": uuid.uuid4().hex, "command": command,
                 "episode_id": latest["episode_id"], "abort_id": latest.get("abort_id", 0),
+                **({"parameters": parameters} if command == "inspection_task" else {}),
             }
         else:
             control["command"] = command
             control.pop("flight_request", None)
         control["at"] = time.time()
         atomic_json(path, control)
+        return control.get("flight_request", {}).get("id")
 
     @staticmethod
     def request_photo(root):
@@ -288,6 +303,8 @@ def parse_command_parameters(args):
             raise ValueError("--command-arg needs a unique KEY=VALUE")
         try:
             parameters[name] = (json.loads(value) if name == "config" else
+                                value.split(",") if name == "regions" else
+                                value if name in {"mode", "planning_mode", "completion_rule"} else
                                 [float(part) for part in value.split(",")] if name in {"move", "turn"}
                                 else float(value))
         except ValueError as exc:
