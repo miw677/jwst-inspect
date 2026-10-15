@@ -219,6 +219,14 @@ class SeededHarness(FakeHarness):
             plan.update(project_seed=self.project_seed, settings={"episodes": episodes},
                         pairs=[{"launcher_seed": s, "arms": [{"arm": "rasterized"}, {"arm": "path_traced"}]} for s in seeds])
             (attempt / "plan.json").write_text(json.dumps(plan))
+        elif argv[0] == "bash":            # the base double flies pair p1 only; accept the arms of every other pair
+            attempt = Path(argv[-1])
+            pairs = len(json.loads((attempt / "plan.json").read_text())["pairs"])
+            for index in range(2, pairs + 1):
+                for arm in ("rasterized", "path_traced"):
+                    folder = attempt / "pairs" / f"p{index}" / arm
+                    folder.mkdir(parents=True, exist_ok=True)
+                    (folder / "arm_receipt.json").write_text(json.dumps({"accepted": True}))
         return code, output
 
 
