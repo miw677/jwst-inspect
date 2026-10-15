@@ -681,8 +681,11 @@ def test_matrix_only_flies_the_combinations_that_include_the_named_features(tmp_
     code = run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "coast", "--scratch", str(tmp_path / "scratch"),
                              "--poll", "0"], execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
     status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
-    assert status["matrix"]["flights"] == 8 and status["matrix"]["only"] == "coast", "\n".join(logs)
-    assert all("coast" in r["features"] for r in status["levels"]["matrix"]["runs"].values())
+    # The 8 combinations with coast, plus their 8 twins without it, so the propellant comparison has its reference.
+    assert status["matrix"]["flights"] == 16 and status["matrix"]["only"] == "coast", "\n".join(logs)
+    flown = {(tuple(r["features"]), r["seed"]) for r in status["levels"]["matrix"]["runs"].values()}
+    assert all((tuple(x for x in f if x != "coast"), s) in flown for f, s in flown if "coast" in f)
+    assert sum("coast" in f for f, _ in flown) == 8
     assert (tmp_path / "team" / "abc1234_matrix-coast").is_dir() and code in (0, 1)
     assert run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "warp", "--scratch", str(tmp_path / "s2")],
                             execute=FakeSite(tmp_path), log=logs.append) == 2

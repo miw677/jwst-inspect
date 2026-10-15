@@ -290,7 +290,12 @@ class Qualifier:
             unknown = wanted - {f.name for f in recipe.MATRIX_FEATURES}
             if unknown:
                 raise ValueError(f"--matrix-only names unknown features: {sorted(unknown)}")
-            flights = [f for f in flights if wanted <= set(f.features)]
+            # The combinations with every named feature, plus each one's twin without a propellant-saving feature it
+            # names, so the judge can still compare propellant and delta-v against the same flight without it.
+            keep = {(f.features, f.seed) for f in flights if wanted <= set(f.features)}
+            keep |= {(tuple(x for x in features if x != saver), seed) for features, seed in list(keep)
+                     for saver in runs.PROPELLANT_SAVERS if saver in wanted}
+            flights = [f for f in flights if (f.features, f.seed) in keep]
         budget = lambda flight: f"{flight.scene}:{flight.steps}"
         reach = list({budget(f): f for f in reversed(flights)}.values())          # the first flight of each budget
         rest = [f for f in flights if f not in reach]
