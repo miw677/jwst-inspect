@@ -12,7 +12,9 @@
 # Full R2P evaluation (J.2): flies every unfinished cell of a campaign root, one harness attempt per cell, in this
 # allocation. Argument: the root made by `python -m launchers.run_r2p_campaign init`. Submit with a measured plan:
 #   sbatch --comment="$(jwst-gpu-plan comment plan.json)" autonomous/sbatch/r2p_campaign_long.sbatch <root>
-# A requeue or resubmission continues: finished cells are skipped, an interrupted cell resumes from its accepted arms.
+# A requeue or resubmission continues: finished cells are skipped, an interrupted cell resumes from its accepted arms;
+# a failing cell is retried in the same job while tries remain. No cell starts when less than one cell's budget
+# remains before the job's end time (SLURM_JOB_END_TIME), so the job ends COMPLETED and its receipts can pass.
 # USR1 ten minutes before the limit stops after the current cell. Run `finalize` on the CPU after the job ends.
 set -uo pipefail
 ROOT="${1:?campaign root}"

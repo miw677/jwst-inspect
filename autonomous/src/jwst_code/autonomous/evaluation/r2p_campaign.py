@@ -4,9 +4,16 @@ A campaign root holds `campaign.json` (the frozen cell list) and `cells/<cell_id
 `state.json`. Each cell is one ordinary R2P harness attempt: `cli plan` with the cell's knobs, then
 `autonomous/sbatch/r2p_pairs.sbatch` inside the running allocation (both render arms; accepted arms are skipped on a
 rerun), then `cli receipt`. A restart skips finished cells and resumes an interrupted one from its accepted arms;
-a cell that keeps failing is marked failed after `max_tries`, never silently dropped. Every attempt is written under
-its own cell directory, so a failure cannot touch a completed cell. Standard library only; the command runner is
-injected, so the bookkeeping is testable without a GPU.
+a failing cell gets a fresh attempt in the same job while tries remain and is marked failed after `max_tries`, never
+silently dropped. Every attempt is written under its own cell directory, so a failure cannot touch a completed cell.
+
+The receipt judges the Slurm job the attempt last ran in, and every cell of one campaign job shares that job, so the
+job must end COMPLETED for its cells' receipts to pass: `run_cells` stops starting new cells when the job's end time
+is closer than one cell's budget, and the launcher exits 0 whatever the cells did (failures live in the state files).
+`finalize` records a verdict only from a receipt that ran (exit 0 or 1); a refused receipt (accounting not final yet)
+leaves the cell `ran` for a later `finalize`, and a receipt that failed only on the job's accounting sends the cell
+back for a fresh attempt instead of calling the flight bad. Standard library only; the command runner is injected,
+so the bookkeeping is testable without a GPU.
 """
 from __future__ import annotations
 
@@ -22,6 +29,10 @@ CELL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # Cell states: pending -> planned -> ran (every arm accepted in the job) -> validated (receipt pass after the job).
 # failed: max_tries attempts did not get every arm accepted, or the receipt failed.
 FINISHED = ("ran", "validated")
+# r2p_harness.cli exit codes the receipt returns (kept in step by hand; the harness is not imported here).
+RECEIPT_OK, RECEIPT_VALIDATION_FAILED, RECEIPT_REFUSED = 0, 1, 3
+ACCOUNTING_CHECKS = ("clean_headless_export",)   # validation checks about the Slurm job, not about the flight
+DEFAULT_CELL_BUDGET_S = 1800.0                  # floor for the end-time guard until a cell has been timed
 
 Runner = Callable[[list, dict, Path], tuple]   # (argv, extra environment, log path) -> (exit code, combined output)
 
@@ -116,44 +127,83 @@ def _arms_accepted(attempt: Path) -> tuple[bool, str]:
     return (expected > 0 and len(accepted) == expected), f"{len(accepted)}/{expected} arms accepted"
 
 
+def cell_budget_s(root: Path, explicit: float | None = None) -> float:
+    """Seconds to reserve before starting a cell: explicit, else 1.5 x the longest timed cell, at least the floor."""
+    if explicit:
+        return float(explicit)
+    longest = 0.0
+    for cell in load(root)["cells"]:
+        longest = max(longest, float(cell_state(root, cell["id"]).get("duration_s") or 0.0))
+    return max(DEFAULT_CELL_BUDGET_S, 1.5 * longest)
+
+
 def run_cells(root: Path, runner: Runner, harness_src: Path, *, python: str, should_stop=lambda: False,
-              log=print) -> dict:
-    """Plan and fly every unfinished cell in order; return counts. Safe to call again after any interruption."""
+              log=print, deadline_unix: float | None = None, budget_s: float | None = None) -> dict:
+    """Plan and fly every unfinished cell, retrying failed ones while tries remain; return counts.
+
+    Safe to call again after any interruption. With ``deadline_unix`` (the job's end time) no cell starts when less
+    than one cell's budget remains, so the job ends COMPLETED on its own and its cells' receipts stay valid.
+    """
     record = load(root)
     harness_src = Path(harness_src)
     script = harness_src.parent / "sbatch" / "r2p_pairs.sbatch"
-    for cell in record["cells"]:
-        state = cell_state(root, cell["id"])
-        if state["state"] in FINISHED or state["state"] == "failed":
-            continue
-        if should_stop():
-            log("stop requested; remaining cells resume on the next job")
+    while True:
+        progressed = False
+        for cell in record["cells"]:
+            if _run_one_cell(root, record, cell, runner, script, python=python, should_stop=should_stop, log=log,
+                             deadline_unix=deadline_unix, budget_s=budget_s):
+                progressed = True
+            if should_stop() or _out_of_time(root, deadline_unix, budget_s):
+                break
+        pending = any(cell_state(root, c["id"])["state"] in ("pending", "planned") for c in record["cells"])
+        if not progressed or not pending or should_stop() or _out_of_time(root, deadline_unix, budget_s):
             break
-        env, cell_dir = _cell_env(root, cell), Path(root) / "cells" / cell["id"]
-        if state["state"] == "pending":
-            code, output = runner([python, "-m", "r2p_harness.cli", "plan", "--scenario", cell["id"],
-                                   "--pairs", str(cell["pairs"]), "--policy", cell["policy"]], env, cell_dir / "plan.log")
-            found = re.findall(r"^ATTEMPT_ROOT=(\S+)$", output, flags=re.M)
-            if code != 0 or not found:
-                state = _try_failed(record, state, f"plan exit {code}")
-                _write_state(root, cell["id"], state)
-                log(f"cell {cell['id']}: plan failed ({state['state']})")
-                continue
-            state = {**state, "state": "planned", "attempt": found[-1],
-                     "attempts": state["attempts"] + [found[-1]]}
-            _write_state(root, cell["id"], state)
-        log(f"cell {cell['id']}: flying {state['attempt']}")
-        code, _ = runner(["bash", str(script), state["attempt"]], env, cell_dir / "run.log")
-        done, detail = _arms_accepted(Path(state["attempt"]))
-        if done:
-            state = {**state, "state": "ran", "detail": detail}
-        elif should_stop():
-            state = {**state, "detail": f"interrupted: {detail}"}          # resume the same attempt next job
-        else:
-            state = _try_failed(record, {**state, "detail": detail}, f"run exit {code}: {detail}")
-        _write_state(root, cell["id"], state)
-        log(f"cell {cell['id']}: {state['state']} ({state.get('detail', '')})")
     return summary(root)
+
+
+def _out_of_time(root: Path, deadline_unix: float | None, budget_s: float | None) -> bool:
+    return bool(deadline_unix) and time.time() + cell_budget_s(root, budget_s) > float(deadline_unix)
+
+
+def _run_one_cell(root, record, cell, runner, script, *, python, should_stop, log, deadline_unix, budget_s) -> bool:
+    """Plan (if needed) and fly one cell; return True when its state changed."""
+    state = cell_state(root, cell["id"])
+    if state["state"] in FINISHED or state["state"] == "failed":
+        return False
+    if should_stop():
+        log("stop requested; remaining cells resume on the next job")
+        return False
+    if _out_of_time(root, deadline_unix, budget_s):
+        log(f"cell {cell['id']}: not started, less than one cell's budget ({cell_budget_s(root, budget_s):.0f} s) "
+            "remains before the job's end time; the next job resumes it")
+        return False
+    env, cell_dir = _cell_env(root, cell), Path(root) / "cells" / cell["id"]
+    if state["state"] == "pending":
+        code, output = runner([python, "-m", "r2p_harness.cli", "plan", "--scenario", cell["id"],
+                               "--pairs", str(cell["pairs"]), "--policy", cell["policy"]], env, cell_dir / "plan.log")
+        found = re.findall(r"^ATTEMPT_ROOT=(\S+)$", output, flags=re.M)
+        if code != 0 or not found:
+            state = _try_failed(record, state, f"plan exit {code}")
+            _write_state(root, cell["id"], state)
+            log(f"cell {cell['id']}: plan failed ({state['state']})")
+            return True
+        state = {**state, "state": "planned", "attempt": found[-1], "attempts": state["attempts"] + [found[-1]]}
+        _write_state(root, cell["id"], state)
+    log(f"cell {cell['id']}: flying {state['attempt']}")
+    started = time.time()
+    code, _ = runner(["bash", str(script), state["attempt"]], env, cell_dir / "run.log")
+    duration = time.time() - started
+    done, detail = _arms_accepted(Path(state["attempt"]))
+    if done:
+        state = {**state, "state": "ran", "detail": detail}
+    elif should_stop():
+        state = {**state, "detail": f"interrupted: {detail}"}          # resume the same attempt next job
+    else:
+        state = _try_failed(record, {**state, "detail": detail}, f"run exit {code}: {detail}")
+    state["duration_s"] = max(float(state.get("duration_s") or 0.0), duration)
+    _write_state(root, cell["id"], state)
+    log(f"cell {cell['id']}: {state['state']} ({state.get('detail', '')})")
+    return True
 
 
 def _try_failed(record: dict, state: dict, reason: str) -> dict:
@@ -164,7 +214,12 @@ def _try_failed(record: dict, state: dict, reason: str) -> dict:
 
 
 def finalize(root: Path, runner: Runner, *, python: str, log=print) -> dict:
-    """After the job: run `cli receipt` on every ran cell and record validated or failed from validation_report."""
+    """After the job: run `cli receipt` on every ran cell and record a verdict only from a receipt that ran.
+
+    Exit 0 validates the cell; exit 1 fails it, unless the only failed checks concern the Slurm job's accounting
+    (the job did not end COMPLETED), in which case the flight itself is not in question and the cell goes back
+    for a fresh attempt; a refusal (exit 3: accounting not final, no rows) leaves the cell `ran` to be finalized later.
+    """
     record = load(root)
     for cell in record["cells"]:
         state = cell_state(root, cell["id"])
@@ -173,12 +228,27 @@ def finalize(root: Path, runner: Runner, *, python: str, log=print) -> dict:
         attempt = Path(state["attempt"])
         code, _ = runner([python, "-m", "r2p_harness.cli", "receipt", "--attempt", str(attempt)],
                          _cell_env(root, cell), Path(root) / "cells" / cell["id"] / "receipt.log")
-        report = attempt / "exports" / "validation_report.json"
-        overall = json.loads(report.read_text(encoding="utf-8")).get("overall") if report.exists() else "missing"
-        state = {**state, "state": "validated" if overall == "pass" else "failed",
-                 "validation": overall, "receipt_exit": code}
+        if code not in (RECEIPT_OK, RECEIPT_VALIDATION_FAILED):
+            state = {**state, "receipt_exit": code, "detail": "receipt deferred: it refused (accounting not final or "
+                                                               "unavailable); run finalize again later"}
+            _write_state(root, cell["id"], state)
+            log(f"cell {cell['id']}: receipt deferred (exit {code}); still ran")
+            continue
+        report_path = attempt / "exports" / "validation_report.json"
+        report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+        overall = report.get("overall", "missing")
+        failed_checks = [c.get("name", "?") for c in report.get("checks", []) if c.get("status") == "fail"]
+        if code == RECEIPT_OK and overall == "pass":
+            state = {**state, "state": "validated", "validation": overall, "receipt_exit": code}
+        elif failed_checks and all(name in ACCOUNTING_CHECKS for name in failed_checks):
+            # The job ended other than COMPLETED (time limit, requeue, a non-zero exit); the arms are not in question.
+            state = _try_failed(record, {**state, "validation": overall, "receipt_exit": code},
+                                f"accounting: the job did not end COMPLETED ({', '.join(failed_checks)}); re-fly")
+        else:
+            state = {**state, "state": "failed", "validation": overall, "receipt_exit": code,
+                     "last_error": "validation failed: " + (", ".join(failed_checks) or overall)}
         _write_state(root, cell["id"], state)
-        log(f"cell {cell['id']}: validation {overall}")
+        log(f"cell {cell['id']}: validation {overall} -> {state['state']}")
     return summary(root)
 
 
