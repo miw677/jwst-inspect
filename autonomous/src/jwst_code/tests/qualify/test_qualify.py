@@ -455,6 +455,10 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
+    assert sorted(recipe.CAMPAIGNS) == ["all-constraints", "close-up", "coasting", "cw", "delays", "propellant-saver", "regions", "roman", "valves"]
+    assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
+    for name, campaign in recipe.CAMPAIGNS.items():
+        assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
 
 
 def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
