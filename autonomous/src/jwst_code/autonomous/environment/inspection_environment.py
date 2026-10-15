@@ -937,6 +937,11 @@ class InspectionEnvironment:
             self._recovery_state, self._recovery_event = "completed", "completed"
             self._phase.fill_(int(MissionPhase.OUTER_ORBIT))
             self._orbit_normal = orbit_plane_normal(position_m, linear_velocity_mps)
+            # A reserve retreat the recovery took over is still an open abort: hand it back to the Abort maneuver,
+            # which completes once the vehicle cruises the holding orbit; the reserve stop then follows. Without an
+            # open abort (the reserve fired during the recovery itself) nothing is pending and the run ends now.
+            outstanding = self._abort_id > self._abort_completed_count
+            self._pending_maneuver[outstanding] = int(Maneuver.ABORT)
         elif self._recovery_state == "retreat":
             self._recovery_state, self._recovery_event = "return", "return"
             self._phase.fill_(int(MissionPhase.RETURN))

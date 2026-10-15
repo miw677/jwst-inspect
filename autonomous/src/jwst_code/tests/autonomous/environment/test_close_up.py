@@ -244,11 +244,12 @@ def test_close_up_section_defaults_validation_set_and_saved_config(tmp_path):
 
     config = defaults()
     assert config["close_up"] == {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
-                                  "fuel_margin": 2.0, "min_speed_mps": 0.01}
+                                  "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0}
     assert close_up_settings(config)["close_up_trigger_step"] == -1
     for bad in ({"trigger_step": -2}, {"trigger_step": 1.5}, {"hold_steps": 0}, {"radius_m": -1.0},
                 {"radius_m": True}, {"direction_xyz": [0, 0, 0]}, {"direction_xyz": [1, 0]},
-                {"fuel_margin": 0.5}, {"min_speed_mps": 0}, {"fuel_margin": True}):
+                {"fuel_margin": 0.5}, {"min_speed_mps": 0}, {"fuel_margin": True}, {"timeout_steps": -1},
+                {"timeout_steps": 2.5}, {"timeout_factor": 0.5}, {"timeout_factor": True}):
         with pytest.raises(ValueError, match="close_up"):
             validate_config({**config, "close_up": {**config["close_up"], **bad}})
     with pytest.raises(ValueError, match="Unknown|unknown"):
@@ -331,3 +332,66 @@ def test_a_vehicle_without_a_propellant_model_has_no_fuel_check():
 def test_fuel_knobs_are_validated(field, value):
     with pytest.raises(ValueError, match=field):
         replace(BASE, **{field: value})
+
+
+# --- hold timeout ------------------------------------------------------------------------------------------------
+def _jitter(k, env, s):
+    """A disturbance that keeps the hover from ever settling: a 2 cm/s kick every step, alternating in sign."""
+    if env._close_up_active.any():
+        kick = 2 * env.mission_cfg.settled_speed_tolerance_mps
+        s.linear_velocity_mps[0, 1] = kick if k % 2 else -kick
+
+
+@pytest.mark.parametrize("direction", [None, (1.0, 0.3, 0.0), (0.8, -0.2, 0.5)])
+def test_a_hover_that_never_settles_retreats_at_the_deadline(direction):
+    cfg = replace(BASE, close_up_direction_xyz=direction)
+    env = inspecting(cfg)
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    deadline = int(env._close_up_deadline[0])
+    rows, phases, _ = fly(env, supplied, before_step=_jitter, steps=deadline + 2000)
+    timed_out = [i for i, r in enumerate(rows) if r["close_up_timeout_event"]]
+    assert len(timed_out) == 1 and rows[timed_out[0]]["step"] == deadline
+    assert rows[timed_out[0]]["abort_trigger_event"] and not rows[timed_out[0]]["close_up_completed_event"]
+    assert not any(r["hover_completed_event"] for r in rows)       # it never settled, which is the case under test
+    assert phases[:3] == ["hover", "abort", "outer_orbit"]          # the retreat still reaches the holding orbit
+    assert not any(r["keepout_violation"] or r["corridor_violation"] for r in rows)
+
+
+@pytest.mark.parametrize("direction", [None, (1.0, 0.3, 0.0), (0.8, -0.2, 0.5)])
+def test_a_close_up_that_settles_finishes_before_its_derived_deadline(direction):
+    cfg = replace(BASE, close_up_direction_xyz=direction)
+    env = inspecting(cfg)
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    deadline = int(env._close_up_deadline[0])
+    rows, phases, _ = fly(env, supplied)
+    finished = next(r["step"] for r in rows if r["close_up_completed_event"])
+    assert finished < deadline and not any(r["close_up_timeout_event"] for r in rows)
+    assert phases[:3] == ["hover", "abort", "outer_orbit"]
+
+
+def test_the_deadline_is_derived_from_the_travel_time_or_set_explicitly():
+    env = inspecting()
+    supplied = state()
+    points = env.close_up_points(supplied.position_m)
+    distance = float(torch.linalg.norm(points - supplied.position_m))
+    cfg = env.mission_cfg
+    expected = cfg.close_up_hold_steps + math.ceil(cfg.close_up_timeout_factor * distance
+                                                   / (cfg.maneuver_cruise_speed_mps * cfg.dt_s))
+    assert int(env.close_up_timeout_steps(supplied, points)[0]) == expected
+    explicit = inspecting(replace(BASE, close_up_timeout_steps=400))
+    assert int(explicit.close_up_timeout_steps(supplied, points)[0]) == 400
+    for bad in ({"close_up_timeout_steps": -1}, {"close_up_timeout_steps": BASE.close_up_hold_steps},
+                {"close_up_timeout_factor": 0.5}, {"close_up_timeout_factor": float("nan")}):
+        with pytest.raises(ValueError, match="close_up_timeout"):
+            replace(BASE, **bad)
+
+
+def test_timeout_knobs_reach_the_mission_through_the_run_config():
+    from interface.run_config import apply_to_args, close_up_settings
+
+    config = apply_to_args(build_parser().parse_args(["--set", "close_up.timeout_steps=900",
+                                                      "--set", "close_up.timeout_factor=4"]))
+    settings = close_up_settings(config)
+    assert settings["close_up_timeout_steps"] == 900 and settings["close_up_timeout_factor"] == 4.0

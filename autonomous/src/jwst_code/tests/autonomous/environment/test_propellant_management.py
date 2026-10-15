@@ -223,3 +223,100 @@ def test_deadband_settings_are_validated_and_reach_the_run_config():
         0.002, 1.0, 0.002)
     with pytest.raises(ValueError, match="set together"):
         validate_config({**config, "scripted": {**config["scripted"], "angular_rate_deadband_radps": 0.0}})
+
+
+def test_valve_vehicle_saturates_as_a_vector_without_any_deadband(monkeypatch):
+    # The published valves saturate on almost every step; per-axis clipping then points the thrust along a sign
+    # pattern and the inspector drifts radially out of the standoff band (the 2026-10-15 valve flights).
+    controller = ScriptedFlightController(VALVES, ScriptedControllerConfig())
+    monkeypatch.setattr(controller, "_compute_target_velocity",
+                        lambda *a, **k: torch.tensor([[0.02, 0.004, 0.0]], dtype=torch.float64))
+    force = controller.act(_observation(cfg=VALVES), inspection_enabled=True)[0, :3]
+    assert float(force.abs().max()) == pytest.approx(1.0)
+    torch.testing.assert_close(force, torch.tensor([1.0, 0.2, 0.0], dtype=force.dtype))
+    request = torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64)
+    torque = controller.torque_for_angular_velocity(_observation(cfg=VALVES), request)[0]
+    assert float(torque.abs().max()) == pytest.approx(1.0)
+    assert float(torque[1] / torque[0]) == pytest.approx(0.2, rel=1e-6)
+
+
+def test_attitude_deadband_must_stay_below_the_camera_alignment_tolerance():
+    saver = dict(angular_rate_deadband_radps=0.002)
+    mission = FreeFlyerConfig()
+    ScriptedFlightController(mission, ScriptedControllerConfig(attitude_deadband_deg=1.9, **saver))
+    with pytest.raises(ValueError, match="camera_alignment_tolerance_deg"):
+        ScriptedFlightController(mission, ScriptedControllerConfig(
+            attitude_deadband_deg=mission.camera_alignment_tolerance_deg, **saver))
+    # The bound is the flown mission's tolerance, not a fixed number.
+    ScriptedFlightController(replace(mission, camera_alignment_tolerance_deg=5.0),
+                             ScriptedControllerConfig(attitude_deadband_deg=4.0, **saver))
+
+
+# --- the reserve during a Dashboard recovery ------------------------------------------------------------------
+def recovering(mission):
+    env = InspectionEnvironment(mission)
+    env.reset(seed=1)
+    env._episode_id[:] = 1
+    env.enable_interactive_recovery(True)
+    env.set_manual_control(True)
+    assert env.request_manual_recovery(state(30.0))["accepted"]
+    return env
+
+
+def drive(env, steps, position_m, *, start=1, thrust=True):
+    """Control steps with the vehicle held still at position_m (no PhysX); returns rows and recovery states."""
+    rows, recovery, terminated = [], [], None
+    for k in range(start, start + steps):
+        if thrust:
+            env.prepare_action(torch.tensor([FULL_THRUST]), IDENTITY)
+            for _ in range(2):
+                env.physical_wrench(IDENTITY)
+        _, terminated, _ = env.step(state(position_m), torch.tensor([k]), step_id=k)
+        rows.append(build_telemetry_row(env.get_last_telemetry(), backend="test"))
+        recovery.append(env.recovery_status()["recovery_state"])
+        if bool(terminated[0]):
+            break
+    return rows, recovery, terminated
+
+
+def test_a_recovery_with_the_reserve_latched_ends_at_the_holding_orbit_instead_of_returning():
+    mission = small_tank()
+    env, _ = fly(mission, 60)                                   # tank drained to the reserve: rule latched
+    assert bool(env._propellant_reserve[0])
+    env.set_manual_control(False)
+    env.enable_interactive_recovery(True)
+    env.set_manual_control(True)
+    assert env.request_manual_recovery(state(30.0))["accepted"]
+    rows, recovery, terminated = drive(env, mission.hold_min_steps + 1, mission.abort_orbit_radius_m,
+                                       start=61, thrust=False)
+    assert "return" not in recovery and recovery[-1] == "completed" and not bool(terminated[0])
+    assert rows[-1]["phase"] == "outer_orbit" and int(env._pending_maneuver[0]) == int(Maneuver.ABORT)
+    # The reserve's retreat is handed back to the Abort maneuver: cruising the holding orbit completes it, and the
+    # stop follows on the next step, so the episode records a completed abort, not a failed one.
+    cruising = TargetRelativeState(
+        torch.tensor([[mission.abort_orbit_radius_m, 0.0, 0.0]]), IDENTITY.clone(),
+        torch.tensor([[0.0, mission.maneuver_cruise_speed_mps, 0.0]]), torch.zeros(1, 3),
+    )
+    step = 61 + len(rows)
+    _, terminated, _ = env.step(cruising, torch.tensor([step]), step_id=step)
+    row = build_telemetry_row(env.get_last_telemetry(), backend="test")
+    assert row["abort_completed_event"] and not bool(terminated[0])
+    _, terminated, _ = env.step(cruising, torch.tensor([step + 1]), step_id=step + 1)
+    row = build_telemetry_row(env.get_last_telemetry(), backend="test")
+    assert bool(terminated[0]) and row["termination_reason"] == "propellant_reserve"
+    assert row["abort_success"] and not row["abort_failed_event"]
+
+
+def test_a_reserve_reached_while_a_recovery_returns_turns_it_back_to_the_holding_orbit():
+    # Big enough that the tank reaches the reserve only after the retreat has settled and the return began.
+    mission = small_tank(propellant_kg=6e-4)
+    env = recovering(mission)
+    rows, recovery, _ = drive(env, mission.hold_min_steps + 5, mission.abort_orbit_radius_m)
+    assert recovery[-1] == "return" and not any(r["propellant_reserve_event"] for r in rows)
+    more, recovery_more, terminated = drive(env, 400, mission.abort_orbit_radius_m, start=len(rows) + 1)
+    rows, recovery = rows + more, recovery + recovery_more
+    triggered = next(i for i, r in enumerate(rows) if r["propellant_reserve_event"])
+    assert recovery[triggered - 1] == "return" and recovery[triggered] == "retreat"
+    assert rows[triggered]["phase"] == "abort"
+    assert recovery[-1] == "completed" and bool(terminated[0])
+    assert rows[-1]["termination_reason"] == "propellant_reserve" and rows[-1]["phase"] == "outer_orbit"

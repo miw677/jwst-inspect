@@ -116,3 +116,31 @@ def test_coasting_settings_are_validated_and_reach_the_run_config():
     assert (policy.standoff_hold_band_m, policy.pointing_rate_feedforward) == (0.8, 1.0)
     with pytest.raises(ValueError, match="standoff_hold_band_m"):
         apply_to_args(build_parser().parse_args(["--set", "scripted.standoff_hold_band_m=6"]))
+
+
+def test_hold_band_hysteresis_starts_inside_the_reentry_band_and_ends_at_the_edge(monkeypatch):
+    # Band 0.8 m, re-entry 0.5 x band = 0.4 m, around the 25 m standoff (keep-out escape below 25 m is avoided).
+    controller = ScriptedFlightController(FreeFlyerConfig(), ScriptedControllerConfig(standoff_hold_band_m=0.8))
+    monkeypatch.setattr(controller, "_compute_target_velocity",
+                        lambda *a, **k: torch.tensor([[0.0, 0.02, 0.0]], dtype=torch.float64))
+
+    def radial(range_m):
+        observation = _observation(position=(range_m, 0.0, 0.0), velocity=(0.01, 0.0, 0.0))
+        return float(controller.act(observation, inspection_enabled=True)[0, 0])
+
+    assert radial(25.6) < 0       # 0.6 m out, not yet coasting: outside the re-entry band, correct range
+    assert radial(25.3) == 0      # inside the re-entry band: coast
+    assert radial(25.6) == 0      # still inside the band while coasting: keep coasting
+    assert radial(25.85) < 0      # past the band edge: the coast ends
+    assert radial(25.6) < 0       # back inside the band but not the re-entry band: keep correcting
+    assert radial(25.35) == 0     # re-entry
+    controller.reset()
+    assert radial(25.6) < 0       # a reset forgets the coast
+
+
+def test_hold_band_reentry_fraction_is_validated_and_one_means_no_hysteresis(monkeypatch):
+    with pytest.raises(ValueError, match="reentry_fraction"):
+        ScriptedFlightController(FreeFlyerConfig(), ScriptedControllerConfig(
+            standoff_hold_band_m=0.8, standoff_hold_band_reentry_fraction=0.0))
+    plain = ScriptedControllerConfig(standoff_hold_band_m=0.8, standoff_hold_band_reentry_fraction=1.0)
+    assert _force(plain, monkeypatch, position=(25.6, 0.0, 0.0))[0] == 0

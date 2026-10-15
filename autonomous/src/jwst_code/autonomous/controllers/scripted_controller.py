@@ -178,6 +178,11 @@ class ScriptedFlightController:
 
         # During inspection, combine radial recovery with motion tangent to the supplied goal.
         radial_command = -self.policy_cfg.radial_gain_per_s * error
+        if mission.thruster_model is not None:
+            # The valves give ~8e-5 m/s^2: a proportional range request overshoots the standoff band and the
+            # inspector swings through it radially every few hundred seconds, spending the thrust on range instead
+            # of the orbit. Request no more radial speed than it can brake within the error (the maneuvers' rule).
+            radial_command = self._maneuver_radial_speed(-error, max_speed)
         tangent = self._inspection_tangent(radial, navigation_goal)
         desired[inspect] = (
             radial[inspect] * radial_command[inspect].unsqueeze(1)
