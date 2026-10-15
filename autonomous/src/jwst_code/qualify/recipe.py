@@ -104,7 +104,9 @@ SMOKE_EXPECTATIONS = {
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
     "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
-    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}},
+    # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
+    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
+                       "abort_success": True},
 }
 
 

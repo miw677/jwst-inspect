@@ -67,6 +67,16 @@ def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
 FAKE_U2_VALIDATOR = "import sys\nprint(\"PASS native.schema  ok\")\nprint(\"PASS=1 FAIL=0 SKIP=0\")\nsys.exit(0)\n"
 
 
+def _patch_episode(path: Path, **fields) -> None:
+    """Overwrite fields of the last episode row the way a real flight would have recorded them."""
+    import csv
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle); rows = list(reader); names = reader.fieldnames
+    rows[-1].update(fields)
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=names); writer.writeheader(); writer.writerows(rows)
+
+
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
     """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
     # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
@@ -162,6 +172,14 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     tool.write_text(FAKE_U2_VALIDATOR)
     reading = runs.read_run(run_dir)
     assert runs.judge_smoke(reading, recipe.SMOKES[5])["green"] and runs.summary_row(reading)["u2_validation"] == "PASS=1 FAIL=0 SKIP=0"
+    close_up = next(f for f in recipe.SMOKES if f.name == "smoke-close-up")
+    run_dir = fly(tmp_path / "smoke-close-up", seed=50)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest["mission"]["close_up_trigger_step"] = 900
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), close_up)["reasons"])
+    assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
+    _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
+    assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
 
 
 # =============================================================================
@@ -334,6 +352,7 @@ class FakeSite:
                     manifest["mission"]["relative_motion_model"] = "cw"
                 if "--close-up-at-step" in extra:
                     manifest["mission"]["close_up_trigger_step"] = int(extra[extra.index("--close-up-at-step") + 1])
+                    _patch_episode(out / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])

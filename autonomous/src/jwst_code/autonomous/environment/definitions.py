@@ -322,11 +322,10 @@ class FreeFlyerConfig:
                 or not np.isclose(np.linalg.norm(along), 1, atol=1e-9) or abs(radial @ along) > 1e-9):
             raise ValueError("Hill radial and along-track axes must be orthogonal unit vectors")
 
-        # Close-up inspection: strictly between the keep-out shell (plus tolerance) and the standoff band.
-        if self.close_up_radius_m != 0 and not (
-                self.keepout_m + self.standoff_tolerance_m < self.close_up_radius_m
-                < self.standoff_m - self.standoff_tolerance_m):
-            raise ValueError("close_up_radius_m must lie between keep-out + tolerance and standoff - tolerance")
+        # Close-up inspection: the radius is checked against the zones by validate_close_up_radius() once the
+        # scene's zones are final (the launcher's first mission carries the default 20 / 25 m zones).
+        if not np.isfinite(self.close_up_radius_m) or self.close_up_radius_m < 0:
+            raise ValueError("close_up_radius_m must be zero (midway) or a positive distance in metres")
         if self.close_up_direction_xyz is not None:
             direction = np.asarray(self.close_up_direction_xyz, dtype=float)
             if direction.shape != (3,) or not np.isfinite(direction).all() or np.linalg.norm(direction) < 1e-9:
@@ -352,6 +351,19 @@ class FreeFlyerConfig:
         if not 0 < self.camera_alignment_tolerance_deg < 180:
             raise ValueError("camera_alignment_tolerance_deg must be between 0 and 180")
 
+
+    def validate_close_up_radius(self) -> None:
+        """Require an explicit close-up radius strictly between keep-out + tolerance and standoff - tolerance.
+
+        Called where the zones are final: the environment at construction. The launcher builds its first mission
+        before the Group 1 scene applies its own zones, so a radius legal on the scene must not fail there.
+        """
+        if self.close_up_radius_m != 0 and not (
+                self.keepout_m + self.standoff_tolerance_m < self.close_up_radius_m
+                < self.standoff_m - self.standoff_tolerance_m):
+            raise ValueError(f"close_up_radius_m {self.close_up_radius_m} must lie between keep-out + tolerance "
+                             f"({self.keepout_m + self.standoff_tolerance_m}) and standoff - tolerance "
+                             f"({self.standoff_m - self.standoff_tolerance_m})")
 
     # Derived maneuver geometry and attitude-control parameters.
     @property

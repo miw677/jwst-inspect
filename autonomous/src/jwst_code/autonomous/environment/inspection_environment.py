@@ -106,6 +106,7 @@ class InspectionEnvironment:
         # Fixed target-relative position in metres, captured only when a hover request is accepted.
         self._hover_position_m = torch.zeros_like(self._departure_tangent)
         # Close-up inspection (C.4): active flag, settled hold counter, scheduled trigger and one-step events.
+        cfg.validate_close_up_radius()   # against the zones this environment actually flies
         self._close_up_active = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
         self._close_up_hold_steps = torch.zeros(num_envs, dtype=torch.long, device=self.device)
         self._close_up_trigger_step = torch.full(
@@ -516,7 +517,9 @@ class InspectionEnvironment:
         """Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once."""
         cfg = self.mission_cfg
         active = self._close_up_active & (self._phase == MissionPhase.HOVER)
+        ended_elsewhere = self._close_up_active & ~active   # an Abort command, the propellant reserve or recovery
         self._close_up_active &= active  # Continue/Abort commands or recovery end the close-up.
+        self._close_up_aborted_event |= ended_elsewhere
         if not active.any():
             return
         unsafe = (evaluation.keepout_violation | evaluation.corridor_violation | evaluation.velocity_violation

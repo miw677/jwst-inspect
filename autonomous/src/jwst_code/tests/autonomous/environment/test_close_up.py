@@ -63,10 +63,18 @@ def test_radius_defaults_midway_and_is_validated_against_keepout_and_standoff():
     cfg = FreeFlyerConfig()
     assert cfg.close_up_trigger_step == -1 and cfg.close_up_target_radius_m == pytest.approx(22.5)
     assert replace(cfg, close_up_radius_m=23.0).close_up_target_radius_m == 23.0
-    for bad in ({"close_up_radius_m": 20.5}, {"close_up_radius_m": 24.5}, {"close_up_hold_steps": 0},
+    for bad in ({"close_up_radius_m": -1.0}, {"close_up_hold_steps": 0},
                 {"close_up_direction_xyz": (0.0, 0.0, 0.0)}, {"close_up_trigger_step": -5}):
         with pytest.raises(ValueError):
             replace(cfg, **bad)
+    # The zone check waits for the final zones: 25 m is illegal on the default 20 / 25 m zones but legal on the
+    # JWST scene's 19.69 / 27.395 m, which the launcher only applies after building its first mission.
+    for bad in (20.5, 24.5, 25.0):
+        with pytest.raises(ValueError, match="close_up_radius_m"):
+            replace(cfg, close_up_radius_m=bad).validate_close_up_radius()
+    replace(cfg, keepout_m=19.69, standoff_m=27.395, close_up_radius_m=25.0).validate_close_up_radius()
+    with pytest.raises(ValueError, match="close_up_radius_m"):
+        InspectionEnvironment(replace(cfg, close_up_radius_m=24.5))
 
 
 def test_launcher_flags_reach_the_mission():
@@ -150,6 +158,23 @@ def test_a_safety_flag_during_the_close_up_starts_the_retreat_at_once():
     aborted = [i for i, r in enumerate(rows) if r["close_up_aborted_event"]]
     assert aborted and rows[aborted[0]]["velocity_violation"] and rows[aborted[0]]["abort_trigger_event"]
     assert not rows[aborted[0]]["close_up_completed_event"] and "abort" in phases
+
+
+def test_an_abort_command_during_the_close_up_records_the_aborted_event():
+    # An Abort command (or the propellant reserve, or recovery) ends the close-up through the phase change;
+    # telemetry must say so rather than let the active flag drop silently.
+    env = inspecting()
+    supplied = state()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+
+    def abort_at_20(k, env, s):
+        if k == 20:
+            assert env.request_flight_command("abort", s)["accepted"]
+
+    rows, phases, _ = fly(env, supplied, before_step=abort_at_20, steps=40, stop_at_orbit=False)
+    aborted = [i + 1 for i, r in enumerate(rows) if r["close_up_aborted_event"]]
+    assert aborted and aborted[0] >= 20 and "abort" in phases
+    assert not any(r["close_up_active"] for r in rows[aborted[0]:]) and not any(r["close_up_completed_event"] for r in rows)
 
 
 def test_scheduled_trigger_waits_for_inspection():
