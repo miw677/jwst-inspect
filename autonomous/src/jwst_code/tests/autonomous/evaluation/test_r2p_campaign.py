@@ -160,7 +160,8 @@ def test_a_receipt_failing_only_on_the_jobs_accounting_sends_the_cell_back_for_a
     _run(tmp_path, FakeHarness())
     rc.finalize(tmp_path, FakeHarness(tainted={"scripted-delay"}), python="py", log=lambda _: None)
     state = rc.cell_state(tmp_path, "scripted-delay")
-    assert state["state"] == "pending" and state["tries"] == 1 and "accounting" in state["last_error"]
+    assert state["state"] == "pending" and state["accounting_retries"] == 1 and "accounting" in state["last_error"]
+    assert state.get("tries", 0) == 0          # the flight was not in question: no flight try spent
     _run(tmp_path, FakeHarness())                                                        # a fresh attempt
     assert len(rc.cell_state(tmp_path, "scripted-delay")["attempts"]) == 2
     rc.finalize(tmp_path, FakeHarness(), python="py", log=lambda _: None)
@@ -191,3 +192,111 @@ def test_cell_knobs_reach_the_harness_with_a_per_cell_run_root(tmp_path):
     nominal = seen[0]
     assert nominal["R2P_EPISODES"] == "2" and nominal["R2P_CONTROLLER"] == "scripted"
     assert nominal["R2P_RUN_ROOT"] == str(tmp_path / "cells" / "scripted-nominal")
+
+
+# --- the bridge from an I.2 sweep plan, and the R2P bar on the seeds the harness plans -----------------------------
+PLAN = {"name": "pilot", "dimensions": {"policy": ["scripted"], "render": ["rasterized", "path_traced"],
+                                        "sun": ["low", "high"]},
+        "episodes_per_cell": 100, "episodes_bar": 100, "max_steps": 8000, "project_seed": 50, "training_seeds": [7, 8],
+        "level_knobs": {"sun": {"low": {"R2P_CONFIG_SET": "sun_elevation_deg=5"},
+                                "high": {"R2P_CONFIG_SET": "sun_elevation_deg=60"}}}}
+
+
+class SeededHarness(FakeHarness):
+    """The fake harness, writing the plan fields the R2P bar is checked on (launcher seeds, episodes, project seed)."""
+
+    def __init__(self, *, seeds=None, project_seed=50, **kw):
+        super().__init__(**kw)
+        self.seeds, self.project_seed = seeds, project_seed
+
+    def __call__(self, argv, env, log_path):
+        code, output = super().__call__(argv, env, log_path)
+        if "plan" in argv and code == 0:
+            attempt = Path(output.split("ATTEMPT_ROOT=")[1].strip())
+            pairs, episodes = int(argv[argv.index("--pairs") + 1]), int(env.get("R2P_EPISODES", "1"))
+            seeds = self.seeds or [1000 + 10 * i for i in range(pairs)]
+            plan = json.loads((attempt / "plan.json").read_text())
+            plan.update(project_seed=self.project_seed, settings={"episodes": episodes},
+                        pairs=[{"launcher_seed": s, "arms": [{"arm": "rasterized"}, {"arm": "path_traced"}]} for s in seeds])
+            (attempt / "plan.json").write_text(json.dumps(plan))
+        return code, output
+
+
+def test_a_sweep_plan_becomes_one_cell_per_non_render_combination():
+    config = rc.cells_from_plan(PLAN, episodes_per_pair=4)
+    assert [c["id"] for c in config["cells"]] == ["policy.scripted-sun.low", "policy.scripted-sun.high"]
+    low = config["cells"][0]
+    assert low["pairs"] == 25 and low["policy"] == "scripted"
+    assert low["knobs"] == {"R2P_EPISODES": 4, "R2P_MAX_STEPS": 8000, "JWST_PROJECT_SEED": 50,
+                            "R2P_CONFIG_SET": "sun_elevation_deg=5"}
+    assert config["evaluation"] == {"min_episodes": 100, "project_seed": 50, "training_seeds": [7, 8], "sweep_plan": "pilot"}
+    assert rc.validate_config(config) == []
+    with pytest.raises(ValueError, match="no knobs for levels"):
+        rc.cells_from_plan({**PLAN, "level_knobs": {}})
+    with pytest.raises(ValueError, match="divide"):
+        rc.cells_from_plan(PLAN, episodes_per_pair=3)
+    with pytest.raises(ValueError, match="project_seed"):
+        rc.cells_from_plan({**PLAN, "project_seed": None})
+
+
+def test_planned_seeds_meeting_the_bar_fly(tmp_path):
+    rc.init_campaign(tmp_path, rc.cells_from_plan(PLAN, episodes_per_pair=4))
+    assert _run(tmp_path, SeededHarness())["counts"] == {"ran": 2}
+
+
+@pytest.mark.parametrize("harness,message", [
+    (SeededHarness(seeds=[5, 1000]), "overlap training seeds: [7, 8]"),            # 5..8 with 4 episodes per pair
+    (SeededHarness(project_seed=51), "project seed 51"),
+])
+def test_planned_seeds_breaking_the_bar_are_refused_before_flying(tmp_path, harness, message):
+    plan = {**PLAN, "episodes_per_cell": 8, "episodes_bar": 8, "dimensions": {"render": ["rasterized", "path_traced"]}}
+    rc.init_campaign(tmp_path, rc.cells_from_plan(plan, episodes_per_pair=4))
+    result = _run(tmp_path, harness)
+    assert result["counts"] == {"failed": 1} and message in result["failed"]["all"]
+    assert not any(step.endswith("r2p_1") for _, step in harness.calls if step != "plan")   # nothing was flown
+
+
+def test_too_few_planned_episodes_are_refused(tmp_path):
+    config = rc.cells_from_plan(PLAN, episodes_per_pair=4)
+    config["cells"] = [{**config["cells"][0], "pairs": 2}]                                 # 8 episodes, bar 100
+    rc.init_campaign(tmp_path, config)
+    result = _run(tmp_path, SeededHarness())
+    assert "8 episodes planned, below the R2P bar of 100" in result["failed"][config["cells"][0]["id"]]
+
+
+def test_accounting_re_flies_do_not_spend_the_flights_tries_and_have_their_own_cap(tmp_path):
+    rc.init_campaign(tmp_path, {**CONFIG, "max_tries": 1, "max_accounting_retries": 2})
+    for _ in range(2):                                    # preempted and requeued twice: re-flown each time
+        _run(tmp_path, FakeHarness())
+        rc.finalize(tmp_path, FakeHarness(tainted={"scripted-delay"}), python="py", log=lambda _: None)
+        state = rc.cell_state(tmp_path, "scripted-delay")
+        assert state["state"] == "pending" and state.get("tries", 0) == 0
+    _run(tmp_path, FakeHarness())
+    rc.finalize(tmp_path, FakeHarness(tainted={"scripted-delay"}), python="py", log=lambda _: None)
+    state = rc.cell_state(tmp_path, "scripted-delay")
+    assert state["state"] == "failed" and "2 accounting re-flies used" in state["last_error"]
+    assert rc.cell_state(tmp_path, "scripted-nominal")["state"] == "validated"
+
+
+def test_the_launcher_inits_a_campaign_from_a_sweep_plan(tmp_path, capsys):
+    from launchers import run_r2p_campaign
+
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(PLAN))
+    root = tmp_path / "root"
+    assert run_r2p_campaign.main(["init", "--root", str(root), "--plan", str(plan_path), "--episodes-per-pair", "4"]) == 0
+    record = rc.load(root)
+    assert len(record["cells"]) == 2 and record["evaluation"]["min_episodes"] == 100
+    assert record["cells"][0]["knobs"]["JWST_PROJECT_SEED"] == "50"
+
+
+def test_the_sweep_plan_carries_what_the_bridge_needs():
+    from autonomous.evaluation import sweep_plan
+
+    config = {"name": "p", "dimensions": {"policy": ["scripted"], "render": ["rasterized", "path_traced"]},
+              "episodes_per_cell": 100, "max_steps": 8000, "eval_seed_start": 600000, "training_seeds": [1],
+              "gpu_slices": 6, "project_seed": 50}
+    cost = {arm: {"seconds_per_step": 0.01, "bytes_per_step": 10.0} for arm in ("rasterized", "path_traced")}
+    plan = sweep_plan.plan_matrix(config, cost)
+    assert plan["project_seed"] == 50 and plan["training_seeds"] == [1] and plan["level_knobs"] == {}
+    assert any("project_seed" in p for p in sweep_plan.validate_config({**config, "project_seed": "50"}))

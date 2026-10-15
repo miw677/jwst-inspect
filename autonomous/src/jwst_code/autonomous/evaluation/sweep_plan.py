@@ -93,6 +93,13 @@ def validate_config(config: dict) -> list[str]:
             problems.append(f"evaluation seeds overlap training seeds: {sorted(overlap)[:10]}")
     if not isinstance(config.get("gpu_slices"), int) or config["gpu_slices"] < 1:
         problems.append("gpu_slices must be a positive integer (slices one arm holds)")
+    if "project_seed" in config and type(config["project_seed"]) is not int:
+        problems.append("project_seed must be an integer (the one project seed the campaign flies under)")
+    level_knobs = config.get("level_knobs", {})
+    if not isinstance(level_knobs, dict) or any(
+            not isinstance(levels, dict) or any(not isinstance(knobs, dict) for knobs in levels.values())
+            for levels in level_knobs.values()):
+        problems.append("level_knobs must map dimension -> level -> {knob: value}")
     return problems
 
 
@@ -119,6 +126,8 @@ def plan_matrix(config: dict, cost: dict[str, dict]) -> dict:
         "schema": PLAN_SCHEMA, "name": config.get("name", ""), "dimensions": config["dimensions"],
         "cell_count": len(cells), "episodes_per_cell": config["episodes_per_cell"], "max_steps": config["max_steps"],
         "episodes_bar": episodes_bar(), "gpu_slices": config["gpu_slices"], "measured_cost": cost,
+        "project_seed": config.get("project_seed"), "training_seeds": list(config.get("training_seeds", [])),
+        "level_knobs": config.get("level_knobs", {}),
         "totals": totals, "cells": cells,
     }
 

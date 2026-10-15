@@ -9,5 +9,6 @@
   "max_steps": 8000,
   "eval_seed_start": 600000,
   "training_seeds": [],
+  "project_seed": 50,
   "gpu_slices": 6
 }

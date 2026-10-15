@@ -1,6 +1,7 @@
 """Full R2P evaluation as a resumable campaign of harness attempts, one per matrix cell (J.2).
 
     python -m launchers.run_r2p_campaign init --root R --config cells.json      # CPU, no job
+    python -m launchers.run_r2p_campaign init --root R --plan plan.json [--episodes-per-pair N]   # from an I.2 plan
     sbatch -p long --gres=shard:6 --comment="$(jwst-gpu-plan comment plan.json)" ../../sbatch/r2p_campaign_long.sbatch R
     python -m launchers.run_r2p_campaign finalize --root R                        # after the job: receipts
     python -m launchers.run_r2p_campaign status --root R
@@ -45,9 +46,12 @@ def _runner(stop):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    init = sub.add_parser("init", help="create a campaign root from a cells JSON")
+    init = sub.add_parser("init", help="create a campaign root from a cells JSON or an I.2 sweep plan")
     init.add_argument("--root", required=True, type=Path)
-    init.add_argument("--config", required=True, type=Path)
+    source = init.add_mutually_exclusive_group(required=True)
+    source.add_argument("--config", type=Path, help="campaign cells JSON")
+    source.add_argument("--plan", type=Path, help="plan.json written by autonomous.evaluation.sweep_plan")
+    init.add_argument("--episodes-per-pair", type=int, default=1, help="R2P_EPISODES per harness pair (--plan only)")
     for name in ("run", "finalize", "status"):
         sub.add_parser(name).add_argument("--root", required=True, type=Path)
     args = parser.parse_args(argv)
@@ -59,7 +63,12 @@ def main(argv=None) -> int:
             if not str(root).startswith(ALLOWED_ROOTS):
                 print(f"warning: {root} is outside {ALLOWED_ROOTS}; the harness's plan step refuses such roots, so every "
                       "cell would burn its tries at once", flush=True)
-            record = rc.init_campaign(args.root, json.loads(args.config.read_text(encoding="utf-8")))
+            if args.plan:
+                config = rc.cells_from_plan(json.loads(args.plan.read_text(encoding="utf-8")),
+                                            episodes_per_pair=args.episodes_per_pair)
+            else:
+                config = json.loads(args.config.read_text(encoding="utf-8"))
+            record = rc.init_campaign(args.root, config)
             print(json.dumps({"root": str(root), "cells": [c["id"] for c in record["cells"]]}, indent=2))
             return 0
         if args.command == "run":
