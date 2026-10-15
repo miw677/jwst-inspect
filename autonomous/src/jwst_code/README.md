@@ -3,7 +3,8 @@
 ## Main integration with BC GPU checkpoints
 
 The BC GPU/checkpoint branch includes main's close-up inspection, per-frame RT/PT render-cost records
-and qualification submission-window/campaign updates. Close-up is disabled by default and reuses the
+qualification submission-window/campaign updates, and resumable R2P matrix campaigns. Close-up is disabled
+by default and reuses the
 shared Hover/Abort paths. GPU batch commands retain per-row acceptance and completed-row history.
 BC stages, AutoML, checkpoint selection and exact-resume validation remain available through their
 existing CLI/Dashboard entrypoints. Workflow recovery still checks the source fingerprint; experiments
