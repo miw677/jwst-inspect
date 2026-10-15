@@ -54,7 +54,7 @@ SCRIPTED_RANGES = {
     # Propellant-saving deadbands (0 = off), D.6 follow-up.
     "velocity_deadband_mps": (0, 0.1), "attitude_deadband_deg": (0, 10), "angular_rate_deadband_radps": (0, 0.1),
     # Coasting orbit (0 = off), D.6 follow-up.
-    "standoff_hold_band_m": (0, 5), "pointing_rate_feedforward": (0, 1),
+    "standoff_hold_band_m": (0, 5), "pointing_rate_feedforward": (0, 1), "standoff_hold_band_reentry_fraction": (0.05, 1),
 }
 LEGACY_SCRIPTED_RANGES = {
     "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),
@@ -268,6 +268,8 @@ def close_up_settings(config):
         "close_up_hold_steps": section["hold_steps"],
         "close_up_fuel_margin": float(section.get("fuel_margin", 2.0)),
         "close_up_min_speed_mps": float(section.get("min_speed_mps", 0.01)),
+        "close_up_timeout_steps": int(section.get("timeout_steps", 0)),
+        "close_up_timeout_factor": float(section.get("timeout_factor", 10.0)),
         "close_up_direction_xyz": None if direction is None else tuple(float(v) for v in direction),
     }
 
@@ -486,7 +488,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "u2_handoff": False,
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
         "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
-                     "fuel_margin": 2.0, "min_speed_mps": 0.01},
+                     "fuel_margin": 2.0, "min_speed_mps": 0.01, "timeout_steps": 0, "timeout_factor": 10.0},
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -644,6 +646,12 @@ def _validate_close_up(config):
                 or value < low or (low == 0.0 and value == 0)):
             raise ValueError(f"close_up.{key} must be a finite number, {label}")
         section[key] = float(value)
+    section["timeout_steps"] = _validate_number(section.setdefault("timeout_steps", 0), 0, 1440 * STEPS_PER_MINUTE,
+                                                "close_up.timeout_steps", integer=True)
+    factor = section.setdefault("timeout_factor", 10.0)
+    if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor < 1:
+        raise ValueError("close_up.timeout_factor must be a finite number, at least 1")
+    section["timeout_factor"] = float(factor)
     direction = section["direction_xyz"]
     if direction is not None:
         if (not isinstance(direction, (list, tuple)) or len(direction) != 3

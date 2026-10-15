@@ -43,18 +43,28 @@ class ScriptedFlightController:
         if self.policy_cfg.standoff_hold_band_m > self.mission_cfg.standoff_tolerance_m:
             raise ValueError("standoff_hold_band_m must not exceed mission standoff_tolerance_m: coasting past the "
                              "tolerance leaves the inspection phase and resets its hold counter")
+        if self.policy_cfg.attitude_deadband_deg >= self.mission_cfg.camera_alignment_tolerance_deg:
+            raise ValueError("attitude_deadband_deg must be below mission camera_alignment_tolerance_deg: the body "
+                             "coasts up to the deadband, so a wider one lets the camera drift out of alignment")
+        if not 0 < self.policy_cfg.standoff_hold_band_reentry_fraction <= 1:
+            raise ValueError("standoff_hold_band_reentry_fraction must be in (0, 1]")
 
         # World-frame camera-up direction from the preceding target attitude, one (N, 3) batch.
         self._camera_up: torch.Tensor | None = None
+        # Coasting-orbit hysteresis: which environments are coasting inside the hold band, one (N,) batch.
+        self._coasting: torch.Tensor | None = None
 
     def reset(self, mask: torch.Tensor | None = None) -> None:
         """Clear camera-roll memory for all environments, or zero selected rows of the existing batch."""
         if mask is None:
             self._camera_up = None
+            self._coasting = None
             return
         if self._camera_up is not None:
             selected = torch.as_tensor(mask, dtype=torch.bool, device=self._camera_up.device)
             self._camera_up[selected] = 0.0
+        if self._coasting is not None:
+            self._coasting[torch.as_tensor(mask, dtype=torch.bool, device=self._coasting.device)] = False
 
     # ====================================================================================================
     # ACTION ENTRY POINT
@@ -102,7 +112,16 @@ class ScriptedFlightController:
             # tangential motion; the full radial correction returns near the band edge.
             # Never inside the early-escape buffer: the keep-out escape below is a radial request and would be
             # cancelled with the rest of the radial correction.
-            coasting = inspect & (standoff_error.abs() < band) & (range_m >= mission.keepout_m * 1.25)
+            # Hysteresis: coasting starts only within reentry_fraction x band of the standoff and stops at the band
+            # edge, so the radial correction that ends a coast brings range well inside before the next coast
+            # instead of cycling on and off at the edge every few steps.
+            if self._coasting is None or self._coasting.shape != standoff_error.shape:
+                self._coasting = torch.zeros_like(inspect)
+            reentry = band * self.policy_cfg.standoff_hold_band_reentry_fraction
+            inside = standoff_error.abs() < torch.where(self._coasting, torch.full_like(range_m, band),
+                                                        torch.full_like(range_m, reentry))
+            coasting = inspect & inside & (range_m >= mission.keepout_m * 1.25)
+            self._coasting = coasting.detach().clone()
             radial_error = (velocity_error * radial).sum(dim=1, keepdim=True) * radial
             velocity_error = torch.where(coasting[:, None], velocity_error - radial_error, velocity_error)
         deadband = self.policy_cfg.velocity_deadband_mps
@@ -114,9 +133,12 @@ class ScriptedFlightController:
             velocity_error = torch.where(coast[:, None], torch.zeros_like(velocity_error), velocity_error)
         acceleration = self.policy_cfg.velocity_gain_per_s * velocity_error
         normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
-        if deadband > 0:
+        if deadband > 0 or mission.thruster_model is not None:
             # Saturate as a vector so thrust keeps the requested direction; per-axis clipping turns every
-            # saturated request into a diagonal (+-1, +-1, +-1) that the valves then share three ways.
+            # saturated request into a diagonal (+-1, +-1, +-1) that the valves then share three ways. The
+            # published valves saturate on almost every step (25 mN each on 162 kg), so with per-axis clipping the
+            # thrust direction is a sign pattern: the inspector drifts radially out of the standoff band instead of
+            # orbiting (measured 2026-10-15: 13.7 % coverage after 30,000 steps, approach/inspect cycling).
             normalized_force = normalized_force / normalized_force.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
 
         # Assemble force and attitude-control torque, each with per-axis actuator limits.
@@ -371,8 +393,9 @@ class ScriptedFlightController:
             )
             torque_world = rotate_vectors_xyzw(current, torque_body)
         normalized_torque = torque_world / mission.max_torque_nm
-        if self.policy_cfg.attitude_deadband_deg > 0:
-            # Propellant-saving mode saturates the torque as a vector, keeping the requested axis (see act()).
+        if self.policy_cfg.attitude_deadband_deg > 0 or mission.thruster_model is not None:
+            # Propellant-saving mode and the valve model saturate the torque as a vector, keeping the requested axis
+            # (see act()).
             normalized_torque = normalized_torque / normalized_torque.abs().amax(dim=1, keepdim=True).clamp_min(1.0)
         return normalized_torque.clamp(-1.0, 1.0)
 

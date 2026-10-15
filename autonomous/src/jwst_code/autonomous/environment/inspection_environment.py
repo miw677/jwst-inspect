@@ -118,6 +118,8 @@ class InspectionEnvironment:
         self._close_up_refused_event = torch.zeros_like(self._close_up_active)
         self._close_up_fuel_refused_event = torch.zeros_like(self._close_up_active)
         self._close_up_fuel_needed_kg = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
+        self._close_up_deadline = torch.zeros(num_envs, dtype=torch.long, device=self.device)
+        self._close_up_timeout_event = torch.zeros_like(self._close_up_active)
 
         # Normalized commands and their delayed, actually applied values: (N, 6).
         self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
@@ -220,6 +222,7 @@ class InspectionEnvironment:
         self._close_up_active[env_ids] = False
         self._close_up_hold_steps[env_ids] = 0
         self._close_up_fuel_needed_kg[env_ids] = 0
+        self._close_up_deadline[env_ids] = 0
         self._episode_id[env_ids] += 1
         self._episode_seed[env_ids] = int(seed)
         self.step_count[env_ids] = 0
@@ -474,6 +477,19 @@ class InspectionEnvironment:
         duration_s = cfg.close_up_hold_steps * self.step_dt + 2 * distance_m / speed
         return cfg.close_up_fuel_margin * rate_kg_s * duration_s
 
+    def close_up_timeout_steps(self, state: TargetRelativeState, points: torch.Tensor) -> torch.Tensor:
+        """Return the (N,) steps a close-up from here may take to finish its hold before it retreats anyway.
+
+        close_up_timeout_steps when set; otherwise hold steps + close_up_timeout_factor x the straight travel time to
+        the point at the mission's maneuver cruise speed, so the limit scales with the vehicle.
+        """
+        cfg = self.mission_cfg
+        if cfg.close_up_timeout_steps > 0:
+            return torch.full_like(self.step_count, cfg.close_up_timeout_steps)
+        distance_m = torch.linalg.norm(points - state.position_m, dim=1).to(torch.float64)
+        travel_steps = cfg.close_up_timeout_factor * distance_m / (cfg.maneuver_cruise_speed_mps * self.step_dt)
+        return cfg.close_up_hold_steps + torch.ceil(travel_steps).long()
+
     def _begin_close_up(self, selected: torch.Tensor, state: TargetRelativeState) -> torch.Tensor:
         """Start close-ups for an (N,) selection in INSPECT; return the (N,) mask refused (path or propellant).
 
@@ -496,6 +512,8 @@ class InspectionEnvironment:
         refused = selected & ~(clear & fuel_ok)
         self._close_up_fuel_refused_event |= selected & clear & ~fuel_ok
         self._pending_maneuver[start] = int(Maneuver.HOVER)
+        self._close_up_deadline = torch.where(start, self.step_count + self.close_up_timeout_steps(state, points),
+                                              self._close_up_deadline)
         self._hover_position_m[start] = points[start].to(self._hover_position_m.dtype)
         self._phase[start] = int(MissionPhase.HOVER)
         self._close_up_active[start] = True
@@ -514,7 +532,11 @@ class InspectionEnvironment:
 
     def _advance_close_up(self, state: TargetRelativeState, speed_mps: torch.Tensor,
                           evaluation: MissionEvaluation, angular_velocity_violation: torch.Tensor) -> None:
-        """Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once."""
+        """Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once.
+
+        A close-up whose hold has not finished by its deadline (a hover that never settles) retreats as well and
+        records close_up_timeout_event, instead of holding position at the close radius until the step limit.
+        """
         cfg = self.mission_cfg
         active = self._close_up_active & (self._phase == MissionPhase.HOVER)
         ended_elsewhere = self._close_up_active & ~active   # an Abort command, the propellant reserve or recovery
@@ -529,12 +551,14 @@ class InspectionEnvironment:
             & (speed_mps < cfg.settled_speed_tolerance_mps)
         self._close_up_hold_steps += (active & ~unsafe & settled).long()
         finished = active & ~unsafe & (self._close_up_hold_steps >= cfg.close_up_hold_steps)
-        retreat = retreat_now | finished
+        timed_out = active & ~unsafe & ~finished & (self.step_count >= self._close_up_deadline) & ~evaluation.terminated
+        retreat = retreat_now | finished | timed_out
         if retreat.any():
             self._begin_abort(retreat, state.position_m, state.linear_velocity_mps)
             self._close_up_active[retreat] = False
         self._close_up_completed_event |= finished
         self._close_up_aborted_event |= retreat_now
+        self._close_up_timeout_event |= timed_out
         self._close_up_active &= ~evaluation.terminated
 
     def _close_up_telemetry(self) -> dict[str, torch.Tensor]:
@@ -548,6 +572,7 @@ class InspectionEnvironment:
             "close_up_refused_event": self._close_up_refused_event.clone(),
             "close_up_fuel_refused_event": self._close_up_fuel_refused_event.clone(),
             "close_up_fuel_needed_kg": self._close_up_fuel_needed_kg.clone(),
+            "close_up_timeout_event": self._close_up_timeout_event.clone(),
             "close_up_target_radius_m": torch.full_like(self._close_up_hold_steps, 0, dtype=torch.float32)
             + self.mission_cfg.close_up_target_radius_m,
         }
@@ -789,7 +814,7 @@ class InspectionEnvironment:
         for event in (
             self._abort_event, self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
             self._close_up_started_event, self._close_up_completed_event, self._close_up_aborted_event,
-            self._close_up_refused_event, self._close_up_fuel_refused_event,
+            self._close_up_refused_event, self._close_up_fuel_refused_event, self._close_up_timeout_event,
         ):
             event.zero_()
 
@@ -866,7 +891,8 @@ class InspectionEnvironment:
         self._phase = evaluation.phase
         self._apply_interactive_safety(evaluation)
         if self._recovery_state in ("retreat", "return"):
-            self._advance_recovery(range_m, speed_mps, radial_direction, evaluation)
+            self._advance_recovery(range_m, speed_mps, radial_direction, evaluation,
+                                   position_m=position_m, linear_velocity_mps=linear_velocity_mps)
         else:
             self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
         evaluation.phase = self._phase
@@ -888,8 +914,13 @@ class InspectionEnvironment:
                 self._fail_recovery("Recovery timed out")
                 evaluation.terminated.fill_(True)
 
-    def _advance_recovery(self, range_m, speed_mps, radial_direction, evaluation) -> None:
-        """Require a stable safe arrival at each sphere before automatically returning and resuming inspection."""
+    def _advance_recovery(self, range_m, speed_mps, radial_direction, evaluation, *, position_m=None,
+                          linear_velocity_mps=None) -> None:
+        """Require a stable safe arrival at each sphere before automatically returning and resuming inspection.
+
+        With the propellant reserve latched there is no return: a stable arrival at the holding radius completes the
+        recovery in the outer orbit, where the reserve stop ends the run on this same step.
+        """
         cfg = self.mission_cfg
         if bool((self.step_count >= self._episode_step_limit).any()):
             self._fail_recovery("Episode budget expired during recovery")
@@ -902,7 +933,11 @@ class InspectionEnvironment:
         if self._recovery_hold_steps < cfg.hold_min_steps:
             return
         self._recovery_hold_steps = 0
-        if self._recovery_state == "retreat":
+        if self._recovery_state == "retreat" and bool(self._propellant_reserve.any()):
+            self._recovery_state, self._recovery_event = "completed", "completed"
+            self._phase.fill_(int(MissionPhase.OUTER_ORBIT))
+            self._orbit_normal = orbit_plane_normal(position_m, linear_velocity_mps)
+        elif self._recovery_state == "retreat":
             self._recovery_state, self._recovery_event = "return", "return"
             self._phase.fill_(int(MissionPhase.RETURN))
             self._abort_requested.fill_(False)
@@ -1056,6 +1091,16 @@ class InspectionEnvironment:
             return
         self._propellant_reserve |= triggered
         self._propellant_reserve_event = triggered
+        if self._recovery_state in ("retreat", "return"):
+            # Dashboard recovery owns the maneuver (one vehicle). A recovery on its way back in turns round and
+            # retreats; on arrival at the holding radius _advance_recovery ends it there instead of returning.
+            if self._recovery_state == "return":
+                self._recovery_state = "retreat"
+                self._recovery_hold_steps = 0
+                self._phase.fill_(int(MissionPhase.ABORT))
+                self._abort_requested.fill_(True)
+                self._hold_steps.zero_()
+            return
         retreating = (self._phase == MissionPhase.ABORT) | (self._phase == MissionPhase.OUTER_ORBIT)
         start = triggered & ~retreating
         if bool(start.any()):

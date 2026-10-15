@@ -78,7 +78,7 @@ MANEUVER_EVENT_PREFIXES = ("hover", "hover_inspect", "abort", "return")
 CLOSE_UP_STEP_FIELDS = (
     "close_up_active", "close_up_hold_steps", "close_up_started_event", "close_up_completed_event",
     "close_up_aborted_event", "close_up_refused_event", "close_up_target_radius_m",
-    "close_up_fuel_refused_event", "close_up_fuel_needed_kg",
+    "close_up_fuel_refused_event", "close_up_fuel_needed_kg", "close_up_timeout_event",
 )
 MANEUVER_EVENT_FIELDS = tuple(
     f"{prefix}_{outcome}_event" for prefix in MANEUVER_EVENT_PREFIXES for outcome in ("completed", "failed")
@@ -253,6 +253,12 @@ class FreeFlyerConfig:
     # close_up_min_speed_mps) x close_up_fuel_margin. Without a propellant model there is no tank to check.
     close_up_fuel_margin: float = 2.0
     close_up_min_speed_mps: float = 0.01
+    # A close-up that has not finished its settled hold this many steps after it started retreats anyway, so a hover
+    # that never settles cannot park the vehicle at the close radius. 0 derives the limit when the close-up starts:
+    # hold steps + close_up_timeout_factor x (distance to the point / maneuver_cruise_speed_mps), in steps, which
+    # scales with the vehicle (an ideal Inspector and the cold-gas valves differ by 25x in cruise speed).
+    close_up_timeout_steps: int = 0
+    close_up_timeout_factor: float = 10.0
 
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
@@ -338,6 +344,12 @@ class FreeFlyerConfig:
             raise ValueError("close_up_fuel_margin must be finite and at least 1")
         if not np.isfinite(self.close_up_min_speed_mps) or self.close_up_min_speed_mps <= 0:
             raise ValueError("close_up_min_speed_mps must be finite and positive")
+        if type(self.close_up_timeout_steps) is not int or self.close_up_timeout_steps < 0:
+            raise ValueError("close_up_timeout_steps must be 0 (derived) or a positive integer")
+        if 0 < self.close_up_timeout_steps <= self.close_up_hold_steps:
+            raise ValueError("close_up_timeout_steps must exceed close_up_hold_steps, or the hold can never finish")
+        if not np.isfinite(self.close_up_timeout_factor) or self.close_up_timeout_factor < 1:
+            raise ValueError("close_up_timeout_factor must be finite and at least 1")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:
@@ -443,8 +455,11 @@ class ScriptedControllerConfig:
     # the standoff the radial part of the velocity error is ignored, so the inspector coasts on straight chords and
     # corrects range only near the band edge. pointing_rate_feedforward (0-1): add that fraction of the sightline's
     # own turn rate, (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it.
+    # standoff_hold_band_reentry_fraction (0-1]: a coast starts only within this fraction of the band and ends at the
+    # band edge (hysteresis); 1 starts and ends at the same edge.
     standoff_hold_band_m: float = 0.0
     pointing_rate_feedforward: float = 0.0
+    standoff_hold_band_reentry_fraction: float = 0.5
 
     def __post_init__(self) -> None:
         """Check the propellant-saving settings; the remaining fields are checked by the run configuration."""

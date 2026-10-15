@@ -842,12 +842,14 @@ deadbands, all 0 (off) by default, stop the valves pulsing against errors they c
 `scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
 attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
 deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
-diagonal (+-1, +-1, +-1) command. Keep the attitude deadband below `camera_alignment_tolerance_deg`
-(2 degrees) so images still count.
+diagonal (+-1, +-1, +-1) command. The controller rejects an attitude deadband at or above the mission's
+`camera_alignment_tolerance_deg`, since the body coasts up to the deadband and images past the tolerance do not count.
 Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
 error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
 corrects range near the band edge (the controller rejects a band above `standoff_tolerance_m`, since coasting
-past it drops the phase back to approach, and never coasts inside the keep-out escape buffer);
+past it drops the phase back to approach, and never coasts inside the keep-out escape buffer); a coast starts only
+within `scripted.standoff_hold_band_reentry_fraction` (default 0.5) of the band and ends at its edge, so range is
+corrected well inside before the next coast instead of cycling at the edge;
 `scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the attitude
 request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate; the summed
 turn-rate request stays within `angular_velocity_limit_radps`.
@@ -874,6 +876,10 @@ With a propellant model (`--published-thrusters`) a close-up starts only if the 
 afterwards: the need is the episode's measured burn rate x (hold time + in-and-out travel at the current speed, at least
 `min_speed_mps`, default 0.01 m/s) x `fuel_margin` (default 2). Otherwise it is refused with `close_up_fuel_refused_event`
 (and `close_up_fuel_needed_kg` in `telemetry.jsonl`) and inspection continues; a scheduled close-up is not retried.
+A close-up that has not finished its settled hold by its deadline retreats anyway and records `close_up_timeout_event`,
+so a hover that never settles cannot hold the vehicle at the close radius until the step limit. The deadline is
+`close_up.timeout_steps` after the start when set; at the default 0 it is the hold steps plus `close_up.timeout_factor`
+(default 10) x the straight travel time to the point at the mission's maneuver cruise speed, which scales with the vehicle.
 
 ### 2.6 Saved settings and reproducible searches
 
