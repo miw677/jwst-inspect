@@ -447,36 +447,26 @@ class ScriptedControllerConfig:
     attitude_gain_per_s2: float = 0.80
     angular_velocity_gain_per_s: float = 1.20
 
-    # Propellant saving (D.6 follow-up), all 0 = off. Inside a deadband the controller commands nothing and
-    # coasts, instead of pulsing valves on every step against errors the valves cannot resolve: translation
-    # while the velocity error is below velocity_deadband_mps; attitude while the attitude error is below
-    # attitude_deadband_deg and the body turns slower than angular_rate_deadband_radps (both must be set).
-    # A channel with its deadband set also saturates as a vector, keeping the requested direction.
+    # Propellant saving (D.6 follow-up), 0 = off. During inspection, while the velocity error is below
+    # velocity_deadband_mps the controller commands no thrust and coasts, instead of pulsing valves against errors
+    # they cannot resolve; with it set, thrust also saturates as a vector, keeping the requested direction.
+    # (An attitude deadband and a coasting standoff band were removed on 2026-10-15: measured in the variation matrix,
+    # neither saved propellant; see interface.run_config.REMOVED_SCRIPTED_FIELDS.)
     velocity_deadband_mps: float = 0.0
-    attitude_deadband_deg: float = 0.0
-    angular_rate_deadband_radps: float = 0.0
 
-    # Coasting orbit (D.6 follow-up), all 0 = off. standoff_hold_band_m: during inspection, inside this distance of
-    # the standoff the radial part of the velocity error is ignored, so the inspector coasts on straight chords and
-    # corrects range only near the band edge. pointing_rate_feedforward (0-1): add that fraction of the sightline's
-    # own turn rate, (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it.
-    # standoff_hold_band_reentry_fraction (0-1]: a coast starts only within this fraction of the band and ends at the
-    # band edge (hysteresis); 1 starts and ends at the same edge.
-    standoff_hold_band_m: float = 0.0
+    # Pointing-rate feedforward (D.6 follow-up), 0 = off. Add this fraction (0-1) of the sightline's own turn rate,
+    # (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it (better
+    # pointing; its purpose is pointing, not propellant).
     pointing_rate_feedforward: float = 0.0
-    standoff_hold_band_reentry_fraction: float = 0.5
 
     def __post_init__(self) -> None:
-        """Check the propellant-saving settings; the remaining fields are checked by the run configuration."""
+        """Check the optional settings; the remaining fields are checked by the run configuration."""
         if not 0 <= self.pointing_rate_feedforward <= 1:
             raise ValueError("pointing_rate_feedforward must be between 0 and 1")
-        for name in ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps",
-                     "standoff_hold_band_m", "pointing_rate_feedforward"):
+        for name in ("velocity_deadband_mps", "pointing_rate_feedforward"):
             value = getattr(self, name)
             if isinstance(value, bool) or not np.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
-        if (self.attitude_deadband_deg > 0) != (self.angular_rate_deadband_radps > 0):
-            raise ValueError("attitude_deadband_deg and angular_rate_deadband_radps are set together")
 
 
 # ========================================================================================================

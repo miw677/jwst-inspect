@@ -837,22 +837,19 @@ the rule off), the inspector starts the abort retreat at once (onboard, no comms
 Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
 the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
 `propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
-deadbands, all 0 (off) by default, stop the valves pulsing against errors they cannot resolve:
-`--set scripted.velocity_deadband_mps=V` coasts while the velocity error is below V, and
-`scripted.attitude_deadband_deg` with `scripted.angular_rate_deadband_radps` (set together) coast while the
-attitude error is inside the deadband and the body turns slower than the rate deadband. A channel with its
-deadband set also saturates as a vector, so a large request keeps its direction instead of becoming a
-diagonal (+-1, +-1, +-1) command. The controller rejects an attitude deadband at or above the mission's
-`camera_alignment_tolerance_deg`, since the body coasts up to the deadband and images past the tolerance do not count.
-Coasting orbit, also off by default: `scripted.standoff_hold_band_m` ignores the radial part of the velocity
-error while inspecting within that distance of the standoff, so the inspector coasts on straight chords and
-corrects range near the band edge (the controller rejects a band above `standoff_tolerance_m`, since coasting
-past it drops the phase back to approach, and never coasts inside the keep-out escape buffer); a coast starts only
-within `scripted.standoff_hold_band_reentry_fraction` (default 0.5) of the band and ends at its edge, so range is
-corrected well inside before the next coast instead of cycling at the edge;
-`scripted.pointing_rate_feedforward` (0-1) adds that fraction of the sightline's turn rate to the attitude
-request, so the body turns with the orbit, and the attitude deadband coasts relative to that rate; the summed
-turn-rate request stays within `angular_velocity_limit_radps`.
+velocity deadband, 0 (off) by default, stops the valves pulsing against errors they cannot resolve:
+`--set scripted.velocity_deadband_mps=V` coasts during inspection while the velocity error is below V (measured
+2026-10-15 on the valve vehicle: 4.5 % less propellant, 8 % less with comms delays). With the valve model, thrust and
+torque always saturate as vectors, so a large request keeps its direction instead of becoming a diagonal
+(+-1, +-1, +-1) command.
+`scripted.pointing_rate_feedforward` (0-1, off by default) adds that fraction of the sightline's turn rate to the
+attitude request, so the body turns with the orbit instead of lagging it (better pointing); the summed turn-rate
+request stays within `angular_velocity_limit_radps`.
+Two settings were removed on 2026-10-15 after the variation matrix showed they do not do their job: the attitude
+deadband (`scripted.attitude_deadband_deg`, `scripted.angular_rate_deadband_radps`) used more propellant than none
+and let the camera drift to about 0.9 degrees, and the coasting band (`scripted.standoff_hold_band_m`,
+`scripted.standoff_hold_band_reentry_fraction`) saved no propellant once made safe. A saved configuration that
+still has them at 0 loads unchanged; one that switches them on is refused with the reason.
 
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
 `--cw-orbit-period-s T` adds Clohessy-Wiltshire forces about the target. `--hill-radial-axis X Y Z` and

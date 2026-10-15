@@ -173,56 +173,24 @@ def test_velocity_deadband_acts_only_during_inspection_so_maneuvers_can_settle(m
     assert torch.count_nonzero(controller.act(small_drift, inspection_enabled=False)[0, :3]) > 0
 
 
-def _torque(policy, angle_deg, rate_radps):
-    controller = ScriptedFlightController(FreeFlyerConfig(), policy)
-    half = math.radians(angle_deg) / 2
-    desired = torch.tensor([[0.0, 0.0, math.sin(half), math.cos(half)]], dtype=torch.float64)
-    return controller.torque_for_attitude(_observation(angular_velocity=(0.0, 0.0, rate_radps)), desired)[0]
-
-
-def test_attitude_deadband_coasts_only_when_pointing_and_rate_are_both_quiet():
-    # The flight settings (1 degree, 0.002 rad/s): the PD request at 0.5 degrees is ~0.006 rad/s, so a rule that
-    # compared the request with the rate deadband would never coast; the rule compares the actual turn rate.
-    saver = ScriptedControllerConfig(attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
-    assert torch.count_nonzero(_torque(saver, 0.5, 0.0)) == 0
-    assert torch.count_nonzero(_torque(saver, 0.9, 0.001)) == 0
-    assert torch.count_nonzero(_torque(ScriptedControllerConfig(), 0.5, 0.0)) > 0
-    assert torch.count_nonzero(_torque(saver, 0.5, 0.05)) > 0     # spinning: damp it even when pointed
-    assert torch.count_nonzero(_torque(saver, 5.0, 0.0)) > 0      # outside the deadband: correct it
-
-
 def test_saver_saturates_force_as_a_vector_keeping_its_direction(monkeypatch):
     # Per-axis clipping turns a saturated (1.0, 0.2, 0) request into a diagonal (1, 1, 0) thrust.
     default = _force(ScriptedControllerConfig(), (1.0, 0.2, 0.0), monkeypatch)
     saver = _force(ScriptedControllerConfig(velocity_deadband_mps=0.002), (1.0, 0.2, 0.0), monkeypatch)
     torch.testing.assert_close(default, torch.tensor([1.0, 1.0, 0.0], dtype=default.dtype))
     torch.testing.assert_close(saver, torch.tensor([1.0, 0.2, 0.0], dtype=saver.dtype))
-    request = torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64)   # a turn far beyond the torque budget
-    clipped = ScriptedFlightController(FreeFlyerConfig()).torque_for_angular_velocity(_observation(), request)[0]
-    scaled = ScriptedFlightController(FreeFlyerConfig(), ScriptedControllerConfig(
-        attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)).torque_for_angular_velocity(_observation(), request)[0]
-    torch.testing.assert_close(clipped, torch.tensor([1.0, 1.0, 0.0], dtype=clipped.dtype))
-    torch.testing.assert_close(scaled, torch.tensor([1.0, 0.2, 0.0], dtype=scaled.dtype))
 
 
-def test_deadband_settings_are_validated_and_reach_the_run_config():
-    from interface.run_config import apply_to_args, validate_config
+def test_deadband_setting_is_validated_and_reaches_the_run_config():
+    from interface.run_config import apply_to_args
     from launchers.run_autonomous import build_parser
 
-    for bad in ({"velocity_deadband_mps": -0.1}, {"attitude_deadband_deg": 1.0},
-                {"angular_rate_deadband_radps": 0.01}, {"velocity_deadband_mps": float("nan")}):
+    for bad in ({"velocity_deadband_mps": -0.1}, {"velocity_deadband_mps": float("nan")}):
         with pytest.raises(ValueError):
             ScriptedControllerConfig(**bad)
     assert ScriptedControllerConfig() == ScriptedControllerConfig(velocity_deadband_mps=0.0)   # off by default
-    config = apply_to_args(build_parser().parse_args([
-        "--set", "scripted.velocity_deadband_mps=0.002", "--set", "scripted.attitude_deadband_deg=1.0",
-        "--set", "scripted.angular_rate_deadband_radps=0.002",
-    ]))
-    policy = ScriptedControllerConfig(**config["scripted"])
-    assert (policy.velocity_deadband_mps, policy.attitude_deadband_deg, policy.angular_rate_deadband_radps) == (
-        0.002, 1.0, 0.002)
-    with pytest.raises(ValueError, match="set together"):
-        validate_config({**config, "scripted": {**config["scripted"], "angular_rate_deadband_radps": 0.0}})
+    config = apply_to_args(build_parser().parse_args(["--set", "scripted.velocity_deadband_mps=0.002"]))
+    assert ScriptedControllerConfig(**config["scripted"]).velocity_deadband_mps == 0.002
 
 
 def test_valve_vehicle_saturates_as_a_vector_without_any_deadband(monkeypatch):
@@ -239,18 +207,9 @@ def test_valve_vehicle_saturates_as_a_vector_without_any_deadband(monkeypatch):
                         lambda *a, **k: torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64))
     clipped = ideal.act(_observation(cfg=ideal.mission_cfg), inspection_enabled=True)[0, :3]
     torch.testing.assert_close(clipped, torch.tensor([1.0, 1.0, 0.0], dtype=clipped.dtype))   # ideal path unchanged
-
-
-def test_attitude_deadband_must_stay_below_the_camera_alignment_tolerance():
-    saver = dict(angular_rate_deadband_radps=0.002)
-    mission = FreeFlyerConfig()
-    ScriptedFlightController(mission, ScriptedControllerConfig(attitude_deadband_deg=1.9, **saver))
-    with pytest.raises(ValueError, match="camera_alignment_tolerance_deg"):
-        ScriptedFlightController(mission, ScriptedControllerConfig(
-            attitude_deadband_deg=mission.camera_alignment_tolerance_deg, **saver))
-    # The bound is the flown mission's tolerance, not a fixed number.
-    ScriptedFlightController(replace(mission, camera_alignment_tolerance_deg=5.0),
-                             ScriptedControllerConfig(attitude_deadband_deg=4.0, **saver))
+    request = torch.tensor([[10.0, 2.0, 0.0]], dtype=torch.float64)   # a turn far beyond the torque budget
+    clipped_torque = ScriptedFlightController(FreeFlyerConfig()).torque_for_angular_velocity(_observation(), request)[0]
+    torch.testing.assert_close(clipped_torque, torch.tensor([1.0, 1.0, 0.0], dtype=clipped_torque.dtype))
 
 
 # --- the reserve during a Dashboard recovery ------------------------------------------------------------------

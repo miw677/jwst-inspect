@@ -294,7 +294,7 @@ class Qualifier:
             # names, so the judge can still compare propellant and delta-v against the same flight without it.
             keep = {(f.features, f.seed) for f in flights if wanted <= set(f.features)}
             keep |= {(tuple(x for x in features if x != saver), seed) for features, seed in list(keep)
-                     for saver in runs.PROPELLANT_SAVERS if saver in wanted}
+                     for saver in runs.TWIN_FEATURES if saver in wanted}
             flights = [f for f in flights if (f.features, f.seed) in keep]
         budget = lambda flight: f"{flight.scene}:{flight.steps}"
         reach = list({budget(f): f for f in reversed(flights)}.values())          # the first flight of each budget

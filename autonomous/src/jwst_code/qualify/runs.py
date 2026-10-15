@@ -34,8 +34,7 @@ MISSION_FIELDS = (
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
     "close_up_trigger_step", "propellant_reserve_fraction",
 )
-SCRIPTED_FIELDS = ("velocity_deadband_mps", "attitude_deadband_deg", "angular_rate_deadband_radps",
-                   "standoff_hold_band_m", "pointing_rate_feedforward")
+SCRIPTED_FIELDS = ("velocity_deadband_mps", "pointing_rate_feedforward")
 # One-step markers counted from telemetry.jsonl for the variation matrix (telemetry.csv does not carry them).
 STEP_EVENTS = ("close_up_started_event", "close_up_completed_event", "close_up_aborted_event", "close_up_refused_event",
                "close_up_fuel_refused_event", "close_up_timeout_event", "propellant_reserve_event")
@@ -278,18 +277,18 @@ MATRIX_RECORD = {
     "delays": ({("mission", "observation_delay_steps"): 2, ("mission", "command_delay_steps"): 5},
                {("mission", "observation_delay_steps"): 0, ("mission", "command_delay_steps"): 0}),
     "cw": ({("mission", "relative_motion_model"): "cw"}, {("mission", "relative_motion_model"): "none"}),
-    "saver": ({("scripted", "velocity_deadband_mps"): 0.002, ("scripted", "attitude_deadband_deg"): 1.0,
-               ("scripted", "angular_rate_deadband_radps"): 0.002},
-              {("scripted", "velocity_deadband_mps"): 0.0, ("scripted", "attitude_deadband_deg"): 0.0,
-               ("scripted", "angular_rate_deadband_radps"): 0.0}),
-    "coast": ({("scripted", "standoff_hold_band_m"): 0.8, ("scripted", "pointing_rate_feedforward"): 1.0},
-              {("scripted", "standoff_hold_band_m"): 0.0, ("scripted", "pointing_rate_feedforward"): 0.0}),
+    "saver": ({("scripted", "velocity_deadband_mps"): 0.002}, {("scripted", "velocity_deadband_mps"): 0.0}),
+    "feedforward": ({("scripted", "pointing_rate_feedforward"): 1.0}, {("scripted", "pointing_rate_feedforward"): 0.0}),
     "close_up": ({("mission", "close_up_trigger_step"): 900}, {("mission", "close_up_trigger_step"): -1}),
     "regions": ({("mission", "survey_mode"): "regions"}, {("mission", "survey_mode"): "directional"}),
 }
 # Features that exist to save propellant: with the valve model, a flight with one must burn less per step than the
 # same combination without it.
-PROPELLANT_SAVERS = ("saver", "coast")
+PROPELLANT_SAVERS = ("saver",)
+# Features whose purpose is pointing: with one on, pointing p95 must be no worse than the same flight without it.
+POINTING_FEATURES = ("feedforward",)
+# Every feature judged against its twin without it (the re-run mode flies those twins too).
+TWIN_FEATURES = PROPELLANT_SAVERS + POINTING_FEATURES
 
 
 def _recorded(reading: RunReading, where: str, key: str):
@@ -383,6 +382,16 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
                 rate, twin_rate = propellant_rate(reading), propellant_rate(readings[twin.name])
                 if not rate < twin_rate:
                     reasons.append(f"{saver}: {rate * 1e6:.3f} mg/step is not below {twin_rate * 1e6:.3f} mg/step without it")
+        for feature in POINTING_FEATURES:
+            if feature not in flight.features:
+                continue
+            twin = by_key.get((tuple(f for f in flight.features if f != feature), flight.seed))
+            if twin is None or not readings[twin.name].completed:
+                reasons.append(f"{feature}: no completed twin without it to compare pointing with")
+                continue
+            p95, twin_p95 = (_as_float(r.episode.get("p95_pointing_error_deg")) for r in (reading, readings[twin.name]))
+            if not p95 <= twin_p95:
+                reasons.append(f"{feature}: pointing p95 {p95:.3f} deg is worse than {twin_p95:.3f} deg without it")
         judged[flight.name] = {"green": not reasons, "reasons": reasons}
     return judged
 

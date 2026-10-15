@@ -51,11 +51,33 @@ CADENCES = (1, 10, 50, 100)
 SCRIPTED_RANGES = {
     **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "scripted"},
     "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
-    # Propellant-saving deadbands (0 = off), D.6 follow-up.
-    "velocity_deadband_mps": (0, 0.1), "attitude_deadband_deg": (0, 10), "angular_rate_deadband_radps": (0, 0.1),
-    # Coasting orbit (0 = off), D.6 follow-up.
-    "standoff_hold_band_m": (0, 5), "pointing_rate_feedforward": (0, 1), "standoff_hold_band_reentry_fraction": (0.05, 1),
+    # Propellant-saving velocity deadband and pointing-rate feedforward (0 = off), D.6 follow-up.
+    "velocity_deadband_mps": (0, 0.1), "pointing_rate_feedforward": (0, 1),
 }
+# Scripted settings removed after the variation matrix of 2026-10-15 showed they do not do their job. A saved
+# configuration that still carries one at 0 (off) loads unchanged; one that turns it on is refused with the reason.
+REMOVED_SCRIPTED_FIELDS = {
+    "attitude_deadband_deg": "the attitude deadband used more propellant than none (+3 % alone, +14 % with comms delays) "
+                             "and let the camera drift to ~0.9 deg; the velocity deadband remains",
+    "angular_rate_deadband_radps": "it belonged to the removed attitude deadband",
+    "standoff_hold_band_m": "the coasting band saved no propellant once made safe (median +0.1 %, up to +22 % delta-v); "
+                            "pointing_rate_feedforward remains",
+    "standoff_hold_band_reentry_fraction": "it belonged to the removed coasting band",
+}
+
+
+def _drop_removed_fields(supplied):
+    """Strip removed Scripted settings from a supplied configuration; refuse one that is switched on."""
+    scripted = supplied.get("scripted")
+    if not isinstance(scripted, dict):
+        return
+    for name, reason in REMOVED_SCRIPTED_FIELDS.items():
+        if name not in scripted:
+            continue
+        value = scripted.pop(name)
+        default = 0.5 if name == "standoff_hold_band_reentry_fraction" else 0
+        if value != default:
+            raise ValueError(f"scripted.{name} was removed on 2026-10-15: {reason}")
 LEGACY_SCRIPTED_RANGES = {
     "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),
     "attitude_gain_per_s2": (0.3, 1.5), "angular_velocity_gain_per_s": (0.6, 2.4),
@@ -136,6 +158,7 @@ def motion_profiles():
 def validate_config(raw, *, check_files=False):
     """Resolve defaults/legacy fields and validate the complete contract without mutating caller input."""
     supplied, legacy = _normalize_config_input(raw)
+    _drop_removed_fields(supplied)
     config = _build_default_config(legacy=legacy, scene=supplied.get("scene", "group1"))
     if supplied["schema"] == CONTINUOUS_SPEED_VERSION and config["scene"] == "group1":
         # Omitted v7 fields retain that schema's Inspector baseline, independent of later default tuning.
@@ -166,7 +189,7 @@ def validate_config(raw, *, check_files=False):
         _apply_linked_motion_settings(config)
     _validate_capture_settings(config)
     _validate_asset_paths(config, check_files=check_files)
-    ScriptedControllerConfig(**config["scripted"])   # pairing rules of the propellant-saving deadbands
+    ScriptedControllerConfig(**config["scripted"])   # the optional settings' own checks
     return config
 
 
@@ -393,6 +416,8 @@ def apply_to_args(args, *, raw_config=None):
             if part not in target or not isinstance(target[part], dict):
                 raise ValueError(f"Unknown configuration field: {field}")
             target = target[part]
+        if parts[:-1] == ["scripted"] and parts[-1] in REMOVED_SCRIPTED_FIELDS:
+            raise ValueError(f"{field} was removed on 2026-10-15: {REMOVED_SCRIPTED_FIELDS[parts[-1]]}")
         if parts[-1] not in target:
             raise ValueError(f"Unknown configuration field: {field}")
         try:

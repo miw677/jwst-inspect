@@ -92,10 +92,9 @@ SMOKES = (
     Flight("smoke-roman", "roman", 50, compare_with_baseline=False),
     # The U2 handoff export for Group 2, headless (records only, no images).
     Flight("smoke-u2", "jwst", 50, extra_args=("--u2-handoff",), compare_with_baseline=False),
-    # Valve vehicle with the Scripted propellant-saving deadbands on (D.6 follow-up).
+    # Valve vehicle with the Scripted propellant-saving velocity deadband on (D.6 follow-up).
     Flight("smoke-propellant-saver", "jwst", 50, extra_args=(
         "--published-thrusters", "--set", "scripted.velocity_deadband_mps=0.002",
-        "--set", "scripted.attitude_deadband_deg=1.0", "--set", "scripted.angular_rate_deadband_radps=0.002",
     ), compare_with_baseline=False),
     # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
@@ -109,10 +108,9 @@ SMOKE_EXPECTATIONS = {
     "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
-    # The deadbands must be the ones requested, and the same seed must burn less than the valve smoke without them.
+    # The deadband must be the one requested, and the same seed must burn less than the valve smoke without it.
     "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used",
-                               "scripted": {"velocity_deadband_mps": 0.002, "attitude_deadband_deg": 1.0,
-                                            "angular_rate_deadband_radps": 0.002},
+                               "scripted": {"velocity_deadband_mps": 0.002},
                                "less_propellant_than": "smoke-valves"},
     # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once, and the flight must then have returned to inspection on its own.
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1, "return_to_inspect_count": 1},
@@ -171,10 +169,9 @@ MATRIX_FEATURES = (
     Feature("valves", ("--published-thrusters",), note="Group 1's valve model, its propellant ledger and the 0.25 reserve"),
     Feature("delays", ("--observation-delay-steps", "2", "--command-delay-steps", "5"), note="comms delays"),
     Feature("cw", ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"), note="Clohessy-Wiltshire relative motion"),
-    Feature("saver", ("--set", "scripted.velocity_deadband_mps=0.002", "--set", "scripted.attitude_deadband_deg=1.0",
-                      "--set", "scripted.angular_rate_deadband_radps=0.002"), note="propellant-saving deadbands"),
-    Feature("coast", ("--set", "scripted.standoff_hold_band_m=0.8", "--set", "scripted.pointing_rate_feedforward=1.0"),
-            note="coasting orbit: standoff hold band and sightline-rate feedforward"),
+    Feature("saver", ("--set", "scripted.velocity_deadband_mps=0.002",), note="propellant-saving velocity deadband"),
+    Feature("feedforward", ("--set", "scripted.pointing_rate_feedforward=1.0",),
+            note="pointing-rate feedforward: the body turns with the sightline"),
     Feature("close_up", ("--close-up-at-step", "900"), note="C.4 close-up scheduled at step 900"),
     Feature("regions", survey_mode="regions", note="the regions survey"),
 )

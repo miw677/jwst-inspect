@@ -549,7 +549,7 @@ def test_propellant_saver_smoke_needs_its_deadbands_and_less_propellant_than_the
     _with_valves(valves, 0.0266)
     saver = fly(tmp_path / "smoke-propellant-saver", seed=50)
     _with_valves(saver, 0.0219)
-    _set_scripted(saver, velocity_deadband_mps=0.002, attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
+    _set_scripted(saver, velocity_deadband_mps=0.002)
     others = {"smoke-valves": runs.read_run(valves)}
     assert runs.judge_smoke(runs.read_run(saver), saver_flight, others)["green"]
     _with_valves(saver, 0.0300)                                   # burns more than without the deadbands
@@ -593,9 +593,9 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
                    survey_mode="regions" if "regions" in flight.features else "directional")
     scripted = {name: 0.0 for name in runs.SCRIPTED_FIELDS}
     if "saver" in flight.features:
-        scripted.update(velocity_deadband_mps=0.002, attitude_deadband_deg=1.0, angular_rate_deadband_radps=0.002)
-    if "coast" in flight.features:
-        scripted.update(standoff_hold_band_m=0.8, pointing_rate_feedforward=1.0)
+        scripted.update(velocity_deadband_mps=0.002)
+    if "feedforward" in flight.features:
+        scripted.update(pointing_rate_feedforward=1.0)
     manifest["config"] = {"scripted": scripted}
     if leak:
         mission.update(leak)
@@ -675,17 +675,17 @@ def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, mon
 
 
 def test_matrix_only_flies_the_combinations_that_include_the_named_features(tmp_path, short_recipe, monkeypatch):
-    monkeypatch.setattr(recipe, "MATRIX_FEATURES", tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("delays", "cw", "coast")))
+    monkeypatch.setattr(recipe, "MATRIX_FEATURES", tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("delays", "cw", "feedforward")))
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "coast", "--scratch", str(tmp_path / "scratch"),
+    code = run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "feedforward", "--scratch", str(tmp_path / "scratch"),
                              "--poll", "0"], execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
     status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
-    # The 8 combinations with coast, plus their 8 twins without it, so the propellant comparison has its reference.
-    assert status["matrix"]["flights"] == 16 and status["matrix"]["only"] == "coast", "\n".join(logs)
+    # The 8 combinations with feedforward, plus their 8 twins without it, so the pointing comparison has its reference.
+    assert status["matrix"]["flights"] == 16 and status["matrix"]["only"] == "feedforward", "\n".join(logs)
     flown = {(tuple(r["features"]), r["seed"]) for r in status["levels"]["matrix"]["runs"].values()}
-    assert all((tuple(x for x in f if x != "coast"), s) in flown for f, s in flown if "coast" in f)
-    assert sum("coast" in f for f, _ in flown) == 8
-    assert (tmp_path / "team" / "abc1234_matrix-coast").is_dir() and code in (0, 1)
+    assert all((tuple(x for x in f if x != "feedforward"), s) in flown for f, s in flown if "feedforward" in f)
+    assert sum("feedforward" in f for f, _ in flown) == 8
+    assert (tmp_path / "team" / "abc1234_matrix-feedforward").is_dir() and code in (0, 1)
     assert run_qualify.main(["--tree", str(tmp_path), "--matrix", "--matrix-only", "warp", "--scratch", str(tmp_path / "s2")],
                             execute=FakeSite(tmp_path), log=logs.append) == 2
