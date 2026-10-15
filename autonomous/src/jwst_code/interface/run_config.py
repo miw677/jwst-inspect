@@ -159,6 +159,7 @@ def validate_config(raw, *, check_files=False):
         config["reward"]["attitude_effort"] = 0.0
 
     _validate_run_settings(config)
+    _validate_close_up(config)
     _validate_parameter_sections(config, legacy=legacy)
     if not legacy:
         # Recompute after supplied values pass validation, even when their derived fields are stale.
@@ -247,13 +248,41 @@ def mission_config(base, config):
     speed_limit = parameters.get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
     return replace(
-        base, **parameters, continuous_inspection=config["continuous"],
+        base, **parameters, **close_up_settings(config), continuous_inspection=config["continuous"],
         survey_mode=config["survey_mode"], inspection_target=config["inspection_target"],
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
         maneuver_cruise_speed_mps=cruise_speed,
     )
+
+
+def close_up_settings(config):
+    """Return the mission fields of the validated `close_up` section (C.4); empty when it is absent."""
+    section = config.get("close_up")
+    if section is None:
+        return {}
+    direction = section["direction_xyz"]
+    return {
+        "close_up_trigger_step": section["trigger_step"], "close_up_radius_m": float(section["radius_m"]),
+        "close_up_hold_steps": section["hold_steps"],
+        "close_up_fuel_margin": float(section.get("fuel_margin", 2.0)),
+        "close_up_min_speed_mps": float(section.get("min_speed_mps", 0.01)),
+        "close_up_direction_xyz": None if direction is None else tuple(float(v) for v in direction),
+    }
+
+
+def _close_up_from_args(args, config):
+    """Write explicitly supplied C.4 launcher options into the `close_up` section."""
+    section = config["close_up"]
+    for option, field in (("close_up_at_step", "trigger_step"), ("close_up_radius_m", "radius_m"),
+                          ("close_up_hold_steps", "hold_steps")):
+        value = getattr(args, option, None)
+        if value is not None:
+            section[field] = value
+    direction = getattr(args, "close_up_direction", None)
+    if direction is not None:
+        section["direction_xyz"] = [float(value) for value in direction]
 
 
 def relative_motion_settings(args):
@@ -348,6 +377,7 @@ def apply_to_args(args, *, raw_config=None):
         value = getattr(args, "reward_" + name, None)
         if value is not None:
             config["reward"][name] = value
+    _close_up_from_args(args, config)
     for edit in getattr(args, "config_edits", []):
         field, separator, encoded = edit.partition("=")
         if not separator:
@@ -454,6 +484,9 @@ def _build_default_config(*, legacy, scene="group1"):
         "inspection_target": "whole",
         "solar_dynamics": False,
         "u2_handoff": False,
+        # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
+        "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
+                     "fuel_margin": 2.0, "min_speed_mps": 0.01},
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -590,6 +623,34 @@ def _validate_run_settings(config):
             raise ValueError("Regional inspection currently requires Scripted with a Group 1 scene")
         if config["survey_mode"] != "regions":
             raise ValueError("Regional inspection requires survey_mode=regions")
+
+
+def _validate_close_up(config):
+    """Check the C.4 section's types and ranges; the radius against keep-out and standoff is checked by the core."""
+    section = config["close_up"]
+    if not isinstance(section, dict):
+        raise ValueError("close_up must be an object")
+    section["trigger_step"] = _validate_number(section["trigger_step"], -1, 1440 * STEPS_PER_MINUTE,
+                                               "close_up.trigger_step", integer=True)
+    section["hold_steps"] = _validate_number(section["hold_steps"], 1, 1440 * STEPS_PER_MINUTE,
+                                             "close_up.hold_steps", integer=True)
+    radius = section["radius_m"]
+    if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not math.isfinite(radius) or radius < 0:
+        raise ValueError("close_up.radius_m must be 0 (midway) or a positive distance in metres")
+    section["radius_m"] = float(radius)
+    for key, low, label in (("fuel_margin", 1.0, "at least 1"), ("min_speed_mps", 0.0, "positive")):
+        value = section.setdefault(key, {"fuel_margin": 2.0, "min_speed_mps": 0.01}[key])
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                or value < low or (low == 0.0 and value == 0)):
+            raise ValueError(f"close_up.{key} must be a finite number, {label}")
+        section[key] = float(value)
+    direction = section["direction_xyz"]
+    if direction is not None:
+        if (not isinstance(direction, (list, tuple)) or len(direction) != 3
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in direction)
+                or not any(direction)):
+            raise ValueError("close_up.direction_xyz must be null or three finite numbers, not all zero")
+        section["direction_xyz"] = [float(v) for v in direction]
 
 
 def _validate_parameter_sections(config, *, legacy):

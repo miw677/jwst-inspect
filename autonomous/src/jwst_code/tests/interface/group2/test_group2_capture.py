@@ -4,7 +4,7 @@ from contextlib import contextmanager, nullcontext
 from interface.group2 import group2_capture as capture_module
 from interface.group2.group2_capture import Group2Capture
 from interface.group2.group2_capture import build_viewport_factory_class
-from interface.group2.group2_storage import Group2Storage
+from interface.group2.group2_storage import CSV_COLUMNS, Group2Storage
 from interface.group2.group2_storage import read_latest
 from interface.isaac.isaac_camera_display import drive_updates
 from pathlib import Path
@@ -174,6 +174,32 @@ def test_factory_pair_only_selects_capture_renderers(monkeypatch):
     ]
     assert settings["/rtx/rendermode"] == "PathTracing"
 
+
+def test_pair_records_each_renderer_wall_time(monkeypatch):
+    """H.4: each renderer's capture is timed separately, and an incomplete pair yields no cost record."""
+    base = type("FactoryBase", (), {
+        "settings": Settings({}), "realtime_renderer": "RealtimeCapture", "pathtraced_renderer": "PathTracing",
+        "pathtracing_spp": 128, "width": 2464, "height": 2056,
+    })
+    factory = build_viewport_factory_class(base, viewport=Viewport(), capture_to_file=None)()
+    clock = iter([10.0, 10.25, 20.0, 23.5])
+    monkeypatch.setattr(capture_module.time, "perf_counter", lambda: next(clock))
+
+    def capture_renderer(camera, mode, name, spp):
+        """Stand in for one renderer capture."""
+        yield
+
+    monkeypatch.setattr(factory, "_capture_renderer_steps", capture_renderer)
+    assert capture_module.render_cost_record(factory) is None
+    list(factory.capture_pair_steps(3, "/SensorCamera"))
+    assert factory.last_render_s == {"realtime": 0.25, "pathtraced": 3.5}
+    cost = capture_module.render_cost_record(factory)
+    assert cost["realtime_s"] == 0.25 and cost["pathtraced_s"] == 3.5
+    assert cost["samples_per_pixel"] == 128 and cost["resolution"] == [2464, 2056]
+    assert (cost["realtime_renderer"], cost["pathtraced_renderer"]) == ("RealtimeCapture", "PathTracing")
+    factory.last_render_s = {"realtime": 0.25}
+    assert capture_module.render_cost_record(factory) is None
+
 def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_path):
     """Keep transition identity tied to the captured episode rather than the next auto-reset episode."""
     capture = object.__new__(Group2Capture)
@@ -230,6 +256,7 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
         """Yield before writing the paired fixture artifacts and record each frame ID."""
         yield
         calls.append((number, path))
+        capture.factory.last_render_s = {"realtime": .5, "pathtraced": 4. + number}
         for renderer in ("rt", "pt"):
             path = Path(capture.factory.output_dir) / f"rgb_{renderer}_{number:04d}.png"
             path.write_bytes(b"validated RGB")
@@ -256,6 +283,12 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     assert json.loads(rows[0]['resolution']) == [2464, 2056]
     assert json.loads(rows[0]['controls'])['same_camera'] is True
     assert rows[0]['group2_contract_scope'] == 'continuous_flight_rgb_camera_and_pair_subset'
+    # H.4: per-frame render cost rides in frame.json/frames.jsonl only; the Group 2 CSV columns are unchanged.
+    assert tuple(rows[0]) == CSV_COLUMNS
+    assert [f["render_cost"]["pathtraced_s"] for f in frames] == [4., 5.]
+    assert frames[0]["render_cost"]["samples_per_pixel"] == 128 and frames[0]["render_cost"]["resolution"] == [2464, 2056]
+    saved = [json.loads(line) for line in (tmp_path / "frames.jsonl").read_text().splitlines()]
+    assert [s["render_cost"]["realtime_s"] for s in saved] == [.5, .5]
     def fail(*args):
         """Inject a capture failure before any pair can be published."""
         raise RuntimeError("capture rejected")

@@ -131,7 +131,8 @@ def test_multiple_retreats_preserve_coverage_and_use_current_return_position():
     supplied.linear_velocity_mps[0, 1] = .4
     env.step(supplied, torch.tensor([1]), step_id=1)
     env._unique_covered[:] = True
-    assert env.flight_state()["available_commands"] == ["abort", "hover"]
+    # close_up (C.4) is an operator command during INSPECT, like hover.
+    assert env.flight_state()["available_commands"] == ["abort", "hover", "close_up"]
 
     for abort_id in (1, 2):
         covered_before = env._covered.clone()

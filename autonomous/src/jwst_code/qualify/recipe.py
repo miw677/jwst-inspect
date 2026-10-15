@@ -91,6 +91,8 @@ SMOKES = (
         "--published-thrusters", "--set", "scripted.velocity_deadband_mps=0.002",
         "--set", "scripted.attitude_deadband_deg=1.0", "--set", "scripted.angular_rate_deadband_radps=0.002",
     ), compare_with_baseline=False),
+    # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
+    Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -102,6 +104,43 @@ SMOKE_EXPECTATIONS = {
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
     "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used"},
+    # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
+    "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
+                       "abort_success": True},
+}
+
+
+@dataclass(frozen=True)
+class Campaign:
+    """A capability measured at the gate's scale: the 100 gate seeds per scene with the capability switched on.
+
+    Campaign flights are never compared byte for byte (the capability changes the flight on purpose); the report
+    compares their metrics with the reference runs of the baseline instead.
+    """
+
+    name: str
+    scenes: tuple[str, ...]
+    extra_args: tuple[str, ...] = ()
+    survey_mode: str = SURVEY_MODE
+    note: str = ""
+
+    def flights(self) -> list[Flight]:
+        return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=self.extra_args,
+                       compare_with_baseline=False, survey_mode=self.survey_mode)
+                for scene in self.scenes for seed in GATE_SEEDS]
+
+
+# One campaign per optional capability or alternative configuration: `python -m launchers.run_qualify --campaign NAME`.
+CAMPAIGNS = {
+    "valves": Campaign("valves", ("jwst",), ("--published-thrusters",),
+                       note="Group 1's published thruster valve model with the propellant ledger and reserve (Group 1 scene only)"),
+    "delays": Campaign("delays", GATE_SCENES, ("--observation-delay-steps", "2", "--command-delay-steps", "5"),
+                       note="comms delays: policy observations two steps late, ground commands five steps late"),
+    "cw": Campaign("cw", ("jwst",), ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
+                   note="Clohessy-Wiltshire relative motion at a 5,554 s orbit period"),
+    "regions": Campaign("regions", GATE_SCENES, survey_mode="regions",
+                        note="the regions survey mode, which Dashboard and CLI users get by default"),
+    "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
 }
 
 

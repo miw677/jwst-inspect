@@ -90,6 +90,7 @@ Run from `autonomous/src/jwst_code` inside the Isaac Lab environment on the work
 ```bash
 # Qualify this checkout (tests, CLI, nine gate flights against the baseline, six smokes; ~35 min)
 python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate
+python -m launchers.run_qualify --campaign valves # measure one capability on the gate's 100 seeds against the reference runs
 
 # Tests alone (CPU lane, about 2.5 minutes, 1,858 tests on main after the D/E merge)
 sbatch -p cpu -c 4 --mem=8G -t 00:40:00 --wrap 'source /data/shared/env/IsaacLab/env_isaaclab/bin/activate && cd $HOME/<clone>/autonomous/src/jwst_code && python -B -m pytest -q -p no:cacheprovider'

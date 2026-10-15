@@ -30,7 +30,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "regions" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
@@ -65,6 +65,16 @@ def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
 # RECORDED FLIGHTS
 # =============================================================================
 FAKE_U2_VALIDATOR = "import sys\nprint(\"PASS native.schema  ok\")\nprint(\"PASS=1 FAIL=0 SKIP=0\")\nsys.exit(0)\n"
+
+
+def _patch_episode(path: Path, **fields) -> None:
+    """Overwrite fields of the last episode row the way a real flight would have recorded them."""
+    import csv
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle); rows = list(reader); names = reader.fieldnames
+    rows[-1].update(fields)
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=names); writer.writeheader(); writer.writerows(rows)
 
 
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
@@ -162,6 +172,14 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     tool.write_text(FAKE_U2_VALIDATOR)
     reading = runs.read_run(run_dir)
     assert runs.judge_smoke(reading, recipe.SMOKES[5])["green"] and runs.summary_row(reading)["u2_validation"] == "PASS=1 FAIL=0 SKIP=0"
+    close_up = next(f for f in recipe.SMOKES if f.name == "smoke-close-up")
+    run_dir = fly(tmp_path / "smoke-close-up", seed=50)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest["mission"]["close_up_trigger_step"] = 900
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), close_up)["reasons"])
+    assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
+    _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
+    assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
 
 
 # =============================================================================
@@ -332,6 +350,9 @@ class FakeSite:
                 manifest = json.loads((out / "manifest.json").read_text())
                 if "--relative-motion" in extra:
                     manifest["mission"]["relative_motion_model"] = "cw"
+                if "--close-up-at-step" in extra:
+                    manifest["mission"]["close_up_trigger_step"] = int(extra[extra.index("--close-up-at-step") + 1])
+                    _patch_episode(out / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
                 if "--observation-delay-steps" in extra:
                     manifest["mission"]["observation_delay_steps"] = int(extra[extra.index("--observation-delay-steps") + 1])
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
@@ -385,6 +406,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
     assert smokes["smoke-regions"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
+    assert smokes["smoke-close-up"]["judgement"]["green"]
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2
@@ -403,6 +425,75 @@ def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, mo
     status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
     assert status["verdict"] == "GREEN" and "publish_error" in status and "published" not in status
     assert any("publish failed" in line for line in logs)
+
+
+def test_fly_holds_at_most_the_window_of_unfinished_submissions(tmp_path, short_recipe, monkeypatch):
+    # QOS `normal` allows 24 submitted jobs per member: the full gate must be fed through a window, not queued whole.
+    args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--level", "3", "--full",
+                                                  "--scratch", str(tmp_path / "scratch"), "--poll", "0", "--window", "3"])
+    qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path), sleep=lambda _: None, log=lambda _: None)
+    qualifier.root.mkdir(parents=True)
+    submitted, widest = [], []
+    monkeypatch.setattr(qualifier, "submit", lambda argv, env=None: submitted.append(env["SEED"]) or f"j{len(submitted)}")
+    def wait(job_ids, *, timeout_s, until_any=False):
+        widest.append(len(job_ids)); assert until_any
+        return {job_ids[0]: {"state": "COMPLETED"}}                 # the oldest unfinished flight lands
+    monkeypatch.setattr(qualifier, "wait", wait)
+    flights = recipe.gate_flights("jwst")[:10]
+    jobs = qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3)
+    assert len(jobs) == 10 and submitted == [str(f.seed) for f in flights] and max(widest) == 3 and len(widest) == 7
+    monkeypatch.setattr(qualifier, "wait", lambda job_ids, **kw: {j: {"state": "RUNNING"} for j in job_ids})
+    with pytest.raises(RuntimeError, match="no flight finished"):
+        qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3, timeout_s=1)
+
+
+def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
+    valves = recipe.CAMPAIGNS["valves"]
+    flights = valves.flights()
+    assert len(flights) == 100 and {f.scene for f in flights} == {"jwst"}
+    assert all(f.extra_args == ("--published-thrusters",) and not f.compare_with_baseline for f in flights)
+    assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
+    assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
+    assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
+
+
+def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
+    reference = tmp_path / "reference"
+    for f in recipe.CAMPAIGNS["valves"].flights():
+        fly(reference / f.name, seed=f.seed, abort=f.abort)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site = FakeSite(tmp_path)
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", "--reference", str(reference),
+                             "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=site, sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "valves" and status["campaign"]["reference_count"] == 6
+    flights = status["levels"]["flights"]["runs"]
+    assert len(flights) == 6 and all("metrics" in r and r["judgement"]["byte_identical"] is None for r in flights.values())
+    rows = {row["key"]: row for row in status["campaign"]["comparison"]}
+    assert rows["final_coverage"]["pairs"] == 6 and rows["final_coverage"]["campaign_n"] == 6
+    assert abs(rows["final_coverage"]["difference"]) < 1e-9             # the fake site flies the reference's own output
+    assert rows["abort_success"]["pairs"] == 1 and rows["propellant_used_kg"]["campaign_n"] == 0   # no ledger on a fake flight
+    summary = (tmp_path / "team" / "abc1234_campaign-valves" / "summary.md").read_text()
+    assert "# Campaign `valves`" in summary and "| coverage |" in summary and "MEASURED" in summary
+    assert site.plan_checks == 1                                          # one scene, one plan
+
+
+def test_campaign_report_without_reference_runs_keeps_the_campaign_numbers():
+    status = {"identity": {"head": "abc1234", "tree": "/t"}, "branch": "b", "verdict": "MEASURED", "reasons": [],
+              "campaign": {"name": "roman", "scenes": ["roman"], "extra_args": [], "survey_mode": "directional", "note": "n",
+                           "reference": "/missing", "reference_count": 0, "comparison": []},
+              "levels": {"flights": {"state": "green", "runs": {"roman-050": {"summary": {"state": "completed", "steps": 8000},
+                                                                               "judgement": {"green": True, "reasons": []}}}}},
+              "baseline": {"tag": "t"}}
+    text = report.render_campaign(status)
+    assert "No reference runs were readable" in text and "| roman-050 |" in text
+    assert report.verdict(status) == ("MEASURED", [])
+    status["levels"]["flights"]["runs"]["roman-050"]["summary"]["state"] = "running"
+    assert report.verdict(status)[0] == "INCOMPLETE"
 
 
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):
