@@ -124,7 +124,7 @@ def _legacy_projection_hash(path: Path, original_columns: tuple, current_columns
 
 def _validate_appended_fields(values: dict[str, str], context: str) -> None:
     """Validate the known extension without confusing new progress metadata with original flight equivalence."""
-    from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS, TASK_SEMANTICS
+    from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS
 
     for name, value in values.items():
         default = SEGMENT_TELEMETRY_DEFAULTS.get(name, 0)
@@ -134,10 +134,9 @@ def _validate_appended_fields(values: dict[str, str], context: str) -> None:
         if isinstance(default, bool):
             valid = value in {"True", "False"}
         elif isinstance(default, str):
-            if name == "inspection_mode":
-                valid = value == "total_nbv"
-            elif name == "inspection_task_semantics":
-                valid = value in {"", TASK_SEMANTICS}
+            # A gate flight never runs a regional task, so every appended string field must hold its default:
+            # ``total_nbv`` for the mode and the empty string for planning mode, regions, status and semantics.
+            valid = value == default
         else:
             try:
                 number = float(value)

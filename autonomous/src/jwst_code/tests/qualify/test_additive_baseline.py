@@ -60,6 +60,12 @@ def test_additive_schema_passes_explicit_original_fields_comparison(tmp_path, mo
     (lambda rows: rows[0].reverse(), "current header"),
     (lambda rows: rows[1].append("extra"), "invalid row width"),
     (lambda rows: rows[1].__setitem__(rows[0].index("mirror_sample_coverage"), "1.1"), "invalid additive field"),
+    # The appended string fields must hold their defaults: a gate flight has no regional task, so a region name,
+    # a task status or a non-empty semantics tag means the flight was not the plain gate flight.
+    (lambda rows: rows[1].__setitem__(rows[0].index("active_region"), "mirror"), "invalid additive field active_region"),
+    (lambda rows: rows[1].__setitem__(rows[0].index("inspection_task_status"), "running"), "invalid additive field inspection_task_status"),
+    (lambda rows: rows[1].__setitem__(rows[0].index("inspection_task_semantics"), "fresh_region_visit_v1"), "invalid additive field inspection_task_semantics"),
+    (lambda rows: rows[1].__setitem__(rows[0].index("inspection_mode"), "segment_total_nbv"), "invalid additive field inspection_mode"),
 ])
 def test_changed_original_rows_or_invalid_schema_fail(tmp_path, monkeypatch, mutation, expected):
     current, _, pointer = reference_and_current(tmp_path, monkeypatch)
