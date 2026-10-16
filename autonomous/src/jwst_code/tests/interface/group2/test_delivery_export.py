@@ -236,6 +236,29 @@ def test_original_cli_and_explicit_test_role_both_export_real_packages(tmp_path,
     assert manifest["development_only"] is True
 
 
+def test_portable_records_name_no_host_paths_but_keep_prim_paths(tmp_path):
+    """The shared tree refuses files naming /data or /home; identities travel as hashes, prim paths are not paths."""
+    from interface.group2.delivery_export import portable_paths
+    sources = capture_source(tmp_path / "source", run="run-paths", steps=(1,))
+    metadata = json.loads(sources[0].read_text())
+    metadata["scene"].update(source_usd="/home/someone/jwst_inspect/interface/group1/group1_scene/jwst_scene.usda",
+                             source_contract={"surface_survey": {"asset": "/data/groups/autonomous/runs/snap/jwst_inspect_scene_v2.usda",
+                                                                 "registry_sha256": "cd" * 32, "source_layers": ["/data/groups/x/a.usd"]}})
+    metadata["group2_schema_reference"] = "/data/groups/autonomous/runs/snap/group2/interface/synthetic_schema_v2.json"
+    metadata["source_camera_prim"] = "/World/envs/env_0/Inspector/InspectionCamera"
+    sources[0].write_text(json.dumps(metadata))
+    destination = tmp_path / "delivery"
+    export_delivery([tmp_path / "source"], destination, option="optionA", dataset_role="train")
+    texts = {path: path.read_text() for path in destination.rglob("*") if path.suffix in {".json", ".csv"}}
+    assert texts and not any("/data/" in text or "/home/" in text for text in texts.values()), \
+        [str(p) for p, text in texts.items() if "/data/" in text or "/home/" in text]
+    frame = json.loads(next(path for path in texts if path.name == "frame.json").read_text())
+    assert frame["scene"]["source_usd"] == "jwst_scene.usda" and frame["group2_schema_reference"] == "synthetic_schema_v2.json"
+    assert frame["scene"]["source_contract"]["surface_survey"]["registry_sha256"] == "cd" * 32
+    assert frame["source_camera_prim"] == "/World/envs/env_0/Inspector/InspectionCamera"
+    assert portable_paths({"a": ["/tmp/x/y.png", "/World/Prim", 3]}) == {"a": ["y.png", "/World/Prim", 3]}
+
+
 def test_duplicate_and_running_sources_are_rejected_before_publication(tmp_path):
     source = tmp_path / "source"
     capture_source(source)

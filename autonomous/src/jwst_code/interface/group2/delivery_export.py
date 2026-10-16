@@ -25,6 +25,24 @@ STATIC_CALIBRATION = ("resolution", "intrinsics_pixels", "camera_in_body_transfo
 TEST_METADATA_FIELDS = (*IDENTITY_FIELDS, *STATIC_CALIBRATION, "dt_s", "captured_at")
 SEQUENCE_COLUMNS = ("sequence_index", "frame_key", *IDENTITY_FIELDS, "split", "metadata")
 TRANSIENT = {"live", "staging", "tmp", "mode_0", "incoming", "pending", "episode_pending", "archive_pending"}
+# Filesystem roots a delivery must never name: the receiver gets basenames, identities travel as sha256 fields.
+HOST_PATH_ROOTS = ("/data/", "/home/", "/tmp/", "/mnt/", "/srv/", "/scratch/", "/var/", "/opt/")
+
+
+def portable_paths(value):
+    """Replace absolute host paths anywhere in a record by their basenames; USD prim paths (/World/...) are kept.
+
+    Capture records carry the scene contract and the Group 2 schema reference as workstation paths; the hashes
+    beside them (factory_sha256, group2_schema_sha256, source_sha256, registry_sha256, manifest_sha256) are the
+    identities a consumer needs, and the shared tree refuses any file naming a private directory.
+    """
+    if isinstance(value, dict):
+        return {key: portable_paths(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [portable_paths(item) for item in value]
+    if isinstance(value, str) and value.startswith(HOST_PATH_ROOTS):
+        return Path(value).name
+    return value
 
 
 def export_delivery(capture_dirs, destination, *, option="optionB", dataset_role="development", u2_packages=()):
@@ -213,6 +231,7 @@ def _export_capture(capture, output, *, option, dataset_role):
         record.pop("option_b_metadata", None)
         for field in GT_FIELDS:
             record.pop(field, None)
+        record = portable_paths(record)
         record.update(names)
         for renderer, field in (("realtime", "realtime_rgb"), ("pathtraced", "pathtraced_rgb")):
             record[renderer] = {**record.get(renderer, {}), "rgb": names[field]}
