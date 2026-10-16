@@ -64,6 +64,12 @@ def build_parser() -> argparse.ArgumentParser:
                              "abort seed, and judge each flight on what every feature it carries must achieve.")
     parser.add_argument("--matrix-only", default=None, metavar="FEATURE[,FEATURE]",
                         help="With --matrix: fly only the combinations that include every named feature (re-checking one fix).")
+    parser.add_argument("--matrix-flights", default=None, metavar="NAME[,NAME]",
+                        help="With --matrix: fly only these matrix flights, by name (matrix-<features>-<seed>).")
+    parser.add_argument("--matrix-reuse", default=None, metavar="DIR",
+                        help="With --matrix: judge every matrix flight not flown now from this earlier matrix output root, "
+                             "and compare each flight flown in both byte for byte (telemetry.csv, episodes.csv). Use it "
+                             "only for flights the code change cannot reach; the flights flown in both are the evidence.")
     parser.add_argument("--reference", default=None,
                         help="Folder of reference runs (<scene>-<seed>/episodes.csv ...) for a campaign; default from baseline.json.")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
@@ -208,7 +214,7 @@ class Qualifier:
         readings = {flight.name: runs.read_run(self.root / flight.directory) for flight in flights}
         for flight in flights:
             reading = readings[flight.name]
-            judgement = (runs.judge_smoke(reading, flight, readings) if smoke
+            judgement = (runs.judge_smoke(reading, flight) if smoke
                          else runs.judge_flight(reading, flight, self.baseline))
             records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
                                     "judgement": judgement, "measure": read_measure(self.root / flight.directory),
@@ -290,12 +296,24 @@ class Qualifier:
             unknown = wanted - {f.name for f in recipe.MATRIX_FEATURES}
             if unknown:
                 raise ValueError(f"--matrix-only names unknown features: {sorted(unknown)}")
-            # The combinations with every named feature, plus each one's twin without a propellant-saving feature it
-            # names, so the judge can still compare propellant and delta-v against the same flight without it.
+            # The combinations with every named feature, plus each one's twin without a twin-judged feature it
+            # names (pointing), so the judge can still compare it with the same flight without it.
             keep = {(f.features, f.seed) for f in flights if wanted <= set(f.features)}
-            keep |= {(tuple(x for x in features if x != saver), seed) for features, seed in list(keep)
-                     for saver in runs.TWIN_FEATURES if saver in wanted}
+            keep |= {(tuple(x for x in features if x != feature), seed) for features, seed in list(keep)
+                     for feature in runs.TWIN_FEATURES if feature in wanted}
             flights = [f for f in flights if (f.features, f.seed) in keep]
+        if self.args.matrix_flights:
+            names = {name.strip() for name in self.args.matrix_flights.split(",") if name.strip()}
+            unknown = names - {f.name for f in flights}
+            if unknown:
+                raise ValueError(f"--matrix-flights names flights not in the matrix: {sorted(unknown)}")
+            flights = [f for f in flights if f.name in names]
+        reuse = Path(self.args.matrix_reuse).expanduser() if self.args.matrix_reuse else None
+        judged_flights = recipe.matrix_flights() if reuse else flights
+        if reuse:
+            missing = [f.name for f in judged_flights if f not in flights and not (reuse / f.directory).is_dir()]
+            if missing:
+                raise ValueError(f"--matrix-reuse {reuse} lacks {len(missing)} flight(s): {missing[:5]}")
         budget = lambda flight: f"{flight.scene}:{flight.steps}"
         reach = list({budget(f): f for f in reversed(flights)}.values())          # the first flight of each budget
         rest = [f for f in flights if f not in reach]
@@ -324,18 +342,36 @@ class Qualifier:
         if self.args.dry_run:
             self.status["levels"]["matrix"] = {"state": "skipped", "runs": {f.name: {"job_id": all_jobs.get(f.name)} for f in flights}}
             return
-        readings = {f.name: runs.read_run(self.root / f.directory, step_events=True) for f in flights}
-        judged = runs.judge_matrix(readings, flights)
+        flown = {f.name for f in flights}
+        source = {f.name: (self.root if f.name in flown else reuse) / f.directory for f in judged_flights}
+        readings = {f.name: runs.read_run(source[f.name], step_events=True) for f in judged_flights}
+        judged = runs.judge_matrix(readings, judged_flights)
         records = {f.name: {"job_id": all_jobs.get(f.name), "features": list(f.features), "seed": f.seed, "abort": f.abort,
+                            "source": "flown" if f.name in flown else str(source[f.name]),
                             "summary": {**runs.summary_row(readings[f.name]), "step_events": readings[f.name].step_events,
                                         "propellant_used_kg": (readings[f.name].ledger or {}).get("propellant_used_kg"),
                                         "termination_reason": readings[f.name].episode.get("termination_reason")},
-                            "judgement": judged[f.name], "measure": read_measure(self.root / f.directory)}
-                   for f in flights}
+                            "judgement": judged[f.name], "measure": read_measure(source[f.name])}
+                   for f in judged_flights}
+        if reuse:
+            # A flight flown now that the earlier run also flew: byte-identical output shows the change did not reach it.
+            for name in flown:
+                earlier = reuse / name
+                if (earlier / "telemetry.csv").is_file():
+                    records[name]["identical_to_reused"] = all(
+                        runs.sha256_of(self.root / name / file) == runs.sha256_of(earlier / file)
+                        for file in ("telemetry.csv", "episodes.csv"))
+            self.status["matrix"]["reused_from"] = {"root": str(reuse), "flights": len(judged_flights) - len(flown),
+                                                    "identity": (runs._read_json(reuse / "latest.json") or {}).get("identity")}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         self.status["levels"]["matrix"] = {"state": state, "runs": records}
         bad = [k for k, r in records.items() if not r["judgement"]["green"]]
-        self.say(f"matrix: {state}, {len(flights) - len(bad)}/{len(flights)} flights green" + (f"; not green: {bad[:10]}" if bad else ""))
+        self.say(f"matrix: {state}, {len(judged_flights) - len(bad)}/{len(judged_flights)} flights green"
+                 + (f" ({len(judged_flights) - len(flown)} reused from {reuse})" if reuse else "")
+                 + (f"; not green: {bad[:10]}" if bad else ""))
+        for name, record in records.items():
+            if "identical_to_reused" in record:
+                self.say(f"{name}: {'byte-identical to' if record['identical_to_reused'] else 'DIFFERS from'} the reused run")
         self.checkpoint()
 
     def run_flights(self) -> None:

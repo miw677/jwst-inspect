@@ -92,10 +92,6 @@ SMOKES = (
     Flight("smoke-roman", "roman", 50, compare_with_baseline=False),
     # The U2 handoff export for Group 2, headless (records only, no images).
     Flight("smoke-u2", "jwst", 50, extra_args=("--u2-handoff",), compare_with_baseline=False),
-    # Valve vehicle with the Scripted propellant-saving velocity deadband on (D.6 follow-up).
-    Flight("smoke-propellant-saver", "jwst", 50, extra_args=(
-        "--published-thrusters", "--set", "scripted.velocity_deadband_mps=0.002",
-    ), compare_with_baseline=False),
     # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
 )
@@ -108,10 +104,6 @@ SMOKE_EXPECTATIONS = {
     "smoke-regions": {"mission": {"survey_mode": "regions"}},   # coverage reported, not yet a bar (first flights decide)
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},
-    # The deadband must be the one requested, and the same seed must burn less than the valve smoke without it.
-    "smoke-propellant-saver": {"mission": {"thruster_model": "present"}, "ledger": "propellant_used",
-                               "scripted": {"velocity_deadband_mps": 0.002},
-                               "less_propellant_than": "smoke-valves"},
     # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once, and the flight must then have returned to inspection on its own.
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1, "return_to_inspect_count": 1},
                        "abort_success": True},
@@ -169,12 +161,17 @@ MATRIX_FEATURES = (
     Feature("valves", ("--published-thrusters",), note="Group 1's valve model, its propellant ledger and the 0.25 reserve"),
     Feature("delays", ("--observation-delay-steps", "2", "--command-delay-steps", "5"), note="comms delays"),
     Feature("cw", ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"), note="Clohessy-Wiltshire relative motion"),
-    Feature("saver", ("--set", "scripted.velocity_deadband_mps=0.002",), note="propellant-saving velocity deadband"),
     Feature("feedforward", ("--set", "scripted.pointing_rate_feedforward=1.0",),
             note="pointing-rate feedforward: the body turns with the sightline"),
     Feature("close_up", ("--close-up-at-step", "900"), note="C.4 close-up scheduled at step 900"),
     Feature("regions", survey_mode="regions", note="the regions survey"),
 )
+# Combinations the matrix does not fly, with the reason (a team decision; the flights are not supported, not hidden).
+MATRIX_EXCLUDED = {
+    frozenset({"valves", "cw"}): "dropped 2026-10-16: at the JWST orbit period (5,554 s) the CW drift (~1.4e-4 m/s^2) "
+                                 "exceeds what the published valves can hold (~0.8e-4 m/s^2); every such flight left "
+                                 "the range limit within ~3,700 steps",
+}
 MATRIX_SCENE = "jwst"                         # the valve model exists only on the Group 1 vehicle
 MATRIX_SEEDS = ((50, False), (54, True))      # a nominal gate seed and the first gate seed with the injected abort
 # The valve vehicle needs far longer than the ideal one: 25 mN valves on 162 kg (about 8e-5 m/s^2). Measured on
@@ -201,7 +198,8 @@ def matrix_steps(features: tuple[str, ...], abort: bool) -> int:
 
 
 def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
-    """Every subset of ``features`` (default MATRIX_FEATURES) on each matrix seed, the empty one included, in a fixed order."""
+    """Every subset of ``features`` (default MATRIX_FEATURES) on each matrix seed, the empty one included, in a fixed
+    order, except the combinations in MATRIX_EXCLUDED."""
     from itertools import combinations
 
     features = MATRIX_FEATURES if features is None else features
@@ -209,6 +207,8 @@ def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
     for size in range(len(features) + 1):
         for subset in combinations(features, size):
             names = tuple(f.name for f in subset)
+            if any(excluded <= set(names) for excluded in MATRIX_EXCLUDED):
+                continue
             args = tuple(token for f in subset for token in f.extra_args)
             survey = next((f.survey_mode for f in subset if f.survey_mode), SURVEY_MODE)
             for seed, abort in MATRIX_SEEDS:

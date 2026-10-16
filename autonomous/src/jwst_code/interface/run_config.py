@@ -51,18 +51,20 @@ CADENCES = (1, 10, 50, 100)
 SCRIPTED_RANGES = {
     **{name: entry[3:5] for name, entry in CONTROL_PARAMETERS.items() if entry[0] == "scripted"},
     "braking_distance_m": (0.1, 100), "safety_speed_fraction": (0.01, 1),
-    # Propellant-saving velocity deadband and pointing-rate feedforward (0 = off), D.6 follow-up.
-    "velocity_deadband_mps": (0, 0.1), "pointing_rate_feedforward": (0, 1),
+    # Pointing-rate feedforward (0 = off), D.6 follow-up.
+    "pointing_rate_feedforward": (0, 1),
 }
-# Scripted settings removed after the variation matrix of 2026-10-15 showed they do not do their job. A saved
+# Scripted settings removed after the variation matrix (2026-10-15 and its re-run ending 2026-10-16) showed they do not do their job. A saved
 # configuration that still carries one at 0 (off) loads unchanged; one that turns it on is refused with the reason.
 REMOVED_SCRIPTED_FIELDS = {
     "attitude_deadband_deg": "the attitude deadband used more propellant than none (+3 % alone, +14 % with comms delays) "
-                             "and let the camera drift to ~0.9 deg; the velocity deadband remains",
+                             "and let the camera drift to ~0.9 deg",
     "angular_rate_deadband_radps": "it belonged to the removed attitude deadband",
     "standoff_hold_band_m": "the coasting band saved no propellant once made safe (median +0.1 %, up to +22 % delta-v); "
                             "pointing_rate_feedforward remains",
     "standoff_hold_band_reentry_fraction": "it belonged to the removed coasting band",
+    "velocity_deadband_mps": "with valves, comms delays and pointing feedforward on together it used 9.5-15.7 % more "
+                             "propellant than none (it saved 3-9 % in the other valve combinations; 2026-10-16)",
 }
 
 
@@ -77,7 +79,7 @@ def _drop_removed_fields(supplied):
         value = scripted.pop(name)
         default = 0.5 if name == "standoff_hold_band_reentry_fraction" else 0
         if value != default:
-            raise ValueError(f"scripted.{name} was removed on 2026-10-15: {reason}")
+            raise ValueError(f"scripted.{name} was removed after the 2026-10-15 variation matrix: {reason}")
 LEGACY_SCRIPTED_RANGES = {
     "radial_gain_per_s": (0.1, 0.7), "velocity_gain_per_s": (0.3, 1.5),
     "attitude_gain_per_s2": (0.3, 1.5), "angular_velocity_gain_per_s": (0.6, 2.4),
@@ -417,7 +419,7 @@ def apply_to_args(args, *, raw_config=None):
                 raise ValueError(f"Unknown configuration field: {field}")
             target = target[part]
         if parts[:-1] == ["scripted"] and parts[-1] in REMOVED_SCRIPTED_FIELDS:
-            raise ValueError(f"{field} was removed on 2026-10-15: {REMOVED_SCRIPTED_FIELDS[parts[-1]]}")
+            raise ValueError(f"{field} was removed after the 2026-10-15 variation matrix: {REMOVED_SCRIPTED_FIELDS[parts[-1]]}")
         if parts[-1] not in target:
             raise ValueError(f"Unknown configuration field: {field}")
         try:

@@ -447,13 +447,9 @@ class ScriptedControllerConfig:
     attitude_gain_per_s2: float = 0.80
     angular_velocity_gain_per_s: float = 1.20
 
-    # Propellant saving (D.6 follow-up), 0 = off. During inspection, while the velocity error is below
-    # velocity_deadband_mps the controller commands no thrust and coasts, instead of pulsing valves against errors
-    # they cannot resolve. (It no longer switches the ideal vehicle to vector saturation: there it never coasts, and
-    # that switch alone cost up to 1.2 % more delta-v with a close-up, in the 2026-10-15 variation matrix.)
-    # (An attitude deadband and a coasting standoff band were removed on 2026-10-15: measured in the variation matrix,
-    # neither saved propellant; see interface.run_config.REMOVED_SCRIPTED_FIELDS.)
-    velocity_deadband_mps: float = 0.0
+    # The propellant-saving velocity deadband, attitude deadband and coasting standoff band were removed after the
+    # 2026-10-15 variation matrix: none saved propellant in every combination of the optional features (see
+    # interface.run_config.REMOVED_SCRIPTED_FIELDS).
 
     # Pointing-rate feedforward (D.6 follow-up), 0 = off. Add this fraction (0-1) of the sightline's own turn rate,
     # (r x v) / |r|^2, to the attitude request, so the body turns with the orbit instead of lagging it (better
@@ -464,10 +460,9 @@ class ScriptedControllerConfig:
         """Check the optional settings; the remaining fields are checked by the run configuration."""
         if not 0 <= self.pointing_rate_feedforward <= 1:
             raise ValueError("pointing_rate_feedforward must be between 0 and 1")
-        for name in ("velocity_deadband_mps", "pointing_rate_feedforward"):
-            value = getattr(self, name)
-            if isinstance(value, bool) or not np.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and non-negative")
+        value = self.pointing_rate_feedforward
+        if isinstance(value, bool) or not np.isfinite(value):
+            raise ValueError("pointing_rate_feedforward must be finite")
 
 
 # ========================================================================================================

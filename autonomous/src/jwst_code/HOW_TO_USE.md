@@ -831,24 +831,23 @@ harness checks. Delta-v divides each step's impulse by the mass at the start of 
 rocket equation to about 1e-8 relative (D.5). PhysX keeps the wet mass, so flown velocity change is
 `impulse / wet mass`, slightly below the rocket equation.
 
-**Propellant reserve and propellant-saving deadbands (D.6 follow-up).** With the valve model, once the
+**Propellant reserve and pointing feedforward (D.6 follow-up).** With the valve model, once the
 remaining propellant falls to `mission.propellant_reserve_fraction` of the initial load (default 0.25; 0 turns
 the rule off), the inspector starts the abort retreat at once (onboard, no comms delay), refuses Return,
 Hover and Continue, and the run ends as `propellant_reserve` on reaching the holding orbit instead of emptying
 the tank near the target. `telemetry.jsonl` marks it with `propellant_reserve_active` and
-`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. The Scripted
-velocity deadband, 0 (off) by default, stops the valves pulsing against errors they cannot resolve:
-`--set scripted.velocity_deadband_mps=V` coasts during inspection while the velocity error is below V (measured
-2026-10-15 on the valve vehicle: 4.5 % less propellant, 8 % less with comms delays). With the valve model, thrust and
+`propellant_reserve_event`. Ideal actuation has no tank, so the rule never applies to it. With the valve model, thrust and
 torque always saturate as vectors, so a large request keeps its direction instead of becoming a diagonal
 (+-1, +-1, +-1) command.
 `scripted.pointing_rate_feedforward` (0-1, off by default) adds that fraction of the sightline's turn rate to the
 attitude request, so the body turns with the orbit instead of lagging it (better pointing); the summed turn-rate
 request stays within `angular_velocity_limit_radps`.
-Two settings were removed on 2026-10-15 after the variation matrix showed they do not do their job: the attitude
+Three features were removed after the variation matrix (2026-10-15 and 2026-10-16) showed they do not do their job: the attitude
 deadband (`scripted.attitude_deadband_deg`, `scripted.angular_rate_deadband_radps`) used more propellant than none
 and let the camera drift to about 0.9 degrees, and the coasting band (`scripted.standoff_hold_band_m`,
-`scripted.standoff_hold_band_reentry_fraction`) saved no propellant once made safe. A saved configuration that
+`scripted.standoff_hold_band_reentry_fraction`) saved no propellant once made safe. The velocity deadband
+(`scripted.velocity_deadband_mps`) saved 3-9 % propellant in most valve combinations but cost 9.5-15.7 % more with
+comms delays and the pointing feedforward on together. A saved configuration that
 still has them at 0 loads unchanged; one that switches them on is refused with the reason.
 
 **Relative motion (E.1) and drift check (E.3).** `--relative-motion cw` with `--cw-mean-motion-radps N` or
@@ -857,7 +856,10 @@ still has them at 0 loads unchanged; one that switches them on is refused with t
 `manifest.json` under `mission`; the force is environmental, so effort, recorded actions and the ledger
 exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
-~55 m class (exit code 0 when met, 1 when not).
+~55 m class (exit code 0 when met, 1 when not). CW together with the valve model is not supported: at the JWST
+orbit period (5,554 s) the CW drift (about 1.4e-4 m/s^2) exceeds what the published valves can hold (about
+0.8e-4 m/s^2), every such flight left the range limit within about 3,700 steps, and the variation matrix does not fly
+the combination (`qualify.recipe.MATRIX_EXCLUDED`, decided 2026-10-16).
 
 **Close-up inspection (C.4).** During inspection, the `close_up` command (`--command close_up --control-dir <metrics>`,
 the Dashboard control API) or `--close-up-at-step N` flies to a point at `--close-up-radius-m` (default midway between
@@ -873,6 +875,7 @@ With a propellant model (`--published-thrusters`) a close-up starts only if the 
 afterwards: the need is the episode's measured burn rate x (hold time + in-and-out travel at the current speed, at least
 `min_speed_mps`, default 0.01 m/s) x `fuel_margin` (default 2). Otherwise it is refused with `close_up_fuel_refused_event`
 (and `close_up_fuel_needed_kg` in `telemetry.jsonl`) and inspection continues; a scheduled close-up is not retried.
+A scheduled abort that is due goes first: a scheduled close-up does not start on a step where it would hold the abort back.
 A close-up that has not finished its settled hold by its deadline retreats anyway and records `close_up_timeout_event`,
 so a hover that never settles cannot hold the vehicle at the close radius until the step limit. The deadline is
 `close_up.timeout_steps` after the start when set; at the default 0 it is the hold steps plus `close_up.timeout_factor`

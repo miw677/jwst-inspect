@@ -91,13 +91,6 @@ class ScriptedFlightController:
             flight_phase=flight_phase, orbit_normal=orbit_normal, hover_position_m=hover_position_m,
         )
         velocity_error = desired_velocity - velocity
-        deadband = self.policy_cfg.velocity_deadband_mps
-        if deadband > 0:
-            # Coast while the error is below what the valves can usefully correct (propellant saving). Only during
-            # inspection: abort, return and hover must settle within settled_speed_tolerance_mps, which a deadband
-            # above that tolerance would otherwise prevent for good.
-            coast = inspect & (torch.linalg.norm(velocity_error, dim=1) < deadband)
-            velocity_error = torch.where(coast[:, None], torch.zeros_like(velocity_error), velocity_error)
         acceleration = self.policy_cfg.velocity_gain_per_s * velocity_error
         normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
         if mission.thruster_model is not None:

@@ -1,4 +1,4 @@
-"""D.6 follow-up: the Scripted controller's pointing-rate feedforward, and the settings removed on 2026-10-15."""
+"""D.6 follow-up: the Scripted controller's pointing-rate feedforward, and the settings the variation matrix removed."""
 
 from autonomous.controllers.scripted_controller import ScriptedFlightController
 from autonomous.environment.definitions import FreeFlyerConfig
@@ -81,16 +81,16 @@ def test_feedforward_setting_is_validated_and_reaches_the_run_config():
 
 
 @pytest.mark.parametrize("field", ["attitude_deadband_deg", "angular_rate_deadband_radps", "standoff_hold_band_m",
-                                   "standoff_hold_band_reentry_fraction"])
+                                   "standoff_hold_band_reentry_fraction", "velocity_deadband_mps"])
 def test_removed_settings_are_refused_with_the_reason_when_switched_on(field):
     from interface.run_config import apply_to_args, defaults, validate_config
     from launchers.run_autonomous import build_parser
 
-    with pytest.raises(ValueError, match="removed on 2026-10-15"):
+    with pytest.raises(ValueError, match="was removed after"):
         apply_to_args(build_parser().parse_args(["--set", f"scripted.{field}=0.9"]))
     config = defaults()
     on = {**config, "scripted": {**config["scripted"], field: 0.9}}
-    with pytest.raises(ValueError, match="removed on 2026-10-15"):
+    with pytest.raises(ValueError, match="was removed after"):
         validate_config(on)
     off_value = 0.5 if field == "standoff_hold_band_reentry_fraction" else 0.0
     off = {**config, "scripted": {**config["scripted"], field: off_value}}
