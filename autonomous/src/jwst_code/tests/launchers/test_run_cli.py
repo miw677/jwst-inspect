@@ -175,6 +175,38 @@ def test_live_cli_history_toggle_uses_boolean_and_shared_worker_command(monkeypa
         assert json.loads(capsys.readouterr().out)['request_id'] == request['id']
 
 
+@pytest.mark.parametrize('mode, keep, closes', [('webrtc', False, True), ('webrtc', True, False), ('headless', False, False)])
+def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tmp_path, capsys, mode, keep, closes):
+    """A streamed worker holds its GPU slices for another flight until the session is closed; an unattended
+    capture flight has nobody to close it, so --wait closes it when the flight ends unless --keep-session."""
+    calls = []
+
+    class Manager:
+        backend = SimpleNamespace(enable_existing_allocation=lambda: None)
+
+        def poll(self):
+            pass
+
+        def start(self, config):
+            return {'id': 'run-1', 'children': [{'state': 'queued', 'status': {'state': 'queued'}}]}
+
+        def get(self, run_id):
+            assert run_id == 'run-1'
+            return {'children': [{'state': 'completed', 'status': {'state': 'completed'}, 'stream_host': None, 'signal_port': None}]}
+
+        def control(self, run_id, command, **parameters):
+            calls.append((run_id, command))
+            return {'request_id': 'close-1'}
+
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: Manager())
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace())
+    monkeypatch.setattr(cli.time, 'sleep', lambda _: None)
+    argv = ['--output', str(tmp_path), '--controller', 'scripted', '--mode', mode, '--wait'] + (['--keep-session'] if keep else [])
+    assert cli.execute_cli(argv) == 0
+    assert (('run-1', 'close_session') in calls) is closes
+    assert ('"close_session"' in capsys.readouterr().out) is closes
+
+
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
 def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
     assert flight('--mode', mode)['u2_handoff'] is False

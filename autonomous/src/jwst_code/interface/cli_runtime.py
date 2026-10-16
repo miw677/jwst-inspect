@@ -116,6 +116,9 @@ def build_parser():
                         help="Resolve and print configuration without creating jobs or output directories.")
     parser.add_argument("--wait", action="store_true", default=argparse.SUPPRESS,
                         help="Watch real progress until this submitted task finishes; Ctrl+C stops watching only.")
+    parser.add_argument("--keep-session", action="store_true", default=argparse.SUPPRESS,
+                        help="With --wait on a streamed flight, leave the Isaac session (and its GPU slices) open for "
+                             "another flight instead of closing it when the flight ends.")
     parser.add_argument("--status", default=argparse.SUPPRESS, metavar="RUN_ID", help="Read an existing task.")
     parser.add_argument("--task-type", choices=("flight", "learning"), default="flight")
     parser.add_argument("--cancel", default=argparse.SUPPRESS, metavar="RUN_ID", help="Stop/cancel an owned task.")
@@ -286,7 +289,12 @@ def execute_cli(argv, *, config=None):
         result = manager.start(resolved)
     _print(result)
     if args.get("wait"):
-        return _watch(tasks if learning else manager, result["id"], learning=learning)
+        code = _watch(tasks if learning else manager, result["id"], learning=learning)
+        if not learning and resolved.get("stream") and not args.get("keep_session"):
+            # A streamed worker stays up for another flight, holding its GPU slices until the time limit, unless
+            # the session is closed; an unattended capture flight has nobody to close it.
+            _print({"id": result["id"], "close_session": manager.control(result["id"], "close_session")})
+        return code
     state = result["state"] if learning else result["children"][0]["state"]
     return 2 if state in (FINISHED | FLIGHT_FINISHED) - {"completed"} else 0
 
