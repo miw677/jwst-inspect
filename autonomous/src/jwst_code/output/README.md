@@ -27,7 +27,7 @@ and complete output details.
 |       |-- auto_capture/<scripted-flight-id>/
 |       `-- manual_capture/<scripted-flight-id>/
 |-- gpu/profiles/                        # reusable resource measurements
-|-- qualify/<head>_<time>/               # qualification logs and per-flight results
+|-- test/<UTC time>_qualify_<head>_<id>/ # qualification sessions: reports/, runs/, logs/, tmp/ (older trees: qualify/<head>_<time>/)
 `-- service/api/                         # API state and logs
 ```
 

@@ -1,5 +1,8 @@
 # Group 2 Data Interface
 
+> How to produce, export, validate and read these deliveries, with both pose conventions side by side:
+> [GROUP2_DELIVERIES.md](GROUP2_DELIVERIES.md) (2026-10-16).
+
 ## Option A / Option B capture output — 2026-10-15
 
 Choose `--group2-option A`, `B` or `both` before starting a run. The shared configuration is

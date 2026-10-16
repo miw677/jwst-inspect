@@ -1445,6 +1445,20 @@ for formulas, task commands, schemas and GT export. This implementation is not a
 
 Solar continues using the pinned v3 background; optional external orbital forces remain separate.
 
+## Producing a Group 2 delivery
+
+Images are captured only on a streamed flight. One command flies, captures both options and the U2 package, and
+closes the session when the flight ends; the exporter then makes the portable copy and ships a validator with it:
+
+```bash
+python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait
+python -m interface.group2.component_gt --episode-dir <optionA episode folder> --output <new>/A --option optionA --dataset-role train
+python tools/delivery_validation.py <new>/A
+```
+
+The folder layout, the dataset roles, the two pose conventions and the conversion between them are in
+[Group 2 deliveries](interface/group2/GROUP2_DELIVERIES.md).
+
 ## One-shot photos and automatic image folders
 
 In a running camera-enabled flight, click **Take photo · RT / PT** in the Dashboard imaging section or

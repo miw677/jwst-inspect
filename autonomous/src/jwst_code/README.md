@@ -6,7 +6,7 @@ Only selected `group2/optionA` / `group2/optionB` roots are created. A contains 
 `labels.csv` and enabled U2 handoffs; B contains `pairs.csv` and semantic GT for JWST/Solar. With both,
 one capture supplies both directories. Manual photos use `step_<step>_<capture-id>/` in each selected root.
 Older wide `flight_data.csv` archives remain readable; their descriptions below are legacy contracts.
-Output organization does not enable neural navigation. See [the delivery contract](interface/group2/README.md).
+Output organization does not enable neural navigation. See [the delivery contract](interface/group2/README.md) and, for producing and reading Option A/B deliveries and the pose conventions, [Group 2 deliveries](interface/group2/GROUP2_DELIVERIES.md).
 
 **Inspection modes:** original **Total NBV** is retained. **Segment NBV** checks selected components
 one at a time, with every new command starting fresh regional coverage at zero. Eligible single-Inspector
