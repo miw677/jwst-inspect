@@ -64,7 +64,8 @@ REMOVED_SCRIPTED_FIELDS = {
                             "pointing_rate_feedforward remains",
     "standoff_hold_band_reentry_fraction": "it belonged to the removed coasting band",
     "velocity_deadband_mps": "with valves, comms delays and pointing feedforward on together it used 9.5-15.7 % more "
-                             "propellant than none (it saved 3-9 % in the other valve combinations; 2026-10-16)",
+                             "propellant than none (it saved 3-9 % in the other valve combinations), and on the ideal "
+                             "8 N vehicle it never engaged (0 % of inspection steps; 2026-10-16)",
 }
 
 

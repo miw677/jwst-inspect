@@ -258,6 +258,7 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
 # What each matrix feature must leave in the manifest when it is on, and when it is off (no feature leaks into a
 # flight that did not ask for it). Keys are ("mission"|"scripted"|"thruster", field).
 MATRIX_RECORD = {
+    # The valve model is not a matrix feature (the matrix flies the ideal vehicle); it must stay off in every flight.
     "valves": ({("thruster", "present"): True}, {("thruster", "present"): False}),
     "delays": ({("mission", "observation_delay_steps"): 2, ("mission", "command_delay_steps"): 5},
                {("mission", "observation_delay_steps"): 0, ("mission", "command_delay_steps"): 0}),

@@ -817,7 +817,11 @@ arrival). Both default to 0, are independent of actuation latency, and are recor
 observation (Scripted uses it for attitude, angular rate and position); the navigation goal and pointing
 direction passed alongside it are computed from the current state and are not delayed.
 
-**Published valves (D.1).** `--published-thrusters` (Group 1 only) flies the published cold-gas valves:
+**Published valves (D.1).** Not a supported mission configuration (decided 2026-10-16): Group 3 flies and qualifies the
+ideal 8 N / 6 N m vehicle, and the qualification flies this model only as a smoke that checks it still runs. The
+published valves give about 0.8e-4 m/s^2 on 162 kg (25 mN each); with CW at the JWST orbit period the drift needs
+about 1.4e-4 m/s^2, and every such flight left the range limit within about 3,700 steps. It stays available for
+study until Group 1 publishes stronger valves. `--published-thrusters` (Group 1 only) flies the published cold-gas valves:
 minimum impulse, saturation, valve delay and finite propellant. Force and torque then come from the valve
 envelope, and requested speed limits are capped at what it can brake from. The deadband is visible in
 `telemetry.csv`: a non-zero `commanded_*` column with a zero `applied_*` column on the same step.
@@ -856,10 +860,8 @@ still has them at 0 loads unchanged; one that switches them on is refused with t
 `manifest.json` under `mission`; the force is environmental, so effort, recorded actions and the ledger
 exclude it. `python -m launchers.run_drift_check --run <flight> --out drift.json` replays the flight's applied
 thrust through the RK4 reference and reports final drift, RMS, maximum error and path length against the 0.29 m /
-~55 m class (exit code 0 when met, 1 when not). CW together with the valve model is not supported: at the JWST
-orbit period (5,554 s) the CW drift (about 1.4e-4 m/s^2) exceeds what the published valves can hold (about
-0.8e-4 m/s^2), every such flight left the range limit within about 3,700 steps, and the variation matrix does not fly
-the combination (`qualify.recipe.MATRIX_EXCLUDED`, decided 2026-10-16).
+~55 m class (exit code 0 when met, 1 when not). CW is qualified on the ideal 8 N vehicle (the published
+valves cannot hold against it; see "Published valves" above).
 
 **Close-up inspection (C.4).** During inspection, the `close_up` command (`--command close_up --control-dir <metrics>`,
 the Dashboard control API) or `--close-up-at-step N` flies to a point at `--close-up-radius-m` (default midway between

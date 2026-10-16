@@ -132,9 +132,13 @@ class Campaign:
 
 
 # One campaign per optional capability or alternative configuration: `python -m launchers.run_qualify --campaign NAME`.
+# Group 3 qualifies the ideal 8 N / 6 N m vehicle only (decided 2026-10-16). The published-valve model
+# (`--published-thrusters`, 25 mN valves on 162 kg) stays in the code and its smoke checks that it still runs, but it is
+# not a supported mission configuration until Group 1 publishes stronger valves: with CW at the JWST orbit period its
+# ~0.8e-4 m/s^2 cannot hold against the ~1.4e-4 m/s^2 drift (all 64 such matrix flights left the range limit). The valve,
+# propellant-saver, coasting and all-constraints-with-valves campaigns were removed for that reason and with the
+# features they switch on; their published results stay under runs/qualify/.
 CAMPAIGNS = {
-    "valves": Campaign("valves", ("jwst",), ("--published-thrusters",),
-                       note="Group 1's published thruster valve model with the propellant ledger and reserve (Group 1 scene only)"),
     "delays": Campaign("delays", GATE_SCENES, ("--observation-delay-steps", "2", "--command-delay-steps", "5"),
                        note="comms delays: policy observations two steps late, ground commands five steps late"),
     "cw": Campaign("cw", ("jwst",), ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"),
@@ -142,9 +146,6 @@ CAMPAIGNS = {
     "regions": Campaign("regions", GATE_SCENES, survey_mode="regions",
                         note="the regions survey mode, which Dashboard and CLI users get by default"),
     "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
-    # C.4 (merged 2026-10-14). The propellant-saver, coasting and all-constraints-with-valves campaigns of
-    # 2026-10-15 were removed with the features they switch on (the deadbands, the coasting band) and the valve-with-CW
-    # combination (MATRIX_EXCLUDED); their published results stay under runs/qualify/.
     "close-up": Campaign("close-up", ("jwst",), ("--close-up-at-step", "900"),
                          note="a close-up inspection scheduled at step 900 with hold and retreat (C.4)"),
 }
@@ -162,9 +163,9 @@ class Feature:
 
 # The variation matrix (`--matrix`): every combination of these features, each combination flown on a nominal seed
 # and on a seed with the injected abort, judged on what each feature must achieve with all the others on. A new
-# optional feature joins this list in the merge request that adds it (CLAUDE.md, "every variation turned on").
+# optional feature joins this list in the merge request that adds it (CLAUDE.md, "every variation turned on"). All
+# flights use the ideal 8 N / 6 N m vehicle at the gate's MAX_STEPS (the valve model is not flown; see CAMPAIGNS).
 MATRIX_FEATURES = (
-    Feature("valves", ("--published-thrusters",), note="Group 1's valve model, its propellant ledger and the 0.25 reserve"),
     Feature("delays", ("--observation-delay-steps", "2", "--command-delay-steps", "5"), note="comms delays"),
     Feature("cw", ("--relative-motion", "cw", "--cw-orbit-period-s", "5554"), note="Clohessy-Wiltshire relative motion"),
     Feature("feedforward", ("--set", "scripted.pointing_rate_feedforward=1.0",),
@@ -172,40 +173,12 @@ MATRIX_FEATURES = (
     Feature("close_up", ("--close-up-at-step", "900"), note="C.4 close-up scheduled at step 900"),
     Feature("regions", survey_mode="regions", note="the regions survey"),
 )
-# Combinations the matrix does not fly, with the reason (a team decision; the flights are not supported, not hidden).
-MATRIX_EXCLUDED = {
-    frozenset({"valves", "cw"}): "dropped 2026-10-16: at the JWST orbit period (5,554 s) the CW drift (~1.4e-4 m/s^2) "
-                                 "exceeds what the published valves can hold (~0.8e-4 m/s^2); every such flight left "
-                                 "the range limit within ~3,700 steps",
-}
-MATRIX_SCENE = "jwst"                         # the valve model exists only on the Group 1 vehicle
+MATRIX_SCENE = "jwst"                         # the Group 1 scene, the one the program targets
 MATRIX_SEEDS = ((50, False), (54, True))      # a nominal gate seed and the first gate seed with the injected abort
-# The valve vehicle needs far longer than the ideal one: 25 mN valves on 162 kg (about 8e-5 m/s^2). Measured on
-# gwen-sarapata/optional-features-followups, seeds 50 and 54 (2026-10-15, 200,000-step flights, zero safety events):
-# the nominal flight starts inspecting near step 7,100 and reaches 0.95 coverage at 14,004 s (step 140,044; 0.992 at
-# the end); the abort injected at the first inspection step completes 858 s after it (near step 16,400). Flights that
-# must reach the coverage target get VALVE_MAX_STEPS, 1.5 x the measured need; flights that end in the holding orbit
-# (an injected abort, or the close-up's retreat) get VALVE_MANEUVER_STEPS, over twice what they need. Ideal-actuation
-# flights keep the gate's MAX_STEPS.
-VALVE_MAX_STEPS = 210_000
-VALVE_MANEUVER_STEPS = 40_000
-# A nominal valve close-up flight also returns to inspection and must still reach the target: the inspection budget
-# plus the close-up's own excursion (hold, retreat, return), sized like the abort-ending flights.
-VALVE_CLOSE_UP_STEPS = VALVE_MAX_STEPS + VALVE_MANEUVER_STEPS
-
-
-def matrix_steps(features: tuple[str, ...], abort: bool) -> int:
-    """The step budget of one matrix flight (0 = the gate's MAX_STEPS)."""
-    if "valves" not in features:
-        return 0
-    if abort:
-        return VALVE_MANEUVER_STEPS
-    return VALVE_CLOSE_UP_STEPS if "close_up" in features else VALVE_MAX_STEPS
 
 
 def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
-    """Every subset of ``features`` (default MATRIX_FEATURES) on each matrix seed, the empty one included, in a fixed
-    order, except the combinations in MATRIX_EXCLUDED."""
+    """Every subset of ``features`` (default MATRIX_FEATURES) on each matrix seed, the empty one included, in a fixed order."""
     from itertools import combinations
 
     features = MATRIX_FEATURES if features is None else features
@@ -213,14 +186,11 @@ def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
     for size in range(len(features) + 1):
         for subset in combinations(features, size):
             names = tuple(f.name for f in subset)
-            if any(excluded <= set(names) for excluded in MATRIX_EXCLUDED):
-                continue
             args = tuple(token for f in subset for token in f.extra_args)
             survey = next((f.survey_mode for f in subset if f.survey_mode), SURVEY_MODE)
             for seed, abort in MATRIX_SEEDS:
                 flights.append(Flight(f"matrix-{'+'.join(names) or 'none'}-{seed:03d}", MATRIX_SCENE, seed, abort=abort,
-                                      extra_args=args, compare_with_baseline=False, survey_mode=survey,
-                                      max_steps=matrix_steps(names, abort), features=names))
+                                      extra_args=args, compare_with_baseline=False, survey_mode=survey, features=names))
     return flights
 
 

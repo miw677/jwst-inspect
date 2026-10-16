@@ -290,7 +290,7 @@ class Qualifier:
     def run_matrix(self) -> None:
         """Fly every combination of the optional features and judge each flight on all the features it carries.
 
-        One measurement flight per step budget (ideal and valve vehicles differ by 25x) writes the plan for the rest.
+        One measurement flight per step budget writes the plan for the rest.
         """
         flights = recipe.matrix_flights()
         if self.args.matrix_only:
@@ -322,8 +322,7 @@ class Qualifier:
         self.status["matrix"] = {"features": [{"name": f.name, "extra_args": list(f.extra_args), "survey_mode": f.survey_mode,
                                                "note": f.note} for f in recipe.MATRIX_FEATURES],
                                  "seeds": [list(s) for s in recipe.MATRIX_SEEDS], "scene": recipe.MATRIX_SCENE,
-                                 "max_steps": recipe.MAX_STEPS, "valve_max_steps": recipe.VALVE_MAX_STEPS,
-                                 "valve_maneuver_steps": recipe.VALVE_MANEUVER_STEPS,
+                                 "max_steps": recipe.MAX_STEPS,
                                  "flights": len(flights), "only": self.args.matrix_only}
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))

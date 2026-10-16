@@ -451,48 +451,47 @@ def test_fly_holds_at_most_the_window_of_unfinished_submissions(tmp_path, short_
 
 
 def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
-    valves = recipe.CAMPAIGNS["valves"]
-    flights = valves.flights()
+    cw = recipe.CAMPAIGNS["cw"]
+    flights = cw.flights()
     assert len(flights) == 100 and {f.scene for f in flights} == {"jwst"}
-    assert all(f.extra_args == ("--published-thrusters",) and not f.compare_with_baseline for f in flights)
+    assert all(f.extra_args == ("--relative-motion", "cw", "--cw-orbit-period-s", "5554") and not f.compare_with_baseline
+               for f in flights)
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["close-up", "cw", "delays", "regions", "roman", "valves"]
+    assert sorted(recipe.CAMPAIGNS) == ["close-up", "cw", "delays", "regions", "roman"]
     assert recipe.CAMPAIGNS["close-up"].reference is None
     from interface.run_config import apply_to_args
     from launchers.run_autonomous import build_parser
     for name, campaign in recipe.CAMPAIGNS.items():
         assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
-        # Every campaign must still launch: no removed setting, and no combination the matrix does not support.
+        # Every campaign must still launch (no removed setting) and fly the ideal 8 N vehicle (no valve model).
         apply_to_args(build_parser().parse_args(list(campaign.extra_args)))
-        features = {"valves"} if "--published-thrusters" in campaign.extra_args else set()
-        features |= {"cw"} if "--relative-motion" in campaign.extra_args else set()
-        assert not any(excluded <= features for excluded in recipe.MATRIX_EXCLUDED), name
+        assert "--published-thrusters" not in campaign.extra_args, name
 
 
 def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
     monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
     reference = tmp_path / "reference"
-    for f in recipe.CAMPAIGNS["valves"].flights():
+    for f in recipe.CAMPAIGNS["cw"].flights():
         fly(reference / f.name, seed=f.seed, abort=f.abort)
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", "--reference", str(reference),
+    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "cw", "--reference", str(reference),
                              "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
     status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
-    assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "valves" and status["campaign"]["reference_count"] == 6
+    assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "cw" and status["campaign"]["reference_count"] == 6
     flights = status["levels"]["flights"]["runs"]
     assert len(flights) == 6 and all("metrics" in r and r["judgement"]["byte_identical"] is None for r in flights.values())
     rows = {row["key"]: row for row in status["campaign"]["comparison"]}
     assert rows["final_coverage"]["pairs"] == 6 and rows["final_coverage"]["campaign_n"] == 6
     assert abs(rows["final_coverage"]["difference"]) < 1e-9             # the fake site flies the reference's own output
     assert rows["abort_success"]["pairs"] == 1 and rows["propellant_used_kg"]["campaign_n"] == 0   # no ledger on a fake flight
-    summary = (tmp_path / "team" / "abc1234_campaign-valves" / "summary.md").read_text()
-    assert "# Campaign `valves`" in summary and "| coverage |" in summary and "MEASURED" in summary
+    summary = (tmp_path / "team" / "abc1234_campaign-cw" / "summary.md").read_text()
+    assert "# Campaign `cw`" in summary and "| coverage |" in summary and "MEASURED" in summary
     assert site.plan_checks == 1                                          # one scene, one plan
 
 
@@ -546,30 +545,29 @@ def _ideal_ledger(run_dir: Path, delta_v: float, *, steps: int = STEPS) -> None:
     (run_dir / "propellant_ledger.csv").write_text(LEDGER_HEADER + f"1,50,{steps},ideal,162.1,,,10.0,,,{delta_v},False,False\n")
 
 
-def test_matrix_covers_every_combination_on_both_seeds():
+def test_matrix_covers_every_combination_on_both_seeds_on_the_ideal_vehicle():
     from itertools import combinations
 
     flights = recipe.matrix_flights()
     names = [x.name for x in recipe.MATRIX_FEATURES]
-    every = {c for size in range(len(names) + 1) for c in combinations(names, size)}
-    kept = {c for c in every if not any(x <= set(c) for x in recipe.MATRIX_EXCLUDED)}
-    assert len(flights) == len(kept) * len(recipe.MATRIX_SEEDS) and len({f.name for f in flights}) == len(flights)
-    assert {f.features for f in flights} == kept
+    assert len(flights) == 2 ** len(names) * len(recipe.MATRIX_SEEDS) == 64 and len({f.name for f in flights}) == len(flights)
+    assert {f.features for f in flights} == {c for size in range(len(names) + 1) for c in combinations(names, size)}
     assert all(f.scene == recipe.MATRIX_SCENE and not f.compare_with_baseline for f in flights)
-    for f in flights:
-        expected = (recipe.MAX_STEPS if "valves" not in f.features else recipe.VALVE_MANEUVER_STEPS if f.abort
-                    else recipe.VALVE_CLOSE_UP_STEPS if "close_up" in f.features else recipe.VALVE_MAX_STEPS)
-        assert f.steps == expected, f.name
+    # The ideal 8 N vehicle only (2026-10-16): no flight carries the valve model or a removed saver, and every flight
+    # flies the gate's budget.
+    assert not {"valves", "saver"} & set(names)
+    assert not any("--published-thrusters" in f.extra_args for f in flights)
+    assert all(f.steps == recipe.MAX_STEPS for f in flights)
     assert all((f.survey_mode == "regions") == ("regions" in f.features) for f in flights)
     assert sum(f.abort for f in flights) == len(flights) // 2
-    both = next(f for f in flights if f.features == ("valves", "close_up"))
-    assert both.extra_args == ("--published-thrusters", "--close-up-at-step", "900")
+    both = next(f for f in flights if f.features == ("cw", "close_up"))
+    assert both.extra_args == ("--relative-motion", "cw", "--cw-orbit-period-s", "5554", "--close-up-at-step", "900")
     _, env = slurm.flight_job(Path("w"), Path("t"), both, Path("o"), log_path=Path("l"), partition="batch",
                               time_limit="01:00:00")
-    assert env["MAX_STEPS"] == str(recipe.VALVE_CLOSE_UP_STEPS)
+    assert env["MAX_STEPS"] == str(recipe.MAX_STEPS)
 
 
-def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, coverage_ok=True, dv=None):
+def _matrix_run(root: Path, flight, *, events=None, leak=None, coverage_ok=True):
     """A real recorder output dressed as a matrix flight: records each feature on or off as requested."""
     run_dir = fly(root / flight.name, seed=flight.seed, abort=flight.abort, degraded=not coverage_ok)
     manifest = json.loads((run_dir / "manifest.json").read_text())
@@ -586,11 +584,7 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
     if leak:
         mission.update(leak)
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
-    delta_v = dv if dv is not None else 0.05
-    if "valves" in flight.features:
-        _with_valves(run_dir, used if used is not None else 0.03, delta_v=delta_v)
-    else:
-        _ideal_ledger(run_dir, delta_v)
+    _ideal_ledger(run_dir, 0.05)
     marks = dict(events or {})
     if "close_up" in flight.features and not flight.abort and events is None:
         marks = {"close_up_started_event": 1, "close_up_completed_event": 1}
@@ -603,11 +597,8 @@ def _matrix_run(root: Path, flight, *, used=None, events=None, leak=None, covera
     return run_dir
 
 
-def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_recipe, monkeypatch):
-    monkeypatch.setattr(recipe, "VALVE_MAX_STEPS", STEPS)
-    monkeypatch.setattr(recipe, "VALVE_MANEUVER_STEPS", STEPS)
-    monkeypatch.setattr(recipe, "VALVE_CLOSE_UP_STEPS", STEPS)
-    features = tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("valves", "delays", "feedforward", "close_up"))
+def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_recipe):
+    features = tuple(f for f in recipe.MATRIX_FEATURES if f.name in ("delays", "cw", "feedforward", "close_up"))
     flights = recipe.matrix_flights(features)
     for flight in flights:
         _matrix_run(tmp_path, flight)
@@ -616,7 +607,7 @@ def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_rec
     assert all(j["green"] for j in judged.values()), {k: v for k, v in judged.items() if not v["green"]}
     # A feedforward that worsens pointing, a feature leaking into a flight that did not ask for it, a close-up that
     # never completed, and a nominal flight below the coverage target are each named.
-    pointing = next(f for f in flights if f.features == ("valves", "feedforward") and not f.abort)
+    pointing = next(f for f in flights if f.features == ("cw", "feedforward") and not f.abort)
     _patch_episode(_matrix_run(tmp_path / "bad", pointing) / "episodes.csv", p95_pointing_error_deg="90.0")   # the twin records 28.55
     leaked = next(f for f in flights if f.features == ("delays",) and not f.abort)
     _matrix_run(tmp_path / "bad", leaked, leak={"relative_motion_model": "cw"})
@@ -633,24 +624,19 @@ def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_rec
     assert "close-up started 1 / completed 0" in reasons and "timed out" in reasons
     assert "coverage" in " ".join(judged[plain.name]["reasons"])
     assert sum(not j["green"] for j in judged.values()) == 4
-    # A close-up that never went back to inspecting, and an injected abort that did not complete, are named too.
+    # A close-up that never went back to inspecting, an injected abort that did not complete, and the valve model
+    # leaking into a matrix flight are named too.
     parked = next(f for f in flights if f.features == ("delays", "close_up") and not f.abort)
     _patch_episode(_matrix_run(tmp_path / "bad2", parked) / "episodes.csv", return_to_inspect_count="0")
-    held = next(f for f in flights if f.features == ("valves", "close_up") and f.abort)
+    held = next(f for f in flights if f.features == ("cw", "close_up") and f.abort)
     _patch_episode(_matrix_run(tmp_path / "bad2", held) / "episodes.csv", abort_success="False")
+    valve_leak = next(f for f in flights if f.features == ("cw",) and not f.abort)
+    _with_valves(_matrix_run(tmp_path / "bad2", valve_leak), 0.03)
     judged = runs.judge_matrix({**readings, **{f.name: runs.read_run(tmp_path / "bad2" / f.name, step_events=True)
-                                              for f in (parked, held)}}, flights)
+                                              for f in (parked, held, valve_leak)}}, flights)
     assert "never returned to inspection" in " ".join(judged[parked.name]["reasons"])
     assert "injected abort missing or not completed" in " ".join(judged[held.name]["reasons"])
-
-
-def test_matrix_drops_the_valves_with_cw_combination_and_flies_no_saver():
-    flights = recipe.matrix_flights()
-    assert not any({"valves", "cw"} <= set(f.features) for f in flights)
-    assert any("valves" in f.features for f in flights) and any("cw" in f.features for f in flights)
-    assert "saver" not in {f.name for f in recipe.MATRIX_FEATURES}
-    assert len(flights) == (2 ** 6 - 2 ** 4) * len(recipe.MATRIX_SEEDS) == 96
-    assert "range limit" in recipe.MATRIX_EXCLUDED[frozenset({"valves", "cw"})]
+    assert "valves off" in " ".join(judged[valve_leak.name]["reasons"])
 
 
 def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):
@@ -702,6 +688,8 @@ def test_matrix_flights_flies_named_flights_and_reuse_judges_the_rest_from_an_ea
     # Two flights flown, all eight judged; the six others read from the earlier run, the two flown compared with it.
     assert sum(1 for a in site.jobs.values() if any(x.startswith("--job-name=qualify-matrix") for x in a)) == 2
     assert len(records) == 8 and status["matrix"]["reused_from"]["flights"] == 6
+    summary = (next((tmp_path / "second").glob("*/latest.json")).parent / "summary.md").read_text()
+    assert "6 flight(s) judged from the earlier run" in summary and "8 N / 6 N m vehicle" in summary
     assert {k for k, r in records.items() if r["source"] == "flown"} == {"matrix-delays-054", "matrix-none-050"}
     assert records["matrix-delays-054"]["identical_to_reused"] is True and "identical_to_reused" not in records["matrix-cw-050"]
     assert any("matrix-none-050: byte-identical to the reused run" in line for line in logs)

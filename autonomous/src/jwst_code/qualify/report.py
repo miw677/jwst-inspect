@@ -158,10 +158,14 @@ def render_matrix(status: dict[str, Any]) -> str:
     if status.get("reasons"):
         lines += [f"{len(status['reasons'])} flight(s) not green; reasons per flight in the table.", ""]
     lines += [f"Every combination of {len(names)} optional features ({', '.join(names)}) on the {matrix.get('scene')} scene, "
-              f"seeds {seeds}: {matrix.get('flights')} flights. Ideal-actuation flights fly {matrix.get('max_steps'):,} steps, "
-              f"valve flights {matrix.get('valve_max_steps'):,} to the coverage target or {matrix.get('valve_maneuver_steps', 0):,} when they end in "
-              f"the holding orbit (injected abort or close-up). Tree `{ident.get('tree')}`, head `{ident.get('head')}`, "
+              f"seeds {seeds}: {matrix.get('flights')} flights flown, each {matrix.get('max_steps'):,} steps on the ideal "
+              f"8 N / 6 N m vehicle. Tree `{ident.get('tree')}`, head `{ident.get('head')}`, "
               f"started {status.get('started_at')}, finished {status.get('finished_at')}.", ""]
+    reused = matrix.get("reused_from")
+    if reused:
+        lines += [f"{reused['flights']} flight(s) judged from the earlier run `{reused['root']}` (head "
+                  f"`{(reused.get('identity') or {}).get('head')}`) and not flown again; every flight flown in both is "
+                  f"marked byte-identical or DIFFERS in the log and in `latest.json`.", ""]
     for feature in matrix.get("features", []):
         switch = " ".join(feature["extra_args"]) or f"survey_mode={feature['survey_mode']}"
         lines.append(f"- `{feature['name']}`: {feature['note']} (`{switch}`)")
