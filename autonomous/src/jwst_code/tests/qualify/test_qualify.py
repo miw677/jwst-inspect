@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import shlex
 import shutil
@@ -298,6 +299,22 @@ def test_slurm_submit_and_states_parse_the_tools_output():
     assert s.plan_comment(Path("p.json")) == "gpu_plan:v1 shards=2 sha=abc"
 
 
+def test_submit_waits_on_the_qos_submit_cap_and_still_fails_on_other_errors():
+    answers = iter([(1, "sbatch: error: QOSMaxSubmitJobPerUserLimit\nsbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)\n"),
+                    (1, "sbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)\n"),
+                    (0, "")])
+    slept = []
+    def execute(argv, **kwargs):
+        code, err = next(answers)
+        return subprocess.CompletedProcess(argv, code, "4713;cluster\n" if code == 0 else "", err)
+    s = slurm.Slurm(execute=execute, sleep=slept.append)
+    assert s.submit(["sbatch", "--parsable", "x"]) == "4713" and slept == [slurm.SUBMIT_RETRY_S] * 2
+    other = slurm.Slurm(execute=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "sbatch: error: invalid partition"), sleep=slept.append)
+    with pytest.raises(RuntimeError, match="invalid partition"):
+        other.submit(["sbatch", "--parsable", "x"])
+    assert len(slept) == 2                                        # no waiting on an error that waiting cannot fix
+
+
 # =============================================================================
 # STATUS AND VERDICT
 # =============================================================================
@@ -489,10 +506,46 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert "regions" not in recipe.CAMPAIGNS  # Historical two-region results remain readable, not runnable.
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman", "valves"]
+    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman",
+                                        *sorted(f"segment-{r}" for r in ("all", *recipe.SEGMENT_REGIONS)), "valves"]
     assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
     for name, campaign in recipe.CAMPAIGNS.items():
         assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
+
+
+def test_segment_campaigns_cover_every_family_and_mirror_the_planner():
+    from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
+    assert recipe.SEGMENT_REGIONS == tuple(SEGMENT_REGIONS)
+    names = [n for n in recipe.CAMPAIGNS if n.startswith("segment-")]
+    assert names == ["segment-all", *(f"segment-{r}" for r in SEGMENT_REGIONS)]
+    everything = recipe.CAMPAIGNS["segment-all"].flights()
+    assert len(everything) == 100 and everything[0].extra_args == recipe.SEGMENT_ARGS and not everything[0].compare_with_baseline
+    mirror = recipe.CAMPAIGNS["segment-mirror"]
+    assert mirror.extra_args == (*recipe.SEGMENT_ARGS, "--segment-regions", "mirror") and mirror.scenes == ("jwst",)
+    assert all(" " not in token for c in recipe.CAMPAIGNS.values() for token in c.extra_args)
+
+
+def test_regional_metrics_reach_the_campaign_table_only_when_recorded(tmp_path, short_recipe):
+    run_dir = fly(tmp_path / "jwst-050", seed=50)
+    _patch_episode(run_dir / "episodes.csv", inspection_mode="segment_total_nbv", inspection_task_count="1", completed_task_count="1", region_visit_count="2",
+                   completed_region_visit_count="2", region_visit_coverage="0.96", mirror_sample_coverage="0.97")
+    metrics = runs.campaign_metrics(runs.read_run(run_dir))
+    assert metrics["completed_region_visit_count"] == 2.0 and metrics["mirror_sample_coverage"] == 0.97
+    plain = runs.campaign_metrics(runs.read_run(fly(tmp_path / "jwst-051", seed=51)))
+    assert all(math.isnan(plain[key]) for key in ("region_visit_coverage", "mirror_sample_coverage", "completed_task_count"))
+    comparison = report.campaign_comparison({"jwst-050": metrics}, {"jwst-050": plain})
+    rows = {row["key"]: row for row in comparison}
+    assert rows["completed_region_visit_count"]["campaign_n"] == 1 and rows["completed_region_visit_count"]["reference_n"] == 0
+    status = {"identity": {"head": "abc1234", "tree": "/t"}, "branch": "b", "verdict": "MEASURED", "reasons": [],
+              "campaign": {"name": "segment-mirror", "scenes": ["jwst"], "extra_args": list(recipe.SEGMENT_ARGS), "survey_mode": "directional",
+                           "note": "n", "reference": "/ref", "reference_count": 1, "comparison": comparison},
+              "levels": {"flights": {"state": "red", "runs": {}}}, "baseline": {"tag": "t"}}
+    text = report.render_campaign(status)
+    assert "| mirror sample coverage |" in text and "| regional visits completed |" in text
+    assert "| sunshield sample coverage |" not in text          # no flight recorded it: the row is hidden
+    assert "| coverage |" in text
+
+
 
 
 @pytest.mark.parametrize("reference_source", ["explicit", "campaign", "baseline"])
