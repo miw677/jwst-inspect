@@ -540,3 +540,18 @@ def test_runtime_failure_retains_last_valid_step_and_recovery_outcome(tmp_path, 
         assert rebuilt[key] == online[key]
     assert rebuilt["recovery_failed_count"] == 1 and rebuilt["safety_failed"]
     assert rebuilt["episode_status"] == "failed" and result["gate"]["gate_green"] is False
+
+
+def test_gate_scene_keeps_identity_and_drops_geometry_bulk():
+    """gate.json names the scene by hashes; the per-mesh triangle spans and mesh paths stay in manifest.json only."""
+    from autonomous.evaluation.recorder import _gate_scene
+    spans = [{'mesh_path': f'Mesh_{i}/Geom', 'semantic_class': 'mirror_segment', 'start': i * 10, 'count': 10} for i in range(400)]
+    scene = {'source_usd': 'scene.usda', 'source_contract': {'keepout_m': 19.7, 'surface_survey': {
+        'registry_sha256': 'ab' * 32, 'triangle_spans': spans, 'mesh_paths': {'mirror': ['a', 'b'], 'sunshield': ['c']}}}}
+    trimmed = _gate_scene(scene)
+    survey = trimmed['source_contract']['surface_survey']
+    assert survey['triangle_spans'] == {'count': 400, 'sha256': survey['triangle_spans']['sha256'], 'recorded_in': 'manifest.json'}
+    assert len(survey['triangle_spans']['sha256']) == 64 and survey['mesh_paths']['count'] == 2
+    assert survey['registry_sha256'] == 'ab' * 32 and trimmed['source_contract']['keepout_m'] == 19.7
+    assert scene['source_contract']['surface_survey']['triangle_spans'] is spans   # the caller's scene is untouched
+    assert _gate_scene({}) == {} and _gate_scene(None) is None

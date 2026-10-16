@@ -569,8 +569,22 @@ def _build_run_gate(summaries, *, mission, arguments, completed, metadata):
         gate['reason'] = 'Continuous inspection or incomplete run; section results describe recorded tasks'
     gate.update(applicable=eligible and gate.get('applicable', False), run_id=metadata['run_id'],
         artifact_schemas={'telemetry': TELEMETRY_SCHEMA_VERSION, 'episode_metrics': EPISODE_METRICS_SCHEMA_VERSION},
-        scene=metadata.get('scene', {}), runtime=metadata.get('runtime', {}))
+        scene=_gate_scene(metadata.get('scene', {})), runtime=metadata.get('runtime', {}))
     return gate
+
+
+def _gate_scene(scene):
+    """The scene identity for gate.json: the manifest keeps the full survey provenance, whose per-mesh triangle spans
+    and mesh paths run to hundreds of kilobytes per flight and are never read from the gate."""
+    scene = deepcopy(scene) if isinstance(scene, dict) else scene
+    survey = ((scene or {}).get('source_contract') or {}).get('surface_survey') if isinstance(scene, dict) else None
+    if isinstance(survey, dict):
+        for key in ('triangle_spans', 'mesh_paths'):
+            value = survey.get(key)
+            if isinstance(value, (list, dict)):
+                digest = hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                survey[key] = {'count': len(value), 'sha256': digest, 'recorded_in': 'manifest.json'}
+    return scene
 
 
 # =============================================================================
