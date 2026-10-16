@@ -104,6 +104,7 @@ def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -
 @pytest.fixture
 def short_recipe(monkeypatch):
     monkeypatch.setattr(recipe, "MAX_STEPS", STEPS)
+    monkeypatch.setattr(recipe, "CLOSE_UP_EXTRA_STEPS", 0)     # fake flights record STEPS whatever the budget
 
 
 def test_read_and_judge_a_nominal_flight_against_a_baseline(tmp_path, short_recipe):
@@ -582,18 +583,25 @@ def test_matrix_covers_every_combination_on_both_seeds_on_the_ideal_vehicle():
     assert len(flights) == 2 ** len(names) * len(recipe.MATRIX_SEEDS) == 64 and len({f.name for f in flights}) == len(flights)
     assert {f.features for f in flights} == {c for size in range(len(names) + 1) for c in combinations(names, size)}
     assert all(f.scene == recipe.MATRIX_SCENE and not f.compare_with_baseline for f in flights)
-    # The ideal 8 N vehicle only (2026-10-16): no flight carries the valve model or a removed saver, and every flight
-    # flies the gate's budget.
+    # The ideal 8 N vehicle only (2026-10-16): no flight carries the valve model or a removed saver. Every flight flies
+    # the gate's budget, except a nominal flight with a close-up, which adds the close-up's measured excursion
+    # (decided 2026-10-16: it comes out of the inspection time); an abort-seed flight never starts its close-up.
     assert not {"valves", "saver"} & set(names)
     assert not any("--published-thrusters" in f.extra_args for f in flights)
-    assert all(f.steps == recipe.MAX_STEPS for f in flights)
+    for f in flights:
+        extra = recipe.CLOSE_UP_EXTRA_STEPS if "close_up" in f.features and not f.abort else 0
+        assert f.steps == recipe.MAX_STEPS + extra, f.name
     assert all((f.survey_mode == "regions") == ("regions" in f.features) for f in flights)
     assert sum(f.abort for f in flights) == len(flights) // 2
-    both = next(f for f in flights if f.features == ("cw", "close_up"))
+    both = next(f for f in flights if f.features == ("cw", "close_up") and not f.abort)
     assert both.extra_args == ("--relative-motion", "cw", "--cw-orbit-period-s", "5554", "--close-up-at-step", "900")
     _, env = slurm.flight_job(Path("w"), Path("t"), both, Path("o"), log_path=Path("l"), partition="batch",
                               time_limit="01:00:00")
-    assert env["MAX_STEPS"] == str(recipe.MAX_STEPS)
+    assert env["MAX_STEPS"] == str(recipe.MAX_STEPS + recipe.CLOSE_UP_EXTRA_STEPS)
+    for name in ("close-up", "all-features"):        # the campaigns follow the same rule
+        assert {(f.abort, f.steps) for f in recipe.CAMPAIGNS[name].flights()} == {
+            (False, recipe.MAX_STEPS + recipe.CLOSE_UP_EXTRA_STEPS), (True, recipe.MAX_STEPS)}
+    assert {f.steps for f in recipe.CAMPAIGNS["cw"].flights()} == {recipe.MAX_STEPS}
 
 
 def _matrix_run(root: Path, flight, *, events=None, leak=None, coverage_ok=True):

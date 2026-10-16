@@ -184,8 +184,8 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
         return {"green": False, "byte_identical": None, "reasons": reasons}
     episode = reading.episode
-    if int(_as_float(episode.get("steps"))) != recipe.MAX_STEPS:
-        reasons.append(f"steps {episode.get('steps')} != {recipe.MAX_STEPS}")
+    if int(_as_float(episode.get("steps"))) != flight.steps:
+        reasons.append(f"steps {episode.get('steps')} != {flight.steps}")
     if reading.events:
         reasons.append(f"{reading.events} safety event(s): " + ", ".join(
             f"{k}={episode[k]}" for k in EVENT_FIELDS if _as_float(episode.get(k, 0)) > 0))

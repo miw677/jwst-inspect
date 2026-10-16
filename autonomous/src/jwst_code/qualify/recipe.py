@@ -25,6 +25,12 @@ ABORT_TRIGGER_STEP = 600
 SURVEY_MODE = "directional"
 STANDOFF_MAE_FRACTION = 0.05
 GATE_EPISODES = int(os.environ.get("GATE_EPISODES", "100"))   # ratified Group 3 knob: episodes the gate needs per scene
+# A nominal flight with a scheduled close-up spends the close-up's excursion (approach, hold, retreat, return) out of
+# the inspection time, so it gets the gate's budget plus that excursion, measured on the all-features campaign
+# (2026-10-16, 79 nominal flights, close-up start to return completed: 805-867 steps, median 823) x 1.5. Without it the
+# seeds whose default flight already needs up to 727 s of the 800 s budget ended at 0.945-0.949. The coverage bar does
+# not move. Abort-seed flights keep MAX_STEPS: the injected abort goes first and the close-up never starts.
+CLOSE_UP_EXTRA_STEPS = 1_300
 COVERAGE_TARGET = 0.95
 
 # Environment every bounded gate flight carries into sbatch/run_batch.sbatch (the wrapper forwards extra
@@ -39,6 +45,11 @@ FLIGHT_ENVIRONMENT = {
 def abort_injected(seed: int) -> bool:
     """The gate campaigns inject one abort at step 600 on every fifth seed: 54, 59, ..., 149."""
     return (seed - 49) % 5 == 0
+
+
+def flight_steps(extra_args: tuple[str, ...], abort: bool) -> int:
+    """A flight's step budget (0 = MAX_STEPS): nominal flights with a scheduled close-up add CLOSE_UP_EXTRA_STEPS."""
+    return MAX_STEPS + CLOSE_UP_EXTRA_STEPS if "--close-up-at-step" in extra_args and not abort else 0
 
 
 @dataclass(frozen=True)
@@ -132,7 +143,8 @@ class Campaign:
 
     def flights(self) -> list[Flight]:
         return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=self.extra_args,
-                       compare_with_baseline=False, survey_mode=self.survey_mode)
+                       compare_with_baseline=False, survey_mode=self.survey_mode,
+                       max_steps=flight_steps(self.extra_args, abort_injected(seed)))
                 for scene in self.scenes for seed in GATE_SEEDS]
 
 
@@ -204,7 +216,8 @@ def matrix_flights(features: tuple[Feature, ...] | None = None) -> list[Flight]:
             survey = next((f.survey_mode for f in subset if f.survey_mode), SURVEY_MODE)
             for seed, abort in MATRIX_SEEDS:
                 flights.append(Flight(f"matrix-{'+'.join(names) or 'none'}-{seed:03d}", MATRIX_SCENE, seed, abort=abort,
-                                      extra_args=args, compare_with_baseline=False, survey_mode=survey, features=names))
+                                      extra_args=args, compare_with_baseline=False, survey_mode=survey, features=names,
+                                      max_steps=flight_steps(args, abort)))
     return flights
 
 
