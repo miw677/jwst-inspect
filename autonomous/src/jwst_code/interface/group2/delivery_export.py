@@ -100,6 +100,11 @@ def export_delivery(capture_dirs, destination, *, option="optionB", dataset_role
                             pixel_coverage_is_not_surface_coverage=True)
         if dataset_role == "test":
             manifest["reader_scope"] = "Prediction inputs only; not the labelled Factory training reader contract"
+        # Every delivery carries its own standard-library validator, as the U2 package does.
+        tools = pending / "tools"
+        tools.mkdir(exist_ok=True)
+        shutil.copyfile(Path(__file__).with_name("delivery_validation.py"), tools / "delivery_validation.py")
+        manifest["validator"] = "tools/delivery_validation.py"
         manifest["file_sha256"] = {path.relative_to(pending).as_posix(): _sha256(path)
                                    for path in sorted(pending.rglob("*"))
                                    if path.is_file() and path != pending / "manifest.json"}
