@@ -1414,6 +1414,19 @@ New JWST/Solar runs use JWST v2 and regional survey guidance. Both telemetry.csv
 Regional values estimate visible surface area; the whole-target value counts viewing directions. They need
 not reach the same percentage. Blank regional cells in old/Simple runs mean unavailable.
 
+**Camera-aware coverage.** The headline `coverage_fraction` (and the gate's 0.95 bar) is the directional proxy: a
+patch counts when its normal lies within `coverage_half_angle_deg` of the inspector's line of sight, whatever the
+camera points at. The regional fractions are camera-aware: a labelled surface sample counts only inside the real
+optical frustum (the Group 1 inspector camera, about 30 x 25 degrees), at incidence within 75 degrees, at most 2 cm
+per sensor pixel and unoccluded. The qualification reports combine them, area-weighted, as `camera_coverage`
+(`autonomous.evaluation.coverage_reach.camera_coverage_fraction`; Group 1 scenes only, blank elsewhere). It is
+measured, not a bar. `python -m launchers.run_coverage_reach --scene jwst` (CPU, run it in a Slurm job) reports
+how much of each region any aiming could see from the standoff and close-up shells and what field of view pointing
+at the target centre needs. On JWST v2 (2026-10-16): mirror 0.998, sunshield 0.314, labelled surface 0.331 from the
+standoff shell, all within the current field of view (13.7 degrees needed, 14.9 available); flights reach 0.27-0.30.
+An ideal camera (any angle, any resolution) would reach 0.68 of the sunshield; the remaining third, the inner faces of
+its layers, is not visible from anywhere outside the keep-out zone.
+
 For an ordinary-navigation comparison, use `survey_mode: "directional"` in a Dashboard/CLI JSON configuration,
 or CLI `--set 'survey_mode="directional"'`. For a new BC workflow, use
 `--stage optimize --learning-set 'survey_mode="directional"'`. Set `regions` for the new behavior.

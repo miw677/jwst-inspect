@@ -103,7 +103,8 @@ def campaign_comparison(campaign_rows: dict[str, dict[str, float]], reference_ro
     paired = sorted(set(campaign_rows) & set(reference_rows))
     rows = []
     for key, label, digits in (*runs.CAMPAIGN_METRICS, ("events", "safety events", 0), ("abort_success", "abort succeeded (fraction)", 2),
-                               ("at_bar", "nominal flights at coverage >= 0.95 (fraction)", 2), *runs.LEDGER_METRICS):
+                               ("at_bar", "nominal flights at coverage >= 0.95 (fraction)", 2),
+                               ("camera_coverage", "camera-aware coverage, labelled surface (fraction)", 3), *runs.LEDGER_METRICS):
         camp = np.array([m.get(key, math.nan) for m in campaign_rows.values()], dtype=float)
         ref = np.array([m.get(key, math.nan) for m in reference_rows.values()], dtype=float)
         row = {"key": key, "label": label, "digits": digits,
