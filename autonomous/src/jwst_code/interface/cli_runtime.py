@@ -329,8 +329,7 @@ def flight_config(args, saved):
             raise ValueError("BC flight needs its bc_run_config.json alongside the checkpoint, or --config")
     for source, destination in (("controller", "controller"), ("checkpoint", "checkpoint"),
                                 ("episodes", "episodes"), ("seed", "seed"), ("max_steps", "episode_length_steps"),
-                                ("display_speed", "display_speed"), ("continuous", "continuous"),
-                                ("gpu_slices", "gpu_slices")):
+                                ("display_speed", "display_speed"), ("gpu_slices", "gpu_slices")):
         if source in args:
             raw[destination] = args[source]
     scene_overrides = {destination: args[source] for source, destination in (

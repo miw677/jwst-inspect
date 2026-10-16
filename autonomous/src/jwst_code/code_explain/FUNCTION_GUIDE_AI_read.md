@@ -1709,19 +1709,20 @@ class-label bytes are unchanged. The live adapter explicitly selects viewport ca
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`auto_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
-**26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
-markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
-provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
-episode folder. Camera positions are in world metres; old x/y/z remain target-relative body-origin truth.
+The legacy `auto_capture/episode_*/flight_data.csv` format preserves its original state columns in order and
+appends camera/provenance, regional context and GT fields. `group2_storage.py` defines the current header;
+read columns by name. New Option A/B archives use the compact tables described in the
+[Group 2 interface](../interface/group2/README.md). Structured cells in legacy CSVs contain JSON.
+Image paths are relative to the episode folder. Camera positions are in world metres;
+old x/y/z remain target-relative body-origin truth.
 USD matrices use row vectors, translation in row 3, camera -Z forward and +Y up. `look_at` is a point on
 the actual optical axis at target-centre range, not an estimated target pose. Offline CSV rebuild uses
 the same serializer; historical records leave unavailable added fields empty.
 
-The supported schema-v2 portions are **camera metadata and CounterfactualPair**. Randomized materials,
-semantic labels, dataset-contract hashes and learned pose estimates are not fabricated, so this is
-explicitly a continuous-flight RGB subset. Our **telemetry.csv (75 columns)** and **episodes.csv
-(48 columns)** retain existing calculations and add geometric regional coverage. Perception PRs are not runtime dependencies for ground-truth BC.
+Capture preserves schema-v2 **camera metadata and CounterfactualPair**; B/both additionally provides verified
+semantic and component GT for supported camera-enabled scenes. Live capture does not generate randomized
+materials or learned pose estimates. Our `telemetry.csv` and `episodes.csv` retain flight metrics and optional
+regional coverage under their declared schemas. Perception PRs are not runtime dependencies for ground-truth BC.
 
 
 ### 3.43. `interface/learning_tasks.py`

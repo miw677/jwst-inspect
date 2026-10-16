@@ -722,8 +722,8 @@ B-only plus enabled U2 is rejected; choose A/both or disable U2. Saved explicit 
 settings are retained; the visible switch or CLI flags can override them. When enabled, BC validation,
 model-selection flights and DAgger sampling retain their context. Training epochs and internal Scripted
 teacher flights produce no U2 package. Native `run_autonomous --u2-handoff --u2-handoff-root PATH`
-chooses a separate destination; without a path override, the package stays in the sibling `u2_handoff/`
-directory. A destination path alone does not enable recording.
+chooses a separate destination; the default is `group2/optionA/u2_handoff/<controller>/<run-id>/`
+under the selected output root. A destination path alone does not enable recording.
 
 New native packages use schema v2: valid observations have `receipt_time_s = acquisition_time_s`, and
 the manifest says `sensor_latency_modelled=false`. These are simulation times, not measured network

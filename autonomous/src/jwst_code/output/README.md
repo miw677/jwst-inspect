@@ -54,9 +54,11 @@ describe what was copied and retain workstation paths as provenance. Missing sam
 new capture failures. Generated results are excluded from Git; this README is the tracked exception.
 
 Each flight's numerical bundle contains telemetry, episode summaries, a manifest and one three-part gate.
-Regional flights also retain `inspection_tasks.json`; supported geometry is recorded in
-`surface_samples.json` and `surface_samples.npz`, even for eligible Total flights. The telemetry keeps all
-eight cumulative component fractions and the independent fresh-visit fraction. Optional propulsion and
+Accepted regional tasks also retain `inspection_tasks.json`. Enabling regional inspection or optional
+region history records supported geometry in `surface_samples.json` and `surface_samples.npz`.
+The telemetry has eight cumulative component fields and an independent fresh-visit field; disabled
+observers leave their fields empty. Pure Total without region history does not load regional geometry.
+Optional propulsion and
 Solar dynamics ledgers remain separate files. CLI and Dashboard list the actual available downloads.
 The qualification tool's optional team publication still uses its explicit shared destination; changing
 the personal default root does not migrate older results or publish ordinary flight outputs.

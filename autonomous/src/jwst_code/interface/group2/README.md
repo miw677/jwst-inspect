@@ -157,18 +157,19 @@ Errors before publication preserve a failed-frame record; a completed pair is pu
 exits successfully. Cleanup attempts camera release even if widget destruction fails, and always attempts
 storage close after the sensor cleanup block.
 
-## Per-episode flight data
+## Legacy per-episode flight data
 
 `group2_storage.py` keeps storage contracts first, followed by the writer lifecycle,
 readers, CSV operations, filesystem protection and the offline CLI. The writer's public
 order is `begin_episode` -> `prepare_frame` -> `commit_pair` -> `end_episode` -> `close`.
 Its internal stages separately handle cache initialization, retention and pair publication.
 
-Publication preserves the existing failure boundaries: stage both PNGs and metadata,
+Legacy publication preserves its existing failure boundaries: stage both PNGs and metadata,
 publish any archive and the live pair directory, update `latest.json`, then append the CSV.
 Old live files are recycled last. A failed CSV append leaves already published images
 available for reconstruction. Closing an unfinished episode marks it interrupted and
-clears temporary live images while retaining archived pairs and their table.
+clears temporary live images while retaining archived pairs and their table. New Option A/B publication
+uses the atomic compact-table contract described above.
 
 Registered cross-run archive metadata is reused during retention instead of being read twice.
 `validate_storage_path()` is the shared public path check for storage and Dashboard readers;
@@ -193,8 +194,10 @@ episode_.../
     `-- frame.json
 ```
 
-The 17 columns are
+The historical state columns begin with
 `step,time_s,rt_path,pt_path,x,y,z,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz`.
+Current legacy exports append phase, provenance, camera, regional context and GT fields; the complete
+header is `CSV_COLUMNS` in `group2_storage.py`. Read columns by name, including when rebuilding old files.
 Paths are relative to the episode, and each row describes both renderers at
 the same pre-action state. Positions use the mission target frame in metres;
 attitude uses xyzw; linear and angular velocities use m/s and rad/s. Full camera
@@ -340,20 +343,20 @@ handling, and synchronized temporal inputs for velocity.
 
 ## Automatic and one-shot storage
 
-New automatic archives use auto_capture; old group2_capture roots remain supported by the reader.
-manual_capture.py owns permanent manual RT/PT pairs and a combined flight_data.csv. group2_capture.py
-selects the destination while sharing the frozen camera/renderer path; no second capture algorithm exists.
+Automatic archives and permanent manual pairs use the selected Option A/B roots and compact tables above.
+`manual_capture.py` owns manual publication; `group2_capture.py` selects the destination while sharing the
+frozen camera/renderer path. Legacy callers retain `flight_data.csv`; old `group2_capture` roots remain readable.
 Manual-only initialization creates no automatic archive or retention eviction.
 
 ## Our runtime delivery package
 
-Ordinary Scripted and BC flights export a separate package after the flight. Dashboard and CLI use the
-same native callbacks. BC model-selection flights, Step 5 validation and DAgger sampling also export;
-teacher searches/collection and numerical training epochs do not. Nothing moves out of the existing
-flight, learning, model or photo directories.
+With A or both selected and U2 enabled, ordinary Scripted and BC flights export a separate package after
+the flight. Dashboard and CLI use the same native callbacks. Eligible BC model-selection flights,
+Step 5 validation and DAgger sampling also export; teacher searches/collection and numerical training
+epochs do not. Existing flight, learning, model and photo outputs remain in place.
 
 ```text
-jwst_output/group2/
+jwst_output/group2/optionA/
 ├─ auto_capture/<flight-id>/                  existing automatic images
 ├─ manual_capture/<flight-id>/                existing manual images
 └─ u2_handoff/
@@ -375,9 +378,10 @@ jwst_output/group2/
             └─ teacher_labels.jsonl           DAgger only: teacher suggestions, separate from BC commands
 ```
 
-Direct native launches with an explicit output location keep a nearby `u2_handoff/` folder. Managed
-multi-worker Headless flights create separate child packages plus a collection manifest; no concurrent
-writers merge their CSVs. Missing/failed/interrupted children stay visible in that manifest.
+Direct native launches use `group2/optionA/u2_handoff/<controller>/<run-id>/` under the selected output root
+unless `--u2-handoff-root` overrides it. Managed multi-worker Headless flights create separate child packages
+plus a collection manifest; no concurrent writers merge their CSVs. Missing/failed/interrupted children
+stay visible in that manifest.
 
 The recorder copies existing inputs; it never calls the controller again or rebuilds a noisy observation.
 BC's optional inference snapshot comes from the same encoding and forward pass that generated the action.

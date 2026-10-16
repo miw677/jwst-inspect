@@ -316,6 +316,27 @@ def test_saved_false_and_cli_overrides_are_lossless():
     assert flight("--continuous", "false")["continuous"] is False
 
 
+@pytest.mark.parametrize("mode", ["headless", "webrtc"])
+def test_saved_segment_can_switch_to_noncontinuous_total_with_shared_config(mode):
+    """Resolve both explicit flags together before checking the new inspection mode's constraints."""
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = validate_config({"inspection_mode": "segment_total_nbv", "segment_regions": ["mirror"]})
+    original = deepcopy(saved)
+    flags = ["--inspection-mode", "total_nbv", "--no-continuous"]
+    actual = flight("--mode", mode, *flags, saved=saved)
+    native_args = build_parser().parse_args(flags)
+    native_args.livestream = 2 if mode == "webrtc" else 0
+    native = apply_to_args(native_args, raw_config=saved)
+    dashboard = validate_config({**saved, "inspection_mode": "total_nbv", "continuous": False,
+                                 "stream": mode == "webrtc"})
+    assert actual == native == dashboard
+    assert saved == original
+    with pytest.raises(ValueError, match="Segment NBV requires continuous inspection"):
+        flight("--mode", mode, "--no-continuous", saved=saved)
+
+
 @pytest.mark.parametrize("name", list(CONTROL_PARAMETERS))
 def test_every_registered_control_has_an_effective_cli_option(name):
     expected = defaults()
