@@ -17,6 +17,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.environment.definitions import PHASE_NAMES
+from interface.group2.component_gt import capture_file_fields
 from interface.group2.u2_native_validation import (
     NATIVE_SCHEMA, NATIVE_COMMAND_COLUMNS, NATIVE_OBS_COLUMNS, NATIVE_EVENT_TYPES,
 )
@@ -244,7 +245,7 @@ class U2FlightRecorder:
         destination = self.root / "flight_records"
         destination.mkdir()
         for path in sorted(source.iterdir()):
-            if not path.is_file() or path.suffix.lower() not in (".csv", ".json", ".jsonl", ".sqlite"):
+            if not path.is_file() or path.suffix.lower() not in (".csv", ".json", ".jsonl", ".sqlite", ".npz"):
                 continue
             resolved = path.resolve(strict=True)
             if not resolved.is_relative_to(source):
@@ -281,7 +282,7 @@ class U2FlightRecorder:
                                                              "control_step", "sim_time_s") if key in record})
                     item["metadata_sha256"] = sha256_file(path)
                     item["images"] = []
-                    for field, filename in (("realtime_rgb", "rgb_rt.png"), ("pathtraced_rgb", "rgb_pt.png")):
+                    for field, filename in capture_file_fields(record).items():
                         reference = str(record.get(field, ""))
                         candidate = Path(reference) if reference else path.parent / filename
                         if not candidate.is_absolute():
@@ -293,12 +294,13 @@ class U2FlightRecorder:
                         exists = candidate.is_file() and candidate.resolve().is_relative_to(root)
                         item["images"].append({"renderer": field, "path": str(candidate),
                                                "recorded_reference": reference, "exists": exists,
-                                               "bytes": candidate.stat().st_size if exists else None})
+                                               "bytes": candidate.stat().st_size if exists else None,
+                                               "sha256": sha256_file(candidate) if exists else None})
                 except (OSError, ValueError, TypeError) as exc:
                     item["index_error"] = f"{type(exc).__name__}: {exc}"
                 index["captures"].append(item)
         index["capture_available"] = any(all(image["exists"] for image in item.get("images", []))
-                                         and len(item.get("images", [])) == 2 for item in index["captures"])
+                                         and len(item.get("images", [])) >= 2 for item in index["captures"])
         atomic_json(self.root / "photos_index.json", index, nonfinite="error")
         self.photos_index = "photos_index.json"
 

@@ -4,6 +4,8 @@ from copy import deepcopy
 import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +23,188 @@ from launchers import run_cli
 def flight(*argv, saved=None):
     """Resolve actual public flags without starting a worker."""
     return cli.flight_config(vars(cli.build_parser().parse_args(argv)), {} if saved is None else saved)
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+@pytest.mark.parametrize('option,expected', [('A', 'optionA'), ('B', 'optionB'), ('both', 'both')])
+def test_cli_capture_option_matches_dashboard_and_overrides_saved_selection(mode, option, expected):
+    config = flight('--mode', mode, '--group2-option', option, saved={'capture': {'option': 'both'}})
+    assert config['capture']['option'] == expected
+    assert config['capture']['semantic_gt'] is (expected != 'optionA')
+    assert flight('--mode', mode, saved={'capture': {'option': option}})['capture']['option'] == expected
+    with pytest.raises(ValueError, match='U2 handoff requires Option A'):
+        flight('--mode', mode, '--group2-option', 'B', '--u2-handoff')
+
+
+@pytest.mark.parametrize('scene', ['roman', 'simple'])
+@pytest.mark.parametrize('selector', [['--group2-option', 'A'], ['--set', 'capture.option="A"']])
+def test_real_cli_saved_b_changes_scene_and_capture_before_final_validation(tmp_path, scene, selector):
+    """Exercise the executable dry-run path; no task manager, worker or GPU job is created."""
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = tmp_path / 'saved.json'
+    saved.write_text(json.dumps({'capture': {'option': 'B'}}), encoding='utf-8')
+    output = tmp_path / 'must-not-be-created'
+    result = subprocess.run([sys.executable, '-B', str(Path(run_cli.__file__).resolve()), '--local',
+                             '--config', str(saved), '--scene', scene, *selector,
+                             '--output', str(output), '--dry-run'], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    actual = json.loads(result.stdout)['config']
+    expected = validate_config({'scene': 'simple' if scene == 'simple' else 'group1',
+                                'group1_scene_mode': 'jwst' if scene == 'simple' else scene,
+                                'capture': {'option': 'A'}})
+    native_args = build_parser().parse_args([
+        '--scene-source', expected['scene'], '--group1-scene-mode', expected['group1_scene_mode'],
+        '--group2-option', 'A'])
+    native_args.livestream = 2
+    assert actual == expected == apply_to_args(native_args)
+    assert not output.exists()
+    assert json.loads(saved.read_text()) == {'capture': {'option': 'B'}}
+
+
+@pytest.mark.parametrize('scene_flags', [['--scene', 'roman'], ['--group1-scene-mode', 'roman']])
+def test_scene_capture_edits_keep_migration_and_last_set_precedence(scene_flags):
+    legacy = {'schema': 'jwst-run-config-v10', 'capture': {'semantic_gt': True}}
+    assert flight(*scene_flags, '--group2-option', 'A', saved=legacy)['capture']['option'] == 'optionA'
+    for capture in ({'option': 'B'}, {'option': 'both'}, {'semantic_gt': True}):
+        with pytest.raises(ValueError, match='Semantic GT'):
+            flight(*scene_flags, saved={'capture': capture})
+    final = flight(*scene_flags, '--group2-option', 'A', '--set', 'capture.option="B"',
+                   '--set', 'group1_scene_mode="jwst"', saved=legacy)
+    assert final['group1_scene_mode'] == 'jwst' and final['capture']['option'] == 'optionB'
+    with pytest.raises(ValueError, match='Semantic GT'):
+        flight(*scene_flags, '--group2-option', 'A', '--set', 'capture.option="B"', saved=legacy)
+    with pytest.raises(ValueError, match='Semantic GT'):
+        flight('--scene', 'jwst', '--group2-option', 'A',
+               saved={'group1_scene_mode': 'roman', 'capture': {'option': 'B'}})
+
+
+def test_scene_switch_preserves_explicit_saved_physics_and_rejects_regional_roman():
+    saved = validate_config({'capture': {'option': 'B'}})
+    before = deepcopy(saved)
+    with pytest.raises(ValueError, match=r'mission.max_thrust_n'):
+        flight('--scene', 'simple', '--group2-option', 'A', saved=saved)
+    assert saved == before
+    with pytest.raises(ValueError, match='Segment NBV requires'):
+        flight('--scene', 'roman', '--group2-option', 'A', '--inspection-mode', 'segment_total_nbv',
+               '--segment-regions', 'mirror', saved=saved)
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+def test_optional_history_flags_preserve_saved_choice_and_match_shared_config(mode):
+    assert flight('--mode', mode)['region_history_enabled'] is False
+    assert flight('--mode', mode, '--region-history')['region_history_enabled'] is True
+    assert flight('--mode', mode, saved={'region_history_enabled': True})['region_history_enabled'] is True
+    assert flight('--mode', mode, '--no-region-history', saved={'region_history_enabled': True})['region_history_enabled'] is False
+    assert flight('--mode', mode, '--set', 'region_history_enabled=true')['region_history_enabled'] is True
+    active = flight('--mode', mode, '--inspection-mode', 'segment_total_nbv', '--segment-regions', 'mirror')
+    assert active['region_history_enabled'] is False and active['inspection_mode'] == 'segment_total_nbv'
+    inactive = flight('--mode', mode, '--segment-regions', 'invalid-unused-draft')
+    assert inactive['inspection_mode'] == 'total_nbv' and inactive['region_history_enabled'] is False
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+def test_segment_flags_reach_the_same_worker_config_as_dashboard(mode):
+    actual = flight('--mode', mode, '--scene', 'jwst', '--inspection-mode', 'segment_total_nbv',
+                    '--segment-regions', 'bus', 'solar_array', '--segment-coverage-target', '0.95',
+                    '--capture-semantic-gt')
+    expected = validate_config({'inspection_mode': 'segment_total_nbv', 'segment_regions': ['bus', 'solar_array'],
+                               'segment_coverage_target': .95, 'capture': {'semantic_gt': True}})
+    for name in ('inspection_mode', 'segment_regions', 'segment_planning_mode',
+                 'segment_completion_rule', 'segment_coverage_target', 'inspection_task_semantics'):
+        assert actual[name] == expected[name]
+    assert actual['capture']['semantic_gt'] is True
+
+
+@pytest.mark.parametrize('flag,value', [('--segment-planning-mode', 'global'),
+                                        ('--segment-completion-rule', 'aggregate')])
+def test_cli_rejects_retired_component_workflows(flag, value):
+    with pytest.raises(ValueError, match='retired'):
+        flight('--inspection-mode', 'segment_total_nbv', flag, value)
+
+
+def test_live_cli_switches_modes_through_shared_control_without_launching(monkeypatch, tmp_path, capsys):
+    from interface.flight_control import FlightControl
+
+    identity = '20261015_1200_scripted_headless_1234'
+    metrics = tmp_path / 'metrics'
+    latest = {'episode_id': 7, 'phase': 'inspect', 'inspection_mode': 'total_nbv',
+              'region_inspection_available': True, 'control_mode': 'automatic',
+              'close_up_active': False, 'propellant_reserve_active': False}
+    atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+    def control(run_id, command, **parameters):
+        assert run_id == identity
+        return {'request_id': FlightControl.request(metrics, command, **parameters)}
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: SimpleNamespace(control=control))
+    previous = None
+    for mode in ('segment_total_nbv', 'total_nbv', 'segment_total_nbv', 'total_nbv'):
+        arguments = ['--output', str(tmp_path), '--command', 'inspection_task', '--run-id', identity,
+                     '--command-arg', 'mode=' + mode]
+        if mode == 'segment_total_nbv':
+            arguments += ['--command-arg', 'regions=mirror,bus', '--command-arg', 'coverage_target=0.95']
+        assert cli.execute_cli(arguments) == 0
+        request = json.loads((metrics / 'control.json').read_text())['flight_request']
+        assert request['parameters']['mode'] == mode and request['episode_id'] == 7
+        assert request['id'] != previous
+        assert json.loads(capsys.readouterr().out)['request_id'] == request['id']
+        previous = request['id']
+        latest['inspection_mode'] = mode
+        atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+
+
+def test_live_cli_history_toggle_uses_boolean_and_shared_worker_command(monkeypatch, tmp_path, capsys):
+    from interface.flight_control import FlightControl
+
+    metrics = tmp_path / 'metrics'
+    identity = '20261015_1200_scripted_headless_5678'
+    latest = {'episode_id': 2, 'phase': 'inspect', 'inspection_mode': 'total_nbv',
+              'region_inspection_available': True, 'region_history_enabled': False, 'control_mode': 'automatic',
+              'close_up_active': False, 'propellant_reserve_active': False}
+    atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+    def control(run_id, command, **parameters):
+        assert run_id == identity
+        return {'request_id': FlightControl.request(metrics, command, **parameters)}
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: SimpleNamespace(control=control))
+    for enabled in (True, False):
+        assert cli.execute_cli(['--output', str(tmp_path), '--command', 'region_history',
+            '--run-id', identity, '--command-arg', 'enabled=' + str(enabled).lower()]) == 0
+        request = json.loads((metrics / 'control.json').read_text())['flight_request']
+        assert request['command'] == 'region_history' and request['parameters'] == {'enabled': enabled}
+        assert request['episode_id'] == 2
+        assert json.loads(capsys.readouterr().out)['request_id'] == request['id']
+
+
+@pytest.mark.parametrize('mode, keep, closes', [('webrtc', False, True), ('webrtc', True, False), ('headless', False, False)])
+def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tmp_path, capsys, mode, keep, closes):
+    """A streamed worker holds its GPU slices for another flight until the session is closed; an unattended
+    capture flight has nobody to close it, so --wait closes it when the flight ends unless --keep-session."""
+    calls = []
+
+    class Manager:
+        backend = SimpleNamespace(enable_existing_allocation=lambda: None)
+
+        def poll(self):
+            pass
+
+        def start(self, config):
+            return {'id': 'run-1', 'children': [{'state': 'queued', 'status': {'state': 'queued'}}]}
+
+        def get(self, run_id):
+            assert run_id == 'run-1'
+            return {'children': [{'state': 'completed', 'status': {'state': 'completed'}, 'stream_host': None, 'signal_port': None}]}
+
+        def control(self, run_id, command, **parameters):
+            calls.append((run_id, command))
+            return {'request_id': 'close-1'}
+
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: Manager())
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace())
+    monkeypatch.setattr(cli.time, 'sleep', lambda _: None)
+    argv = ['--output', str(tmp_path), '--controller', 'scripted', '--mode', mode, '--wait'] + (['--keep-session'] if keep else [])
+    assert cli.execute_cli(argv) == 0
+    assert (('run-1', 'close_session') in calls) is closes
+    assert ('"close_session"' in capsys.readouterr().out) is closes
 
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
@@ -42,7 +226,11 @@ def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
 def test_learning_u2_choice_reaches_shared_settings(stage, flags, expected):
     args = vars(cli.build_parser().parse_args(['--stage', stage, *flags]))
     body = cli.learning_body(args, {})
-    assert validate_learning_settings(body['settings'])['u2_handoff'] is expected
+    if expected:
+        with pytest.raises(ValueError, match='GPU batch.*U2'):
+            validate_learning_settings(body['settings'])
+    else:
+        assert validate_learning_settings(body['settings'])['u2_handoff'] is False
     assert not body['inputs']
 
 
@@ -84,7 +272,7 @@ def test_fresh_defaults_match_dashboard(mode):
     assert actual == validate_config({"stream": mode == "webrtc"})
     assert actual["continuous"] is True and actual["episode_length_steps"] == 8000
     assert actual["scene"] == "group1" and actual["group1_scene_mode"] == "jwst"
-    assert actual["survey_mode"] == "regions"
+    assert actual["survey_mode"] == "directional" and actual["inspection_mode"] == "total_nbv"
 
 
 def test_region_mode_uses_shared_config_and_old_run_retains_directional_navigation():
@@ -105,20 +293,26 @@ def test_inspection_target_is_identical_in_cli_dashboard_and_worker(target, scen
     from interface.run_config import apply_to_args, mission_config
     from launchers.run_autonomous import build_parser
     from autonomous.environment.definitions import FreeFlyerConfig
+    if scene == 'roman' and target != 'whole':
+        with pytest.raises(ValueError, match='JWST or Solar'):
+            flight('--scene', scene, '--mode', mode, '--inspection-target', target)
+        return
     config = flight('--scene', scene, '--mode', mode, '--inspection-target', target)
     expected = validate_config({'scene': 'group1', 'group1_scene_mode': scene,
                                 'stream': mode == 'webrtc', 'inspection_target': target})
     assert config == expected
     native = build_parser().parse_args([])
     worker_config = apply_to_args(native, raw_config=config)
-    assert mission_config(FreeFlyerConfig(), worker_config).inspection_target == target
-    assert native.inspection_target == target
-    assert flight(saved=config)['inspection_target'] == target
+    mission = mission_config(FreeFlyerConfig(), worker_config)
+    assert mission.inspection_target == 'whole' and native.inspection_target == 'whole'
+    if target != 'whole':
+        assert mission.inspection_mode == 'segment_total_nbv' and mission.segment_regions == (target,)
+    assert flight(saved=config)['inspection_mode'] == config['inspection_mode']
     assert flight('--inspection-target', 'whole', saved=config)['inspection_target'] == 'whole'
 
 
 def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target():
-    for extra, message in [(['--scene', 'simple'], 'Group 1'),
+    for extra, message in [(['--scene', 'simple'], 'JWST or Solar'),
                            (['--controller', 'bc'], 'Scripted'),
                            (['--require-green'], 'require_green')]:
         with pytest.raises(ValueError, match=message):
@@ -132,7 +326,7 @@ def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target()
     assert flight(saved=old)['inspection_target'] == 'whole'
     old['survey_mode'] = 'directional'
     restored = flight('--inspection-target', 'mirror', saved=old)
-    assert restored['inspection_target'] == 'mirror' and restored['survey_mode'] == 'regions'
+    assert restored['segment_regions'] == ['mirror'] and restored['inspection_mode'] == 'segment_total_nbv'
     from launchers.run_autonomous import build_parser
     from interface.run_config import apply_to_args
     native = build_parser().parse_args(['--inspection-target', 'mirror', '--require-green'])
@@ -152,6 +346,27 @@ def test_saved_false_and_cli_overrides_are_lossless():
     assert saved == original
     assert flight("--no-continuous")["continuous"] is False
     assert flight("--continuous", "false")["continuous"] is False
+
+
+@pytest.mark.parametrize("mode", ["headless", "webrtc"])
+def test_saved_segment_can_switch_to_noncontinuous_total_with_shared_config(mode):
+    """Resolve both explicit flags together before checking the new inspection mode's constraints."""
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = validate_config({"inspection_mode": "segment_total_nbv", "segment_regions": ["mirror"]})
+    original = deepcopy(saved)
+    flags = ["--inspection-mode", "total_nbv", "--no-continuous"]
+    actual = flight("--mode", mode, *flags, saved=saved)
+    native_args = build_parser().parse_args(flags)
+    native_args.livestream = 2 if mode == "webrtc" else 0
+    native = apply_to_args(native_args, raw_config=saved)
+    dashboard = validate_config({**saved, "inspection_mode": "total_nbv", "continuous": False,
+                                 "stream": mode == "webrtc"})
+    assert actual == native == dashboard
+    assert saved == original
+    with pytest.raises(ValueError, match="Segment NBV requires continuous inspection"):
+        flight("--mode", mode, "--no-continuous", saved=saved)
 
 
 @pytest.mark.parametrize("name", list(CONTROL_PARAMETERS))
@@ -220,6 +435,7 @@ def test_bc_defaults_dry_run_creates_nothing(tmp_path, capsys):
     item = json.loads(capsys.readouterr().out)
     assert item["stages"] == ["optimize", "collect", "train", "validate"]
     assert item["settings"] == validate_learning_settings({})
+    assert item["settings"]["flight_backend"] == "gpu_batch" and item["purpose"] == "training"
     assert item["time_budget"]["source"] == "automatic"
     assert item["effective_flight_config"]["continuous"] is True and not root.exists()
 
@@ -288,7 +504,8 @@ def test_cli_later_stage_defaults_use_saved_teacher_and_model_scenarios(tmp_path
     assert preview["settings"]["episodes"] == 30
     assert preview["episode_plans"]["collect"]["families"] == families
     model = tmp_path / "model"
-    atomic_json(model / "bc_run_config.json", validate_config({"controller": "bc", "checkpoint": "policy.pt"}))
+    atomic_json(model / "bc_run_config.json", validate_config({"controller": "bc", "checkpoint": "policy.pt",
+                                                              "stream": False, "capture": {"enabled": False}}))
     atomic_json(model / "training_report.json", {})
     atomic_json(model / "learning_context.json", {"teacher": artifact_reference("teacher", path)})
     (model / "policy.pt").write_bytes(b"metadata-only CLI fixture")
@@ -384,6 +601,7 @@ def test_authored_study_init_resume_and_estimate(tmp_path, capsys):
     assert cli.execute_cli(["--resume-study", str(path), "--dry-run"]) == 0
     preview = json.loads(capsys.readouterr().out)
     assert preview["study_output"] == str(path) and preview["time_budget"]["scene"] == "simple"
+    assert preview["resume"] is True
     assert preview["time_budget"]["stages"]["optimize"]["work_units"] == 3 * 1000 * (2 * 4 + 2 * 8)
     assert preview["effective_flight_config"]["continuous"] is False
     with pytest.raises(ValueError, match="authored study"):
@@ -626,7 +844,7 @@ def test_generic_flight_edits_match_dashboard_configuration(mode):
 def test_learning_extra_controls_match_dashboard_request():
     """CLI generic learning edits preserve AutoML spaces and dynamics in the shared request contract."""
     from interface.learning_requests import prepare_learning_request
-    settings = {"scene": "solar", "solar_dynamics": True, "survey_mode": "directional",
+    settings = {"scene": "solar", "solar_dynamics": False, "survey_mode": "directional",
                 "parameter_space": {"radial_gain_per_s": {"value": .35, "low": .2, "high": .5}},
                 "training_space": {"batch_size": {"value": 128, "choices": [64, 128]},
                                    "learning_rate": {"value": .0004, "low": .0002, "high": .0008}}}
@@ -637,6 +855,48 @@ def test_learning_extra_controls_match_dashboard_request():
     actual = prepare_learning_request(cli.learning_body(args, {}))
     expected = prepare_learning_request({"stage": "optimize", "run_all": True, "settings": settings})
     assert actual == expected
+    with pytest.raises(ValueError, match='GPU batch.*Solar'):
+        prepare_learning_request({"stage": "optimize", "settings": {**settings, "solar_dynamics": True}})
+
+
+def test_cpu_compatibility_cli_is_separate_and_uses_the_same_prepared_request(tmp_path, capsys):
+    """A fixed-model check cannot silently start selection, training or a new GPU qualification."""
+    from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.learning_requests import prepare_learning_request
+
+    source = teacher(tmp_path / 'teacher')
+    model = tmp_path / 'model'
+    atomic_json(model / 'bc_run_config.json', validate_config({'controller': 'bc', 'checkpoint': 'policy.pt',
+                                                              'capture': {'enabled': False}, 'stream': False}))
+    atomic_json(model / 'training_report.json', {})
+    atomic_json(model / 'learning_context.json', {'teacher': artifact_reference('teacher', source)})
+    (model / 'policy.pt').write_bytes(b'metadata-only compatibility fixture')
+    root = tmp_path / 'not-created'
+    assert cli.execute_cli(['--cpu-compatibility', str(model), '--output', str(root), '--dry-run']) == 0
+    preview = json.loads(capsys.readouterr().out)
+    expected = prepare_learning_request({'stage': 'validate', 'purpose': 'cpu_compatibility',
+                                         'inputs': {'model': str(model)}})
+    assert all(preview[key] == value for key, value in expected.items())
+    assert preview['settings']['flight_backend'] == 'process'
+    assert preview['stages'] == ['validate'] and not root.exists()
+    with pytest.raises(ValueError, match='separate CPU compatibility'):
+        cli.execute_cli(['--stage', 'all', '--flight-backend', 'process', '--dry-run'])
+    with pytest.raises(ValueError, match='one frozen model'):
+        cli.execute_cli(['--cpu-compatibility', str(model), '--stage', 'train', '--dry-run'])
+
+
+def test_cli_recovery_check_delegates_without_submitting(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: object())
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace(
+        recovery=lambda identity, **kwargs: calls.append((identity, kwargs)) or
+            {'available': True, 'verified': True, 'training': [{'saved_epoch': 7}]}))
+    identity = '20261014_1200_bc_train_1234'
+    assert cli.execute_cli(['--check-recovery', identity, '--output', str(tmp_path)]) == 0
+    assert calls == [(identity, {'verify': True})]
+    assert json.loads(capsys.readouterr().out)['training'][0]['saved_epoch'] == 7
+    with pytest.raises(ValueError, match='do not accept new'):
+        cli.execute_cli(['--resume-learning', identity, '--epochs', '5', '--output', str(tmp_path)])
 
 
 def test_every_shared_live_command_is_available_to_cli():
@@ -646,3 +906,22 @@ def test_every_shared_live_command_is_available_to_cli():
     assert set(action.choices) == CONTROL_COMMANDS
     for command in CONTROL_COMMANDS:
         assert cli.build_parser().parse_args(["--command", command]).command == command
+
+
+@pytest.mark.parametrize('overrides,option,u2', [
+    (['--no-u2-handoff'], 'optionB', False),
+    (['--set', 'u2_handoff=false'], 'optionB', False),
+    (['--set', 'capture.option="A"'], 'optionA', True),
+])
+def test_capture_selector_overrides_apply_before_final_u2_validation(overrides, option, u2):
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = validate_config({'capture': {'option': 'A'}, 'u2_handoff': True})
+    flags = ['--group2-option', 'B', *overrides]
+    actual = flight(*flags, saved=saved)
+    native = apply_to_args(build_parser().parse_args(flags), raw_config=saved)
+    for config in (actual, native):
+        assert config['capture']['option'] == option
+        assert config['capture']['semantic_gt'] is (option == 'optionB')
+        assert config['u2_handoff'] is u2

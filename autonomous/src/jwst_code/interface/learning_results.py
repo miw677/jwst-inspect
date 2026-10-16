@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 from autonomous.behavior_cloning.automl_settings import TRAINING_PARAMETERS
@@ -10,6 +11,7 @@ from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, cand
 from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_FAMILIES
 from autonomous.behavior_cloning.p5_validate_flight import maneuver_outcomes
 from autonomous.behavior_cloning.workflow import FINISHED, verify_reference
+from autonomous.behavior_cloning.workflow_checkpoint import case_identifier
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
 from autonomous.evaluation.artifact_io import read_json
 
@@ -57,7 +59,13 @@ def read_learning_results(item):
         plan = read_json(batch / "experiment.json", {}).get("scenarios", [])
         # Parallel native cases publish individual shards before the batch merge is available.
         indexed = list(enumerate(live['episodes'])) if live else []
-        if not live and (batch / 'workers').is_dir():
+        checkpoint_cases = _checkpoint_case_paths(batch)
+        if not live and checkpoint_cases is not None:
+            for index, paths in checkpoint_cases.items():
+                if paths.get('dataset'):
+                    shard = read_json(paths['dataset'] / 'manifest.json', {})
+                    indexed.extend((index, entry) for entry in shard.get('episodes', []))
+        elif not live and (batch / 'workers').is_dir():
             for index in range(len(plan)):
                 child = batch / 'workers' / f'case_{index:05d}'
                 if not child.resolve().is_relative_to(batch):
@@ -198,7 +206,94 @@ def training_summary(directory, *, selection=None, comparison=None):
     return {"path": str(directory), "rows": rows, "status": status,
             "trial": (selected or {}).get("index", report.get("training_trial")),
             "validation_mse": (selected or {}).get("validation_mse", report.get("best_validation_mse")),
-            "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch")}
+            "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch"),
+            "continuation_parent": report.get("continuation_parent"),
+            "lineage": read_json(directory / "learning_context.json", {})}
+
+
+def recovery_summary(item, *, verify=False):
+    """Read owned checkpoint metadata; explicit verification uses the original checkpoint owners.
+
+    Ignore captures, data shards, per-case attempts and archived scheduler trees. Routine polling reads
+    small JSON records only; it never loads or hashes tensor generations or committed flight artifacts.
+    """
+    from autonomous.behavior_cloning.training_checkpoint import inspect_training_recovery
+    from autonomous.behavior_cloning.p3_automl_search import require_training_study
+    from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, scientific_options
+
+    folder = Path(item["directory"]).resolve()
+    result = {"available": False, "reason": None, "verified": verify, "stage": item.get("stage"),
+              "completed_stages": list(item.get("completed_stages", [])), "training": [],
+              "cases": {"completed": 0, "total": 0},
+              "restart_scope": "Incomplete epochs and flight cases may run again; committed work is reused."}
+    plans = []
+    for current, directories, _files in os.walk(folder, followlinks=False):
+        parent = Path(current)
+        if "checkpoints" in directories:
+            plans.extend((parent / "checkpoints").glob("*/plan.json"))
+        directories[:] = [name for name in directories if name not in
+                          {"checkpoints", "metrics", "dataset", "group2_capture", "execution_attempts", ".git"}
+                          and not name.startswith("case_") and not (parent / name).is_symlink()]
+    result["has_plan"] = any(path.parent.name.startswith("workflow_") and
+                             path.parent.parent.parent == folder for path in plans)
+    for path in sorted(plans):
+        if not path.resolve().is_relative_to(folder):
+            raise ValueError("Checkpoint plan escapes its owned task")
+        plan = read_json(path)
+        try:
+            store = StageCheckpoint.open_saved(path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            if verify:
+                raise
+            result["reason"] = result["reason"] or str(exc)
+            store = None
+        if path.parent.name.startswith("workflow_"):
+            identity = plan["identity"]
+            if "options" in identity and identity["options"] != scientific_options(item["settings"]):
+                result["reason"] = result["reason"] or "Workflow scientific settings changed since the saved plan"
+            if identity.get("purpose", "training") != item.get("purpose", "training"):
+                result["reason"] = result["reason"] or "Workflow purpose differs from the saved plan"
+        if path.parent.name == "cases":
+            cases = plan["identity"]["cases"]
+            result["cases"]["total"] += len(cases)
+            for number, case in enumerate(cases):
+                receipt = read_json(path.parent / ("case_" + case_identifier(number, case) + ".json"))
+                if receipt is not None:
+                    if receipt.get("fingerprint") != plan["fingerprint"]:
+                        raise ValueError("Flight receipt differs from its case plan")
+                    result["cases"]["completed"] += 1
+        if path.parent.name.startswith("workflow_"):
+            for stage in plan["identity"].get("stages", []):
+                receipt = read_json(path.parent / (stage + ".json"))
+                if receipt is not None and receipt.get("fingerprint") == plan["fingerprint"]:
+                    if stage not in result["completed_stages"]:
+                        result["completed_stages"].append(stage)
+        if verify:
+            for receipt in path.parent.glob("*.json"):
+                if receipt.name != "plan.json":
+                    store.load(receipt.stem)
+    training = folder / "train"
+    search = read_json(training / "automl_search.json", {})
+    try:
+        require_training_study(training, verify=verify)
+    except (OSError, ValueError) as exc:
+        if verify:
+            raise
+        result["reason"] = result["reason"] or str(exc)
+    rows = [(Path(entry["directory"]), entry.get("index"), None, entry.get("state"))
+            for entry in search.get("trials", []) if entry.get("directory")]
+    if not search and training.is_dir():
+        rows.append((training, None, None, None))
+    rows.extend((path / "round_model", None, int(path.name.split("_")[-1]), None)
+                for path in sorted((folder / "dagger").glob("round_*")) if (path / "round_model").is_dir())
+    for directory, trial, round_number, state in rows:
+        if not directory.resolve().is_relative_to(folder):
+            raise ValueError("Training checkpoint path escapes its owned task")
+        progress = read_json(directory / "training_progress.json", {})
+        saved = inspect_training_recovery(directory, verify=verify)
+        result["training"].append({"directory": str(directory), "trial": trial, "round": round_number,
+            "state": state or progress.get("state", "not_started"), "current_epoch": progress.get("epoch"), **saved})
+    return result
 
 
 def artifact_episode_plans(directory):
@@ -231,23 +326,27 @@ def flight_batch_progress(directory):
     directory = Path(directory).resolve()
     plan = read_json(directory / 'experiment.json', {}).get('scenarios', [])
     rows = []
+    checkpoint_cases = _checkpoint_case_paths(directory)
     parallel = (directory / 'workers').is_dir()
     shared_status = read_json(directory / 'metrics/status.json', {}) if not parallel else {}
     shared_config = read_json(directory / 'run_config.json', {}) if not parallel else {}
     for index, case in enumerate(plan):
-        child = directory / 'workers' / f'case_{index:05d}' if parallel else directory
+        checkpointed = checkpoint_cases.get(index) if checkpoint_cases is not None else None
+        child = (checkpointed['metrics'].parent if checkpointed else
+                 directory / 'workers' / f'case_{index:05d}' if parallel else directory)
         if not child.resolve().is_relative_to(directory):
             raise ValueError('Flight progress path escapes its batch')
-        status = read_json(child / 'metrics/status.json', {}) if parallel else shared_status
-        config = read_json(child / 'run_config.json', {}) if parallel else shared_config
-        episode = 1 if parallel else index + 1
+        isolated = parallel or checkpoint_cases is not None
+        status = read_json(child / 'metrics/status.json', {}) if isolated else shared_status
+        config = read_json(child / 'run_config.json', {}) if isolated else shared_config
+        episode = 1 if isolated else index + 1
         summary = next((s for s in status.get('summaries', []) if s.get('episode_id') == episode), {})
         latest = status.get('latest') or {}
         completed = summary.get('episode_status') == 'completed' and not summary.get('partial', False)
         current = latest.get('episode_id') == episode and not completed
         budget = status.get('flight_budgets', {}).get(str(episode))
         state = 'completed' if completed else status.get('state', 'starting') if current else 'waiting'
-        if not status and (parallel or index == 0) and (child / 'command.json').is_file():
+        if not status and (isolated or index == 0) and (child / 'command.json').is_file():
             state = 'starting'
         rows.append({'index': index, 'scenario': case['name'].rsplit('_', 1)[0], 'state': state,
                      'step': latest.get('step') if current else summary.get('steps'),
@@ -255,6 +354,48 @@ def flight_batch_progress(directory):
                      'budget': budget,
                      'phase': latest.get('phase') if current else None})
     return {'total': len(rows), 'completed': sum(row['state'] == 'completed' for row in rows), 'cases': rows}
+
+
+def _checkpoint_case_paths(directory):
+    """Resolve only an owned case's committed or latest attempt; retain legacy layout readers separately."""
+    directory = Path(directory).resolve()
+    for root in (directory, directory / 'workers'):
+        if not root.resolve().is_relative_to(directory):
+            raise ValueError('Checkpoint progress root escapes its batch')
+        plan = read_json(root / 'checkpoints/cases/plan.json')
+        if plan is None:
+            continue
+        paths = {}
+        for index, case in enumerate(plan['identity']['cases']):
+            identifier = 'case_' + case_identifier(index, case)
+            owner = (root / identifier).resolve()
+            if not owner.is_relative_to(directory):
+                raise ValueError('Checkpoint case path escapes its batch')
+            receipt = read_json(root / 'checkpoints/cases' / (identifier + '.json'))
+            if receipt is not None and receipt.get('fingerprint') != plan['fingerprint']:
+                raise ValueError('Flight receipt differs from its case plan')
+            result = receipt['result'] if receipt is not None else None
+            if result is not None:
+                if result.get('directory'):
+                    attempt = Path(result['directory'])
+                    metrics, dataset = attempt / 'metrics', attempt / 'dataset'
+                else:
+                    metrics, dataset = Path(result['metrics']), result.get('dataset')
+            else:
+                attempts = sorted((root / identifier).glob('attempt_*'))
+                if not attempts:
+                    attempts = [owner / 'pending']
+                attempt = attempts[-1]
+                metrics = attempt / ('flight/metrics' if (attempt / 'flight').is_dir() else 'metrics')
+                dataset = attempt / 'dataset'
+            resolved = {'metrics': Path(metrics).resolve(),
+                        'dataset': Path(dataset).resolve() if dataset else None}
+            if any(path is not None and not path.is_relative_to(owner)
+                   for path in resolved.values()):
+                raise ValueError('Checkpoint progress path escapes its owned case')
+            paths[index] = resolved
+        return paths
+    return None
 
 
 def learning_flight_activity(folder, item, study_output):
@@ -300,8 +441,17 @@ def learning_flight_activity(folder, item, study_output):
             elif (root / 'teacher').is_dir():
                 directory, label = root, 'Final assessment'
         if directory:
-            names = ('teacher', 'bc', 'original_bc') if (directory / 'original_bc').is_dir() else ('teacher', 'bc')
-            policies = {name: flight_batch_progress(directory / name) for name in names}
+            comparison = read_json(directory / 'comparison.json', {})
+            recorded = comparison.get('flight_directories') or read_json(
+                directory / 'flight_progress.json', {}).get('flight_directories', {})
+            names = tuple(recorded) if recorded else ('teacher', 'bc', 'original_bc') if (
+                directory / 'original_bc').is_dir() else ('teacher', 'bc')
+            if any(name not in ('teacher', 'bc', 'original_bc') for name in names):
+                raise ValueError('Unknown validation policy progress')
+            paths = {name: Path(recorded.get(name, directory / name)).resolve() for name in names}
+            if any(not path.is_relative_to(root.resolve()) for path in paths.values()):
+                raise ValueError('Validation progress path escapes its task')
+            policies = {name: flight_batch_progress(path) for name, path in paths.items()}
             done = [{row['index'] for row in batch['cases'] if row['state'] == 'completed'}
                     for batch in policies.values()]
             rows = [{**row, 'policy': name} for name, batch in policies.items() for row in batch['cases']]

@@ -13,11 +13,53 @@ import uuid
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.environment.task_rules import FLIGHT_COMMAND_PHASES, allowed_flight_commands
 
-FLIGHT_COMMANDS = frozenset(FLIGHT_COMMAND_PHASES)
+FLIGHT_COMMANDS = frozenset(FLIGHT_COMMAND_PHASES) | {"inspection_task", "region_history"}
 OPERATOR_COMMANDS = frozenset({"manual", "automatic", "brake", "turn_stop", "look_at_target", "manual_speed",
                                "lighting", "reset_lighting", "manual_input"})
 CONTROL_COMMANDS = {"start", "pause", "resume", "stop", "close_session", "take_photo"} | FLIGHT_COMMANDS | OPERATOR_COMMANDS
 PAUSE_POLL_INTERVAL_S = 0.1
+
+
+def available_flight_commands(status, *, operator=None, lifecycle_command="resume", config=None, restore_total=False):
+    """Share worker-authoritative permissions across CLI and both UIs, with a conservative headless fallback.
+
+    A command list from the current episode/step is authoritative, including an empty list. Older operator
+    snapshots cannot hide newer headless telemetry. Legacy maneuvers keep their phase rules; optional regional
+    commands require explicit capability, automatic ownership and clear close-up/fuel guards when no list exists.
+    """
+    if status.get("state") != "running" or lifecycle_command in {"pause", "stop"}:
+        return []
+    latest, operator = status.get("latest") or {}, operator or {}
+    same_episode = latest.get("episode_id") is not None and operator.get("episode_id") == latest["episode_id"]
+    latest_step, operator_step = latest.get("step", 0), operator.get("step", -1)
+    current_operator = (same_episode and isinstance(operator_step, (int, float))
+                        and isinstance(latest_step, (int, float)) and operator_step >= latest_step)
+    state = {**latest, **operator} if current_operator else latest
+    ownership = operator if operator.get("episode_id") in (None, latest.get("episode_id")) else {}
+    phase = state.get("phase", "")
+    allowed = list(allowed_flight_commands(phase))
+    explicit = state.get("available_commands")
+    supported = config is None or (config.get("controller") == "scripted" and config.get("scene") == "group1"
+                                    and config.get("group1_scene_mode") in {"jwst", "solar"})
+    automatic = state.get("control_mode") == "automatic" and not ownership.get("active")
+    regional_safe = (supported and phase in {"inspect", "hover"} and automatic
+                     and state.get("recovery_state") not in {"retreat", "return", "failed"}
+                     and ownership.get("recovery_state") not in {"retreat", "return", "failed"}
+                     and state.get("close_up_active") is not True and state.get("propellant_reserve_active") is not True)
+    if isinstance(explicit, list):
+        # The worker already checked guards absent from its operator snapshot; do not infer extra permissions.
+        if regional_safe and (state.get("region_inspection_available") is True or restore_total):
+            allowed.extend(("inspection_task", "region_history"))
+        allowed = [command for command in allowed if command in explicit]
+    elif (regional_safe and state.get("close_up_active") is False
+          and state.get("propellant_reserve_active") is False):
+        if state.get("region_inspection_available") is True:
+            allowed.extend(("inspection_task", "region_history"))
+        elif restore_total:
+            allowed.append("inspection_task")
+    if state.get("inspection_mode") == "segment_total_nbv" and state.get("inspection_task_status") == "completed":
+        allowed = [command for command in allowed if command != "continue_inspection"]
+    return allowed
 
 
 class FlightControl:
@@ -62,27 +104,39 @@ class FlightControl:
             return FlightControl.request_photo(root)
         if command in OPERATOR_COMMANDS:
             return FlightControl.request_operator(root, command, parameters)
-        if parameters:
+        if command == "inspection_task":
+            from autonomous.environment.segment_nbv_planner import normalize_inspection_command
+            parameters = normalize_inspection_command(parameters)
+        elif command == "region_history":
+            from autonomous.environment.regional_inspection import normalize_history_command
+            parameters = normalize_history_command(parameters)
+        elif parameters:
             raise ValueError("This flight command has no parameters")
         path = Path(root) / "control.json"
         control = read_json(path, {"command": "resume"})
         if command in FLIGHT_COMMANDS:
             status = read_json(Path(root) / "status.json", {})
             latest = status.get("latest") or {}
-            if (
-                status.get("state") != "running" or control.get("command") in {"pause", "stop"}
-                or command not in allowed_flight_commands(latest.get("phase", ""))
-            ):
+            can_restore_total = (command == "inspection_task" and parameters.get("mode") == "total_nbv"
+                                 and latest.get("inspection_mode") == "segment_total_nbv")
+            allowed = available_flight_commands(
+                status, operator=read_json(Path(root) / "operator_status.json", {}),
+                lifecycle_command=control.get("command"), config=read_json(Path(root) / "config.json"),
+                restore_total=can_restore_total,
+            )
+            if command not in allowed:
                 raise ValueError(f"{command} is unavailable in the current flight state")
             control["flight_request"] = {
                 "id": uuid.uuid4().hex, "command": command,
                 "episode_id": latest["episode_id"], "abort_id": latest.get("abort_id", 0),
+                **({"parameters": parameters} if command in {"inspection_task", "region_history"} else {}),
             }
         else:
             control["command"] = command
             control.pop("flight_request", None)
         control["at"] = time.time()
         atomic_json(path, control)
+        return control.get("flight_request", {}).get("id")
 
     @staticmethod
     def request_photo(root):
@@ -287,11 +341,15 @@ def parse_command_parameters(args):
         if not separator or not name or name in parameters:
             raise ValueError("--command-arg needs a unique KEY=VALUE")
         try:
-            parameters[name] = (json.loads(value) if name == "config" else
+            parameters[name] = (json.loads(value) if name in {"config", "enabled"} else
+                                value.split(",") if name == "regions" else
+                                value if name in {"mode", "planning_mode", "completion_rule"} else
                                 [float(part) for part in value.split(",")] if name in {"move", "turn"}
                                 else float(value))
         except ValueError as exc:
-            raise ValueError(f"Invalid numeric command argument: {name}") from exc
+            raise ValueError(f"Invalid command argument: {name}") from exc
+        if name == "enabled" and type(parameters[name]) is not bool:
+            raise ValueError("enabled must be true or false")
     return parameters
 
 

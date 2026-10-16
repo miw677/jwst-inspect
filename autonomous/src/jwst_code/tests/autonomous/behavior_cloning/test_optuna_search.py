@@ -318,7 +318,7 @@ def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_re
     baseline = {name: item["value"] for name, item in space.items()}
     assert baseline["orbit_speed_mps"] == .5
     assert settings["schema"] == "jwst-scripted-tuning-v8"
-    assert settings["base_config"]["schema"] == "jwst-run-config-v8"
+    assert settings["base_config"]["schema"] == "jwst-run-config-v11"
     assert "fixed_parameters" not in settings
     options = dict(bounds=settings["bounds"], baseline=baseline, budget=16, seed=19,
                    dependencies=TEACHER_SPEED_DEPENDENCIES, scene=scene)
@@ -433,3 +433,65 @@ def test_sampled_ceiling_between_scene_grid_points_floors_all_speed_distribution
             assert frozen.distributions[name].high == .5
             assert trial["parameters"][name] <= .5
         search.tell(trial["index"], {"objective": 1., "constraints": {"safe": 0.}})
+
+
+def test_batch_proposals_recover_out_of_order_results_and_keep_baseline_alone(tmp_path):
+    options = dict(bounds={"gain": [0., 1.]}, baseline={"gain": .5}, budget=6, batch_size=3)
+    path = tmp_path / "batch.json"
+    search = ParameterSearch(path, **options)
+    baseline = search.ask_batch(3)
+    assert [t["index"] for t in baseline] == [0]
+    assert search.ask_batch(3) == baseline
+    search.tell(0, {"objective": 0., "constraints": {"safe": 0.}})
+    batch = search.ask_batch(3)
+    assert [t["index"] for t in batch] == [1, 2, 3]
+    assert len({t["number"] for t in batch}) == 3
+    search.tell(2, {"objective": 2., "constraints": {"safe": 0.}})
+    resumed = ParameterSearch(path, **options)
+    assert resumed.ask_batch(3) == [batch[0], batch[2]]
+    resumed.tell(3, {"objective": 3., "constraints": {"safe": 0.}})
+    resumed.tell(1, {"objective": 1., "constraints": {"safe": 0.}})
+    tail = resumed.ask_batch(3)
+    assert [t["index"] for t in tail] == [4, 5]
+    for t in tail:
+        resumed.tell(t["index"], {"objective": 1., "constraints": {"safe": 0.}})
+    assert resumed.ask_batch(3) == []
+    assert resumed.best()["index"] == 3
+
+
+def test_batch_study_uses_measured_baseline_before_batched_candidates(tmp_path):
+    settings = example_settings(scene="simple")
+    settings.update(budget=6, search_batch_size=3)
+    calls = []
+    class Runner:
+        def run(self, directory, parameters, scenarios):
+            calls.append(("single", len(scenarios)))
+            return measured_times(scenarios)
+        def run_batch(self, trials, scenarios):
+            calls.append(("batch", len(trials)))
+            return [measured_times(scenarios, scale=.9) for _ in trials]
+    result = run_study(settings, tmp_path / "study", runner=Runner())
+    assert result["teacher_exported"]
+    assert calls[:3] == [("single", 4), ("batch", 3), ("batch", 2)]
+    assert calls[3:] == [("single", 8), ("single", 8)]
+
+
+def test_gpu_search_qualifies_teacher_on_independent_gpu_cases(tmp_path):
+    calls = []
+
+    class Runner:
+        def __init__(self, backend):
+            self.settings = {'flight_backend': backend}
+
+        def run(self, directory, parameters, scenarios):
+            calls.append((self.settings['flight_backend'], {case['seed'] for case in scenarios}))
+            return measured_times(scenarios)
+
+    settings = example_settings(scene='simple')
+    settings['budget'] = 1
+    result = run_study(settings, tmp_path / 'study', runner=Runner('gpu_batch'))
+    assert result['teacher_exported']
+    assert [backend for backend, _ in calls] == ['gpu_batch', 'gpu_batch']
+    assert [len(seeds) for _, seeds in calls] == [4, 8]
+    assert calls[0][1].isdisjoint(calls[1][1])
+    assert result['validation']['execution'] == {'search_backend': 'gpu_batch', 'validation_backend': 'gpu_batch'}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {BCWorkbench,episodeCountValue} from '../../../../interface/dashboard/dashboard_static/bc_workbench.js';
+import {BCWorkbench,episodeCountValue,newLearningDraft} from '../../../../interface/dashboard/dashboard_static/bc_workbench.js';
 
 // Fixtures represent the allocation maps exported by Python, not a second frontend scheduler.
 const families=['nominal','hover','abort_return','combined'];
@@ -196,6 +196,31 @@ assert.ok(daggerSwitches.every(n=>!n.checked));
 assert.deepEqual(contract('dagger_episodes'),[4,100,4]);
 assert.deepEqual(wb.settings,savedDraft);
 assert.deepEqual(wb.selections,savedSelections);
+
+// GPU drafts cannot offer an unsupported choice; a saved true value requires an explicit user change.
+const solarField=get('[data-setting="solar_dynamics"]');
+solarField.dataset.setting='solar_dynamics';solarField.type='checkbox';
+fields.push(solarField);inputs.push(solarField);
+wb.data.tasks=[];wb.settings={...savedDraft,scene:'solar',flight_backend:'gpu_batch',solar_dynamics:false};
+wb.renderSettings();
+assert.equal(get('.bc-solar-dynamics').hidden,true);
+const legacySolar={scene:'solar',flight_backend:'process',solar_dynamics:true};
+wb.settings={...savedDraft,...newLearningDraft({},legacySolar)};
+wb.renderSettings();
+assert.equal(get('.bc-solar-dynamics').hidden,false);assert.equal(solarField.checked,true);
+assert.match(get('#bc-solar-dynamics-label').textContent,/Uncheck to start a new run/);
+assert.equal(wb.settings.solar_dynamics,true);assert.equal(legacySolar.solar_dynamics,true);
+assert.equal(legacySolar.flight_backend,'process');
+solarField.checked=false;wb.input({target:solarField});
+assert.equal(wb.settings.solar_dynamics,false);assert.equal(get('.bc-solar-dynamics').hidden,true);
+
+// A historical CPU job still shows its actual setting through the existing read-only controls.
+const processSolar={...cliTask,settings:{...frozenSettings,scene:'solar',flight_backend:'process',solar_dynamics:true}};
+const frozenSolar=structuredClone(processSolar.settings);
+wb.data.tasks=[processSolar];wb.renderSettings();wb.lock();
+assert.equal(get('.bc-solar-dynamics').hidden,false);assert.equal(solarField.checked,true);
+assert.equal(solarField.disabled,true);assert.equal(get('#bc-solar-dynamics-label').textContent,'Solar orbital dynamics');
+assert.deepEqual(processSolar.settings,frozenSolar);assert.equal(wb.settings.solar_dynamics,false);
 
 globalThis.document=originalDocument;
 console.log('BC scenario-linked controls, source lineage, and DAgger settings checks passed');

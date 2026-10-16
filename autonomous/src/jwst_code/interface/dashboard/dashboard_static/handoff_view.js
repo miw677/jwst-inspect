@@ -28,3 +28,27 @@ export function deliveryDetails(packages,options={}){
   }
   return details;
 }
+
+export function captureDetails(packages,runId,{open=false}={}){
+  if(!packages?.length)return null;
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  details.className='ja-capture-packages';details.open=Boolean(open);
+  summary.textContent='Image delivery files';details.append(summary);
+  for(const item of packages){
+    const label=document.createElement('p'),path=document.createElement('p');
+    const option={optionA:'Option A',optionB:'Option B'}[item.option]||'Legacy';
+    label.textContent=`${option} · ${item.kind==='manual_capture'?'Manual capture':'Automatic capture'}`;
+    path.textContent=item.path;path.className='bc-path';path.style.overflowWrap='anywhere';details.append(label,path);
+    for(const delivery of item.deliveries||[]){
+      const folder=document.createElement('p');
+      folder.textContent=delivery.path.replaceAll('\\','/').split('/').at(-1);details.append(folder);
+      for(const file of delivery.available_files||[]){
+        const link=document.createElement('a');
+        link.href=`/api/runs/${encodeURIComponent(runId)}/download?`+
+          new URLSearchParams({scene:'group1',file:file.artifact});
+        link.textContent=file.name;link.style.marginRight='12px';details.append(link);
+      }
+    }
+  }
+  return details;
+}

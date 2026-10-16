@@ -52,14 +52,7 @@ if [[ -z "${OUT_DIR:-}" ]]; then
     if [[ "${CONTROLLER}" != "scripted" ]]; then policy_output="${CONTROLLER}/flights"; fi
     OUT_DIR="${RUN_OUTPUT_ROOT}/${policy_output}/cli/headless/${RUN_ID}/metrics"
     export JWST_OUTPUT_ROOT="${RUN_OUTPUT_ROOT}"
-    if [[ "${CONTROLLER}" == "scripted" && -z "${GROUP2_STORAGE_ROOT:-}" ]]; then
-        GROUP2_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/auto_capture/${RUN_ID}"
-        GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-${RUN_OUTPUT_ROOT}/group2/auto_capture}"
-        export GROUP2_MANUAL_STORAGE_ROOT="${RUN_OUTPUT_ROOT}/group2/manual_capture/${RUN_ID}"
-    fi
-    if [[ "${CONTROLLER}" =~ ^(scripted|bc)$ && -z "${U2_HANDOFF_ROOT:-}" ]]; then
-        U2_HANDOFF_ROOT="${RUN_OUTPUT_ROOT}/group2/u2_handoff/${CONTROLLER}/${RUN_ID}"
-    fi
+    # Python resolves capture paths after JSON and terminal delivery-option overrides.
 fi
 GROUP2_STORAGE_ROOT="${GROUP2_STORAGE_ROOT:-}"
 GROUP2_RETENTION_ROOT="${GROUP2_RETENTION_ROOT:-}"
@@ -156,6 +149,7 @@ run_args+=(
     --group1-scene-usd "${GROUP1_SCENE_USD}"
     --group1-scene-mode "${GROUP1_SCENE_MODE}"
 )
+if [[ -n "${GROUP2_OPTION:-}" ]]; then run_args+=(--group2-option "${GROUP2_OPTION}"); fi
 if [[ -n "${RUN_CONFIG}" ]]; then
     run_args+=(--run-config "${RUN_CONFIG}")
 fi

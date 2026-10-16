@@ -20,7 +20,8 @@ def test_http_security_static_assets_downloads_and_pinned_image_pair(manager):
     item=start(manager,scene='group1');identity=item['id'];folder=manager.storage.directory(identity, 'flight')/'metrics'
     atomic_json(folder/'manifest.json',{'runtime':{'group2_capture':{'output':'capture_HTTP'}}})
     (folder/'telemetry.csv').write_text('step,reward\n1,10\n')
-    images = manager.storage.capture_root(identity)
+    # This fixture deliberately exercises old saved RGB pairs; current deliveries are checked below.
+    images = manager.root / 'group2/auto_capture' / identity
     storage=Group2Storage(images,retention_root=images.parent,cadence_steps=10)
     storage.begin_episode(episode=1,seed=1,run_id='capture_HTTP');add_pair(storage,0)
     server=make_server(manager,port=0);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -109,6 +110,31 @@ def test_bc_playback_http_forwards_current_u2_choice(http_server, monkeypatch, e
     with urllib.request.urlopen(request, timeout=3) as response:
         assert response.status == 201
     assert calls == [('/fixture/model', {'u2_handoff': enabled is True})]
+
+
+def test_learning_recovery_and_compatibility_routes_keep_shared_ownership_checks(http_server, monkeypatch):
+    """New UI actions use the same authenticated manager, without accepting stage/backend overrides."""
+    calls = []
+    monkeypatch.setattr(api.LearningTasks, 'recovery',
+                        lambda self, identity, **options: calls.append(('recovery', identity, options)) or
+                        {'available': True, 'verified': True, 'training': [{'saved_epoch': 3}]})
+    monkeypatch.setattr(api.LearningTasks, 'start',
+                        lambda self, body: calls.append(('start', body)) or {'id': 'compatibility-fixture'})
+    config = json.loads(http_request(http_server, 'GET', '/api/config').body)
+    headers = {'X-JWST-Token': config['token'], 'Content-Type': 'application/json'}
+    payload = json.dumps({'id': '20261014_1200_bc_train_1234'}).encode()
+    assert http_request(http_server, 'POST', '/api/learning/recovery', payload=payload).status == 403
+    result = http_request(http_server, 'POST', '/api/learning/recovery', payload=payload, headers=headers)
+    assert result.status == 200 and json.loads(result.body)['training'][0]['saved_epoch'] == 3
+    assert calls[-1] == ('recovery', '20261014_1200_bc_train_1234', {'verify': True})
+    body = {'inputs': {'model': '/owned/model'}, 'settings': {'gpu_slices': 2}}
+    result = http_request(http_server, 'POST', '/api/learning/compatibility',
+                          payload=json.dumps(body).encode(), headers=headers)
+    assert result.status == 201
+    assert calls[-1] == ('start', {**body, 'stage': 'validate', 'run_all': False, 'purpose': 'cpu_compatibility'})
+    result = http_request(http_server, 'POST', '/api/learning/compatibility',
+                          payload=json.dumps({**body, 'stage': 'train'}).encode(), headers=headers)
+    assert result.status == 400 and len(calls) == 2
 
 
 @pytest.mark.parametrize('source', ['legacy', 'custom'])
@@ -224,7 +250,8 @@ def test_manual_photos_preview_after_stop_and_same_step_pairs_have_distinct_urls
 
     item = start(manager, scene="group1", stream=True)
     root = manager.storage.directory(item["id"], "flight")
-    storage = ManualCaptureStorage(manager.storage.capture_root(item["id"], "manual_capture"))
+    (root / 'auto_capture').mkdir()  # Retain historical identity compatibility without inventing camera labels.
+    storage = ManualCaptureStorage(root / 'manual_capture')
     capture_id = "capture_" + item["id"]
     atomic_json(root / "metrics/manifest.json", {"runtime": {"group2_capture": {"output": capture_id}}})
     identity = ({"run_id": capture_id} if identity_shape == "current" else
@@ -359,6 +386,49 @@ def test_download_streams_beyond_one_chunk_without_changing_bytes(http_server, m
     assert response.body == content
     assert int(response.headers["Content-Length"]) == len(content)
     assert response.headers["Content-Disposition"] == 'attachment; filename="group1-telemetry.csv"'
+
+
+@pytest.mark.parametrize('option,primary', [('optionA', 'optionA'), ('optionB', 'optionB'), ('both', 'optionA')])
+def test_http_discovers_selected_options_and_downloads_with_one_episode(http_server, manager, option, primary):
+    """Native-style saved camera evidence flows through the real API and its download whitelist."""
+    from urllib.parse import urlencode
+    from tests.interface.group2.test_option_storage import publish
+
+    item = start(manager, scene='group1', capture={'option': option})
+    run_id = item['id']
+    root = manager.storage.capture_root(run_id, option=option)
+    storage = Group2Storage(root, retention_root=root.parent, cadence_steps=10, delivery_option=option)
+    try:
+        storage.begin_episode(episode=1, seed=42, run_id='capture_a')
+        publish(storage)
+        response = http_request(http_server, 'GET', f'/api/runs/{run_id}/archives')
+        assert response.status == 200
+        data = json.loads(response.body)
+        assert len(data['episodes']) == 1 and data['episodes'][0]['option'] == primary
+        expected_options = {'optionA', 'optionB'} if option == 'both' else {primary}
+        assert {package['option'] for package in data['capture_packages']} == expected_options
+        assert {path.name for path in (manager.root / 'group2').iterdir()} == expected_options
+        names = set()
+        for package in data['capture_packages']:
+            for delivery in package['deliveries']:
+                for file in delivery['available_files']:
+                    route = f'/api/runs/{run_id}/download?' + urlencode({'scene': 'group1', 'file': file['artifact']})
+                    response = http_request(http_server, 'GET', route)
+                    assert response.status == 200
+                    assert response.headers['Content-Disposition'] == f'attachment; filename="group1-{file["name"]}"'
+                    assert response.body
+                    names.add(file['name'])
+        expected_files = {'manifest.json', 'calibration.json'}
+        if option != 'optionB':
+            expected_files.update({'frames.csv', 'labels.csv'})
+        if option != 'optionA':
+            expected_files.add('pairs.csv')
+        assert names == expected_files
+        response = http_request(http_server, 'GET', f'/api/runs/{run_id}/download?' +
+                                urlencode({'scene': 'group1', 'file': '../manifest.json'}))
+        assert response.status == 400
+    finally:
+        storage.close()
 
 
 # ---- Startup, signals and ready-file ownership --------------------------------------------------

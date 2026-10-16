@@ -152,6 +152,30 @@ def test_generation_is_deterministic(tmp_path):
             assert u2.sha256_file(first / fixture / file) == u2.sha256_file(second / fixture / file), file
 
 
+def test_append_only_regional_telemetry_preserves_u2_streams_and_contract(monkeypatch, package):
+    """Current regional columns do not change U2's four fixed streams or rewrite its vocabulary baseline."""
+    from autonomous.evaluation import recorder
+
+    current_schema = recorder.TELEMETRY_SCHEMA_VERSION
+    current = u2.simulate(seed=7, max_steps=5, fault=None)
+    monkeypatch.setattr(recorder, "TELEMETRY_SCHEMA_VERSION", u2.EXPECTED_TELEMETRY_SCHEMA)
+    baseline = u2.simulate(seed=7, max_steps=5, fault=None)
+    for stream in ("truth", "observations", "commands", "events"):
+        assert current[stream] == baseline[stream]
+    contract = json.loads((package / u2.CONTRACT_RELATIVE).read_text(encoding="utf-8"))
+    manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
+    assert contract["vocabulary_reused_from"]["telemetry_schema"] == u2.EXPECTED_TELEMETRY_SCHEMA
+    assert manifest["generation"]["source_telemetry_schema"] == current_schema
+
+
+def test_unknown_telemetry_revision_still_requires_compatibility_review(monkeypatch):
+    from autonomous.evaluation import recorder
+
+    monkeypatch.setattr(recorder, "TELEMETRY_SCHEMA_VERSION", "jwst-telemetry-v999")
+    with pytest.raises(RuntimeError, match="telemetry schema changed"):
+        u2.simulate(seed=7, max_steps=5, fault=None)
+
+
 def test_generate_refuses_non_empty_directory(tmp_path):
     (tmp_path / "x").mkdir()
     (tmp_path / "x" / "keep.txt").write_text("existing work", encoding="utf-8")

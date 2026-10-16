@@ -18,13 +18,26 @@ and complete output details.
 |   |-- training/<run-id>/
 |   |-- recovery_tests/<run-id>/
 |   `-- flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/metrics/
-|-- group2/
-|   |-- auto_capture/<scripted-flight-id>/
-|   |-- manual_capture/<scripted-flight-id>/
-|   `-- u2_handoff/{scripted,bc}/<run-id>/  # delivery records, separate from image retention
+|-- group2/                             # selected options only; A by default
+|   |-- optionA/
+|   |   |-- auto_capture/<scripted-flight-id>/
+|   |   |-- manual_capture/<scripted-flight-id>/
+|   |   `-- u2_handoff/{scripted,bc}/<run-id>/  # when enabled; separate from image retention
+|   `-- optionB/
+|       |-- auto_capture/<scripted-flight-id>/
+|       `-- manual_capture/<scripted-flight-id>/
 |-- gpu/profiles/                        # reusable resource measurements
+|-- test/<UTC time>_qualify_<head>_<id>/ # qualification sessions: reports/, runs/, logs/, tmp/ (older trees: qualify/<head>_<time>/)
 `-- service/api/                         # API state and logs
 ```
+
+Choose A, B or both before starting through the shared `capture.option=optionA|optionB|both` setting
+or CLI `--group2-option A|B|both`. Automatic and manual captures follow the same choice. A saves
+`frames.csv` and camera `labels.csv`; B saves `pairs.csv` and same-frame GT for JWST/Solar. With both,
+one capture supplies both directories. Enabled U2 requires A or both. Manual photo folders use
+`step_<step>_<capture-id>/` and contain RT/PT PNGs plus `metadata.json`; B adds four GT files. Automatic
+archives use `episode_<identity>/step_<step>/` and `frame.json`. New option roots do not create the wide
+legacy `flight_data.csv`; old date-named manual photos and CSV archives remain readable.
 
 Use each task's reported `directory` and `metrics/manifest.json` to locate its actual files.
 Managed worker logs are at the task root as `worker.log`; preparation records use the task's `gpu/` folder.
@@ -39,3 +52,13 @@ Current managed image capture is Scripted-only; existing BC image archives remai
 Downloaded samples may contain only selected images. Their download manifests and original metadata
 describe what was copied and retain workstation paths as provenance. Missing sampled images are not
 new capture failures. Generated results are excluded from Git; this README is the tracked exception.
+
+Each flight's numerical bundle contains telemetry, episode summaries, a manifest and one three-part gate.
+Accepted regional tasks also retain `inspection_tasks.json`. Enabling regional inspection or optional
+region history records supported geometry in `surface_samples.json` and `surface_samples.npz`.
+The telemetry has eight cumulative component fields and an independent fresh-visit field; disabled
+observers leave their fields empty. Pure Total without region history does not load regional geometry.
+Optional propulsion and
+Solar dynamics ledgers remain separate files. CLI and Dashboard list the actual available downloads.
+The qualification tool's optional team publication still uses its explicit shared destination; changing
+the personal default root does not migrate older results or publish ordinary flight outputs.

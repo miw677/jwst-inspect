@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +14,7 @@ import pytest
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.recorder import FlightRunRecorder
+from interface import run_config
 from launchers import run_qualify
 from qualify import recipe, report, runs, slurm
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
@@ -30,9 +32,9 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-regions", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
-    assert recipe.SMOKES[3].survey_mode == "regions" and three.flights[0].survey_mode == "directional"
+    assert recipe.SMOKES[3].survey_mode == "directional" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
     assert len(full.flights) == 200 and len({f.name for f in full.flights}) == 200
     assert [s for s in range(50, 150) if recipe.abort_injected(s)] == list(range(54, 150, 5))
@@ -148,12 +150,10 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     reading = runs.read_run(fly(tmp_path / "smoke-valves", seed=50))
     reasons = " ".join(runs.judge_smoke(reading, valves)["reasons"])
     assert "thruster_model" in reasons and "propellant" in reasons
-    # regions: the manifest must say regions; roman: the scene mode; u2: a package where the manifest points.
-    run_dir = fly(tmp_path / "smoke-regions", seed=50)   # the recorder's own default is regions
-    assert runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["green"]
-    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest["mission"]["survey_mode"] = "directional"
-    (run_dir / "manifest.json").write_text(json.dumps(manifest))
-    assert "survey_mode" in " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["reasons"])
+    # A component smoke must record its actual mode and sample population, not directional proxy coverage.
+    run_dir = fly(tmp_path / "smoke-segment", seed=50)
+    reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["reasons"])
+    assert "inspection_mode" in reasons and "surface_samples.npz sample count" in reasons
     with_bar = recipe.Flight("smoke-bar", "jwst", 50, compare_with_baseline=False, survey_mode="regions")
     monkeypatch.setitem(recipe.SMOKE_EXPECTATIONS, "smoke-bar", {"coverage_at_least": 2.0})
     assert "coverage" in " ".join(runs.judge_smoke(runs.read_run(run_dir), with_bar)["reasons"])
@@ -196,7 +196,7 @@ def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(
     assert env["SURVEY_MODE"] == "directional"
     _, env_r = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[3], tmp_path / "r", log_path=tmp_path / "l.log",
                                 partition="interactive", time_limit="01:00:00")
-    assert env_r["SURVEY_MODE"] == "regions" and env_r["GROUP1_SCENE_MODE"] == "jwst"
+    assert env_r["SURVEY_MODE"] == "directional" and env_r["GROUP1_SCENE_MODE"] == "jwst"
     _, env_roman = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[4], tmp_path / "ro", log_path=tmp_path / "l.log",
                                     partition="interactive", time_limit="01:00:00")
     assert env_roman["GROUP1_SCENE_MODE"] == "roman" and env_roman["SCENE_SOURCE"] == "group1"
@@ -240,7 +240,7 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
                                  partition="interactive", time_limit="01:00:00")
     env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
-    assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="regions"']
+    assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
     assert measure["state"] == "completed" and measure["launcher_exit"] == 0
 
@@ -263,9 +263,19 @@ def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path):
 def test_cli_answers_are_judged():
     from qualify.cli_check import check_answer
     assert check_answer("capabilities", {"can_launch": True}) is None and check_answer("capabilities", "text")
-    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}) is None
-    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "jwst-run-config-v7"}})
+    assert check_answer("dry-run-scripted-headless", {"config": run_config.defaults()}) is None
+    assert check_answer("dry-run-scripted-headless", {"config": {"schema": "unknown-version", "controller": "scripted"}})
     assert check_answer("list", []) is None and check_answer("list", {})
+
+
+def test_cli_qualification_accepts_current_resolved_defaults_and_rejects_wrong_policy():
+    from qualify.cli_check import check_answer
+    config = run_config.validate_config(run_config.defaults())
+    assert config["schema"] == run_config.VERSION
+    assert check_answer("dry-run-scripted-headless", {"kind": "flight", "config": config}) is None
+    config["controller"] = "ppo"
+    assert run_config.VERSION in check_answer("dry-run-scripted-headless", {"config": config})
+    assert check_answer("dry-run-scripted-headless", {"config": []})
 
 
 def test_slurm_submit_and_states_parse_the_tools_output():
@@ -329,7 +339,7 @@ class FakeSite:
                 if "--capabilities" in script:
                     answer = '{"can_launch": true, "gpu_limits": {}}'
                 elif "--dry-run" in script:
-                    answer = '{"kind": "flight", "config": {"schema": "jwst-run-config-v8", "controller": "scripted"}}'
+                    answer = json.dumps({"kind": "flight", "config": run_config.defaults()})
                 elif "--list" in script:
                     answer = "[]"
                 else:
@@ -379,8 +389,19 @@ def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--dry-run", "--scratch", str(tmp_path / "scratch")], execute=site)
     assert code == 0
     assert not any(a[0] in ("sbatch", "srun") for a in site.calls)
+    assert not (tmp_path / "scratch").exists()
     out = capsys.readouterr().out
     assert "would run" in out and "sbatch" in out and "nothing was submitted" in out
+
+
+def test_qualifier_uses_shared_output_root_and_preserves_explicit_scratch(tmp_path, monkeypatch):
+    shared = tmp_path / "jwst_output"
+    monkeypatch.setenv("JWST_OUTPUT_ROOT", str(shared))
+    args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--dry-run"])
+    qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path))
+    assert qualifier.root.parent == shared / "test"
+    args.scratch = str(tmp_path / "explicit")
+    assert run_qualify.Qualifier(args, execute=FakeSite(tmp_path)).root.parent == tmp_path / "explicit"
 
 
 def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):
@@ -397,15 +418,21 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
-    status_path = next((tmp_path / "scratch").glob("*/latest.json"))
+    status_path = next((tmp_path / "scratch").glob("*/reports/latest.json"))
     status = json.loads(status_path.read_text())
+    root = status_path.parent.parent
+    assert all((root / name).is_dir() for name in ("reports", "runs", "logs", "tmp"))
+    assert (root / "runs/jwst-050/telemetry.csv").is_file()
+    assert (root / "logs/tests.log").is_file()
+    assert (root / "tmp/flight.sbatch").is_file()
+    assert not (root / "tests.log").exists()
     assert status["levels"]["tests"]["state"] == "green" and status["levels"]["tests"]["passed"] == 1858
     assert status["levels"]["cli"]["state"] == "green" and len(status["levels"]["cli"]["checks"]) == 3
     flights = status["levels"]["flights"]["runs"]
     assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values())
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
-    assert smokes["smoke-regions"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
+    assert not smokes["smoke-segment"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
     assert smokes["smoke-close-up"]["judgement"]["green"]
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
@@ -422,7 +449,7 @@ def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, mo
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "1", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
-    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
     assert status["verdict"] == "GREEN" and "publish_error" in status and "published" not in status
     assert any("publish failed" in line for line in logs)
 
@@ -453,28 +480,40 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert len(flights) == 100 and {f.scene for f in flights} == {"jwst"}
     assert all(f.extra_args == ("--published-thrusters",) and not f.compare_with_baseline for f in flights)
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
-    assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
+    assert "regions" not in recipe.CAMPAIGNS  # Historical two-region results remain readable, not runnable.
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "regions", "roman", "valves"]
+    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman", "valves"]
     assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
     for name, campaign in recipe.CAMPAIGNS.items():
         assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
 
 
-def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
+@pytest.mark.parametrize("reference_source", ["explicit", "campaign", "baseline"])
+@pytest.mark.parametrize("structured_reference", [False, True])
+def test_campaign_measures_a_capability_against_the_reference_runs(
+        tmp_path, short_recipe, monkeypatch, reference_source, structured_reference):
     monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
     reference = tmp_path / "reference"
+    # Exercise the merged precedence: explicit CLI > campaign reference > baseline reference.
+    campaign_reference = str(reference if reference_source == "campaign" else tmp_path / "unused_campaign")
+    if reference_source == "baseline":
+        campaign_reference = None
+    monkeypatch.setitem(recipe.CAMPAIGNS, "valves", replace(recipe.CAMPAIGNS["valves"], reference=campaign_reference))
+    monkeypatch.setattr(run_qualify, "reference_runs", lambda _: str(
+        reference if reference_source == "baseline" else tmp_path / "unused_baseline"))
     for f in recipe.CAMPAIGNS["valves"].flights():
-        fly(reference / f.name, seed=f.seed, abort=f.abort)
+        fly((reference / "runs" if structured_reference else reference) / f.name, seed=f.seed, abort=f.abort)
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", "--reference", str(reference),
+    reference_args = ["--reference", str(reference)] if reference_source == "explicit" else []
+    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", *reference_args,
                              "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
-    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
     assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "valves" and status["campaign"]["reference_count"] == 6
+    assert Path(status["campaign"]["reference"]) == reference
     flights = status["levels"]["flights"]["runs"]
     assert len(flights) == 6 and all("metrics" in r and r["judgement"]["byte_identical"] is None for r in flights.values())
     rows = {row["key"]: row for row in status["campaign"]["comparison"]}

@@ -342,3 +342,51 @@ def test_invalid_continuous_environment_stops_before_worker(launch, launcher, co
     result, allocation, step, worker = launch(launcher, allocated=allocated, CONTINUOUS=continuous)
     assert result.returncode == 64 and "CONTINUOUS must be 0 or 1" in result.stderr
     assert not allocation and not step and not worker
+
+
+@pytest.mark.parametrize("launcher", ["run_batch.sbatch", "run_webrtc.sh"])
+@pytest.mark.parametrize("selection", ["saved_json", "environment", "terminal", "terminal_over_environment"])
+def test_option_b_survives_real_shell_and_resolves_selected_capture_paths(
+        launch, tmp_path, monkeypatch, launcher, selection, saved_run_config):
+    """JSON/env/trailing CLI B choices must reach native path resolution without injected A roots or U2."""
+    from interface.isaac.isaac_simulation_adapter import _configure_output_paths
+
+    for name in ("GROUP2_OPTION", "GROUP2_MANUAL_STORAGE_ROOT", "U2_HANDOFF_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    selected_root = tmp_path / "selected output"
+    monkeypatch.setenv("JWST_OUTPUT_ROOT", str(selected_root))
+    saved = json.loads(saved_run_config.read_text(encoding="utf-8"))
+    saved["capture"]["option"] = "optionB" if selection == "saved_json" else "optionA"
+    saved["u2_handoff"] = False
+    saved_run_config.write_text(json.dumps(saved), encoding="utf-8")
+    environment = {
+        "RUN_CONFIG": saved_run_config.name, "RUN_OUTPUT_ROOT": selected_root.as_posix(), "OUT_DIR": "",
+        "SCENE_SOURCE": "group1", "GROUP1_SCENE_MODE": "jwst", "U2_HANDOFF_ROOT": "",
+        "GROUP2_STORAGE_ROOT": "", "GROUP2_RETENTION_ROOT": "",
+    }
+    if selection == "environment":
+        environment["GROUP2_OPTION"] = "B"
+    elif selection == "terminal_over_environment":
+        environment["GROUP2_OPTION"] = "A"
+    terminal = ["--group2-option", "B"] if selection.startswith("terminal") else []
+    result, _, _, worker = launch(launcher, allocated="shard:user:4", args=terminal, **environment)
+    assert result.returncode == 0, result.stdout + result.stderr
+    if terminal:
+        assert worker[-len(terminal):] == terminal
+    elif selection == "saved_json":
+        assert "--group2-option" not in worker
+    # These empty transport fields intentionally defer defaults until the final selector is resolved.
+    for flag in ("--group2-storage-root", "--group2-retention-root", "--u2-handoff-root"):
+        assert worker[worker.index(flag) + 1] == ""
+    args, config = _resolve_worker_run(worker, saved_run_config)
+    assert args.group2_option == config["capture"]["option"] == "optionB"
+    assert config["capture"]["semantic_gt"] is True
+    assert config["capture"]["enabled"] is (launcher == "run_webrtc.sh")
+    assert args.u2_handoff is False
+    _configure_output_paths(args)
+    expected = selected_root / "group2/optionB"
+    assert Path(args.group2_storage_root) == expected / "auto_capture" / args.run_id
+    assert Path(args.group2_retention_root) == expected / "auto_capture"
+    assert Path(args.group2_manual_storage_root) == expected / "manual_capture" / args.run_id
+    assert args.u2_handoff_root == ""
+    assert not (selected_root / "group2").exists()  # Resolution alone creates no capture/GT directories.

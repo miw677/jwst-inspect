@@ -1,0 +1,331 @@
+"""Batch isolation and entrypoint contracts; numerical fixtures do not claim native physics performance."""
+import pytest
+import torch
+from dataclasses import replace
+
+from autonomous.controllers.scripted_controller import ScriptedFlightController
+from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControllerConfig, TargetRelativeState, MissionPhase
+from autonomous.environment.inspection_environment import InspectionEnvironment
+from autonomous.environment.parameter_settings import BatchedFlightConfig, MISSION_PARAMETER_NAMES, CONTROLLER_NAMES
+
+
+def batch_configs(device="cpu"):
+    missions = [replace(FreeFlyerConfig(), max_thrust_n=.5 + .1*i, max_torque_nm=.05 + .01*i,
+                       velocity_limit_mps=.4 + .1*i, angular_velocity_limit_radps=.09 + .01*i,
+                       coverage_half_angle_deg=25.+i*5, nbv_travel_weight=i*.02, nbv_goal_tolerance_deg=3.+i)
+                for i in range(4)]
+    policies = [replace(ScriptedControllerConfig(), radial_gain_per_s=.2+.1*i, velocity_gain_per_s=.5+.2*i,
+                        approach_speed_mps=.2+.03*i, orbit_speed_mps=.3+.02*i, abort_speed_mps=.2+.04*i,
+                        attitude_gain_per_s2=.6+.2*i, angular_velocity_gain_per_s=.8+.1*i,
+                        braking_distance_m=1.+i*.2) for i in range(4)]
+    mission = BatchedFlightConfig(missions, (*MISSION_PARAMETER_NAMES, "angular_braking_angle_rad",
+                                           "maneuver_cruise_speed_mps", "episode_length_steps"), device)
+    policy = BatchedFlightConfig(policies, (*CONTROLLER_NAMES, "braking_distance_m", "safety_speed_fraction"), device)
+    return missions, policies, mission, policy
+
+
+@pytest.mark.parametrize("phase", list(MissionPhase))
+def test_heterogeneous_actions_match_individual_controllers(phase):
+    missions, policies, batch_mission, batch_policy = batch_configs()
+    task = InspectionEnvironment(missions[0], 4, runtime_config=batch_mission)
+    state = task.reset()
+    state.position_m[:] = torch.tensor([[3., .1, 0.], [4., 0., .1], [5., .2, 0.], [6., 0., .3]])
+    state.linear_velocity_mps[:] = torch.tensor([.03, .01, -.02])
+    task._phase[:] = int(phase)
+    task._abort_requested[:] = phase == MissionPhase.ABORT
+    task._orbit_normal[:, 2] = 1
+    task._hover_position_m = state.position_m + .05
+    inputs = task.get_controller_inputs(task.build_policy_observation(state), state)
+    actual = ScriptedFlightController(batch_mission, batch_policy).act(**inputs)
+    expected = torch.cat([ScriptedFlightController(mission, policy).act(**{
+        name: value[i:i+1] for name, value in inputs.items()})
+        for i, (mission, policy) in enumerate(zip(missions, policies))])
+    torch.testing.assert_close(actual, expected, atol=2e-6, rtol=2e-6)
+
+
+def test_contacts_and_commands_only_affect_addressed_rows():
+    mission = FreeFlyerConfig()
+    task = InspectionEnvironment(mission, 4)
+    state = task.reset()
+    state.position_m[:] = torch.tensor([mission.standoff_m, 0., 0.])
+    state.linear_velocity_mps.zero_()
+    task._phase[:] = int(MissionPhase.INSPECT)
+    task._hold_steps[:] = mission.hold_min_steps
+    result = task.request_flight_command("hover", state, env_mask=torch.tensor([False, True, False, False]))
+    assert result["accepted"].tolist() == [False, True, False, False]
+    assert task._phase.tolist() == [int(MissionPhase.INSPECT), int(MissionPhase.HOVER),
+                                    int(MissionPhase.INSPECT), int(MissionPhase.INSPECT)]
+    task.update_collision_observation(torch.tensor([True, False, False, False]), True)
+    _, terminated, _ = task.step(state, torch.ones(4, dtype=torch.long), step_id=1)
+    assert terminated.tolist() == [True, False, False, False]
+    assert task._had_violation.tolist() == [True, False, False, False]
+
+
+def test_batch_core_matches_scalar_limits_and_freezes_completed_history():
+    missions, _, runtime, _ = batch_configs()
+    batch = InspectionEnvironment(missions[0], 4, runtime_config=runtime)
+    cores = [InspectionEnvironment(cfg) for cfg in missions]
+    states = []
+    for index, core in enumerate(cores):
+        torch.manual_seed(43+index)
+        expected = core.reset(seed=43+index)
+        torch.manual_seed(43+index)
+        actual = batch.reset(torch.tensor([index]), seed=43+index, sampling_device="cpu")
+        for field in ("position_m", "quaternion_xyzw", "linear_velocity_mps", "angular_velocity_radps"):
+            torch.testing.assert_close(getattr(actual, field), getattr(expected, field), rtol=0, atol=1e-7)
+        states.append(expected)
+    state = TargetRelativeState(*[torch.cat([getattr(item, field) for item in states]) for field in (
+        "position_m", "quaternion_xyzw", "linear_velocity_mps", "angular_velocity_radps")])
+    for step in range(1, 4):
+        batch.prepare_action(torch.full((4, 6), .1))
+        batch.step(state, torch.full((4,), step), step_id=step)
+        actual = batch.get_last_telemetry()
+        for i, core in enumerate(cores):
+            core.prepare_action(torch.full((1, 6), .1))
+            core.step(states[i], torch.tensor([step]), step_id=step)
+            expected = core.get_last_telemetry()
+            for field in ("phase_id", "coverage_fraction", "navigation_goal_index", "reward",
+                          "translation_effort_ns", "attitude_effort_nms", "safety_failed"):
+                torch.testing.assert_close(actual[field][i:i+1], expected[field], rtol=2e-6, atol=1e-6)
+    final_ledger = batch._thruster_impulse_ns.clone()
+    batch.prepare_action(torch.ones(4, 6))
+    batch.step(state, torch.full((4,), 4), step_id=4, active_mask=torch.tensor([False, True, True, True]))
+    assert batch.step_count.tolist() == [3, 4, 4, 4]
+    assert batch._thruster_impulse_ns[0] == final_ledger[0]
+    assert torch.all(batch._thruster_impulse_ns[1:] > final_ledger[1:])
+
+
+@pytest.mark.parametrize("collection", [False, True])
+def test_batch_scheduler_matches_individual_schedules_and_actual_budgets(collection):
+    from autonomous.behavior_cloning.flight_cases import (
+        BatchScenarioScheduler, ScenarioScheduler, scenario_suite, EXPERIMENT_SCHEMA,
+    )
+    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+    from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS, PHASE_NAMES
+    from tests.autonomous.behavior_cloning.test_maneuver_budget import CycleFixture
+
+    cases = scenario_suite(episode_steps=1000)
+    if collection:
+        from autonomous.behavior_cloning.p2_collect_demonstrations import demonstration_scenarios
+        cases = [demonstration_scenarios(13, family, 1, base_steps=1000)[0]
+                 for family in ("nominal", "hover", "abort_return", "combined")]
+    plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [case]} for case in cases]
+    limits = AcceptanceLimits()
+    scalar = [ScenarioScheduler(plan, limits) for plan in plans]
+    envs = [CycleFixture(1000, hover=80+20*i, abort=20+10*i) for i in range(4)]
+    batched_envs = [CycleFixture(1000, hover=80+20*i, abort=20+10*i) for i in range(4)]
+    for scheduler in scalar:
+        scheduler.begin_episode(1)
+    batch = BatchScenarioScheduler(plans, limits, "cpu", .1)
+    phase_ids = {name: int(code) for code, name in PHASE_NAMES.items()}
+
+    class Task:
+        @property
+        def _phase(self):
+            return torch.tensor([phase_ids[env.phase] for env in batched_envs])
+
+        def request_flight_command(self, command, state, env_mask):
+            for i in env_mask.nonzero().flatten().tolist():
+                batched_envs[i].request_flight_command(command)
+            return {"accepted": env_mask}
+
+    active = torch.ones(4, dtype=torch.bool)
+    results = {}
+    for step in range(3000):
+        deadlines = batch.before_step(Task(), None, active)
+        for i in active.nonzero().flatten().tolist():
+            scalar[i].before_step(envs[i], step)
+            assert deadlines[i] == envs[i].limit
+        rows = [env.advance(step+1) for env in batched_envs]
+        telemetry = {key: torch.tensor([row.get(key, False if "event" in key else 0) for row in rows]) for key in (
+            *MANEUVER_EVENT_FIELDS, "hover_position_error_m", "speed_mps", "dt_s", "keepout_violation",
+            "corridor_violation", "velocity_violation", "angular_velocity_violation", "outside_range")}
+        for key in MANEUVER_EVENT_FIELDS:
+            telemetry[key] = telemetry[key].bool()
+        telemetry["phase_id"] = torch.tensor([phase_ids[row["phase"]] for row in rows])
+        batch.after_step(telemetry, active)
+        for i in active.nonzero().flatten().tolist():
+            scalar[i].after_step(envs[i].advance(step+1))
+            if step+1 >= envs[i].limit or scalar[i].failure_reason:
+                results[i] = batch.finish(i, True)
+                assert results[i] == scalar[i].end_episode(True)
+                active[i] = False
+        if not active.any():
+            break
+    assert len(results) == 4
+
+
+@pytest.mark.parametrize("fail_physics", [False, True])
+def test_batch_loop_retains_partial_rows_and_finishes_flights_independently(fail_physics):
+    from types import SimpleNamespace
+    from dataclasses import asdict
+    from autonomous.behavior_cloning.batch_flight import run_batch_flights
+    from autonomous.behavior_cloning.flight_cases import EXPERIMENT_SCHEMA
+    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+
+    missions, policies, runtime, _ = batch_configs()
+    task = InspectionEnvironment(missions[0], 4, runtime_config=runtime)
+    initial = task.reset()
+    plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [
+        {"name": "nominal", "seed": 7+i, "commands": [], "base_steps": 4}]} for i in range(4)]
+    rows = [[] for _ in range(4)]
+    writers = [SimpleNamespace(flight_budgets={}, append=lambda row, flight_budget, i=i: rows[i].append(row),
+               end_episode=lambda **kw: None, finish=lambda **kw: {}) for i in range(4)]
+    hooks = [SimpleNamespace(after_step=lambda *args: None, end_episode=lambda *args: None,
+                            write_assessment=lambda *args: None) for _ in range(4)]
+    controls = [SimpleNamespace(stop_requested=False, checkpoint=lambda writer: True) for _ in range(4)]
+    calls = 0
+    retired = []
+
+    def retire(indices, terminal_state):
+        retired.append((indices.tolist(), terminal_state.linear_velocity_mps.clone()))
+
+    def physics(forces, torques):
+        nonlocal calls
+        calls += 1
+        if fail_physics and calls == 3:
+            raise RuntimeError("injected physical failure")
+        return initial, torch.tensor([not fail_physics and calls == 1, False, False, False])
+
+    arguments = (task, initial, missions, policies, plans, asdict(AcceptanceLimits()), writers, hooks, controls, physics)
+    if fail_physics:
+        with pytest.raises(RuntimeError, match="injected physical failure"):
+            run_batch_flights(*arguments, retire_rows=retire)
+        assert [[r["step"] for r in episode] for episode in rows] == [[1, 2]] * 4
+    else:
+        run_batch_flights(*arguments, retire_rows=retire)
+        assert [len(episode) for episode in rows] == [1, 4, 4, 4]
+        assert rows[0][0]["termination_reason"] == "collision"
+        assert task.step_count.tolist() == [1, 4, 4, 4]
+        assert [indices for indices, _ in retired] == [[0], [1, 2, 3]]
+        torch.testing.assert_close(retired[0][1][0], initial.linear_velocity_mps[0])
+
+
+def test_only_explicit_gpu_backend_selects_batch_runner():
+    from launchers.run_bc_workflow import create_flight_runner
+    from interface.isaac.bc_search_runner import BatchSearchRunner
+    from interface.isaac.native_flight_runner import NativeFlightRunner
+
+    assert type(create_flight_runner({'timeout_seconds': 60})) is NativeFlightRunner
+    assert type(create_flight_runner({'search_batch_size': 1})) is NativeFlightRunner
+    with pytest.raises(ValueError, match='GPU batch'):
+        create_flight_runner({'search_batch_size': 2})
+    assert type(create_flight_runner({'flight_backend': 'gpu_batch', 'search_batch_size': 2})) is BatchSearchRunner
+
+
+def test_gpu_workload_measures_scene_capacity_in_one_process():
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+    from interface.learning_requests import validate_learning_settings
+    options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 3, "trials": 8})
+    workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
+    assert workload["max_workers"] == workload["independent_units"] == 1
+    assert workload["batch_environments"] == 12
+    assert workload["unit_factor"] == 6  # Baseline + three proposal batches + held-out candidate/teacher batches.
+    assert "cpu_assessment" not in workload
+    ordinary = describe_learning_workload({"settings": validate_learning_settings({'flight_backend': 'process'}),
+                                           "inputs": {}}, stage="optimize")
+    assert "bc_search_settings" not in ordinary
+    assert ordinary["max_workers"] == 4
+
+
+def test_search_profile_measures_validation_capacity_when_it_exceeds_search_capacity():
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+    from interface.learning_requests import validate_learning_settings
+
+    options = validate_learning_settings({'flight_backend': 'gpu_batch', 'search_batch_size': 1,
+                                          'validation_episodes': 32, 'batch_environments': 32})
+    workload = describe_learning_workload({'settings': options, 'inputs': {}}, stage='optimize')
+    assert workload['batch_environments'] == 32
+
+
+def test_cli_batch_size_reaches_only_learning_settings():
+    from interface.cli_runtime import build_parser, learning_body, flight_config
+    from interface.learning_requests import validate_learning_settings
+    args = vars(build_parser().parse_args([
+        "--stage", "optimize", "--flight-backend", "gpu_batch", "--search-batch-size", "3"]))
+    assert validate_learning_settings(learning_body(args, {})["settings"])["search_batch_size"] == 3
+    with pytest.raises(ValueError, match="require --stage"):
+        flight_config({"search_batch_size": 3}, {})
+    with pytest.raises(ValueError, match="search_batch_size"):
+        validate_learning_settings({"search_batch_size": 0})
+
+
+@pytest.mark.parametrize("recording", [False, True])
+def test_gpu_runner_resumes_only_missing_cases_and_keeps_dataset_order(tmp_path, monkeypatch, recording):
+    from dataclasses import asdict
+    from pathlib import Path
+    from autonomous.behavior_cloning.flight_cases import EXPERIMENT_SCHEMA, validate_experiment
+    from autonomous.behavior_cloning.p1_automl_search import example_settings
+    from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter
+    from autonomous.evaluation.artifact_io import atomic_json, read_json
+    from interface.isaac.bc_search_runner import BatchSearchRunner
+    from tests.autonomous.behavior_cloning.fixtures import good_row, policy_inputs
+    from tests.helpers import recorder
+
+    settings = example_settings(scene="simple")
+    settings.update(batch_environments=2)
+    scenarios = [{"name": f"nominal_{seed}", "seed": seed, "commands": [], "base_steps": 1000}
+                 for seed in (12, 13, 14)]
+    ran = []
+    fail = True
+
+    def execute(command, **kwargs):
+        nonlocal fail
+        request = read_json(command[command.index("--request") + 1])
+        for case in request["cases"]:
+            directory = Path(case["directory"])
+            scenario = case["scenario"]
+            ran.append(scenario["seed"])
+            flight = recorder(directory / "metrics", replace(FreeFlyerConfig(), episode_length_steps=1000))
+            flight.begin_episode()
+            flight.append(good_row(1, seed=scenario["seed"]))
+            flight.end_episode()
+            flight.finish(state="completed")
+            atomic_json(directory / "metrics/flight_assessment.json", {
+                "schema": "jwst-flight-assessment-v1", "limits": settings["limits"],
+                "plan": validate_experiment({"schema": EXPERIMENT_SCHEMA, "parameters": {},
+                                             "scenarios": [scenario]}),
+                "mission": asdict(FreeFlyerConfig()), "controller_parameters": asdict(ScriptedControllerConfig()),
+                "episodes": [{"objective": 1., "constraints": {"safety": 0.}, "seed": scenario["seed"]}],
+                "scenarios": [scenario]})
+            if recording:
+                writer = DemonstrationWriter(directory / "dataset", FreeFlyerConfig(), ScriptedControllerConfig())
+                writer.begin_episode(1, scenario["seed"])
+                writer.before_action(1, scenario["seed"], 0, policy_inputs(), torch.zeros((1, 6)))
+                writer.after_step(1)
+                writer.end_episode(completed=True, assessment={"feasible": True})
+                writer.close(status="completed")
+            if fail:
+                fail = False
+                raise RuntimeError("native failure after one committed case")
+
+    target = tmp_path / "dataset"
+    arguments = ("--bc-dataset-dir", str(target), "--bc-history-steps", "4") if recording else ()
+    output = tmp_path / "flights"
+    with pytest.raises(RuntimeError, match="native failure"):
+        BatchSearchRunner(settings, execute=execute, runtime_args=arguments).run(output, {}, scenarios)
+    assert ran == [12]
+    resumed = {**settings, "resume": True, "batch_environments": 1}
+    result = BatchSearchRunner(resumed, execute=execute, runtime_args=arguments).run(output, {}, scenarios)
+    assert ran == [12, 13, 14]
+    assert [episode["seed"] for episode in result["episodes"]] == [12, 13, 14]
+    again = BatchSearchRunner(resumed, execute=execute, runtime_args=arguments).run(output, {}, scenarios)
+    assert again == result and ran == [12, 13, 14]
+    # Model the publication gap: the native attempt is complete but the parent's receipt was never written.
+    next((output / "workers/checkpoints/cases").glob("case_*.json")).unlink()
+    recovered = BatchSearchRunner(resumed, execute=execute, runtime_args=arguments).run(output, {}, scenarios)
+    assert recovered == result and ran == [12, 13, 14]
+    if recording:
+        assert [episode["seed"] for episode in read_json(target / "manifest.json")["episodes"]] == [12, 13, 14]
+    with pytest.raises(ValueError, match="configuration changed"):
+        BatchSearchRunner(resumed, execute=execute, runtime_args=arguments).run(output, {}, scenarios[::-1])
+
+
+@pytest.mark.parametrize("changes", [
+    {"stream": True}, {"capture": {"enabled": True}}, {"solar_dynamics": True},
+    {"controller": "bc", "u2_handoff": True}, {"controller": "ppo"},
+])
+def test_gpu_batch_capability_failures_are_explicit(changes):
+    from interface.isaac.bc_search_runner import validate_batch_capabilities
+    with pytest.raises(ValueError):
+        validate_batch_capabilities({"controller": "scripted", **changes})

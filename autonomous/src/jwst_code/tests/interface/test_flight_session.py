@@ -25,6 +25,19 @@ def make_session(root, layout="dashboard"):
     return FlightSession(args, config), args, config
 
 
+@pytest.mark.parametrize('option,primary', [('optionA', 'optionA'), ('optionB', 'optionB'), ('both', 'optionA')])
+def test_session_new_flight_uses_selected_option_for_auto_and_manual(tmp_path, option, primary):
+    session, args, config = make_session(tmp_path)
+    config = validate_config({**config, 'capture': {**config['capture'], 'option': option}})
+    session.new_flight(args, config)
+    run_id = session.state['current_run_id']
+    assert args.group2_option == option
+    assert Path(args.group2_storage_root) == tmp_path / 'group2' / primary / 'auto_capture' / run_id
+    assert Path(args.group2_manual_storage_root) == tmp_path / 'group2' / primary / 'manual_capture' / run_id
+    assert args.u2_handoff_root == ''
+    assert not (tmp_path / 'group2').exists()
+
+
 @pytest.mark.parametrize("layout", ["dashboard", "cli"])
 def test_restart_has_new_id_keeps_old_csv_and_uses_same_allocation(tmp_path, layout):
     session, args, config = make_session(tmp_path, layout)
@@ -48,10 +61,10 @@ def test_restart_has_new_id_keeps_old_csv_and_uses_same_allocation(tmp_path, lay
     assert saved["config"]["episode_length_steps"] == 6000
     assert saved["children"][0]["job_id"] == "123"
     assert read_json(Path(args.out_dir) / "stream.json")["run_id"] == args.run_id
-    assert Path(args.group2_storage_root) == tmp_path / 'group2/auto_capture' / saved['id']
-    assert Path(args.group2_manual_storage_root) == tmp_path / 'group2/manual_capture' / saved['id']
-    assert Path(args.group2_retention_root) == tmp_path / 'group2/auto_capture'
-    assert Path(args.u2_handoff_root) == tmp_path / 'group2/u2_handoff/scripted' / saved['id']
+    assert Path(args.group2_storage_root) == tmp_path / 'group2/optionA/auto_capture' / saved['id']
+    assert Path(args.group2_manual_storage_root) == tmp_path / 'group2/optionA/manual_capture' / saved['id']
+    assert Path(args.group2_retention_root) == tmp_path / 'group2/optionA/auto_capture'
+    assert Path(args.u2_handoff_root) == tmp_path / 'group2/optionA/u2_handoff/scripted' / saved['id']
 
 
 @pytest.mark.parametrize('enabled', [None, False, True])
@@ -63,7 +76,7 @@ def test_session_restart_respects_u2_choice(tmp_path, enabled):
         config['u2_handoff'] = enabled
     session.new_flight(args, config)
     assert bool(args.u2_handoff_root) is (enabled is True)
-    assert not (tmp_path / 'group2/u2_handoff').exists()
+    assert not (tmp_path / 'group2/optionA/u2_handoff').exists()
 
 
 def test_stop_retains_session_but_close_and_signal_end_it(tmp_path):
@@ -135,14 +148,26 @@ def test_close_cancels_owned_allocation_but_not_borrowed(manager):
     assert any(call[0][0] == "scancel" for call in manager.calls)
 
 
-def test_two_flights_in_one_application_keep_results_and_apply_new_settings(tmp_path, monkeypatch):
-    """Exercise the actual session loop, idle command handoff and shared configuration application."""
+@pytest.mark.parametrize('initial_option,next_option,initial_history,next_history,next_scene', [
+    pytest.param('optionA', 'optionB', False, True, 'jwst', id='enable-history'),
+    pytest.param('optionB', 'both', True, False, 'jwst', id='disable-history'),
+    pytest.param('both', 'optionA', True, False, 'roman', id='disable-history-switch-roman'),
+])
+def test_two_flights_in_one_application_keep_results_and_apply_new_settings(
+        tmp_path, monkeypatch, initial_option, next_option, initial_history, next_history, next_scene):
+    """Exercise real Start handoff: the new capture, history and scene draft must replace resolved old args."""
     import sys
     from types import ModuleType
     from interface.isaac.isaac_simulation_adapter import run_interactive_session
     import interface.isaac.isaac_flight_controls as ui
 
     original, args, config = make_session(tmp_path)
+    config['capture']['option'] = initial_option
+    config['region_history_enabled'] = initial_history
+    config['u2_handoff'] = initial_option != 'optionB'
+    config = validate_config(config)
+    args.group2_option, args.u2_handoff = initial_option, config['u2_handoff']
+    args.region_history_enabled = initial_history  # First-flight resolution publishes this even without a CLI flag.
     args.visualizer = ["kit"]
     args.radial_gain_per_s = 0.5  # Old first-launch overrides must not overwrite the second draft.
     args.episodes, args.seed, args.max_steps, args.continuous = 1, 50, 8000, True
@@ -159,13 +184,24 @@ def test_two_flights_in_one_application_keep_results_and_apply_new_settings(tmp_
         if len(calls) == 1:
             selected = deepcopy(config)
             selected["episode_length_steps"] = 100
-            selected.update(episodes=2, seed=77, continuous=False)
+            selected.update(episodes=2, seed=77, continuous=False, region_history_enabled=next_history,
+                            group1_scene_mode=next_scene)
+            selected['capture']['option'] = next_option
+            selected['u2_handoff'] = False
             selected["scripted"]["radial_gain_per_s"] = .4
             request_session(current.control.path.parent, "start", config=selected)
         else:
             request_session(current.control.path.parent, "close_session")
     def fly(arguments, *, run_config, session):
         calls.append((arguments.out_dir, deepcopy(run_config)))
+        if len(calls) == 2:
+            assert arguments.group2_option == next_option
+            assert arguments.region_history_enabled is next_history
+            assert arguments.group1_scene_mode == next_scene
+            assert not arguments.u2_handoff and arguments.u2_handoff_root == ''
+            primary = 'optionB' if next_option == 'optionB' else 'optionA'
+            assert Path(arguments.group2_storage_root).parent.parent.name == primary
+            assert Path(arguments.group2_manual_storage_root).parent.parent.name == primary
         session.publish("running")
         Path(arguments.out_dir, "telemetry.csv").write_text(f"flight\n{len(calls)}\n")
         return {"gate": {"gate_green": True}}
@@ -180,5 +216,12 @@ def test_two_flights_in_one_application_keep_results_and_apply_new_settings(tmp_
     assert calls[1][1]["episode_length_steps"] == 100
     assert (calls[1][1]["episodes"], calls[1][1]["seed"], calls[1][1]["continuous"]) == (2, 77, False)
     assert calls[1][1]["scripted"]["radial_gain_per_s"] == .4
+    assert calls[1][1]['capture']['option'] == next_option
+    assert calls[0][1]['region_history_enabled'] is initial_history
+    assert calls[1][1]['region_history_enabled'] is next_history
+    assert calls[1][1]['group1_scene_mode'] == next_scene
+    saved_config = read_json(Path(calls[1][0]) / 'config.json')
+    assert saved_config['region_history_enabled'] is next_history
+    assert saved_config['group1_scene_mode'] == next_scene
     assert (original_metrics / "telemetry.csv").read_text() == "flight\n1\n"
     assert read_session(original_metrics)["state"] == "closed"

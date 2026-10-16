@@ -30,7 +30,7 @@ def test_playback_uses_current_u2_choice_instead_of_model_history(manager, tmp_p
     task = LearningTasks(manager).playback(model, **options)
     assert task['config']['u2_handoff'] is (enabled is True)
     assert task['config']['controller'] == 'bc' and task['config']['stream'] is True
-    assert not (manager.root / 'group2/u2_handoff').exists()
+    assert not (manager.root / 'group2/optionA/u2_handoff').exists()
 
 
 @pytest.mark.parametrize('next_task', ['flight', 'learning'])
@@ -90,6 +90,7 @@ def test_cancellation_stays_pending_until_server_confirms(manager, monkeypatch):
     learning = LearningTasks(manager)
     task = learning.start({'stage': 'optimize', 'settings': {'scene': 'simple'}})
     assert learning.cancel(task['id'])['state'] == 'cancelling'
+    assert json.loads((learning._folder(task['id']) / 'stop_requested.json').read_text())['stop_requested']
     calls = len(manager.calls)
     learning.cancel(task['id'])
     assert len(manager.calls) == calls
@@ -410,6 +411,54 @@ def test_artifact_hash_and_dataset_qualification(tmp_path):
     atomic_json(folder / "manifest.json", manifest)
     with pytest.raises(ValueError, match="changed after submission"):
         verify_reference(ref)
+
+
+def test_model_history_polling_reuses_unchanged_hash_and_keeps_parent_lineage(manager, tmp_path, monkeypatch):
+    from interface import learning_tasks
+
+    model = tmp_path / "saved_model"
+    parent = {"path": str(tmp_path / "parent/policy.pt"), "sha256": "parent", "optimizer": "reset"}
+    atomic_json(model / "training_report.json", {"continuation_parent": parent})
+    atomic_json(model / "bc_run_config.json", {"controller": "bc"})
+    atomic_json(model / "learning_context.json", {"dataset": {"path": str(tmp_path / "dataset")}})
+    (model / "policy.pt").write_bytes(b"fixture weights")
+    tasks = LearningTasks(manager)
+    reference = tasks.register("model", model)
+    actual, calls = learning_tasks.artifact_reference, []
+
+    def counted(kind, directory):
+        calls.append((kind, str(directory)))
+        return actual(kind, directory)
+
+    monkeypatch.setattr(learning_tasks, "artifact_reference", counted)
+    for _ in range(2):
+        shown = tasks.overview()["model_summaries"][reference["path"]]
+        assert shown["continuation_parent"] == parent and shown["lineage"]["dataset"]["path"].endswith("dataset")
+    assert len(calls) == 1
+    (model / "policy.pt").write_bytes(b"changed fixture weights")
+    shown = tasks.overview()["model_summaries"][reference["path"]]
+    assert "changed after submission" in shown["error"] and len(calls) == 2
+
+
+def test_cpu_check_of_old_model_does_not_replace_latest_training_selection(manager, tmp_path):
+    models = []
+    for name in ("older_A", "newer_B"):
+        folder = tmp_path / name
+        atomic_json(folder / "training_report.json", {})
+        atomic_json(folder / "bc_run_config.json", {"controller": "bc"})
+        (folder / "policy.pt").write_bytes(name.encode())
+        models.append(artifact_reference("model", folder))
+    for created, (purpose, model) in enumerate((("training", models[0]), ("training", models[1]),
+                                               ("cpu_compatibility", models[0])), 1):
+        task_id, folder = manager.storage.create("learning", "bc_train")
+        atomic_json(folder / "request.json", {"id": task_id, "created_at": created,
+            "settings": SETTINGS, "purpose": purpose, "inputs": {"model": model} if created == 3 else {},
+            "stages": ["validate" if created == 3 else "train"], "state": "completed", "job_id": None,
+            "artifacts": {"model": model}, "stage_artifacts": {"validate": {"model": model}} if created == 3 else {}})
+    shown = LearningTasks(manager).overview()
+    assert shown["tasks"][0]["purpose"] == "cpu_compatibility"
+    assert [ref["path"] for ref in shown["artifacts"] if ref["kind"] == "model"] == [
+        models[1]["path"], models[0]["path"]]
 
 
 def test_parameter_summary_uses_measured_feasible_set_and_frozen_run_settings(tmp_path):

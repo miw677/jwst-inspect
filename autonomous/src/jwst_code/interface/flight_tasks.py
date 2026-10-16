@@ -13,9 +13,9 @@ import threading
 import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
-from interface.flight_control import CONTROL_COMMANDS, FlightControl
+from autonomous.evaluation.metrics import load_inspection_history
+from interface.flight_control import CONTROL_COMMANDS, FlightControl, available_flight_commands
 from interface.flight_session import SESSION_OPEN, read_session
-from autonomous.environment.task_rules import allowed_flight_commands
 from interface.run_config import validate_config
 from gpu.slurm_jobs import TERMINAL as SLURM_TERMINAL
 from interface.workstation_backend import (
@@ -31,7 +31,11 @@ from interface.task_storage import TaskStorage
 # ---- Task, control and result contracts -------------------------------------------------------
 
 TERMINAL = {"completed", "stopped", "failed", "cancelled", "interrupted"}
-DOWNLOAD_ARTIFACTS = {"telemetry.csv", "episodes.csv", "gate.json", "manifest.json", "worker.log"}
+DOWNLOAD_ARTIFACTS = {
+    "telemetry.csv", "telemetry.jsonl", "episodes.csv", "gate.json", "manifest.json", "worker.log",
+    "inspection_tasks.json", "propellant_ledger.csv", "surface_samples.json", "surface_samples.npz",
+    "solar_dynamics.csv",
+}
 ARCHIVE_FIELDS = ("cadence_steps", "episode_id", "episode_key", "pairs", "last_control_step", "status")
 HISTORY_LIMIT = 100
 POLL_INTERVAL_S = 3
@@ -203,6 +207,7 @@ class FlightTasks:
         item["directory"] = str(directory)
         history_root = self.storage.history_boundary(directory)
         item['handoff_packages'] = TaskStorage(history_root, include_history=False).handoff_packages(run_id)
+        item['capture_packages'] = self.backend.capture_packages(directory)
         for child in item["children"]:
             folder = self.backend.output_folder(directory, child)
             session = read_session(folder)
@@ -233,11 +238,27 @@ class FlightTasks:
             if capture is not None:
                 status["capture"] = {**capture, "busy": capture.get("busy", False)
                                      or (folder / "photo_request.json").exists()}
-            phase = (status.get("latest") or {}).get("phase", "")
-            status["available_flight_commands"] = (
-                list(allowed_flight_commands(phase)) if status["state"] == "running" else []
+            status["available_flight_commands"] = available_flight_commands(
+                status, operator=operator, config=item.get("config"),
+                lifecycle_command=read_json(folder / "control.json", {}).get("command"),
             )
             child["manifest"] = read_json(folder / "manifest.json")
+            child["available_artifacts"] = []
+            for name in sorted(DOWNLOAD_ARTIFACTS):
+                try:
+                    self._child_artifact_path(directory, child, name)
+                except FileNotFoundError:
+                    continue
+                child["available_artifacts"].append(name)
+            for name, field in (("gate.json", "gate"), ("inspection_tasks.json", "inspection_tasks")):
+                child[field] = read_json(folder / name) if name in child["available_artifacts"] else None
+            expected_run = (child["manifest"] or {}).get("run_id")
+            if child["inspection_tasks"] is not None:
+                load_inspection_history(folder, run_id=expected_run)
+            gate = child["gate"]
+            if gate is not None and (gate.get("schema") == "jwst-gate-v2" or gate.get("run_id")):
+                if not expected_run or gate.get("run_id") != expected_run:
+                    raise ValueError("Gate run_id differs from the telemetry manifest")
 
             stream = read_json(folder / "stream.json")
             if stream and stream.get("run_id") == child["id"] and stream.get("job_id") == child["job_id"]:
@@ -293,12 +314,23 @@ class FlightTasks:
 
     def artifact_path(self, run_id, scene, name):
         """Resolve an allowed download under its managed metrics or log directory."""
-        if name not in DOWNLOAD_ARTIFACTS:
-            raise ValueError("Invalid artifact")
-        child = next((child for child in self.get(run_id)["children"] if child["scene"] == scene), None)
+        item = self.get(run_id)
+        child = next((child for child in item["children"] if child["scene"] == scene), None)
         if child is None:
             raise ValueError("Invalid scene")
-        folder = self.backend.output_folder(self._run_directory(run_id), child).resolve()
+        if name not in DOWNLOAD_ARTIFACTS:
+            if scene == 'group1':
+                for package in item['capture_packages']:
+                    for delivery in package['deliveries']:
+                        for artifact in delivery['available_files']:
+                            if artifact['artifact'] == name:
+                                return Path(artifact['path'])
+            raise ValueError("Invalid artifact")
+        return self._child_artifact_path(self._run_directory(run_id), child, name)
+
+    def _child_artifact_path(self, directory, child, name):
+        """Share managed-file checks between availability listings and actual downloads."""
+        folder = self.backend.output_folder(directory, child).resolve()
         separate_logs = name == "worker.log" and child.get("result_layout") == "metrics"
         artifact_root = folder.parent / "logs" if separate_logs else folder
         if name == "worker.log" and child.get("worker_log_layout") == "run_root":
@@ -369,6 +401,7 @@ class FlightTasks:
             entry = {key: record.get(key) for key in ARCHIVE_FIELDS}
             entry.update(
                 relative_path=folder.relative_to(archive_root).as_posix(), archive_root=str(archive_root),
+                option=archive_root.parent.name if archive_root.parent.name in {'optionA', 'optionB'} else None,
                 belongs_to_run=folder.parent == current_capture and record.get("run_id") == capture_run_id,
             )
             episodes.append(entry)
@@ -381,13 +414,14 @@ class FlightTasks:
                     entry = {key: record.get(key) for key in ARCHIVE_FIELDS}
                     entry.update(
                         bucket=path.parent.parent.name, episode_key=path.parent.name, archive_root=str(history_root),
+                        option=None,
                         relative_path=path.parent.relative_to(history_root).as_posix(),
                         belongs_to_run=record.get("run_id") == capture_run_id,
                     )
                     episodes.append(entry)
             except FileNotFoundError:
                 continue
-        return {"episodes": episodes}
+        return {"episodes": episodes, "capture_packages": self.backend.capture_packages(directory)}
 
     # ---- Record paths and backend-specific state reconciliation -------------------------------
 

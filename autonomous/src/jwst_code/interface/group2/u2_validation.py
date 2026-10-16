@@ -26,7 +26,7 @@ FIXTURE_KIND = "synthetic_standin_integrator"
 
 # Vocabulary this contract reuses from the task core; generation checks the live values against these.
 EXPECTED_OBSERVATION_VERSION = "jwst-inspection-state-v1"
-EXPECTED_TELEMETRY_SCHEMA = "jwst-telemetry-v11"
+EXPECTED_TELEMETRY_SCHEMA = "jwst-telemetry-v12"
 EXPECTED_CAPTURE_SCHEMA = "group3-live-capture-v2"
 EXPECTED_STORAGE_SCHEMA = "group3-image-storage-v1"
 COORDINATE_FRAME = "target"           # task origin, world-aligned axes (see TargetRelativeState)

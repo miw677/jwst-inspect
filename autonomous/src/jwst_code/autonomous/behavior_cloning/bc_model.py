@@ -31,7 +31,7 @@ CONTRACT_FIELDS = (
 
 def mission_contract(mission) -> dict:
     """Freeze physics, action scaling and observation units; omit reward weights and episode duration."""
-    if mission.inspection_target != "whole":
+    if mission.inspection_target != "whole" or mission.inspection_mode != "total_nbv":
         raise ValueError("BC currently requires whole-target inspection; regional training is not qualified")
     values = asdict(mission)
     contract = {name: values[name] for name in CONTRACT_FIELDS}
@@ -55,12 +55,13 @@ def contract_hash(value: dict) -> str:
 class HistoryEncoder:
     """Build oldest-to-newest windows of 38 state/context values plus six previous commanded actions."""
 
-    def __init__(self, mission, history_steps: int = 4):
+    def __init__(self, mission, history_steps: int = 4, *, validate_on_device=False):
         """Keep physical scaling and a bounded causal window; all state is reset between episodes."""
         if type(history_steps) is not int or not 1 <= history_steps <= 32:
             raise ValueError("history_steps must be an integer in [1, 32]")
         self.mission = mission
         self.history_steps = history_steps
+        self.validate_on_device = bool(validate_on_device)
         self.history = self.previous_action = None
 
     @property
@@ -84,23 +85,23 @@ class HistoryEncoder:
             obs = obs.unsqueeze(0)
         if obs.ndim != 2 or obs.shape[1] != OBSERVATION_SIZE or not torch.is_floating_point(obs):
             raise ValueError("BC requires a floating (N, 18) observation")
-        if not torch.isfinite(obs).all():
-            raise ValueError("BC observation contains nonfinite values")
+        checks = [(torch.isfinite(obs).all(), "BC observation contains nonfinite values")]
         obs = obs.detach().clone()
         quaternion_norm = obs[:, 3:7].norm(dim=1)
-        if not torch.allclose(quaternion_norm, torch.ones_like(quaternion_norm), atol=1e-3):
-            raise ValueError("BC requires normalized XYZW quaternions")
+        checks.append((torch.isclose(quaternion_norm, torch.ones_like(quaternion_norm), atol=1e-3).all(),
+                       "BC requires normalized XYZW quaternions"))
         # q and -q encode the same rotation; use the same canonical representation in training/inference.
         obs[:, 3:7] *= torch.where(obs[:, 6:7] < 0, -1.0, 1.0)
         phase_value = inputs.get("flight_phase")
         if phase_value is None:
             raise ValueError("BC requires explicit flight_phase and mission guidance")
         phase = torch.as_tensor(phase_value, device=obs.device).reshape(-1)
-        if phase.shape != (len(obs),) or not torch.isfinite(phase).all() or not torch.equal(phase, phase.long()):
+        if phase.shape != (len(obs),):
             raise ValueError("flight_phase must contain one integer per environment")
+        checks.append((torch.isfinite(phase).all() & (phase == phase.long()).all(),
+                       "flight_phase must contain one integer per environment"))
         phase = phase.long()
-        if ((phase < 0) | (phase >= len(MissionPhase))).any():
-            raise ValueError("Unknown BC flight phase")
+        checks.append((((phase >= 0) & (phase < len(MissionPhase))).all(), "Unknown BC flight phase"))
         vectors = []
         for name in ("navigation_goal", "pointing_direction", "orbit_normal", "hover_position_m"):
             if inputs.get(name) is None:
@@ -108,9 +109,11 @@ class HistoryEncoder:
             value = torch.as_tensor(inputs[name], device=obs.device, dtype=obs.dtype)
             if value.shape == (3,):
                 value = value.unsqueeze(0).expand(len(obs), -1)
-            if value.shape != (len(obs), 3) or not torch.isfinite(value).all():
+            if value.shape != (len(obs), 3):
                 raise ValueError(f"{name} must be finite with shape (N, 3)")
+            checks.append((torch.isfinite(value).all(), f"{name} must be finite with shape (N, 3)"))
             vectors.append(value)
+        self._validate_values(checks)
         hover_error = vectors[-1] / self.mission.max_range_m - obs[:, :3]
         hover_error = torch.where((phase == int(MissionPhase.HOVER))[:, None], hover_error, 0.0)
         vectors[-1] = hover_error
@@ -128,10 +131,25 @@ class HistoryEncoder:
         if self.history is None:
             raise RuntimeError("encode must precede record_action")
         value = torch.as_tensor(action, device=self.history.device, dtype=self.history.dtype)
-        if (value.shape != self.previous_action.shape or not torch.isfinite(value).all()
-                or (value.abs() > 1.00001).any()):
+        if value.shape != self.previous_action.shape:
             raise ValueError("BC action must be finite (N, 6) in [-1, 1]")
+        self._validate_values([(torch.isfinite(value).all() & (value.abs() <= 1.00001).all(),
+                               "BC action must be finite (N, 6) in [-1, 1]")])
         self.previous_action = value.detach().clone()
+
+    def _validate_values(self, checks):
+        """Keep ordinary validation errors; native batches assert fatal invariants on their CUDA stream.
+
+        CUDA assertion failure requires restarting that native worker. Previously completed case receipts
+        remain recoverable; a failed GPU context is never reused or allowed to score unfinished cases.
+        """
+        if self.validate_on_device and checks[0][0].device.type == "cuda":
+            torch._assert_async(torch.stack([condition for condition, _ in checks]).all(),
+                                "Invalid BC feature/action contract in native GPU batch")
+        else:
+            for condition, message in checks:
+                if not bool(condition):
+                    raise ValueError(message)
 
 
 class BCNetwork(nn.Module):

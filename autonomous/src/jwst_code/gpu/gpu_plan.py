@@ -76,14 +76,18 @@ def workload_source_fingerprint(project, workload):
     learning = [] if stage == 'ppo' else ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
     if stage and stage != 'ppo':
         files += ['launchers/run_bc_workflow.py']
-        learning += ['workflow.py', 'runtime_dependencies.py']
+        learning += ['workflow.py', 'runtime_dependencies.py', 'workflow_checkpoint.py']
         learning += {
-            'optimize': ['p1_automl_search.py', 'automl_settings.py'],
+            'optimize': ['p1_automl_search.py', 'batch_flight.py', 'automl_settings.py'],
             'collect': ['p2_collect_demonstrations.py'],
             'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
             'dagger': ['p4_dagger.py', 'p3_train.py'],
             'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
         }.get(stage, [])
+        if stage in ('optimize', 'collect', 'dagger', 'validate'):
+            learning += ['batch_flight.py', 'batch_hooks.py']
+        if stage in ('train', 'dagger', 'validate'):
+            learning += ['training_checkpoint.py', 'training_data.py']
     files += ['autonomous/behavior_cloning/' + name for name in learning]
     paths = {project / name for name in files}
     extensions = {'.py', '.json', '.usd', '.usda', '.usdc', '.usdz'}
@@ -413,7 +417,9 @@ def measure_point(folder, workers, workload, *, run_unit, deadline):
             output.mkdir()
             log = (output / 'worker.log').open('w', encoding='utf-8')
             logs.append(log)
-            command = run_unit(workload, output)
+            # Numerical samples share this allocation even though each native sample must keep
+            # its own flight-worker count at one. Match production's per-training-worker grant.
+            command = run_unit({**workload, 'training_memory_workers': workers}, output)
             environment = {**os.environ, 'JWST_GPU_WORKERS': '1', 'KIT_PORTABLE_ROOT': str(output / 'kit_cache')}
             threads = str(max(1, int(os.environ.get('SLURM_CPUS_PER_TASK', '8')) // workers))
             environment.update(OMP_NUM_THREADS=threads, MKL_NUM_THREADS=threads)

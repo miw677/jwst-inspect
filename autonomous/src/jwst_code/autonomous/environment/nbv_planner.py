@@ -14,6 +14,7 @@ import numpy as np
 from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase, as_float_array
 from autonomous.environment.flight_math import array_norm, array_sum, array_where, fibonacci_sphere
 from autonomous.environment.task_rules import visible_patch_mask
+from autonomous.environment.parameter_settings import parameter_rows
 
 if TYPE_CHECKING:
     import torch
@@ -82,7 +83,7 @@ def select_next_view(
     expected_covered_shape = (current_direction.shape[0], surface_normals.shape[0])
     if tuple(covered.shape) != expected_covered_shape:
         raise ValueError(f"covered must have shape {expected_covered_shape}")
-    if travel_weight < 0:
+    if (travel_weight < 0).any() if getattr(travel_weight, "ndim", 0) else travel_weight < 0:
         raise ValueError("travel_weight cannot be negative")
 
     # Normalize directions before comparing angular distance and visibility.
@@ -90,15 +91,16 @@ def select_next_view(
     candidate_unit = candidate_directions / _clip(array_norm(candidate_directions, axis=1, keepdims=True), 1e-9, None)
 
     # Candidate visibility (C, P) becomes new coverage per environment (N, C, P).
-    candidate_visible_patches = visible_patch_mask(candidate_unit, surface_normals, half_angle_deg)
-    newly_visible_patches = candidate_visible_patches[None, :, :] & ~covered[:, None, :]
+    angle = half_angle_deg[:, None, None] if getattr(half_angle_deg, "ndim", 0) else half_angle_deg
+    candidate_visible_patches = visible_patch_mask(candidate_unit, surface_normals, angle)
+    newly_visible_patches = candidate_visible_patches & ~covered[:, None, :]
     gain_counts = array_sum(as_float_array(newly_visible_patches), axis=2)
     gain_fraction = gain_counts / float(surface_normals.shape[0])
 
     # Both terms have shape (N, C); travel_fraction spans zero to one.
     alignment = _clip(current_unit @ candidate_unit.T, -1.0, 1.0)
     travel_fraction = _arccos(alignment) / math.pi
-    candidate_scores = gain_fraction - travel_weight * travel_fraction
+    candidate_scores = gain_fraction - parameter_rows(travel_weight, column=True) * travel_fraction
 
     # Prefer candidates with gain; retain the existing fallback when all are spent.
     has_any_gain = _any(gain_counts > 0, axis=1)
@@ -172,8 +174,9 @@ class NBVPlanner:
             )
         selected_indices, selected_directions = select_next_view(
             current_direction=radial, covered=planning_covered, candidate_directions=self.candidate_directions,
-            surface_normals=self.surface_normals, half_angle_deg=self.cfg.coverage_half_angle_deg,
-            travel_weight=self.cfg.nbv_travel_weight,
+            surface_normals=self.surface_normals,
+            half_angle_deg=parameter_rows(self.cfg.coverage_half_angle_deg, env_ids),
+            travel_weight=parameter_rows(self.cfg.nbv_travel_weight, env_ids),
         )
         self.goal_index[env_ids] = selected_indices
         self.goal_direction[env_ids] = selected_directions

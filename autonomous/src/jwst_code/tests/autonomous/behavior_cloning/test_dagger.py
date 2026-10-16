@@ -74,7 +74,7 @@ def test_dagger_rejects_seeds_from_any_frozen_partition(tmp_path):
 def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
     from interface import learning_requests
     monkeypatch.setattr(learning_requests, 'artifact_reference', lambda kind, path: {'kind': kind, 'path': path})
-    monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args: {})
+    monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args, **kwargs: {})
     default = prepare_learning_request({'stage': 'optimize', 'run_all': True})
     assert default['settings']['training_automl'] is True
     assert default['settings']['dagger_enabled'] is False
@@ -83,6 +83,8 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
                                         'settings': {'dagger_enabled': True, 'training_automl': False}})
     assert enabled['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
     monkeypatch.setattr(learning_requests, 'plan_learning_episodes', lambda *args: {})
+    monkeypatch.setattr(learning_requests, 'verify_reference', lambda reference: tmp_path)
+    atomic_json(tmp_path / 'bc_run_config.json', learning_requests.learning_base_config('simple'))
     explicit = prepare_learning_request({'stage': 'dagger', 'inputs': {'model': 'fixture'}})
     assert explicit['stages'] == ['dagger']
     for name in ('training_automl', 'dagger_enabled'):
@@ -90,7 +92,8 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
             validate_learning_settings({name: 1})
 
 
-def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(tmp_path, monkeypatch):
+@pytest.mark.parametrize('interrupt_once', [False, True])
+def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(tmp_path, monkeypatch, interrupt_once):
     from autonomous.behavior_cloning.p1_automl_search import example_settings
     original, teacher, first_model = tmp_path / 'original', tmp_path / 'teacher', tmp_path / 'first_model'
     fixture_dataset(original, episodes=8)
@@ -127,16 +130,27 @@ def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(
             return {'feasible': False, 'episodes': [{'feasible': False}]}
 
     original_train = dagger.train_candidate
+    interrupted = False
     def cpu_train(*args, **kwargs):
+        nonlocal interrupted
         assert kwargs['epochs'] == 2
         assert kwargs['device'] == 'cuda:0'  # Only flights inherit CPU; actual correction training stays on GPU.
+        if interrupt_once and not interrupted:
+            interrupted = True
+            raise InterruptedError('fixture interruption after committed aggregation')
         kwargs['device'] = 'cpu'
         return original_train(*args, **kwargs)
     monkeypatch.setattr(dagger, 'train_candidate', cpu_train)
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: True)
     monkeypatch.setattr(torch.cuda, 'is_current_stream_capturing', lambda: False)
-    result = dagger.run_dagger(model_ref, validate_learning_settings({'scene': 'simple', 'epochs': 1,
-        'dagger_rounds': 2, 'dagger_episodes': 4, 'dagger_epochs': 2}), tmp_path / 'dagger',
+    options = validate_learning_settings({'scene': 'simple', 'epochs': 1,
+        'dagger_rounds': 2, 'dagger_episodes': 4, 'dagger_epochs': 2})
+    if interrupt_once:
+        with pytest.raises(InterruptedError, match='committed aggregation'):
+            dagger.run_dagger(model_ref, options, tmp_path / 'dagger', services=WorkflowServices(runner_factory=Runner))
+        assert len(calls) == 1
+        options['resume'] = True
+    result = dagger.run_dagger(model_ref, options, tmp_path / 'dagger',
         services=WorkflowServices(runner_factory=Runner))
     final = verify_reference(result)
     assert final.name == 'round_model' and final.parent.name == 'round_02'

@@ -1,26 +1,25 @@
-"""Qualify one checkout against the team baseline: tests, Haibin's CLI, and the gate flights byte for byte.
+"""Qualify one checkout against the team baseline: tests, the shared CLI and explicitly compared gate flights.
 
 Run on the workstation from any clone, under your own account; GPU work goes through Slurm. Examples:
 
   python -m launchers.run_qualify --level 1                       # the test suite on the CPU lane
-  python -m launchers.run_qualify --level 3                       # + CLI checks + nine flights + three smokes (~25 min)
+  python -m launchers.run_qualify --level 3                       # + CLI checks + nine flights + capability smokes
   python -m launchers.run_qualify --level 3 --full                # + the 100-seed gate on both scenes
   python -m launchers.run_qualify --level 3 --dry-run             # print every command, submit nothing
   python -m launchers.run_qualify --level 3 --tree ~/jwst_inspect_mr --branch jcirone/topic
 
-Outputs: /data/scratch/<you>/qualify/<head>_<time>/ (latest.json, summary.md, one directory per flight);
+Outputs: /data/scratch/<you>/jwst_output/test/<time>_qualify_<head>_<id>/ (reports/, runs/, logs/, tmp/);
 small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --no-publish. Exit code 0 GREEN,
 1 RED, 2 INCOMPLETE. The baseline is qualify/baseline.json; change it only through a merge request.
 """
 from __future__ import annotations
 
 import argparse
-import getpass
 import re
 import shlex
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +29,7 @@ if __package__ in (None, ""):
 from qualify import recipe, report, runs  # noqa: E402
 from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
+from interface.test_output import TestOutput  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
     BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
@@ -46,7 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tree", default=str(PROJECT_ROOT.parents[2]), help="Repository checkout to qualify (default: this one).")
     parser.add_argument("--level", type=int, choices=(1, 2, 3), default=3)
     parser.add_argument("--full", action="store_true", help="Level 3 also flies the 100-seed gate on both scenes.")
-    parser.add_argument("--scratch", default=None, help="Output root (default /data/scratch/<user>/qualify).")
+    parser.add_argument("--scratch", default=None,
+                        help="Test-session parent (default <shared output root>/test; honors JWST_OUTPUT_ROOT).")
     parser.add_argument("--branch", default=None, help="Branch name to record (default: the tree's current branch).")
     parser.add_argument("--publish", action=argparse.BooleanOptionalAction, default=True,
                         help="Copy the small files to the team folder when done.")
@@ -93,9 +94,11 @@ class Qualifier:
         self.slurm = Slurm(execute=execute, sleep=sleep)
         self.tree = Path(args.tree).expanduser().resolve()
         self.identity = tree_identity(self.tree, execute=execute)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        scratch = Path(args.scratch) if args.scratch else Path(f"/data/scratch/{getpass.getuser()}/qualify")
-        self.root = scratch / f"{self.identity['head'] or 'unknown'}_{stamp}"
+        purpose = f"qualify_{self.identity['head'] or 'unknown'}"
+        if args.campaign:
+            purpose += f"_{args.campaign}"
+        self.output = TestOutput.named(purpose, parent=args.scratch)
+        self.root = self.output.root
         self.level = recipe.level(args.level, full=args.full)
         self.baseline = load_baseline()
         reference = args.reference or reference_runs(self.baseline)
@@ -114,7 +117,7 @@ class Qualifier:
 
     def checkpoint(self) -> None:
         if not self.args.dry_run:
-            report.write_status(self.root, self.status)
+            report.write_status(self.output.reports, self.status)
 
     def submit(self, argv, *, env=None) -> str:
         if self.args.dry_run:
@@ -133,8 +136,8 @@ class Qualifier:
 
     # -- level 1 --------------------------------------------------------------------------------------------
     def run_tests(self) -> None:
-        log_path = self.root / "tests.log"
-        job = self.submit(tests_job_argv(self.tree, log_path, activate=self.args.activate))
+        log_path = self.output.logs / "tests.log"
+        job = self.submit(tests_job_argv(self.tree, log_path, activate=self.args.activate, test_root=self.root))
         self.say(f"tests submitted: job {job}")
         self.status["levels"]["tests"] = {"state": "incomplete", "job_id": job, "log": str(log_path)}
         self.checkpoint()
@@ -150,14 +153,14 @@ class Qualifier:
 
     # -- level 2 --------------------------------------------------------------------------------------------
     def run_cli(self) -> None:
-        cli_root = self.root / "cli"
+        cli_root = self.output.runs / "cli"
         if self.args.dry_run:
             from qualify.cli_check import cli_checks
             for check in cli_checks(self.tree, cli_root, flight=self.args.cli_flight):
                 self.say(f"would run (cpu step): {check['script']}")
             return
         result = run_cli_checks(self.tree, cli_root, execute=self.execute, flight=self.args.cli_flight,
-                                activate=self.args.activate)
+                                activate=self.args.activate, log_root=self.output.logs / "cli")
         self.status["levels"]["cli"] = result
         self.say(f"cli: {result['state']} ({len(result['checks'])} checks)")
         self.checkpoint()
@@ -170,7 +173,9 @@ class Qualifier:
         window is full the driver waits for any flight to finish before submitting the next. Slurm's slice cap
         already limits how many run at once, so no dependency chains are needed. Dry runs submit nothing to wait on.
         """
-        wrapper = write_flight_wrapper(self.root / "flight.sbatch") if not self.args.dry_run else self.root / "flight.sbatch"
+        if not self.args.dry_run:
+            self.output.prepare()
+        wrapper = write_flight_wrapper(self.output.tmp / "flight.sbatch") if not self.args.dry_run else self.output.tmp / "flight.sbatch"
         jobs: dict[str, str] = {}
         active: dict[str, str] = {}
         queue = list(flights)
@@ -178,8 +183,8 @@ class Qualifier:
         while queue:
             while queue and (limit is None or len(active) < limit):
                 flight = queue.pop(0)
-                out_dir = self.root / flight.directory
-                argv, env = flight_job(wrapper, self.tree, flight, out_dir, log_path=self.root / f"{flight.directory}.log",
+                out_dir = self.output.runs / flight.directory
+                argv, env = flight_job(wrapper, self.tree, flight, out_dir, log_path=self.output.logs / f"{flight.directory}.log",
                                        partition=partition, time_limit=time_limit,
                                        comment=(comments or {}).get(flight.scene))
                 jobs[flight.name] = self.submit(argv, env=env)
@@ -199,10 +204,10 @@ class Qualifier:
             return {"state": "skipped", "runs": {f.name: {"job_id": jobs.get(f.name), "judgement": {"green": True, "reasons": [], "byte_identical": None}, "summary": {}, "measure": None} for f in flights}}
         records = {}
         for flight in flights:
-            reading = runs.read_run(self.root / flight.directory)
+            reading = runs.read_run(self.output.runs / flight.directory)
             judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
             records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
-                                    "judgement": judgement, "measure": read_measure(self.root / flight.directory),
+                                    "judgement": judgement, "measure": read_measure(self.output.runs / flight.directory),
                                     "metrics": runs.campaign_metrics(reading)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
@@ -220,7 +225,7 @@ class Qualifier:
                 continue
             if vram < 100:
                 vram = FALLBACK_VRAM_MIB
-            plan_path = self.root / f"plan_{flight.scene}.json"
+            plan_path = self.output.reports / f"plan_{flight.scene}.json"
             if self.args.dry_run:
                 self.say(f"would write {plan_path} from the measured wall and VRAM and validate it with jwst-gpu-plan")
                 comments[flight.scene] = "dry-plan"
@@ -261,8 +266,9 @@ class Qualifier:
         campaign_rows = {name: record["metrics"] for name, record in self.status["levels"]["flights"]["runs"].items()}
         reference_rows: dict[str, dict] = {}
         if self.reference and self.reference.is_dir():
+            reference_root = self.reference / "runs" if (self.reference / "runs").is_dir() else self.reference
             for flight in reach + rest:
-                run_dir = self.reference / flight.directory
+                run_dir = reference_root / flight.directory
                 if (run_dir / "episodes.csv").is_file():
                     reference_rows[flight.name] = runs.campaign_metrics(runs.read_run(run_dir))
         self.status["campaign"]["reference_count"] = len(reference_rows)
@@ -300,7 +306,7 @@ class Qualifier:
         # (c) the drift check on the smoke that asks for it, then judge everything
         for flight in self.level.smokes:
             if flight.drift_check and not self.args.dry_run:
-                run_dir = self.root / flight.directory
+                run_dir = self.output.runs / flight.directory
                 script = (f"cd {shlex.quote(str(self.tree / 'autonomous/src/jwst_code'))} && python -m launchers.run_drift_check "
                           f"--run {shlex.quote(str(run_dir))} --out {shlex.quote(str(run_dir / 'drift.json'))}")
                 result = run_command(cpu_step_argv(script, run_dir / "drift_check.log", activate=self.args.activate,
@@ -325,7 +331,7 @@ class Qualifier:
             self.say("the tree has uncommitted changes; commit them or pass --allow-dirty")
             return 2
         if not self.args.dry_run:
-            self.root.mkdir(parents=True, exist_ok=True)
+            self.output.prepare(fresh=True)
         self.checkpoint()
         if self.args.campaign:
             self.run_campaign()
@@ -340,21 +346,21 @@ class Qualifier:
             self.say("dry run complete; nothing was submitted")
             return 0
         report.finalize(self.status)
-        report.write_status(self.root, self.status)   # the verdict is on disk before any copy to the team folder
+        report.write_status(self.output.reports, self.status)   # the verdict is on disk before any copy to the team folder
         if self.args.publish:
             destination = report.TEAM_ROOT / (f"{self.identity['head']}_campaign-{self.args.campaign}" if self.args.campaign
                                               else self.identity["head"])
             try:
                 report.publish(self.root, destination, execute=self.execute)
                 self.status["published"] = str(destination)
-                report.write_status(self.root, self.status)
+                report.write_status(self.output.reports, self.status)
                 report.publish(self.root, destination, execute=self.execute)   # the final status with the publish path
             except (OSError, RuntimeError) as error:   # a full team folder must not cost the result
                 self.status["publish_error"] = str(error)
-                report.write_status(self.root, self.status)
+                report.write_status(self.output.reports, self.status)
                 self.say(f"publish failed; the results stay in scratch: {error}")
         self.say(f"verdict {self.status['verdict']}" + (": " + "; ".join(self.status["reasons"]) if self.status["reasons"] else ""))
-        self.say(f"status {self.root / 'latest.json'}")
+        self.say(f"status {self.output.reports / 'latest.json'}")
         return {"GREEN": 0, "MEASURED": 0, "RED": 1, "INCOMPLETE": 2}[self.status["verdict"]]
 
 

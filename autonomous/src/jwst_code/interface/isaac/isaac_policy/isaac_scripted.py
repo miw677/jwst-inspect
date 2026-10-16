@@ -25,6 +25,16 @@ def create_controller(environment, args):
     else:
         parameters = ScriptedControllerConfig()
     parameters = build_scripted_config(environment.mission_cfg, parameters, getattr(args, "experiment_plan", None))
-    controller = ScriptedFlightController(environment.mission_cfg, parameters)
+    task = getattr(environment, "task", environment)
+    regional = getattr(task, "regional", None)
+    if regional is not None and regional.available:
+        from autonomous.controllers.segment_scripted_controller import SegmentScriptedFlightController
+
+        controller = SegmentScriptedFlightController(environment.mission_cfg, parameters, regional_module=regional)
+    else:
+        controller = ScriptedFlightController(environment.mission_cfg, parameters)
     metadata = {"view_planner": "fibonacci_sphere_nbv", "attitude_controller": "target_center_minimum_roll"}
+    if environment.mission_cfg.inspection_mode == "segment_total_nbv":
+        metadata.update(view_planner="component_surface_nbv", attitude_controller="component_aim_minimum_roll")
+    metadata["region_inspection_available"] = regional is not None and regional.available
     return controller, metadata

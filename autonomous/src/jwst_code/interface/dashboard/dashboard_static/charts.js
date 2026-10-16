@@ -26,19 +26,33 @@ export class TelemetryChart {
     svg.addEventListener('keydown',event=>this.inspectKey(event));
   }
 
-  render(datasets,{mode='detail'}={}) {
+  render(datasets,{mode='detail',xmax=null,threshold=null,startTime=null}={}) {
     const selected=this.active;
     this.clearProbe();
     this.svg.replaceChildren();
     this.points=datasets.flatMap(set=>set.data.map(point=>({...point,id:set.id,label:set.label,color:set.color})))
       .sort((a,b)=>a.x-b.x);
     const values=this.points.map(point=>point.y);
-    this.xmax=Math.max(1,...this.points.map(point=>point.x));
+    this.xmax=Math.max(1,Number.isFinite(xmax)?xmax:0,...this.points.map(point=>point.x));
     this.range=this.key==='reward'?scoreRange(values,mode):{
       low:this.key==='coverage'?0:Math.min(0,...values),
       high:this.key==='coverage'?100:Math.max(this.minimumHigh,...values)
     };
     this.drawAxes();
+    if(this.key==='coverage'&&Number.isFinite(threshold)) {
+      const y=this.y(threshold);
+      this.svg.append(svgNode('line',{x1:frame.left,x2:frame.right,y1:y,y2:y,
+        stroke:'#d7c778','stroke-dasharray':'5 4','data-coverage-target':threshold}));
+      this.svg.append(svgNode('text',{x:frame.right-3,y:Math.max(frame.top+10,y-4),
+        fill:'#d7c778','text-anchor':'end','font-size':10},`Target ${threshold.toFixed(1)}%`));
+    }
+    if(this.key==='coverage'&&Number.isFinite(startTime)) {
+      const x=this.x(startTime);
+      this.svg.append(svgNode('line',{x1:x,x2:x,y1:frame.top,y2:frame.bottom,
+        stroke:'#a0a8af','stroke-dasharray':'3 5','data-visit-start':startTime}));
+      this.svg.append(svgNode('text',{x:Math.min(x+3,frame.right-70),y:frame.bottom-6,
+        fill:'#a0a8af','font-size':9},'Visit started'));
+    }
     const clip=svgNode('clipPath',{id:this.svg.id+'-clip'});
     clip.append(svgNode('rect',{x:frame.left,y:frame.top,width:485,height:143}));
     const definitions=svgNode('defs');definitions.append(clip);this.svg.append(definitions);
@@ -91,7 +105,7 @@ export class TelemetryChart {
     let path='',previous=null,markers=0;
     for(const point of set.data) {
       const boundary=this.key==='coverage'&&previous&&previous.cycle!==point.cycle;
-      path+=(previous&&!boundary?'L':'M')+this.x(point.x).toFixed(2)+','+this.y(point.y).toFixed(2);
+      path+=(previous&&!boundary&&!point.breakBefore?'L':'M')+this.x(point.x).toFixed(2)+','+this.y(point.y).toFixed(2);
       if(boundary&&markers++<35) {
         this.svg.append(svgNode('line',{
           x1:this.x(point.x),x2:this.x(point.x),y1:frame.top,y2:frame.bottom,

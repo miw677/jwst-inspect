@@ -28,6 +28,7 @@ def test_handoff_catalog_reads_only_existing_delivery_manifests(tmp_path, schema
     records = store.handoff_packages(task_id)
     assert len(records) == 2
     assert records[0] == {'path': str(package), 'relative_path': 'dagger/round_01/flights/workers/case_00000',
+                          'option': 'optionA', 'layout': 'current',
                           'stage': 'dagger', 'status': 'completed', 'finalized': True, 'error': ''}
     assert records[1]['stage'] == 'validate' and records[1]['status'] == 'unavailable'
     assert records[1]['error']
@@ -150,9 +151,9 @@ def test_cli_submission_control_and_outputs_follow_classified_layout(manager, tm
     assert not (root / "learning").exists() and not (root / "headless/bc").exists()
     command, options = next(call for call in manager.calls if call[0][0] == "sbatch")
     assert Path(options["env"]["OUT_DIR"]) == folder / "metrics"
-    assert Path(options['env']['GROUP2_STORAGE_ROOT']) == root / 'group2/auto_capture' / task['id']
-    assert Path(options['env']['GROUP2_RETENTION_ROOT']) == root / 'group2/auto_capture'
-    assert Path(options['env']['GROUP2_MANUAL_STORAGE_ROOT']) == root / 'group2/manual_capture' / task['id']
+    assert Path(options['env']['GROUP2_STORAGE_ROOT']) == root / 'group2/optionA/auto_capture' / task['id']
+    assert Path(options['env']['GROUP2_RETENTION_ROOT']) == root / 'group2/optionA/auto_capture'
+    assert Path(options['env']['GROUP2_MANUAL_STORAGE_ROOT']) == root / 'group2/optionA/manual_capture' / task['id']
     assert "--partition=" + ("interactive" if mode == "webrtc" else "batch") in command
     assert cli.execute_cli(["--output", str(root), "--status", task["id"]]) == 0
     assert json.loads(capsys.readouterr().out)["directory"] == str(folder)
@@ -238,6 +239,16 @@ def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_pa
     store.record_model_validation(published, comparison, False)
     assert verify_reference(reference) == published
     assert json.loads((published / 'model_info.json').read_text())['validation_status'] == 'failed'
+    compatibility = task / 'cpu_compatibility/comparison.json'
+    atomic_json(compatibility, {'purpose': 'cpu_compatibility', 'flight_backend': 'process', 'qualified': True})
+    before = (published / 'training_report.json').read_bytes()
+    store.record_model_validation(published, compatibility, True)
+    info = json.loads((published / 'model_info.json').read_text())
+    assert info['validation_status'] == 'failed' and info['validation_comparison'] == str(comparison)
+    assert info['validations']['cpu_compatibility']['process']['status'] == 'qualified'
+    assert (published / 'training_report.json').read_bytes() == before
+    store.record_model_validation(source, compatibility, True)
+    assert not (source / 'model_info.json').exists()
     (source / 'policy.pt').write_bytes(b'changed')
     with pytest.raises(ValueError, match='already owns'):
         store.publish_model(source, stage='train', task_id=task_id)
@@ -246,13 +257,13 @@ def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_pa
 def test_capture_and_model_paths_reject_escape_and_non_scripted_captures(tmp_path):
     store = TaskStorage(tmp_path)
     run_id, _ = store.create('flight', 'scripted_headless')
-    assert store.capture_root(run_id) == tmp_path / 'group2/auto_capture' / run_id
-    assert store.capture_root(run_id, 'manual_capture') == tmp_path / 'group2/manual_capture' / run_id
-    assert store.handoff_root(run_id) == tmp_path / 'group2/u2_handoff/scripted' / run_id
+    assert store.capture_root(run_id) == tmp_path / 'group2/optionA/auto_capture' / run_id
+    assert store.capture_root(run_id, 'manual_capture') == tmp_path / 'group2/optionA/manual_capture' / run_id
+    assert store.handoff_root(run_id) == tmp_path / 'group2/optionA/u2_handoff/scripted' / run_id
     bc_id = run_id.replace('scripted', 'bc')
-    assert store.handoff_root(bc_id) == tmp_path / 'group2/u2_handoff/bc' / bc_id
+    assert store.handoff_root(bc_id) == tmp_path / 'group2/optionA/u2_handoff/bc' / bc_id
     learning_id, _ = store.create('learning', 'bc_dagger')
-    assert store.handoff_root(learning_id) == tmp_path / 'group2/u2_handoff/bc' / learning_id
+    assert store.handoff_root(learning_id) == tmp_path / 'group2/optionA/u2_handoff/bc' / learning_id
     for bad in ('../escape', run_id.replace('scripted', 'bc'), run_id + '_group1'):
         with pytest.raises(ValueError):
             store.capture_root(bad)
@@ -280,3 +291,33 @@ def test_history_across_old_roots_remains_readable_while_new_tasks_use_shared_ro
     new_id, folder = store.create('flight', 'scripted_headless')
     assert folder == current / 'scripted/cli/headless' / new_id
     assert {path: path.read_bytes() for path in paths} == before
+def test_handoff_catalog_preserves_central_and_run_local_history(tmp_path):
+    """New defaults do not relocate existing U2 data or hide older task identities."""
+    store = TaskStorage(tmp_path)
+    run_id, directory = store.create('flight', 'scripted_headless')
+    roots = [store.handoff_root(run_id), tmp_path / 'group2/u2_handoff/scripted' / run_id,
+             directory / 'u2_handoff']
+    for root in roots:
+        atomic_json(root / 'manifest.json', {'package_schema': 'group3-u2-native-package-v2',
+                                          'status': 'completed', 'finalized': True})
+    records = store.handoff_packages(run_id)
+    assert {item['path'] for item in records} == {str(root) for root in roots}
+    assert [item['option'] for item in records] == ['optionA', None, None]
+    assert not (tmp_path / 'group2/optionB').exists()
+    legacy_id = 'a' * 32
+    atomic_json(tmp_path / legacy_id / 'u2_handoff/manifest.json',
+                {'package_schema': 'group3-u2-native-package-v1', 'finalized': True})
+    assert store.handoff_packages(legacy_id)[0]['layout'] == 'legacy'
+
+
+def test_group2_default_path_helper_is_read_only_and_rejects_escape(tmp_path):
+    paths = task_storage.group2_run_paths(tmp_path, 'standalone-flight', 'bc')
+    assert paths['u2_handoff'] == tmp_path / 'group2/optionA/u2_handoff/bc/standalone-flight'
+    assert not list(tmp_path.iterdir())
+    for run_id in ('../other', 'a/b', 'a\\b', '..', ''):
+        with pytest.raises(ValueError):
+            task_storage.group2_run_paths(tmp_path, run_id)
+    with pytest.raises(ValueError):
+        task_storage.group2_run_paths(tmp_path, 'run', option='../other')
+
+

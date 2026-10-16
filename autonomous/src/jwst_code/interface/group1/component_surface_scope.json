@@ -1,0 +1,276 @@
+{
+  "schema": "jwst-component-surface-scope-v3",
+  "version": "jwst-component-clear-exterior-v3",
+  "meaning": "Select 512 unique same-family outer-surface points, each with a calibrated clear-view witness on the configured inspection shell. Hidden membrane layers may move to an exposed layer in the same family; actual source triangle labels, render assets and all occluders remain unchanged. A finite missing witness defines excluded inspection scope, not proof of internal geometry.",
+  "samples_per_region": 512,
+  "gap_m": 1e-05,
+  "opposition_deg": 0.1,
+  "boundary_tolerance_m": 1e-10,
+  "replacement_seed": 23019,
+  "asset_registry_sha256": "5b109a28c3ec6961fac60c1420d38b2634b34d9b2ceeafbb700605dcd0ad9352",
+  "contact_rule": "Directed pairs use gap_m unless that pair declares its own bounded gap_m. Other pairs retain 10 micrometres. Opposed projected faces require a closed consistently wound partner. Open partners are retained.",
+  "pairs": [
+    {
+      "source_mesh": "Antenna/Element_002/Geom",
+      "other_mesh": "Bus/Panel_100/Geom"
+    },
+    {
+      "source_mesh": "Antenna/Omni_002/Geom",
+      "other_mesh": "Antenna/Omni_005/Geom"
+    },
+    {
+      "source_mesh": "Antenna/Omni_005/Geom",
+      "other_mesh": "Antenna/Omni_002/Geom"
+    },
+    {
+      "source_mesh": "Bus/Panel_002/Geom",
+      "other_mesh": "Bus/Panel_005/Geom"
+    },
+    {
+      "source_mesh": "Bus/Panel_130/Geom",
+      "other_mesh": "SolarArray/Panel_000/Geom"
+    },
+    {
+      "source_mesh": "Bus/Panel_133/Geom",
+      "other_mesh": "SolarArray/Panel_000/Geom"
+    },
+    {
+      "source_mesh": "Bus/Panel_139/Geom",
+      "other_mesh": "SolarArray/Panel_000/Geom"
+    },
+    {
+      "source_mesh": "Bus/Panel_143/Geom",
+      "other_mesh": "SolarArray/Panel_000/Geom"
+    },
+    {
+      "source_mesh": "ISIM/Module_004/Geom",
+      "other_mesh": "DeploymentTower/Segment_119/Geom"
+    },
+    {
+      "source_mesh": "ISIM/Module_004/Geom",
+      "other_mesh": "DeploymentTower/Segment_141/Geom"
+    },
+    {
+      "source_mesh": "ISIM/Module_004/Geom",
+      "other_mesh": "ThermalBlanket/Blanket_554/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_132/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_133/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_135/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_138/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_139/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_141/Geom"
+    },
+    {
+      "source_mesh": "SolarArray/Panel_000/Geom",
+      "other_mesh": "Bus/Panel_143/Geom"
+    },
+    {
+      "source_mesh": "ThermalBlanket/Blanket_233/Geom",
+      "other_mesh": "ThermalBlanket/Blanket_267/Geom"
+    },
+    {
+      "source_mesh": "DeploymentTower/Segment_061/Geom",
+      "other_mesh": "DeploymentTower/Segment_040/Geom",
+      "gap_m": 0.001,
+      "evidence": "opposed planar faces; independently measured gap 0.684 to 0.759 mm in retained source geometry"
+    },
+    {
+      "source_mesh": "DeploymentTower/Segment_062/Geom",
+      "other_mesh": "DeploymentTower/Segment_040/Geom",
+      "gap_m": 0.001,
+      "evidence": "opposed planar faces; independently measured gap 0.684 to 0.759 mm in retained source geometry"
+    },
+    {
+      "source_mesh": "DeploymentTower/Segment_092/Geom",
+      "other_mesh": "DeploymentTower/Segment_051/Geom",
+      "gap_m": 0.001,
+      "evidence": "opposed planar faces; independently measured gap 0.684 to 0.759 mm in retained source geometry"
+    },
+    {
+      "source_mesh": "DeploymentTower/Segment_101/Geom",
+      "other_mesh": "DeploymentTower/Segment_053/Geom",
+      "gap_m": 0.001,
+      "evidence": "opposed planar faces; independently measured gap 0.684 to 0.759 mm in retained source geometry"
+    },
+    {
+      "source_mesh": "DeploymentTower/Segment_101/Geom",
+      "other_mesh": "DeploymentTower/Segment_052/Geom",
+      "gap_m": 0.001,
+      "evidence": "opposed planar faces; independently measured gap 0.684 to 0.759 mm in retained source geometry"
+    }
+  ],
+  "mesh_fingerprints": {
+    "Antenna/Element_002/Geom": {
+      "triangle_count": 212,
+      "triangles_sha256": "cd3db6cd8885595e242c78ed72966b7b351e22ff9acc4adcb3a151bd6562897b"
+    },
+    "Antenna/Omni_002/Geom": {
+      "triangle_count": 108,
+      "triangles_sha256": "bb25a84d0e6f8c631e98e1b8236e442b461d4f110b39bcc1ade2c3a22570955d"
+    },
+    "Antenna/Omni_005/Geom": {
+      "triangle_count": 20,
+      "triangles_sha256": "91884a0549d4788f4e964c10d05ac3e4dda046ab9afc3d957e27c2e9d79644c2"
+    },
+    "Bus/Panel_002/Geom": {
+      "triangle_count": 2163,
+      "triangles_sha256": "fd1093275ce8e7a936772675db7208405d3469f1de346e7779803b16492d0d95"
+    },
+    "Bus/Panel_005/Geom": {
+      "triangle_count": 44,
+      "triangles_sha256": "289bbdf8bf53bfe4d68b82f8cce687753a1c0f4d9dc4d93b2a9654d31b511a68"
+    },
+    "Bus/Panel_100/Geom": {
+      "triangle_count": 128,
+      "triangles_sha256": "902a0fb10270fefe6c1f349bc72cd1d8b0ca01c8dd49df93076315901ccf2085"
+    },
+    "Bus/Panel_130/Geom": {
+      "triangle_count": 76,
+      "triangles_sha256": "eada3618bfb32662a06238d1bcf884d87704ff4d1cfb133706b5ff957cbdecaf"
+    },
+    "Bus/Panel_132/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "bbc4ccd8452f2b51fe7c9a3ae9cd7c18010a6df33564f3c4ad2e1ae794f3d77b"
+    },
+    "Bus/Panel_133/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "6bb7d7f3eae8f323f402e9d06c23ba9cc756c6fa118786af06804d7fc220cf66"
+    },
+    "Bus/Panel_135/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "4a5a61e179fa62841288077940c629ce560ba8eea0dea469b9b81cd735a0c22b"
+    },
+    "Bus/Panel_138/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "fc5512cc742944aabca241f98e445c0379801c04d230b93bbc9c98587786dc9d"
+    },
+    "Bus/Panel_139/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "cf20fd429f969cbab3bfebc40ae511aa471be743b72fd5c82acc13a8559423bd"
+    },
+    "Bus/Panel_141/Geom": {
+      "triangle_count": 144,
+      "triangles_sha256": "431099abb57d4fa3a95149b8d14c16d0b871fb0a6d996137f6c5058ca2a1c6b8"
+    },
+    "Bus/Panel_143/Geom": {
+      "triangle_count": 76,
+      "triangles_sha256": "3797504cb04b9ec58d3c18388952a1f2a2f1ad6d69fba588ccdb6717b720f6e2"
+    },
+    "DeploymentTower/Segment_119/Geom": {
+      "triangle_count": 44,
+      "triangles_sha256": "5f036320924e7821e3931bde250f8dd72b63bc9bc35333b4a50960729eacea9a"
+    },
+    "DeploymentTower/Segment_141/Geom": {
+      "triangle_count": 104,
+      "triangles_sha256": "573ed956fa6b363cb4538f0877c82c5068334d80dba1def3bccf8acfeb30552b"
+    },
+    "ISIM/Module_004/Geom": {
+      "triangle_count": 560,
+      "triangles_sha256": "00eac80e0d2dc6ed5d46fe40f8bbb94a4ed57ec736b390a8c3092202977f7628"
+    },
+    "SolarArray/Panel_000/Geom": {
+      "triangle_count": 480,
+      "triangles_sha256": "57de3687c68bbba1d266ee7e6ab5ca0370bc262755ccc568b3def9c8b2616493"
+    },
+    "ThermalBlanket/Blanket_233/Geom": {
+      "triangle_count": 44,
+      "triangles_sha256": "7a774d27215fabf73619864661f3b149ace4d23df837d7439516cfb2b2270c1c"
+    },
+    "ThermalBlanket/Blanket_267/Geom": {
+      "triangle_count": 56,
+      "triangles_sha256": "3a7e43f49d1bc47498a07ec0582e4553d21d57db87e45ef4acbb06cc92a5c2c7"
+    },
+    "ThermalBlanket/Blanket_554/Geom": {
+      "triangle_count": 44,
+      "triangles_sha256": "73f42ecc0c96f128c18183aa9cbe22a113473194aacd5b1932052b862ffa287b"
+    },
+    "DeploymentTower/Segment_040/Geom": {
+      "triangle_count": 32,
+      "triangles_sha256": "4fff2ae693f3b0465d5314cf2692541940c180a7caf5aa95648539a6b0ba7097"
+    },
+    "DeploymentTower/Segment_051/Geom": {
+      "triangle_count": 24,
+      "triangles_sha256": "aa1a022798af8706639a026177febe2ef9d015a737b82f5a8357b314c44de83a"
+    },
+    "DeploymentTower/Segment_052/Geom": {
+      "triangle_count": 20,
+      "triangles_sha256": "0574dd5dbb5d2833badf372946df4369a68c7f7b78da28f89911a583bf1434d3"
+    },
+    "DeploymentTower/Segment_053/Geom": {
+      "triangle_count": 20,
+      "triangles_sha256": "ec1d61b6a5dc2bd3989ea15307bd0e5862a772b8bf55f9e1eff41f438da035b3"
+    },
+    "DeploymentTower/Segment_061/Geom": {
+      "triangle_count": 32,
+      "triangles_sha256": "d7cdf3257d066c04c21f84e4de25468f02884232c0963a02a620064b56921c16"
+    },
+    "DeploymentTower/Segment_062/Geom": {
+      "triangle_count": 36,
+      "triangles_sha256": "fa40f8066fd01600aa901bc5b7303b4d229c5489a0e00499c3c8ccbdfb387aec"
+    },
+    "DeploymentTower/Segment_092/Geom": {
+      "triangle_count": 36,
+      "triangles_sha256": "7ab9aabacdf3143e4529088e64450b40318288e7e5483c060f046edd4c12cb0d"
+    },
+    "DeploymentTower/Segment_101/Geom": {
+      "triangle_count": 32,
+      "triangles_sha256": "7822e98668f1793dab5f4713b14ac0b2fd9a9300abcba8c75c3fddffd929608f"
+    },
+    "ThermalBlanket/Blanket_556/Geom": {
+      "triangle_count": 375,
+      "triangles_sha256": "37e0281027734d275ec9cb505de72f1f07ceff5350b9efaff35e462ca566f42a"
+    }
+  },
+  "target_triangles_sha256": "2a3c2f1d7389809695cbb693e537547bfbe0cfe1fe236d2d7f0442943ea360ed",
+  "target_mesh_spans_sha256": "f55832328916e7cfc54fb58db20771cb6a963cc9aed57e6bd6660caa8ca948ce",
+  "classification_proxies": [
+    {
+      "proxy_id": "blanket_556_declared_narrow_gap_closure_v1",
+      "mesh_path": "ThermalBlanket/Blanket_556/Geom",
+      "triangle_count": 375,
+      "triangles_sha256": "37e0281027734d275ec9cb505de72f1f07ceff5350b9efaff35e462ca566f42a",
+      "closure_triangle_m": [
+        [
+          0.4934429101871121,
+          -0.5645509539592157,
+          7.975928875074068
+        ],
+        [
+          0.49992038362612967,
+          -0.4647983205228753,
+          8.04631713161452
+        ],
+        [
+          0.5253983226366991,
+          -0.05931007539643584,
+          8.331756377013276
+        ]
+      ],
+      "maximum_patch_area_m2": 6.121e-05,
+      "maximum_opening_width_m": 0.0002,
+      "declaration": "For assembly surface sampling only, treat this fingerprinted thermal blanket as an enclosure across its sole 0.198 mm-wide triangular gap. Do not add the triangle to rendering, ray tracing, sample proposals or G2 ground truth."
+    }
+  ],
+  "witness_sampling": {
+    "shell_directions": 96,
+    "max_proposals_per_region": 32768
+  }
+}

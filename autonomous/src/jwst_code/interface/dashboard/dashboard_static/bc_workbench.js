@@ -9,7 +9,8 @@ const descriptions=['Search and qualify a Scripted teacher','Collect varied flig
 const labels={nominal:'Inspection',hover:'Hover / Continue',abort_return:'Abort / Return',combined:'Combined'};
 const terminal=new Set(['completed','failed','cancelled','interrupted','rejected']);
 const palette=['#91cd21','#65a9ff','#e4ae65'];
-const settingsKey='jwst-bc-workbench-v12';
+const settingsKey='jwst-bc-workbench-v13';
+const draftKey='jwst-bc-sources-v1';
 const historyKey='jwst-bc-stage-history-v1';
 const taskKey=task=>task?.history_id||task?.id||'';
 const element=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls||'';if(text!==undefined)n.textContent=text;return n;};
@@ -25,6 +26,33 @@ const modelLabel=artifact=>artifact.kind==='model'
 const daggerSamples=progress=>(progress?.round_results||[]).reduce((total,round)=>total+(round.new_samples||0),0);
 const episodeSettings={collect:'episodes',dagger:'dagger_episodes',validate:'validation_episodes'};
 const episodePlanIds={collect:'bc-collection-plan',dagger:'bc-dagger-plan',validate:'bc-assessment-plan'};
+
+// Migrate only the next-run form. Saved task requests always retain their original backend and identity.
+export function newLearningDraft(defaults,saved={}){
+  return {...defaults,...saved,flight_backend:'gpu_batch',u2_handoff:false,continue_from:'',continue_from_sha256:''};
+}
+
+// Show the backend's committed progress without guessing which checkpoint its loader can recover.
+export function recoveryLines(recovery){
+  if(!recovery)return ['Saved progress is not available for this record.'];
+  const lines=[];
+  if(recovery.completed_stages?.length)lines.push('Completed steps: '+recovery.completed_stages.map(
+    stage=>titles[stages.indexOf(stage)]||stage).join(', '));
+  if(recovery.stage)lines.push('Resume step: '+(titles[stages.indexOf(recovery.stage)]||recovery.stage));
+  if(recovery.cases?.total)lines.push(`Committed flight cases: ${recovery.cases.completed} / ${recovery.cases.total}`);
+  for(const saved of recovery.training||[]){
+    const label=[saved.round!=null?`DAgger round ${saved.round}`:'',saved.trial!=null?`Trial ${saved.trial+1}`:'']
+      .filter(Boolean).join(' · ')||'Training';
+    const point=saved.saved_epoch!=null?`Saved epoch ${saved.saved_epoch}`:'No completed epoch saved';
+    const current=saved.current_epoch!=null?` · Last reported epoch ${saved.current_epoch}`:'';
+    const selected=saved.selected==='previous'?' · Previous valid checkpoint':saved.selected==='initialization'?' · Saved initialization':'';
+    const time=saved.saved_at?` · ${new Date(saved.saved_at*1000).toLocaleString('en-US')}`:'';
+    lines.push(`${label} · ${point}${current}${selected}${time}`);
+  }
+  if(recovery.restart_scope)lines.push(recovery.restart_scope);
+  if(recovery.reason)lines.push(recovery.reason);
+  return lines;
+}
 
 // Snap presentation values to the backend's permitted totals; scenario sampling stays in Python.
 export function episodeCountValue(value,plan,previousPlan=null){
@@ -44,7 +72,7 @@ export function stageMonitor(task,stage) {
     task?.stages?.includes(stage)&&!terminal.has(task.state)?'waiting':'not_started';
   const names={not_started:'Not started',waiting:'Waiting for earlier steps',submitting:'Submitting…',
     queued:'Queued',starting:'Starting worker',preparing:'Preparing GPU resources',measuring:'Measuring GPU resources',running:'Running',
-    cancelling:'Cancelling…',cancelled:'Cancelled',completed:'Completed',failed:'Failed',rejected:'Rejected',
+    cancelling:'Stopping…',cancelled:'Stopped',completed:'Completed',failed:'Failed',rejected:'Rejected',
     interrupted:'Interrupted',submission_unknown:'Submission needs checking'};
   const view={state,title:names[state]||state,lines:[],details:[],elapsed:null,error:null};
   if(current!==stage)return view;
@@ -53,7 +81,7 @@ export function stageMonitor(task,stage) {
   if(['submitting','queued','starting','preparing','measuring','cancelling','submission_unknown'].includes(state)) {
     view.lines=[{submitting:'Sending the job request.',queued:'Waiting for the allocated worker to start.',
       starting:'Loading this step in the allocated worker.',preparing:'Preparing resources for this step.',measuring:'Measuring the workload before this step starts.',
-      cancelling:'Waiting for the server to confirm. Saved results are retained.',
+      cancelling:'Finishing checkpoint-safe work before the job stops. Committed progress is retained.',
       submission_unknown:'Check the job log before submitting again.'}[state]];
     return view;
   }
@@ -61,6 +89,8 @@ export function stageMonitor(task,stage) {
   if(stage==='optimize') {
     const trials=task.optimize_progress?.trials||[];
     view.lines.push(`Parameter sets completed: ${trials.filter(t=>t.result).length} / ${options.trials??'—'}`);
+    const pending=trials.filter(t=>!t.result);
+    if(pending.length>1)view.lines.push(`Parameter sets running: ${pending.map(t=>t.index+1).join(', ')}`);
     if(flight?.label)view.lines.push(flight.label.startsWith('Parameter set ')?`${flight.label} / ${options.trials??'—'}`:flight.label);
   } else if(stage==='collect') {
     const saved=(task.collect_progress?.episodes||[]).filter(e=>e.qualified&&e.completed).length;
@@ -79,6 +109,7 @@ export function stageMonitor(task,stage) {
       if(active.length)view.lines.push(trainingLine(active[0]));
       else if(progress)view.lines.push(`Epoch ${progress.epoch} / ${progress.epochs}`);
       if(Number.isFinite(progress?.best_validation_mse))view.lines.push(`Best validation loss: ${number(progress.best_validation_mse,6)}`);
+      if(progress?.training_data_device)view.lines.push(`Training data: ${progress.training_data_device==='cuda'?'GPU resident':'CPU staging'} · Training: ${progress.device||'—'}`);
     }
   } else if(stage==='dagger') {
     const progress=task.dagger_progress;
@@ -112,7 +143,11 @@ export class BCWorkbench {
     this.cancelRequested=new Set();
     this.data={tasks:[],artifacts:[],can_launch:false};this.selections={};this.settings={};this.charts={};
     this.episodePlans={};this.episodeSources={};this.episodeAdjustments={};
+    this.drafts={initialization:{mode:'scratch',model:'',path:''},artifacts:{}};
+    this.recoveryChecks=new Map();this.recoveryChecking=new Set();this.historyFilters={};
     try{this.selections=JSON.parse(localStorage.getItem(historyKey)||'{}');}catch{}
+    try{const saved=JSON.parse(localStorage.getItem(draftKey)||'{}');
+      this.drafts={initialization:{...this.drafts.initialization,...saved.initialization},artifacts:saved.artifacts||{}};}catch{}
     this.node=element('section','bc-workbench');this.node.id='bc-workbench';this.node.hidden=true;
     root.querySelector('.ja-content').prepend(this.node);
     this.mission=root.querySelector('#ja-mission');this.missionAnchor=document.createComment('Shared flight workspace');
@@ -144,10 +179,16 @@ export class BCWorkbench {
         <span class="bc-badge">AUTOML · GROUND TRUTH</span></header>
       <div class="bc-toolbar"><div class="bc-pipeline"><label>Start at <select id="bc-start-at" aria-label="Pipeline starting step"></select></label>
           <label class="bc-check"><input type="checkbox" data-setting="dagger_enabled"> Include DAgger</label>
-          <label class="bc-check" for="bc-u2-handoff"><input type="checkbox" id="bc-u2-handoff"> Export U2 handoff package</label>
           <button class="bc-primary" data-action="all">Run remaining steps →</button>
-          <button class="bc-secondary bc-cancel" data-action="cancel" disabled>Cancel job</button></div>
+          <button class="bc-secondary bc-cancel" data-action="cancel" disabled>Stop and keep progress</button></div>
           <div id="bc-active-status" role="status" aria-live="polite"></div></div>
+      <div class="bc-execution"><span id="bc-execution-label">GPU batch flights · CUDA training</span>
+        <label class="bc-field">Environments per batch<input type="number" min="1" max="256" data-setting="batch_environments"></label>
+      </div>
+      <details class="bc-artifacts"><summary>Advanced execution and checkpoints</summary><div class="bc-fields">
+        <label class="bc-field">Training data<select data-setting="training_data_device"><option value="auto">Automatic</option><option value="cpu">CPU staging</option><option value="cuda">GPU resident</option></select></label>
+        <label class="bc-field">Save every N completed epochs<input type="number" min="1" max="100" data-setting="checkpoint_every"></label>
+      </div></details>
       <div class="bc-feedback" id="bc-message" role="status" aria-live="polite">Loading learning settings…</div>
       <nav class="bc-steps" aria-label="Learning workflow steps"></nav>
       <div class="bc-context"><span id="bc-inheritance">Each step saves a reusable result.</span>
@@ -178,12 +219,21 @@ export class BCWorkbench {
         comparisons.setAttribute('aria-label','Recorded flight batch');
         comparisons.addEventListener('change',()=>this.render());history.append(comparisons);
       }
-      history.append(element('span','bc-muted','History'),select,log);
+      const resume=element('button','bc-secondary','Resume saved run');resume.dataset.action='resume';
+      resume.dataset.resumeStage=stage;resume.disabled=true;
+      const filter=element('label','bc-check');const check=document.createElement('input');
+      check.type='checkbox';check.dataset.recoverableStage=stage;filter.append(check,document.createTextNode('Recoverable only'));
+      history.append(element('span','bc-muted','History'),select,filter,log,resume);
       const results=panel.querySelector('.bc-results');results.prepend(history);
       const saved=element('p','bc-muted bc-path');saved.dataset.resultPath=stage;history.after(saved);
+      const recovery=element('details','bc-recovery');recovery.dataset.recoveryStage=stage;
+      recovery.append(element('summary','','Saved progress'),element('div','bc-recovery-lines'));
+      const recheck=element('button','bc-link','Check saved progress');recheck.dataset.action='recovery-check';
+      recheck.dataset.resumeStage=stage;recovery.append(recheck);
+      saved.after(recovery);
       const delivery=element('div','bc-muted');delivery.dataset.deliveryPackages=stage;saved.after(delivery);
       const launch=panel.querySelector('.bc-launch');launch.dataset.label=launch.textContent;
-      const cancel=element('button','bc-secondary bc-cancel','Cancel job');
+      const cancel=element('button','bc-secondary bc-cancel','Stop and keep progress');
       cancel.dataset.action='cancel';cancel.dataset.cancelStage=stage;cancel.disabled=true;launch.after(cancel);
       const monitor=element('section','bc-job-monitor');monitor.setAttribute('aria-label',`${titles[i]} job progress`);
       monitor.innerHTML='<strong class="bc-monitor-state" role="status" aria-live="polite">Not started</strong><div class="bc-monitor-lines"></div><p class="bc-monitor-elapsed"></p><p class="bc-monitor-error" role="alert" hidden></p><details class="bc-monitor-details" hidden><summary>Details</summary><ul></ul></details><button class="bc-link" data-action="log" data-monitor-log disabled>View log</button>';
@@ -191,7 +241,7 @@ export class BCWorkbench {
     });
     this.addSelect('optimize','scene','Run scene',[['jwst','JWST · Group 1'],['roman','Roman · Group 1'],['solar','Solar · Group 1'],['simple','Simple']]);
     const dynamics=element('label','bc-solar-dynamics');dynamics.hidden=true;
-    dynamics.innerHTML='<input type="checkbox" data-setting="solar_dynamics"> Solar orbital dynamics';
+    dynamics.innerHTML='<input type="checkbox" data-setting="solar_dynamics"> <span id="bc-solar-dynamics-label">Solar orbital dynamics</span>';
     this.fields('optimize').append(dynamics);
     const scenarioSection=element('div','bc-scenario-settings'),scenarioHeading=element('div','bc-scenario-heading');
     const scenarioTitle=element('span','','Mission scenarios');scenarioTitle.id='bc-scenarios-title';
@@ -203,6 +253,10 @@ export class BCWorkbench {
     const teacherValidation=element('p','bc-muted');teacherValidation.id='bc-teacher-validation-plan';
     this.fields('optimize').append(teacherValidation);
     this.addSlider('optimize','trials','Parameter sets to test',1,500,1,'sets');
+    this.addSlider('optimize','search_batch_size','Parameter batch size',1,8,1,'sets');
+    const searchNote=element('p','bc-muted','1 proposes one parameter set at a time; its flights still use GPU batching. 2–8 proposes several sets together.');
+    const searchAdvanced=element('details','bc-artifacts');searchAdvanced.append(element('summary','','Advanced search'),
+      this.$('[data-setting="search_batch_size"]').closest('label'),searchNote);this.fields('optimize').append(searchAdvanced);
     this.fields('optimize').append(element('div','bc-inherit-card','One set contains every searched parameter and flies all selected scenarios. One set tests the starting values; larger totals compare AutoML proposals.'));
     this.addSlider('optimize','steps','Steps per episode',6000,24000,1000,'steps');
     this.fields('optimize').append(element('p','bc-muted','Base steps per episode. Actual maneuver steps are added automatically.'));
@@ -222,6 +276,9 @@ export class BCWorkbench {
     this.addSlider('train','shortlist','Candidates for flight selection',1,10,1,'models');
     this.addSlider('train','epochs','Maximum epochs',1,500,1,'epochs');
     const trainingNote=element('div','bc-inherit-card');trainingNote.id='bc-training-mode-note';this.fields('train').append(trainingNote);
+    const initialization=element('details','bc-artifacts');initialization.id='bc-initialization';
+    initialization.innerHTML='<summary>Advanced single-model initialization</summary><p class="bc-muted" id="bc-initialization-note">Creates a new single-model experiment. To continue an interrupted AutoML search, select its History record and use Resume.</p><label class="bc-field">Start model<select data-initialization="mode"><option value="scratch">Train from scratch</option><option value="model">Use a saved model</option><option value="path">Use an existing model path</option></select></label><label class="bc-field" data-initialization-field="model" hidden>Saved model<select data-initialization="model"></select></label><label class="bc-field" data-initialization-field="path" hidden>Model directory or policy file<input type="text" data-initialization="path" placeholder="Existing model path"></label>';
+    this.fields('train').append(initialization);
     this.addArtifact('dagger','model','Starting BC model');
     this.addCheck('dagger','dagger_enabled','Include DAgger in remaining steps');
     this.addSlider('dagger','dagger_rounds','DAgger rounds',1,10,1,'rounds');
@@ -241,6 +298,11 @@ export class BCWorkbench {
     const pipelinePlan=element('p','bc-muted');pipelinePlan.id='bc-pipeline-plan';
     this.$('.bc-toolbar').after(pipelinePlan);
     const live=element('button','bc-secondary');live.dataset.action='live';live.textContent='Open BC live flight ↗';this.fields('validate').append(live);
+    const handoff=element('label','bc-check');handoff.innerHTML='<input type="checkbox" id="bc-u2-handoff"> Export U2 during live flight';
+    this.fields('validate').append(handoff);
+    const compatibility=element('details','bc-artifacts');compatibility.id='bc-cpu-compatibility';
+    compatibility.innerHTML='<summary>Advanced CPU compatibility check</summary><p class="bc-muted">Check the selected saved model on CPU physics in a separate job.</p><button class="bc-secondary" data-action="compatibility">Check selected model on CPU</button><p class="bc-muted" id="bc-compatibility-status">Not checked</p><button class="bc-link" data-action="compatibility-result" hidden>View compatibility result</button>';
+    this.panel('validate').querySelector('.bc-result-body').append(compatibility);
     const allocation=this.root.querySelector('#ja-gpu-resources').cloneNode(true);allocation.removeAttribute('id');
     allocation.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
     allocation.querySelector('.ja-gpu-default').textContent='Default: automatic';
@@ -317,13 +379,18 @@ export class BCWorkbench {
     if(enabled){this.$('#bc-live-slot').append(this.flightHistory,this.mission);this.selectStage(this.stage);this.refresh();}
     else {this.historyAnchor.after(this.flightHistory);this.missionAnchor.after(this.mission);delete this.root.dataset.bcStage;}
   }
-  selectStage(stage){if(!stages.includes(stage))return;this.stage=stage;this.root.dataset.bcStage=stage;this.node.querySelectorAll('[data-stage]').forEach(n=>n.hidden=n.dataset.stage!==stage);this.node.querySelectorAll('[data-step]').forEach(n=>{n.setAttribute('aria-current',n.dataset.step===stage?'step':'false');});this.navigation.forEach((n,i)=>n.dataset.bcActive=String(stages[i]===stage));this.$('#bc-start-at').value=stage;this.renderPipelinePlan();this.lock();this.renderMonitors();}
-  persist(){try{localStorage.setItem(settingsKey,JSON.stringify(this.settings));}catch{} }
+  selectStage(stage){if(!stages.includes(stage))return;this.stage=stage;this.root.dataset.bcStage=stage;this.node.querySelectorAll('[data-stage]').forEach(n=>n.hidden=n.dataset.stage!==stage);this.node.querySelectorAll('[data-step]').forEach(n=>{n.setAttribute('aria-current',n.dataset.step===stage?'step':'false');});this.navigation.forEach((n,i)=>n.dataset.bcActive=String(stages[i]===stage));this.$('#bc-start-at').value=stage;this.renderPipelinePlan();this.lock();this.renderMonitors();void this.verifyRecovery(stage);}
+  persist(){try{localStorage.setItem(settingsKey,JSON.stringify(newLearningDraft({},this.settings)));
+    localStorage.setItem(draftKey,JSON.stringify(this.drafts));}catch{} }
   formSettings(){return this.activeTask()?.settings||this.settings;}
   renderSettings(){
     // Running requests are read-only; keep the user's next-run draft and history selections intact.
     const settings=this.formSettings();
-    this.$('.bc-solar-dynamics').hidden=settings.scene!=='solar';
+    const gpuDraft=settings.flight_backend==='gpu_batch';
+    this.$('.bc-solar-dynamics').hidden=settings.scene!=='solar'||(gpuDraft&&!settings.solar_dynamics);
+    this.$('#bc-solar-dynamics-label').textContent=gpuDraft&&settings.solar_dynamics
+      ?'Saved Solar dynamics is unsupported for GPU batch flights. Uncheck to start a new run.'
+      :'Solar orbital dynamics';
     this.node.querySelectorAll('[data-setting]').forEach(n=>{
       const value=settings[n.dataset.setting];
       if(n.type==='checkbox')n.checked=!!value;else n.value=value??'';
@@ -332,19 +399,26 @@ export class BCWorkbench {
       const value=settings[n.dataset.range];n.value=n.dataset.log==='true'?Math.log10(value):value;
     });
     this.node.querySelectorAll('[data-scenario]').forEach(n=>n.checked=settings.scenarios?.includes(n.dataset.scenario));
+    const execution=this.$('#bc-execution-label');
+    if(execution)execution.textContent=settings.flight_backend==='process'
+      ?'CPU physics flights · recorded job settings':'GPU batch flights · CUDA training';
   }
   applySettings(settings){
     this.settings={training_automl:true,dagger_enabled:false,dagger_rounds:1,dagger_episodes:4,
-      dagger_epochs:100,...structuredClone(settings)};
+      dagger_epochs:100,...newLearningDraft({},structuredClone(settings))};
     this.episodePlans={};this.episodeSources={};this.episodeAdjustments={};
     this.settings.parameter_space={};this.settings.training_space={};this.settings.patience=15;
     this.settings.collection_rounds=3;this.settings.history_steps=4;delete this.settings.startup_trials;
     this.renderSettings();
-    this.renderOptimization();this.renderTraining();this.renderSchedule();this.renderEpisodePlans();this.lock();
+    this.renderOptimization();this.renderTraining();this.renderInitialization();this.renderSchedule();this.renderEpisodePlans();this.lock();
   }
   input(event){
     const n=event.target;
     if(n.id==='bc-u2-handoff'){this.setHandoff(n.checked);return;}
+    if(n.dataset.initialization){
+      this.drafts.initialization[n.dataset.initialization]=n.value;
+      this.persist();this.renderInitialization();this.lock();return;
+    }
     if(n.dataset.range){
       const value=n.dataset.log==='true'?10**Number(n.value):Number(n.value);
       this.settings[n.dataset.range]=Number(value.toPrecision(6));
@@ -360,34 +434,46 @@ export class BCWorkbench {
       this.settings.scenarios=[...this.node.querySelectorAll('[data-scenario]:checked')].map(n=>n.dataset.scenario);
     }else return;
     if(n.dataset.setting==='scene'){
-      this.$('.bc-solar-dynamics').hidden=this.settings.scene!=='solar';
-      if(this.settings.scene!=='solar'){this.settings.solar_dynamics=false;this.$('[data-setting="solar_dynamics"]').checked=false;}
+      if(this.settings.scene!=='solar')this.settings.solar_dynamics=false;
       this.settings.parameter_space={};this.renderOptimization();
     }
+    if(['scene','solar_dynamics'].includes(n.dataset.setting))this.renderSettings();
     const key=n.dataset.setting||n.dataset.range;
     if(n.dataset.scenario||Object.values(episodeSettings).includes(key)){
       this.episodeAdjustments[key]='';
       this.renderEpisodePlans(n.type==='number'?key:null);this.lock();
     }
     this.persist();
-    if(['wall_time_override','training_automl','dagger_enabled'].includes(n.dataset.setting)){this.renderTraining();this.lock();}
+    if(['wall_time_override','training_automl','dagger_enabled'].includes(n.dataset.setting)){this.renderTraining();this.renderInitialization();this.lock();}
     if(key==='trials')this.render();
     if(n.dataset.setting==='steps'||n.dataset.range==='steps')this.renderSchedule();
     if(['dagger_rounds','dagger_enabled','dagger_epochs','epochs'].includes(key))this.renderPipelinePlan();
   }
   change(event){
     const n=event.target;
-    if(n.dataset.history){this.selections[n.dataset.history]=n.value;this.persistHistory();this.$('#bc-worker-log').hidden=true;this.render();}
+    if(n.dataset.history){this.selections[n.dataset.history]=n.value;this.persistHistory();this.$('#bc-worker-log').hidden=true;this.render();void this.verifyRecovery(n.dataset.history);}
+    if(n.dataset.recoverableStage){
+      const stage=n.dataset.recoverableStage;this.historyFilters[stage]=n.checked;
+      if(n.checked&&!this.recovery(this.task(stage))?.available){
+        const task=this.data.tasks.find(t=>t.stages?.includes(stage)&&this.recovery(t)?.available);
+        this.selections[stage]=taskKey(task);
+      }
+      this.render();void this.verifyRecovery(stage);
+    }
     if(n.id==='bc-start-at')this.selectStage(n.value);
     if(n.dataset.artifact==='teacher')this.renderTeacher();
     if(n.dataset.artifact==='model')this.renderTraining();
     if(n.dataset.artifact||Object.values(episodeSettings).includes(n.dataset.setting)){
+      if(n.dataset.artifact&&this.drafts)this.drafts.artifacts[n.dataset.artifactStage+':'+n.dataset.artifact]=n.value;
       this.renderEpisodePlans();this.persist();this.lock();
+      if(n.dataset.artifact==='model')this.renderCompatibility();
     }
   }
   async click(event){const n=event.target.closest('button');if(!n||n.disabled)return;if(n.dataset.step){this.selectStage(n.dataset.step);return;}const a=n.dataset.action;if(!a)return;
-    if(a==='reset'){this.applySettings(this.defaults);this.setHandoff(this.defaults.u2_handoff===true);this.persist();this.message('Learning settings restored. Saved results are unchanged.');return;}
-    if(a==='export'){const settings={...this.settings,u2_handoff:this.getHandoff()};const blob=new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='bc_workflow_settings.json';link.click();URL.revokeObjectURL(url);return;}
+    if(a==='reset'){this.drafts={initialization:{mode:'scratch',model:'',path:''},artifacts:{}};this.applySettings(this.defaults);this.persist();this.message('Learning settings restored. Saved results are unchanged.');return;}
+    if(a==='export'){const settings={...newLearningDraft({},this.settings),...this.continuationSettings(this.stage)};const blob=new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='bc_workflow_settings.json';link.click();URL.revokeObjectURL(url);return;}
+    if(a==='compatibility-result'){this.selections.validate=n.dataset.taskId;this.persistHistory();this.render();return;}
+    if(a==='recovery-check'){void this.verifyRecovery(n.dataset.resumeStage,true);return;}
     const launching=stages.includes(a)||a==='all',cancelTask=a==='cancel'?this.activeTask():null;
     if(launching){const stage=a==='all'?this.$('#bc-start-at').value:a;
       const planned=a==='all'?stages.slice(stages.indexOf(stage)).filter(step=>step!=='dagger'||this.settings.dagger_enabled||stage==='dagger'):[stage];
@@ -395,16 +481,34 @@ export class BCWorkbench {
     if(cancelTask)this.cancelRequested.add(cancelTask.id);
     this.busy=true;this.lock();this.renderMonitors();try{
       if(a==='import'){await this.request('/api/learning/import',{kind:this.$('#bc-import-kind').value,path:this.$('#bc-import-path').value.trim()});this.message('Result imported. It is available in the source selectors.');}
-      else if(a==='cancel'){if(!cancelTask)throw Error('No active learning job.');await this.request('/api/learning/cancel',{id:taskKey(cancelTask)});this.message('Cancellation requested. Completed artifacts are retained.');}
+      else if(a==='cancel'){if(!cancelTask)throw Error('No active learning job.');await this.request('/api/learning/cancel',{id:taskKey(cancelTask)});this.message('Stop requested. Committed progress is retained; unfinished work may be repeated on Resume.');}
+      else if(a==='resume'){
+        const task=this.task(n.dataset.resumeStage);if(!task)throw Error('Choose a saved run.');
+        const value=await this.request('/api/learning/resume',{id:taskKey(task)});
+        for(const stage of value.stages)this.selections[stage]=taskKey(value);
+        this.persistHistory();this.message('Resuming saved work with its original settings.');
+      }
+      else if(a==='compatibility'){
+        const model=this.inputs('validate').model;if(!model)throw Error('Choose a saved model first.');
+        const settings=Object.fromEntries(['gpu_slices','wall_minutes','wall_time_override','validation_episodes']
+          .filter(key=>this.settings[key]!==undefined).map(key=>[key,this.settings[key]]));
+        const value=await this.request('/api/learning/compatibility',{inputs:{model},settings});
+        this.data.tasks=[value,...this.data.tasks.filter(t=>taskKey(t)!==taskKey(value))];
+        this.message('CPU compatibility check submitted. Its result is saved separately.');
+      }
       else if(a==='log'){const id=n.dataset.taskId||taskKey(this.task());if(!id)throw Error('No job log is available.');const result=await this.request(`/api/learning/${id}/log`);this.$('#bc-worker-log').textContent=result.text;this.$('#bc-worker-log').hidden=false;this.$('#bc-worker-log').scrollIntoView({behavior:'smooth',block:'center'});}
       else if(a==='live'){const path=this.inputs('validate').model;if(!path)throw Error('Choose a trained model or import its result directory.');this.onFlight(await this.request('/api/learning/playback',{path,u2_handoff:this.getHandoff()}));this.mission.scrollIntoView({behavior:'smooth'});}
       else{const stage=a==='all'?this.$('#bc-start-at').value:a;
         const pipeline=a==='all'||stage==='optimize'?this.pipelinePlan(stage,a==='all'):null;
         if(pipeline?.error)throw Error(pipeline.error);
+        const settings={...newLearningDraft({},pipeline?.settings||this.settings),...this.continuationSettings(stage,true)};
         const value=await this.request('/api/learning',{stage,run_all:a==='all',
-          settings:{...(pipeline?.settings||this.settings),u2_handoff:this.getHandoff()},inputs:this.inputs(stage)});
+          settings,inputs:this.inputs(stage)});
         for(const step of value.stages)this.selections[step]=taskKey(value);
         this.persistHistory();this.data.tasks=[value,...this.data.tasks.filter(t=>taskKey(t)!==taskKey(value))];
+        if(stage==='train'&&this.settings.training_automl===false){
+          this.drafts.initialization={mode:'scratch',model:'',path:''};this.renderInitialization();this.persist();
+        }
         this.pendingTask=null;this.message('Job submitted. Live status appears below the controls.');}
     }catch(error){if(cancelTask)this.cancelRequested.delete(cancelTask.id);if(launching)this.pendingTask={...this.pendingTask,state:'failed',error:error.message,elapsed_seconds:0};this.message(error.message,true);}finally{this.busy=false;await this.refresh();this.lock();this.renderMonitors();}}
   inputs(stage=this.stage){
@@ -420,23 +524,77 @@ export class BCWorkbench {
     if(stage==='validate')delete inputs.dataset;
     return inputs;
   }
+  continuationSettings(stage,required=false){
+    const draft=this.drafts?.initialization||{},mode=draft.mode;
+    const path=stage==='train'&&this.settings.training_automl===false&&['model','path'].includes(mode)
+      ?String(draft[mode]||'').trim():'';
+    if(required&&stage==='train'&&this.settings.training_automl===false&&['model','path'].includes(mode)&&!path)
+      throw Error('Choose the model used to initialize this new experiment, or select Train from scratch.');
+    return {continue_from:path,continue_from_sha256:''};
+  }
+  renderInitialization(){
+    const draft=this.drafts?.initialization;if(!draft)return;
+    const automatic=this.formSettings().training_automl!==false;
+    const models=this.data.artifacts.filter(a=>a.kind==='model'),select=this.$('[data-initialization="model"]');
+    select.replaceChildren(new Option('Choose a saved model',''),...models.map(a=>new Option(modelLabel(a)+' · '+a.path,a.path)));
+    if(draft.model&&!models.some(a=>a.path===draft.model))select.append(new Option('Saved model unavailable · '+draft.model,draft.model));
+    this.node.querySelectorAll('[data-initialization]').forEach(n=>n.value=draft[n.dataset.initialization]||'');
+    this.node.querySelectorAll('[data-initialization-field]').forEach(n=>n.hidden=n.dataset.initializationField!==draft.mode);
+    this.$('#bc-initialization-note').textContent=automatic
+      ?'AutoML starts a new search. To continue a saved search, select its History record and use Resume. Turn off AutoML to initialize a new single-model experiment.'
+      :'Creates a new experiment with a fresh optimizer. Model compatibility is checked before submission. Use History → Resume to continue an existing task.';
+  }
+  renderCompatibility(){
+    const model=this.inputs('validate').model,node=this.$('#bc-compatibility-status');
+    if(!node)return;
+    const task=this.data.tasks.find(task=>task.purpose==='cpu_compatibility'&&
+      (task.inputs?.model?.path||task.inputs?.model)===model);
+    node.textContent=!model?'Choose a saved model.':task
+      ?`${stageMonitor(task,'validate').title} · ${new Date(task.created_at*1000).toLocaleString('en-US')}`:'Not checked';
+    const button=this.$('[data-action="compatibility-result"]');button.hidden=!task;button.dataset.taskId=taskKey(task);
+  }
   persistHistory(){try{localStorage.setItem(historyKey,JSON.stringify(this.selections));}catch{} }
+  recovery(task){
+    if(!task)return null;
+    const checked=this.recoveryChecks?.get(taskKey(task));
+    return checked?.state===task.state&&checked.signature===JSON.stringify(task.recovery)?checked.result:task.recovery;
+  }
+  async verifyRecovery(stage,force=false){
+    const task=this.task(stage),id=taskKey(task),recovery=this.recovery(task);
+    if(!task||(!force&&(!recovery?.available||recovery.verified))||this.recoveryChecking?.has(id))return;
+    this.recoveryChecking.add(id);this.lock();
+    try{
+      const result=await this.request('/api/learning/recovery',{id});
+      this.recoveryChecks.set(id,{state:task.state,signature:JSON.stringify(task.recovery),result});
+    }catch(error){
+      this.recoveryChecks.set(id,{state:task.state,signature:JSON.stringify(task.recovery),
+        result:{...recovery,available:false,verified:true,reason:error.message}});
+    }finally{this.recoveryChecking.delete(id);this.renderHistories();this.lock();}
+  }
   task(stage=this.stage){
     const available=this.data.tasks.filter(t=>t.stages?.includes(stage));
     const selected=this.selections[stage];
-    return selected===undefined?available[0]:available.find(t=>taskKey(t)===selected);
+    return selected===undefined?available.find(t=>t.purpose!=='cpu_compatibility'):available.find(t=>taskKey(t)===selected);
   }
   renderHistories(){
     for(const stage of stages){
-      const available=this.data.tasks.filter(t=>t.stages?.includes(stage));
-      if(this.selections[stage]===undefined&&available.length)this.selections[stage]=taskKey(available[0]);
+      const available=this.data.tasks.filter(t=>t.stages?.includes(stage)&&
+        (!this.historyFilters[stage]||this.recovery(t)?.available));
+      if(this.selections[stage]===undefined&&available.length)this.selections[stage]=taskKey(
+        available.find(t=>t.purpose!=='cpu_compatibility'));
       const select=this.$(`[data-history="${stage}"]`),selected=this.selections[stage]||'';
       select.replaceChildren(new Option('Configured settings', ''),...available.map(task=>new Option(
-        `${new Date(task.created_at*1000).toLocaleString('en-US')} · ${task.source||'Dashboard'} · ${stageMonitor(task,stage).title}`,taskKey(task))));
-      if(selected&&!available.some(t=>taskKey(t)===selected))select.append(new Option('Saved record unavailable',selected));
+        `${new Date(task.created_at*1000).toLocaleString('en-US')} · ${task.purpose==='cpu_compatibility'?'CPU compatibility':task.source||'Dashboard'} · ${stageMonitor(task,stage).title}${this.recovery(task)?.available?' · Recoverable':''}`,taskKey(task))));
+      if(selected&&!available.some(t=>taskKey(t)===selected))select.append(new Option(
+        this.task(stage)?'Selected record · not recoverable':'Saved record unavailable',selected));
       select.value=selected;
       const task=this.task(stage),log=this.$(`[data-history-log="${stage}"]`);
       log.dataset.taskId=taskKey(task);
+      const recovery=this.$(`[data-recovery-stage="${stage}"]`);recovery.hidden=!task;
+      recovery.querySelector('.bc-recovery-lines').replaceChildren(...recoveryLines(this.recovery(task))
+        .map(line=>element('p','bc-muted',line)));
+      recovery.querySelector('summary').textContent=this.recoveryChecking.has(taskKey(task))?'Checking saved progress…':'Saved progress';
+      if(task&&terminal.has(task.state)&&task.state!=='completed')recovery.open=true;
       const path=this.$(`[data-result-path="${stage}"]`);
       const artifact={optimize:'teacher',collect:'dataset',train:'model',dagger:'model',validate:'model'}[stage];
       path.textContent=task?(task.stage_artifacts?.[stage]?.[artifact]?.path||task.artifacts?.[artifact]?.path||`${task.folder||task.directory}/${stage}`):
@@ -457,15 +615,43 @@ export class BCWorkbench {
   }
   monitorTask(){const task=this.pendingTask||this.activeTask()||this.task();return task&&this.cancelRequested.has(task.id)&&!terminal.has(task.state)?{...task,state:'cancelling'}:task;}
   message(message,error=false){this.$('#bc-message').textContent=message;this.$('#bc-message').classList.toggle('bc-error',error);}
-  async refresh(){if(this.polling)return;this.polling=true;try{this.data=await this.request('/api/learning');for(const task of this.data.tasks)if(terminal.has(task.state))this.cancelRequested.delete(task.id);const gpuMax=this.data.gpu_limits?.partitions?.batch?.max_slices_per_job;if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}if(!this.defaults){this.defaults=this.data.settings;let saved={};try{saved=JSON.parse(localStorage.getItem(settingsKey)||localStorage.getItem('jwst-bc-workbench-v10')||'{}');}catch{}this.applySettings({...this.defaults,...saved});this.message('Choose a step. Existing results can be reused without running earlier steps.');}this.render();if(this.data.history_errors?.length)this.message('Some history could not be read: '+this.data.history_errors.join('; '),true);}catch(error){this.message(error.message,true);}finally{this.polling=false;}}
+  async refresh(){
+    if(this.polling)return;this.polling=true;
+    try{
+      this.data=await this.request('/api/learning');
+      for(const task of this.data.tasks)if(terminal.has(task.state))this.cancelRequested.delete(task.id);
+      const gpuMax=this.data.gpu_limits?.partitions?.batch?.max_slices_per_job;
+      if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}
+      if(!this.defaults){
+        this.defaults=this.data.settings;let saved={};
+        try{saved=JSON.parse(localStorage.getItem(settingsKey)||localStorage.getItem('jwst-bc-workbench-v12')||
+          localStorage.getItem('jwst-bc-workbench-v10')||'{}');}catch{}
+        this.applySettings(newLearningDraft(this.defaults,saved));
+        this.message('Choose a step, or select a saved task in History to continue.');
+      }
+      this.render();void this.verifyRecovery(this.stage);
+      if(this.data.history_errors?.length)this.message('Some history could not be read: '+this.data.history_errors.join('; '),true);
+    }catch(error){this.message(error.message,true);}finally{this.polling=false;}
+  }
   lock(){
     const active=this.activeTask(),settings=this.formSettings(),locked=this.busy||!!active||!this.defaults;
+    this.node.querySelectorAll('[data-action="resume"]').forEach(n=>{
+      const task=this.task(n.dataset.resumeStage);
+      const recovery=this.recovery(task);
+      n.disabled=locked||!this.data.can_launch||this.isFlightActive()||!recovery?.available||this.recoveryChecking?.has(taskKey(task));
+      n.title=recovery?.reason||'Continue this task with its saved settings and latest valid checkpoint.';
+    });
+    this.node.querySelectorAll('[data-action="recovery-check"]').forEach(n=>n.disabled=this.busy||
+      !!active||!this.task(n.dataset.resumeStage)||this.recoveryChecking?.has(taskKey(this.task(n.dataset.resumeStage))));
     const current=active?.stage||active?.gpu_preparation?.stage||active?.stages?.[0];
     this.node.querySelectorAll('[data-setting],[data-range],[data-scenario],[data-artifact],#bc-start-at').forEach(n=>n.disabled=locked);
+    this.node.querySelectorAll('[data-initialization]').forEach(n=>n.disabled=locked||settings.training_automl!==false);
     for(const key of ['training_trials','shortlist'])this.node.querySelectorAll(`[data-setting="${key}"],[data-range="${key}"]`).forEach(n=>n.disabled=locked||settings.training_automl===false);
     this.$('[data-setting="wall_minutes"]').disabled=locked||!settings.wall_time_override;
     this.$('.ja-gpu-default').hidden=!!settings.wall_time_override;
     this.node.querySelectorAll('.bc-launch,[data-action="all"],[data-action="live"]').forEach(n=>n.disabled=locked||!this.data.can_launch||this.isFlightActive());
+    const compatibility=this.$('[data-action="compatibility"]');
+    if(compatibility)compatibility.disabled=locked||!this.data.can_launch||this.isFlightActive()||!this.inputs('validate').model;
     for(const [stage,key] of Object.entries(episodeSettings)){
       const source=this.episodeSources?.[stage],plan=source?.plan;
       const available=!!plan?.allocations?.[String(this.settings[key])];
@@ -514,12 +700,14 @@ export class BCWorkbench {
     this.renderHistories();
     let task=this.task('optimize');
     this.node.querySelectorAll('[data-artifact]').forEach(n=>{
-      const old=n.value,kind=n.dataset.artifact,available=this.data.artifacts.filter(a=>a.kind===kind);
+      const old=n.value||this.drafts?.artifacts[n.dataset.artifactStage+':'+n.dataset.artifact]||'',kind=n.dataset.artifact,
+        available=this.data.artifacts.filter(a=>a.kind===kind);
       n.replaceChildren(new Option(available.length?'Use latest: '+modelLabel(available[0]):'No saved '+kind+' yet',''),
         ...available.map(a=>new Option(modelLabel(a)+' · '+a.path,a.path)));
       if(old&&!available.some(a=>a.path===old))n.append(new Option('Saved '+kind+' unavailable · '+old,old));
       n.value=old;
     });
+    this.renderInitialization();this.renderCompatibility();
     this.renderEpisodePlans();
     const list=this.$('#bc-artifact-list');list.replaceChildren(...this.data.artifacts.map(a=>element('p','bc-path',a.kind.toUpperCase()+' · '+modelLabel(a)+' · '+a.path)));
     this.renderMonitors();
@@ -573,15 +761,19 @@ export class BCWorkbench {
     this.panel('dagger').querySelector('.bc-dagger-model').textContent=refined?.path?`Saved model: ${refined.path}`:'';
     task=this.task('validate');
     const batches=this.$('#bc-validation-batch'),oldBatch=batches.value;
-    const comparisons=[...(task?.validate_progress?[{key:'final',label:'Final assessment',comparison:task.validate_progress}]:[]),
+    const compatibility=task?.purpose==='cpu_compatibility';
+    const comparisons=[...(task?.validate_progress?[{key:'final',label:compatibility?'CPU compatibility':'Final assessment',comparison:task.validate_progress}]:[]),
       ...(task?.development_comparisons||[]).map(item=>({key:String(item.index),label:`Development · candidate ${item.index+1}`,comparison:item.comparison}))];
     batches.replaceChildren(...comparisons.map(item=>new Option(item.label,item.key)));
     if(comparisons.some(item=>item.key===oldBatch))batches.value=oldBatch;
     batches.hidden=comparisons.length<2;
     const result=comparisons.find(item=>item.key===batches.value)?.comparison;this.updateStats('validate',[result?.scenarios.length||'—',result?`${result.reports.bc.episodes.filter(e=>e.feasible).length} / ${result.scenarios.length}`:'—',result?`${result.reports.teacher.episodes.filter(e=>e.feasible).length} / ${result.scenarios.length}`:'—']);this.progress('validate',result?result.scenarios.length:0,result?.scenarios.length||this.settings.validation_episodes,'paired scenarios');this.renderMatrix(result);
-    this.panel('validate').querySelector('.bc-result-heading h3').textContent=result?`Flight qualification · ${comparisons.find(item=>item.key===batches.value)?.label}`:'Flight qualification';
+    const resultTitle=compatibility?'CPU compatibility check':'Flight qualification';
+    this.panel('validate').querySelector('.bc-result-heading h3').textContent=result
+      ?`${resultTitle} · ${comparisons.find(item=>item.key===batches.value)?.label}`:resultTitle;
     const selection=result?.candidate_selection||task?.selection_progress;
     this.renderRanking('validate',(selection?.candidates||[]).map(t=>({index:t.index,status:t.index===selection.selected?'Selected':t.qualified?'Qualified':'Rejected',score:t.flight_comparison?t.flight_comparison.evaluation_value:t.objective})),{},(selection?.candidates||[]).some(t=>t.flight_comparison));
+    this.$('#bc-ranking-validate').hidden=compatibility;
     const policies=result?.reports?.original_bc?['teacher','bc','original_bc']:['teacher','bc'];
     const names=result?.reports?.original_bc?['Teacher','Refined BC','Original BC']:['Teacher','BC'];
     for(const key of ['standoff_error_m','speed_mps','camera_pointing_error_deg']){
@@ -641,6 +833,10 @@ export class BCWorkbench {
     if(['final_validation_failed','flight_selection_failed'].includes(summary.status))status.classList.add('bc-error');
     node.append(status);
     if(summary.path)node.append(element('p','bc-muted bc-path',summary.path));
+    if(summary.continuation_parent?.path)node.append(element('p','bc-muted bc-path',
+      'Initialized from: '+summary.continuation_parent.path));
+    const dataset=task?.inputs?.dataset?.path||summary.lineage?.dataset?.path;
+    if(dataset)node.append(element('p','bc-muted bc-path','Dataset: '+dataset));
     node.append(element('p','bc-muted',summary!==draft?'Read only · values and ranges come from this saved training result.':automatic
       ?'Read only · all six parameters are searched. Selected values come from recorded results.'
       :'Read only · one model uses the initial values shown below. Saved values come from recorded results.'));

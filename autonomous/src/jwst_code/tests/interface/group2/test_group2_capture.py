@@ -52,7 +52,7 @@ def test_external_source_is_verified_before_execution(tmp_path, monkeypatch):
         capture_module.load_verified_factory_class(str(tmp_path))
     path.write_text("from factory.class_labels import MARKER\nclass ReplicatorManager: marker = MARKER\n")
     labels = folder / "class_labels.py"
-    labels.write_text("MARKER = 42\n")
+    labels.write_text("MARKER = 42\ndef canonicalize_colorized_mask(*args): return args\n")
     monkeypatch.setattr(capture_module, "FACTORY_LABELS_SHA256", hashlib.sha256(labels.read_bytes()).hexdigest())
     monkeypatch.setattr(capture_module, "FACTORY_SHA256", hashlib.sha256(path.read_bytes()).hexdigest())
     assert capture_module.load_verified_factory_class(str(tmp_path)).__name__ == "ReplicatorManager"

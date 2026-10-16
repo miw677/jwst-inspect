@@ -80,7 +80,11 @@ def test_bc_search_preserves_solar_choice_and_checkpoint_loads_it(tmp_path):
     from autonomous.behavior_cloning.p1_automl_search import optimization_settings
     from autonomous.behavior_cloning import bc_model
     from interface.isaac.isaac_policy import isaac_bc
-    choices = validate_learning_settings({"scene": "solar", "solar_dynamics": True})
+    with pytest.raises(ValueError, match="GPU batch flights"):
+        validate_learning_settings({"scene": "solar", "solar_dynamics": True})
+    # Historical process settings and ordinary checkpoint playback retain their Solar contract.
+    choices = validate_learning_settings({"scene": "solar", "solar_dynamics": True,
+                                          "flight_backend": "process"})
     assert optimization_settings(choices)["base_config"]["solar_dynamics"]
     mission = replace(FreeFlyerConfig(), external_dynamics={"model": "test", "epoch": 100})
     contract = mission_contract(mission)

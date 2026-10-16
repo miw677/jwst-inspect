@@ -30,17 +30,17 @@ export const maneuverRewardFields = ['hover','hover_inspect','abort','abort_insp
 export function setupParameters(root, policyFields=[]) {
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
   const parameterSpecs = [
-    {id:'ja-coverage-angle', name:'Coverage angle', native:'Coverage half-angle β', min:20, max:60, step:1, base:40, digits:0, unit:'°',
+    {id:'ja-coverage-angle', name:'Total NBV coverage angle', native:'Coverage half-angle β', min:20, max:60, step:1, base:40, digits:0, unit:'°',
       description:'The half-angle on each side of a viewing direction used to estimate covered direction patches.',
       formula:'N_visible ≈ 256 × (1 − cos β) / 2',
       detail:'β is the angle per side: 40° means an 80° full span. This is a spherical direction-coverage estimate, not the optical camera field of view. Visible patches can include patches already covered.',
       example:v=>`Approx. visible patches per view: ${Math.round(256*(1-Math.cos(v*Math.PI/180))/2)} / 256.`},
     {id:'ja-nbv-travel', name:'Travel penalty', native:'NBV travel weight λ', min:0, max:.10, step:.005, base:.05, digits:3, unit:'',
       description:'NBV selects the highest score: new coverage benefit minus travel cost. Higher values favor shorter travel.',
-      formula:'NBV score = G / 256 − λ × θ / 180°',
-      detail:'G is the predicted number of newly covered patches. θ is the angle in degrees around the target from the current position to a candidate viewpoint. This planning score is separate from the per-step reward.',
-      example:v=>`For 90° of travel, the NBV score deduction is ${(v*.5).toFixed(4)}.`},
-    {id:'ja-nbv-tolerance', name:'Waypoint tolerance', native:'NBV arrival tolerance', min:2, max:8, step:.5, base:5, digits:1, unit:'°',
+      formula:'NBV score = normalized new coverage − λ × travel cost',
+      detail:'Total NBV divides new directional patches by 256 and uses θ / 180° for travel. Segment Total NBV normalizes new surface samples within each eligible region and uses 1 − cos θ. θ is the travel angle around the target. This planning score is separate from the per-step reward.',
+      example:v=>`For 90° of travel, the deduction is ${(v*.5).toFixed(4)} in Total NBV or ${v.toFixed(4)} in Segment Total NBV.`},
+    {id:'ja-nbv-tolerance', name:'Total NBV waypoint tolerance', native:'NBV arrival tolerance', min:2, max:8, step:.5, base:5, digits:1, unit:'°',
       description:'Replan when the spacecraft is within this angular distance of the current waypoint. Larger values allow earlier replanning.'},
     {id:'ja-reward-coverage', name:'+ Coverage reward', native:'New coverage weight w꜀', min:0, max:20, step:.5, base:10, digits:1, unit:'',
       description:'Adds points when a step covers a previously unseen direction patch. A larger weight gives new coverage more influence on the total score.',

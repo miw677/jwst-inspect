@@ -84,6 +84,38 @@ def test_reserve_blocks_return_and_inspection_commands_but_not_abort():
     assert env.request_flight_command("abort", state())["accepted"]
 
 
+def test_reserve_blocks_only_addressed_rows_and_keeps_batch_acceptance_shape():
+    """The batch scheduler receives one acceptance bit per row, even when every request is blocked."""
+    env = InspectionEnvironment(FreeFlyerConfig(), num_envs=4)
+    initial = env.reset(seed=1)
+    env._phase[:] = int(MissionPhase.OUTER_ORBIT)
+    env._propellant_reserve[:] = torch.tensor([True, False, True, False])
+    addressed = torch.tensor([True, False, True, True])
+    result = env.request_flight_command("return_to_inspect", initial, env_mask=addressed)
+    assert result["accepted"].tolist() == [False, False, False, True]
+    assert env._phase.tolist() == [int(MissionPhase.OUTER_ORBIT)] * 3 + [int(MissionPhase.RETURN)]
+    blocked = env.request_flight_command("return_to_inspect", initial,
+                                         env_mask=torch.tensor([True, False, True, False]))
+    assert blocked["accepted"].tolist() == [False] * 4
+
+
+def test_retired_batch_rows_preserve_propellant_reserve_history():
+    """Finishing other cases must not clear the completed row's reserve event or recompute its stop flag."""
+    mission = FreeFlyerConfig()
+    env = InspectionEnvironment(mission, num_envs=2)
+    initial = env.reset(seed=1)
+    initial.position_m[:] = torch.tensor([mission.abort_orbit_radius_m, 0.0, 0.0])
+    initial.linear_velocity_mps.zero_()
+    env._phase[0] = int(MissionPhase.OUTER_ORBIT)
+    env._propellant_reserve[0] = True
+    env._propellant_reserve_event[0] = True
+    env._propellant_reserve_stop[0] = False
+    env.step(initial, torch.ones(2, dtype=torch.long), step_id=1, active_mask=torch.tensor([False, True]))
+    assert env._propellant_reserve.tolist() == [True, False]
+    assert env._propellant_reserve_event.tolist() == [True, False]
+    assert env._propellant_reserve_stop.tolist() == [False, False]
+
+
 def test_reaching_the_holding_orbit_on_reserve_ends_the_run_after_the_retreat_settles():
     # The reserve retreat is an abort maneuver. Ending the run while it is still pending would record the
     # intended retreat as a failed abort (abort_injected with abort_success False), so the stop waits for it.

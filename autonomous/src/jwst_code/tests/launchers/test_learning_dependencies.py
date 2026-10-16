@@ -170,7 +170,7 @@ def test_managed_workflow_binds_bc_handoff_root_without_creating_outputs(tmp_pat
     monkeypatch.setattr(launcher, 'run_workflow',
                         lambda *args, services, **kwargs: runners.append(services.runner_factory({})))
     assert launcher.main(['--request', str(path)]) == 0
-    assert runners[0].handoff_root == tmp_path / 'group2/u2_handoff/bc' / task_id
+    assert runners[0].handoff_root == tmp_path / 'group2/optionA/u2_handoff/bc' / task_id
     assert runners[0].task_directory == directory
     assert runners[0].u2_handoff is (enabled is True)
     assert not (tmp_path / 'group2').exists()

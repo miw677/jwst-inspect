@@ -299,14 +299,23 @@ def test_child_env_scrubs_the_member_shell(monkeypatch, base_root):
 
 
 def test_tree_digest_is_stable_location_independent_and_names_changes(case, scratch_tmp_root):
-    """We digest the base twice with the same result, match its tracked file count, get the same digest from a copy and name a removed file."""
+    """We digest the base twice with the same result, match its tracked and ignored file inventory, get the same digest from a copy and name a removed file."""
     root = case["root"].path
     first, second = base.tree_digest(root), base.tree_digest(root)
     assert first == second
     assert len(first["sha256"]) == HEX64 and first["files"] > 0 and first["bytes"] > 0
     if not _git(root, "status", "--porcelain", "--", ".").stdout:
-        tracked = [line for line in _git(root, "ls-files", "-z").stdout.decode().split("\0") if line]
-        assert first["files"] == len(tracked), f"digest covers {first['files']} files, git tracks {len(tracked)} under {root}"
+        tracked = set(_git(root, "ls-files", "-z").stdout.decode().split("\0")) - {""}
+        ignored = set(_git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
+                      .stdout.decode().split("\0")) - {""}
+        # A clean Git checkout may still hold ignored run files; tree_digest intentionally includes them.
+        expected = {relative for relative in tracked | ignored
+                    if not any(part in base.TREE_SKIP_DIRS for part in Path(relative).parts[:-1])
+                    and not relative.endswith(base.TREE_SKIP_SUFFIXES)}
+        assert set(first[base.TREE_ENTRIES_KEY]) == expected, (
+            f"digest inventory differs under {root}: "
+            f"{set(first[base.TREE_ENTRIES_KEY]) ^ expected}"
+        )
     copy = scratch_tmp_root / "base_copy"
     shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(*base.TREE_SKIP_DIRS, *(f"*{suffix}" for suffix in base.TREE_SKIP_SUFFIXES)))
     copied = base.tree_digest(copy)

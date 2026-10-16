@@ -3,6 +3,8 @@ import json
 import sys
 from types import ModuleType, SimpleNamespace
 
+import pytest
+
 from interface.flight_control import FlightControl
 from interface.isaac.isaac_flight_controls import IsaacFlightControls
 
@@ -40,6 +42,38 @@ class Widget:
     def destroy(self): self.destroyed = True
 
 
+@pytest.mark.parametrize("scenario", ["normal", "close_up", "manual", "unsupported", "empty_permissions", "history_only"])
+def test_native_region_controls_follow_worker_permissions_without_loading_geometry(scenario):
+    from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase
+    from autonomous.environment.inspection_environment import InspectionEnvironment
+    from interface.run_config import defaults
+
+    core = InspectionEnvironment(FreeFlyerConfig(), regional_geometry_factory=lambda: pytest.fail("eager geometry"))
+    core.reset(seed=1)
+    core._phase[:] = MissionPhase.HOVER if scenario == "close_up" else MissionPhase.INSPECT
+    core._close_up_active[:] = scenario == "close_up"
+    core.set_manual_control(scenario == "manual")
+    state = {**core.flight_state(), "active": scenario == "manual"}
+    assert "control_mode" not in state, "The native worker reports ownership with active"
+    if scenario == "empty_permissions":
+        state["available_commands"] = []
+    if scenario == "history_only":
+        state["available_commands"] = [command for command in state["available_commands"] if command == "region_history"]
+    panel = object.__new__(IsaacFlightControls)
+    panel.session, panel.config = None, defaults()
+    if scenario == "unsupported":
+        panel.config["scene"] = "simple"
+    panel.control = SimpleNamespace(command=lambda: "resume")
+    panel._config_widgets = panel._segment_widgets = panel._total_widgets = []
+    panel._pause, panel._stop, panel._close = Widget(), Widget(), Widget()
+    panel._apply_task, panel._resume_total, panel._region_history_field = Widget(), Widget(), Widget()
+    panel._refresh_session_controls(state, lifecycle="running", recovery="idle")
+    assert panel._apply_task.enabled is (scenario == "normal")
+    assert panel._region_history_field.enabled is (scenario in {"normal", "history_only"})
+    assert not panel._region_history_field.model.as_bool
+    assert core.regional.observer is None and core.segment_planner is None
+
+
 def test_panel_press_release_focus_loss_and_teardown(monkeypatch, tmp_path):
     import interface.isaac.isaac_flight_controls as panel_module
     now = [100.]
@@ -60,11 +94,20 @@ def test_panel_press_release_focus_loss_and_teardown(monkeypatch, tmp_path):
                              "episode_id": 1, "phase": "inspect", "speed_mps": .1, "turn_degps": 2,
                              "max_speed_mps": .4, "max_turn_degps": 8}, force=True)
     from interface.run_config import defaults, validate_config
-    panel = IsaacFlightControls(control, config=defaults())
+    initial = {**defaults(), "segment_regions": None, "segment_coverage_target": "inactive-old-value"}
+    panel = IsaacFlightControls(control, config=initial)
+    assert initial["segment_regions"] is None, "Native task drafts must not rewrite the caller's config"
+    assert panel.config["segment_regions"] and panel.config["segment_coverage_target"] == .95
     window = panel.window
     try:
         panel._on_frame(None)
         assert len(panel._field_models) > 30 and all(not widget.enabled for widget in panel._config_widgets)
+        option = next(model for keys, _, _, model in panel._field_models if keys == ['capture', 'option'])
+        for index, expected in enumerate(('optionA', 'optionB', 'both')):
+            option.set_value(index)
+            assert validate_config(panel.config)['capture']['option'] == expected
+            assert panel.config['capture']['semantic_gt'] is (index > 0)
+        option.set_value(0)
         panel._change_scene("solar")
         solar = next(model for keys, _, _, model in panel._field_models if keys == ["solar_dynamics"])
         solar.set_value(True)
@@ -168,6 +211,56 @@ def test_panel_press_release_focus_loss_and_teardown(monkeypatch, tmp_path):
         assert "Recovery failed" in panel._status.text and "Safety failed" in panel._status.text
         assert panel._motion_status.text == "Return timed out"
         assert not any(button.enabled for button in panel._mode_buttons.values())
+        # Task form edits are a draft; both live actions use the same durable inspection_task protocol.
+        region_state = {**live, "active": False, "inspection_mode": "total_nbv",
+                        "region_inspection_available": True, "recovery_state": "idle", "control_mode": "automatic",
+                        "close_up_active": False, "propellant_reserve_active": False}
+        control.publish_operator(region_state, force=True)
+        from autonomous.evaluation.artifact_io import atomic_json
+        atomic_json(tmp_path / "status.json", {"state": "running", "latest": region_state})
+        panel._on_frame(None)
+        assert panel._apply_task.enabled and not panel._resume_total.enabled
+        assert panel._region_history_field.enabled and not panel._region_history_field.model.as_bool
+        assert all(widget.enabled for widget in panel._segment_widgets)
+        assert not (tmp_path / "control.json").exists()
+        panel._set_region("bus", False)
+        assert not (tmp_path / "control.json").exists()
+        panel._apply_task.callbacks["clicked_fn"]()
+        requested = json.loads((tmp_path / "control.json").read_text())["flight_request"]
+        assert requested["parameters"]["mode"] == "segment_total_nbv"
+        assert "bus" not in requested["parameters"]["regions"]
+        region_state.update(inspection_mode="segment_total_nbv", phase="hover", inspection_task_status="completed")
+        control.publish_operator(region_state, force=True)
+        atomic_json(tmp_path / "status.json", {"state": "running", "latest": region_state})
+        panel._on_frame(None)
+        assert panel._apply_task.enabled and panel._resume_total.enabled
+        assert not panel._hover.enabled
+        panel._resume_total.callbacks["clicked_fn"]()
+        assert json.loads((tmp_path / "control.json").read_text())["flight_request"]["parameters"] == {
+            "mode": "total_nbv",
+        }
+        region_state.update(inspection_mode="total_nbv")
+        control.publish_operator(region_state, force=True)
+        panel._on_frame(None)
+        assert panel._hover.enabled, "A completed regional history cannot block Total's manual Hover resume"
+        panel._region_history_field.model.set_value(True)
+        history_request = json.loads((tmp_path / "control.json").read_text())["flight_request"]
+        assert history_request["command"] == "region_history" and history_request["parameters"] == {"enabled": True}
+        assert panel.config["region_history_enabled"] is False, "Runtime history does not rewrite next-flight draft"
+        region_state.update(region_history_enabled=True, last_flight_command={
+            "command": "region_history", "id": history_request["id"], "accepted": True})
+        control.publish_operator(region_state, force=True)
+        before_refresh = (tmp_path / "control.json").read_bytes()
+        panel._on_frame(None)
+        assert panel._region_history_field.model.as_bool
+        assert (tmp_path / "control.json").read_bytes() == before_refresh, "Worker-state refresh never echoes commands"
+        panel._region_history_field.model.set_value(False)
+        assert json.loads((tmp_path / "control.json").read_text())["flight_request"]["parameters"] == {"enabled": False}
+        FlightControl.request(tmp_path, "pause")
+        panel._on_frame(None)
+        assert not panel._apply_task.enabled and not panel._resume_total.enabled
+        assert not panel._region_history_field.enabled
+        FlightControl.request(tmp_path, "resume")
         control.publish_operator(live, force=True)
         control.publish_capture(force=True, state="running", available=True, episode_id=1)
         panel._on_frame(None)

@@ -84,7 +84,7 @@ def test_json_safe_replaces_non_finite_values():
 @pytest.mark.parametrize('target', ['mirror', 'sunshield'])
 @pytest.mark.parametrize('continuous', [True, False])
 def test_regional_csv_retains_safety_and_does_not_claim_whole_target_success(tmp_path, target, continuous):
-    cfg = FreeFlyerConfig(inspection_target=target, continuous_inspection=continuous)
+    cfg = FreeFlyerConfig(survey_mode="regions", inspection_target=target, continuous_inspection=continuous)
     saved = recorder(tmp_path, cfg)
     saved.begin_episode()
     for step in range(1, 4):
@@ -96,7 +96,8 @@ def test_regional_csv_retains_safety_and_does_not_claim_whole_target_success(tmp
     saved.end_episode(reason='timeout')
     result = saved.finish()
     gate = result['gate']
-    assert gate['applicable'] is False and gate['gate_green'] is None
+    assert gate['applicable'] is False and gate['gate_green'] is False
+    assert gate['sections']['common']['safety_passed'] is False
     assert gate['velocity_violation_count'] == 1
     assert gate['checks']['nominal_coverage_floor'] is None
     rebuilt = recompute_episode_metrics(tmp_path / 'telemetry.csv')[0]
@@ -131,7 +132,7 @@ def test_merged_and_individual_recordings_keep_the_same_gate_contract(
     from autonomous.evaluation.recorder import merge_episode_recordings
 
     source, output = tmp_path / 'flight', tmp_path / 'merged'
-    saved = recorder(source, FreeFlyerConfig(inspection_target=target, continuous_inspection=continuous))
+    saved = recorder(source, FreeFlyerConfig(survey_mode="regions", inspection_target=target, continuous_inspection=continuous))
     saved.begin_episode()
     saved.append(row(1, coverage_fraction=1., task_success=True, manual_assisted=assisted,
                      keepout_violation=failed, safety_failed=failed))
@@ -173,11 +174,11 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
     assert persisted["scene"] == args.scene_metadata
     assert persisted["applicable"] is False  # Continuous inspection uses live objective metrics, not the old gate.
     assert persisted["artifact_schemas"] == {
-        "episode_metrics": "jwst-episode-metrics-v12",
-        "telemetry": "jwst-telemetry-v11",
+        "episode_metrics": "jwst-episode-metrics-v14",
+        "telemetry": "jwst-telemetry-v13",
     }
-    assert manifest["telemetry_schema"] == "jwst-telemetry-v11"
-    assert manifest["episode_schema"] == "jwst-episode-metrics-v12"
+    assert manifest["telemetry_schema"] == "jwst-telemetry-v13"
+    assert manifest["episode_schema"] == "jwst-episode-metrics-v14"
     assert manifest["reward_schema"] == "jwst-phase-maneuver-reward-v2"
     assert manifest["arguments"]["seed"] == 7
     assert manifest["mission"]["standoff_m"] == cfg.standoff_m
@@ -185,8 +186,8 @@ def test_incremental_artifacts_record_runtime_and_current_columns(tmp_path):
 
     telemetry_columns = [column for _, columns in TELEMETRY_CSV_GROUPS for column in columns]
     episode_columns = [column for _, columns in EPISODE_CSV_GROUPS for column in columns]
-    assert len(telemetry_columns) == len(set(telemetry_columns)) == 86
-    assert len(episode_columns) == len(set(episode_columns)) == 61
+    assert len(telemetry_columns) == len(set(telemetry_columns)) == 118
+    assert len(episode_columns) == len(set(episode_columns)) == 97
     with open(result["telemetry_path"], newline="", encoding="utf-8") as handle:
         assert next(csv.reader(handle)) == telemetry_columns
     with open(
@@ -252,7 +253,7 @@ def test_merging_older_manual_rows_upgrades_csv_json_and_episode_counts(tmp_path
         assert [(int(value["manual_steps"]), int(value["automatic_steps"])) for value in values] == [
             (0, 1), (1, 1), (1, 2)]
     assert read_json(target / "status.json")["summaries"][0]["automatic_steps"] == 2
-    assert read_json(target / "manifest.json")["telemetry_schema"] == "jwst-telemetry-v11"
+    assert read_json(target / "manifest.json")["telemetry_schema"] == "jwst-telemetry-v13"
     assert (source / "telemetry.csv").read_bytes() == original
 
 
@@ -471,7 +472,7 @@ def test_hover_and_abort_totals_are_live_episode_columns_rebuilt_from_unchanged_
 
 @pytest.mark.parametrize("target", ["whole", "mirror"])
 def test_recovered_manual_violation_stays_failed_with_contact_and_csv_evidence(tmp_path, target):
-    cfg = FreeFlyerConfig(inspection_target=target)
+    cfg = FreeFlyerConfig(survey_mode="regions", inspection_target=target)
     saved = recorder(tmp_path, cfg)
     saved.begin_episode()
     facts = [
@@ -539,3 +540,18 @@ def test_runtime_failure_retains_last_valid_step_and_recovery_outcome(tmp_path, 
         assert rebuilt[key] == online[key]
     assert rebuilt["recovery_failed_count"] == 1 and rebuilt["safety_failed"]
     assert rebuilt["episode_status"] == "failed" and result["gate"]["gate_green"] is False
+
+
+def test_gate_scene_keeps_identity_and_drops_geometry_bulk():
+    """gate.json names the scene by hashes; the per-mesh triangle spans and mesh paths stay in manifest.json only."""
+    from autonomous.evaluation.recorder import _gate_scene
+    spans = [{'mesh_path': f'Mesh_{i}/Geom', 'semantic_class': 'mirror_segment', 'start': i * 10, 'count': 10} for i in range(400)]
+    scene = {'source_usd': 'scene.usda', 'source_contract': {'keepout_m': 19.7, 'surface_survey': {
+        'registry_sha256': 'ab' * 32, 'triangle_spans': spans, 'mesh_paths': {'mirror': ['a', 'b'], 'sunshield': ['c']}}}}
+    trimmed = _gate_scene(scene)
+    survey = trimmed['source_contract']['surface_survey']
+    assert survey['triangle_spans'] == {'count': 400, 'sha256': survey['triangle_spans']['sha256'], 'recorded_in': 'manifest.json'}
+    assert len(survey['triangle_spans']['sha256']) == 64 and survey['mesh_paths']['count'] == 2
+    assert survey['registry_sha256'] == 'ab' * 32 and trimmed['source_contract']['keepout_m'] == 19.7
+    assert scene['source_contract']['surface_survey']['triangle_spans'] is spans   # the caller's scene is untouched
+    assert _gate_scene({}) == {} and _gate_scene(None) is None

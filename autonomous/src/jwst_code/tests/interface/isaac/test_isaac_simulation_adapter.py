@@ -16,14 +16,20 @@ import pytest
 import sys
 
 
-def test_manual_photo_initializes_camera_on_demand_with_automatic_capture_off(tmp_path, monkeypatch):
+@pytest.mark.parametrize('explicit_manual', [False, True])
+@pytest.mark.parametrize('option,primary', [('A', 'optionA'), ('B', 'optionB'), ('both', 'optionA')])
+def test_manual_photo_initializes_camera_on_demand_with_automatic_capture_off(
+        tmp_path, monkeypatch, explicit_manual, option, primary):
     """A click uses the current pre-action state and never enables cadence capture or another runtime."""
     from autonomous.evaluation.artifact_io import read_json
     from interface.flight_control import FlightControl
     from interface.group2 import group2_capture
     from tests.helpers import state
 
-    args = launcher.build_parser().parse_args([])
+    args = launcher.build_parser().parse_args(['--group2-option', option])
+    monkeypatch.delenv('JWST_OUTPUT_ROOT', raising=False)
+    if explicit_manual:
+        monkeypatch.setenv('GROUP2_MANUAL_STORAGE_ROOT', str(tmp_path / 'explicit_manual'))
     args.run_id, args.out_dir, args.backend = "photo-run", str(tmp_path / "metrics"), "test"
     config = runner.prepare_run_arguments(args)
     config["capture"]["enabled"] = False
@@ -76,8 +82,82 @@ def test_manual_photo_initializes_camera_on_demand_with_automatic_capture_off(tm
     monkeypatch.setattr(runner, "run_inspection", flight)
     runner.run_isaac_simulation(args, run_config=config)
     assert len(constructed) == 1
-    assert constructed[0]["manual_root"] == tmp_path / "manual_capture"
+    expected = tmp_path / ('explicit_manual' if explicit_manual else f'group2/{primary}/manual_capture/photo-run')
+    assert constructed[0]["manual_root"] == expected
+    assert constructed[0]["source_flight_id"] == 'photo-run'
+    assert constructed[0]['delivery_option'] == ('both' if option == 'both' else primary)
+    assert constructed[0]['semantic_gt'] is (option != 'A')
+    assert not (tmp_path / 'group2').exists()  # The mock does not allocate any delivery storage.
     assert not (tmp_path / "auto_capture").exists()
+
+
+@pytest.mark.parametrize('option,primary', [('A', 'optionA'), ('B', 'optionB'), ('both', 'optionA')])
+def test_explicit_managed_auto_root_selects_its_manual_sibling(tmp_path, monkeypatch, option, primary):
+    from interface.group2 import group2_capture
+
+    automatic = tmp_path / 'custom/group2' / primary / 'auto_capture/selected-flight'
+    args = launcher.build_parser().parse_args(['--group2-option', option, '--group2-storage-root', str(automatic)])
+    args.run_id, args.out_dir = 'selected-flight', str(tmp_path / 'other/metrics')
+    config = runner.prepare_run_arguments(args)
+    args.scene_metadata, args.runtime_metadata = {}, {}
+    monkeypatch.delenv('GROUP2_MANUAL_STORAGE_ROOT', raising=False)
+    runner._configure_output_paths(args)
+    captured = []
+
+    def capture(**kwargs):
+        captured.append(kwargs)
+        return SimpleNamespace(output=automatic, storage=SimpleNamespace(root=automatic))
+
+    monkeypatch.setattr(group2_capture, 'Group2Capture', capture)
+    runner._create_group2_capture(SimpleNamespace(get_capture_snapshot=lambda: {}), args, config, automatic=False)
+    assert captured[0]['storage_root'] == str(automatic)
+    assert captured[0]['manual_root'] == automatic.parent.parent / 'manual_capture/selected-flight'
+    assert captured[0]['delivery_option'] == ('both' if option == 'both' else primary)
+    assert not automatic.exists() and not captured[0]['manual_root'].exists()
+
+
+@pytest.mark.parametrize('source', ['legacy_flag', 'legacy_json', 'explicit_option', 'set_option'])
+def test_legacy_gt_custom_root_keeps_its_contract_but_explicit_both_requires_pairable_layout(
+        tmp_path, monkeypatch, source):
+    from interface.group2 import group2_capture
+    from interface.group2.group2_storage import Group2Storage
+    from interface.run_config import apply_to_args
+
+    flags = ['--group2-storage-root', str(tmp_path / 'custom-images')]
+    if source == 'legacy_flag':
+        flags += ['--capture-semantic-gt']
+    elif source == 'explicit_option':
+        flags += ['--group2-option', 'both']
+    elif source == 'set_option':
+        flags += ['--capture-semantic-gt', '--set', 'capture.option="both"']
+    args = launcher.build_parser().parse_args(flags)
+    args.run_id, args.out_dir = 'legacy-photo', str(tmp_path / 'metrics')
+    config = apply_to_args(args, raw_config={'capture': {'semantic_gt': True}} if source == 'legacy_json' else None)
+    args.scene_metadata, args.runtime_metadata = {}, {}
+    monkeypatch.delenv('GROUP2_MANUAL_STORAGE_ROOT', raising=False)
+    runner._configure_output_paths(args)
+    received = []
+
+    def capture(**kwargs):
+        received.append(kwargs)
+        storage = Group2Storage(kwargs['storage_root'], delivery_option=kwargs['delivery_option'])
+        return SimpleNamespace(output=storage.root, storage=storage, close=storage.close)
+
+    monkeypatch.setattr(group2_capture, 'Group2Capture', capture)
+    environment = SimpleNamespace(get_capture_snapshot=lambda: {})
+    if source in {'legacy_flag', 'legacy_json'}:
+        capture = runner._create_group2_capture(environment, args, config, automatic=False)
+        try:
+            assert capture.storage.delivery_option is None
+            assert received[0]['semantic_gt'] is True and received[0]['delivery_option'] is None
+            assert received[0]['manual_root'] == tmp_path / 'manual_capture'
+        finally:
+            capture.close()
+    else:
+        with pytest.raises(ValueError, match='Both deliveries require'):
+            runner._create_group2_capture(environment, args, config, automatic=False)
+        assert received[0]['delivery_option'] == 'both'
+    assert not (tmp_path / 'group2').exists()
 
 
 @pytest.mark.parametrize('cancel', [False,True])

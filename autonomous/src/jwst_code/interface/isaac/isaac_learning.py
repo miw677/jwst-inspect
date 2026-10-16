@@ -8,9 +8,11 @@ from __future__ import annotations
 from dataclasses import asdict
 import json
 from pathlib import Path
+import time
 
 from autonomous.behavior_cloning.flight_cases import ScenarioScheduler, load_experiment
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, FlightAssessment, aggregate_assessments
+from autonomous.evaluation.artifact_io import atomic_json
 
 
 def prepare_learning_arguments(args, run_config):
@@ -62,6 +64,7 @@ class FlightLearningHooks:
         self.demonstrations = self.dagger_teacher = self.recovery = None
         self.capture_labels = False
         self.handoff_teacher_action = None
+        self._stop_poll_at = 0.
         if self.enabled:
             args.runtime_metadata["flight_experiment"] = self.plan
             args.runtime_metadata["acceptance_limits"] = asdict(self.limits)
@@ -112,6 +115,15 @@ class FlightLearningHooks:
             scenario = self.plan["scenarios"][episode - 1] if self.plan else {"seed": seed}
             self.recovery = RecoveryPerturbation(self.recording_mission, scenario)
 
+    def before_action(self):
+        """Honor a workflow/Slurm stop at a pre-physics boundary without dropping completed transitions."""
+        now = time.monotonic()
+        if self.enabled and now - self._stop_poll_at >= .2:
+            from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping
+
+            raise_if_stopping()
+            self._stop_poll_at = now
+
     def record_action(self, episode, seed, step, inputs, action, *, executed_action=None):
         """Label BC-visited states with the teacher; retain the actual action for causal input history."""
         if self.dagger_teacher is not None:
@@ -126,11 +138,11 @@ class FlightLearningHooks:
         """Delegate seeded teacher perturbations; the learner's DAgger action is never replaced."""
         return self.recovery.apply(*values)
 
-    def after_step(self, step, row):
+    def after_step(self, step, row, *, batch_recorded=False):
         """Assess completed physics and commit its demonstration at the existing post-step boundary."""
         if self.assessment is not None:
             self.assessment.append(row)
-        if self.demonstrations is not None:
+        if self.demonstrations is not None and not batch_recorded:
             self.demonstrations.after_step(step)
             if self.dagger_teacher is None:
                 self.recovery.after_step()
@@ -161,14 +173,20 @@ class FlightLearningHooks:
         """Attach the same durable assessment report after the core loop finalizes its recorder."""
         if not self.enabled:
             return
-        report = {"schema": "jwst-flight-assessment-v1", "plan": self.plan, "limits": asdict(self.limits),
-                  "mission": asdict(mission), "episodes": self.assessments,
-                  "controller_parameters": asdict(controller.policy_cfg) if hasattr(controller, "policy_cfg") else None,
-                  "scenarios": self.scenario_scheduler.results if self.scenario_scheduler else [],
-                  "aggregate": aggregate_assessments(self.assessments) if self.assessments else None}
         path = Path(self.args.out_dir) / "flight_assessment.json"
-        path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        atomic_json(path, self.assessment_report(controller, mission), nonfinite="error")
         result["flight_assessment"] = str(path)
+
+    def assessment_report(self, controller, mission, *, episode=None):
+        """Build the authoritative assessment for the whole run or one finalized episode snapshot."""
+        selected = slice(None) if episode is None else slice(episode - 1, episode)
+        plan = self.plan if episode is None else {**self.plan, "scenarios": self.plan["scenarios"][selected]}
+        assessments = self.assessments[selected]
+        return {"schema": "jwst-flight-assessment-v1", "plan": plan, "limits": asdict(self.limits),
+                  "mission": asdict(mission), "episodes": assessments,
+                  "controller_parameters": asdict(controller.policy_cfg) if hasattr(controller, "policy_cfg") else None,
+                  "scenarios": self.scenario_scheduler.results[selected] if self.scenario_scheduler else [],
+                  "aggregate": aggregate_assessments(assessments) if assessments else None}
 
     def close(self, status):
         """Finalize any writer before the shared adapter releases controls and native resources."""

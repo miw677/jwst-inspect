@@ -27,8 +27,8 @@ from interface.policy_registry import DEFAULT_POLICY, available_policy_names
 from interface.flight_control import CONTROL_COMMANDS, parse_command_parameters
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
-from interface.run_config import defaults, REWARD_RANGES
-from interface.task_storage import default_output_root
+from interface.run_config import defaults, REWARD_RANGES, capture_option
+from interface.task_storage import default_output_root, group2_run_paths
 
 from interface.isaac.isaac_scene_loader import (
     DEFAULT_SIMPLE_SCENE_USD, SCENE_SOURCES,
@@ -155,7 +155,9 @@ def _headless_handoff_collection(config, output, paths, run_id, supplied_root):
     if not enabled:
         yield [None] * len(paths)
         return
-    root = Path(supplied_root).expanduser() if supplied_root else output.parent / 'u2_handoff'
+    default_root = os.environ.get('JWST_OUTPUT_ROOT') or (output.parent if output.name == 'metrics' else output)
+    root = (Path(supplied_root).expanduser() if supplied_root else
+            group2_run_paths(default_root, run_id, config['controller'])['u2_handoff'])
     if len(paths) == 1:
         yield [root]
         return
@@ -407,8 +409,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target-usd", default="", help="Optional target-only USD replacement for the simple scene.")
     parser.add_argument(
         "--inspection-target", choices=("whole", "mirror", "sunshield"), default=None,
-        help="Scripted survey target; default whole. Regional coverage has no pass/fail threshold yet.",
+        help="Historical two-region selector; use --inspection-mode and --segment-regions for new tasks.",
     )
+    parser.add_argument("--inspection-mode", choices=("total_nbv", "segment_total_nbv"), default=None,
+                        help="Total NBV or fresh component-based Segment NBV (Scripted).")
+    parser.add_argument("--region-history", dest="region_history_enabled", action=argparse.BooleanOptionalAction,
+                        default=None, help="Record cumulative eight-region surface coverage independently of the planner.")
+    parser.add_argument("--segment-regions", nargs="+", default=None,
+                        help="Component names: mirror structure sunshield bus solar_array antenna sensor mli.")
+    # Read legacy flags only to report an explicit migration error; new runs have one regional workflow.
+    parser.add_argument("--segment-planning-mode", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--segment-completion-rule", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--segment-coverage-target", type=float, default=None,
+                        help="Inclusive coverage fraction; 0.95 or 1.0 are typical thresholds.")
 
     # Gate exit status and optional overview diagnostic.
     parser.add_argument(
@@ -448,8 +461,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Repeat to edit validated settings, e.g. --set capture.keep_by_cadence.100=5.")
 
     # Group 2 capture and retention follow Dashboard defaults when a viewport is active.
+    parser.add_argument('--group2-option', type=capture_option, default=None, metavar='A|B|both',
+                        help='Image delivery selection: A (RGB + pose), B (RGB + GT), or both; default A.')
     parser.add_argument("--capture", action=argparse.BooleanOptionalAction, default=None,
                         help="Enable/disable RT/PT capture; headless does not capture viewport images.")
+    parser.add_argument("--capture-semantic-gt", action=argparse.BooleanOptionalAction, default=None,
+                        help="Compatibility alias: select both when no delivery option is explicit; prefer --group2-option.")
     parser.add_argument("--capture-archive", action=argparse.BooleanOptionalAction, default=None,
                         help="Enable/disable saving each capture, matching the Dashboard switch.")
     parser.add_argument(
@@ -475,7 +492,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--group2-storage-root", default="",
-        help="Automatic image directory; default: auto_capture beside this run's metrics directory.",
+        help="Automatic image directory; default: group2/<selected-option>/auto_capture/<run-id> under the output root.",
     )
     parser.add_argument(
         "--group2-retention-root", default="",

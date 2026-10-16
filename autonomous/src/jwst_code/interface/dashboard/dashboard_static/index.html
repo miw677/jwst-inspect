@@ -21,7 +21,18 @@
         <div class="ja-segment" id="ja-policy-buttons" aria-label="Select policy"></div>
         <div class="ja-hint" id="ja-policy-note" aria-live="polite">Loading policy settings…</div>
         <label class="ja-field">Run scene<select id="ja-scene-select"><option value="simple">Simple</option><option value="jwst">JWST</option><option value="roman">Roman</option><option value="solar" selected>Solar</option></select></label>
-        <label class="ja-field" id="ja-inspection-target-field">Inspection target<select id="ja-inspection-target"><option value="whole">Whole target</option><option value="mirror">Mirror</option><option value="sunshield">Sunshield</option></select></label>
+        <label class="ja-field">Initial inspection mode<select id="ja-inspection-mode"><option value="total_nbv">Total NBV</option><option value="segment_total_nbv">Segment NBV · regional inspection</option></select></label>
+        <label class="ja-field" id="ja-region-history-field"><span><input id="ja-region-history-enabled" type="checkbox" data-live-control="region-history"/> Record regional history</span></label>
+        <div class="ja-hint" id="ja-region-history-recording" role="status">Optional cumulative coverage for eight regions.</div>
+        <fieldset id="ja-segment-settings" hidden>
+          <legend>Regional inspection</legend>
+          <div id="ja-segment-regions" aria-label="Select component regions"></div>
+          <label class="ja-field">Required coverage (%)<input id="ja-segment-threshold" type="number" min="1" max="100" step="1" value="95"/></label>
+          <div class="ja-hint">Check each selected region afresh. Each new inspection starts at 0%.</div>
+          <button id="ja-apply-segment-task" type="button" disabled>Start regional inspection</button>
+          <button id="ja-resume-total" type="button" disabled>Switch to Total NBV</button>
+          <div id="ja-segment-status" class="ja-hint" role="status">Selections apply when starting a regional inspection.</div>
+        </fieldset>
         <label class="ja-field" id="ja-solar-dynamics-field" hidden><span><input id="ja-solar-dynamics" type="checkbox"/> Solar orbital dynamics</span></label>
         <div class="ja-hint">Choose one scene for the run. Use View results to select recorded data.</div>
         <div class="ja-hint" id="ja-scene-execution">One Group 1 task.</div>
@@ -33,14 +44,14 @@
         <div class="ja-section-caption">02 / STEPS PER EPISODE</div>
         <label class="ja-field">Step limit<input type="number" min="1" max="864000" step="1" value="8000" id="ja-steps" aria-label="Control steps per episode"/><span class="ja-parameter-unit">steps</span></label>
         <div class="ja-runtime-summary"><span>0.1 s / control step</span><output id="ja-derived-time">13 min 20 s simulated</output></div>
-        <label class="ja-field">Episodes<input id="ja-episodes" type="number" min="1" max="100" value="1"/></label><div class="ja-fixed-setting">100% → 0% · Keep inspecting</div>
+        <label class="ja-field">Episodes<input id="ja-episodes" type="number" min="1" max="100" value="1"/></label><div id="ja-completion-behavior" class="ja-fixed-setting">100% → 0% · Keep inspecting</div>
         <div class="ja-hint">Ends at the step limit, manual stop or safety termination. The backend job time limit also applies.</div>
       </section>
       <section class="ja-section">
         <div class="ja-section-caption">03 / NBV & COVERAGE</div>
-        <label class="ja-inline-number">Coverage angle<input type="number" min="20" max="60" step="1" value="40" id="ja-coverage-angle"/></label>
+        <label class="ja-inline-number">Total NBV coverage angle<input type="number" min="20" max="60" step="1" value="40" id="ja-coverage-angle"/></label>
         <label class="ja-inline-number">Travel penalty<input type="number" min="0" max="0.10" step="0.005" value="0.05" id="ja-nbv-travel"/></label>
-        <label class="ja-inline-number">Waypoint tolerance<input type="number" min="2" max="8" step="0.5" value="5" id="ja-nbv-tolerance"/></label>
+        <label class="ja-inline-number">Total NBV waypoint tolerance<input type="number" min="2" max="8" step="0.5" value="5" id="ja-nbv-tolerance"/></label>
       </section>
       <section class="ja-section">
         <div class="ja-section-caption">04 / PROPULSION & MOTION</div>
@@ -150,7 +161,18 @@ Speed along the orbit ≥ 50% of the effective cruise target</code>
           <article class="ja-chart ja-chart-score"><div class="ja-chart-top"><div><div class="ja-chart-title">Cumulative score</div><div class="ja-chart-en">Episode return · sum of all steps</div></div><div class="ja-chart-value"><span id="ja-metric-return">—</span><small>pts</small></div></div><svg class="ja-plot" id="ja-plot-return" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot ja-score-foot"><span id="ja-score-total-note">Sum of recorded step rewards</span><span>Sum of every recorded step reward</span></div></article>
           <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Standoff error</div><div class="ja-chart-en">Standoff error</div></div><div class="ja-chart-value"><span id="ja-metric-error">—</span><small>m</small></div></div><svg class="ja-plot" id="ja-plot-error" role="img" aria-label="Recorded mission telemetry"></svg></article>
           <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Relative speed</div><div class="ja-chart-en">Relative speed</div></div><div class="ja-chart-value"><span id="ja-metric-speed">—</span><small>m/s</small></div></div><svg class="ja-plot" id="ja-plot-speed" role="img" aria-label="Recorded mission telemetry"></svg></article>
-          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Cycle coverage</div><div class="ja-chart-en">Cycle coverage · direction proxy</div></div><div class="ja-chart-value"><span id="ja-metric-coverage">—</span><small>%</small></div></div><svg class="ja-plot" id="ja-plot-coverage" role="img" aria-label="Recorded mission telemetry"></svg><div class="ja-chart-foot" id="ja-unique-coverage">Unique episode coverage: —</div></article>
+          <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Total coverage</div><div class="ja-chart-en">Cycle coverage · direction proxy</div></div><div class="ja-chart-value"><span id="ja-metric-coverage">—</span><small>%</small></div></div>
+            <div class="ja-coverage-controls"><div class="ja-segment" aria-label="Coverage chart view">
+              <button type="button" data-coverage-view="total" aria-pressed="true">Total coverage</button>
+              <button type="button" data-coverage-view="history" aria-pressed="false">Regional history</button>
+              <button type="button" data-coverage-view="region" aria-pressed="false">Current inspection</button>
+            </div><label class="ja-field" id="ja-region-visit-field" hidden>Inspection to view<select id="ja-region-visit"><option value="latest">Follow latest inspection</option></select></label></div>
+            <svg class="ja-plot" id="ja-plot-coverage" role="img" aria-label="Recorded coverage"></svg>
+            <div class="ja-region-legend" id="ja-region-legend" aria-label="Regional coverage values" hidden></div>
+            <div class="ja-chart-foot" id="ja-coverage-status" role="status"></div>
+            <div class="ja-chart-foot" id="ja-unique-coverage">Unique episode coverage: —</div>
+            <div class="ja-chart-foot" id="ja-region-history"></div>
+          </article>
           <article class="ja-chart"><div class="ja-chart-top"><div><div class="ja-chart-title">Camera pointing error</div><div class="ja-chart-en">Camera pointing error</div></div><div class="ja-chart-value"><span id="ja-metric-pointing">—</span><small>deg</small></div></div><svg class="ja-plot" id="ja-plot-pointing" role="img" aria-label="Recorded mission telemetry"></svg></article>
         </div>
       </section>
@@ -164,6 +186,7 @@ Speed along the orbit ≥ 50% of the effective cruise target</code>
         <div class="ja-imaging-controls" aria-label="Capture cadence and separate episode retention for each cadence">
           <div class="ja-capture-switches"><button type="button" class="ja-reset-button" id="ja-take-photo" disabled>Take photo · RT / PT</button><span class="ja-hint" id="ja-photo-status" role="status">Available during live flight</span></div>
           <label class="ja-field">External Group 2 Factory directory<input id="ja-factory" type="text" placeholder="/data/.../synthetic_data_factory"/></label><div class="ja-capture-switches"><label for="ja-capture"><input id="ja-capture" type="checkbox" checked/>Automatic RT / PT capture</label><label for="ja-u2-handoff"><input id="ja-u2-handoff" type="checkbox"/>Export U2 handoff package</label><label for="ja-archive"><input id="ja-archive" type="checkbox" checked/>Save every automatic capture</label></div>
+          <label class="ja-field">Image delivery<select id="ja-group2-option"><option value="optionA">A - RGB + pose</option><option value="optionB">B - RGB + GT</option><option value="both">Both A and B</option></select><span class="ja-hint">Applies to automatic and manual captures. U2 handoff requires A or both.</span></label>
           <table class="ja-capture-table"><thead><tr><th scope="col">Capture cadence</th><th scope="col" id="ja-estimate-heading">Per 10 min</th><th scope="col">Keep separately</th></tr></thead><tbody>
             <tr data-cadence-row="1"><td><label><input type="radio" name="ja-v2-cadence" value="1"/><span>Every step<small>0.1 s · detailed</small></span></label></td><td><span data-estimate="1">6,000 pairs</span><small>RT + PT</small></td><td><select data-keep="1" aria-label="Episodes to retain for capture every step"><option value="1" selected>1 ep</option><option value="2">2 eps</option><option value="3">3 eps</option><option value="4">4 eps</option><option value="5">5 eps</option></select></td></tr>
             <tr data-cadence-row="10"><td><label><input type="radio" name="ja-v2-cadence" value="10"/><span>Every 1 s<small>10 steps · regular</small></span></label></td><td><span data-estimate="10">600 pairs</span><small>RT + PT</small></td><td><select data-keep="10" aria-label="Episodes to retain for capture every second"><option value="1">1 ep</option><option value="2">2 eps</option><option value="3" selected>3 eps</option><option value="4">4 eps</option><option value="5">5 eps</option></select></td></tr>
@@ -178,6 +201,7 @@ Speed along the orbit ≥ 50% of the effective cruise target</code>
       <section id="ja-recording">
         <div class="ja-heading"><div><h2>Run recording</h2><div class="ja-kicker">Incremental numerical logs · separate from image archives</div></div><span class="ja-chip" id="ja-recording-state">No run selected</span></div>
         <div class="ja-log-panel">
+          <div id="ja-gate-results" aria-label="Recorded gate results"></div>
           <div class="ja-log-stats"><div><label>Numerical rows · durable</label><output id="ja-log-rows">0 rows</output></div><div><label>Archived pairs this episode</label><output id="ja-log-pairs">0 pairs</output></div><div><label>Last save · simulation time</label><output id="ja-log-time">—</output></div></div>
           <div id="ja-downloads" class="ja-downloads"></div><div class="ja-log-events" id="ja-log-events" aria-label="Run events"></div>
           <div class="ja-log-notice" id="ja-log-notice">Log each step · flush periodically · save final rows and partial statistics on stop </div>

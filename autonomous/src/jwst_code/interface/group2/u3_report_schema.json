@@ -1,7 +1,7 @@
 {
   "schema": "group3-inspection-report-v1",
   "adapter_api_version": "group3-perception-adapter-api-v1",
-  "source_episode_schema": "jwst-episode-metrics-v12",
+  "source_episode_schema": "jwst-episode-metrics-v14",
   "header_fields": [
     {
       "name": "report_schema",

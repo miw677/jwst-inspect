@@ -63,6 +63,7 @@ class IsaacInspectionEnvCfg(DirectRLEnvCfg):
     group1_scene_usd_path: str = os.environ.get("GROUP1_SCENE_USD", "")
     group1_scene_mode: str = os.environ.get("GROUP1_SCENE_MODE", DEFAULT_GROUP1_SCENE_MODE)
     target_usd_path: str = os.environ.get("JWST_TARGET_USD", "")
+    enable_region_inspection: bool = False
     # Bind the Inspector authored in the loaded scene rather than spawning another body.
     inspector: RigidObjectCfg = RigidObjectCfg(
         prim_path=INSPECTOR_PRIM_PATTERN,
@@ -87,6 +88,8 @@ def build_environment_config(args: argparse.Namespace, run_config):
     cfg.seed = args.seed
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
+    cfg.enable_region_inspection = (args.controller == "scripted" and args.scene_source == "group1"
+                                    and args.group1_scene_mode in {"jwst", "solar"})
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
     # Comms delays (D.3) and relative motion (E.1) live in the mission config, so the manifest records them.
     cfg.mission = replace(
@@ -150,11 +153,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             visual_center - mission_origin
             for visual_center, mission_origin in zip(self._visual_target_center_offset_m, self._mission_origin_offset_m)
         ]
-        self.task = InspectionEnvironment(
-            self.mission_cfg, self.num_envs, self.device,
-            visual_target_relative_m=visual_target_relative_m,
-            survey_geometry=self._loaded_scene.survey_geometry,
-        )
+        self.task = self._create_task(visual_target_relative_m)
 
         # Buffers are (environment, rigid body, XYZ), expressed in world axes and physical N / N*m units.
         self._body_ids = self._inspector.find_bodies(".*")[0]
@@ -178,6 +177,14 @@ class IsaacInspectionEnv(DirectRLEnv):
             self.inspection_lighting.bind_pose()
         if self._contact_monitor is not None:
             self._contact_monitor.start()
+
+    def _create_task(self, visual_target_relative_m):
+        """Construct the ordinary core; explicit Stage 1 adapters may supply batched runtime parameters."""
+        return InspectionEnvironment(
+            self.mission_cfg, self.num_envs, self.device, visual_target_relative_m=visual_target_relative_m,
+            survey_geometry=self._loaded_scene.survey_geometry,
+            regional_geometry_factory=self._loaded_scene.regional_geometry_factory,
+        )
 
     def close(self):
         """Release contact callbacks and restore lamps before the native environment releases its scene."""
@@ -204,6 +211,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             group1_scene_mode=self.cfg.group1_scene_mode,
             target_usd_path=self.cfg.target_usd_path,
             mission=self.cfg.mission,
+            enable_region_inspection=self.cfg.enable_region_inspection,
         )
         self.cfg.mission = self._loaded_scene.mission
         self._mission_origin_offset_m = self._loaded_scene.mission_origin_m
@@ -228,8 +236,9 @@ class IsaacInspectionEnv(DirectRLEnv):
         self._inspector = RigidObject(self.cfg.inspector)
         self.scene.rigid_objects["inspector"] = self._inspector
         self.scene.clone_environments(copy_from_source=False)
-        if self.device == "cpu":
-            self.scene.filter_collisions(global_prim_paths=[])
+        # This scene registers loaded assets manually, so InteractiveScene's cfg-asset auto-filter does not run.
+        # Use its authoritative collision-group API on both devices; env-ID replication alone is not the contract.
+        self.scene.filter_collisions(global_prim_paths=[])
 
     # ====================================================================================================
     # EXPLICIT AND AUTOMATIC EPISODE RESET
@@ -255,6 +264,9 @@ class IsaacInspectionEnv(DirectRLEnv):
         # Preserve the native body/engine reset order before asking the core for initial conditions.
         if env_ids is None:
             env_ids = torch.arange(self.num_envs, dtype=torch.long, device=self.device)
+        if hasattr(self, "_retired_flight_rows"):
+            self._retired_flight_rows[env_ids] = False
+            self._retired_flight_ids = self._retired_flight_rows.nonzero().flatten()
         self._inspector.reset(env_ids)
         super()._reset_idx(env_ids)
         initial = self.task.reset(
@@ -402,6 +414,39 @@ class IsaacInspectionEnv(DirectRLEnv):
     def set_episode_step_limit(self, steps):
         """Forward an experiment's bounded deadline; core termination still owns native auto-reset."""
         self.task.set_episode_step_limit(steps)
+
+    def retire_flight_rows(self, env_ids, terminal_state):
+        """Pin completed physical bodies at their recorded terminal pose until their next explicit reset.
+
+        This is a native lifecycle operation, not a task or collision rule. Callers must retain terminal
+        kinematics before invoking it; the physical holding velocity is intentionally zero afterward.
+        """
+        if not hasattr(self, "_retired_flight_rows"):
+            self._retired_flight_rows = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            self._retired_flight_pose = torch.zeros(self.num_envs, 7, device=self.device)
+        if (env_ids.dtype != torch.long or env_ids.ndim != 1
+                or env_ids.device != self._retired_flight_rows.device):
+            raise ValueError("Retired flight rows must be device-local integer environment indices")
+        position_world = (terminal_state.position_m[env_ids] + self.scene.env_origins[env_ids]
+                          + self._mission_origin_offset)
+        self._retired_flight_pose[env_ids] = torch.cat((position_world, terminal_state.quaternion_xyzw[env_ids]), 1)
+        self._retired_flight_rows[env_ids] = True
+        self._retired_flight_ids = self._retired_flight_rows.nonzero().flatten()
+        self.hold_retired_flight_rows()
+
+    def hold_retired_flight_rows(self):
+        """Reapply the terminal pose and zero wrench/velocity at every native physics substep boundary.
+
+        The installed RigidObject interface has no per-row kinematic switch. Repeated native writes prevent
+        completed bodies from accumulating drift while independently active environments keep advancing.
+        """
+        env_ids = getattr(self, "_retired_flight_ids", None)
+        if env_ids is None or env_ids.numel() == 0:
+            return
+        self._inspector.permanent_wrench_composer.reset(env_ids=env_ids)
+        self._inspector.write_root_pose_to_sim_index(root_pose=self._retired_flight_pose[env_ids], env_ids=env_ids)
+        self._inspector.write_root_link_velocity_to_sim_index(
+            root_velocity=torch.zeros(env_ids.numel(), 6, device=self.device), env_ids=env_ids)
 
     def compensate_manual_step(self):
         """Keep native physical time advancing while manual control preserves the automatic budget."""

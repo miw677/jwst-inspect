@@ -18,6 +18,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
     from autonomous.environment.definitions import MissionPhase
     from autonomous.environment.flight_loop import run_inspection
     from autonomous.evaluation.metrics import recompute_episode_metrics
+    from autonomous.evaluation.recorder import EPISODE_CSV_COLUMNS
     from interface.flight_control import FlightControl
     from tests.helpers import recorder
 
@@ -27,6 +28,7 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
                  8: "hover", 9: "continue_inspection", 10: "abort", 12: "return_to_inspect"}
                 if with_hover else {1: "abort", 3: "return_to_inspect", 5: "abort", 7: "return_to_inspect"})
     captures = []
+    recorded = []
 
     class Engine:
         """Expose the native boundary, including additional native resets, without pretending to run PhysX."""
@@ -82,9 +84,16 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
 
     monkeypatch.setattr(records, "append", append_and_request)
 
+    def episode_recorded(episode, completed):
+        assert completed and records.episode_metrics is None and not records.closed
+        assert records.summaries[-1]['episode_id'] == episode
+        records.export_episode(episode, tmp_path / f'checkpoint_{episode}')
+        recorded.append(episode)
+
     try:
         run_inspection(args, environment, ScriptedFlightController(cfg), records, control=control,
-                       on_step_start=capture_phase)
+                       on_step_start=capture_phase, on_episode_recorded=episode_recorded)
+        assert recorded == [1, 2]
         rebuilt = recompute_episode_metrics(tmp_path / "telemetry.csv")
         assert [r["abort_count"] for r in rebuilt] == [2, 2]
         assert [r["abort_completed_count"] for r in rebuilt] == [2, 2]
@@ -92,8 +101,11 @@ def test_control_loop_repeats_maneuvers_across_public_episodes(tmp_path, monkeyp
         assert [r["steps"] for r in rebuilt] == [total_steps, total_steps]
         with (tmp_path / "episodes.csv").open(newline="") as stream:
             saved_summaries = list(csv.DictReader(stream))
-        for saved, reconstructed in zip(saved_summaries, rebuilt):
-            for field, value in reconstructed.items():
+        for saved, reconstructed, online in zip(saved_summaries, rebuilt, records.summaries, strict=True):
+            assert set(saved) == set(EPISODE_CSV_COLUMNS)
+            assert reconstructed["inspection_evidence"] == online["inspection_evidence"]
+            for field in EPISODE_CSV_COLUMNS:
+                value = reconstructed[field]
                 if isinstance(value, bool):
                     assert saved[field] == str(value)
                 elif isinstance(value, (int, float)):

@@ -331,3 +331,54 @@ def test_a_vehicle_without_a_propellant_model_has_no_fuel_check():
 def test_fuel_knobs_are_validated(field, value):
     with pytest.raises(ValueError, match=field):
         replace(BASE, **{field: value})
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_batch_close_up_preserves_addressed_acceptance(device):
+    """A safe selected row starts; a blocked row is refused and an unselected row stays untouched."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA allocation required")
+    env = InspectionEnvironment(replace(BASE, close_up_direction_xyz=(1., 0., 0.)), 3, device)
+    env.reset(seed=7)
+    env._phase[:] = MissionPhase.INSPECT
+    supplied = TargetRelativeState(
+        torch.tensor([[25., 0., 0.], [-25., 0., 0.], [25., 0., 0.]], device=device),
+        torch.tensor([[0., 0., 0., 1.]], device=device).expand(3, -1).clone(),
+        torch.zeros(3, 3, device=device), torch.zeros(3, 3, device=device),
+    )
+    selected = torch.tensor([True, True, False], device=device)
+    result = env.request_flight_command("close_up", supplied, env_mask=selected)
+    assert result["accepted"].tolist() == [True, False, False]
+    assert env._phase.tolist() == [MissionPhase.HOVER, MissionPhase.INSPECT, MissionPhase.INSPECT]
+    assert env._close_up_started_event.tolist() == [True, False, False]
+    assert env._close_up_refused_event.tolist() == [False, True, False]
+    resumed = env.request_flight_command("continue_inspection", supplied, env_mask=selected)
+    assert resumed["accepted"].tolist() == [True, False, False]
+    assert not env._close_up_active.any()
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_retired_close_up_row_keeps_history_while_other_row_completes(device):
+    """Continuing a batch must not consume a retired row's close-up clock or one-step events."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA allocation required")
+    env = InspectionEnvironment(replace(BASE, close_up_hold_steps=2), 2, device)
+    env.reset(seed=7)
+    env._phase[:] = MissionPhase.INSPECT
+    supplied = TargetRelativeState(
+        torch.tensor([[22.5, 0., 0.], [22.5, 0., 0.]], device=device),
+        torch.tensor([[0., 0., 0., 1.]], device=device).expand(2, -1).clone(),
+        torch.zeros(2, 3, device=device), torch.zeros(2, 3, device=device),
+    )
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    active = torch.tensor([False, True], device=device)
+    for step in (1, 2):
+        env.step(supplied, torch.tensor([0, step], device=device), step_id=step, active_mask=active)
+        assert env._close_up_hold_steps[0].item() == 0
+        assert env._close_up_active[0].item()
+        assert env._close_up_started_event[0].item()
+        assert not env._close_up_completed_event[0].item()
+        assert env._phase[0].item() == MissionPhase.HOVER
+    assert env._close_up_hold_steps[1].item() == 2
+    assert not env._close_up_active[1].item()
+    assert env._phase[1].item() == MissionPhase.ABORT

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {BCWorkbench,stageMonitor} from '../../../../interface/dashboard/dashboard_static/bc_workbench.js';
+import {BCWorkbench,stageMonitor,newLearningDraft,recoveryLines} from '../../../../interface/dashboard/dashboard_static/bc_workbench.js';
 
 const task={id:'active',job_id:'17',state:'measuring',stages:['optimize','collect','train','validate'],
   gpu_preparation:{stage:'optimize'},settings:{trials:2,episodes:4,training_trials:2},elapsed_seconds:185};
@@ -105,3 +105,98 @@ BCWorkbench.prototype.renderParameterTable(historical,[{name:'orbit_speed_mps',l
 assert.ok(texts(historical).includes('Not searched (saved run)'));
 assert.ok(texts(historical).includes('0.45'));
 globalThis.document=originalDocument;
+
+// Browser-form migration never rewrites historical requests, and ordinary-flight U2 stays separate.
+const oldDraft={flight_backend:'process',training_automl:false,u2_handoff:true,
+  continue_from:'/obsolete/source',continue_from_sha256:'old-hash',batch_environments:8};
+const migrated=newLearningDraft({training_automl:true},oldDraft);
+assert.equal(migrated.flight_backend,'gpu_batch');assert.equal(migrated.training_automl,false);
+assert.equal(migrated.batch_environments,8);assert.equal(migrated.u2_handoff,false);
+assert.equal(migrated.continue_from,'');assert.equal(oldDraft.flight_backend,'process');
+assert.equal(newLearningDraft({training_automl:true}).training_automl,true);
+
+// Saved and merely reported epochs stay visibly distinct; the backend owns fallback selection.
+const recovery={available:true,verified:false,stage:'train',completed_stages:['optimize','collect'],
+  cases:{completed:3,total:4},training:[{trial:0,round:null,saved_epoch:4,current_epoch:7,
+    selected:'previous',saved_at:1700000000}],restart_scope:'Unfinished epoch and cases will be repeated.'};
+const lines=recoveryLines(recovery).join('\n');
+assert.match(lines,/Trial 1 · Saved epoch 4 · Last reported epoch 7 · Previous valid checkpoint/);
+assert.match(lines,/Committed flight cases: 3 \/ 4/);assert.match(lines,/Unfinished epoch/);
+assert.match(recoveryLines({...recovery,training:[{saved_epoch:0,selected:'initialization'}]}).join(' '),
+  /Saved epoch 0 · Saved initialization/);
+assert.match(recoveryLines({available:false,reason:'Source identity differs'}).join(' '),/Source identity differs/);
+
+const previousStorage=globalThis.localStorage,stored=new Map();
+globalThis.localStorage={getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)};
+const actions=Object.create(BCWorkbench.prototype),requests=[],messages=[];
+const field={value:'train',hidden:false,scrollIntoView(){}};
+Object.assign(actions,{stage:'train',settings:{training_automl:false,gpu_slices:2,wall_minutes:30,
+  wall_time_override:true,validation_episodes:4,flight_backend:'process',u2_handoff:true},
+  drafts:{initialization:{mode:'model',model:'/models/parent',path:'/manual/model'},
+    artifacts:{'train:dataset':'/datasets/selected'}},
+  data:{tasks:[],artifacts:[]},selections:{train:'original'},cancelRequested:new Set(),
+  $:()=>field,getHandoff:()=>true,inputs:()=>({dataset:'/datasets/selected',model:'/models/frozen'}),
+  pipelinePlan:()=>null,lock(){},renderMonitors(){},renderInitialization(){},refresh:async()=>{},
+  message:(message,error)=>messages.push({message,error}),
+  request:async(url,body)=>{requests.push({url,body});return {id:'submitted',stages:[body.stage||'validate'],state:'completed'};}});
+const clickAction=(action,extra={})=>actions.click({target:{closest:()=>({dataset:{action,...extra},disabled:false})}});
+actions.persist();
+assert.equal(JSON.parse(stored.get('jwst-bc-workbench-v13')).continue_from,'');
+assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).initialization.model,'/models/parent');
+assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).artifacts['train:dataset'],'/datasets/selected');
+actions.settings.training_automl=true;
+assert.equal(actions.continuationSettings('train').continue_from,'','AutoML does not use the single-model draft');
+assert.equal(actions.drafts.initialization.model,'/models/parent','Toggling AutoML does not erase the draft');
+actions.settings.training_automl=false;
+await clickAction('collect');
+assert.equal(requests.at(-1).body.settings.continue_from,'');
+assert.equal(requests.at(-1).body.settings.flight_backend,'gpu_batch');
+assert.equal(requests.at(-1).body.settings.u2_handoff,false);
+assert.equal(actions.drafts.initialization.model,'/models/parent','Other steps keep the unsubmitted Train draft');
+const send=actions.request;
+actions.request=async()=>{throw Error('Parent model is unavailable');};
+await clickAction('train');
+assert.equal(actions.drafts.initialization.model,'/models/parent','Failed submission retains the source draft');
+assert.match(messages.at(-1).message,/Parent model is unavailable/);
+actions.request=send;await clickAction('train');
+assert.equal(requests.at(-1).body.settings.continue_from,'/models/parent');
+assert.equal(actions.drafts.initialization.mode,'scratch','Only successful Train consumes its source draft');
+assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).initialization.model,'');
+assert.equal(actions.data.tasks[0].id,'submitted','Clearing the draft does not delete saved task history');
+actions.drafts.initialization={mode:'model',model:'',path:''};
+assert.throws(()=>actions.continuationSettings('train',true),/Choose the model/);
+
+// A compatibility request targets one fixed model and does not replace the displayed GPU result.
+actions.selections.validate='gpu-result';
+await clickAction('compatibility');
+assert.deepEqual(requests.at(-1),{url:'/api/learning/compatibility',body:{inputs:{model:'/models/frozen'},
+  settings:{gpu_slices:2,wall_minutes:30,wall_time_override:true,validation_episodes:4}}});
+assert.equal(actions.selections.validate,'gpu-result');
+const gpuTask={id:'gpu-result',state:'completed',stages:['validate']};
+const cpuTask={id:'cpu-result',state:'completed',stages:['validate'],purpose:'cpu_compatibility'};
+actions.data.tasks=[cpuTask,gpuTask];delete actions.selections.validate;
+assert.equal(actions.task('validate').id,'gpu-result','CPU checks never become the automatic main result');
+
+// Checking a selected checkpoint is explicit and cached; the Resume request still contains only task ID.
+const stopped={id:'stopped',state:'interrupted',stages:['train'],recovery};
+actions.data.tasks=[stopped];actions.selections.train='stopped';
+actions.recoveryChecks=new Map();actions.recoveryChecking=new Set();actions.renderHistories=()=>{};
+let checks=0;
+actions.request=async(url,body)=>{
+  requests.push({url,body});
+  if(url==='/api/learning/recovery'){checks++;return {...recovery,verified:true,
+    training:[{trial:0,saved_epoch:4,selected:'previous'}]};}
+  return {...stopped,state:'queued'};
+};
+await actions.verifyRecovery('train');await actions.verifyRecovery('train');
+assert.equal(checks,1,'Repeated refreshes do not reload large checkpoints');
+assert.equal(actions.recovery(stopped).training[0].selected,'previous');
+await clickAction('resume',{resumeStage:'train'});
+assert.deepEqual(requests.at(-1),{url:'/api/learning/resume',body:{id:'stopped'}});
+stopped.state='cancelled';
+assert.equal(actions.recovery(stopped).verified,false,'State changes invalidate the cached verification');
+actions.request=async()=>({...recovery,available:false,verified:true,reason:'Source identity differs'});
+await actions.verifyRecovery('train',true);
+assert.equal(actions.recovery(stopped).available,false);assert.match(actions.recovery(stopped).reason,/Source identity/);
+globalThis.localStorage=previousStorage;
+console.log('BC GPU defaults, source drafts, checkpoint selection, resume and independent CPU checks passed.');

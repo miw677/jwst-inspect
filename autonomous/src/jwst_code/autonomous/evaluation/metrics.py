@@ -1,9 +1,10 @@
 """Episode statistics, incremental accumulation, multi-episode gates and action differences.
 
-Read in order: telemetry readers, complete-episode analysis, online accumulation, gate aggregation, then
+Read in order: telemetry positions, complete-episode analysis, online accumulation, gate aggregation, then
 comparison of supplied actions. Task rules produce per-step measurements and flags; this module summarizes them.
 The recorder owns output/database writes and supplies online pointing quantiles. The offline CSV reader reuses
-the same accumulator without writing files. No function runs a policy or simulator.
+the same accumulator without writing files. Regional history and its gate live in regional_metrics;
+this module retains the original Total/common formulas. No function runs a policy or simulator.
 """
 
 from __future__ import annotations
@@ -12,36 +13,22 @@ from collections.abc import Sequence
 import csv
 from itertools import groupby
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from autonomous.environment.task_rules import episode_success
+from autonomous.evaluation.artifact_io import (
+    gate_section as _gate_section, read_flag as _read_flag, read_scalar as _read_scalar,
+)
+from autonomous.evaluation.regional_metrics import (
+    RegionalEpisodeMetrics, compute_regional_gate, load_inspection_history,
+)
 
 
 # ========================================================================================================
 # TELEMETRY VALUE READERS
 # ========================================================================================================
-def _read_scalar(record: dict[str, Any], key: str, default: float = 0.0) -> float:
-    """Read a float from a scalar or one-element container, using the supplied default for a missing field."""
-    value = record.get(key, default)
-    if isinstance(value, str) and value.lower() in {"true", "false"}:
-        value = value.lower() == "true"
-    if isinstance(value, (list, tuple, np.ndarray)):
-        array = np.asarray(value)
-        if array.size != 1:
-            raise ValueError(f"{key} must be scalar, got shape {array.shape}")
-        value = array.reshape(-1)[0]
-    return float(value)
-
-
-def _read_flag(record: dict[str, Any], key: str) -> bool:
-    """Read a telemetry flag; missing/empty optional CSV fields from older producers default to false."""
-    value = record.get(key)
-    if value is None or isinstance(value, str) and not value.strip():
-        return False
-    return bool(_read_scalar(record, key, 0.0))
-
-
 def _read_position(record: dict[str, Any]) -> np.ndarray:
     """Read position_m with shape (3,), or fall back to the three flattened position fields in metres."""
     if "position_m" in record:
@@ -71,7 +58,7 @@ def is_nominal_inspection_step(row: dict[str, Any]) -> bool:
 # COMPLETE-EPISODE METRICS
 # ========================================================================================================
 def compute_episode_metrics(
-    records: Sequence[dict[str, Any]], *, standoff_target_m=None, coverage_target=None,
+    records: Sequence[dict[str, Any]], *, standoff_target_m=None, coverage_target=None, inspection_tasks=(),
 ) -> dict[str, Any]:
     """Rebuild a summary with the same accumulator used during flight; current CSV rows need no config file.
 
@@ -86,15 +73,19 @@ def compute_episode_metrics(
         sample = accumulator.append(row)
         if sample is not None:
             pointing.append(sample)
+    accumulator.record_inspection_tasks(inspection_tasks)
     p95 = float(np.percentile(pointing, 95)) if pointing else math.nan
     return accumulator.summary(pointing_p95=p95)
 
 
 def recompute_episode_metrics(telemetry_path) -> list[dict[str, Any]]:
-    """Read complete telemetry.csv episodes in order and return derived summaries without writing files."""
+    """Replay measured steps and any identity-matched task sidecar, including commands between two rows."""
+    path = Path(telemetry_path)
+    histories = load_inspection_history(path.parent)
     with open(telemetry_path, newline="", encoding="utf-8") as stream:
         episodes = groupby(csv.DictReader(stream), key=lambda row: int(row["episode_id"]))
-        return [compute_episode_metrics(list(rows)) for _, rows in episodes]
+        return [compute_episode_metrics(list(rows), inspection_tasks=histories.get(episode, ()))
+                for episode, rows in episodes]
 
 
 # ========================================================================================================
@@ -145,6 +136,7 @@ class OnlineEpisodeMetrics:
         for name in ("keepout", "corridor", "velocity", "angular_velocity"):
             self.values[name + "_violation_count"] = 0
         self.values["outside_range_count"] = 0
+        self.regional = RegionalEpisodeMetrics(self.values)
 
     def append(self, row):
         """Consume one post-action step and return its eligible camera error, or None."""
@@ -195,7 +187,9 @@ class OnlineEpisodeMetrics:
                 metrics[f"{prefix}_{outcome}_count"] += int(_read_flag(row, f"{prefix}_{outcome}_event"))
         threshold = (math.nan if regional else _read_scalar(
             row, "coverage_target", self.coverage_target if self.coverage_target is not None else .95))
-        if (not regional and metrics["unique_coverage_fraction"] > threshold
+        fresh_regions = row.get("inspection_task_semantics") == "fresh_region_visit_v1"
+        if (not regional and (row.get("inspection_mode") != "segment_total_nbv" or fresh_regions)
+                and metrics["unique_coverage_fraction"] > threshold
                 and not math.isfinite(metrics["time_to_coverage_target_s"])):
             metrics["time_to_coverage_target_s"] = metrics["duration_s"]
 
@@ -247,9 +241,14 @@ class OnlineEpisodeMetrics:
             metrics["unique_coverage_fraction"], metrics["safety_failed"],
             metrics["abort_count"], metrics["abort_completed_count"], threshold,
         ))
+        self.regional.append(row)
         if regional or metrics["manual_assisted"]:
             metrics["task_success"] = None  # Regional or assisted flights do not qualify the autonomous gate.
         return pointing if nominal and math.isfinite(pointing) else None
+
+    def record_inspection_tasks(self, tasks):
+        """Attach command history without adding a physics step or changing the original Total result."""
+        self.regional.record_inspection_tasks(tasks)
 
     def _record_recovery(self, row):
         """Count physical recovery rows and identity-bound outcomes without clearing earlier failures."""
@@ -319,6 +318,7 @@ class OnlineEpisodeMetrics:
             partial=self.latest_status in {"stopped", "failed", "interrupted"} if partial is None else bool(partial),
             episode_status=self.latest_status, steps=self.count,
         )
+        self.regional.update_summary(result)
         if reason:
             result["termination_reason"] = reason
         return result
@@ -341,7 +341,8 @@ def compute_gate_summary(
     if not episodes:
         raise ValueError("episodes cannot be empty")
     targets = {episode.get("inspection_target") or "whole" for episode in episodes}
-    regional = targets != {"whole"}
+    regional_section = compute_regional_gate(episodes)
+    regional = regional_section["applicable"]
     assisted = any(_read_flag(episode, "manual_assisted") for episode in episodes)
 
     # Split nominal and injected-abort episodes before calculating their respective outcomes.
@@ -353,9 +354,23 @@ def compute_gate_summary(
     ]
     standoff_mae = float(np.mean(standoff_values)) if standoff_values else math.nan
     abort_success_rate = float(np.mean([episode["abort_success"] for episode in abort])) if abort else math.nan
-    nominal_success_rate = (float(np.mean([episode["task_success"] for episode in nominal]))
-                            if nominal and not regional and not assisted else math.nan)
-    min_nominal_coverage = min(float(episode["final_coverage"]) for episode in nominal) if nominal else math.nan
+    total_nominal = []
+    for episode in nominal:
+        if episode.get("inspection_target", "whole") != "whole":
+            continue
+        evidence = episode.get("inspection_evidence", {})
+        if episode.get("inspection_tasks") or episode.get("inspection_task_count", 0):
+            if evidence.get("mode_steps", {}).get("total_nbv", 0) and evidence.get("total_progress"):
+                total_nominal.append({**episode, **evidence["total_progress"]})
+        elif episode.get("inspection_mode") != "segment_total_nbv":
+            total_nominal.append(episode)
+    total_applicable = (bool(total_nominal) or not regional or any(
+        episode.get("inspection_target", "whole") == "whole"
+        and episode.get("inspection_evidence", {}).get("mode_steps", {}).get("total_nbv", 0) for episode in episodes))
+    nominal_success_rate = (float(np.mean([episode["task_success"] for episode in total_nominal]))
+                            if total_nominal and not assisted else math.nan)
+    min_nominal_coverage = (min(float(episode["final_coverage"]) for episode in total_nominal)
+                            if total_nominal else math.nan)
 
     # Aggregate flagged steps and descriptive camera statistics.
     violation_counts = {
@@ -397,21 +412,48 @@ def compute_gate_summary(
             math.isfinite(standoff_mae) and standoff_mae <= standoff_target_m * standoff_fraction_limit
         ),
         "nominal_coverage_floor": (
-            bool(nominal) and min_nominal_coverage >= coverage_target and nominal_success_rate == 1.0
+            bool(total_nominal) and min_nominal_coverage >= coverage_target and nominal_success_rate == 1.0
         ),
     }
-    if regional or assisted:
+    if not total_applicable or assisted:
         checks["nominal_coverage_floor"] = None
     if contact_available or collision_steps:
         checks["zero_detected_collisions"] = collision_steps == 0
 
+    common_checks = {key: value for key, value in checks.items() if key != "nominal_coverage_floor"}
+    sample_checks = {key: checks[key] for key in ("episode_count", "has_nominal_episode", "has_abort_episode")}
+    common_failed = (safety_failed or bool(abort) and not checks["abort_success_100_percent"]
+                     or math.isfinite(standoff_mae) and not checks["standoff_mae_within_5_percent"])
+    common_status = ("failed" if common_failed else "incomplete"
+                     if not all(sample_checks.values()) or not math.isfinite(standoff_mae) else "passed")
+    common_section = _gate_section(True, common_checks, status=common_status, safety_passed=not safety_failed,
+                                   qualification_sample_checks=sample_checks,
+                                   reason="Qualification sample requirements are incomplete" if common_status == "incomplete" else "")
+    total_interrupted = (regional and bool(total_nominal) and not checks["nominal_coverage_floor"]
+                         and any(episode.get("interrupted") for episode in total_nominal))
+    total_reason = ("Total NBV was interrupted before reaching its coverage target" if total_interrupted else
+                    "" if total_applicable else "No Total NBV inspection was performed")
+    total_section = _gate_section(total_applicable, {"nominal_coverage_floor": checks["nominal_coverage_floor"]},
+                                  status="incomplete" if total_interrupted else None, reason=total_reason,
+                                  nominal_episode_count=len(total_nominal), min_nominal_coverage=min_nominal_coverage,
+                                  nominal_success_rate=nominal_success_rate, coverage_target=coverage_target)
+    sections = {"common": common_section, "total": total_section, "regional": regional_section}
+    relevant = [section for section in sections.values() if section["applicable"]]
+    incomplete = any(section["status"] in {"incomplete", "unavailable"} for section in relevant)
+    applicable = not assisted and not incomplete
+    gate_green = (False if safety_failed or any(section["status"] == "failed" for section in relevant)
+                  else None if assisted or incomplete else all(section["passed"] for section in relevant))
+    if assisted and not safety_failed:
+        gate_green = None
+    elif not regional and not assisted:
+        gate_green, applicable = all(checks.values()), True  # Published pure Total acceptance stays unchanged.
     return {
-        "gate_green": (False if assisted and safety_failed else None if regional or assisted else all(checks.values())),
-        "applicable": not (regional or assisted),
+        "schema": "jwst-gate-v2", "sections": sections,
+        "gate_green": gate_green, "applicable": applicable,
         "safety_failed": bool(safety_failed), "collision_monitor_available": contact_available,
         "collision_steps": collision_steps, "collision_count": collision_count,
         "reason": ("Manual assistance; this run is not an autonomous qualification" if assisted else
-                   "Regional coverage acceptance is not defined; see per-episode coverage and safety" if regional else ""),
+                   regional_section["reason"] if regional and regional_section["status"] != "passed" else ""),
         "inspection_targets": sorted(targets),
         "checks": checks,
         "episode_count": len(episodes),
@@ -423,7 +465,7 @@ def compute_gate_summary(
         "mean_standoff_mae_m": standoff_mae,
         "standoff_limit_m": standoff_target_m * standoff_fraction_limit,
         "min_nominal_coverage": min_nominal_coverage,
-        "coverage_target": None if regional else coverage_target,
+        "coverage_target": coverage_target if total_applicable else None,
         "keepout_violation_count": violation_counts["keepout"],
         "corridor_violation_count": violation_counts["corridor"],
         "velocity_violation_count": violation_counts["velocity"],

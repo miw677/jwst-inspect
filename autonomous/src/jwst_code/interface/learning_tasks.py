@@ -12,7 +12,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.workflow import (
-    FINISHED, STAGES, artifact_reference, verify_reference,
+    ARTIFACT_FILES, FINISHED, STAGES, artifact_reference, verify_reference,
 )
 from autonomous.behavior_cloning.flight_cases import episode_count_plan
 from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
@@ -58,6 +58,7 @@ class LearningTasks:
             history_roots = learning_history_roots()
         current = TaskStorage(flights.storage.root, layout=flights.storage.layout, include_history=False)
         self.storages = {self._root_key(current): current}
+        self._display_references = {}
         for root in history_roots:
             storage = TaskStorage(root, include_history=False)
             self.storages.setdefault(self._root_key(storage), storage)
@@ -75,6 +76,26 @@ class LearningTasks:
                     continue
                 yield key, storage, path
 
+    def _display_reference(self, kind, directory, expected=None):
+        """Cache display-only artifact hashes by file metadata; submission always verifies afresh."""
+        directory = Path(directory).resolve(strict=True)
+        names = [*ARTIFACT_FILES[kind], "learning_context.json"]
+        if kind == "model":
+            names.append("automl_search.json")
+        signature = []
+        for name in names:
+            path = directory / name
+            stat = path.stat() if path.is_file() else None
+            signature.append((name, (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns) if stat else None))
+        key = (kind, str(directory))
+        cached = self._display_references.get(key)
+        if cached is None or cached[0] != signature:
+            cached = (signature, artifact_reference(kind, directory))
+            self._display_references[key] = cached
+        if expected is not None and cached[1]["metadata_sha256"] != expected["metadata_sha256"]:
+            raise ValueError("Selected artifact changed after submission; select it again")
+        return deepcopy(cached[1])
+
     def overview(self):
         """Return actual job history and registered results; no synthetic progress or metrics."""
         tasks, errors = [], []
@@ -89,6 +110,9 @@ class LearningTasks:
         tasks.sort(key=lambda task: task["created_at"], reverse=True)
         artifacts = []
         for task in tasks:
+            # Checking an older frozen model must not make it the next training task's "latest" model.
+            if task.get("purpose") == "cpu_compatibility":
+                continue
             saved = [*task.get("artifacts", {}).values(),
                      *(ref for stage in task.get("stage_artifacts", {}).values() for ref in stage.values())]
             for ref in saved:
@@ -106,7 +130,7 @@ class LearningTasks:
                     errors.append(f"{registry}: {exc}")
             for directory in storage.models():
                 try:
-                    ref = artifact_reference("model", directory)
+                    ref = self._display_reference("model", directory)
                     if not any(item["kind"] == "model" and item["path"] == ref["path"] for item in artifacts):
                         artifacts.append(ref)
                 except (OSError, ValueError, TypeError) as exc:
@@ -115,7 +139,8 @@ class LearningTasks:
         for ref in artifacts:
             if ref["kind"] == "teacher":
                 try:
-                    teachers[ref["path"]] = learning_results.optimization_summary(verify_reference(ref), teacher=True)
+                    directory = self._display_reference("teacher", ref["path"], ref)["path"]
+                    teachers[ref["path"]] = learning_results.optimization_summary(directory, teacher=True)
                     teachers[ref["path"]]["assessment_plan"] = assessment_allocations(
                         teachers[ref["path"]]["scenarios"])
                     teachers[ref["path"]]["collection_plan"] = episode_count_plan(
@@ -126,7 +151,7 @@ class LearningTasks:
                     teachers[ref["path"]] = {"error": str(exc)}
             elif ref["kind"] == "model":
                 try:
-                    directory = verify_reference(ref)
+                    directory = Path(self._display_reference("model", ref["path"], ref)["path"])
                     models[ref["path"]] = learning_results.training_summary(directory)
                     info = read_json(directory / "model_info.json", {})
                     report = read_json(directory / "training_report.json", {})
@@ -151,7 +176,8 @@ class LearningTasks:
                     dagger_plans[ref["path"]] = {"error": str(exc)}
             elif ref["kind"] == "dataset":
                 try:
-                    dataset_plans[ref["path"]] = learning_results.artifact_episode_plans(verify_reference(ref))
+                    directory = self._display_reference("dataset", ref["path"], ref)["path"]
+                    dataset_plans[ref["path"]] = learning_results.artifact_episode_plans(directory)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     dataset_plans[ref["path"]] = {"error": str(exc)}
         return {"settings": deepcopy(SETTINGS), "can_launch": self.backend.capabilities()["slurm"],
@@ -196,7 +222,6 @@ class LearningTasks:
         """Freeze inputs and submit one managed task; prepare each GPU workload before execution."""
         prepared = prepared or prepare_learning_request(body, history=self.status_history())
         settings, refs, stages = (prepared[key] for key in ("settings", "inputs", "stages"))
-        stage = stages[0]
         if not self.backend.capabilities()["slurm"]:
             raise ValueError("Local preview: GPU jobs can only start on the workstation through Slurm")
         with self.flights.lock, self.backend.submission_guard():
@@ -218,45 +243,53 @@ class LearningTasks:
             task_id, folder = self.flights.storage.create("learning", f"bc_{label}")
             request = {"id": task_id, "created_at": time.time(), "settings": settings, "inputs": refs,
                        "stages": stages, "state": "submitting", "job_id": None, "time_budget": time_budget,
+                       "purpose": prepared.get("purpose", "training"),
                        "entrypoint": self.flights.storage.layout, "storage_layout": self.flights.storage.layout,
                        "storage_root": str(self.flights.storage.root)}
-            for key in ("study_settings", "study_output"):
+            for key in ("study_settings", "study_output", "resume", "continuation"):
                 if key in prepared:
                     request[key] = prepared[key]
             atomic_json(folder / "request.json", request)
-            env = clean_job_environment()
-            env.update(INSPECTION_ROOT=str(self.backend.project), BC_WORKFLOW_REQUEST=str(folder / "request.json"),
-                       RUN_CONFIG="", POLICY_CHECKPOINT="", PPO_CHECKPOINT="", SCENE_SOURCE="simple",
-                       SCENE_USD=str(self.backend.project / "autonomous/scenes/simple_scene.usd"),
-                       CONTROLLER="scripted", OBSERVATION_SOURCE="truth", TARGET_USD="", OUT_DIR=str(folder))
-            command = self.backend.job_command("jwst-bc-" + stage, partition="batch",
-                slices=settings["gpu_slices"], minutes=1 if automatic_preparation else time_budget["wall_minutes"],
-                log_path=folder / "worker.log", script=self.backend.project / "sbatch/run_batch.sbatch")
-            try:
-                result = self.backend.submit_gpu(
-                    command, env=env, record=request, log_path=folder / "worker.log",
-                    slices=settings["gpu_slices"], minutes=time_budget["wall_minutes"],
-                    persist=lambda: atomic_json(folder / "request.json", request),
-                    preparation={"kind": "learning", "request_path": str(folder / "request.json")})
-                job_id = result.stdout.strip().split(";")[0]
-                if not re.fullmatch(r"\d+", job_id):
-                    raise RuntimeError("Slurm submission returned no unambiguous job ID")
-                state = (read_json(folder / "progress.json", {}).get("state", "interrupted")
-                         if getattr(result, "inline", False) else "queued")
-                request.update(state=state, job_id=job_id)
-            except subprocess.CalledProcessError as exc:
-                request.update(state="failed", error=(exc.stderr or str(exc)).strip())
-                atomic_json(folder / "request.json", request)
-                exc.run_id = task_id
-                raise
-            except BaseException as exc:
-                state = "interrupted" if request.get("owns_allocation") is False else "submission_unknown"
-                request.update(state=state, error=str(exc))
-                atomic_json(folder / "request.json", request)
-                exc.run_id = task_id
-                raise
+            return self._submit(folder, request)
+
+    def _submit(self, folder, request, *, history_id=None):
+        """Submit a prepared owned request; fresh runs and explicit recovery share one scheduler path."""
+        settings, time_budget = request['settings'], request['time_budget']
+        task_id, stage = request['id'], request['stages'][0]
+        automatic_preparation = self.backend.needs_plan() and not self.backend.allocation
+        env = clean_job_environment()
+        env.update(INSPECTION_ROOT=str(self.backend.project), BC_WORKFLOW_REQUEST=str(folder / "request.json"),
+                   RUN_CONFIG="", POLICY_CHECKPOINT="", PPO_CHECKPOINT="", SCENE_SOURCE="simple",
+                   SCENE_USD=str(self.backend.project / "autonomous/scenes/simple_scene.usd"),
+                   CONTROLLER="scripted", OBSERVATION_SOURCE="truth", TARGET_USD="", OUT_DIR=str(folder))
+        command = self.backend.job_command("jwst-bc-" + stage, partition="batch",
+            slices=settings["gpu_slices"], minutes=1 if automatic_preparation else time_budget["wall_minutes"],
+            log_path=folder / "worker.log", script=self.backend.project / "sbatch/run_batch.sbatch")
+        try:
+            result = self.backend.submit_gpu(
+                command, env=env, record=request, log_path=folder / "worker.log",
+                slices=settings["gpu_slices"], minutes=time_budget["wall_minutes"],
+                persist=lambda: atomic_json(folder / "request.json", request),
+                preparation={"kind": "learning", "request_path": str(folder / "request.json")})
+            job_id = result.stdout.strip().split(";")[0]
+            if not re.fullmatch(r"\d+", job_id):
+                raise RuntimeError("Slurm submission returned no unambiguous job ID")
+            state = (read_json(folder / "progress.json", {}).get("state", "interrupted")
+                     if getattr(result, "inline", False) else "queued")
+            request.update(state=state, job_id=job_id)
+        except subprocess.CalledProcessError as exc:
+            request.update(state="failed", error=(exc.stderr or str(exc)).strip())
             atomic_json(folder / "request.json", request)
-            return self.get(task_id)
+            exc.run_id = task_id
+            raise
+        except BaseException as exc:
+            state = "interrupted" if request.get("owns_allocation") is False else "submission_unknown"
+            request.update(state=state, error=str(exc))
+            atomic_json(folder / "request.json", request)
+            exc.run_id = task_id
+            raise
+        atomic_json(folder / "request.json", request)
+        return self.get(history_id or task_id)
 
     def status(self, task_id):
         """Read lifecycle receipts and Slurm state without loading model summaries or flight result trees."""
@@ -266,6 +299,7 @@ class LearningTasks:
             raise FileNotFoundError("Learning job not found")
         progress = read_json(folder / "progress.json", {})
         item = {**request, **progress}
+        item["purpose"] = request.get("purpose", "training")
         item["directory"] = str(folder)
         storage = self.storages[task_id.split(":", 1)[0]] if ":" in task_id else self.flights.storage
         item["history_id"] = f"{self._root_key(storage)}:{request['id']}"
@@ -285,6 +319,10 @@ class LearningTasks:
             receipt = read_json(folder / 'gpu' / item['stage'] / 'worker_receipt.json', {})
             if item['state'] == 'failed' and receipt.get('error'):
                 item['error'] = receipt['error']
+        # Submission/foreground transport outcomes belong to this execution attempt. Retained
+        # progress is useful for artifacts, but cannot turn a failed or unknown submission active.
+        if request['state'] in {'failed', 'submission_unknown', 'interrupted'}:
+            item.update(state=request['state'], error=request.get('error'))
         item.setdefault('stage', request['stages'][0])
         if (item["state"] not in FINISHED | {'submission_unknown'} and request.get("job_id")
                 and self.backend.capabilities()["slurm"]):
@@ -293,6 +331,8 @@ class LearningTasks:
             if scheduler in TERMINAL:
                 item.update(state="cancelled" if scheduler.startswith("CANCELLED") else "interrupted",
                             error="GPU worker ended before a final receipt. Completed artifacts are retained.")
+            elif scheduler == 'PENDING':
+                item['state'] = 'queued'
             elif gpu.get('active_job_id'):
                 child_state = self.backend.query_job(gpu['active_job_id'])
                 item['worker_scheduler_state'] = child_state
@@ -310,12 +350,112 @@ class LearningTasks:
                                       - request['created_at'])
         return item
 
+    def resume(self, task_id):
+        """Resume an owned stopped workflow with its frozen scientific settings and a new execution attempt."""
+        from autonomous.behavior_cloning.workflow_checkpoint import run_lock
+
+        if not self.backend.capabilities()['slurm']:
+            raise ValueError('BC recovery requires the workstation Slurm backend')
+        with self.flights.lock, self.backend.submission_guard():
+            item = self.status(task_id)
+            recovery = self._recovery(item, verify=True)
+            if not recovery['available']:
+                raise ValueError(recovery['reason'])
+            folder = self._folder(task_id)
+            request = read_json(folder / 'request.json')
+            self.backend.validate_allocation(request['settings']['gpu_slices'], request['time_budget']['wall_minutes'])
+            with run_lock(folder / 'checkpoints'):
+                self._prepare_resume_attempt(folder, request, recovery)
+            return self._submit(folder, request, history_id=task_id)
+
+    def _prepare_resume_attempt(self, folder, request, recovery):
+        """Archive execution evidence and freeze one attempt while holding the workflow writer lock."""
+        attempt = len(request.get('execution_attempts', [])) + 1
+        # A previous crash may have archived scheduler files before request.json was replaced.
+        # Retain that evidence and allocate a new attempt instead of blocking recovery forever.
+        while (folder / 'execution_attempts' / f'attempt_{attempt:04d}').exists():
+            attempt += 1
+        request.setdefault('execution_attempts', []).append({
+            'attempt': attempt, 'previous_job_id': request.get('job_id'), 'resumed_at': time.time(),
+            'recovery': recovery})
+        # Preserve scheduler evidence in the same task; never move scientific stage artifacts.
+        archive = folder / 'execution_attempts' / f'attempt_{attempt:04d}'
+        if not archive.resolve().is_relative_to(folder.resolve()):
+            raise ValueError('Recovery archive escaped its owned task directory')
+        archive.mkdir(parents=True, exist_ok=False)
+        for name in ('gpu', 'worker.log', 'cancellation.json', 'stop_requested.json'):
+            path = folder / name
+            if path.exists():
+                if not path.resolve().is_relative_to(folder.resolve()):
+                    raise ValueError('Recovery output escaped its owned task directory')
+                path.rename(archive / name)
+        request.update(resume=True, state='submitting', job_id=None)
+        for key in ('error', 'gpu_request', 'owns_allocation', 'submission_error'):
+            request.pop(key, None)
+        previous = read_json(folder / 'progress.json', {})
+        previous.update(state='preparing', error=None)
+        atomic_json(folder / 'progress.json', previous)
+        atomic_json(folder / 'request.json', request)
+
+    def recovery(self, task_id, *, verify=True):
+        """Return the shared recovery decision used by task selection, CLI inspection and Resume."""
+        with self.flights.lock:
+            return self._recovery(self.status(task_id), verify=verify)
+
+    def _recovery(self, item, *, verify=False):
+        """Separate cheap history metadata from explicit verification without weakening worker identity checks."""
+        from autonomous.behavior_cloning.workflow_checkpoint import run_lock, source_fingerprint
+
+        summary = {"available": False, "reason": None, "verified": verify, "stage": item.get("stage"),
+                   "completed_stages": item.get("completed_stages", []), "training": [],
+                   "cases": {"completed": 0, "total": 0},
+                   "restart_scope": "Incomplete epochs and flight cases may run again; committed work is reused."}
+        folder = Path(item['directory'])
+        try:
+            if verify:
+                source_fingerprint.cache_clear()
+            summary.update(learning_results.recovery_summary(item, verify=False))
+            if summary.get('reason'):
+                raise ValueError(summary['reason'])
+            if item['state'] not in {'interrupted', 'cancelled', 'failed'}:
+                raise ValueError('Only an interrupted, cancelled or failed workflow can be resumed')
+            if not self.backend.capabilities()['slurm']:
+                raise ValueError('BC recovery requires the workstation Slurm backend')
+            gpu = read_json(folder / 'gpu/status.json', {})
+            for job_id in {item.get('job_id'), gpu.get('active_job_id')} - {None}:
+                if self.backend.query_job(job_id) not in TERMINAL:
+                    raise ValueError('The previous allocation is still active or its state is unknown')
+            if not summary.get('has_plan'):
+                raise ValueError('This historical workflow has no recovery checkpoints; start a new run')
+            for reference in item.get('inputs', {}).values():
+                if not Path(reference['path']).is_dir():
+                    raise ValueError('A recorded learning input is missing: ' + reference['path'])
+            if verify:
+                if self.has_active_job():
+                    raise ValueError('Finish or cancel the active learning job first')
+                if any(run.get('session', {}).get('state') in {'starting', 'running', 'paused', 'idle', 'closing'}
+                       or any(c['state'] not in FINISHED | {'stopped'} for c in run['children'])
+                       for run in self.flights.list()):
+                    raise ValueError('Stop the active flight before resuming learning')
+                with run_lock(folder / 'checkpoints'):
+                    for reference in item.get('inputs', {}).values():
+                        verify_reference(reference)
+                    summary.update(learning_results.recovery_summary(item, verify=True))
+                    if summary.get('reason'):
+                        raise ValueError(summary['reason'])
+            summary.update(available=True, reason=None, verified=verify)
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+            summary.update(available=False, reason=str(exc), verified=verify)
+        return summary
+
     def get(self, task_id):
         """Combine owned lifecycle state with recorded results for Dashboard and CLI inspection."""
         item = self.status(task_id)
         storage = self.storages[task_id.split(":", 1)[0]] if ":" in task_id else self.flights.storage
         item["handoff_packages"] = storage.handoff_packages(Path(item["directory"]).name)
-        return learning_results.read_learning_results(item)
+        item = learning_results.read_learning_results(item)
+        item['recovery'] = self._recovery(item)
+        return item
 
     def cancel(self, task_id):
         """Cancel this owned allocation; already completed artifacts remain reusable."""
@@ -328,6 +468,7 @@ class LearningTasks:
                     raise ValueError("This workflow uses an existing allocation; interrupt its foreground CLI, not Slurm")
                 if not item.get("job_id"):
                     raise ValueError("Submission outcome is unknown; inspect Slurm before retrying")
+                atomic_json(self._folder(task_id) / 'stop_requested.json', {'stop_requested': True})
                 if not self.backend.request_preparation_stop(item):
                     self.backend.cancel_job(item['job_id'])
                 atomic_json(self._folder(task_id) / 'cancellation.json', {'requested_at': time.time()})

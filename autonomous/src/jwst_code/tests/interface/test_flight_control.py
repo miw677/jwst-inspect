@@ -11,6 +11,29 @@ from interface.flight_control import FlightControl
 from tests.helpers import recorder, row
 
 
+@pytest.mark.parametrize("recovery", ["retreat", "return", "failed"])
+def test_legacy_phase_fallback_preserves_maneuvers_but_never_grants_regional_commands(recovery):
+    from interface.flight_control import available_flight_commands
+    from autonomous.environment.task_rules import allowed_flight_commands
+
+    latest = {"episode_id": 1, "phase": "inspect", "recovery_state": recovery,
+              "region_inspection_available": True, "control_mode": "automatic",
+              "close_up_active": False, "propellant_reserve_active": False}
+    assert available_flight_commands({"state": "running", "latest": latest}) == list(allowed_flight_commands("inspect"))
+
+
+@pytest.mark.parametrize("config", [{"controller": "ppo", "scene": "group1", "group1_scene_mode": "jwst"},
+                                    {"controller": "scripted", "scene": "simple", "group1_scene_mode": "jwst"},
+                                    {"controller": "scripted", "scene": "group1", "group1_scene_mode": "roman"}])
+def test_region_permissions_cannot_escape_the_selected_controller_and_scene(config):
+    from interface.flight_control import available_flight_commands
+
+    latest = {"episode_id": 1, "phase": "inspect", "region_inspection_available": True, "control_mode": "automatic",
+              "close_up_active": False, "propellant_reserve_active": False}
+    commands = available_flight_commands({"state": "running", "latest": latest}, config=config)
+    assert "inspection_task" not in commands and "region_history" not in commands
+
+
 @pytest.fixture
 def control(tmp_path):
     worker = FlightControl(tmp_path)
@@ -129,3 +152,79 @@ def test_assisted_episode_stays_marked_after_automatic_resume(control, tmp_path)
     finally:
         if not records.closed:
             records.finish(state="failed")
+
+
+def test_cli_mode_parameters_and_repeated_region_commands_use_one_contract(tmp_path):
+    from interface.flight_control import parse_command_parameters
+
+    worker = FlightControl(tmp_path)
+    atomic_json(tmp_path / "status.json", {"state": "running", "latest": {
+        "episode_id": 17, "phase": "inspect", "inspection_mode": "total_nbv",
+        "region_inspection_available": True, "control_mode": "automatic",
+        "close_up_active": False, "propellant_reserve_active": False,
+    }})
+    try:
+        parameters = parse_command_parameters({"command_arg": [
+            "mode=segment_total_nbv", "regions=mirror,bus", "coverage_target=0.95",
+        ]})
+        first = FlightControl.request(tmp_path, "inspection_task", **parameters)
+        first_request = worker.consume_flight_request()
+        assert first_request["episode_id"] == 17 and first_request["id"] == first
+        assert first_request["parameters"] == {
+            "mode": "segment_total_nbv", "regions": ["mirror", "bus"], "planning_mode": "sequential",
+            "completion_rule": "per_region", "coverage_target": .95,
+        }
+        assert worker.consume_flight_request() is None
+        second = FlightControl.request(tmp_path, "inspection_task", regions=["mirror"], coverage_target=.95)
+        assert second != first
+        assert worker.consume_flight_request()["parameters"]["mode"] == "segment_total_nbv"
+        parameters = parse_command_parameters({"command_arg": ["mode=total_nbv"]})
+        FlightControl.request(tmp_path, "inspection_task", **parameters)
+        assert worker.consume_flight_request()["parameters"] == {"mode": "total_nbv"}
+        assert worker.command() == "resume"
+    finally:
+        worker.close()
+
+
+@pytest.mark.parametrize("state,operator,lifecycle", [
+    ({"region_inspection_available": False}, {}, "resume"),
+    ({"phase": "abort"}, {}, "resume"),
+    ({}, {"active": True}, "resume"),
+    ({}, {"recovery_state": "return"}, "resume"),
+    ({}, {}, "pause"),
+])
+def test_mode_command_respects_capability_phase_and_operator_ownership(tmp_path, state, operator, lifecycle):
+    latest = {"episode_id": 1, "phase": "inspect", "inspection_mode": "total_nbv",
+              "region_inspection_available": True, "control_mode": "automatic",
+              "close_up_active": False, "propellant_reserve_active": False, **state}
+    atomic_json(tmp_path / "status.json", {"state": "running", "latest": latest})
+    atomic_json(tmp_path / "operator_status.json", operator)
+    atomic_json(tmp_path / "control.json", {"command": lifecycle})
+    with pytest.raises(ValueError):
+        FlightControl.request(tmp_path, "inspection_task", mode="segment_total_nbv", regions=["mirror"])
+    assert "flight_request" not in json.loads((tmp_path / "control.json").read_text())
+
+
+def test_restoring_total_does_not_require_region_geometry_capability(tmp_path):
+    atomic_json(tmp_path / "status.json", {"state": "running", "latest": {
+        "episode_id": 1, "phase": "hover", "inspection_mode": "segment_total_nbv",
+        "region_inspection_available": False,
+        "control_mode": "automatic", "close_up_active": False, "propellant_reserve_active": False,
+    }})
+    FlightControl.request(tmp_path, "inspection_task", mode="total_nbv")
+    parameters = json.loads((tmp_path / "control.json").read_text())["flight_request"]["parameters"]
+    assert parameters == {"mode": "total_nbv"}
+    with pytest.raises(ValueError):
+        FlightControl.request(tmp_path, "inspection_task", regions=["mirror"])
+
+
+@pytest.mark.parametrize("parameters", [
+    {"mode": "total_nbv", "regions": ["mirror"]},
+    {"mode": "unknown"},
+    {"regions": ["mirror"], "planning_mode": "global"},
+    {"regions": ["mirror"], "completion_rule": "aggregate"},
+])
+def test_invalid_inspection_mode_parameters_do_not_write(tmp_path, parameters):
+    with pytest.raises(ValueError):
+        FlightControl.request(tmp_path, "inspection_task", **parameters)
+    assert not (tmp_path / "control.json").exists()

@@ -26,6 +26,7 @@ from autonomous.environment.parameter_settings import (
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, require_optuna, suggest_parameters
+from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping, run_lock
 from interface.run_config import VERSION as RUN_CONFIG_SCHEMA, mission_config, validate_config
 from interface.group1.group1_inspector import PHYSICS_PROFILE
 
@@ -35,7 +36,7 @@ SETTINGS_SCHEMA = "jwst-scripted-tuning-v8"
 SETTINGS_FIELDS = frozenset({
     "schema", "base_config", "actuator_assumption", "physical_profile", "bounds", "limits",
     "budget", "startup_trials", "seed", "initial_parameters", "scenarios", "validation_scenarios",
-    "timeout_seconds",
+    "timeout_seconds", "search_batch_size",
 })
 SIMPLE_PHYSICS_PROFILE = "simple-isotropic-v1"
 
@@ -73,24 +74,30 @@ def example_settings(*, scene="group1", seed=20260904) -> dict:
         "initial_parameters": {},
         "scenarios": scenario_suite(seed, episode_steps=12000),
         "validation_scenarios": scenario_suite(seed + 100000, repetitions=2, episode_steps=12000),
-        "timeout_seconds": 7200,
+        "timeout_seconds": 7200, "search_batch_size": 1,
     }
 
 
 def validate_settings(raw: dict) -> dict:
     """Freeze objective/scenario definitions and restrict search to registered control/planning/actuator bounds."""
-    if not isinstance(raw, dict) or set(raw) != SETTINGS_FIELDS or raw.get("schema") != SETTINGS_SCHEMA:
+    if (not isinstance(raw, dict) or set(raw) - SETTINGS_FIELDS
+            or SETTINGS_FIELDS - set(raw) - {"search_batch_size"} or raw.get("schema") != SETTINGS_SCHEMA):
         raise ValueError("Invalid tuning settings; create a new study from example_settings()")
     settings = deepcopy(raw)
+    settings.setdefault("search_batch_size", 1)
+    if type(settings["search_batch_size"]) is not int or not 1 <= settings["search_batch_size"] <= 8:
+        raise ValueError("search_batch_size must be an integer from 1 to 8")
     settings["startup_trials"] = initial_exploration_sets(settings["budget"])
     config = validate_config(settings["base_config"])
     if config["schema"] != RUN_CONFIG_SCHEMA:
         raise ValueError("New teacher studies require a current run configuration; preserve historical studies separately")
-    if config["inspection_target"] != "whole":
+    if config["inspection_target"] != "whole" or config["inspection_mode"] != "total_nbv":
         raise ValueError("Teacher search currently qualifies whole-target inspection only")
     if config["controller"] != "scripted" or config["capture"]["enabled"] or config["stream"]:
         raise ValueError("Tuning requires Scripted, headless numerical flights with capture disabled")
     settings["base_config"] = config
+    if settings["search_batch_size"] > 1 and config.get("solar_dynamics"):
+        raise ValueError("Stage 1 GPU batches do not yet support solar dynamics; use search_batch_size=1")
     expected_profile = PHYSICS_PROFILE if config["scene"] == "group1" else SIMPLE_PHYSICS_PROFILE
     if settings["physical_profile"] != expected_profile:
         raise ValueError("Physics profile changed; create and qualify a new teacher study")
@@ -141,9 +148,10 @@ def optimization_settings(options):
     settings["base_config"].update(episode_length_steps=options["steps"],
                                     group1_scene_mode="solar" if options["scene"] == "simple" else options["scene"],
                                     continuous=options.get("continuous", True),
-                                    survey_mode=options.get("survey_mode", "regions"),
+                                    survey_mode=options.get("survey_mode", "directional"),
                                     solar_dynamics=options.get("solar_dynamics", False))
-    settings.update(budget=options["trials"], startup_trials=initial_exploration_sets(options["trials"]))
+    settings.update(budget=options["trials"], startup_trials=initial_exploration_sets(options["trials"]),
+                    search_batch_size=options.get("search_batch_size", 1))
     if "wall_minutes" in options:
         settings["timeout_seconds"] = options["wall_minutes"] * 60
     space = teacher_control_space(settings["base_config"], options["parameter_space"])
@@ -158,9 +166,17 @@ def optimization_settings(options):
 
 
 def run_study(settings: dict, output, *, runner) -> dict:
-    """Search and qualify a teacher using the caller's runner; retain resumable measured artifacts."""
+    """Search and qualify a teacher with one runner on independent case sets; retain resumable artifacts."""
     settings = validate_settings(settings)
     output = Path(output).expanduser().resolve()
+    with run_lock(output, name="teacher_search.lock"):
+        return _run_study(settings, output, runner=runner)
+
+
+def _run_study(settings, output, *, runner):
+    """Own proposals and receipts under one writer lock, including recovery after an interrupted tell."""
+    backend = getattr(runner, "settings", {}).get("flight_backend", "process")
+    execution = {"search_backend": backend, "validation_backend": backend}
     baseline = {name: item["value"] for name, item in teacher_control_space(settings["base_config"]).items()}
     baseline.update(settings["initial_parameters"])
     source_hashes = {
@@ -172,8 +188,10 @@ def run_study(settings: dict, output, *, runner) -> dict:
     source_hashes[profile_path.relative_to(PROJECT_ROOT).as_posix()] = hashlib.sha256(profile_path.read_bytes()).hexdigest()
     search = ParameterSearch(output / "search.json", settings["bounds"], baseline, budget=settings["budget"],
                             startup_trials=settings["startup_trials"], seed=settings["seed"],
-                            experiment_identity={"settings": settings, "source_sha256": source_hashes},
-                            dependencies=TEACHER_SPEED_DEPENDENCIES, scene=settings["base_config"]["scene"])
+                            experiment_identity={"settings": {key: value for key, value in settings.items()
+                                if key != "timeout_seconds"}, "source_sha256": source_hashes, "execution": execution},
+                            dependencies=TEACHER_SPEED_DEPENDENCIES, scene=settings["base_config"]["scene"],
+                            batch_size=settings["search_batch_size"])
     atomic_json(output / "settings.json", settings)
     baseline_path = output / "baseline.json"
     baseline_failure = {
@@ -191,31 +209,44 @@ def run_study(settings: dict, output, *, runner) -> dict:
             rejected = {**baseline_failure, "search_result": baseline_check}
             atomic_json(output / "result.json", rejected)
             return rejected
-    while (trial := search.ask()) is not None:
-        attempt = output / f"trial_{trial['index']:04d}_attempt_{len(trial['attempts']) + 1:02d}"
-        search.record_attempt(trial["index"], directory=str(attempt))
+    while batch := search.ask_batch(settings["search_batch_size"]):
+        raise_if_stopping()
+        resuming = bool(getattr(runner, "settings", {}).get("resume", False))
+        attempts = [Path(trial["attempts"][-1]["directory"]) if resuming and trial["attempts"] else
+                    output / f"trial_{trial['index']:04d}_attempt_{len(trial['attempts']) + 1:02d}" for trial in batch]
+        for trial, attempt in zip(batch, attempts):
+            search.record_attempt(trial["index"], directory=str(attempt))
         try:
-            if trial["index"] == 0 and baseline_receipt is not None:
-                measured = baseline_receipt["measurement"]
+            if batch[0]["index"] == 0 and baseline_receipt is not None:
+                measurements = [baseline_receipt["measurement"]]
+            elif len(batch) == 1:
+                measurements = [runner.run(attempts[0], batch[0]["parameters"], settings["scenarios"])]
             else:
-                measured = runner.run(attempt, trial["parameters"], settings["scenarios"])
-            if trial["index"] == 0 and baseline_receipt is None:
-                baseline_receipt = {"parameters": baseline, "scenarios": settings["scenarios"], "measurement": measured}
+                measurements = runner.run_batch(
+                    list(zip(attempts, [trial["parameters"] for trial in batch])), settings["scenarios"])
+            if len(measurements) != len(batch):
+                raise ValueError("Batch runner returned the wrong number of trial measurements")
+            if batch[0]["index"] == 0 and baseline_receipt is None:
+                baseline_receipt = {"parameters": baseline, "scenarios": settings["scenarios"],
+                                    "measurement": measurements[0]}
                 atomic_json(baseline_path, baseline_receipt)
             if baseline_receipt is None:
                 raise ValueError("No measured baseline is available for this study")
-            result = compare_flight_times(measured, baseline_receipt["measurement"])
+            # Check every result before committing this batch to the optimizer.
+            results = [compare_flight_times(measured, baseline_receipt["measurement"])
+                       for measured in measurements]
         except BaseException as exc:
-            search.record_attempt(trial["index"], directory=str(attempt), error=f"{type(exc).__name__}: {exc}")
+            for trial, attempt in zip(batch, attempts):
+                search.record_attempt(trial["index"], directory=str(attempt), error=f"{type(exc).__name__}: {exc}")
             raise
-        search.tell(trial["index"], result)
-        print(f"Set {trial['index'] + 1}/{settings['budget']}: "
-              f"evaluation={result['evaluation_value']}, qualified={result['feasible']}",
-              flush=True)
-        if trial["index"] == 0 and not result["feasible"]:
-            rejected = {**baseline_failure, "search_result": result}
-            atomic_json(output / "result.json", rejected)
-            return rejected
+        for trial, result in zip(batch, results):
+            search.tell(trial["index"], result)
+            print(f"Set {trial['index'] + 1}/{settings['budget']}: "
+                  f"evaluation={result['evaluation_value']}, qualified={result['feasible']}", flush=True)
+            if trial["index"] == 0 and not result["feasible"]:
+                rejected = {**baseline_failure, "search_result": result}
+                atomic_json(output / "result.json", rejected)
+                return rejected
     best = search.best()
     if best is None:
         result = {"status": "no_feasible_teacher", "teacher_exported": False,
@@ -226,18 +257,22 @@ def run_study(settings: dict, output, *, runner) -> dict:
     validation_path = output / "validation.json"
     if validation_path.exists():
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
-        if validation["parameters"] != best["parameters"]:
+        if validation["parameters"] != best["parameters"] or validation.get("execution") != execution:
             raise ValueError("Validation receipt no longer matches the selected teacher")
     else:
-        # Keep failed validation attempts; retries get a new directory and never overwrite an earlier run.
-        attempt = len(list(output.glob("validation_candidate_*"))) + 1
+        # Explicit resume retains valid case receipts from the current attempt. Ordinary independent
+        # retries retain their previous directories and start a new attempt as before.
+        prior_attempts = len(list(output.glob("validation_candidate_*")))
+        resuming = bool(getattr(runner, "settings", {}).get("resume", False))
+        attempt = max(1, prior_attempts) if resuming else prior_attempts + 1
+        raise_if_stopping()
         measured = runner.run(output / f"validation_candidate_{attempt:02d}", best["parameters"],
                               settings["validation_scenarios"])
         baseline_measured = measured
         if best["index"] != 0:
             baseline_measured = runner.run(output / f"validation_baseline_{attempt:02d}", baseline,
                                             settings["validation_scenarios"])
-        validation = {"parameters": best["parameters"],
+        validation = {"parameters": best["parameters"], "execution": execution,
                       "candidate": compare_flight_times(measured, baseline_measured),
                       "baseline": compare_flight_times(baseline_measured, baseline_measured)}
         atomic_json(validation_path, validation)
@@ -259,13 +294,14 @@ def run_study(settings: dict, output, *, runner) -> dict:
     return result
 
 
-def create_sampler(optuna, startup_trials, seed):
+def create_sampler(optuna, startup_trials, seed, *, batch_size=1):
     """Create constrained TPE; objective and feasibility come from measured flight results."""
     def constraints(trial):
         """Return recorded signed flight margins to the sampler; unmeasured trials stay infeasible."""
         return trial.user_attrs.get("constraints", [1.0])
 
-    return optuna.samplers.TPESampler(seed=seed, n_startup_trials=startup_trials, constraints_func=constraints)
+    return optuna.samplers.TPESampler(seed=seed, n_startup_trials=startup_trials, constraints_func=constraints,
+                                     constant_liar=batch_size > 1)
 
 
 class ParameterSearch:
@@ -276,13 +312,16 @@ class ParameterSearch:
     """
 
     def __init__(self, path, bounds, baseline, *, budget=24, startup_trials=None, seed=20260904,
-                 experiment_identity=None, dependencies=None, scene="simple"):
+                 experiment_identity=None, dependencies=None, scene="simple", batch_size=1):
         """Open an identical study or create a fresh one with the current controller as its first trial."""
         if startup_trials is None:
             startup_trials = initial_exploration_sets(budget)
         if (type(budget) is not int or budget < 1 or type(startup_trials) is not int
                 or not 1 <= startup_trials <= budget):
             raise ValueError("Initial exploration must fit within the positive set budget")
+        if type(batch_size) is not int or not 1 <= batch_size <= 8:
+            raise ValueError("batch_size must be an integer from 1 to 8")
+        self.batch_size = batch_size
         dependencies = {} if dependencies is None else dict(dependencies)
         if not bounds or set(bounds) != set(baseline):
             raise ValueError("Baseline must name every searched parameter exactly once")
@@ -309,6 +348,8 @@ class ParameterSearch:
                     "seed": seed, "sampler": "tpe", "experiment": experiment_identity or {},
                     "resolution": {name: dict(control_grid(name, scene=scene))
                                    for name in bounds if name in CONTROL_GRIDS}}
+        if batch_size > 1:
+            settings["batch_size"] = batch_size
         if dependencies or scene != "simple":
             settings.update(dependencies=dependencies, scene=scene)
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -324,7 +365,7 @@ class ParameterSearch:
         self.study = self.optuna.create_study(
             study_name="teacher", storage="sqlite:///" + self.path.with_suffix(".sqlite3").as_posix(),
             direction="maximize", load_if_exists=True,
-            sampler=create_sampler(self.optuna, startup_trials, seed),
+            sampler=create_sampler(self.optuna, startup_trials, seed, batch_size=batch_size),
         )
         stored = self.study.user_attrs.get("fingerprint")
         if stored not in (None, fingerprint):
@@ -336,21 +377,39 @@ class ParameterSearch:
         self._save()
 
     def ask(self):
-        """Return a persisted pending proposal or sample the next bounded parameter combination."""
+        """Return one proposal, retaining the sequential API for existing callers."""
+        batch = self.ask_batch(1)
+        return batch[0] if batch else None
+
+    def ask_batch(self, size):
+        """Persist a bounded batch; recover unfinished proposals before sampling more.
+
+        Baseline is always measured alone. Only this coordinator writes Optuna and JSON;
+        physical workers never update the study. A crash retains the exact pending parameters.
+        """
+        if type(size) is not int or not 1 <= size <= self.batch_size:
+            raise ValueError("Requested batch exceeds this study's configured batch size")
+        for pending in self.state["trials"]:
+            if pending["result"] is None:
+                frozen = next(t for t in self.study.trials if t.number == pending["number"])
+                measured = frozen.user_attrs.get("measured_result")
+                if measured is not None:
+                    self.tell(pending["index"], measured)
+        pending = [trial for trial in self.state["trials"] if trial["result"] is None]
+        if pending:
+            return deepcopy(pending[:size])
+        count = min(size, self.state["settings"]["budget"] - len(self.state["trials"]))
+        if not self.state["trials"]:
+            count = min(count, 1)
+        return [self._propose() for _ in range(count)]
+
+    def _propose(self):
+        """Sample or recover one unregistered Optuna proposal, then durably publish its identity."""
         trials, settings = self.state["trials"], self.state["settings"]
-        if trials and trials[-1]["result"] is None:
-            pending = trials[-1]
-            frozen = next(t for t in self.study.trials if t.number == pending["number"])
-            measured = frozen.user_attrs.get("measured_result")
-            if measured is None:
-                return json.loads(json.dumps(pending))
-            # Recover the measurement committed before a process lost its JSON progress publication.
-            self.tell(pending["index"], measured)
-        if len(trials) >= settings["budget"]:
-            return None
-        # Recover a proposal if a process ended after study.ask() but before publishing the JSON receipt.
-        running = [t for t in self.study.trials if t.state == self.optuna.trial.TrialState.RUNNING]
-        live = self.optuna.trial.Trial(self.study, running[-1]._trial_id) if running else self.study.ask()
+        known = {trial["number"] for trial in trials}
+        running = [t for t in self.study.trials
+                   if t.state == self.optuna.trial.TrialState.RUNNING and t.number not in known]
+        live = self.optuna.trial.Trial(self.study, running[0]._trial_id) if running else self.study.ask()
         space = {name: {"kind": "float", "low": interval[0], "high": interval[1]}
                  for name, interval in sorted(settings["bounds"].items())}
         dependencies = settings.get("dependencies", {})
@@ -389,7 +448,7 @@ class ParameterSearch:
     def tell(self, index, result):
         """Record a measured objective and all signed constraint margins, then update the sampler."""
         trial = self.state["trials"][index]
-        if index != len(self.state["trials"]) - 1 or trial["result"] is not None:
+        if trial["result"] is not None:
             raise ValueError("Result must correspond to the pending trial")
         constraints = result.get("constraints")
         if not isinstance(constraints, dict) or not constraints:
@@ -431,6 +490,4 @@ class ParameterSearch:
 
     def _save(self):
         """Publish a complete JSON progress receipt atomically."""
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(json.dumps(self.state, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        temporary.replace(self.path)
+        atomic_json(self.path, self.state, nonfinite="error")

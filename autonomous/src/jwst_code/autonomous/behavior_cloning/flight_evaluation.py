@@ -66,7 +66,7 @@ class FlightAssessment:
 
     def __init__(self, limits: AcceptanceLimits | None = None, *, mission=None):
         """Start an independent assessment for one episode."""
-        if mission is not None and mission.inspection_target != "whole":
+        if mission is not None and (mission.inspection_target != "whole" or mission.inspection_mode != "total_nbv"):
             raise ValueError("BC flight assessment currently qualifies whole-target inspection only")
         self.limits = limits or AcceptanceLimits()
         self.metrics = OnlineEpisodeMetrics()

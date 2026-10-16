@@ -116,3 +116,40 @@ def test_coasting_settings_are_validated_and_reach_the_run_config():
     assert (policy.standoff_hold_band_m, policy.pointing_rate_feedforward) == (0.8, 1.0)
     with pytest.raises(ValueError, match="standoff_hold_band_m"):
         apply_to_args(build_parser().parse_args(["--set", "scripted.standoff_hold_band_m=6"]))
+
+
+@pytest.mark.parametrize("settings", [
+    {"standoff_hold_band_m": 0.8},
+    {"velocity_deadband_mps": 0.01, "attitude_deadband_deg": 1.0, "angular_rate_deadband_radps": 0.002},
+    {"pointing_rate_feedforward": 1.0},
+    {"standoff_hold_band_m": 0.8, "velocity_deadband_mps": 0.01, "attitude_deadband_deg": 1.0,
+     "angular_rate_deadband_radps": 0.002, "pointing_rate_feedforward": 1.0},
+])
+def test_coasting_actions_match_scalar_controllers_with_heterogeneous_limits(settings):
+    """New shared coasting rules use each GPU search row's physical units and limits."""
+    from dataclasses import replace
+    from autonomous.environment.parameter_settings import BatchedFlightConfig, CONTROLLER_NAMES
+
+    missions = [replace(FreeFlyerConfig(), velocity_limit_mps=0.4 + 0.1 * i,
+                        angular_velocity_limit_radps=0.09 + 0.01 * i,
+                        max_thrust_n=0.5 + 0.1 * i, max_torque_nm=0.05 + 0.01 * i) for i in range(4)]
+    policies = [replace(ScriptedControllerConfig(**settings), velocity_gain_per_s=0.5 + 0.2 * i,
+                        orbit_speed_mps=0.2 + 0.03 * i, attitude_gain_per_s2=0.6 + 0.2 * i,
+                        angular_velocity_gain_per_s=0.8 + 0.1 * i) for i in range(4)]
+    runtime = BatchedFlightConfig(missions, ("velocity_limit_mps", "angular_velocity_limit_radps",
+                                            "max_thrust_n", "max_torque_nm", "angular_braking_angle_rad"), "cpu")
+    policy = BatchedFlightConfig(policies, (*CONTROLLER_NAMES, "braking_distance_m", "safety_speed_fraction"), "cpu")
+    observations = torch.cat([build_observation(
+        position_m=torch.tensor([[25.2 + 0.1 * i, 0.0, 0.0]], dtype=torch.float64),
+        quaternion_xyzw=IDENTITY.clone(), linear_velocity_mps=torch.tensor([[0.01, 0.2 + 0.02 * i, 0.01]],
+                                                                          dtype=torch.float64),
+        angular_velocity_radps=torch.tensor([[0.001, 0.002, 0.01]], dtype=torch.float64),
+        coverage_fraction=torch.zeros(1), abort_requested=torch.zeros(1, dtype=torch.bool), cfg=mission,
+    ) for i, mission in enumerate(missions)])
+    pointing = torch.tensor([[-1.0, 0.0, 0.0]], dtype=torch.float64).expand(4, -1)
+    actual = ScriptedFlightController(runtime, policy).act(
+        observations, pointing_direction=pointing, inspection_enabled=True)
+    expected = torch.cat([ScriptedFlightController(mission, scalar_policy).act(
+        observations[i:i + 1], pointing_direction=pointing[i:i + 1], inspection_enabled=True,
+    ) for i, (mission, scalar_policy) in enumerate(zip(missions, policies))])
+    torch.testing.assert_close(actual, expected, atol=2e-6, rtol=2e-6)

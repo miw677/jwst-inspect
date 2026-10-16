@@ -21,6 +21,7 @@ from interface.task_storage import TaskStorage, exclusive_file
 
 
 STREAM_TCP_BASE, STREAM_UDP_BASE, STREAM_SLOTS = 49100, 47998, 10
+CAPTURE_DOWNLOADS = ('frames.csv', 'labels.csv', 'pairs.csv', 'manifest.json', 'calibration.json', 'flight_data.csv')
 
 
 class WorkstationBackend(SlurmJobs):
@@ -46,7 +47,9 @@ class WorkstationBackend(SlurmJobs):
         # Only the outer sbatch requests GPU resources. The worker inherits
         # Slurm's actual allocation, including any resource clamps.
         env.pop("GPU_SHARDS", None)
-        images = TaskStorage(self.root).capture_root(directory.name) if config['controller'] == 'scripted' else None
+        capture_option = config['capture'].get('option', 'optionA')
+        images = (TaskStorage(self.root).capture_root(directory.name, option=capture_option)
+                  if config['controller'] == 'scripted' else None)
         env.update(
             INSPECTION_ROOT=str(self.project), SCENE_SOURCE=scene, CONTROLLER=config["controller"],
             GROUP1_SCENE_MODE=config["group1_scene_mode"], GROUP1_SCENE_USD="",
@@ -55,8 +58,10 @@ class WorkstationBackend(SlurmJobs):
             OBSERVATION_SOURCE="truth", TARGET_USD="", VALIDATION_FRAME="",
             OUT_DIR=str(folder), REQUIRE_GREEN="0", ABORT_EVERY="0", EPISODES=str(config["episodes"]),
             JWST_OUTPUT_ROOT=str(self.root), GROUP2_FACTORY_ROOT="",
+            GROUP2_OPTION=capture_option,
             GROUP2_STORAGE_ROOT=str(images) if images else '',
-            GROUP2_MANUAL_STORAGE_ROOT=(str(TaskStorage(self.root).capture_root(directory.name, 'manual_capture'))
+            GROUP2_MANUAL_STORAGE_ROOT=(str(TaskStorage(self.root).capture_root(
+                directory.name, 'manual_capture', option=capture_option))
                                         if images else ''),
             GROUP2_RETENTION_ROOT=str(images.parent) if images else '',
             U2_HANDOFF_ROOT=(str(TaskStorage(self.root).handoff_root(directory.name))
@@ -138,19 +143,74 @@ class WorkstationBackend(SlurmJobs):
         if root not in roots:
             raise ValueError('Flight capture root is outside managed history')
         current, historical = directory / 'auto_capture', directory / 'group2_capture'
-        if current.exists() or historical.exists():
+        if current.exists() or historical.exists() or (directory / 'manual_capture').exists():
             return root, historical if historical.exists() and not current.exists() else current
         if item.get('config', {}).get('controller') == 'scripted':
-            central = TaskStorage(root).capture_root(directory.name)
-            return root / 'group2/auto_capture', central
+            option = item.get('config', {}).get('capture', {}).get('option', 'optionA')
+            central = TaskStorage(root).capture_root(directory.name, option=option)
+            legacy = root / 'group2/auto_capture' / directory.name
+            legacy_available = legacy.exists() or (root / 'group2/manual_capture' / directory.name).exists()
+            current_available = central.exists() or TaskStorage(root).capture_root(
+                directory.name, 'manual_capture', option=option).exists()
+            selected = legacy if legacy_available and not current_available else central
+            storage.history_boundary(selected)
+            return selected.parent, selected
         return root, current  # Legacy BC/PPO images remain readable; new runs do not create this directory.
 
     def manual_image_path(self, directory, child):
         """Pair central auto/manual trees while preserving each historical run's sibling capture layout."""
         boundary, automatic = self.image_paths(directory, child)
-        if automatic.parent == boundary and boundary.name == 'auto_capture' and boundary.parent.name == 'group2':
+        if automatic.parent == boundary and boundary.name == 'auto_capture' and (
+                boundary.parent.name == 'group2' or boundary.parent.name in {'optionA', 'optionB'}
+                and boundary.parent.parent.name == 'group2'):
             return boundary.parent, boundary.parent / 'manual_capture' / directory.name
         return boundary, automatic.parent / 'manual_capture'
+
+    def capture_packages(self, directory):
+        """Discover paired deliveries and legacy capture paths without counting a mirror as another flight."""
+        storage = TaskStorage(self.root)
+        history_root = storage.history_boundary(directory)
+        candidates = []
+        try:
+            for option in ('optionA', 'optionB'):
+                for kind in ('auto_capture', 'manual_capture'):
+                    path = TaskStorage(history_root).capture_root(directory.name, kind, option=option)
+                    candidates.append((path, option, kind, 'current'))
+            for kind in ('auto_capture', 'manual_capture'):
+                candidates.append((history_root / 'group2' / kind / directory.name, None, kind, 'legacy'))
+        except ValueError:
+            pass  # Older identities and BC/PPO may only have historical per-run images.
+        for kind in ('auto_capture', 'group2_capture', 'manual_capture'):
+            candidates.append((directory / kind, None, 'manual_capture' if kind == 'manual_capture'
+                               else 'auto_capture', 'legacy'))
+        packages, seen = [], set()
+        for path, option, kind, layout in candidates:
+            if path in seen or not path.is_dir():
+                continue
+            storage.history_boundary(path)
+            seen.add(path)
+            deliveries = []
+            for folder in (path, *sorted(path.iterdir())):
+                if not folder.is_dir() or folder.name in {'live', '.live'}:
+                    continue
+                files = self.capture_files(folder)
+                if files:
+                    deliveries.append({'path': str(folder), 'available_files': files})
+            packages.append({'path': str(path), 'option': option, 'kind': kind, 'layout': layout,
+                             'deliveries': deliveries})
+        return packages
+
+    def capture_files(self, directory):
+        """Expose only completed table/calibration files under a validated capture directory."""
+        storage = TaskStorage(self.root)
+        boundary = storage.history_boundary(directory)
+        files = []
+        for name in CAPTURE_DOWNLOADS:
+            path = directory / name
+            if path.is_file():
+                storage.history_boundary(path)
+                files.append({'name': name, 'path': str(path), 'artifact': path.relative_to(boundary).as_posix()})
+        return files
 
     # ---- Per-scene worker configuration --------------------------------------
 

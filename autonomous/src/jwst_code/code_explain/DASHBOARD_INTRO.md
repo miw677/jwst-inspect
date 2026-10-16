@@ -1,5 +1,40 @@
 # JWST Autonomous — Dashboard Guide
 
+Choose Image delivery A, B or both before starting; CLI uses `--group2-option A|B|both`
+and the shared setting is `capture.option=optionA|optionB|both`. A is the default. Automatic and manual
+captures use the same selection and create only the selected `group2/optionA` / `group2/optionB` roots.
+A saves `frames.csv` plus camera `labels.csv`; B saves `pairs.csv` plus semantic GT (JWST/Solar).
+With both, one capture supplies both image directories. Enabled U2 records belong only to A.
+Managed manual photos use `step_<step>_<capture-id>/`. Older `flight_data.csv` archives remain readable;
+their wide CSV descriptions below are legacy contracts, not files created in the new option roots.
+See [the Group 2 contract](../interface/group2/README.md) for portable exports and test-input separation.
+
+## Component inspection controls — 2026-10-15
+
+**Initial inspection mode** selects original Total NBV or Segment NBV. Regional inspection exposes eight
+checkboxes and a target percentage; each chosen region receives a fresh visit, starting at zero, and must
+reach the threshold before the next region. Historical coverage never skips a selected visit. The native
+Isaac panel uses the same validated command (target as a 0–1 fraction). During legal automatic Inspect/Hover,
+**Start regional inspection** and **Switch to Total NBV** allow repeated switching in either direction,
+including before a visit finishes. Position, episode and original direction coverage remain continuous.
+All selected visits complete then Hover; starting another regional task creates new visit IDs and zero
+progress. Pause/Resume and unfinished Hover/Continue preserve progress. The worker acknowledgement owns
+the displayed active mode; edited form selections do not change flight ownership.
+
+The coverage card has display-only **Total coverage / Regional inspection** buttons. Total displays the
+original current-cycle direction curve and unique episode direction coverage. Regional follows the latest
+visit or the selected historical visit, with region, visit number, zero baseline and target line. Different
+visits are not connected across their 95%/0% boundary. Changing the graph or history selector sends no command;
+manual view selection survives polling. Historical eight-family coverage is listed separately. Archived
+global/aggregate task results retain their historical interpretation; those options cannot start a new run.
+Total-only direction angle/tolerance controls remain initial-flight settings. Unsupported scene/policy
+combinations are rejected: runtime regional inspection is for single-Inspector Scripted JWST/Solar flights.
+
+**Save semantic GT** in Camera & capture adds labels to same-frame RT/PT output on JWST/Solar. New task/visit
+metadata accompanies images without changing the Group 2 taxonomy or mask meanings. Normal flight and image
+output remains beneath the executing account's `/data/scratch/<account>/jwst_output/` root.
+Full formulas, output fields, migration and capture limits: [Segment NBV guide](../SEGMENT_NBV.md).
+
 Dashboard and native Isaac share Manual flight & camera direction, Lighting and Camera & capture groups.
 They sit after Scene and before Controller. Both send the same commands to the active worker.
 Start/Pause/Resume follows session state. Stop saves one flight and leaves Live Isaac open;
@@ -119,9 +154,10 @@ Overview brightness uses Isaac's own **Property** panel: select `OverviewCamera`
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `metrics/telemetry.csv` | The full flight record, one row per step: movement, actions, coverage, safety, control effort, scores and maneuver outcomes. |
 | `metrics/episodes.csv` | One summary per episode: coverage, safety, flight quality, maneuver counts and total scores. It updates during the flight and keeps the final result. |
-| `group2/auto_capture/<flight-id>/episode_<id>/flight_data.csv` | One row per saved automatic capture, with the image's actual simulation state, episode and phase. |
-| `group2/auto_capture/<flight-id>/episode_<id>/step_<index>/` | The saved images, `rgb_rt.png` and `rgb_pt.png`, plus information about that capture. |
-| `group2/manual_capture/<flight-id>/` | One-shot photos and their separate `flight_data.csv`; automatic image rotation does not remove them. |
+| `group2/optionA/auto_capture/<flight-id>/episode_<id>/` | `frames.csv` links RT/PT images; `labels.csv` holds their shared camera pose/motion. Calibration and full capture metadata are retained. |
+| `group2/optionB/auto_capture/<flight-id>/episode_<id>/` | `pairs.csv` links RT/PT images and same-frame GT. Calibration and full capture metadata are retained. |
+| `group2/{optionA,optionB}/auto_capture/<flight-id>/episode_<id>/step_<index>/` | Saved `rgb_rt.png`, `rgb_pt.png`, `frame.json`; B also has four GT files. Only selected options exist. |
+| `group2/{optionA,optionB}/manual_capture/<flight-id>/` | Permanent `step_<step>_<capture-id>/` photos and the selected option's tables; automatic retention does not remove them. |
 
 Download **telemetry.csv** and **episodes.csv** from the Dashboard. The `metrics/` paths above are inside
 the flight directory; the `group2/` paths are under the common output root. `manifest.json` tells you where
@@ -135,8 +171,8 @@ Dashboard and CLI share `/data/scratch/<user>/jwst_output/` by default. These pa
 | Scripted flights | `scripted/{dashboard,cli}/{headless,webrtc}/<flight-id>/` |
 | BC learning and reusable models | `bc/learning/<task-id>/` and `bc/model/<model-id>/` |
 | BC / PPO playback | `{bc,ppo}/flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/` |
-| Scripted pictures | `group2/auto_capture/<flight-id>/` and `group2/manual_capture/<flight-id>/` |
-| Scripted / BC delivery packages | `group2/u2_handoff/{scripted,bc}/<flight-or-learning-id>/` |
+| Scripted pictures | Selected `group2/{optionA,optionB}/auto_capture/<flight-id>/` and `manual_capture/<flight-id>/` roots |
+| Scripted / BC delivery packages | `group2/optionA/u2_handoff/{scripted,bc}/<flight-or-learning-id>/` |
 | GPU measurements / API logs | `gpu/profiles/` and `service/api/` |
 
 Both flight modes save CSVs in `metrics/` inside their flight directory. Managed pictures use the separate
@@ -317,7 +353,10 @@ including while approaching, hovering, retreating and returning.
 
 Each pair has one RT and one PT image. The default gives up to **160 images in an 8,000-step episode**. The times above are simulation time.
 
-Turn on **Save every capture** to keep all pairs and their `flight_data.csv`. With it off, you can still see the latest pair, but you won't keep every picture.
+Choose **Image delivery** A, B or both before starting; A is the default and manual photos use the same
+choice. A saves camera pose/motion tables; B/both includes GT for JWST/Solar. Turn on **Save every capture**
+to retain all pairs and the selected option's tables (`frames.csv` / `labels.csv` for A, `pairs.csv` for B).
+With Save off, you can still see the latest pair, but you will not keep every picture.
 
 **Keep separately** lets you keep pictures from 1–5 episodes for each capture interval, including the current episode. Once that limit is reached, a new episode replaces the oldest episode's pictures at that interval. The flight CSVs are kept separately.
 
@@ -374,18 +413,19 @@ class-label bytes are unchanged. The live adapter explicitly selects viewport ca
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`group2/auto_capture/<flight-id>/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
-**26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
-markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
-provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
-episode folder. Camera positions are in world metres; old x/y/z remain target-relative body-origin truth.
+The legacy `auto_capture/episode_*/flight_data.csv` format preserves its original state columns in order and
+appends camera/provenance, regional context and GT fields. `group2_storage.py` defines the current header;
+read columns by name. New Option A/B archives use the compact tables described in the
+[Group 2 interface](../interface/group2/README.md). Structured cells in legacy CSVs contain JSON.
+Image paths are relative to the episode folder. Camera positions are in world metres;
+old x/y/z remain target-relative body-origin truth.
 USD matrices use row vectors, translation in row 3, camera -Z forward and +Y up. `look_at` is a point on
 the actual optical axis at target-centre range, not an estimated target pose. Offline CSV rebuild uses
 the same serializer; historical records leave unavailable added fields empty.
 
-The supported schema-v2 portions are **camera metadata and CounterfactualPair**. Randomized materials,
-semantic labels, dataset-contract hashes and learned pose estimates are not fabricated, so this is
-explicitly a continuous-flight RGB subset. Read **telemetry.csv** and **episodes.csv** by their named headers;
+Capture preserves schema-v2 **camera metadata and CounterfactualPair**; B/both additionally provides verified
+semantic and component GT for supported camera-enabled scenes. Live capture does not generate randomized
+materials or learned pose estimates. Read **telemetry.csv** and **episodes.csv** by their named headers;
 the manifest identifies their schema, including current regional/manual-control fields. See the execution
 reference for column meanings. Perception PRs are not runtime dependencies for ground-truth BC.
 
@@ -531,7 +571,7 @@ maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N
 Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
+1,000-step increments. New runs use `jwst-run-config-v9`; new authored teacher studies use
 `jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
 Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
@@ -822,20 +862,27 @@ Flight parameters are built by
 `environment/parameter_settings.build_scripted_config()` before controller construction.
 This cleanup changes no Dashboard controls, CLI arguments, output schemas or selection rules.
 
-### Scripted target selector — 2026-10-02
+### Scripted inspection and coverage views — 2026-10-15
 
-Choose **Whole target**, **Mirror** or **Sunshield** below Run scene. The last two change both the observation
-positions and camera aim. They work on JWST, Roman and Solar. Simple and BC keep whole-target missions.
-The main coverage card follows this choice; the footer shows all three coverage values. Regional-only runs
-show no acceptance threshold. Their records keep the target name and safety results; they cannot be counted
-as a passed whole-target gate. CLI uses the same setting with `--inspection-target`.
+Choose original **Total NBV**, or regional inspection with one or more of the eight component families.
+Regional inspection currently supports single-Inspector Scripted JWST/Solar flights. During legal
+Inspect/Hover, Start regional inspection creates fresh visits from zero; Switch to Total NBV resumes the
+original planner. CLI and native Isaac controls submit the same acknowledged commands.
+
+The coverage card offers Total coverage, Regional history and Regional inspection. These are display
+choices only: original directional coverage, all eight historical component curves, or one fresh visit
+with its requested target and history selector. Missing component measurements stay unavailable.
+The results show the saved Common, Total and Regional gate sections and each task/visit outcome.
+Formal qualification and individual visit completion remain distinct. Downloads list only available files.
 
 ## Take photo
 
 Click Take photo in the imaging section to save one RT/PT pair during a live flight. It works even when
 automatic capture is off. Wait while the button says Capturing; the saved ID appears beside it.
-The same button is in Isaac. For managed Scripted flights, pictures and their flight_data.csv go into
-`<output-root>/group2/manual_capture/<flight-id>/`. They are kept when automatic pictures rotate out.
-Automatic pictures use `<output-root>/group2/auto_capture/<flight-id>/`; older group2_capture records remain
-readable. Explicit native output paths follow that run's recorded capture paths. Opening a saved run can show its latest
+The same button is in Isaac. The run's A/B/both selection also applies to manual photos. Saved pairs use
+`<output-root>/group2/{optionA,optionB}/manual_capture/<flight-id>/step_<step>_<capture-id>/` for each selected
+option. A saves `frames.csv` / `labels.csv`; B saves `pairs.csv` / GT. Manual photos survive automatic
+retention. Automatic pictures use the selected option's `auto_capture/<flight-id>/` root; older
+`group2_capture` and wide `flight_data.csv` archives remain readable. Explicit native output paths follow
+that run's recorded capture paths. Opening a saved run can show its latest
 manual picture after the worker has stopped. A photo does not change who controls the spacecraft.

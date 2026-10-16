@@ -1,5 +1,38 @@
 # JWST Code Structure and Function Guide
 
+## Test artifact paths
+
+`interface/test_output.py` owns `TestOutput.named` (read-only unique path selection) and `prepare`
+(directory creation; fresh invocations refuse collisions). It does not change normal `TaskStorage` paths.
+`tests/conftest.py` configures default pytest XML/log/cache/temp locations and writes the final exit status.
+Explicit pytest paths stay authoritative. `launchers/run_test.py:main` wraps an ad-hoc command with isolated
+output/temp environment, console logging and an exit-status receipt. `Qualifier` uses the same layout;
+its Slurm tests join the session using standard pytest flags. `qualify/report.py:publish` accepts new and
+old layouts while preserving flat team publication. Gates, recipes, histories and flight schemas are unchanged.
+
+
+## Configuration parity correction — 2026-10-15
+
+`isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before
+applying a new Start draft. `cli_runtime.flight_config` passes explicit scene overrides separately to
+`run_config.apply_to_args`: migrate the saved configuration first, apply scene/default and explicit
+overrides, then user `--set` edits and final compatibility checks. Saved explicit physics is not reset.
+Roman remains original Total NBV with its own labels; regional BC remains unsupported.
+
+## Group 2 option delivery update — 2026-10-15
+
+New managed captures use the shared `capture.option=optionA|optionB|both` selector, exposed as
+`--group2-option A|B|both` in CLI and Image delivery in Dashboard/Isaac. The default is A. Automatic and
+manual captures create only selected option roots through `task_storage.group2_run_paths`; enabled U2
+belongs only to optionA. `Group2Capture` renders once; both shares capture IDs and source-flight/session
+identity. A writes `frames.csv` plus camera `labels.csv`; B writes `pairs.csv` plus GT for JWST/Solar.
+`Group2Storage` and `ManualCaptureStorage` own publication and retention; managed manual folders use
+`step_<step>_<capture-id>/`. `capture_delivery` owns compact tables and calibrated camera-pose/motion labels;
+`delivery_export.export_delivery` owns portable A/B exports and answer-free test inputs, and
+`component_gt.export_factory` preserves the B entry point. Older paths and wide `flight_data.csv`
+descriptions below apply to legacy archives, not new option roots. Full-step telemetry and flight gates
+are unchanged. See [the current output contract](../interface/group2/README.md).
+
 **Source coverage:** Per-module references below cover the shared runtime and subsequent BC additions; line pointers follow current local source.
 
 This guide maps the current Python source to its responsibilities and entry points. Each file's responsibility appears beside it on one line in the tree. Section 2 explains the Group 3 core and the supporting folders; Section 3 provides the detailed reading flows and function tables.
@@ -25,6 +58,7 @@ jwst_code/
 │  │  ├─ task_rules.py                     # Flight phases, safety, coverage, rewards and termination
 │  │  ├─ nbv_planner.py                    # Inspection goal scoring, retention and reselection
 │  │  ├─ surface_survey.py                 # Regional visibility, coverage and safe-shell goals
+│  │  ├─ surface_visibility_gpu.py         # Shared float64 GPU occlusion backend for BC batches
 │  │  └─ inspection_environment.py         # Authoritative task state, physical-step evaluation and reset
 │  ├─ controllers/
 │  │  ├─ scripted_controller.py
@@ -38,6 +72,11 @@ jwst_code/
 │  │  ├─ runtime_dependencies.py           # Personal search add-ons and worker dependency preflight
 │  │  ├─ automl_settings.py                # BC training choices and TPE sampling helpers
 │  │  ├─ workflow.py                      # Stage dispatch and verified artifact identity; injected flight runner
+│  │  ├─ workflow_checkpoint.py           # CPU-only plans, case/stage commits and single-writer ownership
+│  │  ├─ training_checkpoint.py           # Atomic epoch generations, optimizer and RNG recovery
+│  │  ├─ training_data.py                 # GPU-resident rows or bounded pinned transfer buffers
+│  │  ├─ batch_hooks.py                   # Batched causal features, labels and recovery perturbations
+│  │  ├─ batch_flight.py                  # Shared tensor flight execution and bounded recording
 │  │  ├─ p1_automl_search.py               # Teacher TPE search, baseline comparison and qualification
 │  │  ├─ p2_collect_demonstrations.py      # Case plans, actual maneuver budgets, safe collection and replacement
 │  │  ├─ p2_dataset.py                    # Paired pre-action samples and verified episode shards
@@ -77,7 +116,10 @@ jwst_code/
 │  │  ├─ isaac_flight_controls.py           # Native Flight controls panel and input callbacks
 │  │  ├─ isaac_lighting.py                  # Session-only Inspector lamp and scene-fill brightness
 │  │  ├─ isaac_solar_overview.py            # Near/solar views, bottom-right controls, native fill and labels
-│  │  ├─ native_flight_runner.py          # Isolated BC native child processes and bounded cleanup
+│  │  ├─ native_flight_runner.py          # Owned BC case execution, durable receipts and bounded cleanup
+│  │  ├─ isaac_bc_cases.py                # Complete-case snapshots from the original native episode lifecycle
+│  │  ├─ bc_search_runner.py              # GPU batch launch, case merge and real resource samples
+│  │  ├─ isaac_bc_search.py               # Shared native scene assembly for BC GPU batches
 │  │  ├─ isaac_learning.py                # BC/DAgger sample and assessment callbacks
 │  │  ├─ isaac_ppo_training.py            # Native PPO training environment and runner adaptation
 │  │  ├─ isaac_simulation_adapter.py        # Shared flight assembly, callbacks and reusable native sessions
@@ -225,9 +267,9 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.1. `autonomous/environment/definitions.py`
 
-**Source:** [autonomous/environment/definitions.py](../autonomous/environment/definitions.py) · 494 lines · 14 functions
+**Source:** [autonomous/environment/definitions.py](../autonomous/environment/definitions.py) · 623 lines · 17 functions
 
-**Responsibility:** Define the shared state, task parameters, units, 18-D policy observation, 6-D action and telemetry contracts.
+**Responsibility:** Shared data contracts and configuration for the Group 3 task core.
 
 **Policy use:** `Shared`.
 
@@ -245,21 +287,23 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `RewardWeights.__post_init__` | Method | 133 | Keep signed maneuver settings valid for both direct Python use and Dashboard runs. |
-| `FreeFlyerConfig.__post_init__` | Method | 214 | Check configuration constraints before the task uses these values. |
-| `FreeFlyerConfig.abort_orbit_radius_m` | Method | 278 | Place the holding circle beyond clearance with room remaining inside the outer safety boundary. |
-| `FreeFlyerConfig.angular_braking_angle_rad` | Method | 284 | Conservative scalar stop angle plus two degrees and configured physical-actuator delay. |
-| `FreeFlyerConfig.braking_reserve` | Method | 297 | Retain 20 percent braking headroom for pulsing/control tracking on physical valves. |
-| `FreeFlyerConfig.settled_speed_tolerance_mps` | Method | 302 | Require near-zero motion relative to the physical vehicle's smaller speed envelope. |
-| `FreeFlyerConfig.braking_delay_s` | Method | 307 | Inspector planning includes transport/control delay, plus valve delay when valves are selected. |
-| `TargetRelativeState.to_policy_observation` | Method | 355 | Build (N, 18) observations, broadcasting scalar coverage/abort inputs. |
-| `as_float_array` | Function | 400 | Convert numeric or boolean arrays to floats using their existing backend. |
-| `_concatenate` | Function | 406 | Join observation components using their existing array backend. |
-| `_as_column` | Function | 416 | Turn one (N,) signal into an (N, 1) observation column. |
-| `_broadcast_signal` | Function | 422 | Expand one scalar mission signal to the kinematic batch size. |
-| `build_observation` | Function | 436 | Assemble (N, 18) policy observations in the OBS_* field order. |
-| `build_telemetry` | Function | 482 | Pack required telemetry fields and the observation version for recording. |
-
+| `RewardWeights.__post_init__` | Method | 144 | Keep signed maneuver settings valid for both direct Python use and Dashboard runs. |
+| `FreeFlyerConfig.__post_init__` | Method | 258 | Check configuration constraints before the task uses these values. |
+| `FreeFlyerConfig.validate_close_up_radius` | Method | 356 | Require an explicit close-up radius strictly between keep-out + tolerance and standoff - tolerance. |
+| `FreeFlyerConfig.close_up_target_radius_m` | Method | 371 | Close-up radius in metres; the default sits midway between the keep-out shell and the standoff. |
+| `FreeFlyerConfig.abort_orbit_radius_m` | Method | 376 | Place the holding circle beyond clearance with room remaining inside the outer safety boundary. |
+| `FreeFlyerConfig.angular_braking_angle_rad` | Method | 382 | Conservative scalar stop angle plus two degrees and configured physical-actuator delay. |
+| `FreeFlyerConfig.braking_reserve` | Method | 395 | Retain 20 percent braking headroom for pulsing/control tracking on physical valves. |
+| `FreeFlyerConfig.settled_speed_tolerance_mps` | Method | 400 | Require near-zero motion relative to the physical vehicle's smaller speed envelope. |
+| `FreeFlyerConfig.braking_delay_s` | Method | 405 | Inspector planning includes transport/control delay, plus valve delay when valves are selected. |
+| `ScriptedControllerConfig.__post_init__` | Method | 450 | Check the propellant-saving settings; the remaining fields are checked by the run configuration. |
+| `TargetRelativeState.to_policy_observation` | Method | 481 | Build (N, 18) observations, broadcasting scalar coverage/abort inputs. |
+| `as_float_array` | Function | 526 | Convert numeric or boolean arrays to floats using their existing backend. |
+| `_concatenate` | Function | 532 | Join observation components using their existing array backend. |
+| `_as_column` | Function | 542 | Turn one (N,) signal into an (N, 1) observation column. |
+| `_broadcast_signal` | Function | 548 | Expand one scalar mission signal to the kinematic batch size. |
+| `build_observation` | Function | 562 | Assemble (N, 18) policy observations in the OBS_* field order. |
+| `build_telemetry` | Function | 611 | Pack required telemetry fields and the observation version for recording. |
 <a id="flight-math"></a>
 
 ### 3.2. `autonomous/environment/flight_math.py`
@@ -303,9 +347,9 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.3. `autonomous/environment/task_rules.py`
 
-**Source:** [autonomous/environment/task_rules.py](../autonomous/environment/task_rules.py) · 296 lines · 13 functions
+**Source:** [autonomous/environment/task_rules.py](../autonomous/environment/task_rules.py) · 306 lines · 13 functions
 
-**Responsibility:** Own phase, coverage, safety, reward, termination and maneuver-eligibility rules; return results without maintaining a second task history.
+**Responsibility:** Shared task rules for the Group 3 environment and all of its policies.
 
 **Policy use:** `Shared`.
 
@@ -326,23 +370,23 @@ Functions follow their definition order in each source file. Qualified names ret
 | `_constant_bool_mask` | Function | 46 | Return all-true or all-false values with the reference boolean array's shape. |
 | `derive_config_from_scene_zones` | Function | 58 | Derive a new task configuration from supplied scene radii in metres. |
 | `visible_patch_mask` | Function | 89 | Return a boolean (V, P) mask for V views and P proxy surface directions. |
-| `allowed_flight_commands` | Function | 102 | Expose legal user maneuvers; the environment rechecks these rules at the execution boundary. |
-| `episode_success` | Function | 110 | Apply one cumulative success formula: unique coverage above the configured threshold (default 95%), no episode-wide safety violations and every accepted abort completed; do not end the episode. |
-| `update_mission_progress` | Function | 115 | Calculate this step's phase, abort, hold counter and coverage results. |
-| `evaluate_safety_and_outcome` | Function | 173 | Return per-environment safety flags, success flags and termination state. |
-| `orbit_cruise_complete` | Function | 210 | Share radius, radial-speed and measured tangential-speed checks across both inspection resumes and outer-orbit entry. |
-| `cycle_completion_mask` | Function | 224 | Identify a full continuous-inspection coverage cycle without ending the episode; defer rollover during Hover so its locked NBV goal survives. |
-| `compute_termination_codes` | Function | 238 | Return numeric per-environment termination codes, prioritizing outside-range over keep-out and then timeout; successful inspection or retreat is not a termination reason. |
-| `compute_maneuver_reward` | Function | 255 | Apply independent success/failure amounts to the four one-time request outcome arrays. |
-| `compute_reward` | Function | 264 | Enable ordinary scoring only after inspection starts, add one-time maneuver outcomes, and apply safety penalties in every phase; measurements remain recorded. |
+| `allowed_flight_commands` | Function | 112 | Expose legal user maneuvers; the environment rechecks these rules at the execution boundary. |
+| `episode_success` | Function | 120 | Evaluate cumulative success for scalars or arrays, independently of episode termination. |
+| `update_mission_progress` | Function | 125 | Calculate this step's phase, abort, hold counter and coverage results. |
+| `evaluate_safety_and_outcome` | Function | 183 | Return per-environment safety flags, success flags and termination state. |
+| `orbit_cruise_complete` | Function | 220 | Confirm radius, settled radial motion and actual cruising for all three orbit-entry requests. |
+| `cycle_completion_mask` | Function | 234 | Return (N,) flags for a completed continuous-inspection coverage cycle. |
+| `compute_termination_codes` | Function | 248 | Return (N,) numeric termination codes with the step counter's backend/type. |
+| `compute_maneuver_reward` | Function | 265 | Sum signed one-time outcomes from (N, 4) event arrays; the environment prevents repeated settlement. |
+| `compute_reward` | Function | 274 | Return the shared per-step score for any controller. |
 
 <a id="nbv-planner"></a>
 
 ### 3.4. `autonomous/environment/nbv_planner.py`
 
-**Source:** [autonomous/environment/nbv_planner.py](../autonomous/environment/nbv_planner.py) · 224 lines · 9 functions
+**Source:** [autonomous/environment/nbv_planner.py](../autonomous/environment/nbv_planner.py) · 227 lines · 9 functions
 
-**Responsibility:** Score next-best-view candidates, lock a goal and reselect when its benefit is exhausted or it is reached.
+**Responsibility:** NBV candidate scoring, goal locking and reselection for the inspection task.
 
 **Policy use:** `Shared`.
 
@@ -361,23 +405,23 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `_clip` | Function | 25 | Limit values using their existing NumPy or Torch backend. |
-| `_arccos` | Function | 32 | Return angles in radians using the input's array backend. |
-| `_any` | Function | 41 | Reduce a boolean array along one axis. |
-| `_argmax` | Function | 48 | Return the first maximum's index along one axis. |
-| `select_next_view` | Function | 58 | Score candidate directions by new proxy coverage minus weighted angular travel, excluding zero-gain choices when positive gain exists; return deterministic indices and unit goal directions without modifying history. |
-| `NBVPlanner.__init__` | Method | 127 | Create candidates, goals and private navigation history on the requested device. |
-| `NBVPlanner.reset` | Method | 146 | Clear only the selected episodes' goals, arrival flags and private revisit map. |
-| `NBVPlanner.select_and_lock_goal` | Method | 154 | Use measured coverage, or the active private revisit map, to lock the next goal; preserve the previous arrival event. |
-| `NBVPlanner.update_locked_goal` | Method | 181 | Advance eligible navigation history and reselect only where INSPECT requires it; preserve measured coverage. |
+| `_clip` | Function | 26 | Limit values using their existing NumPy or Torch backend. |
+| `_arccos` | Function | 33 | Return angles in radians using the input's array backend. |
+| `_any` | Function | 42 | Reduce a boolean array along one axis. |
+| `_argmax` | Function | 49 | Return the first maximum's index along one axis. |
+| `select_next_view` | Function | 59 | Choose one deterministic next-best-view direction per environment. |
+| `NBVPlanner.__init__` | Method | 129 | Create fixed candidates and empty goals on the requested device. |
+| `NBVPlanner.reset` | Method | 148 | Clear selected episodes' navigation history; the environment then assigns initial goals. |
+| `NBVPlanner.select_and_lock_goal` | Method | 156 | Select and store goals for the specified environments. |
+| `NBVPlanner.update_locked_goal` | Method | 184 | Check existing goals and reselect only where INSPECT requires it. |
 
 <a id="inspection-environment"></a>
 
 ### 3.5. `autonomous/environment/inspection_environment.py`
 
-**Source:** [autonomous/environment/inspection_environment.py](../autonomous/environment/inspection_environment.py) · 896 lines · 32 functions
+**Source:** [autonomous/environment/inspection_environment.py](../autonomous/environment/inspection_environment.py) · 1335 lines · 49 functions
 
-**Responsibility:** Maintain authoritative task state, reset/step evaluation, actuator delay, repeatable maneuvers and telemetry, with the shared episode loop owned by `autonomous/environment/flight_loop.py`.
+**Responsibility:** Group 3 inspection state, close-up maneuvers, actuator processing and reset/step evaluation.
 
 **Policy use:** `Shared`.
 
@@ -397,46 +441,62 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `InspectionEnvironment.__init__` | Method | 44 | Allocate task arrays; reset() selects the initial state and navigation goal. |
-| `InspectionEnvironment.reset` | Method | 141 | Reset selected task histories and return initial kinematics for the caller to write into physics. |
-| `InspectionEnvironment.build_policy_observation` | Method | 219 | Build the shared (N, 18) policy observation from kinematics and current task history. |
-| `InspectionEnvironment.compute_target_direction` | Method | 236 | Return desired camera pointing directions (N, 3) toward the visual target, in world axes. |
-| `InspectionEnvironment.compute_camera_pointing` | Method | 250 | Return actual camera boresight (N, 3), pointing error in degrees (N,), and aligned flags (N,). |
-| `InspectionEnvironment.get_controller_inputs` | Method | 259 | Attach current maneuver, navigation and pointing inputs without changing the supplied observation. |
-| `InspectionEnvironment.request_flight_command` | Method | 281 | Apply an eligible maneuver at the physical control boundary and return its acceptance status. |
-| `InspectionEnvironment.flight_state` | Method | 320 | Describe the current phase and legal controls, including the pre-action state used by capture. |
-| `InspectionEnvironment.enable_interactive_recovery` | Method | 334 | Explicitly opt one interactive Scripted body into recovery; this is never a saved mission option. |
-| `InspectionEnvironment.set_manual_control` | Method | 342 | Allow radius/contact safety recovery only during actual manual ownership or requested recovery. |
-| `InspectionEnvironment.update_collision_observation` | Method | 350 | Receive this control step's real contact observation; absence of a monitor is explicitly unknown. |
-| `InspectionEnvironment.recovery_status` | Method | 357 | Return authoritative interaction state without querying or changing physical state. |
-| `InspectionEnvironment.note_runtime_failure` | Method | 364 | Latch native failure evidence without inventing a physical step or changing the last valid kinematics. |
-| `InspectionEnvironment.request_manual_recovery` | Method | 371 | Begin one bounded retreat/return from the current real state; never reset body or task history. |
-| `InspectionEnvironment._begin_abort` | Method | 397 | Start retreats for a boolean (N,) selection and preserve their original tangential motion. |
-| `InspectionEnvironment.prepare_action` | Method | 420 | Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m. |
-| `InspectionEnvironment.physical_wrench` | Method | 451 | Rotate the valve wrench each physics substep; record its actual mean world-axis action. |
-| `InspectionEnvironment.step` | Method | 469 | Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,). |
-| `InspectionEnvironment._update_surface_survey` | Method | 551 | Measure the current optical view, then select guidance for the next action after scoring this one. |
-| `InspectionEnvironment._advance_task_state` | Method | 577 | Update task history and return shared geometry, progress and safety results. |
-| `InspectionEnvironment._apply_interactive_safety` | Method | 623 | Retain violations while selectively preventing native auto-reset during interactive ownership. |
-| `InspectionEnvironment._advance_recovery` | Method | 638 | Require a stable safe arrival at each sphere before automatically returning and resuming inspection. |
-| `InspectionEnvironment._fail_recovery` | Method | 664 | Latch an unsuccessful recovery without changing the body or clearing recorded violations. |
-| `InspectionEnvironment._advance_maneuver` | Method | 668 | Enter orbit/inspection control after arrival, without settling the request reward yet. |
-| `InspectionEnvironment._settle_maneuver` | Method | 695 | Settle each pending request once from physical outcomes, and return the measured hover error. |
-| `InspectionEnvironment._calculate_step_metrics` | Method | 738 | Measure effort/pointing, settle request outcomes, then calculate reward and termination codes. |
-| `InspectionEnvironment._build_step_telemetry` | Method | 789 | Build the complete step snapshot without changing history or evaluating more rules. |
-| `InspectionEnvironment._update_coverage_cycles` | Method | 852 | Start new coverage cycles only after the completed-cycle snapshot has been assembled. |
-| `InspectionEnvironment.set_abort_trigger_step` | Method | 870 | Set the episode-local abort trigger for all environments; a negative step disables the trigger. |
-| `InspectionEnvironment.set_episode_step_limit` | Method | 874 | Set a bounded episode-local deadline; reset restores the configured ordinary flight limit. |
-| `InspectionEnvironment.compensate_manual_step` | Method | 882 | Reserve one manual physics step without consuming the automatic flight budget. |
-| `InspectionEnvironment.get_last_telemetry` | Method | 891 | Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step. |
-
+| `InspectionEnvironment.__init__` | Method | 47 | Allocate task arrays; reset() selects the initial state and navigation goal. |
+| `InspectionEnvironment.reset` | Method | 186 | Reset selected task histories and return initial kinematics for the caller to write into physics. |
+| `InspectionEnvironment.build_policy_observation` | Method | 286 | Build the shared (N, 18) policy observation from kinematics and current task history. |
+| `InspectionEnvironment._delay_observation` | Method | 305 | Return the observation from observation_delay_steps control steps ago (comms delay, D.3). |
+| `InspectionEnvironment.compute_target_direction` | Method | 325 | Return desired camera pointing directions (N, 3) toward the visual target, in world axes. |
+| `InspectionEnvironment.compute_camera_pointing` | Method | 340 | Return actual camera boresight (N, 3), pointing error in degrees (N,), and aligned flags (N,). |
+| `InspectionEnvironment.get_controller_inputs` | Method | 349 | Attach current maneuver, navigation and pointing inputs without changing the supplied observation. |
+| `InspectionEnvironment.request_flight_command` | Method | 377 | Apply an eligible maneuver at the physical control boundary and return its acceptance status. |
+| `InspectionEnvironment._deliver_due_commands` | Method | 405 | Apply queued ground commands due at or before step_id, oldest first, at a control boundary. |
+| `InspectionEnvironment._apply_flight_command` | Method | 417 | Apply an eligible maneuver now; return acceptance, or the reason it no longer applies. |
+| `InspectionEnvironment.close_up_points` | Method | 472 | Return the (N, 3) close-up points: the target radius along the designated or current direction. |
+| `InspectionEnvironment.close_up_path_clearance_m` | Method | 482 | Return the (N,) smallest distance from the target to the straight segment from position to point. |
+| `InspectionEnvironment.close_up_fuel_needed_kg` | Method | 489 | Estimate the (N,) propellant a close-up from here burns, from this episode's measured burn rate. |
+| `InspectionEnvironment._begin_close_up` | Method | 504 | Start close-ups for an (N,) selection in INSPECT; return the (N,) mask refused (path or propellant). |
+| `InspectionEnvironment._start_scheduled_close_up` | Method | 534 | Fire a scheduled close-up at the first INSPECT step at or after close_up_trigger_step. |
+| `InspectionEnvironment._advance_close_up` | Method | 542 | Count settled hold steps, then retreat to the outer orbit; any safety flag retreats at once. |
+| `InspectionEnvironment._close_up_telemetry` | Method | 567 | Close-up markers for telemetry.jsonl; telemetry.csv keeps its published column set. |
+| `InspectionEnvironment.flight_state` | Method | 582 | Describe the current phase and legal controls, including the pre-action state used by capture. |
+| `InspectionEnvironment.enable_interactive_recovery` | Method | 596 | Explicitly opt one interactive Scripted body into recovery; this is never a saved mission option. |
+| `InspectionEnvironment.set_manual_control` | Method | 604 | Allow radius/contact safety recovery only during actual manual ownership or requested recovery. |
+| `InspectionEnvironment.update_collision_observation` | Method | 612 | Receive this control step's real contact observation; absence of a monitor is explicitly unknown. |
+| `InspectionEnvironment.recovery_status` | Method | 627 | Return authoritative interaction state without querying or changing physical state. |
+| `InspectionEnvironment.note_runtime_failure` | Method | 634 | Latch native failure evidence without inventing a physical step or changing the last valid kinematics. |
+| `InspectionEnvironment.request_manual_recovery` | Method | 641 | Begin one bounded retreat/return from the current real state; never reset body or task history. |
+| `InspectionEnvironment._begin_abort` | Method | 667 | Start retreats for a boolean (N,) selection and preserve their original tangential motion. |
+| `InspectionEnvironment.prepare_action` | Method | 690 | Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m. |
+| `InspectionEnvironment.physical_wrench` | Method | 724 | Rotate the valve wrench each physics substep; record its actual mean world-axis action. |
+| `InspectionEnvironment.step` | Method | 743 | Evaluate supplied kinematics once per control step; return reward, terminated and time-out (N,). |
+| `InspectionEnvironment._freeze_inactive_histories` | Method | 848 | Preserve completed rows while explicit batch callers continue other episodes without auto-reset. |
+| `InspectionEnvironment._update_surface_survey` | Method | 869 | Measure the current optical view, then select guidance for the next action after scoring this one. |
+| `InspectionEnvironment._advance_task_state` | Method | 901 | Update task history and return shared geometry, progress and safety results. |
+| `InspectionEnvironment._apply_interactive_safety` | Method | 947 | Retain violations while selectively preventing native auto-reset during interactive ownership. |
+| `InspectionEnvironment._advance_recovery` | Method | 964 | Require a stable safe arrival at each sphere before automatically returning and resuming inspection. |
+| `InspectionEnvironment._fail_recovery` | Method | 990 | Latch an unsuccessful recovery without changing the body or clearing recorded violations. |
+| `InspectionEnvironment._advance_maneuver` | Method | 994 | Enter orbit/inspection control after arrival, without settling the request reward yet. |
+| `InspectionEnvironment._settle_maneuver` | Method | 1021 | Settle each pending request once from physical outcomes, and return the measured hover error. |
+| `InspectionEnvironment._advance_propellant_ledger` | Method | 1064 | Add this control step's impulse, propellant and delta-v to the episode ledger (D.4). |
+| `InspectionEnvironment.hill_rotation` | Method | 1090 | Return the (3, 3) world-to-Hill rotation: rows are radial, along-track and cross-track in world axes. |
+| `InspectionEnvironment.relative_motion_acceleration` | Method | 1096 | Return world-axis CW acceleration (N, 3) in m/s^2 for target-relative state; zero when disabled. |
+| `InspectionEnvironment.relative_motion_force` | Method | 1112 | Return the world-axis force (N, 3) in N that produces the CW acceleration on the wet vehicle mass. |
+| `InspectionEnvironment._check_propellant_reserve` | Method | 1116 | Start the abort retreat once the valve tank falls to the reserve; latch the rule for the episode. |
+| `InspectionEnvironment._ledger_telemetry` | Method | 1137 | Cumulative ledger values for the step snapshot; propellant fields are NaN without a valve model. |
+| `InspectionEnvironment._calculate_step_metrics` | Method | 1150 | Measure effort/pointing, settle request outcomes, then calculate reward and termination codes. |
+| `InspectionEnvironment._build_step_telemetry` | Method | 1206 | Build the complete step snapshot without changing history or evaluating more rules. |
+| `InspectionEnvironment._update_coverage_cycles` | Method | 1273 | Start new coverage cycles only after the completed-cycle snapshot has been assembled. |
+| `InspectionEnvironment.set_abort_trigger_step` | Method | 1291 | Set the episode-local abort trigger for all environments; a negative step disables the trigger. |
+| `InspectionEnvironment.set_episode_step_limit` | Method | 1295 | Set scalar or per-row deadlines; inactive rows retain their terminal deadline. |
+| `InspectionEnvironment.compensate_manual_step` | Method | 1321 | Reserve one manual physics step without consuming the automatic flight budget. |
+| `InspectionEnvironment.get_last_telemetry` | Method | 1330 | Return a copied terminal snapshot once, otherwise a copy of the latest evaluated control step. |
 <a id="scripted-controller"></a>
 
 ### 3.6. `autonomous/controllers/scripted_controller.py`
 
-**Source:** [autonomous/controllers/scripted_controller.py](../autonomous/controllers/scripted_controller.py) · 441 lines · 18 functions
+**Source:** [autonomous/controllers/scripted_controller.py](../autonomous/controllers/scripted_controller.py) · 516 lines · 18 functions
 
-**Responsibility:** Turn shared observations and environment guidance into normalized force/torque actions for inspection, hover, retreat, outer-circle flight and return.
+**Responsibility:** Scripted translation and attitude control for the Group 3 inspection task.
 
 **Policy use:** `Scripted`.
 
@@ -454,24 +514,24 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `ScriptedFlightController.__init__` | Method | 31 | Keep task limits separate from policy gains and initialize camera-roll memory. |
-| `ScriptedFlightController.reset` | Method | 45 | Clear camera-roll memory for all environments, or zero selected rows of the existing batch. |
-| `ScriptedFlightController.act` | Method | 57 | Return (N, 6) normalized world-frame force XYZ followed by torque XYZ. |
-| `ScriptedFlightController._compute_target_velocity` | Method | 105 | Compute (N, 3) target velocity in m/s; later overrides take precedence. |
-| `ScriptedFlightController._maneuver_radial_speed` | Method | 194 | Brake outward/inward maneuvers before arrival using available acceleration and radial error. |
-| `ScriptedFlightController._inspection_tangent` | Method | 208 | Project the supplied goal onto the sphere's tangent plane; use a fallback at parallel directions. |
-| `ScriptedFlightController._prepare_navigation_goal` | Method | 221 | Normalize and batch the planner's goal, using the caller's fallback for missing or zero goals. |
-| `ScriptedFlightController._fallback_goal` | Method | 232 | Choose world Z or Y as a nonparallel fallback goal direction; this does not select an NBV. |
-| `ScriptedFlightController._compute_torque_command` | Method | 243 | Return (N, 3) normalized world-frame torque; track the sightline or hold identity attitude. |
-| `ScriptedFlightController.torque_for_attitude` | Method | 257 | Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight. |
-| `ScriptedFlightController.torque_for_angular_velocity` | Method | 286 | Convert a world-frame turn rate to physical torque, including the published inertia tensor. |
-| `ScriptedFlightController._compute_target_angular_velocity` | Method | 320 | Return a world-frame turn-rate request (N, 3), capped and tapered through the braking angle. |
-| `ScriptedFlightController._compute_target_body_quaternion` | Method | 342 | Build target body-to-world XYZW quaternions (N, 4) while keeping camera roll continuous. |
-| `ScriptedFlightController._prepare_pointing_direction` | Method | 373 | Normalize each target sightline; a zero vector falls back to the current camera boresight. |
-| `ScriptedFlightController._previous_camera_up` | Method | 386 | Read transported up; initialize missing/reset rows from the current body attitude. |
-| `ScriptedFlightController._fallback_camera_up` | Method | 404 | Project a nonparallel world axis into the image plane when transported up becomes singular. |
-| `ScriptedFlightController._inspection_mask` | Method | 418 | Normalize the environment-owned inspection flag to (N,); None means no inspection motion. |
-| `ScriptedFlightController._batched_vector` | Method | 432 | Accept (3,) or (N, 3), matching the reference batch size, dtype and device. |
+| `ScriptedFlightController.__init__` | Method | 36 | Keep task limits separate from policy gains and initialize camera-roll memory. |
+| `ScriptedFlightController.reset` | Method | 54 | Clear camera-roll memory for all environments, or zero selected rows of the existing batch. |
+| `ScriptedFlightController.act` | Method | 66 | Return (N, 6) normalized world-frame force XYZ followed by torque XYZ. |
+| `ScriptedFlightController._compute_target_velocity` | Method | 135 | Compute (N, 3) target velocity in m/s; later overrides take precedence. |
+| `ScriptedFlightController._maneuver_radial_speed` | Method | 229 | Brake outward/inward maneuvers before arrival using available acceleration and radial error. |
+| `ScriptedFlightController._inspection_tangent` | Method | 247 | Project the supplied goal onto the sphere's tangent plane; use a fallback at parallel directions. |
+| `ScriptedFlightController._prepare_navigation_goal` | Method | 260 | Normalize and batch the planner's goal, using the caller's fallback for missing or zero goals. |
+| `ScriptedFlightController._fallback_goal` | Method | 271 | Choose world Z or Y as a nonparallel fallback goal direction; this does not select an NBV. |
+| `ScriptedFlightController._compute_torque_command` | Method | 282 | Return (N, 3) normalized world-frame torque; track the sightline or hold identity attitude. |
+| `ScriptedFlightController.torque_for_attitude` | Method | 304 | Track a body-to-world XYZW target using the same bounded attitude law as Scripted flight. |
+| `ScriptedFlightController.torque_for_angular_velocity` | Method | 357 | Convert a world-frame turn rate to physical torque, including the published inertia tensor. |
+| `ScriptedFlightController._compute_target_angular_velocity` | Method | 395 | Return a world-frame turn-rate request (N, 3), capped and tapered through the braking angle. |
+| `ScriptedFlightController._compute_target_body_quaternion` | Method | 417 | Build target body-to-world XYZW quaternions (N, 4) while keeping camera roll continuous. |
+| `ScriptedFlightController._prepare_pointing_direction` | Method | 448 | Normalize each target sightline; a zero vector falls back to the current camera boresight. |
+| `ScriptedFlightController._previous_camera_up` | Method | 461 | Read transported up; initialize missing/reset rows from the current body attitude. |
+| `ScriptedFlightController._fallback_camera_up` | Method | 479 | Project a nonparallel world axis into the image plane when transported up becomes singular. |
+| `ScriptedFlightController._inspection_mask` | Method | 493 | Normalize the environment-owned inspection flag to (N,); None means no inspection motion. |
+| `ScriptedFlightController._batched_vector` | Method | 507 | Accept (3,) or (N, 3), matching the reference batch size, dtype and device. |
 
 <a id="ppo-controller"></a>
 
@@ -546,7 +606,7 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.9. `autonomous/evaluation/recorder.py`
 
-**Source:** [autonomous/evaluation/recorder.py](../autonomous/evaluation/recorder.py) · 627 lines · 17 functions
+**Source:** [autonomous/evaluation/recorder.py](../autonomous/evaluation/recorder.py) · 705 lines · 19 functions
 
 **Responsibility:** Record each flight step, episode summary and run manifest without retaining full trajectories in memory.
 
@@ -556,23 +616,25 @@ Functions follow their definition order in each source file. Qualified names ret
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `build_telemetry_row` | Function | 159 | Flatten one environment's telemetry into Python values using the recorded field names. |
-| `_extract_env_value` | Function | 190 | Select one environment's value and convert NumPy scalars to ordinary Python values. |
-| `_extract_env_vector` | Function | 203 | Select one environment's vector and convert its components to ordinary Python floats. |
-| `_as_numpy` | Function | 212 | Move a tensor to CPU NumPy while leaving other values unchanged. |
-| `merge_episode_recordings` | Function | 225 | Merge isolated sequential episode records without changing CSV columns, units or metric formulas. |
-| `_build_run_gate` | Function | 327 | Apply one qualification contract to a recorded flight or a merged set of episode records. |
-| `FlightRunRecorder.__init__` | Method | 357 | Open run files and pointing-sample storage in args.out_dir, then publish provenance and initial status. |
-| `FlightRunRecorder.update_runtime` | Method | 402 | Persist runtime metadata, including renderer readiness before a browser attempts to connect. |
-| `FlightRunRecorder.begin_episode` | Method | 408 | Start online statistics and mark the episode's starting offset in the JSONL stream. |
-| `FlightRunRecorder.append` | Method | 417 | Record one step and return its enriched row; sync files at most once per second here. |
-| `FlightRunRecorder.note_runtime_failure` | Method | 474 | Annotate the last valid step after a runtime error; never invent another physics sample. |
-| `FlightRunRecorder.end_episode` | Method | 495 | Save a completed or interrupted episode; an empty episode produces no summary. |
-| `FlightRunRecorder.flush` | Method | 517 | Sync numerical records, then publish a status snapshot for readers such as the Dashboard. |
-| `FlightRunRecorder.finish` | Method | 550 | Save any unfinished episode, write the applicable gate and close recording resources. |
-| `FlightRunRecorder._build_manifest` | Method | 570 | Describe the configuration, output locations and source files used by this run. |
-| `FlightRunRecorder._write_episode_metrics` | Method | 601 | Replace the summary CSV only after the complete updated table is written and synced. |
-| `FlightRunRecorder._compute_pointing_p95` | Method | 617 | Interpolate the 95th percentile from the episode's sorted SQLite samples, matching NumPy's default. |
+| `build_telemetry_row` | Function | 164 | Flatten one environment's telemetry into Python values using the recorded field names. |
+| `_extract_env_value` | Function | 196 | Select one environment's value and convert NumPy scalars to ordinary Python values. |
+| `_extract_env_vector` | Function | 209 | Select one environment's vector and convert its components to ordinary Python floats. |
+| `_as_numpy` | Function | 218 | Move a tensor to CPU NumPy while leaving other values unchanged. |
+| `merge_episode_recordings` | Function | 231 | Merge isolated sequential episode records without changing CSV columns, units or metric formulas. |
+| `merge_episode_recordings.normalize_control_row` | Function | 261 | Upgrade older assisted-flight rows consistently in both merged CSV and JSONL. |
+| `_build_run_gate` | Function | 349 | Apply one qualification contract to a recorded flight or a merged set of episode records. |
+| `FlightRunRecorder.__init__` | Method | 379 | Open run files and pointing-sample storage in args.out_dir, then publish provenance and initial status. |
+| `FlightRunRecorder.update_runtime` | Method | 425 | Persist runtime metadata, including renderer readiness before a browser attempts to connect. |
+| `FlightRunRecorder.begin_episode` | Method | 431 | Start online statistics and mark the episode's starting offset in the JSONL stream. |
+| `FlightRunRecorder.append` | Method | 441 | Record one step and return its enriched row; sync files at most once per second here. |
+| `FlightRunRecorder.note_runtime_failure` | Method | 499 | Annotate the last valid step after a runtime error; never invent another physics sample. |
+| `FlightRunRecorder.end_episode` | Method | 520 | Save a completed or interrupted episode; an empty episode produces no summary. |
+| `FlightRunRecorder.export_episode` | Method | 543 | Freeze the latest finalized episode without resetting physics or closing the active recorder. |
+| `FlightRunRecorder.flush` | Method | 593 | Sync numerical records, then publish a status snapshot for readers such as the Dashboard. |
+| `FlightRunRecorder.finish` | Method | 627 | Save any unfinished episode, write the applicable gate and close recording resources. |
+| `FlightRunRecorder._build_manifest` | Method | 647 | Describe the configuration, output locations and source files used by this run. |
+| `FlightRunRecorder._write_episode_metrics` | Method | 679 | Replace the summary CSV only after the complete updated table is written and synced. |
+| `FlightRunRecorder._compute_pointing_p95` | Method | 695 | Interpolate the 95th percentile from the episode's sorted SQLite samples, matching NumPy's default. |
 
 ### 3.10. `interface/policy_registry.py`
 
@@ -669,9 +731,9 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.14. `interface/isaac/isaac_physx_bridge.py`
 
-**Source:** [interface/isaac/isaac_physx_bridge.py](../interface/isaac/isaac_physx_bridge.py) · 468 lines · 28 functions
+**Source:** [interface/isaac/isaac_physx_bridge.py](../interface/isaac/isaac_physx_bridge.py) · 524 lines · 31 functions
 
-**Responsibility:** Connect the shared task to Isaac Lab: load the rigid body, read real state, apply world-frame force/torque and expose native callbacks.
+**Responsibility:** Isaac Lab / PhysX bridge for the Group 3 inspection environment.
 
 **Policy use:** `Shared`.
 
@@ -690,33 +752,36 @@ Functions follow their definition order in each source file. Qualified names ret
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `build_environment_config` | Function | 74 | Resolve one native environment configuration after the caller starts Isaac. |
-| `IsaacInspectionEnv.__init__` | Method | 120 | Initialize the native engine, then bind the core task, world-frame wrench buffers and flight display. |
-| `IsaacInspectionEnv.close` | Method | 171 | Release contact callbacks and restore lamps before the native environment releases its scene. |
-| `IsaacInspectionEnv._setup_scene` | Method | 183 | Load the selected USD and register its Inspector rigid body. |
-| `IsaacInspectionEnv.reset` | Method | 226 | Mark an explicit episode reset so the core can distinguish it from the engine's automatic reset. |
-| `IsaacInspectionEnv._reset_idx` | Method | 241 | Reset selected task histories and write their initial world poses/velocities into PhysX. |
-| `IsaacInspectionEnv._pre_physics_step` | Method | 268 | Let the core apply actuator limits/delay, then broadcast its commands to the Inspector body buffers. |
-| `IsaacInspectionEnv._apply_action` | Method | 277 | Apply the prepared world-frame wrench to the Inspector rigid body. |
-| `IsaacInspectionEnv._get_dones` | Method | 307 | Return (N,) termination and time-out flags from the core's shared per-step evaluation. |
-| `IsaacInspectionEnv._get_rewards` | Method | 313 | Return (N,) rewards from the same cached core evaluation used by the termination callback. |
-| `IsaacInspectionEnv._get_observations` | Method | 319 | Use the same current state for display and the core's policy observation builder. |
-| `IsaacInspectionEnv.get_controller_inputs` | Method | 329 | Forward the policy observation and current state to the core's controller-input adapter. |
-| `IsaacInspectionEnv.get_last_telemetry` | Method | 334 | Return the core's recorded step, including a terminal step retained across automatic reset. |
-| `IsaacInspectionEnv.request_flight_command` | Method | 339 | Forward a user maneuver and fresh physical state to the core's authoritative state check. |
-| `IsaacInspectionEnv.flight_state` | Method | 343 | Expose the current core phase for user controls and pre-action image metadata. |
-| `IsaacInspectionEnv.get_true_state` | Method | 347 | Return GT kinematics in the same target-relative contract as Group 2. |
-| `IsaacInspectionEnv.get_capture_snapshot` | Method | 358 | Read uncached PhysX buffers so capture cannot hide an extra step. |
-| `IsaacInspectionEnv.get_scene_metadata` | Method | 371 | Return the selected scene contract for benchmark provenance. |
-| `IsaacInspectionEnv.set_abort_trigger_step` | Method | 381 | Forward the configured abort schedule to the core task. |
-| `IsaacInspectionEnv.set_episode_step_limit` | Method | 386 | Forward an experiment's bounded deadline; core termination still owns native auto-reset. |
-| `IsaacInspectionEnv.compensate_manual_step` | Method | 390 | Keep native physical time advancing while manual control preserves the automatic budget. |
-| `IsaacInspectionEnv.enable_interactive_recovery` | Method | 394 | Enable only the runtime's explicitly interactive Scripted recovery mode. |
-| `IsaacInspectionEnv.set_manual_control` | Method | 398 | Tell the core whether commands are manually assisted before its native done callback runs. |
-| `IsaacInspectionEnv.request_manual_recovery` | Method | 402 | Ask the core to start a bounded recovery from current native kinematics, without moving the body. |
-| `IsaacInspectionEnv.note_runtime_failure` | Method | 406 | Finalize task safety/recovery state without accepting an invalid physical sample. |
-| `IsaacInspectionEnv._read_inspector_state` | Method | 413 | Read batched Torch kinematics relative to the mission origin. |
-| `IsaacInspectionEnv._evaluate_task_step` | Method | 431 | Delegate to the core's step cache; reward/done callbacks must not advance task history twice. |
-| `IsaacInspectionEnv._update_visualization` | Method | 450 | Forward environment 0's world pose and core-computed camera pointing to the display adapter. |
+| `IsaacInspectionEnv.__init__` | Method | 131 | Initialize the native engine, then bind the core task, world-frame wrench buffers and flight display. |
+| `IsaacInspectionEnv._create_task` | Method | 178 | Construct the ordinary core; explicit Stage 1 adapters may supply batched runtime parameters. |
+| `IsaacInspectionEnv.close` | Method | 185 | Release contact callbacks and restore lamps before the native environment releases its scene. |
+| `IsaacInspectionEnv._setup_scene` | Method | 197 | Load the selected USD and register its Inspector rigid body. |
+| `IsaacInspectionEnv.reset` | Method | 241 | Mark an explicit episode reset so the core can distinguish it from the engine's automatic reset. |
+| `IsaacInspectionEnv._reset_idx` | Method | 256 | Reset selected task histories and write their initial world poses/velocities into PhysX. |
+| `IsaacInspectionEnv._pre_physics_step` | Method | 286 | Let the core apply actuator limits/delay, then broadcast its commands to the Inspector body buffers. |
+| `IsaacInspectionEnv._apply_action` | Method | 295 | Apply the prepared world-frame wrench to the Inspector rigid body. |
+| `IsaacInspectionEnv._get_dones` | Method | 330 | Return (N,) termination and time-out flags from the core's shared per-step evaluation. |
+| `IsaacInspectionEnv._get_rewards` | Method | 336 | Return (N,) rewards from the same cached core evaluation used by the termination callback. |
+| `IsaacInspectionEnv._get_observations` | Method | 342 | Use the same current state for display and the core's policy observation builder. |
+| `IsaacInspectionEnv.get_controller_inputs` | Method | 352 | Forward the policy observation and current state to the core's controller-input adapter. |
+| `IsaacInspectionEnv.get_last_telemetry` | Method | 357 | Return the core's recorded step, including a terminal step retained across automatic reset. |
+| `IsaacInspectionEnv.request_flight_command` | Method | 362 | Forward a user maneuver and fresh physical state to the core's authoritative state check. |
+| `IsaacInspectionEnv.flight_state` | Method | 366 | Expose the current core phase for user controls and pre-action image metadata. |
+| `IsaacInspectionEnv.get_true_state` | Method | 370 | Return GT kinematics in the same target-relative contract as Group 2. |
+| `IsaacInspectionEnv.get_capture_snapshot` | Method | 381 | Read uncached PhysX buffers so capture cannot hide an extra step. |
+| `IsaacInspectionEnv.get_scene_metadata` | Method | 394 | Return the selected scene contract for benchmark provenance. |
+| `IsaacInspectionEnv.set_abort_trigger_step` | Method | 404 | Forward the configured abort schedule to the core task. |
+| `IsaacInspectionEnv.set_episode_step_limit` | Method | 409 | Forward an experiment's bounded deadline; core termination still owns native auto-reset. |
+| `IsaacInspectionEnv.retire_flight_rows` | Method | 413 | Pin completed physical bodies at their recorded terminal pose until their next explicit reset. |
+| `IsaacInspectionEnv.hold_retired_flight_rows` | Method | 432 | Reapply the terminal pose and zero wrench/velocity at every native physics substep boundary. |
+| `IsaacInspectionEnv.compensate_manual_step` | Method | 446 | Keep native physical time advancing while manual control preserves the automatic budget. |
+| `IsaacInspectionEnv.enable_interactive_recovery` | Method | 450 | Enable only the runtime's explicitly interactive Scripted recovery mode. |
+| `IsaacInspectionEnv.set_manual_control` | Method | 454 | Tell the core whether commands are manually assisted before its native done callback runs. |
+| `IsaacInspectionEnv.request_manual_recovery` | Method | 458 | Ask the core to start a bounded recovery from current native kinematics, without moving the body. |
+| `IsaacInspectionEnv.note_runtime_failure` | Method | 462 | Finalize task safety/recovery state without accepting an invalid physical sample. |
+| `IsaacInspectionEnv._read_inspector_state` | Method | 469 | Read batched Torch kinematics relative to the mission origin. |
+| `IsaacInspectionEnv._evaluate_task_step` | Method | 487 | Delegate to the core's step cache; reward/done callbacks must not advance task history twice. |
+| `IsaacInspectionEnv._update_visualization` | Method | 506 | Forward environment 0's world pose and core-computed camera pointing to the display adapter. |
 
 <a id="isaac-camera-display"></a>
 
@@ -775,7 +840,7 @@ Functions follow their definition order in each source file. Qualified names ret
 
 ### 3.16. `interface/isaac/isaac_simulation_adapter.py`
 
-**Source:** [interface/isaac/isaac_simulation_adapter.py](../interface/isaac/isaac_simulation_adapter.py) · 602 lines · 20 functions
+**Source:** [interface/isaac/isaac_simulation_adapter.py](../interface/isaac/isaac_simulation_adapter.py) · 617 lines · 21 functions
 
 **Responsibility:** Assemble one native flight and own its resources/callbacks; reuse the core loop for flight decisions.
 
@@ -798,24 +863,25 @@ close fails. The launcher owns the Isaac application; `run_interactive_session()
 | --- | --- | ---: | --- |
 | `prepare_run_arguments` | Function | 31 | Resolve shared CLI/JSON settings and validate the selected policy once before acquiring Isaac. |
 | `run_isaac_simulation` | Function | 50 | Assemble one native flight, run the shared loop and finalize it on completion, failure or cancellation. |
-| `_IsaacFlightRun.__init__` | Method | 88 | Initialize ownership before native creation so any partially prepared flight can be closed. |
-| `_IsaacFlightRun.prepare` | Method | 98 | Build metadata, controls, policy, display and writers in their existing native startup order. |
-| `_IsaacFlightRun._configure_solar_dynamics` | Method | 168 | Attach optional external forces and start their writer before common recording begins. |
-| `_IsaacFlightRun._start_handoff` | Method | 196 | Start passive U2 export when eligible; its failure must leave flight execution available. |
-| `_IsaacFlightRun._record_handoff` | Method | 230 | Disable a failed optional export without changing flight commands, safety or stop handling. |
-| `_IsaacFlightRun.on_episode_start` | Method | 253 | Reset background time, warm up the first overview and start capture; return False on warm-up stop. |
-| `_IsaacFlightRun.on_step_start` | Method | 272 | Serve one-shot and scheduled photos on the simulation thread at the same pre-action boundary. |
-| `_IsaacFlightRun.on_transition_start` | Method | 313 | Record the already selected input/command; never rebuild an observation or query a policy. |
-| `_IsaacFlightRun.on_step_end` | Method | 322 | Assess completed physics, commit its demonstration and link any pre-action image to telemetry. |
-| `_IsaacFlightRun.on_episode_end` | Method | 343 | Assess the episode, qualify its demonstration and finalize its optional image archive. |
-| `_IsaacFlightRun.record_failure` | Method | 350 | Save partial flight/recovery state using only completed physical rows for operator counters. |
-| `_IsaacFlightRun.close` | Method | 371 | Close all per-flight writers, copy final U2 artifacts, then release the native environment. |
-| `run_interactive_session` | Function | 408 | Keep Isaac alive between flights; closing the native app or receiving a signal ends the session. |
-| `_create_manual_controls` | Function | 466 | Attach manual controls to ordinary Scripted flights; automated assessments and gate jobs stay automatic. |
-| `_configure_output_paths` | Function | 484 | Set run identity and default metrics/image paths in args; preserve explicit manager/storage paths. |
-| `_create_solar_scene` | Function | 504 | Attach Solar v3 presentation from its declared epoch and the verified frozen reference package. |
-| `_create_group2_capture` | Function | 524 | Create optional truth-state RT/PT capture and describe it in args.runtime_metadata; otherwise return None. |
-| `_warmup_overview` | Function | 581 | Drive overview frame waits with Kit updates; record readiness/error and return False on stop. |
+| `_IsaacFlightRun.__init__` | Method | 89 | Initialize ownership before native creation so any partially prepared flight can be closed. |
+| `_IsaacFlightRun.prepare` | Method | 100 | Build metadata, controls, policy, display and writers in their existing native startup order. |
+| `_IsaacFlightRun._configure_solar_dynamics` | Method | 176 | Attach optional external forces and start their writer before common recording begins. |
+| `_IsaacFlightRun._start_handoff` | Method | 204 | Start passive U2 export when eligible; its failure must leave flight execution available. |
+| `_IsaacFlightRun._record_handoff` | Method | 238 | Disable a failed optional export without changing flight commands, safety or stop handling. |
+| `_IsaacFlightRun.on_episode_start` | Method | 261 | Reset background time, warm up the first overview and start capture; return False on warm-up stop. |
+| `_IsaacFlightRun.on_step_start` | Method | 280 | Serve one-shot and scheduled photos on the simulation thread at the same pre-action boundary. |
+| `_IsaacFlightRun.on_transition_start` | Method | 322 | Record the already selected input/command; never rebuild an observation or query a policy. |
+| `_IsaacFlightRun.on_step_end` | Method | 331 | Assess completed physics, commit its demonstration and link any pre-action image to telemetry. |
+| `_IsaacFlightRun.on_episode_end` | Method | 352 | Assess the episode, qualify its demonstration and finalize its optional image archive. |
+| `_IsaacFlightRun.on_episode_recorded` | Method | 359 | Publish immutable case outputs only after the common recorder finalized this episode. |
+| `_IsaacFlightRun.record_failure` | Method | 365 | Save partial flight/recovery state using only completed physical rows for operator counters. |
+| `_IsaacFlightRun.close` | Method | 386 | Close all per-flight writers, copy final U2 artifacts, then release the native environment. |
+| `run_interactive_session` | Function | 423 | Keep Isaac alive between flights; closing the native app or receiving a signal ends the session. |
+| `_create_manual_controls` | Function | 481 | Attach manual controls to ordinary Scripted flights; automated assessments and gate jobs stay automatic. |
+| `_configure_output_paths` | Function | 499 | Set run identity and default metrics/image paths in args; preserve explicit manager/storage paths. |
+| `_create_solar_scene` | Function | 519 | Attach Solar v3 presentation from its declared epoch and the verified frozen reference package. |
+| `_create_group2_capture` | Function | 539 | Create optional truth-state RT/PT capture and describe it in args.runtime_metadata; otherwise return None. |
+| `_warmup_overview` | Function | 596 | Drive overview frame waits with Kit updates; record readiness/error and return False on stop. |
 
 
 ### 3.17. `interface/isaac/isaac_solar_overview.py`
@@ -912,7 +978,7 @@ state and camera geometry stay shared. This visual preset does not change the So
 
 ### 3.19. Regional surface survey and Solar v3 adapters
 
-Core visibility, coverage and safe-shell selection live in `surface_survey.py`. Group 1 adapters only read
+Core optical visibility and measurement live in `surface_survey.py`; component view selection lives in `segment_nbv_planner.py`. Group 1 adapters only read
 semantic geometry, optical calibration and published background ephemeris. See README for metric assumptions.
 
 **autonomous/environment/surface_survey.py**
@@ -921,13 +987,11 @@ semantic geometry, optical calibration and published background ephemeris. See R
 | --- | ---: | --- |
 | `TriangleVisibility.__init__` | 23 |  |
 | `TriangleVisibility.clear` | 48 | Return one unobstructed-segment flag per origin/target pair, using two-sided occluders. |
-| `SurveyGeometry.from_triangles` | 111 | Area-stratify current labelled triangles; sample both regions independently and reproducibly. |
+| `SurveyGeometry.from_triangles` | 111 | Area-stratify current labelled triangles; sample each configured region independently with triangle/barycentric provenance. |
 | `SurfaceSurvey.__init__` | 160 |  |
 | `SurfaceSurvey.reset` | 185 | Clear only selected episodes; scene sampling and the static visibility tree are shared. |
-| `SurfaceSurvey.fractions` | 192 | Return cumulative area estimates (N, 2); hidden surfaces are not removed from the denominator. |
+| `SurfaceSurvey.fractions` | 192 | Return cumulative area estimates (N, regions); hidden surfaces are not removed from the denominator. |
 | `SurfaceSurvey.observe` | 198 | Count inspection/hover views inside the optical frustum at at most 2 cm per physical sensor pixel. |
-| `SurfaceSurvey.plan` | 221 | Visit selected surfaces immediately for regional missions; whole-target missions first meet the directional floor. |
-| `SurfaceSurvey.guidance` | 255 | Return shell directions and surface aim points; selected-region Hover retains optical aim without navigation. |
 
 **interface/group1/group1_survey.py**
 
@@ -1172,10 +1236,9 @@ context decisions, rather than separate Dashboard and CLI rules.
 | `defaults` | Function | 86 | Return an independent JSON-ready configuration, with motion fields linked by core formulas. |
 | `scripted_defaults` | Function | 94 | Read supported Scripted values from the core, applying the shared Inspector baseline when selected. |
 | `motion_profiles` | Function | 103 | Expose scene-specific physical inputs to the UI; all limits derive from the same core configuration. |
-| `validate_config` | Function | 131 | Validate v8 scene ranges and speed relationships; preserve explicit historical run values and v7 omitted-field defaults. |
+| `validate_config` | Function | 131 | Validate v9 mode choices and scene ranges and speed relationships; preserve explicit historical run values and v7 omitted-field defaults. |
 | `describe_policies` | Function | 166 | Describe all policy buttons and implemented forms without importing native engines or models. |
 | `native_form_fields` | Function | 180 | Describe native fields from shared scene ranges, selected speed ceilings and command grids. |
-| `load_config` | Function | 218 | Read one UTF-8 JSON file and validate its contents without checking workstation asset existence. |
 | `mission_config` | Function | 223 | Build a core configuration from validated UI fields while preserving unspecified base parameters. |
 | `apply_to_args` | Function | 245 | Use saved/default settings for omitted values; explicit episodes/seed/max-steps/continuous and controls override JSON, then --set applies last. Preserve abort/gate flags and versioned speed validation. |
 | `_build_default_config` | Function | 398 | Build an owned base configuration; callers link motion fields only after their inputs are final. |
@@ -1191,7 +1254,7 @@ context decisions, rather than separate Dashboard and CLI rules.
 
 ### 3.27. `interface/dashboard/dashboard_web.py`
 
-**Source:** [interface/dashboard/dashboard_web.py](../interface/dashboard/dashboard_web.py) · 297 lines · 18 functions
+**Source:** [interface/dashboard/dashboard_web.py](../interface/dashboard/dashboard_web.py) · 306 lines · 18 functions
 
 **Responsibility:** Serve the shared page and HTTP routes for configuration, flight controls, telemetry, images and downloads.
 
@@ -1212,7 +1275,23 @@ context decisions, rather than separate Dashboard and CLI rules.
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `make_server` | Function | 45 | Create an unstarted server with its own request token, handler and bounded image-pair cache. |
-| `run_server` | Function | 260 | Serve requests, poll flight status and release HTTP resources on exit or failed startup. |
+| `make_server.DashboardRequestHandler.do_GET` | Method | 60 | Read configuration, flight results, images, downloads or a static page. |
+| `make_server.DashboardRequestHandler.do_POST` | Method | 64 | Create a flight or send a control command after owner/origin/token checks. |
+| `make_server.DashboardRequestHandler._handle_request` | Method | 68 | Validate once, dispatch by method and preserve the existing HTTP error responses. |
+| `make_server.DashboardRequestHandler._dispatch_get` | Method | 91 | Select a read endpoint and delegate image/file transfer to the response helpers. |
+| `make_server.DashboardRequestHandler._dispatch_post` | Method | 140 | Read a bounded JSON body and delegate flight creation/control to FlightTasks. |
+| `make_server.DashboardRequestHandler._send_pair_manifest` | Method | 173 | Pin both image byte strings before returning URLs for the same episode/control step. |
+| `make_server.DashboardRequestHandler._send_pinned_image` | Method | 191 | Serve cached RT or PT bytes; an expired or different-run key requires a fresh manifest. |
+| `make_server.DashboardRequestHandler._send_artifact_download` | Method | 200 | Stream an approved artifact in bounded chunks using the opened file's initial size. |
+| `make_server.DashboardRequestHandler._send_static_file` | Method | 215 | Resolve a page beneath dashboard_static and reject missing or escaping paths. |
+| `make_server.DashboardRequestHandler._validate_request` | Method | 225 | Check connection ownership and loopback Host; writes also require matching origin/token. |
+| `make_server.DashboardRequestHandler._send_headers` | Method | 239 | Write shared HTTP status and security/cache headers, leaving the header block open. |
+| `make_server.DashboardRequestHandler._send_bytes` | Method | 249 | Finish response headers and send bytes with an exact Content-Length. |
+| `make_server.DashboardRequestHandler._send_json` | Method | 255 | Serialize recorder-normalized JSON without non-finite JSON numbers. |
+| `make_server.DashboardRequestHandler.log_message` | Method | 260 | Suppress BaseHTTPRequestHandler access logging for dashboard polling requests. |
+| `run_server` | Function | 269 | Serve requests, poll flight status and release HTTP resources on exit or failed startup. |
+| `run_server.poll_flight_status` | Function | 276 | Refresh scheduler state periodically until shutdown; report polling errors and continue. |
+| `run_server.request_server_shutdown` | Function | 284 | Request shutdown from another thread so the serving thread cannot deadlock on itself. |
 
 <a id="dashboard-flights"></a>
 
@@ -1323,27 +1402,37 @@ explicit worker/task output paths retain their existing meaning.
 
 ### 3.32. `autonomous/behavior_cloning/flight_cases.py`
 
-**Source:** [autonomous/behavior_cloning/flight_cases.py](../autonomous/behavior_cloning/flight_cases.py) · 355 lines · 13 functions
+**Source:** [autonomous/behavior_cloning/flight_cases.py](../autonomous/behavior_cloning/flight_cases.py) · 535 lines · 23 functions
 
-**Responsibility:** Shared experiment contract, deterministic cases and legal maneuver command scheduling.
+**Responsibility:** Validate repeatable flight experiments and schedule maneuvers through the existing core API.
 
 **Function reference**
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `validate_experiment` | Function | 33 | Return an owned, strict experiment; reject unknown parameters, impossible commands and invalid seeds. |
-| `load_experiment` | Function | 117 | Load a UTF-8 plan without starting an engine or creating output. |
-| `scenario_suite` | Function | 122 | Build fractional-base-step assessment cases or historical varied-delay cases. |
-| `selected_scenarios` | Function | 173 | Balance requested families in suite order, sharing exactly the worker's case allocation. |
-| `episode_count_plan` | Function | 186 | Describe equal per-family episode counts for a new collection, DAgger or assessment request. |
-| `validate_episode_count` | Function | 205 | Reject unequal new allocations without changing historical plans or silently rounding user values. |
-| `ScenarioScheduler.__init__` | Method | 221 | Own a validated plan and episode-local schedule state. |
-| `ScenarioScheduler.begin_episode` | Method | 228 | Reset dwell and event history for the requested one-based episode. |
-| `ScenarioScheduler.before_step` | Method | 243 | Schedule commands on the base clock and extend the physical deadline only for an active cycle. |
-| `ScenarioScheduler._issue_command` | Method | 259 | Issue one legal command; leave unsupported or unexecuted requests visible in the receipt. |
-| `ScenarioScheduler.after_step` | Method | 303 | Credit actual cycle steps, enforce timeouts, and retain events needed by the next command. |
-| `ScenarioScheduler.budget_status` | Method | 333 | Expose both clocks without changing CSV steps or time-based assessment metrics. |
-| `ScenarioScheduler.end_episode` | Method | 343 | Record schedule completion separately from physical maneuver success and normal episode termination. |
+| `max_case_steps` | Function | 41 | Bound actual flight work for one base budget, shared by scheduling, receipts and resource estimates. |
+| `maneuver_cycle_limits` | Function | 48 | Compile the one hover/retreat timing policy into control-step limits before flight execution. |
+| `maneuver_deadline` | Function | 55 | Extend the base clock by real maneuver time, bounded by the cycle timeout and episode cap. |
+| `command_ready` | Function | 72 | Apply identical command eligibility to Python booleans and per-flight tensor masks. |
+| `hover_is_stable` | Function | 78 | Use one stability definition for both schedulers' required hover hold time. |
+| `maneuver_budget_status` | Function | 84 | Build the shared externally recorded clocks without changing telemetry steps or physical time. |
+| `validate_experiment` | Function | 92 | Return an owned, strict experiment; reject unknown parameters, impossible commands and invalid seeds. |
+| `load_experiment` | Function | 177 | Load a UTF-8 plan without starting an engine or creating output. |
+| `scenario_suite` | Function | 182 | Build fractional-base-step assessment cases or historical varied-delay cases. |
+| `selected_scenarios` | Function | 233 | Balance requested families in suite order, sharing exactly the worker's case allocation. |
+| `episode_count_plan` | Function | 246 | Describe equal per-family episode counts for a new collection, DAgger or assessment request. |
+| `validate_episode_count` | Function | 265 | Reject unequal new allocations without changing historical plans or silently rounding user values. |
+| `ScenarioScheduler.__init__` | Method | 281 | Own a validated plan and episode-local schedule state. |
+| `ScenarioScheduler.begin_episode` | Method | 288 | Reset dwell and event history for the requested one-based episode. |
+| `ScenarioScheduler.before_step` | Method | 304 | Schedule commands on the base clock and extend the physical deadline only for an active cycle. |
+| `ScenarioScheduler._issue_command` | Method | 316 | Issue one legal command; leave unsupported or unexecuted requests visible in the receipt. |
+| `ScenarioScheduler.after_step` | Method | 358 | Credit actual cycle steps, enforce timeouts, and retain events needed by the next command. |
+| `ScenarioScheduler.budget_status` | Method | 383 | Expose both clocks without changing CSV steps or time-based assessment metrics. |
+| `ScenarioScheduler.end_episode` | Method | 390 | Record schedule completion separately from physical maneuver success and normal episode termination. |
+| `BatchScenarioScheduler.__init__` | Method | 414 | See the enclosing lifecycle contract. |
+| `BatchScenarioScheduler.before_step` | Method | 458 | Apply addressed commands and return each flight's current physical deadline. |
+| `BatchScenarioScheduler.after_step` | Method | 491 | Accumulate real maneuver time and events without transferring the state batch to Python. |
+| `BatchScenarioScheduler.finish` | Method | 520 | Populate the existing scalar receipt builder once for one finished flight. |
 
 ### 3.33. `autonomous/behavior_cloning/flight_evaluation.py`
 
@@ -1367,7 +1456,7 @@ explicit worker/task output paths retain their existing meaning.
 
 ### 3.34. `autonomous/behavior_cloning/p1_automl_search.py`
 
-**Source:** [autonomous/behavior_cloning/p1_automl_search.py](../autonomous/behavior_cloning/p1_automl_search.py) · 436 lines · 12 functions
+**Source:** [autonomous/behavior_cloning/p1_automl_search.py](../autonomous/behavior_cloning/p1_automl_search.py) · 493 lines · 16 functions
 
 **Responsibility:** Stage 1 teacher configuration, constrained TPE, measured baseline comparison and qualification.
 
@@ -1375,28 +1464,36 @@ explicit worker/task output paths retain their existing meaning.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `teacher_control_space` | Function | 48 | Validate searched teacher speeds against their shared, sampled safety ceiling. |
-| `example_settings` | Function | 60 | Build a teacher search with scene-specific speed, ideal force and torque ranges. |
-| `validate_settings` | Function | 80 | Freeze objective/scenario definitions and restrict search to registered control/planning/actuator bounds. |
-| `optimization_settings` | Function | 137 | Resolve UI search choices into a frozen study while preserving physical and acceptance requirements. |
-| `run_study` | Function | 160 | Search and qualify a teacher using the caller's runner; retain resumable measured artifacts. |
-| `create_sampler` | Function | 262 | Create constrained TPE; objective and feasibility come from measured flight results. |
-| `ParameterSearch.__init__` | Method | 278 | Open an identical study or create a fresh one with the current controller as its first trial. |
-| `ParameterSearch.ask` | Method | 338 | Return a persisted pending proposal or sample the next bounded parameter combination. |
-| `ParameterSearch.record_attempt` | Method | 377 | Retain a native attempt separately from scientific results. |
-| `ParameterSearch.tell` | Method | 389 | Record a measured objective and all signed constraint margins, then update the sampler. |
-| `ParameterSearch.best` | Method | 416 | Select an actually feasible measurement; predicted performance never qualifies a teacher. |
-| `ParameterSearch._save` | Method | 432 | Publish a complete JSON progress receipt atomically. |
+| `teacher_control_space` | Function | 49 | Validate searched teacher speeds against their shared, sampled safety ceiling. |
+| `example_settings` | Function | 61 | Build a teacher search with scene-specific speed, ideal force and torque ranges. |
+| `validate_settings` | Function | 81 | Freeze objective/scenario definitions and restrict search to registered control/planning/actuator bounds. |
+| `optimization_settings` | Function | 144 | Resolve UI search choices into a frozen study while preserving physical and acceptance requirements. |
+| `run_study` | Function | 168 | Search and qualify a teacher with one runner on independent case sets; retain resumable artifacts. |
+| `_run_study` | Function | 176 | Own proposals and receipts under one writer lock, including recovery after an interrupted tell. |
+| `create_sampler` | Function | 297 | Create constrained TPE; objective and feasibility come from measured flight results. |
+| `create_sampler.constraints` | Function | 299 | Return recorded signed flight margins to the sampler; unmeasured trials stay infeasible. |
+| `ParameterSearch.__init__` | Method | 314 | Open an identical study or create a fresh one with the current controller as its first trial. |
+| `ParameterSearch.ask` | Method | 379 | Return one proposal, retaining the sequential API for existing callers. |
+| `ParameterSearch.ask_batch` | Method | 384 | Persist a bounded batch; recover unfinished proposals before sampling more. |
+| `ParameterSearch._propose` | Method | 406 | Sample or recover one unregistered Optuna proposal, then durably publish its identity. |
+| `ParameterSearch.record_attempt` | Method | 436 | Retain a native attempt separately from scientific results. |
+| `ParameterSearch.tell` | Method | 448 | Record a measured objective and all signed constraint margins, then update the sampler. |
+| `ParameterSearch.best` | Method | 475 | Select an actually feasible measurement; predicted performance never qualifies a teacher. |
+| `ParameterSearch._save` | Method | 491 | Publish a complete JSON progress receipt atomically. |
 
 ### 3.35. `autonomous/behavior_cloning/bc_model.py`
 
-**Source:** [autonomous/behavior_cloning/bc_model.py](../autonomous/behavior_cloning/bc_model.py) · 209 lines · 12 functions
+**Source:** [autonomous/behavior_cloning/bc_model.py](../autonomous/behavior_cloning/bc_model.py) · 227 lines · 13 functions
 
 **Responsibility:** One causal feature/history contract, small MLP and validated checkpoint loader.
 
 **Functional flow**
 
 Freeze physics and normalization units. HistoryEncoder joins the 18-D observation, phase, public guidance and previous command into 44-value frames, zero-padding on reset. BCNetwork standardizes these inputs and returns six Tanh commands. Load tensor-only checkpoints with matching feature and physical fingerprints.
+
+`HistoryEncoder._validate_values()` owns the common value checks. Ordinary calls retain Python errors;
+native CUDA batches can validate the same invariants with a device assertion. Assertion failure requires
+a fresh worker and leaves earlier completed case receipts available for explicit recovery.
 
 **Function reference**
 
@@ -1405,20 +1502,21 @@ Freeze physics and normalization units. HistoryEncoder joins the 18-D observatio
 | `mission_contract` | Function | 32 | Freeze physics, action scaling and observation units; omit reward weights and episode duration. |
 | `contract_hash` | Function | 48 | Hash a JSON-compatible contract deterministically, including nested inertia and axis definitions. |
 | `HistoryEncoder.__init__` | Method | 58 | Keep physical scaling and a bounded causal window; all state is reset between episodes. |
-| `HistoryEncoder.input_size` | Method | 67 | Return the flattened feature size recorded in every dataset and checkpoint. |
-| `HistoryEncoder.reset` | Method | 71 | Clear all episode history or only selected vector-environment rows. |
-| `HistoryEncoder.encode` | Method | 80 | Append current pre-action state/context; include only the preceding command, never the label. |
-| `HistoryEncoder.record_action` | Method | 126 | Retain an owned copy of the current command for the following feature frame. |
-| `BCNetwork.__init__` | Method | 140 | Construct the MLP and checkpointed training-only normalization buffers. |
-| `BCNetwork.forward` | Method | 156 | Normalize using training statistics and return six bounded commands per sample. |
-| `read_checkpoint` | Function | 161 | Read and validate one tensor-only checkpoint on CPU before configuring the flight environment. |
-| `model_from_checkpoint` | Function | 193 | Construct one inference network from a validated payload and strictly check all tensor shapes. |
-| `load_checkpoint` | Function | 205 | Load a checkpoint for standalone inference/test callers that do not need mission setup first. |
+| `HistoryEncoder.input_size` | Method | 68 | Return the flattened feature size recorded in every dataset and checkpoint. |
+| `HistoryEncoder.reset` | Method | 72 | Clear all episode history or only selected vector-environment rows. |
+| `HistoryEncoder.encode` | Method | 81 | Append current pre-action state/context; include only the preceding command, never the label. |
+| `HistoryEncoder.record_action` | Method | 129 | Retain an owned copy of the current command for the following feature frame. |
+| `HistoryEncoder._validate_values` | Method | 140 | Keep ordinary validation errors; native batches assert fatal invariants on their CUDA stream. |
+| `BCNetwork.__init__` | Method | 158 | Construct the MLP and checkpointed training-only normalization buffers. |
+| `BCNetwork.forward` | Method | 174 | Normalize using training statistics and return six bounded commands per sample. |
+| `read_checkpoint` | Function | 179 | Read and validate one tensor-only checkpoint on CPU before configuring the flight environment. |
+| `model_from_checkpoint` | Function | 211 | Construct one inference network from a validated payload and strictly check all tensor shapes. |
+| `load_checkpoint` | Function | 223 | Load a checkpoint for standalone inference/test callers that do not need mission setup first. |
 
 
 ### 3.36. `autonomous/behavior_cloning/p2_dataset.py`
 
-**Source:** [autonomous/behavior_cloning/p2_dataset.py](../autonomous/behavior_cloning/p2_dataset.py) · 238 lines · 10 functions
+**Source:** [autonomous/behavior_cloning/p2_dataset.py](../autonomous/behavior_cloning/p2_dataset.py) · 282 lines · 11 functions
 
 **Responsibility:** Save dense, pre-action expert examples separately from flight CSVs and load verified episode shards.
 
@@ -1428,37 +1526,46 @@ Freeze physics and normalization units. HistoryEncoder joins the 18-D observatio
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `merge_demonstration_batches` | Function | 24 | Join isolated native case recordings in requested order, preserving admission and shard hashes. |
-| `DemonstrationWriter.__init__` | Method | 58 | Create a fresh dataset; existing files are never appended or overwritten accidentally. |
-| `DemonstrationWriter.begin_episode` | Method | 82 | Start a new contiguous shard and clear all previous state/action history. |
-| `DemonstrationWriter.before_action` | Method | 89 | Copy the teacher input and command before physics; commit only after that physical step succeeds. |
-| `DemonstrationWriter.after_step` | Method | 109 | Commit the pre-action pair after the corresponding physical step completes. |
-| `DemonstrationWriter.end_episode` | Method | 117 | Publish an episode shard and its qualification; incomplete/unsafe examples remain excluded by default. |
-| `DemonstrationWriter.close` | Method | 150 | Preserve a partial shard after interruption and finalize the dataset status without deleting evidence. |
-| `DemonstrationWriter._publish` | Method | 157 | Replace the manifest only after referenced episode files have been written. |
-| `load_demonstrations` | Function | 162 | Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps. |
-| `reframe_demonstrations` | Function | 223 | Rebuild causal windows from each shard's current frame; reset padding at every episode boundary. |
+| `merge_demonstration_batches` | Function | 25 | Join isolated native case recordings in requested order, preserving admission and shard hashes. |
+| `DemonstrationWriter.__init__` | Method | 76 | Create a fresh dataset; existing files are never appended or overwritten accidentally. |
+| `DemonstrationWriter.begin_episode` | Method | 100 | Start a new contiguous shard and clear all previous state/action history. |
+| `DemonstrationWriter.before_action` | Method | 107 | Copy the teacher input and command before physics; commit only after that physical step succeeds. |
+| `DemonstrationWriter.after_step` | Method | 127 | Commit the pre-action pair after the corresponding physical step completes. |
+| `DemonstrationWriter.append_encoded_block` | Method | 135 | Commit an owned CPU block encoded on device, after every represented physics step succeeded. |
+| `DemonstrationWriter.end_episode` | Method | 161 | Publish an episode shard and its qualification; incomplete/unsafe examples remain excluded by default. |
+| `DemonstrationWriter.close` | Method | 194 | Preserve a partial shard after interruption and finalize the dataset status without deleting evidence. |
+| `DemonstrationWriter._publish` | Method | 201 | Replace the manifest only after referenced episode files have been written. |
+| `load_demonstrations` | Function | 206 | Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps. |
+| `reframe_demonstrations` | Function | 267 | Rebuild causal windows from each shard's current frame; reset padding at every episode boundary. |
 
 ### 3.37. `autonomous/behavior_cloning/p3_train.py`
 
-**Source:** [autonomous/behavior_cloning/p3_train.py](../autonomous/behavior_cloning/p3_train.py) · 216 lines · 6 functions
+**Source:** [autonomous/behavior_cloning/p3_train.py](../autonomous/behavior_cloning/p3_train.py) · 433 lines · 14 functions
 
-**Responsibility:** One-model training, shared prepared data and reserved action evaluation.
+**Responsibility:** One-model training with frozen data splits, GPU metrics, complete-epoch recovery and reserved action evaluation.
 
 **Function reference**
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `split_episodes` | Function | 23 | Keep every episode sharing an initial-state seed in one split; never split neighboring control rows. |
-| `PreparedTrainingData.__init__` | Method | 38 | Validate shards once, retain immutable current frames, and freeze seed-disjoint partitions. |
-| `PreparedTrainingData.tensors` | Method | 74 | Prepare windows lazily; changing history drops the previous cache without changing the split. |
-| `train_candidate` | Function | 90 | Train one MLP configuration; select its best validation epoch and optionally measure reserved test error. |
-| `evaluate_actions` | Function | 188 | Measure unweighted per-component and per-phase errors on an entire held-out split. |
-| `evaluate_final_test` | Function | 202 | Evaluate the selected checkpoint once using its frozen seed split; never use this to rank candidates. |
+| `split_episodes` | Function | 34 | Keep every episode sharing an initial-state seed in one split; never split neighboring control rows. |
+| `PreparedTrainingData.__init__` | Method | 49 | Validate shards once, retain immutable current frames, and freeze seed-disjoint partitions. |
+| `PreparedTrainingData.tensors` | Method | 87 | Prepare windows lazily; changing history drops the previous cache without changing the split. |
+| `PreparedTrainingData.device_data` | Method | 104 | Reuse one device cache per worker/history; test rows stay on CPU until final evaluation. |
+| `train_candidate` | Function | 115 | Train or explicitly resume complete epochs; continuation starts a distinct experiment from parent weights. |
+| `_train_candidate` | Function | 144 | Own one model lifecycle under the output writer lock; only complete validated epochs can be committed. |
+| `_train_candidate.commit` | Function | 224 | Snapshot the current completed epoch before callbacks can prune, stop or fail. |
+| `evaluate_actions` | Function | 324 | Measure unweighted per-component and per-phase errors on an entire held-out split. |
+| `_require_finite` | Function | 348 | Keep the per-batch failure guard without reading CUDA scalars back to Python on the success path. |
+| `_training_progress` | Function | 357 | Publish human-readable progress separately from the authoritative recovery generation. |
+| `validate_continuation` | Function | 366 | Verify a selected parent before submission and return the immutable identity used at worker startup. |
+| `_load_continuation` | Function | 382 | Warm-start compatible parent weights; optimizer, sampler and epoch counters remain fresh. |
+| `_read_continuation` | Function | 389 | Read and validate parent weights once, rejecting a concurrent edit to their file or committed index. |
+| `evaluate_final_test` | Function | 419 | Evaluate the selected checkpoint once using its frozen seed split; never use this to rank candidates. |
 
 ### 3.38. `autonomous/controllers/bc_controller.py`
 
-**Source:** [autonomous/controllers/bc_controller.py](../autonomous/controllers/bc_controller.py) · 63 lines · 3 functions
+**Source:** [autonomous/controllers/bc_controller.py](../autonomous/controllers/bc_controller.py) · 66 lines · 3 functions
 
 **Responsibility:** Learned BC inference for every mission phase using the shared feature encoder.
 
@@ -1475,9 +1582,9 @@ the returned six-component action is unchanged.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `BCFlightController.__init__` | Method | 18 | Check dynamics/units before any inference and prepare the same encoder used for demonstrations. |
-| `BCFlightController.reset` | Method | 35 | Clear per-episode history, including previous actions and any optional vector reset mask. |
-| `BCFlightController.act` | Method | 41 | Predict six normalized commands; optionally snapshot the actual encoded model input for passive export. |
+| `BCFlightController.__init__` | Method | 19 | Check dynamics/units before any inference and prepare the same encoder used for demonstrations. |
+| `BCFlightController.reset` | Method | 38 | Clear per-episode history, including previous actions and any optional vector reset mask. |
+| `BCFlightController.act` | Method | 44 | Predict six normalized world-axis commands using explicit public mission guidance. |
 
 
 ### 3.39. `interface/isaac/isaac_policy/isaac_bc.py`
@@ -1526,7 +1633,7 @@ execution uses the package containing the invoked module.
 
 ### 3.42. `interface/cli_runtime.py`
 
-**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 619 lines · 14 functions
+**Source:** [interface/cli_runtime.py](../interface/cli_runtime.py) · 658 lines · 14 functions
 
 **Responsibility:** Resolve CLI settings, controls and saved-result operations through shared Dashboard configuration, task managers and readers; no physics or ML algorithms.
 
@@ -1536,20 +1643,20 @@ execution uses the package containing the invoked module.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `build_parser` | Function | 38 | Reuse native flight options and add workflow/resource and result/history operations; omitted values stay omitted and native diagnostics remain excluded from managed submissions. |
-| `execute_cli` | Function | 153 | Validate exclusive operations on the execution host, then route controls, results or submissions through the browser's shared managers. |
-| `default_cli_output_root` | Function | 273 | Use the same result root and explicit environment overrides as the Dashboard. |
-| `flight_config` | Function | 278 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
-| `learning_body` | Function | 348 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
-| `_learning_flight_config` | Function | 397 | Show inherited mission settings without loading datasets or deserializing a model. |
-| `_authored_study` | Function | 425 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
-| `_result_operation` | Function | 451 | Validate result-specific options, reuse FlightTasks/LearningTasks for history, capabilities, telemetry, photos, artifact import and playback; reject unrelated settings instead of falling through to a new flight. Dry-run returns before manager creation. |
-| `_result_scene` | Function | 526 | Infer the sole recorded scene when omitted; require an explicit scene for multi-scene history and leave its validation to the shared reader. |
-| `_print_artifact` | Function | 536 | Export manager-approved file metadata or one JSON object with base64 bytes; cap inline content at 32 MiB, stream 48 KiB chunks and detect truncation during export. |
-| `_learning_history` | Function | 559 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
-| `_print_learning_allocation` | Function | 568 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
-| `_watch` | Function | 587 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
-| `_print` | Function | 617 | Emit inspectable JSON for people and AI CLI clients. |
+| `build_parser` | Function | 38 | Reuse native flight options and add workflow/resource operations; omitted values stay omitted. |
+| `execute_cli` | Function | 167 | Validate on the execution host, then submit through the same managers used by the browser. |
+| `default_cli_output_root` | Function | 294 | Use the same result root and explicit environment overrides as the Dashboard. |
+| `flight_config` | Function | 299 | Apply explicit CLI values to a saved/default flight, then reuse the native validation/formulas. |
+| `learning_body` | Function | 371 | Map stage options to the browser's request contract; reject flight options instead of ignoring them. |
+| `_learning_flight_config` | Function | 432 | Show inherited mission settings without loading datasets or deserializing a model. |
+| `_authored_study` | Function | 460 | Load frozen settings and plan resources for an authored or resumed stage-1 study. |
+| `_result_operation` | Function | 488 | Expose Dashboard result/lifecycle operations through the same managers, with no new task fallback. |
+| `_result_scene` | Function | 563 | Infer the sole recorded scene; leave explicit scene validation to the existing result reader. |
+| `_print_artifact` | Function | 573 | Export only a manager-approved artifact, with bounded base64 chunks inside one SSH-safe JSON object. |
+| `_learning_history` | Function | 596 | Read bounded durable timing records without creating a manager/output directory for dry-run. |
+| `_print_learning_allocation` | Function | 605 | Explain effective shared plans on stderr while preserving machine-readable stdout JSON. |
+| `_watch` | Function | 626 | Print changed measured progress only; never invent percentages or stop a job on Ctrl+C. |
+| `_print` | Function | 656 | Emit inspectable JSON for people and AI CLI clients. |
 
 ## Published integration contract
 
@@ -1613,24 +1720,25 @@ class-label bytes are unchanged. The live adapter explicitly selects viewport ca
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`auto_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
-**26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
-markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
-provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
-episode folder. Camera positions are in world metres; old x/y/z remain target-relative body-origin truth.
+The legacy `auto_capture/episode_*/flight_data.csv` format preserves its original state columns in order and
+appends camera/provenance, regional context and GT fields. `group2_storage.py` defines the current header;
+read columns by name. New Option A/B archives use the compact tables described in the
+[Group 2 interface](../interface/group2/README.md). Structured cells in legacy CSVs contain JSON.
+Image paths are relative to the episode folder. Camera positions are in world metres;
+old x/y/z remain target-relative body-origin truth.
 USD matrices use row vectors, translation in row 3, camera -Z forward and +Y up. `look_at` is a point on
 the actual optical axis at target-centre range, not an estimated target pose. Offline CSV rebuild uses
 the same serializer; historical records leave unavailable added fields empty.
 
-The supported schema-v2 portions are **camera metadata and CounterfactualPair**. Randomized materials,
-semantic labels, dataset-contract hashes and learned pose estimates are not fabricated, so this is
-explicitly a continuous-flight RGB subset. Our **telemetry.csv (75 columns)** and **episodes.csv
-(48 columns)** retain existing calculations and add geometric regional coverage. Perception PRs are not runtime dependencies for ground-truth BC.
+Capture preserves schema-v2 **camera metadata and CounterfactualPair**; B/both additionally provides verified
+semantic and component GT for supported camera-enabled scenes. Live capture does not generate randomized
+materials or learned pose estimates. Our `telemetry.csv` and `episodes.csv` retain flight metrics and optional
+regional coverage under their declared schemas. Perception PRs are not runtime dependencies for ground-truth BC.
 
 
 ### 3.43. `interface/learning_tasks.py`
 
-**Source:** [interface/learning_tasks.py](../interface/learning_tasks.py) · 375 lines · 17 functions
+**Source:** [interface/learning_tasks.py](../interface/learning_tasks.py) · 516 lines · 23 functions
 
 **Responsibility:** Own registered learning history, account/path checks and job submission, cancellation and lifecycle state.
 
@@ -1647,51 +1755,62 @@ old training curves or flight comparisons while deciding whether a new job may s
 | `scenario_episode_previews` | Function | 34 | Publish every selectable scenario set so browser ranges use the same rules as submissions. |
 | `learning_history_roots` | Function | 41 | List this account's default and explicitly registered roots without creating directories. |
 | `LearningTasks.__init__` | Method | 51 | Share the API's ownership lock, root and scheduler rather than creating a second service. |
-| `LearningTasks._root_key` | Method | 66 | Namespace result IDs by registered root, including rare cross-root ID collisions. |
-| `LearningTasks._history_records` | Method | 70 | Read managed records only from registered roots and this account's owned request files. |
-| `LearningTasks.overview` | Method | 78 | Return actual job history and registered results; no synthetic progress or metrics. |
-| `LearningTasks.status_history` | Method | 167 | Read owned task states and timing receipts; malformed records block unsafe new submissions. |
-| `LearningTasks.has_active_job` | Method | 182 | Check lifecycle state without assembling historical models, curves or native flight summaries. |
-| `LearningTasks.register` | Method | 186 | Register an existing teacher/dataset/model without copying data or loading a model in the API. |
-| `LearningTasks.start` | Method | 195 | Freeze inputs and submit one managed task; prepare each GPU workload before execution. |
-| `LearningTasks.status` | Method | 261 | Read lifecycle receipts and Slurm state without loading model summaries or flight result trees. |
-| `LearningTasks.get` | Method | 313 | Combine owned lifecycle state with recorded results for Dashboard and CLI inspection. |
-| `LearningTasks.cancel` | Method | 320 | Cancel this owned allocation; already completed artifacts remain reusable. |
-| `LearningTasks.log_tail` | Method | 336 | Include the current stage's actual error, with a bounded coordinator/worker log tail. |
-| `LearningTasks.playback` | Method | 349 | Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment. |
-| `LearningTasks._folder` | Method | 362 | Resolve only current or explicitly registered history roots, never caller-supplied paths. |
+| `LearningTasks._root_key` | Method | 67 | Namespace result IDs by registered root, including rare cross-root ID collisions. |
+| `LearningTasks._history_records` | Method | 71 | Read managed records only from registered roots and this account's owned request files. |
+| `LearningTasks._display_reference` | Method | 79 | Cache display-only artifact hashes by file metadata; submission always verifies afresh. |
+| `LearningTasks.overview` | Method | 99 | Return actual job history and registered results; no synthetic progress or metrics. |
+| `LearningTasks.status_history` | Method | 193 | Read owned task states and timing receipts; malformed records block unsafe new submissions. |
+| `LearningTasks.has_active_job` | Method | 208 | Check lifecycle state without assembling historical models, curves or native flight summaries. |
+| `LearningTasks.register` | Method | 212 | Register an existing teacher/dataset/model without copying data or loading a model in the API. |
+| `LearningTasks.start` | Method | 221 | Freeze inputs and submit one managed task; prepare each GPU workload before execution. |
+| `LearningTasks._submit` | Method | 255 | Submit a prepared owned request; fresh runs and explicit recovery share one scheduler path. |
+| `LearningTasks.status` | Method | 294 | Read lifecycle receipts and Slurm state without loading model summaries or flight result trees. |
+| `LearningTasks.resume` | Method | 353 | Resume an owned stopped workflow with its frozen scientific settings and a new execution attempt. |
+| `LearningTasks._prepare_resume_attempt` | Method | 371 | Archive execution evidence and freeze one attempt while holding the workflow writer lock. |
+| `LearningTasks.recovery` | Method | 400 | Return the shared recovery decision used by task selection, CLI inspection and Resume. |
+| `LearningTasks._recovery` | Method | 405 | Separate cheap history metadata from explicit verification without weakening worker identity checks. |
+| `LearningTasks.get` | Method | 451 | Combine owned lifecycle state with recorded results for Dashboard and CLI inspection. |
+| `LearningTasks.cancel` | Method | 460 | Cancel this owned allocation; already completed artifacts remain reusable. |
+| `LearningTasks.log_tail` | Method | 477 | Include the current stage's actual error, with a bounded coordinator/worker log tail. |
+| `LearningTasks.playback` | Method | 490 | Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment. |
+| `LearningTasks._folder` | Method | 503 | Resolve only current or explicitly registered history roots, never caller-supplied paths. |
 
 
 ### 3.44. `launchers/run_bc_workflow.py`
 
-**Source:** [launchers/run_bc_workflow.py](../launchers/run_bc_workflow.py) · 51 lines · 1 functions
+**Source:** [launchers/run_bc_workflow.py](../launchers/run_bc_workflow.py) · 87 lines · 3 functions
 
 **Responsibility:** Run requested BC stages inside the current GPU Slurm allocation.
 
-| Function | Line | Purpose |
-| --- | --- | --- |
-| `main` | 23 | Require a Slurm allocation, bind managed BC handoff paths into the native runner factory, then invoke the requested stages. |
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `create_flight_runner` | Function | 24 | Inject execution controls while retaining each stage's frozen teacher and model configuration. |
+| `main` | Function | 41 | Require a Slurm allocation before invoking any GPU workflow stage. |
+| `main.stop_requested` | Function | 50 | Signal only requests a stop; training and flight owners persist at their safe boundaries. |
 
 ### 3.45. `autonomous/environment/parameter_settings.py`
 
-**Source:** [autonomous/environment/parameter_settings.py](../autonomous/environment/parameter_settings.py) · 204 lines · 6 functions
+**Source:** [autonomous/environment/parameter_settings.py](../autonomous/environment/parameter_settings.py) · 233 lines · 9 functions
 
-**Responsibility:** Shared flight-control labels, grids, ranges and mission/controller application.
+**Responsibility:** Own shared flight-control names, units, ranges and application for Scripted and learned policies.
 
 **Function reference**
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `control_grid` | Function | 85 | Return the command resolution for a scene, retaining Simple's existing fine speed grid. |
-| `control_range` | Function | 92 | Resolve operator bounds, including the selected safety ceiling for all cruise commands. |
-| `snap_control_value` | Function | 104 | Align native-unit values to their command grid; angular grids use degree increments. |
-| `control_space` | Function | 121 | Resolve a bounded search for every registered controller parameter in this scene. |
-| `experiment_mission` | Function | 174 | Apply control limits and cruise context without relaxing the study's baseline safety ceilings. |
-| `build_scripted_config` | Function | 190 | Build Scripted parameters from mission limits and optional overrides, recalculating braking distance. |
+| `parameter_rows` | Function | 74 | Broadcast a scalar or select per-environment runtime values, optionally as (N, 1). |
+| `BatchedFlightConfig.__init__` | Method | 89 | Internal implementation. |
+| `BatchedFlightConfig.__getattr__` | Method | 99 | Internal implementation. |
+| `control_grid` | Function | 114 | Return the command resolution for a scene, retaining Simple's existing fine speed grid. |
+| `control_range` | Function | 121 | Resolve operator bounds, including the selected safety ceiling for all cruise commands. |
+| `snap_control_value` | Function | 133 | Align native-unit values to their command grid; angular grids use degree increments. |
+| `control_space` | Function | 150 | Resolve a bounded search for every registered controller parameter in this scene. |
+| `experiment_mission` | Function | 203 | Apply control limits and cruise context without relaxing the study's baseline safety ceilings. |
+| `build_scripted_config` | Function | 219 | Build Scripted parameters from mission limits and optional overrides, recalculating braking distance. |
 
 ### 3.46. `autonomous/behavior_cloning/p3_automl_search.py`
 
-**Source:** [autonomous/behavior_cloning/p3_automl_search.py](../autonomous/behavior_cloning/p3_automl_search.py) · 252 lines · 6 functions
+**Source:** [autonomous/behavior_cloning/p3_automl_search.py](../autonomous/behavior_cloning/p3_automl_search.py) · 386 lines · 10 functions
 
 **Responsibility:** Search BC training configurations against one frozen dataset split and publish reusable candidates.
 
@@ -1701,12 +1820,16 @@ old training curves or flight comparisons while deciding whether a new job may s
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `run_training_search` | Function | 23 | Run stage 3 on the allocated GPU and bind its model artifact to the verified dataset lineage. |
-| `tune_bc` | Function | 47 | Run or resume mixed-parameter TPE search; retain candidates and reserve the test split untouched. |
-| `publish_candidate` | Function | 179 | Copy one completed candidate into the standard model artifact layout and fix its playback path. |
-| `candidate_hashes` | Function | 195 | Bind candidate weights and playback metadata to the search receipt before flight selection. |
-| `train_search_candidate` | Function | 206 | Train one proposed candidate in an isolated process and report pruning against the same frozen split. |
-| `finish_search_candidate` | Function | 245 | Let the study owner commit one finished candidate before updating its JSON receipt. |
+| `run_training_search` | Function | 29 | Run stage 3 on the allocated GPU and bind its model artifact to the verified dataset lineage. |
+| `tune_bc` | Function | 60 | Run or explicitly resume TPE under one study writer; completed and interrupted trials keep their identity. |
+| `_tune_bc` | Function | 75 | Own ask/tell receipts while numerical workers own epoch state and idempotent intermediate reports. |
+| `publish_candidate` | Function | 232 | Copy one completed candidate into the standard model artifact layout and fix its playback path. |
+| `candidate_hashes` | Function | 249 | Bind candidate weights and playback metadata to the search receipt before flight selection. |
+| `require_training_study` | Function | 256 | A recorded AutoML search must retain its original database; never silently create a replacement. |
+| `train_search_candidate` | Function | 311 | Train one proposed candidate in an isolated process and report pruning against the same frozen split. |
+| `_train_search_candidate` | Function | 318 | Keep trial setup, epoch reporting and training inside the worker's cooperative signal lifetime. |
+| `_train_search_candidate.report_epoch` | Function | 338 | Reconcile committed epochs and recheck pruning after a report/prune crash without conflicting values. |
+| `finish_search_candidate` | Function | 377 | Let the study owner commit one finished candidate before updating its JSON receipt. |
 
 ### Optional published-valve actuation (2026-09-29)
 
@@ -1741,7 +1864,7 @@ validation and selected/teacher tables; CSV fields and the 18-D state / 6-D acti
 `initial_exploration_sets()` owns the derived warm-up count shared by the API and authored studies.
 `control_grid()` resolves the scene's grids from `CONTROL_GRIDS`; `control_range()` resolves scene bounds
 and selected speed ceilings. `snap_control_value()` and `control_space()` apply these same rules to native
-values and descriptors. `DEFAULT_INSPECTION_SPEED_MPS` is 0.5. New run configs use v8; v7 stored values
+values and descriptors. `DEFAULT_INSPECTION_SPEED_MPS` is 0.5. New run configs use v9; v7 stored values
 and omitted-field defaults remain historical, while newly explicit CLI speed edits follow current rules.
 `teacher_control_space()` validates initial commands and the conditional search bounds.
 `validate_settings()` writes tuning-v8 settings for all 14 registered controls, including inspection speed.
@@ -1789,7 +1912,7 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 ### 3.47. `autonomous/behavior_cloning/p2_collect_demonstrations.py`
 
-**Source:** [autonomous/behavior_cloning/p2_collect_demonstrations.py](../autonomous/behavior_cloning/p2_collect_demonstrations.py) · 314 lines · 7 functions
+**Source:** [autonomous/behavior_cloning/p2_collect_demonstrations.py](../autonomous/behavior_cloning/p2_collect_demonstrations.py) · 338 lines · 7 functions
 
 **Responsibility:** Plan and collect balanced teacher demonstrations with actual maneuver compensation, replacing only unsafe or incomplete flights.
 
@@ -1799,32 +1922,32 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `RecoveryPerturbation.__init__` | Method | 33 | See the surrounding module contract. |
-| `RecoveryPerturbation.apply` | Method | 47 | Return the actual normalized command; original teacher labels remain untouched. |
-| `RecoveryPerturbation.after_step` | Method | 94 | Count only commands whose physics step succeeded, including interrupted burst lengths. |
-| `RecoveryPerturbation.summary` | Method | 111 | Report planned mode separately from actual perturbations, including zero-burst episodes. |
-| `collect_demonstrations` | Function | 119 | Balance validated families using actual maneuver compensation; replace only unsafe or incomplete examples. |
-| `demonstration_scenarios` | Function | 241 | Freeze varied cycle counts/order and base-clock trigger points; actual flights supply extra steps. |
-| `assess_demonstration` | Function | 274 | Admit safe, complete demonstrations without requiring high coverage. |
+| `RecoveryPerturbation.__init__` | Method | 35 | See the enclosing lifecycle contract. |
+| `RecoveryPerturbation.apply` | Method | 49 | Return the actual normalized command; original teacher labels remain untouched. |
+| `RecoveryPerturbation.after_step` | Method | 96 | Count only commands whose physics step succeeded, including interrupted burst lengths. |
+| `RecoveryPerturbation.summary` | Method | 113 | Report planned mode separately from actual perturbations, including zero-burst episodes. |
+| `collect_demonstrations` | Function | 121 | Balance validated families using actual maneuver compensation; replace only unsafe or incomplete examples. |
+| `demonstration_scenarios` | Function | 265 | Freeze varied cycle counts/order and base-clock trigger points; actual flights supply extra steps. |
+| `assess_demonstration` | Function | 298 | Admit safe, complete demonstrations without requiring high coverage. |
 
 ### 3.48. `autonomous/behavior_cloning/p5_validate_flight.py`
 
-**Source:** [autonomous/behavior_cloning/p5_validate_flight.py](../autonomous/behavior_cloning/p5_validate_flight.py) · 264 lines · 4 functions
+**Source:** [autonomous/behavior_cloning/p5_validate_flight.py](../autonomous/behavior_cloning/p5_validate_flight.py) · 324 lines · 4 functions
 
 **Responsibility:** Stage 5 paired flight selection, independent final assessment and DAgger before/after evidence.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `validate_model` | Function | 24 | Select AutoML candidates on development flights, then assess the winner on untouched final seeds. |
-| `assess_model` | Function | 115 | Compare one BC policy and its teacher on identical initial states and maneuver schedules. |
-| `maneuver_outcomes` | Function | 204 | Summarize complete requested cycles without changing recorded constraints or flight qualification. |
-| `comparison_curve` | Function | 254 | Keep a bounded first-episode display trace; CSV remains the source for full-resolution results. |
+| `validate_model` | Function | 26 | Freeze development selection before final tests; resume committed work without selecting again. |
+| `assess_model` | Function | 133 | Compare one BC policy and its teacher on identical initial states and maneuver schedules. |
+| `maneuver_outcomes` | Function | 264 | Summarize complete requested cycles without changing recorded constraints or flight qualification. |
+| `comparison_curve` | Function | 314 | Keep a bounded first-episode display trace; CSV remains the source for full-resolution results. |
 
 ### 3.49. `autonomous/behavior_cloning/workflow.py`
 
-**Source:** [autonomous/behavior_cloning/workflow.py](../autonomous/behavior_cloning/workflow.py) · 249 lines · 4 functions
+**Source:** [autonomous/behavior_cloning/workflow.py](../autonomous/behavior_cloning/workflow.py) · 385 lines · 6 functions
 
-**Responsibility:** Dispatch BC stages and retain verified teacher, dataset and model references.
+**Responsibility:** Dispatch BC stages under one writer, verify committed outputs, and describe actual backend work for resource planning.
 
 **Reading order:** The table follows source definition order; the entry functions delegate to the stated owners.
 
@@ -1832,10 +1955,12 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `artifact_reference` | Function | 30 | Read a user's selected published result and pin its small metadata files by hash. |
-| `verify_reference` | Function | 65 | Reject edited metadata after submission; dataset shards and weights are checked by their own loaders. |
-| `describe_learning_workload` | Function | 73 | Describe stage work and its independent lanes without moving scheduling into the learning core. |
-| `run_workflow` | Function | 157 | Execute requested stages in order; advance only after a reusable result passes its own checks. |
+| `artifact_reference` | Function | 35 | Read a user's selected published result and pin its small metadata files by hash. |
+| `verify_reference` | Function | 70 | Reject edited metadata after submission; dataset shards and weights are checked by their own loaders. |
+| `describe_learning_workload` | Function | 78 | Describe stage work and its independent lanes without moving scheduling into the learning core. |
+| `completed_stage` | Function | 243 | Verify a managed stage handoff before allocating a GPU merely to rediscover its completion. |
+| `run_workflow` | Function | 257 | Execute requested stages in order; advance only after a reusable result passes its own checks. |
+| `_run_workflow` | Function | 263 | Run under exclusive ownership; each completed stage is a verified durable handoff. |
 
 ### 3.50. `autonomous/behavior_cloning/automl_settings.py`
 
@@ -1852,7 +1977,7 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 ### 3.51. `interface/task_storage.py`
 
-**Source:** [interface/task_storage.py](../interface/task_storage.py) · 312 lines · 20 functions
+**Source:** [interface/task_storage.py](../interface/task_storage.py) · 326 lines · 20 functions
 
 **Responsibility:** Shared minute task IDs, classified CLI output folders and safe historical lookup.
 
@@ -1870,21 +1995,22 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 | `TaskStorage.profile_root` | Method | 75 | Keep resource measurements separate from flights and learning artifacts. |
 | `TaskStorage.history_roots` | Method | 80 | Read former default locations only for the corresponding personal default output root. |
 | `TaskStorage.capture_root` | Method | 93 | Resolve a Scripted flight's shared capture directory without creating empty image folders. |
-| `TaskStorage.handoff_root` | Method | 99 | Validate managed Scripted/BC IDs and separate real-flight packages under group2/u2_handoff/{scripted,bc}. |
-| `TaskStorage._scripted_group2_root` | Method | 140 | Validate Scripted capture IDs before resolving the unchanged automatic/manual photo paths. |
+| `TaskStorage.handoff_root` | Method | 99 | Keep passive U2 records beside captures, independent of image cadence or retention. |
+| `TaskStorage.handoff_packages` | Method | 108 | Present existing delivery manifests without reading flight streams or following linked directories. |
+| `TaskStorage._scripted_group2_root` | Method | 140 | Validate one managed Scripted identity before resolving its cross-team result directory. |
 | `TaskStorage.history_boundary` | Method | 147 | Return the allowed current or historical root containing an unlinked managed path. |
 | `TaskStorage.models` | Method | 157 | Discover complete published bundles only; training checkpoints remain inside learning tasks. |
 | `TaskStorage.publish_model` | Method | 165 | Export one immutable model bundle with provenance; never replace an earlier stage's model. |
-| `TaskStorage.record_model_validation` | Method | 215 | Attach an assessment receipt without editing the hash-pinned model or its training history. |
-| `TaskStorage.create` | Method | 230 | Reserve a minute-stamped directory atomically; retry numeric suffixes on collisions. |
-| `TaskStorage.directory` | Method | 245 | Resolve new or legacy IDs, rejecting ambiguous copies, links and paths outside the root. |
-| `TaskStorage.records` | Method | 273 | Find only managed records at known depths; never scan datasets or checkpoint subtrees. |
-| `TaskStorage.artifact_registries` | Method | 295 | Include existing Dashboard and CLI learning registries without relocating artifact paths. |
-| `TaskStorage._checked` | Method | 300 | Reject symlink/junction traversal in every managed path component beneath this root. |
+| `TaskStorage.record_model_validation` | Method | 215 | Register backend-specific receipts; compatibility checks never replace main qualification. |
+| `TaskStorage.create` | Method | 244 | Reserve a minute-stamped directory atomically; retry numeric suffixes on collisions. |
+| `TaskStorage.directory` | Method | 259 | Resolve new or legacy IDs, rejecting ambiguous copies, links and paths outside the root. |
+| `TaskStorage.records` | Method | 287 | Find only managed records at known depths; never scan datasets or checkpoint subtrees. |
+| `TaskStorage.artifact_registries` | Method | 309 | Include existing Dashboard and CLI learning registries without relocating artifact paths. |
+| `TaskStorage._checked` | Method | 314 | Reject symlink/junction traversal in every managed path component beneath this root. |
 
 ### 3.52. `gpu/gpu_limits.py`
 
-**Source:** [gpu/gpu_limits.py](../gpu/gpu_limits.py) · 76 lines · 3 functions
+**Source:** [gpu/gpu_limits.py](../gpu/gpu_limits.py) · 99 lines · 5 functions
 
 **Responsibility:** Read effective account resource limits and validate the same requests for CLI and Dashboard.
 
@@ -1894,31 +2020,33 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `account_limits` | Function | 13 | Return the published effective user policy; never substitute a different user's entitlement. |
-| `validate_resources` | Function | 31 | Validate requests before submission; the scheduler remains authoritative for availability. |
-| `site_plan_rules` | Function | 52 | Read site-published plan knobs without weakening them through process environment overrides. |
+| `awarded_memory_bytes` | Function | 14 | Bound one training worker by the inherited Slurm memory grant, not whole-card free memory. |
+| `account_limits` | Function | 36 | Return the published effective user policy; never substitute a different user's entitlement. |
+| `validate_resources` | Function | 54 | Validate requests before submission; the scheduler remains authoritative for availability. |
+| `site_plan_rules` | Function | 75 | Read site-published plan knobs without weakening them through process environment overrides. |
+| `site_plan_rules.number` | Function | 84 | Reject malformed or nonpositive numeric platform settings. |
 
 ### 3.53. `gpu/gpu_plan.py`
 
-**Source:** [gpu/gpu_plan.py](../gpu/gpu_plan.py) · 494 lines · 13 functions
+**Source:** [gpu/gpu_plan.py](../gpu/gpu_plan.py) · 500 lines · 13 functions
 
 **Responsibility:** Measure bounded real workloads, reuse fresh evidence, and validate plans with the site's checker.
 
-| Function | Line | Purpose |
-| --- | --- | --- |
-| `source_fingerprint` | 32 | Hash the complete application for API reuse, including page assets. |
-| `workload_source_fingerprint` | 49 | Hash execution code and selected runtime asset identity for the current workload; omit page assets and unrelated learning stages. |
-| `_runtime_asset_identity` | 100 | Select relevant pinned Group 1/Solar bytes and entry mappings for numerical resource measurements; omit Group 2 capture, snapshot labels/locations and training-only asset inventory. |
-| `workload_identity` | 126 | Bind reusable measurements to code, runtime, account policy and a complete workload description. |
-| `official_plan_comment` | 152 | Validate workload agreement and delegate authoritative acceptance to jwst-gpu-plan. |
-| `select_plan` | 181 | Select actual measured concurrency under the requested budget; never inflate slices or measurements. |
-| `prepare_plan` | 238 | Reuse matching fresh evidence or schedule a bounded interactive profile, then check the derived plan. |
-| `load_fresh_profile` | 286 | Reject missing, expired, mismatched or altered evidence without refreshing its measurement time. |
-| `measure_workload` | 303 | Measure process VRAM and device utilization while executing real, isolated production-code samples. |
-| `_process_children` | 344 | Find descendants of this measurement worker without treating other users' GPU processes as ours. |
-| `_gpu_sample` | 361 | Read only the allocated GPU; keep device utilization separate from per-process memory. |
-| `_resident_memory_mib` | 383 | Conservatively sum this worker's process RSS, retaining shared pages in each process's footprint. |
-| `measure_point` | 396 | Run one real sample per worker concurrently, retaining raw samples and normalized unit durations. |
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `source_fingerprint` | Function | 32 | Hash the complete application for API reuse; GPU profiles use a separate workload fingerprint. |
+| `workload_source_fingerprint` | Function | 49 | Hash execution sources/assets only; ignore Dashboard presentation and unrelated learning stages. |
+| `_runtime_asset_identity` | Function | 108 | Pin measured scene dependencies without invalidating numerical profiles for capture/model updates. |
+| `workload_identity` | Function | 134 | Bind reusable measurements to code, runtime, account policy and a complete workload description. |
+| `official_plan_comment` | Function | 160 | Validate workload agreement and delegate authoritative acceptance to jwst-gpu-plan. |
+| `select_plan` | Function | 189 | Select actual measured concurrency under the requested budget; never inflate slices or measurements. |
+| `prepare_plan` | Function | 246 | Reuse matching fresh evidence or schedule a bounded interactive profile, then check the derived plan. |
+| `load_fresh_profile` | Function | 294 | Reject missing, expired, mismatched or altered evidence without refreshing its measurement time. |
+| `measure_workload` | Function | 311 | Measure process VRAM and device utilization while executing real, isolated production-code samples. |
+| `_process_children` | Function | 352 | Find descendants of this measurement worker without treating other users' GPU processes as ours. |
+| `_gpu_sample` | Function | 369 | Read only the allocated GPU; keep device utilization separate from per-process memory. |
+| `_resident_memory_mib` | Function | 391 | Conservatively sum this worker's process RSS, retaining shared pages in each process's footprint. |
+| `measure_point` | Function | 404 | Run one real sample per worker concurrently, retaining raw samples and normalized unit durations. |
 
 ### 3.54. `gpu/slurm_jobs.py`
 
@@ -1956,22 +2084,23 @@ The same units appear in BC results. New teacher settings use tuning-v8 and brow
 
 ### 3.55. `launchers/run_gpu_task.py`
 
-**Source:** [launchers/run_gpu_task.py](../launchers/run_gpu_task.py) · 407 lines · 11 functions
+**Source:** [launchers/run_gpu_task.py](../launchers/run_gpu_task.py) · 449 lines · 11 functions
 
 **Responsibility:** Internal resource coordinator and measured worker entry shared by Dashboard and CLI.
 
-| Function | Line | Purpose |
-| --- | --- | --- |
-| `describe_workload` | 23 | Translate existing task metadata into real independent units and a bounded resource sample. |
-| `run_measurement_unit` | 40 | Exercise the existing numerical trainer or native flight path; never publish samples as accepted results. |
-| `coordinate` | 90 | Prepare and submit stages sequentially, retaining one user-facing task and separate child receipts. |
-| `coordinate.on_stop` | 100 | Turn coordinator signals into a durable stop, then close only its owned children. |
-| `coordinate.update` | 110 | Publish preparation progress independently of flight metrics and BC algorithm progress. |
-| `coordinate.cancelled` | 116 | Respect both user cancellation and the coordinator allocation's stopping signal. |
-| `coordinate.wait_job` | 120 | Observe one recorded child; allow cooperative flight stop before cancelling a stuck worker. |
-| `execute_worker` | 226 | Execute only inside a verified GPU allocation and publish a separate completion receipt. |
-| `execute_worker.stop_worker` | 240 | Preserve normal flight stop semantics; interrupted learning retains its stage artifacts. |
-| `main` | 267 | Dispatch internal coordination/measurement/worker modes; public options remain in run_cli. |
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `describe_workload` | Function | 24 | Translate existing task metadata into real independent units and a bounded resource sample. |
+| `run_measurement_unit` | Function | 65 | Exercise the existing numerical trainer or native flight path; never publish samples as accepted results. |
+| `coordinate` | Function | 191 | Prepare and submit stages sequentially, retaining one user-facing task and separate child receipts. |
+| `coordinate.on_stop` | Function | 201 | Turn coordinator signals into a durable stop, then close only its owned children. |
+| `coordinate.update` | Function | 210 | Publish preparation progress independently of flight metrics and BC algorithm progress. |
+| `coordinate.cancelled` | Function | 216 | Respect both user cancellation and the coordinator allocation's stopping signal. |
+| `coordinate.wait_job` | Function | 223 | Observe one recorded child; allow cooperative flight stop before cancelling a stuck worker. |
+| `execute_worker` | Function | 360 | Execute only inside a verified GPU allocation and publish a separate completion receipt. |
+| `execute_worker.stop_worker` | Function | 375 | Preserve normal flight stop semantics; interrupted learning retains its stage artifacts. |
+| `main` | Function | 421 | Dispatch internal coordination/measurement/worker modes; public options remain in run_cli. |
+| `main.unit_command` | Function | 433 | Save a resource sample description and invoke the same isolated unit entry. |
 
 ### BC runtime dependencies
 
@@ -2005,19 +2134,66 @@ uses JWST geometry/labels and is the only mode that starts the Solar display run
 validation retain artifact lineage; model physics/observation compatibility is checked before inference.
 GPU scheduling, control, recording and capture stay in their existing common owners.
 
-### Inspection target call boundaries — 2026-10-02
+### Inspection mode call boundaries — 2026-10-15
 
-`FreeFlyerConfig.inspection_target` is `whole`, `mirror` or `sunshield`. `run_config` owns shared
-Dashboard/CLI defaults and supported combinations. `SurfaceSurvey.plan` owns the region filter and revisit
-history; it never changes safety radii or coverage denominators. `InspectionEnvironment` forwards guidance
-and records the target. `build_telemetry_row`, `OnlineEpisodeMetrics` and `FlightRunRecorder` keep regional
-completion unassessed while preserving safety counts. `compute_gate_summary` cannot certify a regional or
-mixed-target batch. BC contract/search/assessment guards prevent accidental use with whole-target models.
+`run_config` owns shared Total/regional mode, regions and threshold validation. New regional tasks require
+sequential/per-region; old global/aggregate settings are rejected for launch while historical result readers
+retain their meaning. `normalize_inspection_command()` is the common CLI/Dashboard/Isaac command contract:
+`mode=segment_total_nbv` with regions/target starts fresh visits; `mode=total_nbv` returns to original guidance.
+`SegmentTask` is immutable task intent. `replace_task()` creates new visit identities and clears only fresh
+visit progress/planning attempts, including bounded repair/retry budgets. `SegmentNBVPlanner.update()`
+counts valid active-region images during travel after the selection boundary. At the coverage threshold
+it retains the component goal with status `finishing`; completion needs arrival within 1 m and the goal's
+aim sample visible in a current measurement. `_repair_candidates()` appends at most 24 validated oblique
+views per pass, for at most three passes; `_recover_goal()` also allows at most four useful once-only
+retries. Candidate prefixes remain stable. `_complete_visit()` freezes the verified completion view and
+fresh counts; neither prediction nor reaching a goal earns coverage.
+`telemetry()` exposes the fresh semantic marker, active mode, visit lifecycle/counts/fraction and historical
+eight-family fractions. `SurveyGeometry.visible_samples()` is shared by prediction and measurement;
+`SurfaceSurvey.observe(requested=...)` returns real current observations, including historically seen points
+required by a fresh visit. `requested_samples()` also requests the current aim sample after it has been
+covered, including for completed tasks returning from Abort. Its episode-wide historical bitmap
+accumulates only while `track_history=True`;
+disabling history freezes the bitmap without preventing requested fresh-visit measurements.
 
+`SegmentScriptedFlightController` dispatches by active mode, adds regional goal arrival braking and reuses
+the original Scripted guidance for Total. `InspectionEnvironment.request_inspection_task()` owns legal
+runtime switching in both directions; `flight_state()` exposes only available commands. Original direction
+coverage continues under its existing rules during regional flight. `flight_loop._consume_flight_command()`
+publishes authoritative delayed acknowledgements. Switching preserves episode/physics/safety state;
+Pause/Resume does not create another visit. Completion Hover, including after Abort/Return, requires the
+current reached goal and newly observed aim sample. Exhausted finite search uses safe Hover but leaves
+the visit incomplete. The JSON ledger's `completion_view_rule` and `completion_view` expose this evidence;
+formal all-region 95% capability still requires native qualification.
+
+`_nearby_candidates()` proposes views from the current shell direction and 10/25-degree arcs rather than
+requiring a sample-normal position. `_choose_goal()` refreshes those views on ordinary replans before the
+wider fallback; `_best_goal()` ranks all useful views by one coverage-gain/travel-and-turn-cost score.
+`_search_shell_candidates()` supplements normal seeds with distributed camera positions over the whole
+shell; initialization and three bounded repair passes cache accepted views rather than rescan every step. All use `SurveyGeometry.visible_samples`, append stable candidate IDs and retain the
+512-point/95% contract. Per-visit `nearby_searches` bounds work to 32 calls, at most 12 new views per call.
+`goal_observed` prevents arrival dwell from replacing an actual target frame; measured transit gains can
+retire a now-satisfied goal. `completion_allowed` lets the environment reject completion during manual
+Hover until the fixed anchor and actual settled position agree with the component view. The regional
+metric accumulator retains a prior physical settling event only during the same uninterrupted Hover/task.
+
+Dashboard `telemetry.js` selects recorded Total or a specific fresh visit, retains task/visit boundary events
+during display decimation and preserves old cumulative-result interpretation. `charts.js` renders the
+visit zero baseline, target and start marker on the episode time axis. `app.js` keeps chart/history viewing
+separate from `inspection_task` commands; user chart selection survives polling.
+
+`component_gt.write_component_gt()` validates colors/classes and creates stable family masks.
+`ComponentSemanticLayer` attaches/removes anonymous runtime USD labels. `export_factory()` validates
+completed paired captures and writes portable Group 2 files plus seed-grouped splits/provenance.
+Existing `group2_capture`, storage and U2 recorders own capture lifetime, atomic storage and image indexing.
+`FlightRunRecorder.record_surface_samples()` writes the stable sample manifest. Telemetry v13, episode
+metrics v14 and task-history v2 retain fresh visits and previous task outcomes. Group 2 frame/flight-data/U2
+context receives the same pre-action visit metadata without changing semantic labels or masks. See
+[SEGMENT_NBV.md](../SEGMENT_NBV.md) for output locations, formulas, commands and qualification limits.
 
 ### 3.56. `interface/learning_requests.py`
 
-**Source:** [interface/learning_requests.py](../interface/learning_requests.py) · 268 lines · 7 functions
+**Source:** [interface/learning_requests.py](../interface/learning_requests.py) · 341 lines · 7 functions
 
 **Responsibility:** Shared BC settings validation, artifact selection and allocation time planning for Dashboard and CLI. No job submission or presentation logic.
 
@@ -2025,13 +2201,13 @@ mixed-target batch. BC contract/search/assessment guards prevent accidental use 
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `validate_learning_settings` | Function | 41 | Bound user-editable workflow options before creating a job or invoking native code. |
-| `learning_base_config` | Function | 85 | Resolve the same scene defaults used by the worker without loading Torch, Optuna or Isaac. |
-| `plan_learning_episodes` | Function | 92 | Resolve scheduled allocations from the artifact entering the pipeline, then its generated successors. |
-| `_scenario_names` | Function | 120 | Read unique known families from recorded scenario names, retaining the shared display order. |
-| `_learning_lineage` | Function | 128 | Select the entering artifact; irrelevant pickers cannot override a future generated teacher/model. |
-| `estimate_learning_time` | Function | 139 | Plan one allocation from bounded work, input metadata and completed same-resource stage timings. |
-| `prepare_learning_request` | Function | 240 | Resolve a browser or CLI request once, including artifact identity and automatic time budgeting. |
+| `validate_learning_settings` | Function | 47 | Bound user-editable workflow options before creating a job or invoking native code. |
+| `learning_base_config` | Function | 109 | Resolve the same scene defaults used by the worker without loading Torch, Optuna or Isaac. |
+| `plan_learning_episodes` | Function | 116 | Resolve scheduled allocations from the artifact entering the pipeline, then its generated successors. |
+| `_scenario_names` | Function | 144 | Read unique known families from recorded scenario names, retaining the shared display order. |
+| `_learning_lineage` | Function | 152 | Select the entering artifact; irrelevant pickers cannot override a future generated teacher/model. |
+| `estimate_learning_time` | Function | 163 | Plan one allocation from bounded work, input metadata and completed same-resource stage timings. |
+| `prepare_learning_request` | Function | 271 | Resolve a browser or CLI request once, including artifact identity and automatic time budgeting. |
 
 ## Native manual control additions (2026-10-02)
 
@@ -2229,10 +2405,10 @@ USD/config references can change copied bytes without changing the original vehi
   of radius flags; a subscription alone did not enable reports under the CPU startup default.
 - `OnlineEpisodeMetrics._record_recovery()` counts outcomes by episode-local recovery identity. `append()`
   accumulates manual/automatic steps, contact steps/segments and sticky safety failure. Online and CSV replay
-  use the same implementation. Recorder v11/v12 exports retain these fields and accept prior headers.
+  use the same implementation. Telemetry v13 / episode v14 retain these fields and accept prior headers.
 - Native and browser controls use authoritative operator feedback. Manual commands are locked during
-  recovery; Pause/Stop remain available. Selected-target coverage labels and Cycle values share the same
-  whole/mirror/sunshield selection.
+  recovery; Pause/Stop remain available. The coverage card separates original Total direction cycles from
+  fresh regional visits, with historical surface coverage listed independently.
 
 ### `interface/isaac/isaac_contact_monitor.py`
 
@@ -2283,7 +2459,7 @@ inference layout (`model_*.pt` with sibling `params/agent.yaml`).
 
 ### 3.57. `autonomous/environment/flight_loop.py`
 
-**Source:** [autonomous/environment/flight_loop.py](../autonomous/environment/flight_loop.py) · 220 lines · 3 functions
+**Source:** [autonomous/environment/flight_loop.py](../autonomous/environment/flight_loop.py) · 224 lines · 3 functions
 
 **Responsibility:** Drive the common episode lifecycle and consume operator commands at the physical control-step boundary.
 
@@ -2291,9 +2467,9 @@ inference layout (`model_*.pt` with sibling `params/agent.yaml`).
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `run_inspection` | Function | 15 | Drive the common lifecycle; passive on_transition_start sees the final automatic/manual/recovery action before the one physical step. |
-| `_consume_flight_command` | Function | 165 | Apply one legal maneuver before scheduling or capture; retain the authoritative acknowledgement. |
-| `_process_operator_input` | Function | 183 | Apply reset, mode and lighting requests before selecting this step's manual or automatic action. |
+| `run_inspection` | Function | 15 | Drive an engine-backed environment through episodes with optional platform callbacks. |
+| `_consume_flight_command` | Function | 169 | Apply one legal maneuver before scheduling or capture; retain the authoritative acknowledgement. |
+| `_process_operator_input` | Function | 187 | Apply reset, mode and lighting requests before selecting this step's manual or automatic action. |
 
 
 ### 3.58. `autonomous/evaluation/artifact_io.py`
@@ -2338,7 +2514,7 @@ inference layout (`model_*.pt` with sibling `params/agent.yaml`).
 
 ### 3.60. `interface/isaac/native_flight_runner.py`
 
-**Source:** [interface/isaac/native_flight_runner.py](../interface/isaac/native_flight_runner.py) · 209 lines · 6 functions
+**Source:** [interface/isaac/native_flight_runner.py](../interface/isaac/native_flight_runner.py) · 376 lines · 13 functions
 
 **Responsibility:** Run isolated native BC sampling/assessment processes and clean up owned children on cancellation or failure.
 
@@ -2353,15 +2529,23 @@ call this runner. A standalone runner keeps its package inside the explicit tria
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
 | `NativeFlightRunner.__init__` | Method | 32 | Keep the native interpreter/arguments separate from the CPU optimizer environment. |
-| `NativeFlightRunner.run` | Method | 48 | Run independent cases with measured concurrency, isolated processes and stable output order. |
-| `NativeFlightRunner._run_serial` | Method | 102 | Run real PhysX, route the optional BC package and context, then verify the original assessment receipt. |
-| `NativeFlightRunner._execute_native` | Method | 154 | Bound startup separately from flight time and stop owned children on interruption or failure. |
-| `NativeFlightRunner._stop_native_workers` | Method | 196 | Prevent later cases from starting and close this runner's active native processes only. |
+| `NativeFlightRunner.native_runtime_identity` | Method | 49 | Pin the actual native interpreter/packages once, without importing Isaac or acquiring a GPU. |
+| `NativeFlightRunner.run` | Method | 68 | Run independent cases with measured concurrency, isolated processes and stable output order. |
+| `NativeFlightRunner.run.run_case` | Function | 91 | Give each native case a separate output and optional demonstration destination. |
+| `NativeFlightRunner._run_checkpointed` | Method | 124 | Attach case receipts to the original process grouping and shared environment reset lifecycle. |
+| `NativeFlightRunner._run_checkpointed.run_group` | Function | 166 | Use the ordinary launcher; each completed episode is frozen without rebuilding its stage. |
+| `NativeFlightRunner._run_checkpointed.run_group.commit_finished_cases` | Function | 187 | See the enclosing lifecycle contract. |
+| `NativeFlightRunner._commit_case_attempt` | Method | 227 | Adopt a physically complete matching attempt, including the child-complete/receipt-write crash gap. |
+| `NativeFlightRunner._run_serial` | Method | 250 | Run real PhysX through run_autonomous; a crash/missing receipt is an infrastructure failure. |
+| `NativeFlightRunner._prepare_serial_command` | Method | 264 | Write one existing native flight's inputs; application reuse does not alter its parsed arguments. |
+| `NativeFlightRunner._read_assessment` | Method | 301 | Verify the existing native receipt before either scalar or application-reuse callers score it. |
+| `NativeFlightRunner._execute_native` | Method | 315 | Bound startup separately from flight time and stop owned children on interruption or failure. |
+| `NativeFlightRunner._stop_native_workers` | Method | 363 | Prevent later cases from starting and close this runner's active native processes only. |
 
 
 ### 3.61. `interface/isaac/isaac_learning.py`
 
-**Source:** [interface/isaac/isaac_learning.py](../interface/isaac/isaac_learning.py) · 176 lines · 10 functions
+**Source:** [interface/isaac/isaac_learning.py](../interface/isaac/isaac_learning.py) · 194 lines · 12 functions
 
 **Responsibility:** Connect the core BC experiment scheduler, teacher labels, demonstrations and assessments to simulator callbacks.
 
@@ -2374,16 +2558,18 @@ the learner's. Enabling the export never adds a second teacher call or puts its 
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `prepare_learning_arguments` | Function | 16 | Validate a flight experiment or recording request before the caller starts Isaac. |
-| `FlightLearningHooks.__init__` | Method | 55 | See the surrounding module contract. |
-| `FlightLearningHooks.start_recording` | Method | 69 | Create the optional writer after common recording is ready; the caller retains cleanup ownership. |
-| `FlightLearningHooks.begin_episode` | Method | 101 | Reset only learning accumulators after the shared flight loop starts an episode. |
-| `FlightLearningHooks.record_action` | Method | 115 | Label BC-visited states with the teacher; retain the actual action for causal input history. |
-| `FlightLearningHooks.transform_action` | Method | 125 | Delegate seeded teacher perturbations; the learner's DAgger action is never replaced. |
-| `FlightLearningHooks.after_step` | Method | 129 | Assess completed physics and commit its demonstration at the existing post-step boundary. |
-| `FlightLearningHooks.end_episode` | Method | 138 | Apply the core's qualification rules without changing safety termination or partial-data retention. |
-| `FlightLearningHooks.write_assessment` | Method | 160 | Attach the same durable assessment report after the core loop finalizes its recorder. |
-| `FlightLearningHooks.close` | Method | 173 | Finalize any writer before the shared adapter releases controls and native resources. |
+| `prepare_learning_arguments` | Function | 18 | Validate a flight experiment or recording request before the caller starts Isaac. |
+| `FlightLearningHooks.__init__` | Method | 57 | See the enclosing lifecycle contract. |
+| `FlightLearningHooks.start_recording` | Method | 72 | Create the optional writer after common recording is ready; the caller retains cleanup ownership. |
+| `FlightLearningHooks.begin_episode` | Method | 104 | Reset only learning accumulators after the shared flight loop starts an episode. |
+| `FlightLearningHooks.before_action` | Method | 118 | Honor a workflow/Slurm stop at a pre-physics boundary without dropping completed transitions. |
+| `FlightLearningHooks.record_action` | Method | 127 | Label BC-visited states with the teacher; retain the actual action for causal input history. |
+| `FlightLearningHooks.transform_action` | Method | 137 | Delegate seeded teacher perturbations; the learner's DAgger action is never replaced. |
+| `FlightLearningHooks.after_step` | Method | 141 | Assess completed physics and commit its demonstration at the existing post-step boundary. |
+| `FlightLearningHooks.end_episode` | Method | 150 | Apply the core's qualification rules without changing safety termination or partial-data retention. |
+| `FlightLearningHooks.write_assessment` | Method | 172 | Attach the same durable assessment report after the core loop finalizes its recorder. |
+| `FlightLearningHooks.assessment_report` | Method | 180 | Build the authoritative assessment for the whole run or one finalized episode snapshot. |
+| `FlightLearningHooks.close` | Method | 191 | Finalize any writer before the shared adapter releases controls and native resources. |
 
 
 ### 3.62. `autonomous/environment/orbital_dynamics.py`
@@ -2521,7 +2707,7 @@ generator's fault settings. Managed paths and the exact runtime order are in
 
 ### 3.68. `interface/learning_results.py`
 
-**Source:** [interface/learning_results.py](../interface/learning_results.py) · 310 lines · 7 functions
+**Source:** [interface/learning_results.py](../interface/learning_results.py) · 460 lines · 9 functions
 
 **Responsibility:** Read recorded BC results for Dashboard and CLI without submitting jobs or changing saved artifacts.
 
@@ -2534,11 +2720,300 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `read_learning_results` | Function | 17 | Attach recorded stage details to an owned task after its lifecycle state has been resolved. |
-| `optimization_summary` | Function | 109 | Present frozen search receipts or a verified teacher's executable parameters, never live form edits. |
-| `training_summary` | Function | 150 | Present recorded model choices and search ranges, distinguishing action-error and flight selection. |
-| `artifact_episode_plans` | Function | 204 | Read saved dataset/model lineage once; absent legacy lineage cannot supply inferred scenarios. |
-| `comparison_maneuver_outcomes` | Function | 217 | Enrich in-memory display episodes from recorded cases without rewriting comparison artifacts. |
-| `flight_batch_progress` | Function | 229 | Read case-level native receipts without loading telemetry or treating a partial flight as complete. |
-| `learning_flight_activity` | Function | 260 | Locate the current known workflow batch and expose serial/parallel progress using existing receipts. |
+| `read_learning_results` | Function | 19 | Attach recorded stage details to an owned task after its lifecycle state has been resolved. |
+| `optimization_summary` | Function | 117 | Present frozen search receipts or a verified teacher's executable parameters, never live form edits. |
+| `training_summary` | Function | 158 | Present recorded model choices and search ranges, distinguishing action-error and flight selection. |
+| `recovery_summary` | Function | 214 | Read owned checkpoint metadata; explicit verification uses the original checkpoint owners. |
+| `artifact_episode_plans` | Function | 299 | Read saved dataset/model lineage once; absent legacy lineage cannot supply inferred scenarios. |
+| `comparison_maneuver_outcomes` | Function | 312 | Enrich in-memory display episodes from recorded cases without rewriting comparison artifacts. |
+| `flight_batch_progress` | Function | 324 | Read case-level native receipts without loading telemetry or treating a partial flight as complete. |
+| `_checkpoint_case_paths` | Function | 359 | Resolve only an owned case's committed or latest attempt; retain legacy layout readers separately. |
+| `learning_flight_activity` | Function | 401 | Locate the current known workflow batch and expose serial/parallel progress using existing receipts. |
 
+
+### 3.69. `interface/isaac/bc_search_runner.py`
+
+**Source:** [interface/isaac/bc_search_runner.py](../interface/isaac/bc_search_runner.py) · 245 lines · 6 functions
+
+**Responsibility:** Execute Stage 1/2/4/5 compatible GPU batches with stable case identities, recovery receipts and bounded native capacity.
+
+**Function reference**
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `measure_flight_batch` | Function | 21 | Measure the requested batch with real maneuver plans and optional encoded demonstration writes. |
+| `measure_search_batch` | Function | 59 | Exercise the actual GPU scene capacity and recording path without updating an optimizer study. |
+| `BatchSearchRunner.run` | Method | 93 | Use the same executor for Scripted collection/search and learned BC/DAgger playback. |
+| `BatchSearchRunner.run_batch` | Method | 97 | Submit a bounded parameter/scenario product; completed case receipts are reusable after interruption. |
+| `BatchSearchRunner._commit_completed_case` | Method | 199 | Adopt only a complete, matching native attempt; unsafe completed flights are still valid results. |
+| `validate_batch_capabilities` | Function | 226 | Refuse unsupported combinations before Isaac starts, without silently disabling requested features. |
+
+### 3.70. `interface/isaac/isaac_bc_search.py`
+
+**Source:** [interface/isaac/isaac_bc_search.py](../interface/isaac/isaac_bc_search.py) · 253 lines · 8 functions
+
+**Responsibility:** Assemble the existing native scene, contacts and policy for BC search, collection, DAgger and validation batches.
+
+**Function reference**
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `_create_environment` | Function | 15 | Reuse scene/rigid-body assembly; add native monitors to every clone before PhysX initializes. |
+| `_create_environment.SearchPhysicsEnvironment._create_task` | Method | 22 | See the enclosing lifecycle contract. |
+| `_create_environment.SearchPhysicsEnvironment._setup_scene` | Method | 43 | Install each cloned body's contact report before solver initialization. |
+| `_create_environment.SearchPhysicsEnvironment.close` | Method | 56 | Release extra subscriptions before closing the shared scene. |
+| `run_batch` | Function | 77 | Assemble native resources, then delegate device-side flight execution to the BC core. |
+| `run_batch.physics_step` | Function | 146 | Apply the whole device batch; CPU callbacks report contacts but do not compute flight state. |
+| `main` | Function | 184 | Start one headless Isaac application for compatible BC cases, validating capabilities before startup. |
+| `main.request_stop` | Function | 234 | Only set a flag in the signal handler; tensor flush and writer cleanup occur in the loop. |
+
+### 3.71. `autonomous/environment/surface_survey.py`
+
+**Source:** [autonomous/environment/surface_survey.py](../autonomous/environment/surface_survey.py) · 364 lines · 15 functions
+
+**Responsibility:** Geometric regional coverage and optical visibility, independent of USD and the renderer.
+
+**Function reference**
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `TriangleVisibility.__init__` | Method | 32 | See the enclosing lifecycle contract. |
+| `TriangleVisibility.__init__.build` | Function | 41 | See the enclosing lifecycle contract. |
+| `TriangleVisibility.clear` | Method | 57 | Return one unobstructed-segment flag per origin/target pair, using two-sided occluders. |
+| `SurveyGeometry.from_triangles` | Method | 120 | Area-stratify current labelled triangles; sample each configured region independently with triangle/barycentric provenance. |
+| `SurfaceSurvey.__init__` | Method | 170 | See the enclosing lifecycle contract. |
+| `SurfaceSurvey.reset` | Method | 195 | Clear only selected episodes; scene sampling and the static visibility tree are shared. |
+| `SurfaceSurvey.fractions` | Method | 202 | Return cumulative area estimates (N, regions); hidden surfaces are not removed from the denominator. |
+| `SurfaceSurvey.observe` | Method | 208 | Count inspection/hover views inside the optical frustum at at most 2 cm per physical sensor pixel. |
+| `TensorSurfaceSurvey.__init__` | Method | 285 | See the enclosing lifecycle contract. |
+| `TensorSurfaceSurvey.fractions` | Method | 302 | Use the same full-area denominator for every environment and region. |
+| `TensorSurfaceSurvey.observe` | Method | 306 | Evaluate the same optical thresholds and BVH endpoints for the complete active batch. |
+
+### 3.72. `autonomous/environment/surface_visibility_gpu.py`
+
+**Source:** [autonomous/environment/surface_visibility_gpu.py](../autonomous/environment/surface_visibility_gpu.py) · 108 lines · 3 functions
+
+**Responsibility:** GPU BC traversal of the shared float64 visibility BVH; geometry and occlusion rules remain shared.
+
+**Function reference**
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `_clear_segments` | Function | 13 | Internal implementation. |
+| `TensorTriangleVisibility.__init__` | Method | 70 | Internal implementation. |
+| `TensorTriangleVisibility.clear` | Method | 99 | Return (N, P) flags for N origins and P fixed targets on the current Torch stream. |
+
+### 3.73. `autonomous/behavior_cloning/batch_flight.py`
+
+**Source:** [autonomous/behavior_cloning/batch_flight.py](../autonomous/behavior_cloning/batch_flight.py) · 132 lines · 2 functions
+
+**Responsibility:** Tensor flight execution and bounded telemetry/learning buffers for Stage 1/2/4/5, independent of Isaac scene assembly.
+
+**Function reference**
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `run_batch_flights` | Function | 22 | Execute one independently seeded episode per row; never reset a finished physical body. |
+| `run_batch_flights.flush` | Function | 41 | Bulk transfer numeric fields, then feed unchanged CPU recorders and assessment accumulators. |
+
+### 3.74. `autonomous/behavior_cloning/workflow_checkpoint.py`
+
+**Source:** [autonomous/behavior_cloning/workflow_checkpoint.py](../autonomous/behavior_cloning/workflow_checkpoint.py) · 244 lines · 21 functions
+
+**Responsibility:** CPU-only scientific plans, source/runtime identity, single-writer locks and committed stage/case receipts.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `fingerprint` | Function | 21 | Hash a JSON contract independently of dictionary insertion order. |
+| `file_hash` | Function | 27 | Hash large shards incrementally instead of holding another copy in memory. |
+| `case_identifier` | Function | 36 | Name one case by its frozen plan position and complete scientific inputs, never a device slot. |
+| `source_fingerprint` | Function | 42 | Pin the BC implementation, shared flight rules and native bridge used by this worker. |
+| `scientific_options` | Function | 56 | Exclude only execution controls; seeds, data, policies and backend remain frozen. |
+| `runtime_identity` | Function | 65 | Pin discoverable numerical/runtime versions without importing GPU libraries in the coordinator. |
+| `stop_requested` | Function | 77 | Read cooperative cancellation outside signal handlers and notify spawned workers via a file. |
+| `raise_if_stopping` | Function | 86 | Stop at a committed stage/round boundary; checkpoints remain available for explicit resume. |
+| `artifact_hashes` | Function | 92 | Record exact files under supplied outputs; never hash a receipt's own checkpoint directory. |
+| `verify_hashes` | Function | 104 | Reject missing or edited committed artifacts instead of trusting a stale completion flag. |
+| `run_lock` | Function | 113 | Hold an OS lock for one workflow writer; process death releases it without stale-lock recovery. |
+| `StageCheckpoint.__init__` | Method | 146 | Freeze a new stage contract or verify that explicit recovery targets the identical plan. |
+| `StageCheckpoint.open_saved` | Method | 165 | Inspect an existing plan without creating it or comparing a CPU API's runtime to its GPU worker. |
+| `StageCheckpoint.load` | Method | 186 | Read a verified commit, or return None if publication never completed. |
+| `StageCheckpoint.commit` | Method | 197 | Publish a result after all referenced output files exist and can be hashed. |
+| `StageCheckpoint._validate_name` | Method | 205 | Keep named receipt paths inside their stage checkpoint directory. |
+| `CaseCheckpoint.__init__` | Method | 215 | Bind the original case order to stable IDs and the common stage commit protocol. |
+| `CaseCheckpoint.pending` | Method | 221 | Return unfinished original positions, preserving deterministic aggregate ordering. |
+| `CaseCheckpoint.load` | Method | 225 | Verify the committed result for one original case position. |
+| `CaseCheckpoint.commit` | Method | 229 | Publish one completed case under its stable identity after hashing its artifacts. |
+| `CaseCheckpoint.attempt_directory` | Method | 233 | Allocate a fresh attempt; keep crash leftovers separate from committed scientific results. |
+
+### 3.75. `autonomous/behavior_cloning/training_checkpoint.py`
+
+**Source:** [autonomous/behavior_cloning/training_checkpoint.py](../autonomous/behavior_cloning/training_checkpoint.py) · 315 lines · 15 functions
+
+**Responsibility:** Durable initialization provenance, complete epoch generations, optimizer/RNG recovery and cooperative worker signals.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `training_stop_requested` | Function | 36 | Read the shared cooperative stop request; signal handlers themselves need not perform file I/O. |
+| `training_signal_handlers` | Function | 44 | Convert worker stop signals into a cooperative request, restoring the caller's handlers on return. |
+| `training_signal_handlers.request_stop` | Function | 49 | Set only process-local state; the normal training loop performs durable writes. |
+| `training_identity` | Function | 66 | Bind recovery to verified data, fixed splits, numerical settings and the code that consumes them. |
+| `training_initialization` | Function | 96 | Freeze initialization provenance before epoch zero; never infer it from an uncommitted generation. |
+| `require_initial_epoch_replay` | Function | 115 | Allow only an interrupted first epoch-zero publication; missing committed history remains an error. |
+| `capture_random_state` | Function | 127 | Serialize Python, NumPy, Torch and the separate CPU sampling stream using safe tensor primitives. |
+| `restore_random_state` | Function | 138 | Restore only after constructing model, optimizer and data so setup cannot consume resumed randomness. |
+| `cpu_snapshot` | Function | 151 | Detach a consistent CPU copy of model/optimizer state before the next update can mutate it. |
+| `atomic_torch_save` | Function | 164 | Sync one temporary tensor file before publishing it in the same filesystem. |
+| `save_training_checkpoint` | Function | 180 | Commit latest/previous/best generations; a failed index update leaves previous pointers valid. |
+| `load_training_checkpoint` | Function | 204 | Return the latest verified epoch, falling back once to its predecessor when the file is damaged. |
+| `inspect_training_recovery` | Function | 238 | Describe retained recovery state; load/hash tensors only for an explicit selection or Resume. |
+| `_generation_matches` | Function | 298 | Do not retain a corrupted generation as the only fallback after recovery repaired the latest epoch. |
+| `_sync_directory` | Function | 308 | Persist directory entries on POSIX; Windows file syncing is handled before atomic replacement. |
+
+### 3.76. `autonomous/behavior_cloning/training_data.py`
+
+**Source:** [autonomous/behavior_cloning/training_data.py](../autonomous/behavior_cloning/training_data.py) · 106 lines · 3 functions
+
+**Responsibility:** Injected-budget data residency and fixed CPU normalization without changing CPU sampling order.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `DeviceTrainingData.__init__` | Method | 18 | Choose residency using current free memory; explicit CUDA requests fail rather than silently fallback. |
+| `DeviceTrainingData.normalization` | Method | 64 | Use one CPU population reduction regardless of placement; recovery reuses its saved statistics. |
+| `DeviceTrainingData.batch` | Method | 77 | Gather exactly the CPU sampler's rows, transferring a bounded batch only when rows are not resident. |
+
+### 3.77. `autonomous/behavior_cloning/batch_hooks.py`
+
+**Source:** [autonomous/behavior_cloning/batch_hooks.py](../autonomous/behavior_cloning/batch_hooks.py) · 198 lines · 8 functions
+
+**Responsibility:** Batched causal features, Scripted labels and seeded recovery perturbations; shared modules retain flight and admission rules.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `BatchRecoveryPerturbation.__init__` | Method | 26 | See the enclosing lifecycle contract. |
+| `BatchRecoveryPerturbation.apply` | Method | 43 | Return perturbed commands; teacher targets remain unchanged and no counter commits before physics. |
+| `BatchRecoveryPerturbation.after_step` | Method | 98 | Commit device counters after physics; advance CPU RNG only for successfully completed bursts. |
+| `BatchRecoveryPerturbation.summary` | Method | 117 | Produce the scalar writer's unchanged recovery report, including partial completed bursts. |
+| `BatchLearningHooks.__init__` | Method | 133 | See the enclosing lifecycle contract. |
+| `BatchLearningHooks.before_action` | Method | 163 | Capture pre-action features/labels and record the actual command in next-step history. |
+| `BatchLearningHooks.after_physics` | Method | 176 | Commit only physical successes; exceptions leave the final pending pair unrecorded. |
+| `BatchLearningHooks.flush` | Method | 187 | Copy a whole completed block and let the existing writer enforce shard/schema invariants. |
+
+### 3.78. `autonomous/behavior_cloning/p4_dagger.py`
+
+**Source:** [autonomous/behavior_cloning/p4_dagger.py](../autonomous/behavior_cloning/p4_dagger.py) · 222 lines · 2 functions
+
+**Responsibility:** Transactional DAgger rounds with frozen held-out groups and resumable aggregate retraining.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `aggregate_training_data` | Function | 23 | Copy verified original/new shards and add only BC rollout seeds to the frozen training partition. |
+| `run_dagger` | Function | 69 | Run a bounded sequence of BC rollouts and retraining; return the last completed round's model. |
+
+### 3.79. `interface/isaac/isaac_bc_cases.py`
+
+**Source:** [interface/isaac/isaac_bc_cases.py](../interface/isaac/isaac_bc_cases.py) · 78 lines · 5 functions
+
+**Responsibility:** Publish completed-case snapshots and markers from the original native environment/reset lifecycle.
+
+| Function / method | Kind | Line | Purpose and key contract |
+| --- | --- | ---: | --- |
+| `ProcessCasePublisher.__init__` | Method | 21 | Verify the exact grouped plan before accepting any output from this native child. |
+| `ProcessCasePublisher.install_stop_handlers` | Method | 36 | Translate native termination/preemption into the existing cooperative control-boundary stop. |
+| `ProcessCasePublisher.install_stop_handlers.request_stop` | Function | 38 | See the enclosing lifecycle contract. |
+| `ProcessCasePublisher.close` | Method | 46 | Restore application-owned signal handlers after this flight releases its checkpoint publisher. |
+| `ProcessCasePublisher.publish` | Method | 52 | Snapshot finalized metrics and one dataset shard without closing the ongoing native flight. |
+
+## Three coverage views and gate contract — 2026-10-15
+
+| Owner / entry | Contract |
+| --- | --- |
+| `metrics.load_inspection_history` | Validate optional v1/v2 history and match v2 run identity before replay/publication. |
+| `OnlineEpisodeMetrics.summary` | Preserve original CSV metrics; attach JSON-only mode, visit and Hover evidence. |
+| `metrics.compute_regional_gate` | Verify fresh counts, thresholds, command history and completion; never use historical coverage. |
+| `metrics.compute_gate_summary` | Return Common/Total/Regional sections and preserve legacy pure Total checks. |
+| `recorder._build_run_gate` | Apply full-run qualification eligibility separately from section/task outcomes. |
+| `recorder._copy_surface_samples` | Preserve verified sample/candidate geometry on export; reject incompatible merged geometry. |
+| `FlightTasks.get` / `artifact_path` | Share saved verdicts and checked available files between CLI and Dashboard. |
+| `telemetry.regionHistorySeries` / `regionLabel` | Build eight independent cumulative chart series and component labels. |
+| `gate_view.renderGate` / `regionalGateRows` | Display saved sections and task/visit results without recomputing acceptance. |
+| `qualify.read_run` / `compare_additive_schema` | Preserve component evidence and explicitly distinguish byte vs original-field equality. |
+
+## Optional regional module (2026-10-15)
+
+`RegionalInspection` owns lazy eight-family geometry, the optional history ledger and planner activation.
+Default Total uses the original directional planner and two-family survey. `inspection_task` and
+`region_history` use the same validated control-boundary protocol in CLI, Dashboard and Isaac.
+`flight_control.available_flight_commands` is shared by request validation, the Dashboard API and native
+controls. It honors current worker lists, retains legacy maneuver fallback, and requires explicit evidence
+for optional regional commands when no current list exists.
+`record_inspection_artifacts` saves geometry on first activation and candidate evidence when available.
+`RegionalEpisodeMetrics` owns fresh-visit evidence and the conditional regional gate; common/Total
+formulas stay in `metrics.py`. See [controls, outputs and limitations](../SEGMENT_NBV.md).
+
+### Component inspection-surface scope and shared optics
+
+| Owner / entry | Responsibility |
+| --- | --- |
+| `group1_survey.apply_component_surface_scope` | Validate pinned identities and apply the selected scope once before observer/planner construction. |
+| `surface_exposure.sample_inspectable_exterior` | Freeze 512 unique points per family with verified safe-shell camera witnesses; stage changes atomically. |
+| `surface_exposure.SurfaceExposure` / `closed_mesh_normal_signs` | Preserve exact topology and measurement-normal orientation; legacy scope contracts retain their enclosure/contact classification. |
+| `surface_survey.aim_camera_rotation` | Solve calibrated optical aim with the rotated mounting offset and one optical up direction. |
+| `SurveyGeometry.visible_sample_pairs` / `_optical_validity` | Share real optical/ray rules between bulk witness validation and scalar actual observation. |
+| `SegmentNBVPlanner._build_witness_candidates` | Validate and import every sample's usable camera without crediting coverage. |
+| `SegmentNBVPlanner.attitude_guidance` | Return the locked goal's calibrated regional camera attitude for active Inspect/Hover. |
+| `SegmentScriptedFlightController._compute_target_body_quaternion` | Apply regional attitude through existing physical torque control; preserve Total and other phase paths. |
+
+The optional policy `jwst-component-clear-exterior-v3` defines the region as its clear, externally
+inspectable surface population. It keeps raw points with a qualifying camera witness and replaces the
+others using deterministic area-distributed proposals on original triangles of the same eight-family
+region. Hidden membrane layers may therefore move to an exposed layer without changing the target asset
+or a triangle's semantic label. Points are never moved off a real mesh face or duplicated to fill a quota.
+Each region retains 512 distinct points, and 95% still requires 487 actual observations.
+
+`interface/group1/component_surface_scope.json` pins the target triangles, mesh/semantic spans and registry.
+`group1_survey.apply_component_surface_scope` delegates to `surface_exposure.sample_inspectable_exterior`.
+Confirmed enclosure and installation contacts are vetoed before camera tests, including surfaces
+closer than the optical ray endpoint tolerance. Uncertain cases still require a real clear witness.
+The sampler tests 96 distributed shell sites plus six axes per family, using the configured mission
+standoff radius and the area-weighted family centroid as camera aim. Every retained/replacement point
+has a witness that passes the same calibrated angle, resolution, field-of-view and full-mesh ray tests
+as observations. Missing a finite witness defines exclusion from this declared inspection scope; it does
+not establish that the point is physically internal or invisible from every possible position.
+
+This population is frozen before flight and never changes in response to coverage, elapsed time or gate
+results. `inspection_witnesses` records camera body positions, aim points, body rotations and per-sample
+view IDs. `inspection_scope` records sampling parameters, radius, source/camera hashes, old/new triangle
+and barycentric identities, replacement counts and witness hash. Exhausted proposals fail configuration
+instead of reducing the denominator. Older scope contracts/results retain their original identities.
+
+Coverage is `eligible_sample_count_fraction`. Original labelled-area weights remain normalization only;
+`eligible_area_m2=null` states that an exact exterior area has not been integrated. A witnessed point is
+visible from at least one declared view, not from all directions. Full original opaque occlusion triangles,
+G1 assets, G2 semantic labels/GT, original Total, Roman and BC remain unchanged. Asset fingerprint mismatch
+records `inspection_scope_status.applied=false`; it cannot claim the v3 exterior guarantee.
+
+The regional planner initializes from the saved camera witnesses, preserving every sample's usable
+view. It validates the shell radius, camera rotations, runtime aim agreement and actual visibility of
+assigned samples before accepting them. Shared views can cover many points; the 4096 samples are not
+4096 flight destinations. Gain counts only observations still needed for the visit threshold
+and is ranked against travel and pointing cost. Bounded nearby/full-shell
+search and useful retries available for actual residuals. Candidate IDs stay append-only.
+
+`component_clear_v2` requires incidence at most 75 degrees and projected surface resolution at most
+0.02 m/pixel: distance / (minimum focal pixels * incidence cosine). Authored sidedness, camera FOV and
+full original-mesh occlusion still apply. The legacy `surface_detail_v1` retains its original calculation.
+`SurveyGeometry.visible_samples` and `visible_sample_pairs` share the scalar optical predicate;
+`TensorSurfaceSurvey` implements the same rule for tensor observations.
+
+`surface_survey.aim_camera_rotation` includes the rotated camera mounting offset and fixed goal optical
+up. Predictions and normal regional guidance retain this calibrated attitude. Near its pointing pole,
+`SegmentNBVPlanner.attitude_guidance` uses the current real camera up for a smooth local roll correction;
+the candidate endpoint still restores the verified pose. `SegmentScriptedFlightController` supplies the
+current quaternion through the same controller call. Only active regional Inspect/Hover rows use this
+logic; other phases and Total delegate to the original controller. Existing
+torque limits, braking, speed, safe radius and episode length are unchanged. Predicted visibility never
+adds coverage; actual camera observations and final arrival/Hover evidence remain necessary.
+
+`SurfaceSurvey.last_measured` distinguishes actual empty observations from cadence gaps. Measured,
+reached, zero-progress views retain the existing per-visit failure feedback; new commands reset it.
