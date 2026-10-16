@@ -98,7 +98,7 @@ sbatch -p cpu -c 4 --mem=8G -t 00:40:00 --wrap 'source /data/shared/env/IsaacLab
 # One bounded gate-style flight (env-driven wrapper; extra arguments go to the launcher)
 INSPECTION_ROOT=$HOME/<clone>/autonomous/src/jwst_code SCENE_SOURCE=group1 GROUP1_SCENE_MODE=jwst CONTINUOUS=0 EPISODES=1 SEED=50 \
 MAX_STEPS=8000 ABORT_EVERY=0 ABORT_TRIGGER_STEP=600 GATE_MIN_EPISODES=1 REQUIRE_GREEN=0 OUT_DIR=/data/scratch/$USER/g3/jwst-050 \
-sbatch -p interactive --gres=shard:2 -c 8 --mem=32G -t 01:00:00 sbatch/run_batch.sbatch --set 'survey_mode="directional"'
+sbatch -p interactive --gres=shard:1 -c 3 --mem=3G -t 01:00:00 sbatch/run_batch.sbatch --set 'survey_mode="directional"'
 # For the simple scene: SCENE_SOURCE=simple and no GROUP1_SCENE_MODE.
 
 # Unified CLI (also from a laptop; it uses the selected source on the workstation, default the shared clone)

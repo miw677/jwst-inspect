@@ -20,9 +20,13 @@ from qualify import recipe
 DEFAULT_ACTIVATE = "/data/shared/env/IsaacLab/env_isaaclab/bin/activate"
 TERMINAL_STATES = ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL", "PREEMPTED",
                    "BOOT_FAIL", "DEADLINE")
-GPU_SLICES = 2
-FLIGHT_CPUS = 8
-FLIGHT_MEMORY = "32G"
+# One headless flight, sized from 480 flights measured on 2026-10-15 (every scene, feature combination and step budget
+# up to 250,000): peak RAM 2.00 GB (sacct MaxRSS of the .0 step), GPU memory 666 MiB (the wrapper's sampler), CPU
+# about 2 cores busy on average. Each request is the peak x 1.5 rounded up; a slice is about 2.9 GB of VRAM. Re-measure
+# and resize if a flight outgrows it; the earlier 2 slices / 8 CPUs / 32 GB held 3x-16x what flights use.
+GPU_SLICES = 1
+FLIGHT_CPUS = 3
+FLIGHT_MEMORY = "3G"
 MEASURE_PARTITION = "interactive"      # exempt from the plan gate up to its 1 h default
 MEASURE_TIME = "01:00:00"
 BATCH_PARTITION = "batch"
@@ -118,8 +122,8 @@ def write_plan(path: Path, *, scene: str, wall_s: int, vram_mib: int, source_job
         "ladder": [],
         "expected_wall_s": {"value": int(wall_s) + 20, "source": f"1 episode x {int(wall_s)} s from job {source_job}, plus 20 s"},
         "bottleneck": "vram",
-        "bottleneck_evidence": (f"one worker peaks at {int(vram_mib)} MiB; two slices give 2 x 2.9 GiB, so a second "
-                                f"Isaac Sim worker would exceed the slice budget; the runtime runs one simulation per process"),
+        "bottleneck_evidence": (f"one worker peaks at {int(vram_mib)} MiB; {GPU_SLICES} slice(s) give {GPU_SLICES} x 2.9 GiB, "
+                                f"sized from that peak with a 1.5x margin; the runtime runs one simulation per process"),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(plan, indent=2), encoding="utf-8")

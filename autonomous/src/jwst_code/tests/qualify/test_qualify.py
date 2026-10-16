@@ -247,7 +247,7 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
 
 def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
     plan = slurm.write_plan(tmp_path / "plan.json", scene="jwst", wall_s=92, vram_mib=666, source_job="11509")
-    assert plan["gres_shards"] == 2 and plan["expected_wall_s"]["value"] == 112
+    assert plan["gres_shards"] == slurm.GPU_SLICES and plan["expected_wall_s"]["value"] == 112
     assert "11509" in plan["single_worker_profile"]["unit_wall_s"]["source"]
     assert json.loads((tmp_path / "plan.json").read_text())["per_worker_vram_mib"]["value"] == 666
     with pytest.raises(ValueError):
