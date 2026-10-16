@@ -55,6 +55,11 @@ def verdict(status: dict[str, Any]) -> tuple[str, list[str]]:
                     incomplete = True
                 else:
                     reasons.append(f"{name}: " + "; ".join(judgement.get("reasons", [])))
+    export = status.get("u2_export")
+    if export:
+        reasons += [f"u2 export: {problem}" for problem in export.get("problems", [])]
+        if "flights_included" not in export:
+            incomplete = True
     if reasons:
         return "RED", reasons
     if incomplete:
@@ -171,7 +176,9 @@ def render_summary(status: dict[str, Any]) -> str:
     if status.get("campaign"):
         return render_campaign(status)
     ident = status.get("identity", {})
-    lines = [f"# Qualification of `{ident.get('head')}` ({status.get('branch', '?')}): **{status.get('verdict')}**", ""]
+    export = status.get("u2_export") or {}
+    heading = f"U2 export `{export.get('scene')}` of" if export else "Qualification of"
+    lines = [f"# {heading} `{ident.get('head')}` ({status.get('branch', '?')}): **{status.get('verdict')}**", ""]
     if status.get("reasons"):
         lines += ["Reasons: " + "; ".join(status["reasons"]), ""]
     lines += [f"Tree `{ident.get('tree')}`, head `{ident.get('head')}`, modified files {ident.get('modified')}, "
@@ -191,6 +198,13 @@ def render_summary(status: dict[str, Any]) -> str:
         if not block:
             continue
         lines += [f"**{title}:** {block.get('state')}", ""] + _flights_table(block, compared=compared) + [""]
+    if export:
+        lines += [f"**Group 2 dataset:** `{export.get('dataset')}`: {export.get('flights_included', 0)} flights "
+                  f"({export.get('nominal', 0)} nominal, {export.get('abort', 0)} with the injected abort), "
+                  f"{(export.get('bytes') or 0) / 1e6:.0f} MB; excluded {len(export.get('excluded') or [])}; "
+                  f"private paths in {len(export.get('private_path_hits') or {})} file(s); "
+                  f"camera boresight (body) {export.get('camera_boresight_body')}."
+                  + (" Problems: " + "; ".join(export["problems"]) if export.get("problems") else ""), ""]
     lines += [f"Outputs: `{status.get('output_root')}`; published: `{status.get('published', '')}`", ""]
     return "\n".join(lines)
 
