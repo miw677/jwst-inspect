@@ -458,10 +458,17 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "regions", "roman", "valves"]
-    assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
+    assert sorted(recipe.CAMPAIGNS) == ["close-up", "cw", "delays", "regions", "roman", "valves"]
+    assert recipe.CAMPAIGNS["close-up"].reference is None
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
     for name, campaign in recipe.CAMPAIGNS.items():
         assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
+        # Every campaign must still launch: no removed setting, and no combination the matrix does not support.
+        apply_to_args(build_parser().parse_args(list(campaign.extra_args)))
+        features = {"valves"} if "--published-thrusters" in campaign.extra_args else set()
+        features |= {"cw"} if "--relative-motion" in campaign.extra_args else set()
+        assert not any(excluded <= features for excluded in recipe.MATRIX_EXCLUDED), name
 
 
 def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
