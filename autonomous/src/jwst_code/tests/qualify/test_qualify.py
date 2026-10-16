@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -474,22 +475,36 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert "regions" not in recipe.CAMPAIGNS  # Historical two-region results remain readable, not runnable.
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
+    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman", "valves"]
+    assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
+    for name, campaign in recipe.CAMPAIGNS.items():
+        assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
 
 
-def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch):
+@pytest.mark.parametrize("reference_source", ["explicit", "campaign", "baseline"])
+def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch, reference_source):
     monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
     reference = tmp_path / "reference"
+    # Exercise the merged precedence: explicit CLI > campaign reference > baseline reference.
+    campaign_reference = str(reference if reference_source == "campaign" else tmp_path / "unused_campaign")
+    if reference_source == "baseline":
+        campaign_reference = None
+    monkeypatch.setitem(recipe.CAMPAIGNS, "valves", replace(recipe.CAMPAIGNS["valves"], reference=campaign_reference))
+    monkeypatch.setattr(run_qualify, "reference_runs", lambda _: str(
+        reference if reference_source == "baseline" else tmp_path / "unused_baseline"))
     for f in recipe.CAMPAIGNS["valves"].flights():
         fly(reference / f.name, seed=f.seed, abort=f.abort)
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", "--reference", str(reference),
+    reference_args = ["--reference", str(reference)] if reference_source == "explicit" else []
+    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "valves", *reference_args,
                              "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
     status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
     assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "valves" and status["campaign"]["reference_count"] == 6
+    assert Path(status["campaign"]["reference"]) == reference
     flights = status["levels"]["flights"]["runs"]
     assert len(flights) == 6 and all("metrics" in r and r["judgement"]["byte_identical"] is None for r in flights.values())
     rows = {row["key"]: row for row in status["campaign"]["comparison"]}
