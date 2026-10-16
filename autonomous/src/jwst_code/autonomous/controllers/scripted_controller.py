@@ -100,7 +100,7 @@ class ScriptedFlightController:
             velocity_error = torch.where(coast[:, None], torch.zeros_like(velocity_error), velocity_error)
         acceleration = self.policy_cfg.velocity_gain_per_s * velocity_error
         normalized_force = mission.mass_kg * acceleration / mission.max_thrust_n
-        if deadband > 0 or mission.thruster_model is not None:
+        if mission.thruster_model is not None:
             # Saturate as a vector so thrust keeps the requested direction; per-axis clipping turns every
             # saturated request into a diagonal (+-1, +-1, +-1) that the valves then share three ways. The
             # published valves saturate on almost every step (25 mN each on 162 kg), so with per-axis clipping the

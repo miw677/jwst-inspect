@@ -318,6 +318,8 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
     recorded on or off as requested. Injected abort: completed. Nominal without a close-up: the coverage target.
     Close-up, nominal: started once, held to completion, retreat completed. Reserve: if it fired, the run ended on it
     with the retreat completed. Propellant savers with the valve model: less propellant per step than the same
+    combination without them on a nominal flight, no more on an injected-abort flight (the saver acts only during
+    inspection); on every vehicle, no more delta-v per step than the same
     combination without them, on the same seed.
     """
     by_key = {(f.features, f.seed): f for f in flights}
@@ -380,7 +382,11 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
                 reasons.append(f"{saver}: delta-v {dv * 1e3:.3f} mm/s per step is above {twin_dv * 1e3:.3f} without it")
             if "valves" in flight.features:
                 rate, twin_rate = propellant_rate(reading), propellant_rate(readings[twin.name])
-                if not rate < twin_rate:
+                # The saver acts only during inspection, which an injected abort ends on its first step: there it
+                # must not cost more; on a nominal flight it must save.
+                if flight.abort and not rate <= twin_rate:
+                    reasons.append(f"{saver}: {rate * 1e6:.3f} mg/step is above {twin_rate * 1e6:.3f} mg/step without it")
+                elif not flight.abort and not rate < twin_rate:
                     reasons.append(f"{saver}: {rate * 1e6:.3f} mg/step is not below {twin_rate * 1e6:.3f} mg/step without it")
         for feature in POINTING_FEATURES:
             if feature not in flight.features:

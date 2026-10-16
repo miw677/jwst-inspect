@@ -657,6 +657,19 @@ def test_matrix_judge_checks_each_feature_with_the_others_on(tmp_path, short_rec
                                               for f in (ideal_saver, parked)}}, flights)
     assert "saver: delta-v" in " ".join(judged[ideal_saver.name]["reasons"])
     assert "never returned to inspection" in " ".join(judged[parked.name]["reasons"])
+    # The saver acts only during inspection, which an injected abort ends at once: there it may equal its twin but
+    # not exceed it; on a nominal flight equal is not enough.
+    abort_saver = next(f for f in flights if f.features == ("valves", "saver") and f.abort)
+    nominal_saver = next(f for f in flights if f.features == ("valves", "saver") and not f.abort)
+    for used, green in ((0.03, True), (0.031, False)):
+        _matrix_run(tmp_path / f"abort{used}", abort_saver, used=used, dv=0.05)
+        judged = runs.judge_matrix({**readings, abort_saver.name: runs.read_run(
+            tmp_path / f"abort{used}" / abort_saver.name, step_events=True)}, flights)
+        assert judged[abort_saver.name]["green"] is green, judged[abort_saver.name]
+    _matrix_run(tmp_path / "equal", nominal_saver, used=0.03, dv=0.05)
+    judged = runs.judge_matrix({**readings, nominal_saver.name: runs.read_run(
+        tmp_path / "equal" / nominal_saver.name, step_events=True)}, flights)
+    assert "is not below" in " ".join(judged[nominal_saver.name]["reasons"])
 
 
 def test_matrix_launcher_end_to_end_with_a_fake_site(tmp_path, short_recipe, monkeypatch):

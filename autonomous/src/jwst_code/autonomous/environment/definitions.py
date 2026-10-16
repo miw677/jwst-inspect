@@ -449,7 +449,8 @@ class ScriptedControllerConfig:
 
     # Propellant saving (D.6 follow-up), 0 = off. During inspection, while the velocity error is below
     # velocity_deadband_mps the controller commands no thrust and coasts, instead of pulsing valves against errors
-    # they cannot resolve; with it set, thrust also saturates as a vector, keeping the requested direction.
+    # they cannot resolve. (It no longer switches the ideal vehicle to vector saturation: there it never coasts, and
+    # that switch alone cost up to 1.2 % more delta-v with a close-up, in the 2026-10-15 variation matrix.)
     # (An attitude deadband and a coasting standoff band were removed on 2026-10-15: measured in the variation matrix,
     # neither saved propellant; see interface.run_config.REMOVED_SCRIPTED_FIELDS.)
     velocity_deadband_mps: float = 0.0

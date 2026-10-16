@@ -193,6 +193,17 @@ def test_scheduled_trigger_waits_for_inspection():
     assert started == [15] and int(env._close_up_trigger_step[0]) == -1
 
 
+def test_a_due_scheduled_abort_goes_before_a_scheduled_close_up():
+    # Both wait for the first INSPECT step; the close-up must not hold the injected abort back (2026-10-15 valve
+    # flight: the abort fired 23,800 steps late and did not complete).
+    env = InspectionEnvironment(replace(BASE, close_up_trigger_step=1, abort_trigger_step=1))
+    env.reset(seed=7)
+    rows, phases, _ = fly(env, state(), steps=200, stop_at_orbit=False)
+    triggered = [i for i, r in enumerate(rows) if r["abort_trigger_event"]]
+    assert triggered and not any(r["close_up_started_event"] for r in rows[:triggered[0] + 1])
+    assert "outer_orbit" in phases and not any(r["close_up_started_event"] for r in rows)
+
+
 def test_continue_inspection_ends_the_close_up():
     env = inspecting()
     supplied = state()

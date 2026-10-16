@@ -173,12 +173,13 @@ def test_velocity_deadband_acts_only_during_inspection_so_maneuvers_can_settle(m
     assert torch.count_nonzero(controller.act(small_drift, inspection_enabled=False)[0, :3]) > 0
 
 
-def test_saver_saturates_force_as_a_vector_keeping_its_direction(monkeypatch):
-    # Per-axis clipping turns a saturated (1.0, 0.2, 0) request into a diagonal (1, 1, 0) thrust.
+def test_saver_leaves_the_ideal_vehicles_saturation_unchanged(monkeypatch):
+    # The ideal vehicle never coasts under the deadband; switching its saturation to a vector alone cost up to 1.2 %
+    # more delta-v with a close-up (2026-10-15 variation matrix), so the saver leaves it per-axis like the default.
     default = _force(ScriptedControllerConfig(), (1.0, 0.2, 0.0), monkeypatch)
     saver = _force(ScriptedControllerConfig(velocity_deadband_mps=0.002), (1.0, 0.2, 0.0), monkeypatch)
     torch.testing.assert_close(default, torch.tensor([1.0, 1.0, 0.0], dtype=default.dtype))
-    torch.testing.assert_close(saver, torch.tensor([1.0, 0.2, 0.0], dtype=saver.dtype))
+    torch.testing.assert_close(saver, default)
 
 
 def test_deadband_setting_is_validated_and_reaches_the_run_config():

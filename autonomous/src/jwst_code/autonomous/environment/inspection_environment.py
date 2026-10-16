@@ -527,9 +527,15 @@ class InspectionEnvironment:
         return refused
 
     def _start_scheduled_close_up(self, state: TargetRelativeState) -> None:
-        """Fire a scheduled close-up at the first INSPECT step at or after close_up_trigger_step."""
+        """Fire a scheduled close-up at the first INSPECT step at or after close_up_trigger_step.
+
+        A scheduled abort that is already due goes first: both wait for the first INSPECT step, and a close-up started
+        on that step would hold the abort back until the flight returned to inspection (measured 2026-10-15 on the
+        valve vehicle: the abort fired 23,800 steps late and could not complete in the flight).
+        """
+        abort_due = (self._abort_trigger_step >= 0) & (self.step_count >= self._abort_trigger_step) & ~self._abort_requested
         due = ((self._close_up_trigger_step >= 0) & (self.step_count >= self._close_up_trigger_step)
-               & (self._phase == MissionPhase.INSPECT) & ~self._close_up_active)
+               & (self._phase == MissionPhase.INSPECT) & ~self._close_up_active & ~abort_due)
         if due.any():
             self._begin_close_up(due, state)
             self._close_up_trigger_step[due] = -1
