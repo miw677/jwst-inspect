@@ -459,7 +459,9 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert recipe.CAMPAIGNS["regions"].flights()[0].survey_mode == "regions" and len(recipe.CAMPAIGNS["regions"].flights()) == 200
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["close-up", "cw", "delays", "regions", "roman"]
+    assert sorted(recipe.CAMPAIGNS) == ["all-features", "close-up", "cw", "delays", "regions", "roman"]
+    assert recipe.CAMPAIGNS["all-features"].gate and not any(c.gate for n, c in recipe.CAMPAIGNS.items() if n != "all-features")
+    assert recipe.CAMPAIGNS["all-features"].survey_mode == "regions" and "--close-up-at-step" in recipe.CAMPAIGNS["all-features"].extra_args
     assert recipe.CAMPAIGNS["close-up"].reference is None
     from interface.run_config import apply_to_args
     from launchers.run_autonomous import build_parser
@@ -493,6 +495,33 @@ def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, sho
     summary = (tmp_path / "team" / "abc1234_campaign-cw" / "summary.md").read_text()
     assert "# Campaign `cw`" in summary and "| coverage |" in summary and "MEASURED" in summary
     assert site.plan_checks == 1                                          # one scene, one plan
+
+
+def test_a_gate_campaign_is_judged_on_the_gate_over_all_its_episodes(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
+    monkeypatch.setattr(recipe, "GATE_EPISODES", 6)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--campaign", "all-features", "--reference", str(tmp_path / "none"),
+                             "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    assert code == 0 and status["verdict"] == "GREEN", "\n".join(logs)
+    block = status["campaign"]["gate"]["scenes"]["jwst"]
+    assert block["gate_green"] and block["episodes"] == 6 and block["abort_episode_count"] == 1
+    assert any("gate over the campaign, jwst: GREEN (6 episodes" in line for line in logs)
+    summary = (tmp_path / "team" / "abc1234_campaign-all-features" / "summary.md").read_text()
+    assert "**Gate over the campaign, jwst: GREEN**" in summary
+    # Too few episodes for the bar, and a close-up flight that never went back to inspecting, each turn it RED.
+    root = Path(status["output_root"])
+    flights = recipe.CAMPAIGNS["all-features"].flights()
+    monkeypatch.setattr(recipe, "GATE_EPISODES", 7)
+    assert "episode_count" in " ".join(runs.judge_campaign_gate(root, flights)["reasons"])
+    monkeypatch.setattr(recipe, "GATE_EPISODES", 6)
+    _patch_episode(root / "jwst-050" / "episodes.csv", return_to_inspect_count="0")
+    judged = runs.judge_campaign_gate(root, flights)
+    assert not judged["green"] and "jwst-050: the close-up flight never returned" in " ".join(judged["reasons"])
+    assert report.verdict({**status, "campaign": {**status["campaign"], "gate": judged}})[0] == "RED"
 
 
 def test_campaign_report_without_reference_runs_keeps_the_campaign_numbers():

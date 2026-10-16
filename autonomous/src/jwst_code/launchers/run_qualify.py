@@ -285,6 +285,13 @@ class Qualifier:
         self.status["campaign"]["comparison"] = report.campaign_comparison(campaign_rows, reference_rows) if reference_rows else []
         at_bar = [n for n, r in self.status["levels"]["flights"]["runs"].items() if r["judgement"]["green"]]
         self.say(f"campaign flights complete: {len(at_bar)}/{len(flights)} at the gate's bar; reference runs read: {len(reference_rows)}")
+        if campaign.gate:
+            gate = runs.judge_campaign_gate(self.root, flights)
+            self.status["campaign"]["gate"] = gate
+            for scene, block in gate["scenes"].items():
+                self.say(f"gate over the campaign, {scene}: {'GREEN' if block['gate_green'] else 'RED'} "
+                         f"({block['episodes']} episodes, {block['nominal_episode_count']} nominal, "
+                         f"{block['abort_episode_count']} abort)" + (f"; failed {block['failed_checks']}" if block["failed_checks"] else ""))
         self.checkpoint()
 
     def run_matrix(self) -> None:

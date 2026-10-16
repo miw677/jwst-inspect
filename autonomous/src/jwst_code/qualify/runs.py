@@ -348,6 +348,49 @@ def judge_matrix(readings: dict[str, RunReading], flights: list[recipe.Flight]) 
     return judged
 
 
+def judge_campaign_gate(root: Path, flights: list[recipe.Flight]) -> dict[str, Any]:
+    """The gate over a campaign's episodes, per scene, as the recorder applies it to a merged multi-seed recording.
+
+    Reads each flight's episode summaries (status.json) and mission (manifest.json) and applies the team's gate
+    (autonomous.evaluation.metrics.compute_gate_summary) with at least recipe.GATE_EPISODES episodes and an injected-
+    abort episode required. Every nominal flight with a scheduled close-up must also have returned to inspection.
+    """
+    from autonomous.evaluation.metrics import compute_gate_summary
+
+    result: dict[str, Any] = {"scenes": {}, "reasons": []}
+    for scene in sorted({f.scene for f in flights}):
+        summaries, missions, missing = [], [], []
+        for flight in (f for f in flights if f.scene == scene):
+            status = _read_json(root / flight.directory / "status.json") or {}
+            manifest = _read_json(root / flight.directory / "manifest.json") or {}
+            if status.get("state") != "completed" or not status.get("summaries"):
+                missing.append(flight.name)
+                continue
+            summaries += status["summaries"]
+            missions.append(manifest.get("mission") or {})
+            close_up = int((manifest.get("mission") or {}).get("close_up_trigger_step", -1)) >= 0
+            episode = read_run(root / flight.directory).episode
+            if close_up and not flight.abort and _as_float(episode.get("return_to_inspect_count")) < 1:
+                result["reasons"].append(f"{flight.name}: the close-up flight never returned to inspection")
+        if missing:
+            result["reasons"].append(f"{scene}: {len(missing)} flight(s) without a completed recording: {missing[:5]}")
+        if not summaries:
+            continue
+        gate = compute_gate_summary(summaries, standoff_target_m=float(missions[0]["standoff_m"]),
+                                    min_episodes=recipe.GATE_EPISODES, coverage_target=float(missions[0]["coverage_target"]),
+                                    standoff_fraction_limit=recipe.STANDOFF_MAE_FRACTION, require_abort_episode=True)
+        failed = sorted(name for name, ok in gate["checks"].items() if ok is False)
+        result["scenes"][scene] = {"gate_green": bool(gate["gate_green"]), "episodes": len(summaries), "failed_checks": failed,
+                                   "mean_standoff_mae_m": gate.get("mean_standoff_mae_m"),
+                                   "nominal_episode_count": gate.get("nominal_episode_count"),
+                                   "abort_episode_count": gate.get("abort_episode_count"),
+                                   "nominal_success_rate": gate.get("nominal_success_rate")}
+        if not gate["gate_green"]:
+            result["reasons"].append(f"{scene} gate RED over {len(summaries)} episodes: " + ", ".join(failed))
+    result["green"] = not result["reasons"] and bool(result["scenes"])
+    return result
+
+
 # Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).
 CAMPAIGN_METRICS = (
     ("final_coverage", "coverage", 3), ("time_to_coverage_target_s", "0.95 reached at (s)", 1),

@@ -7,6 +7,7 @@ The numbers here are the team's recorded bar (decisions.md 2026-09-30) and the s
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 # Scene names as the launcher and the evidence folders use them.
@@ -23,6 +24,7 @@ MAX_STEPS = 8000
 ABORT_TRIGGER_STEP = 600
 SURVEY_MODE = "directional"
 STANDOFF_MAE_FRACTION = 0.05
+GATE_EPISODES = int(os.environ.get("GATE_EPISODES", "100"))   # ratified Group 3 knob: episodes the gate needs per scene
 COVERAGE_TARGET = 0.95
 
 # Environment every bounded gate flight carries into sbatch/run_batch.sbatch (the wrapper forwards extra
@@ -124,6 +126,9 @@ class Campaign:
     survey_mode: str = SURVEY_MODE
     note: str = ""
     reference: str | None = None   # a published run folder to compare with instead of the baseline's reference runs
+    # True: the campaign must also pass the gate over its episodes, per scene (GATE_EPISODES or more, the recorded bar),
+    # and every nominal close-up flight must return to inspection; its verdict is then GREEN or RED, not MEASURED.
+    gate: bool = False
 
     def flights(self) -> list[Flight]:
         return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=self.extra_args,
@@ -148,6 +153,15 @@ CAMPAIGNS = {
     "roman": Campaign("roman", ("roman",), note="the Roman scene, Group 1's second pinned target"),
     "close-up": Campaign("close-up", ("jwst",), ("--close-up-at-step", "900"),
                          note="a close-up inspection scheduled at step 900 with hold and retreat (C.4)"),
+    # The 100-seed gate with every optional feature on at once (the matrix's largest combination at the gate's scale),
+    # judged on the gate itself rather than measured.
+    "all-features": Campaign(
+        "all-features", ("jwst",),
+        ("--observation-delay-steps", "2", "--command-delay-steps", "5", "--relative-motion", "cw",
+         "--cw-orbit-period-s", "5554", "--set", "scripted.pointing_rate_feedforward=1.0", "--close-up-at-step", "900"),
+        survey_mode="regions", gate=True,
+        note="every optional feature on at once on the ideal 8 N vehicle: comms delays, CW motion, pointing feedforward, "
+             "a close-up at step 900 and the regions survey, judged on the gate"),
 }
 
 

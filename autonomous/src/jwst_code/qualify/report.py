@@ -34,6 +34,9 @@ def verdict(status: dict[str, Any]) -> tuple[str, list[str]]:
         missing = [n for n, r in flights.items() if r.get("summary", {}).get("state") != "completed"]
         if missing or not flights:
             return "INCOMPLETE", [f"{len(missing)} flight(s) not completed: {missing[:6]}"] if flights else ["no flights"]
+        gate = status["campaign"].get("gate")
+        if gate is not None:   # a campaign judged on the gate (recipe.Campaign.gate)
+            return ("GREEN", []) if gate.get("green") else ("RED", list(gate.get("reasons") or ["gate not evaluated"]))
         return "MEASURED", []
     tests = status.get("levels", {}).get("tests")
     if tests:
@@ -128,6 +131,10 @@ def render_campaign(status: dict[str, Any]) -> str:
               f"`{' '.join(camp.get('extra_args', [])) or '(none)'}`; survey mode `{camp.get('survey_mode')}`; "
               f"{len(status.get('levels', {}).get('flights', {}).get('runs', {}))} flights at the gate's seeds and abort schedule. "
               f"Tree `{ident.get('tree')}`, head `{ident.get('head')}`, started {status.get('started_at')}, finished {status.get('finished_at')}.", ""]
+    for scene, block in (camp.get("gate") or {}).get("scenes", {}).items():
+        lines += [f"**Gate over the campaign, {scene}: {'GREEN' if block['gate_green'] else 'RED'}** ({block['episodes']} episodes: "
+                  f"{block['nominal_episode_count']} nominal, {block['abort_episode_count']} with an injected abort; mean standoff "
+                  f"MAE {_number(block['mean_standoff_mae_m'], 3)} m)" + (f"; failed: {', '.join(block['failed_checks'])}" if block["failed_checks"] else "") + ".", ""]
     comparison = camp.get("comparison") or []
     if comparison:
         lines += [f"**Against the reference runs** `{camp.get('reference')}` ({camp.get('reference_count', 0)} runs, byte-identical to "

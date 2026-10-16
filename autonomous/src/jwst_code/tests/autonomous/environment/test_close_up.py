@@ -444,6 +444,46 @@ def test_a_timed_out_close_up_also_returns_but_a_safety_retreat_stays_out():
     assert "outer_orbit" in phases and "return" not in phases       # the operator decides after a safety retreat
 
 
+def _recorded_episode(tmp_path, before_step=None, steps=5000):
+    """Fly a close-up through the real recorder and return its episodes.csv row and telemetry rows."""
+    args = SimpleNamespace(out_dir=str(tmp_path), run_id="c4", backend="test", gate_min_episodes=1, abort_every=0)
+    env = inspecting()
+    supplied = state()
+    recorder = FlightRunRecorder(args, env.mission_cfg)
+    recorder.begin_episode()
+    assert env.request_flight_command("close_up", supplied)["accepted"]
+    rows, phases, _ = fly(env, supplied, before_step=before_step, recorder=recorder, steps=steps, stop_at_orbit=False)
+    recorder.end_episode()
+    recorder.finish(state="stopped")
+    with (tmp_path / "episodes.csv").open(newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))[-1], rows, phases
+
+
+def test_a_completed_close_up_is_a_nominal_episode_and_its_hold_counts_toward_standoff(tmp_path):
+    # The gate splits nominal from injected-abort episodes; the close-up's planned retreat must not make a nominal
+    # flight an abort episode (on 2026-10-16 every nominal close-up flight failed the gate with no nominal episode).
+    # The close-up gets no exemption: its hold counts toward standoff error like every other inspection step.
+    episode, rows, phases = _recorded_episode(tmp_path)
+    assert phases[-1] == "inspect"
+    assert episode["abort_injected"] == "False" and episode["abort_success"] == "True"
+    assert episode["abort_count"] == "1" and episode["abort_completed_count"] == "1"
+    nominal = [r for r in rows if r["phase"] in ("hold", "inspect", "hover", "complete") and not r["abort_requested"]]
+    assert any(r["close_up_active"] for r in nominal)                  # the hold is among the standoff steps
+    expected = sum(float(r["standoff_error_m"]) for r in nominal) / len(nominal)
+    assert float(episode["standoff_mae_m"]) == pytest.approx(expected, rel=1e-6)
+    assert float(episode["min_range_m"]) > BASE.keepout_m and episode["keepout_violation_count"] == "0"
+
+
+def test_a_safety_retreat_from_a_close_up_is_still_an_abort_episode(tmp_path):
+    def overspeed(k, env, s):
+        if k == 40:
+            s.linear_velocity_mps[0] = torch.tensor([0.0, 1.1 * env.mission_cfg.velocity_limit_mps, 0.0])
+
+    episode, rows, _ = _recorded_episode(tmp_path, before_step=overspeed, steps=4000)
+    assert any(r["close_up_aborted_event"] for r in rows)
+    assert episode["abort_injected"] == "True"
+
+
 def test_close_up_return_can_be_switched_off():
     env = inspecting(replace(BASE, close_up_return=False))
     supplied = state()

@@ -118,6 +118,7 @@ class OnlineEpisodeMetrics:
         self.abort_time = None
         self.active_abort_id = 0
         self.completed_abort_id = 0
+        self.planned_retreats = 0
         self.recovery_ids = set()
         self.completed_recovery_ids = set()
         self.failed_recovery_ids = set()
@@ -290,6 +291,9 @@ class OnlineEpisodeMetrics:
             metrics["abort_count"] += 1
             self.active_abort_id = int(_read_scalar(row, "abort_id", metrics["abort_count"]))
             self.abort_time = metrics["duration_s"]
+            # The retreat that ends a close-up (hold completed, or timed out) is planned, not an injected abort; it
+            # must still complete (abort_success), but it does not make the episode an abort episode.
+            self.planned_retreats += int(_read_flag(row, "close_up_completed_event") or _read_flag(row, "close_up_timeout_event"))
         completed = _read_flag(row, "abort_completed_event" if "abort_completed_event" in row else "abort_success")
         if completed and self.active_abort_id > self.completed_abort_id:
             metrics["abort_completed_count"] += 1
@@ -297,8 +301,8 @@ class OnlineEpisodeMetrics:
             response = metrics["duration_s"] - self.abort_time
             previous = metrics["abort_response_time_s"]
             metrics["abort_response_time_s"] = max(previous, response) if math.isfinite(previous) else response
-        metrics["abort_injected"] = metrics["abort_count"] > 0
-        metrics["abort_success"] = metrics["abort_injected"] and metrics["abort_count"] == metrics["abort_completed_count"]
+        metrics["abort_injected"] = metrics["abort_count"] - self.planned_retreats > 0
+        metrics["abort_success"] = metrics["abort_count"] > 0 and metrics["abort_count"] == metrics["abort_completed_count"]
         metrics["return_to_inspect_count"] += int(_read_flag(row, "return_completed_event"))
 
     def set_outcome(self, status, reason=None):
