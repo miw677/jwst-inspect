@@ -30,7 +30,15 @@ def pytest_configure(config):
     explicit = config.getoption("test_run_root") or os.environ.get("JWST_TEST_RUN_ROOT")
     output = (TestOutput(Path(explicit).expanduser().resolve()) if explicit
               else TestOutput.named(config.getoption("test_purpose")))
-    output.prepare(fresh=not explicit)
+    try:
+        output.prepare(fresh=not explicit)
+    except OSError as error:
+        if explicit:
+            raise
+        # Off the workstation the shared default root (/data/scratch/<user>/jwst_output on Linux) usually does not
+        # exist and cannot be created; keep the same session layout under the package's ignored output folder.
+        output = TestOutput.named(config.getoption("test_purpose"), parent=ROOT / "output" / "test").prepare(fresh=True)
+        config._jwst_test_output_fallback = f"{type(error).__name__}: {error}"
     config._jwst_test_output = output
     config._jwst_started_at = time.time()
     if not config.option.basetemp:
@@ -57,6 +65,10 @@ def pytest_sessionfinish(session, exitstatus):
 
 def pytest_terminal_summary(terminalreporter):
     terminalreporter.write_line(f"Test output: {terminalreporter.config._jwst_test_output.root}")
+    fallback = getattr(terminalreporter.config, "_jwst_test_output_fallback", None)
+    if fallback:
+        terminalreporter.write_line(f"Test output fallback: the default root was not writable ({fallback}); "
+                                    "set JWST_OUTPUT_ROOT to choose another location.")
 
 
 @pytest.fixture

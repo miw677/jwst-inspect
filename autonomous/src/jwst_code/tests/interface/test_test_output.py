@@ -88,6 +88,26 @@ def test_real_pytest_routes_defaults_and_honors_explicit_paths(tmp_path, explici
         assert not (session / "reports/pytest.xml").exists()
 
 
+def test_unwritable_default_root_falls_back_to_the_package_output_folder(tmp_path):
+    """Off the workstation /data/scratch does not exist; pytest must still run, under the package's output folder."""
+    package = Path(__file__).resolve().parents[2]
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "conftest.py").write_text((package / "tests/conftest.py").read_text(), encoding="utf-8")
+    (suite / "test_probe.py").write_text("def test_probe():\n    assert True\n", encoding="utf-8")
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where the output root should be")       # mkdir below it fails like a missing /data
+    args = [str(suite), "-q", "--rootdir", str(suite)]
+    code = f"import sys; sys.path={sys.path!r}; import pytest; raise SystemExit(pytest.main({args!r}))"
+    result = subprocess.run([sys.executable, "-B", "-c", code], cwd=package, capture_output=True, text=True, timeout=45,
+                            env={**os.environ, "PYTEST_ADDOPTS": "", "JWST_OUTPUT_ROOT": str(blocked / "jwst_output"),
+                                 "JWST_TEST_RUN_ROOT": ""})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Test output fallback" in result.stdout and "JWST_OUTPUT_ROOT" in result.stdout
+    sessions = list((tmp_path / "output" / "test").glob("*_unit_*"))     # conftest's ROOT is the suite's parent here
+    assert len(sessions) == 1 and (sessions[0] / "reports/pytest_result.json").is_file()
+
+
 @pytest.mark.parametrize("structured", [False, True])
 def test_publication_keeps_flat_team_contract_for_both_layouts(tmp_path, structured):
     source, target = tmp_path / "source", tmp_path / "published"
