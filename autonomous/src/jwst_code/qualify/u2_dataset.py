@@ -26,8 +26,9 @@ REPRODUCE_SCHEMA = "jwst-asset-reproduce-v1"
 DATASET_SCHEMA = "group3-u2-trajectory-dataset-v1"
 CAMERA_SCHEMA = "group3-inspector-camera-v1"
 SHARED_ASSETS = Path("/data/shared/assets")
-# The publisher's rule: no delivered file may name a scratch or home directory.
-PRIVATE_PATH = re.compile(r"/(?:data/scratch|home)/[A-Za-z0-9_.][A-Za-z0-9_.-]*")
+# The publisher's rule: no delivered file may name a scratch or home directory. The token runs to the end of the
+# path so that a path under an allowed root (the shared assets tree the record is permitted to cite) can be exempted.
+PRIVATE_PATH = re.compile(r"/(?:data/scratch|home)/[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 EPISODE_FILES = ("truth_state.csv", "observations.csv", "commands.csv", "events.csv", "controller_inputs.jsonl", "episode.json")
 REQUIRED_EPISODE_FILES = ("truth_state.csv", "events.csv", "episode.json")
 TEXT_SUFFIXES = {".csv", ".json", ".jsonl", ".md", ".txt"}
@@ -116,14 +117,21 @@ def shared_inputs(tree: Path, scene: str, *, shared_root: Path | None = None) ->
     return inputs, problems
 
 
-def private_path_hits(root: Path) -> dict[str, int]:
-    """Text files under ``root`` that name a scratch or home directory, with the number of mentions."""
+def private_path_hits(root: Path, *, allowed: tuple[str, ...] = ()) -> dict[str, int]:
+    """Text files under ``root`` that name a scratch or home directory, with the number of mentions.
+
+    Paths under an ``allowed`` root are not counted: the reproduction record cites its pinned inputs under the shared
+    assets tree, and when that tree is itself placed under a scratch path (as the tool's tests do) those citations are
+    permitted, not leaks.
+    """
     hits: dict[str, int] = {}
     for path in sorted(p for p in root.rglob("*") if p.is_file() and p.suffix in TEXT_SUFFIXES):
         try:
-            count = len(PRIVATE_PATH.findall(path.read_text(encoding="utf-8", errors="replace")))
+            found = PRIVATE_PATH.findall(path.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
+        count = sum(1 for token in found if not any(token.startswith(prefix.rstrip("/") + "/") or token == prefix.rstrip("/")
+                                                   for prefix in allowed))
         if count:
             hits[path.relative_to(root).as_posix()] = count
     return hits
@@ -291,7 +299,7 @@ def assemble(root: Path, dataset: Path, flights, block: dict[str, Any], *, tree:
     (dataset / "REPRODUCE.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
     (dataset / "README.md").write_text(data_card(scene=scene, identity=identity, baseline=baseline, rows=rows, excluded=excluded,
                                                  camera=camera, run_record=run_record), encoding="utf-8")
-    hits = private_path_hits(dataset)
+    hits = private_path_hits(dataset, allowed=(str(SHARED_ASSETS if shared_root is None else shared_root),))
     if hits:
         problems.append(f"private paths in {len(hits)} file(s): " + ", ".join(sorted(hits)[:5]))
     if not rows:

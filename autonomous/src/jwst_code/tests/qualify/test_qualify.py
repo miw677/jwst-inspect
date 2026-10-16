@@ -610,6 +610,12 @@ def test_u2_export_assembles_the_group2_dataset(tmp_path, short_recipe, monkeypa
     # A private path anywhere in the dataset is a problem the verdict reports: the publisher would refuse it.
     (dataset / "flights/jwst-051/events.csv").write_text("episode_id,detail\n1,/data/scratch/someone/run\n")
     assert u2_dataset.private_path_hits(dataset) == {"flights/jwst-051/events.csv": 1}
+    # Inputs cited under the shared assets root are permitted even when that root itself lives under a scratch path
+    # (the workstation's pytest sessions do), while any other scratch or home path still counts.
+    (dataset / "flights/jwst-051/events.csv").write_text(
+        "episode_id,detail\n1,/data/scratch/u/shared/assets/scene.usda\n2,/data/scratch/u/other/run\n3,/home/u/x\n")
+    assert u2_dataset.private_path_hits(dataset, allowed=("/data/scratch/u/shared/assets",)) == {"flights/jwst-051/events.csv": 2}
+    assert u2_dataset.private_path_hits(dataset) == {"flights/jwst-051/events.csv": 3}
     status["u2_export"]["problems"] = ["private paths in 1 file(s): flights/jwst-051/events.csv"]
     assert report.verdict(status) == ("RED", ["u2 export: private paths in 1 file(s): flights/jwst-051/events.csv"])
 
