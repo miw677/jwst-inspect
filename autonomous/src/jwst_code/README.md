@@ -612,6 +612,10 @@ also need matching interface checks; adding a policy should not require copying 
 
 Tests follow the source structure under `tests/autonomous/`, `tests/interface/`, `tests/launchers/` and
 `tests/sbatch/`, with cross-module checks in `tests/integration/`.
+New pytest and qualification artifacts use `jwst_output/test/<UTC time>_<purpose>_<id>/`, split into
+`reports/`, `runs/`, `logs/` and `tmp/`. `interface/test_output.py` owns the layout; `tests/conftest.py`
+configures pytest defaults; `launchers/run_test.py` wraps ad-hoc commands. See HOW_TO_USE for overrides.
+Useful historical records remain in place; `old_output/` is only for confirmed obsolete artifacts.
 
 ## 5. Start and use the package
 

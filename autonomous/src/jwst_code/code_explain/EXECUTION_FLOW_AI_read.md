@@ -1,5 +1,15 @@
 # JWST Autonomous — Execution Flow and Output Reference
 
+## Test output flow
+
+Pytest -> `tests/conftest.py` -> `interface/test_output.py` -> `jwst_output/test/<UTC time>_<purpose>_<id>/`.
+Qualification uses the same layout: reports for status/summary/JUnit/plans; runs for flights/CLI; logs for
+output; tmp for wrappers/fixtures. Publication keeps the existing flat team format. Ad-hoc checks use
+`launchers/run_test.py`; the child sees runs as `JWST_OUTPUT_ROOT` and tmp as its temporary directory.
+Explicit producer paths still win. Normal Dashboard/CLI task storage and history lookup do not change.
+`old_output/` archives confirmed obsolete artifacts only.
+
+
 ## Configuration parity correction — 2026-10-15
 
 `isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before

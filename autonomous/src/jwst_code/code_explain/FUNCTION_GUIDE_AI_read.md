@@ -1,5 +1,16 @@
 # JWST Code Structure and Function Guide
 
+## Test artifact paths
+
+`interface/test_output.py` owns `TestOutput.named` (read-only unique path selection) and `prepare`
+(directory creation; fresh invocations refuse collisions). It does not change normal `TaskStorage` paths.
+`tests/conftest.py` configures default pytest XML/log/cache/temp locations and writes the final exit status.
+Explicit pytest paths stay authoritative. `launchers/run_test.py:main` wraps an ad-hoc command with isolated
+output/temp environment, console logging and an exit-status receipt. `Qualifier` uses the same layout;
+its Slurm tests join the session using standard pytest flags. `qualify/report.py:publish` accepts new and
+old layouts while preserving flat team publication. Gates, recipes, histories and flight schemas are unchanged.
+
+
 ## Configuration parity correction — 2026-10-15
 
 `isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before

@@ -206,10 +206,14 @@ def write_status(output_root: Path, status: dict[str, Any]) -> Path:
 def publish(output_root: Path, destination: Path, *, execute: Callable | None = None) -> Path:
     """Copy the small files of every run plus latest.json and summary.md to the team folder, group-readable."""
     destination.mkdir(parents=True, exist_ok=True)
+    # Preserve the team's flat published contract and accept earlier flat scratch results too.
+    structured = (output_root / "reports/latest.json").is_file()
+    reports = output_root / "reports" if structured else output_root
+    runs = output_root / "runs" if structured else output_root
     for name in ("latest.json", "summary.md"):
-        if (output_root / name).is_file():
-            shutil.copy2(output_root / name, destination / name)
-    for run_dir in sorted(p for p in output_root.iterdir() if p.is_dir()):
+        if (reports / name).is_file():
+            shutil.copy2(reports / name, destination / name)
+    for run_dir in sorted(p for p in runs.iterdir() if p.is_dir()):
         target = destination / run_dir.name
         copied = False
         for name in SMALL_FILES:
@@ -219,8 +223,11 @@ def publish(output_root: Path, destination: Path, *, execute: Callable | None = 
                 copied = True
         if not copied and run_dir.name == "logs":
             shutil.copytree(run_dir, target, dirs_exist_ok=True)
-    for log in output_root.glob("*.log"):
+    logs = output_root / "logs" if structured else output_root
+    for log in logs.glob("*.log"):
         shutil.copy2(log, destination / log.name)
+    if structured and (logs / "cli").is_dir():
+        shutil.copytree(logs / "cli", destination / "cli", dirs_exist_ok=True)
     run_command(["chgrp", "-R", TEAM_GROUP, str(destination)], execute=execute)
     run_command(["chmod", "-R", "g+rX,o-rwx", str(destination)], execute=execute)
     return destination

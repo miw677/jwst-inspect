@@ -9,8 +9,55 @@ import os
 import pytest
 import shutil
 import subprocess
+import secrets
+import time
+
+from autonomous.evaluation.artifact_io import atomic_json
+from interface.test_output import TestOutput
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def pytest_addoption(parser):
+    group = parser.getgroup("test outputs")
+    group.addoption("--test-purpose", default="unit", help="Purpose used in the automatic test folder name.")
+    group.addoption("--test-run-root", help="Existing test session to join (used by qualification).")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    """Route default pytest artifacts before its JUnit, logging and cache plugins initialize."""
+    explicit = config.getoption("test_run_root") or os.environ.get("JWST_TEST_RUN_ROOT")
+    output = (TestOutput(Path(explicit).expanduser().resolve()) if explicit
+              else TestOutput.named(config.getoption("test_purpose")))
+    output.prepare(fresh=not explicit)
+    config._jwst_test_output = output
+    config._jwst_started_at = time.time()
+    if not config.option.basetemp:
+        # pytest clears basetemp: always give it a new child, never the session's own tmp directory.
+        config.option.basetemp = str(output.tmp / f"pytest_{secrets.token_hex(4)}")
+    if hasattr(config.option, "xmlpath") and not config.option.xmlpath:
+        config.option.xmlpath = str(output.reports / "pytest.xml")
+    if (config.pluginmanager.hasplugin("logging") and not config.getoption("log_file", default=None)
+            and not config.getini("log_file")):
+        config.option.log_file = str(output.logs / "pytest.log")
+    overrides = config.getoption("override_ini", default=[]) or []
+    if not any(item.startswith("cache_dir=") for item in overrides):
+        config.inicfg["cache_dir"] = str(output.tmp / "pytest_cache")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Keep the final outcome beside JUnit, including interrupted or failed collection."""
+    output = session.config._jwst_test_output
+    atomic_json(output.reports / "pytest_result.json", {
+        "exit_code": int(exitstatus), "tests_collected": session.testscollected,
+        "tests_failed": session.testsfailed, "elapsed_s": time.time() - session.config._jwst_started_at,
+    })
+
+
+def pytest_terminal_summary(terminalreporter):
+    terminalreporter.write_line(f"Test output: {terminalreporter.config._jwst_test_output.root}")
+
 
 @pytest.fixture
 def manager(tmp_path,monkeypatch):

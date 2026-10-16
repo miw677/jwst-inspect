@@ -1,5 +1,11 @@
 # Where to look: a task-oriented index of the Group 3 code base for agents
 
+Test artifacts: `interface/test_output.py` owns the personal test-session layout;
+`tests/conftest.py` routes pytest defaults, and `launchers/run_test.py` wraps ad-hoc checks.
+Qualification uses the same reports/runs/logs/tmp folders and preserves team publication.
+Normal task/history storage remains in `interface/task_storage.py`. Usage and overrides: HOW_TO_USE.
+
+
 ## Configuration parity correction — 2026-10-15
 
 `isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before

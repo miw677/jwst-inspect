@@ -175,11 +175,20 @@ def bash_wrap(script: str) -> str:
     return f"bash -c {shlex.quote(script)}"
 
 
-def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, job_name: str = "qualify-tests") -> list[str]:
+def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, job_name: str = "qualify-tests",
+                   test_root: Path | None = None) -> list[str]:
     """The package test suite on the CPU lane; the log keeps pytest's full output."""
     script = (f"source {shlex.quote(activate)} && cd {shlex.quote(str(tree / 'autonomous/src/jwst_code'))} && "
               f"echo \"head=$(git rev-parse --short HEAD) modified=$(git status --short | wc -l)\" && "
               f"python -B -m pytest -q -p no:cacheprovider")
+    if test_root is not None:
+        # Standard pytest options also work when --tree points at a checkout predating our conftest hook.
+        test_root = test_root.resolve()
+        prefix = f"JWST_TEST_RUN_ROOT={shlex.quote(str(test_root))} "
+        script = script.replace("python -B -m pytest", prefix + "python -B -m pytest")
+        script += (f" --basetemp {shlex.quote(str(test_root / 'tmp/pytest'))}"
+                   f" --junitxml {shlex.quote(str(test_root / 'reports/pytest.xml'))}"
+                   f" --log-file {shlex.quote(str(test_root / 'logs/pytest.log'))}")
     return ["sbatch", "--parsable", "-p", TESTS_PARTITION, "-c", "4", "--mem=8G", "-t", "00:40:00",
             f"--job-name={job_name}", f"--output={log_path}", "--wrap", bash_wrap(script)]
 

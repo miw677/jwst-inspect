@@ -68,12 +68,14 @@ def _json_or_text(stdout: str) -> Any:
 
 
 def run_cli_checks(tree: Path, output_root: Path, *, execute: Callable | None = None, flight: bool = False,
-                   activate: str = DEFAULT_ACTIVATE) -> dict[str, Any]:
+                   activate: str = DEFAULT_ACTIVATE, log_root: Path | None = None) -> dict[str, Any]:
     """Run every check in its own CPU step; stop at the first failure so a broken CLI does not spawn a flight."""
     results: dict[str, Any] = {"checks": [], "state": "green"}
     output_root.mkdir(parents=True, exist_ok=True)
+    log_root = log_root if log_root is not None else output_root
+    log_root.mkdir(parents=True, exist_ok=True)
     for check in cli_checks(tree, output_root, flight=flight):
-        log_path = output_root / f"{check['name']}.log"
+        log_path = log_root / f"{check['name']}.log"
         argv = cpu_step_argv(check["script"], log_path, activate=activate, minutes=check.get("minutes", 10),
                              job_name=f"qualify-cli-{check['name']}")
         completed = run_command(argv, execute=execute)

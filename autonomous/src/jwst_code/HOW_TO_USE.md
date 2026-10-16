@@ -1134,6 +1134,41 @@ flight status is published; it does not shorten a flight that has started. Compl
 remain saved. Reuse the saved teacher or dataset when restarting a later stage.
 
 
+### Test output folders
+
+Normal Scripted, BC, PPO and Group 2 outputs keep their existing structure. New development tests use
+`/data/scratch/<account>/jwst_output/test/<UTC date_time>_<purpose>_<id>/`; `JWST_OUTPUT_ROOT` still
+selects the personal root. Windows defaults to this package's `output/test/`.
+
+- `reports/`: test summaries, JUnit XML, verification receipts and qualification plans.
+- `runs/`: generated flight, model and capture fixtures, preserving each producer's internal format.
+- `logs/`: pytest logging and test-command console output.
+- `tmp/`: pytest fixtures, caches and generated job scripts.
+
+Ordinary pytest automatically uses this layout. The purpose defaults to `unit`; qualification uses
+`qualify_<head>` (plus the campaign name). An optional short label describes a focused check:
+
+```bash
+python -B -m pytest -q tests/interface/test_task_storage.py --test-purpose cli_dashboard
+```
+
+For an ad-hoc CPU command, this wrapper captures its console and exit status. The child sees the test's
+`runs/` as `JWST_OUTPUT_ROOT`, and its temporary environment variables point to `tmp/`:
+
+```bash
+python -B -m launchers.run_test --purpose cli_dashboard -- python -B -m launchers.run_cli --local --list
+```
+
+Native/GPU tests still need the usual Slurm allocation; this wrapper does not allocate hardware.
+Scripts requiring `--output`/`--out-dir` must explicitly use the test's `runs/` path. Explicit pytest
+`--basetemp`, `--junitxml`, `--log-file`, cache settings and qualification `--scratch` remain authoritative.
+The wrapper's `--output-root` selects the parent of test sessions; pytest's `--test-run-root` joins an
+existing session. Each default invocation has its own suffix; previous results are never cleared.
+
+Existing useful test/flight records stay where they are, including older validation folders. Only confirmed
+obsolete uploads and disposable working files are archived under `old_output/`, retaining original relative
+names and a move receipt. Runtime dependencies and active files are not archive candidates.
+
 ### 2.9 Safety reports and the R2P gap
 
 `launchers.run_report` turns saved flights into a report. It reads only `metrics/episodes.csv`,
@@ -1203,8 +1238,9 @@ python -m launchers.run_qualify --level 3 --dry-run  # print every command, subm
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (~5 h)
 ```
 
-Outputs land in `/data/scratch/<you>/jwst_output/qualify/<head>_<time>/` (`latest.json`, `summary.md`, one directory per
-flight); the small files are copied to `/data/groups/autonomous/runs/qualify/<head>/` unless `--no-publish`.
+Outputs land in `/data/scratch/<you>/jwst_output/test/<UTC time>_qualify_<head>_<id>/`.
+`reports/` holds `latest.json`, `summary.md` and plans; `runs/` holds flights and CLI results;
+`logs/` holds console logs; `tmp/` holds wrappers and pytest working files; the small files are copied to `/data/groups/autonomous/runs/qualify/<head>/` unless `--no-publish`.
 The verdict is GREEN, RED or INCOMPLETE (exit code 0, 1, 2). Open a merge request only with a green run of its
 head, and link the published folder. Details and the baseline rule: `qualify/README.md`.
 

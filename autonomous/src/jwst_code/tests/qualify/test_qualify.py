@@ -389,6 +389,7 @@ def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--dry-run", "--scratch", str(tmp_path / "scratch")], execute=site)
     assert code == 0
     assert not any(a[0] in ("sbatch", "srun") for a in site.calls)
+    assert not (tmp_path / "scratch").exists()
     out = capsys.readouterr().out
     assert "would run" in out and "sbatch" in out and "nothing was submitted" in out
 
@@ -398,7 +399,7 @@ def test_qualifier_uses_shared_output_root_and_preserves_explicit_scratch(tmp_pa
     monkeypatch.setenv("JWST_OUTPUT_ROOT", str(shared))
     args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--dry-run"])
     qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path))
-    assert qualifier.root.parent == shared / "qualify"
+    assert qualifier.root.parent == shared / "test"
     args.scratch = str(tmp_path / "explicit")
     assert run_qualify.Qualifier(args, execute=FakeSite(tmp_path)).root.parent == tmp_path / "explicit"
 
@@ -417,8 +418,14 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
-    status_path = next((tmp_path / "scratch").glob("*/latest.json"))
+    status_path = next((tmp_path / "scratch").glob("*/reports/latest.json"))
     status = json.loads(status_path.read_text())
+    root = status_path.parent.parent
+    assert all((root / name).is_dir() for name in ("reports", "runs", "logs", "tmp"))
+    assert (root / "runs/jwst-050/telemetry.csv").is_file()
+    assert (root / "logs/tests.log").is_file()
+    assert (root / "tmp/flight.sbatch").is_file()
+    assert not (root / "tests.log").exists()
     assert status["levels"]["tests"]["state"] == "green" and status["levels"]["tests"]["passed"] == 1858
     assert status["levels"]["cli"]["state"] == "green" and len(status["levels"]["cli"]["checks"]) == 3
     flights = status["levels"]["flights"]["runs"]
@@ -442,7 +449,7 @@ def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, mo
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "1", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
-    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
     assert status["verdict"] == "GREEN" and "publish_error" in status and "published" not in status
     assert any("publish failed" in line for line in logs)
 
@@ -482,7 +489,9 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
 
 
 @pytest.mark.parametrize("reference_source", ["explicit", "campaign", "baseline"])
-def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, short_recipe, monkeypatch, reference_source):
+@pytest.mark.parametrize("structured_reference", [False, True])
+def test_campaign_measures_a_capability_against_the_reference_runs(
+        tmp_path, short_recipe, monkeypatch, reference_source, structured_reference):
     monkeypatch.setattr(recipe, "GATE_SEEDS", tuple(range(50, 56)))        # six seeds: 50 nominal ... 54 abort
     reference = tmp_path / "reference"
     # Exercise the merged precedence: explicit CLI > campaign reference > baseline reference.
@@ -493,7 +502,7 @@ def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, sho
     monkeypatch.setattr(run_qualify, "reference_runs", lambda _: str(
         reference if reference_source == "baseline" else tmp_path / "unused_baseline"))
     for f in recipe.CAMPAIGNS["valves"].flights():
-        fly(reference / f.name, seed=f.seed, abort=f.abort)
+        fly((reference / "runs" if structured_reference else reference) / f.name, seed=f.seed, abort=f.abort)
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
@@ -502,7 +511,7 @@ def test_campaign_measures_a_capability_against_the_reference_runs(tmp_path, sho
                              "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 0, "\n".join(logs)
-    status = json.loads(next((tmp_path / "scratch").glob("*/latest.json")).read_text())
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
     assert status["verdict"] == "MEASURED" and status["campaign"]["name"] == "valves" and status["campaign"]["reference_count"] == 6
     assert Path(status["campaign"]["reference"]) == reference
     flights = status["levels"]["flights"]["runs"]
