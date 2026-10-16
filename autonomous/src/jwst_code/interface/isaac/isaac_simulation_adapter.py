@@ -19,6 +19,7 @@ from autonomous.environment.flight_loop import run_inspection
 from autonomous.evaluation.recorder import FlightRunRecorder
 from interface.policy_registry import load_policy_module
 from interface.flight_control import FlightControl
+from interface.task_storage import group2_run_paths
 from interface.isaac.isaac_learning import FlightLearningHooks, prepare_learning_arguments
 from interface.isaac.isaac_camera_display import (
     capture_viewport_frame, select_overview_camera, warmup_overview_steps,
@@ -169,10 +170,8 @@ class _IsaacFlightRun:
             from interface.isaac.isaac_flight_controls import IsaacFlightControls
             self.flight_panel = IsaacFlightControls(self.control, config=self.run_config, session=self.session)
         self.recorder = FlightRunRecorder(self.args, self.environment.mission_cfg)
-        core = getattr(self.environment, "task", None)
-        planner = getattr(core, "segment_planner", None)
-        if planner is not None:
-            self.recorder.record_surface_samples(core.surface_survey.geometry, planner)
+        from autonomous.environment.flight_loop import record_inspection_artifacts
+        record_inspection_artifacts(self.environment, self.recorder)
         self.learning.start_recording(
             self.controller, self.recorder, self.run_config, mission=self.environment.mission_cfg,
         )
@@ -473,12 +472,13 @@ def run_interactive_session(args, config, application, run_flight):
             from interface.run_config import REWARD_RANGES
             fresh = vars(args).copy()
             for key in (*CONTROL_PARAMETERS, *("reward_" + name for name in REWARD_RANGES),
-                        "inspection_target", "inspection_mode", "segment_regions", "segment_planning_mode",
-                        "segment_completion_rule", "segment_coverage_target", "angular_speed_limit", "capture", "capture_archive",
-                        "capture_semantic_gt",
-                        "episodes", "seed", "max_steps", "continuous"):
+                        "inspection_target", "inspection_mode", "region_history_enabled", "segment_regions",
+                        "segment_planning_mode", "segment_completion_rule", "segment_coverage_target",
+                        "angular_speed_limit", "capture", "capture_archive", "capture_semantic_gt",
+                        "group2_option", "u2_handoff", "episodes", "seed", "max_steps", "continuous"):
                 fresh.pop(key, None)
-            fresh.update(config_edits=[], run_config="", group2_save_mode=None, legacy_capture_storage=False)
+            fresh.update(config_edits=[], run_config="", group2_save_mode=None, legacy_capture_storage=False,
+                         legacy_group2_delivery=False)
             fresh["runtime_metadata"] = {key: value for key, value in fresh.get("runtime_metadata", {}).items()
                                          if key in {"isaac_sim_version", "isaac_lab_version", "kit_portable_root"}}
             args = argparse.Namespace(**fresh)
@@ -518,19 +518,27 @@ def _create_manual_controls(args, environment, controller, control, viewport, *,
 
 def _configure_output_paths(args: argparse.Namespace) -> None:
     """Set run identity and default metrics/image paths in args; preserve explicit manager/storage paths."""
+    standalone_root = None
     if not getattr(args, "run_id", ""):
         from datetime import datetime, timezone
         import uuid
 
+        standalone_root = Path(args.out_dir).expanduser().resolve()
         args.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex[:8]
         args.out_dir = str(Path(args.out_dir) / args.run_id / "metrics")
     output_dir = Path(args.out_dir).expanduser().resolve()
     run_dir = output_dir.parent if output_dir.name == "metrics" else output_dir
-    if not getattr(args, "u2_handoff_root", ""):
-        args.u2_handoff_root = str(run_dir / "u2_handoff")
+    root = standalone_root or Path(os.environ.get('JWST_OUTPUT_ROOT') or run_dir)
+    option = getattr(args, 'group2_option', None) or 'optionA'
+    paths = group2_run_paths(root, args.run_id, getattr(args, 'controller', 'scripted'), option=option)
+    if not getattr(args, "u2_handoff_root", "") and option != 'optionB':
+        args.u2_handoff_root = str(paths['u2_handoff'])
     if not args.group2_storage_root:
-        args.group2_storage_root = str(run_dir / "auto_capture")
-        args.group2_retention_root = args.group2_retention_root or str(run_dir.parent)
+        args.group2_storage_root = str(paths['auto_capture'])
+        args.group2_retention_root = args.group2_retention_root or str(paths['auto_capture'].parent)
+        args.group2_manual_storage_root = (getattr(args, 'group2_manual_storage_root', '')
+                                          or os.environ.get('GROUP2_MANUAL_STORAGE_ROOT')
+                                          or str(paths['manual_capture']))
 
 
 # ========================================================================================================
@@ -568,6 +576,7 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
     if not factory_root:
         return None
     from interface.group2.group2_capture import Group2Capture
+    from interface.group2.group2_storage import capture_option
 
     storage_options = {}
     if run_config and not getattr(args, "legacy_capture_storage", False):
@@ -578,8 +587,14 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
     run_dir = metrics_dir.parent if metrics_dir.name == "metrics" else metrics_dir
     manual_root = getattr(args, "group2_manual_storage_root", "") or os.environ.get("GROUP2_MANUAL_STORAGE_ROOT", "")
     automatic_root = Path(args.group2_storage_root).expanduser() if args.group2_storage_root else None
-    if (automatic_root is not None and automatic_root.parent.name == "auto_capture"
-            and automatic_root.parent.parent.name == "group2"):
+    delivery_option = getattr(args, 'group2_option', None)
+    if (getattr(args, 'legacy_group2_delivery', False) and automatic_root is not None
+            and capture_option(automatic_root) is None):
+        delivery_option = None
+    if (not manual_root and automatic_root is not None and automatic_root.parent.name == "auto_capture"
+            and (automatic_root.parent.parent.name == "group2"
+                 or automatic_root.parent.parent.name in {'optionA', 'optionB'}
+                 and automatic_root.parent.parent.parent.name == 'group2')):
         manual_root = automatic_root.parent.parent / "manual_capture" / automatic_root.name
     manual_root = Path(manual_root).expanduser() if manual_root else run_dir / "manual_capture"
     capture = Group2Capture(
@@ -589,6 +604,8 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
         storage_root=args.group2_storage_root, save_mode=args.group2_save_mode,
         retention_root=args.group2_retention_root, keep_episodes=args.group2_keep_episodes,
         automatic_enabled=automatic, manual_root=manual_root,
+        source_flight_id=args.run_id,
+        delivery_option=delivery_option,
         semantic_gt=bool(run_config and run_config["capture"].get("semantic_gt", False)),
         **storage_options,
     )

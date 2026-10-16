@@ -54,3 +54,19 @@ def test_optical_coverage_and_reset_match_cpu(device, occluded):
     reference.reset([1])
     actual.reset(torch.tensor([1], device=device))
     np.testing.assert_array_equal(actual.covered.cpu(), reference.covered)
+
+
+def test_requested_only_observation_matches_cpu_without_history(device):
+    g, cfg = geometry(), FreeFlyerConfig()
+    reference, actual = SurfaceSurvey(g, cfg, 1), TensorSurfaceSurvey(g, cfg, 1, device)
+    positions = np.array([[0., 0., 4.]])
+    rotations, phases = np.eye(3)[None], np.array([2])
+    requested = np.zeros_like(reference.covered)
+    requested[0, :9] = True
+    for time in (0., .5, 1.):
+        times = np.array([time])
+        expected = reference.observe(positions, rotations, phases, times, requested, track_history=False)
+        observed = actual.observe(*[torch.tensor(v, device=device) for v in (positions, rotations, phases, times)],
+                                  requested=requested, track_history=False)
+        np.testing.assert_array_equal(observed.cpu(), expected)
+        assert not reference.covered.any() and not actual.covered.any()

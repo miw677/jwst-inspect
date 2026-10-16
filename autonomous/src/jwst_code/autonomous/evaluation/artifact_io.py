@@ -1,4 +1,4 @@
-"""Read and atomically publish result metadata without importing flight or training code."""
+"""Decode recorded values and format/publish result metadata without importing flight or training code."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,40 @@ from pathlib import Path
 import time
 from typing import Any
 import uuid
+
+
+def read_scalar(record: dict[str, Any], key: str, default: float = 0.0) -> float:
+    """Read a float from a scalar or one-element container, using the supplied default for a missing field."""
+    import numpy as np
+
+    value = record.get(key, default)
+    if isinstance(value, str) and value.lower() in {"true", "false"}:
+        value = value.lower() == "true"
+    if isinstance(value, (list, tuple, np.ndarray)):
+        array = np.asarray(value)
+        if array.size != 1:
+            raise ValueError(f"{key} must be scalar, got shape {array.shape}")
+        value = array.reshape(-1)[0]
+    return float(value)
+
+
+def read_flag(record: dict[str, Any], key: str) -> bool:
+    """Read a telemetry flag; missing/empty optional CSV fields from older producers default to false."""
+    value = record.get(key)
+    if value is None or isinstance(value, str) and not value.strip():
+        return False
+    return bool(read_scalar(record, key, 0.0))
+
+
+def gate_section(applicable, checks, *, status=None, reason="", **details):
+    """Keep section applicability, measured outcome and explanatory text distinct for every consumer."""
+    if not applicable:
+        status = "not_applicable"
+    elif status is None:
+        status = "unavailable" if any(value is None for value in checks.values()) else (
+            "passed" if all(checks.values()) else "failed")
+    passed = True if status == "passed" else False if status in {"failed", "incomplete"} else None
+    return dict(applicable=bool(applicable), status=status, passed=passed, checks=checks, reason=reason, **details)
 
 
 def read_json(path, default=None):

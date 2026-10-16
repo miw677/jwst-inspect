@@ -67,7 +67,8 @@ def test_gt_switch_is_shared_and_does_not_change_truth_navigation():
     args = build_parser().parse_args(["--capture-semantic-gt"])
     config = apply_to_args(args, raw_config={})
     assert config["capture"]["semantic_gt"] is True and args.observation_source == "truth"
-    assert any(field["path"] == "capture.semantic_gt" for field in native_form_fields(config))
+    assert config['capture']['option'] == 'both'
+    assert any(field["path"] == "capture.option" for field in native_form_fields(config))
     with pytest.raises(ValueError, match="GT"):
         validate_config({"scene": "simple", "capture": {"semantic_gt": True}})
 
@@ -77,7 +78,8 @@ def test_component_command_is_validated_identity_bound_and_consumed_once(tmp_pat
     try:
         atomic_json(tmp_path / "status.json", {"state": "running", "latest": {
             "episode_id": 7, "phase": "hover", "inspection_mode": "total_nbv",
-            "region_inspection_available": True}})
+            "region_inspection_available": True, "control_mode": "automatic",
+            "close_up_active": False, "propellant_reserve_active": False}})
         params = parse_command_parameters({"command_arg": ["mode=segment_total_nbv", "regions=mirror,bus",
                                                            "coverage_target=0.95"]})
         identity = FlightControl.request(tmp_path, "inspection_task", **params)
@@ -98,7 +100,7 @@ def test_csv_recomputes_component_success_and_keeps_task_history(tmp_path):
     cfg = config(segment_regions=("mirror",))
     planner = SegmentNBVPlanner(component_geometry(), cfg, 1)
     covered = np.ones((1, 64), dtype=bool)
-    planner.update(np.array([[0., 0., 25.]]), [2], covered)
+    planner.update(np.array([[0., 0., 25.]]), [2], covered, steps=[0])
     assert not planner.completed[0]  # Old episode-wide 100% cannot complete a fresh visit.
     planner.update(planner.viewpoints[planner.goal], [2], covered, np.ones_like(covered), steps=[1])
     saved = recorder(tmp_path, cfg)
@@ -153,12 +155,12 @@ def test_native_runtime_failure_finalizes_visit_without_inventing_a_physics_row(
     from tests.autonomous.environment.test_region_mode_switching import ready_environment
 
     core, state = ready_environment(inspection_mode="segment_total_nbv", segment_regions=("mirror",))
-    core.segment_planner.update(state.position_m.numpy(), [2], core.surface_survey.covered, steps=[1])
+    core.segment_planner.update(state.position_m.numpy(), [2], core.regional.observer.covered, steps=[1])
     saved = recorder(tmp_path, core.mission_cfg)
     saved.begin_episode()
     sample = row(1, coverage_fraction=.1)
     sample.update({key: value[0] for key, value in core.segment_planner.telemetry(
-        core.surface_survey.covered, [1]).items()})
+        core.regional.observer.covered, [1]).items()})
     saved.append(sample)
     runtime = _IsaacFlightRun(SimpleNamespace(), None, None, None)
     runtime.episode_id, runtime.recorder = 1, saved

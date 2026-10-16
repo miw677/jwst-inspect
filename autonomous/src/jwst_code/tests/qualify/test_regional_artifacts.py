@@ -46,11 +46,15 @@ def regional_output(tmp_path, monkeypatch):
     return directory
 
 
-def test_regional_smoke_reads_actual_fields_and_does_not_claim_completion(tmp_path, monkeypatch):
+@pytest.mark.parametrize("history_enabled", [False, True])
+def test_regional_smoke_reads_actual_fields_and_does_not_claim_completion(tmp_path, monkeypatch, history_enabled):
     directory = regional_output(tmp_path, monkeypatch)
+    if not history_enabled:
+        _patch_episode(directory / "episodes.csv", total_sample_count="")
     reading = runs.read_run(directory)
     assert reading.mission["inspection_mode"] == "segment_total_nbv"
-    assert reading.episode["total_sample_count"] == "4096"
+    assert reading.episode["total_sample_count"] == ("4096" if history_enabled else "")
+    assert reading.surface_sample_count == 4096
     assert runs.campaign_metrics(reading)["path_length_m"] == 123.5
     assert reading.inspection_tasks[0]["visits"][0]["coverage"] == .5
     assert runs.judge_smoke(reading, recipe.SMOKES[3])["green"]
@@ -62,7 +66,8 @@ def test_regional_smoke_reads_actual_fields_and_does_not_claim_completion(tmp_pa
 
 
 @pytest.mark.parametrize("broken", ["missing_tasks", "wrong_run", "unknown_tasks_schema", "missing_geometry",
-                                    "wrong_geometry_hash", "wrong_family_population", "failed_common", "missing_section"])
+                                    "wrong_geometry_hash", "wrong_family_population", "uneven_family_population",
+                                    "wrong_episode_population", "failed_common", "failed_common_standoff", "missing_section"])
 def test_regional_smoke_refuses_missing_or_mismatched_evidence(tmp_path, monkeypatch, broken):
     directory = regional_output(tmp_path, monkeypatch)
     if broken == "missing_tasks":
@@ -77,18 +82,25 @@ def test_regional_smoke_refuses_missing_or_mismatched_evidence(tmp_path, monkeyp
     elif broken == "wrong_geometry_hash":
         with (directory / "surface_samples.npz").open("ab") as handle:
             handle.write(b"tampered")
-    elif broken == "wrong_family_population":
-        np.savez_compressed(directory / "surface_samples.npz", sample_id=np.arange(10), region_id=np.zeros(10),
-                            position_m=np.zeros((10, 3)), normal=np.zeros((10, 3)))
+    elif broken in {"wrong_family_population", "uneven_family_population"}:
+        size = 10 if broken == "wrong_family_population" else 4096
+        families = np.zeros(size) if size == 10 else np.repeat(np.arange(8), 512)
+        families[0] = 1
+        np.savez_compressed(directory / "surface_samples.npz", sample_id=np.arange(size), region_id=families,
+                            position_m=np.zeros((size, 3)), normal=np.zeros((size, 3)))
         path = directory / "surface_samples.json"
         payload = json.loads(path.read_text())
         payload["samples_sha256"] = sha256_of(directory / "surface_samples.npz")
         path.write_text(json.dumps(payload))
+    elif broken == "wrong_episode_population":
+        _patch_episode(directory / "episodes.csv", total_sample_count="2048")
     else:
         path = directory / "gate.json"
         payload = json.loads(path.read_text())
         if broken == "failed_common":
             payload["sections"]["common"].update(passed=False, status="failed", safety_passed=False)
+        elif broken == "failed_common_standoff":
+            payload["sections"]["common"].update(passed=False, status="failed", safety_passed=True)
         else:
             del payload["sections"]["regional"]
         path.write_text(json.dumps(payload))

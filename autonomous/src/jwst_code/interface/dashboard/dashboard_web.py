@@ -203,7 +203,7 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             with path.open("rb") as stream:
                 remaining = os.fstat(stream.fileno()).st_size
                 self._send_headers(200, "application/octet-stream", remaining)
-                self.send_header("Content-Disposition", f'attachment; filename="{scene}-{filename}"')
+                self.send_header("Content-Disposition", f'attachment; filename="{scene}-{path.name}"')
                 self.end_headers()
                 while remaining:
                     chunk = stream.read(min(DOWNLOAD_CHUNK_BYTES, remaining))

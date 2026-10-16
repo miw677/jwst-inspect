@@ -1,7 +1,8 @@
 """Geometric regional coverage and optical visibility, independent of USD and the renderer.
 
-Coverage estimates the area seen in a deterministic surface sample. It is not image recognition or proof
-of illumination. All labelled surface area stays in the denominator, including hidden internal surfaces.
+Coverage measures a deterministic surface sample, not image recognition or proof of illumination.
+Raw sampling includes all labelled faces. Optional component inspection selects externally visible
+surfaces with calibrated clear-view witnesses; provenance defines that separate measurement scope.
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ INCIDENCE_MAX_DEG = 75
 MAXIMUM_SURFACE_M_PER_PIXEL = .02
 MEASUREMENT_PERIOD_S = 1.0
 MINIMUM_CAMERA_DEPTH_M = .01
+DETAIL_VISIBILITY_PROFILE = "surface_detail_v1"
+COMPONENT_VISIBILITY_PROFILE = "component_clear_v2"
 
 
 class TriangleVisibility:
@@ -96,6 +99,44 @@ class TriangleVisibility:
         return result
 
 
+def aim_camera_rotation(geometry, position, target, up=None):
+    """Aim the calibrated optical centre at a surface point, keeping one explicit optical up direction.
+
+    Returns a body-to-target rotation, including camera mount rotation and the rotated mounting offset.
+    The same solver defines sample witnesses, regional candidates and regional attitude targets.
+    """
+    position, target = np.asarray(position, dtype=float), np.asarray(target, dtype=float)
+    forward = target - position
+    distance = np.linalg.norm(forward)
+    if not np.isfinite(distance) or distance < 1e-9:
+        raise ValueError("Camera target must differ from a finite body position")
+    forward /= distance
+    if up is None:
+        up = np.array([0., 0., 1.]) if abs(forward[2]) < .9 else np.array([0., 1., 0.])
+    up = np.asarray(up, dtype=float)
+    if up.shape != (3,) or not np.isfinite(up).all() or np.linalg.norm(up) < 1e-9:
+        raise ValueError("Camera up must be a finite nonzero vector")
+    origin = position.copy()
+    for _ in range(16):
+        forward = target - origin
+        norm = np.linalg.norm(forward)
+        if norm < 1e-9:
+            raise ValueError("Camera optical centre coincides with its target")
+        forward /= norm
+        right = np.cross(forward, up)
+        if np.linalg.norm(right) < 1e-9:
+            fallback = np.eye(3)[np.argmin(np.abs(forward))]
+            right = np.cross(forward, fallback)
+        right /= np.linalg.norm(right)
+        optical = np.column_stack((right, np.cross(right, forward), -forward))
+        body = optical @ geometry.camera_rotation.T
+        next_origin = position + body @ geometry.camera_offset_m
+        if np.linalg.norm(next_origin - origin) < 1e-11:
+            return body
+        origin = next_origin
+    raise ValueError("Calibrated camera aim did not converge at this pose")
+
+
 @dataclass
 class SurveyGeometry:
     """Target-local metres, optical camera-to-body rotation and fixed sample/occlusion evidence."""
@@ -114,11 +155,28 @@ class SurveyGeometry:
     region_names: tuple[str, ...] = REGIONS
     triangle_ids: np.ndarray | None = None
     barycentric: np.ndarray | None = None
+    visibility_profile: str = DETAIL_VISIBILITY_PROFILE
+
+    def __post_init__(self):
+        """Keep legacy detail measurements unchanged; explicitly identify optional visible-surface coverage."""
+        if self.visibility_profile not in (DETAIL_VISIBILITY_PROFILE, COMPONENT_VISIBILITY_PROFILE):
+            raise ValueError("Unsupported surface visibility profile")
+        if self.visibility_profile == COMPONENT_VISIBILITY_PROFILE:
+            self.provenance = {**self.provenance, "visibility_profile": self.visibility_profile,
+                "incidence_max_deg": INCIDENCE_MAX_DEG,
+                "maximum_surface_m_per_pixel": MAXIMUM_SURFACE_M_PER_PIXEL,
+                "visibility_requirements": {
+                    "face": "front of single-sided surfaces; either face of authored double-sided surfaces",
+                    "incidence_max_deg": INCIDENCE_MAX_DEG,
+                    "maximum_surface_m_per_pixel": MAXIMUM_SURFACE_M_PER_PIXEL,
+                    "pixel_scale_basis": "camera range / (minimum focal length in pixels * incidence cosine)",
+                    "occlusion": "all original target triangles; same finite ray rule as actual measurement",
+                    "interpretation": "optically qualified exterior-surface coverage; not recognition accuracy"}}
 
     @classmethod
     def from_triangles(cls, triangles, regions, double_sided, *, camera_rotation, camera_offset_m,
                        tan_half_fov, focal_pixels, provenance, samples_per_region=512, region_names=REGIONS,
-                       sample_order=None):
+                       sample_order=None, visibility_profile=DETAIL_VISIBILITY_PROFILE):
         """Area-stratify labelled triangles, optionally retaining an older sequence of random draws."""
         triangles = np.asarray(triangles, dtype=np.float64)
         regions = np.asarray(regions)
@@ -173,7 +231,7 @@ class SurveyGeometry:
         return cls(np.concatenate(points), np.concatenate(normals), np.asarray(labels), np.asarray(weights),
                    np.asarray(sides), TriangleVisibility(triangles), np.asarray(camera_rotation),
                    np.asarray(camera_offset_m), np.asarray(tan_half_fov), np.asarray(focal_pixels), metadata,
-                   region_names, np.concatenate(triangle_ids), np.concatenate(barycentrics))
+                   region_names, np.concatenate(triangle_ids), np.concatenate(barycentrics), visibility_profile)
 
     def visible_samples(self, position, body_rotation, ids=None):
         """Evaluate actual or proposed camera poses with the same optical and occlusion rules."""
@@ -187,15 +245,43 @@ class SurveyGeometry:
         distances = np.linalg.norm(delta, axis=1)
         incidence = np.sum(self.normals[ids] * -delta, axis=1) / np.maximum(distances, 1e-9)
         incidence = np.where(self.double_sided[ids], np.abs(incidence), incidence)
-        gsd = distances / (self.focal_pixels.min() * np.maximum(incidence, 1e-9))
-        valid = ((depth > MINIMUM_CAMERA_DEPTH_M) & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG)))
-                 & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
-                 & (np.abs(camera[:, 0]) <= depth * self.tan_half_fov[0])
-                 & (np.abs(camera[:, 1]) <= depth * self.tan_half_fov[1]))
+        valid = self._optical_validity(camera, depth, distances, incidence)
         result = np.zeros(len(self.points), dtype=bool)
         selected = ids[valid]
         result[selected] = self.visibility.clear(origin, self.points[selected])
         return result
+
+
+    def visible_sample_pairs(self, positions, body_rotations, ids):
+        """Test paired sample/pose rows with the same clarity and full-mesh rays as actual observation."""
+        ids = np.asarray(ids, dtype=int)
+        if ids.ndim != 1:
+            raise ValueError("Paired sample IDs must be one-dimensional")
+        if not len(ids):
+            return np.zeros(0, dtype=bool)
+        positions = np.broadcast_to(np.asarray(positions, dtype=float), (len(ids), 3))
+        body_rotations = np.broadcast_to(np.asarray(body_rotations, dtype=float), (len(ids), 3, 3))
+        rotation = body_rotations @ self.camera_rotation
+        origins = positions + body_rotations @ self.camera_offset_m
+        delta = self.points[ids] - origins
+        camera = np.einsum("ni,nij->nj", delta, rotation)
+        depth = -camera[:, 2]
+        distances = np.linalg.norm(delta, axis=1)
+        incidence = np.sum(self.normals[ids] * -delta, axis=1) / np.maximum(distances, 1e-9)
+        incidence = np.where(self.double_sided[ids], np.abs(incidence), incidence)
+        result = self._optical_validity(camera, depth, distances, incidence)
+        selected = np.flatnonzero(result)
+        result[selected] = self.visibility.clear(origins[selected], self.points[ids[selected]])
+        return result
+
+    def _optical_validity(self, camera, depth, distances, incidence):
+        """One scalar/paired optical rule: allowed face angle, resolved surface scale and camera frame."""
+        face_valid = incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG))
+        gsd = distances / (self.focal_pixels.min() * np.maximum(incidence, 1e-9))
+        return ((depth > MINIMUM_CAMERA_DEPTH_M) & face_valid
+                & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
+                & (np.abs(camera[:, 0]) <= depth * self.tan_half_fov[0])
+                & (np.abs(camera[:, 1]) <= depth * self.tan_half_fov[1]))
 
 
 class SurfaceSurvey:
@@ -206,11 +292,13 @@ class SurfaceSurvey:
         count = len(geometry.points)
         self.covered = np.zeros((num_envs, count), dtype=bool)
         self.next_measurement_s = np.zeros(num_envs)
+        self.last_measured = np.zeros(num_envs, dtype=bool)
 
     def reset(self, indices):
         """Clear only selected episodes; scene sampling and the static visibility tree are shared."""
         self.covered[indices] = False
         self.next_measurement_s[indices] = 0
+        self.last_measured[indices] = False
 
     def fractions(self):
         """Return cumulative area estimates (N, region count); hidden surfaces are not removed from the denominator."""
@@ -218,24 +306,29 @@ class SurfaceSurvey:
         return np.column_stack([self.covered[:, g.region == region] @ g.weights_m2[g.region == region]
                                 / g.weights_m2[g.region == region].sum() for region in range(len(g.region_names))])
 
-    def observe(self, positions, rotations, phases, times_s, requested=None):
+    def observe(self, positions, rotations, phases, times_s, requested=None, *, track_history=True):
         """Return newly measured visibility, optionally rechecking samples needed by a fresh region visit.
 
         The default only tests historically unseen samples, preserving the original Total NBV workload.
         A requested mask adds repeat observations; cadence and optical validity still apply to both ledgers.
+        With history disabled, measure only requested samples and leave the cumulative ledger unchanged.
+        last_measured distinguishes a measured empty view from an ineligible or non-cadence step.
         """
         g = self.geometry
         requested = np.zeros_like(self.covered) if requested is None else np.asarray(requested, dtype=bool)
         if requested.shape != self.covered.shape:
             raise ValueError("Requested observation mask must match the survey coverage shape")
         observed = np.zeros_like(self.covered)
+        self.last_measured[:] = False
         for i in range(len(positions)):
             if phases[i] not in (MissionPhase.INSPECT, MissionPhase.HOVER) or times_s[i] < self.next_measurement_s[i]:
                 continue
             self.next_measurement_s[i] = times_s[i] + MEASUREMENT_PERIOD_S
-            ids = np.flatnonzero(~self.covered[i] | requested[i])
+            self.last_measured[i] = True
+            ids = np.flatnonzero((~self.covered[i] | requested[i]) if track_history else requested[i])
             observed[i] = g.visible_samples(positions[i], rotations[i], ids)
-            self.covered[i] |= observed[i]
+            if track_history:
+                self.covered[i] |= observed[i]
         return observed
 
 
@@ -252,7 +345,7 @@ class TensorSurfaceSurvey(SurfaceSurvey):
 
         super().__init__(geometry, cfg, num_envs)
         self.visibility = TensorTriangleVisibility(geometry.visibility, device)
-        for name in ("covered", "next_measurement_s"):
+        for name in ("covered", "next_measurement_s", "last_measured"):
             setattr(self, name, torch.as_tensor(getattr(self, name), device=device))
         for name in ("points", "normals", "region", "double_sided", "camera_rotation", "camera_offset_m",
                      "tan_half_fov", "focal_pixels"):
@@ -266,7 +359,7 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         """Use the same full-area denominator for every environment and region."""
         return self.covered.double() @ self.area_weights
 
-    def observe(self, positions, rotations, phases, times_s, requested=None):
+    def observe(self, positions, rotations, phases, times_s, requested=None, *, track_history=True):
         """Return fresh visibility on the tensor device, using the same optional repeat-observation mask."""
         import torch
 
@@ -276,6 +369,7 @@ class TensorSurfaceSurvey(SurfaceSurvey):
             raise ValueError("Requested observation mask must match the survey coverage shape")
         due = ((phases == MissionPhase.INSPECT) | (phases == MissionPhase.HOVER))
         due &= times_s >= self.next_measurement_s
+        self.last_measured = due.clone()
         self.next_measurement_s = torch.where(due, times_s + MEASUREMENT_PERIOD_S, self.next_measurement_s)
         rotation = rotations.double() @ self.camera_rotation
         origin = positions.double() + (rotations.double() @ self.camera_offset_m[:, None]).squeeze(2)
@@ -285,11 +379,14 @@ class TensorSurfaceSurvey(SurfaceSurvey):
         distances = torch.linalg.vector_norm(delta, dim=2)
         incidence = (self.normals[None] * -delta).sum(dim=2) / distances.clamp_min(1e-9)
         incidence = torch.where(self.double_sided, incidence.abs(), incidence)
+        face_valid = incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG))
         gsd = distances / (self.focal_pixels.min() * incidence.clamp_min(1e-9))
-        eligible = (due[:, None] & (~self.covered | requested) & (depth > MINIMUM_CAMERA_DEPTH_M)
-                    & (incidence >= math.cos(math.radians(INCIDENCE_MAX_DEG))) & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
+        candidates = (~self.covered | requested) if track_history else requested
+        eligible = (due[:, None] & candidates & (depth > MINIMUM_CAMERA_DEPTH_M)
+                    & face_valid & (gsd <= MAXIMUM_SURFACE_M_PER_PIXEL)
                     & (camera[:, :, 0].abs() <= depth * self.tan_half_fov[0])
                     & (camera[:, :, 1].abs() <= depth * self.tan_half_fov[1]))
         observed = self.visibility.clear(origin, self.points, eligible)
-        self.covered |= observed
+        if track_history:
+            self.covered |= observed
         return observed

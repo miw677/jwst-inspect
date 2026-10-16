@@ -52,6 +52,15 @@ assert.equal(historical[1].data.length,0,'Missing old-schema family stays unavai
 assert.equal(historical[1].value,undefined);
 assert.ok(historical[0].data.every(point=>point.cycle===1),'Cycle or inspection mode changes do not reset family history');
 assert.equal(regionHistorySeries([{...sample(1),mirror_sample_coverage:'0.8'}])[0].data.length,0);
+const optionalHistory=regionHistorySeries([
+  {...sample(1),region_history_enabled:false,mirror_sample_coverage:.8},
+  {...sample(2),region_history_enabled:true,mirror_sample_coverage:.1},
+  {...sample(3),region_history_enabled:false,mirror_sample_coverage:.1},
+  {...sample(4),region_history_enabled:true,mirror_sample_coverage:.3}])[0];
+assert.deepEqual(optionalHistory.data.map(point=>point.y),[10,30],
+  'Disabled periods never import measurements, even if a source keeps the last coverage value');
+assert.ok(optionalHistory.data.every(point=>point.breakBefore));
+assert.equal(regionHistorySeries([{...sample(5),region_history_enabled:false,mirror_sample_coverage:.3}])[0].value,null);
 const longVisits=Array.from({length:10000},(_,i)=>visit(i+1,i<5000?'one':'two','mirror',.5));
 longVisits[4320]={...longVisits[4320],region_visit_completed_event:true};
 const retained=envelope(longVisits,'region_visit_coverage',100);

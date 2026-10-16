@@ -1,12 +1,99 @@
 # Group 2 Data Interface
 
+## Option A / Option B capture output — 2026-10-15
+
+Choose `--group2-option A`, `B` or `both` before starting a run. The shared configuration is
+`capture.option=optionA|optionB|both` (the CLI also accepts `optionA` and `optionB`). The default is A,
+preserving the prior pose-output purpose. Automatic capture and manual photos follow the same selection;
+only the selected option directories are created. The following tree shows the `both` selection under
+the executing account's output root:
+
+```text
+group2/
+  optionA/
+    auto_capture/<flight-id>/episode_<identity>/
+      frames.csv, labels.csv, calibration.json, manifest.json
+      step_<step>/rgb_rt.png, rgb_pt.png, frame.json
+    manual_capture/<flight-id>/
+      frames.csv, labels.csv, calibration.json, manifest.json
+      step_<step>_<capture-id>/rgb_rt.png, rgb_pt.png, metadata.json
+    u2_handoff/<controller>/<flight-or-learning-id>/
+  optionB/
+    auto_capture/<flight-id>/episode_<identity>/
+      pairs.csv, calibration.json, manifest.json
+      step_<step>/rgb_rt.png, rgb_pt.png, frame.json, <four GT files>
+    manual_capture/<flight-id>/
+      pairs.csv, calibration.json, manifest.json
+      step_<step>_<capture-id>/<images, metadata and four GT files>
+```
+
+With `both`, one physical capture supplies both options; images are copied, not rendered again. A and B retain the same
+capture ID, source flight ID, capture-session ID, frame number, episode and simulation time. Their archive
+directory keys may differ. Both automatic archives obey the configured retention; manual photos remain
+permanent. Historical folders remain readable and are not moved or deleted. Explicit A-only/B-only output
+paths keep priority and use the selected compact format. The `both` selection requires the canonical
+`group2/optionA/{auto_capture,manual_capture}/<run>` primary layout so its B destination is unambiguous;
+an incompatible custom path is rejected before capture. Legacy storage callers without a delivery selector
+retain their established format.
+
+`frames.csv` is one row per RGB image; `labels.csv` is one row per capture, shared by its RT/PT images.
+Labels contain camera position (metres), target-to-camera XYZW quaternion, camera-origin linear velocity
+(m/s) and angular velocity (rad/s), with both velocities expressed in target axes. Camera linear velocity
+includes the rigid offset term `v_body + omega_target cross offset_target`. Target axes are world-aligned
+and translated by the recorded mission origin. These labels are not the old Inspector-body x/y/z columns.
+`calibration.json` records actual intrinsics/extrinsics and their conventions. v1 consumes seven pose
+labels; a temporal v2 consumer additionally uses six velocity labels and actual acquisition time gaps.
+Manual images do not become continuous sequences merely by sorting filenames.
+
+`pairs.csv` is one row per RT/PT pair with four GT references and explicit GT availability. Selecting B or
+both includes semantic GT for camera-enabled JWST/Solar flights; A disables GT. Roman semantic GT remains
+unsupported. The old separate `--capture-semantic-gt` setting is retained for configuration compatibility.
+Historical RGB-only B captures remain readable with unavailable GT, never invented masks.
+Fine-class colored GT and its mapping remain alongside the
+eight-family ID mask; background 0, Inspector 9 and ignore 255 are separate. Original Total/region
+coverage, gate results and full control-step telemetry stay in the numerical flight output, not these tables.
+New option archives do not write the wide legacy `flight_data.csv`; legacy archives remain readable.
+
+Use the shared CLI `--archives <flight-id>` or Dashboard archives to locate the selected outputs. Camera-disabled
+headless flights and current BC flights do not create images. Enabled U2 streams belong only to A and are
+available with A or both; B-only selection does not create an A U2 directory.
+An output layout does not enable vision-based flight: current Scripted/BC navigation still uses truth.
+
+For a stopped automatic episode or a manual-photo root, export an independent directory using the
+existing module entry point (absolute paths below are placeholders):
+
+```bash
+python -m interface.group2.component_gt --episode-dir /SOURCE_CAPTURE_DIRECTORY \
+  --output /NEW_OPTION_A_DELIVERY --option optionA --dataset-role train
+python -m interface.group2.component_gt --episode-dir /SOURCE_CAPTURE_DIRECTORY \
+  --output /NEW_OPTION_B_DELIVERY --option optionB --dataset-role train
+```
+
+B's non-test export requires verified GT and retains the G2 `index_factory`/`SegDS` flat filenames. Historical RGB-only B
+captures remain valid saved pairs with `gt_status=not_available`, but cannot produce a labelled training export.
+They can produce explicit prediction-only `--dataset-role test` exports. Each exporter reads its selected
+source directory independently; A-only needs no B sibling or masks, and B-only needs no A sibling or pose labels.
+The B export is not the old local
+`Group2Dataset` run-manifest format. A reuses the exact pose-table conversion used during capture;
+non-test A exports can include validated U2 packages with `--u2-package /U2_PACKAGE`.
+Both export kinds carry their images and a sequence index with acquisition identity and time; hash
+filenames are not temporal order. `development` is the default seed-grouped split and is not a registered
+benchmark. Explicit `train`/`validation` exports contain answers. An explicit `test` export contains only
+prediction inputs and static calibration, with no pose labels, masks, truth metadata or U2 answers;
+keep the source answers privately for scoring. Entire paired flights must remain in a single partition.
+
+Responsibilities: `capture_delivery.py` owns compact tables, identity and camera-label conversion;
+`group2_storage.py` and `manual_capture.py` own paired publication/lifetime; `delivery_export.py` owns
+portable stopped-data exports. Camera rendering, the pinned Factory, flight policy and physics are shared.
+
 ## Component GT extension — 2026-10-15
 
-Opt-in `capture.semantic_gt` adds same-frame fine semantic GT and a stable eight-family ID mask to the
-existing RT/PT capture. Metadata is `group3-live-capture-v3` for GT captures; RGB-only capture retains v2.
+Selecting B/both enables `capture.semantic_gt`, adding same-frame fine semantic GT and a stable eight-family
+ID mask to the RT/PT capture. Metadata is `group3-live-capture-v3` for GT captures; RGB-only capture retains v2.
 The full image is labelled, independent of selected inspection regions. Background 0 and inspector 9
 remain separate from the eight target families; the supplemental ID mask reserves 255 for unlabelled pixels.
-`flight_data.csv` appends task/coverage context, four GT paths, taxonomy and GT verification fields.
+Legacy `flight_data.csv` appends task/coverage context, four GT paths, taxonomy and GT verification fields;
+new option directories use the compact tables above.
 Automatic/manual storage publishes the entire file set atomically after physics-freeze validation.
 
 `component_gt.py` owns the temporary USD semantic layer, mapping validation and portable Factory export.
@@ -87,7 +174,7 @@ Registered cross-run archive metadata is reused during retention instead of bein
 `validate_storage_path()` is the shared public path check for storage and Dashboard readers;
 recursive removal still checks the entire owned subtree, including Windows junctions.
 
-New archived episodes automatically contain `flight_data.csv`, written by
+The legacy archive layout below contains `flight_data.csv`, written by
 `group2_storage.py` through `Group2Storage`. The header is created with
 the episode; each committed RGB pair adds and flushes one row. No image archive
 means no CSV. Existing retention rules remove each CSV with its episode.

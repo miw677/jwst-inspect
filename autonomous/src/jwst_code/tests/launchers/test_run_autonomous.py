@@ -534,12 +534,16 @@ def test_native_help_does_not_create_application(application_lifecycle, monkeypa
 @pytest.mark.parametrize("use_config", [False, True])
 def test_launcher_passes_prepared_inputs_without_rereading_after_app_start(tmp_path, monkeypatch, use_config):
     """Keep the preflight snapshot even if its source disappears during app startup, including CLI-only runs."""
-    from interface import run_config
-
     path = tmp_path / "run.json"
     path.write_text('{"episode_length_steps": 100, "stream": false}', encoding="utf-8")
     prepare = Mock(wraps=runner.prepare_run_arguments)
-    load = Mock(wraps=run_config.load_config)
+    read_text, reads = Path.read_text, []
+
+    def read_snapshot(current, *args, **kwargs):
+        if current == path:
+            reads.append(current)
+        return read_text(current, *args, **kwargs)
+
     application = SimpleNamespace(close=Mock())
 
     class AppLauncher:
@@ -553,6 +557,7 @@ def test_launcher_passes_prepared_inputs_without_rereading_after_app_start(tmp_p
         def __init__(self, args):
             """Verify preparation completed before acquiring the application."""
             assert prepare.call_count == 1
+            assert len(reads) == int(use_config)
             path.unlink()
             self.app = application
 
@@ -567,11 +572,11 @@ def test_launcher_passes_prepared_inputs_without_rereading_after_app_start(tmp_p
     monkeypatch.setattr(launcher, "prepare_run_arguments", prepare)
     monkeypatch.setattr(runner, "prepare_run_arguments", prepare)
     monkeypatch.setattr(launcher, "run_isaac_simulation", flight)
-    monkeypatch.setattr(run_config, "load_config", load)
+    monkeypatch.setattr(Path, "read_text", read_snapshot)
     monkeypatch.setattr(sys, "argv", ["run_autonomous", *(["--run-config", str(path)] if use_config else [])])
     assert launcher.main() == 0
     assert prepare.call_count == 1
-    assert load.call_count == int(use_config)
+    assert len(reads) == int(use_config)
     application.close.assert_called_once_with(exit_code=0)
 
 

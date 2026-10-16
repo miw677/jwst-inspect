@@ -34,6 +34,21 @@ def default_output_root(project_root=None, *, environ=None):
     return f'/data/scratch/{current_user()}/jwst_output' if sys.platform == 'linux' else str(project / 'output')
 
 
+def group2_run_paths(root, run_id, controller='scripted', *, option='optionA'):
+    """Resolve shared delivery defaults for managed or standalone identities without creating directories."""
+    if option not in {'optionA', 'optionB', 'both'}:
+        raise ValueError('Unknown Group 2 delivery option')
+    if (not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+', run_id)
+            or run_id in {'.', '..'}):
+        raise ValueError('Group 2 output requires a safe run ID')
+    if controller not in {'scripted', 'bc', 'ppo'}:
+        raise ValueError('Unknown Group 2 source controller')
+    base = Path(root).expanduser().resolve() / 'group2' / ('optionA' if option == 'both' else option)
+    return {'auto_capture': base / 'auto_capture' / run_id,
+            'manual_capture': base / 'manual_capture' / run_id,
+            'u2_handoff': base.parent / 'optionA/u2_handoff' / controller / run_id}
+
+
 @contextmanager
 def exclusive_file(path, *, message="This dashboard is already being started or served; retry shortly."):
     """Hold a nonblocking POSIX lock throughout a shared submission, model export or API service lifetime."""
@@ -90,11 +105,11 @@ class TaskStorage:
             roots.append(self.root / 'cli')
         return list(dict.fromkeys(path.absolute() for path in roots))
 
-    def capture_root(self, task_id, kind='auto_capture'):
+    def capture_root(self, task_id, kind='auto_capture', *, option='optionA'):
         """Resolve a Scripted flight's shared capture directory without creating empty image folders."""
         if kind not in {'auto_capture', 'manual_capture'}:
             raise ValueError('Unknown capture kind')
-        return self._scripted_group2_root(task_id, kind)
+        return self._scripted_group2_root(task_id, kind, option=option)
 
     def handoff_root(self, task_id):
         """Keep passive U2 records beside captures, independent of image cadence or retention."""
@@ -103,21 +118,38 @@ class TaskStorage:
         if match is None:
             raise ValueError('U2 records require a managed Scripted/BC flight or BC learning ID')
         policy = match['label'].split('_', 1)[0]
-        return self._checked(self.root / 'group2/u2_handoff' / policy / task_id)
+        return self._checked(group2_run_paths(self.root, task_id, policy)['u2_handoff'])
 
     def handoff_packages(self, task_id):
         """Present existing delivery manifests without reading flight streams or following linked directories."""
-        try:
-            root = self.handoff_root(task_id)
-        except ValueError:
-            return []  # Historical task IDs predate managed handoff packages.
-        if not root.is_dir():
-            return []
-        packages, pending = [], [root]
+        roots = []
+        for history_root in self.history_roots:
+            storage = TaskStorage(history_root, include_history=False)
+            try:
+                roots.append((storage.handoff_root(task_id), 'optionA', 'current'))
+                current = storage.handoff_root(task_id)
+                roots.append((history_root / 'group2/u2_handoff' / current.parent.name / task_id, None, 'legacy'))
+            except ValueError:
+                pass  # Older identities may still have run-local packages.
+        for kind in ('flight', 'learning'):
+            try:
+                directory = self.directory(task_id, kind)
+                if directory.is_dir():
+                    roots.append((directory / 'u2_handoff', None, 'legacy'))
+            except ValueError:
+                pass
+        packages, pending, seen = [], [], set()
+        for root, option, layout in roots:
+            if root not in seen and root.is_dir():
+                self.history_boundary(root)
+                pending.append((root, root, option, layout))
+                seen.add(root)
+        pending.reverse()
         while pending:
-            directory = pending.pop()
+            directory, root, option, layout = pending.pop()
             relative = directory.relative_to(root)
             entry = {'path': str(directory), 'relative_path': relative.as_posix(),
+                     'option': option, 'layout': layout,
                      'stage': relative.parts[0] if relative.parts and relative.parts[0] in
                      {'train', 'dagger', 'validate'} else None}
             try:
@@ -130,19 +162,19 @@ class TaskStorage:
                                      'finalized': manifest.get('finalized', False), 'error': manifest.get('error', '')})
                     if schema in {'group3-u2-native-package-v1', 'group3-u2-native-package-v2'}:
                         continue
-                pending.extend(sorted((path for path in directory.iterdir() if path.is_dir()
-                                       and not path.is_symlink() and path.name not in {'flight_records', 'tools'}),
-                                      reverse=True))
+                pending.extend((path, root, option, layout) for path in sorted(directory.iterdir(), reverse=True)
+                               if path.is_dir() and not path.is_symlink()
+                               and path.name not in {'flight_records', 'tools'})
             except (OSError, ValueError) as exc:
                 packages.append({**entry, 'status': 'unavailable', 'finalized': False, 'error': str(exc)})
         return packages
 
-    def _scripted_group2_root(self, task_id, kind):
+    def _scripted_group2_root(self, task_id, kind, *, option='optionA'):
         """Validate one managed Scripted identity before resolving its cross-team result directory."""
         if not isinstance(task_id, str) or not re.fullmatch(
                 rf'[0-9]{{8}}_[0-9]{{4}}_scripted_(?:headless|webrtc)_[0-9]{{4}}', task_id):
             raise ValueError('New Group 2 records require a managed Scripted flight ID')
-        return self._checked(self.root / 'group2' / kind / task_id)
+        return self._checked(group2_run_paths(self.root, task_id, option=option)[kind])
 
     def history_boundary(self, path):
         """Return the allowed current or historical root containing an unlinked managed path."""

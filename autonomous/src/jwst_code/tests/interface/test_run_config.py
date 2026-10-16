@@ -16,27 +16,128 @@ import math
 import pytest
 
 
+@pytest.mark.parametrize('option,canonical,gt', [('A', 'optionA', False), ('B', 'optionB', True),
+    ('both', 'both', True), ('optionA', 'optionA', False), ('optionB', 'optionB', True)])
+def test_capture_option_normalization_and_native_selector(option, canonical, gt):
+    from interface.run_config import native_form_fields
+    from launchers.run_autonomous import build_parser
+
+    config = validate_config({'capture': {'option': option, 'semantic_gt': not gt}})
+    assert (config['capture']['option'], config['capture']['semantic_gt']) == (canonical, gt)
+    args = build_parser().parse_args(['--group2-option', option])
+    assert apply_to_args(args)['capture']['option'] == args.group2_option == canonical
+    fields = {field['path']: field for field in native_form_fields(config)}
+    assert fields['capture.option']['choices'] == ['optionA', 'optionB', 'both']
+    assert 'capture.semantic_gt' not in fields
+
+
+def test_capture_option_legacy_gt_and_v10_configuration_migration():
+    from launchers.run_autonomous import build_parser
+
+    for gt, expected in ((False, 'optionA'), (True, 'both')):
+        raw = {'schema': 'jwst-run-config-v10', 'capture': {'semantic_gt': gt}}
+        config = validate_config(raw)
+        assert config['schema'] == 'jwst-run-config-v11' and config['capture']['option'] == expected
+    parser = build_parser()
+    assert apply_to_args(parser.parse_args(['--capture-semantic-gt']))['capture']['option'] == 'both'
+    assert apply_to_args(parser.parse_args(['--set', 'capture.semantic_gt=true']))['capture']['option'] == 'both'
+    explicit = parser.parse_args(['--capture-semantic-gt', '--group2-option', 'A'])
+    assert apply_to_args(explicit)['capture']['semantic_gt'] is False
+    inherited = parser.parse_args(['--capture-semantic-gt'])
+    assert apply_to_args(inherited, raw_config={'capture': {'option': 'A'}})['capture']['option'] == 'optionA'
+
+
+def test_scene_overrides_are_explicit_and_do_not_reuse_previous_worker_scene_arguments():
+    from launchers.run_autonomous import build_parser
+
+    previous_args = build_parser().parse_args(['--group1-scene-mode', 'jwst'])
+    next_flight = validate_config({'group1_scene_mode': 'roman', 'capture': {'option': 'A'}})
+    assert apply_to_args(previous_args, raw_config=next_flight)['group1_scene_mode'] == 'roman'
+    explicit_args = build_parser().parse_args(['--group2-option', 'A'])
+    updated = apply_to_args(explicit_args, raw_config={'capture': {'option': 'B'}},
+                            scene_overrides={'group1_scene_mode': 'roman'})
+    assert updated['group1_scene_mode'] == 'roman' and updated['capture']['option'] == 'optionA'
+    with pytest.raises(ValueError, match='Scene overrides'):
+        apply_to_args(build_parser().parse_args([]), scene_overrides={'controller': 'bc'})
+
+
+def test_b_only_rejects_u2_and_unsupported_gt_scenes_without_disabling_bc_numeric_export():
+    for controller in ('scripted', 'bc'):
+        policy = {'controller': controller, 'checkpoint': 'policy.pt' if controller == 'bc' else ''}
+        with pytest.raises(ValueError, match='U2 handoff requires Option A'):
+            validate_config({**policy, 'u2_handoff': True, 'capture': {'option': 'B'}})
+        for option in ('A', 'both'):
+            assert validate_config({**policy, 'u2_handoff': True,
+                                    'capture': {'option': option}})['u2_handoff'] is True
+    for raw in ({'scene': 'simple'}, {'group1_scene_mode': 'roman'}):
+        with pytest.raises(ValueError, match='Semantic GT'):
+            validate_config({**raw, 'capture': {'option': 'B'}})
+    for invalid in ('none', '', None, False):
+        with pytest.raises(ValueError, match='capture.option'):
+            validate_config({'capture': {'option': invalid}})
+
+
 def test_fresh_region_config_has_one_workflow_and_preserves_original_total_default():
     from interface.run_config import native_form_fields
 
     config = validate_config({})
     assert config["inspection_mode"] == "total_nbv"
+    assert config["region_history_enabled"] is False
     assert config["inspection_task_semantics"] == "fresh_region_visit_v1"
     assert mission_config(FreeFlyerConfig(), config).inspection_task_semantics == "fresh_region_visit_v1"
     fields = {field["path"]: field for field in native_form_fields(config)}
     assert fields["inspection_mode"]["choice_labels"] == ["Total NBV", "Segment NBV"]
+    assert fields["region_history_enabled"]["kind"] == "bool"
     assert "segment_planning_mode" not in fields and "segment_completion_rule" not in fields
 
 
-def test_retired_workflows_are_rejected_before_legacy_target_migration():
+def test_retired_workflows_are_rejected_only_when_regional_inspection_is_requested():
     for target in ("whole", "mirror"):
         for field, value in (("segment_planning_mode", "global"), ("segment_completion_rule", "aggregate")):
             with pytest.raises(ValueError, match="retired"):
-                validate_config({"inspection_target": target, field: value})
+                validate_config({"inspection_mode": "segment_total_nbv", "inspection_target": target, field: value})
             with pytest.raises(ValueError, match="retired"):
-                FreeFlyerConfig(**{field: value})
+                FreeFlyerConfig(inspection_mode="segment_total_nbv", **{field: value})
     with pytest.raises(ValueError, match="fresh_region_visit_v1"):
-        validate_config({"inspection_task_semantics": "historical_coverage"})
+        validate_config({"inspection_mode": "segment_total_nbv", "inspection_task_semantics": "historical_coverage"})
+
+
+@pytest.mark.parametrize("field,value", [("segment_regions", None), ("segment_regions", "old-region"),
+    ("segment_planning_mode", "global"), ("segment_completion_rule", "aggregate"),
+    ("segment_coverage_target", -1), ("inspection_task_semantics", "historical_coverage")])
+def test_total_config_does_not_validate_or_use_inactive_region_drafts(field, value):
+    resolved = validate_config({"inspection_mode": "total_nbv", field: value})
+    assert resolved[field] == value
+    mission = mission_config(FreeFlyerConfig(), resolved)
+    assert mission.inspection_mode == "total_nbv" and not mission.region_history_enabled
+    assert getattr(mission, field) == getattr(FreeFlyerConfig(), field)
+    assert FreeFlyerConfig(**{field: value}).inspection_mode == "total_nbv"
+
+
+def test_v9_migration_disables_passive_history_without_changing_motion_or_active_task():
+    previous = defaults()
+    previous.update(schema="jwst-run-config-v9", inspection_mode="segment_total_nbv", segment_regions=["mirror"])
+    previous.pop("region_history_enabled")
+    current = validate_config(previous)
+    assert current["schema"] == "jwst-run-config-v11"
+    assert current["region_history_enabled"] is False
+    assert current["inspection_mode"] == "segment_total_nbv" and current["segment_regions"] == ["mirror"]
+    assert current["mission"] == previous["mission"] and current["scripted"] == previous["scripted"]
+
+
+@pytest.mark.parametrize("mode", ["total_nbv", "segment_total_nbv"])
+def test_history_is_an_independent_boolean_with_supported_scene_validation(mode):
+    for enabled in (False, True):
+        current = validate_config({"inspection_mode": mode, "region_history_enabled": enabled})
+        assert current["inspection_mode"] == mode
+        assert mission_config(FreeFlyerConfig(), current).region_history_enabled is enabled
+    for invalid in (None, 0, 1, "false"):
+        with pytest.raises(ValueError, match="region_history_enabled"):
+            validate_config({"region_history_enabled": invalid})
+    for scene in ({"scene": "simple"}, {"group1_scene_mode": "roman"}, {"controller": "bc"}):
+        with pytest.raises(ValueError, match="Regional history requires"):
+            validate_config({**scene, "region_history_enabled": True})
+    assert validate_config({"continuous": False, "region_history_enabled": True})["continuous"] is False
 
 
 def test_launcher_reports_retired_region_flags_and_keeps_them_out_of_help():
@@ -46,7 +147,7 @@ def test_launcher_reports_retired_region_flags_and_keeps_them_out_of_help():
     assert "--segment-planning-mode" not in parser.format_help()
     assert "--segment-completion-rule" not in parser.format_help()
     with pytest.raises(ValueError, match="retired"):
-        apply_to_args(parser.parse_args(["--segment-planning-mode", "global"]))
+        apply_to_args(parser.parse_args(["--inspection-mode", "segment_total_nbv", "--segment-planning-mode", "global"]))
 
 
 def test_u2_recording_is_independent_of_headless_capture_and_rejects_non_boolean():
@@ -256,7 +357,7 @@ def test_propulsion_values_reach_mission_and_scripted_config(tmp_path,thrust,spe
         supplied['scripted'][name] = min(supplied['scripted'][name], speed)
     # Start with stale derived defaults, as a caller editing a saved JSON may do.
     resolved=validate_config(supplied)
-    assert resolved['schema']=='jwst-run-config-v9'
+    assert resolved['schema']=='jwst-run-config-v11'
     assert resolved['mission']['max_torque_nm']==pytest.approx(torque)
     assert resolved['scripted']['braking_distance_m']==pytest.approx(distance)
     assert validate_config(resolved)==resolved

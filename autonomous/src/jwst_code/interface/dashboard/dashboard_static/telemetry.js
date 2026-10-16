@@ -60,7 +60,8 @@ function coverageEventIndices(rows) {
   for(let i=0;i<rows.length;i++) {
     const row=rows[i],previous=rows[i-1];
     const boundary=previous&&(row.region_visit_id!==previous.region_visit_id||
-      row.inspection_task_id!==previous.inspection_task_id||row.inspection_mode!==previous.inspection_mode);
+      row.inspection_task_id!==previous.inspection_task_id||row.inspection_mode!==previous.inspection_mode||
+      row.region_history_enabled!==previous.region_history_enabled);
     if(row.region_visit_completed_event||row.region_switch_event||row.inspection_task_completed_event||boundary) {
       if(i)indices.add(i-1);
       indices.add(i);
@@ -118,10 +119,13 @@ export function regionHistorySeries(rows) {
     const field=name+'_sample_coverage',data=[];
     let gap=false;
     for(const row of envelope(rows,field)) {
-      if(!Number.isFinite(row[field])||!Number.isFinite(simTime(row))) {gap=true;continue;}
+      if(row.region_history_enabled===false||!Number.isFinite(row[field])||!Number.isFinite(simTime(row))) {
+        gap=true;continue;
+      }
       data.push({x:simTime(row),y:100*row[field],step:row.step,cycle:1,breakBefore:gap});gap=false;
     }
-    return {id:name,label:regionLabel(name),color:regionColors[index],data,value:rows.at(-1)?.[field]};
+    return {id:name,label:regionLabel(name),color:regionColors[index],data,
+      value:rows.at(-1)?.region_history_enabled===false?null:rows.at(-1)?.[field]};
   });
 }
 export function chartSeries(rows,key,target='whole',{view='auto',visitId='latest'}={}) {

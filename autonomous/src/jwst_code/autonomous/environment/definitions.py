@@ -257,6 +257,7 @@ class FreeFlyerConfig:
 
     # Component planning is opt-in. Legacy observation/action shapes and Total NBV remain unchanged.
     inspection_mode: str = "total_nbv"
+    region_history_enabled: bool = False
     inspection_task_semantics: str = "fresh_region_visit_v1"
     segment_regions: tuple[str, ...] = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")
     segment_planning_mode: str = "sequential"
@@ -269,12 +270,12 @@ class FreeFlyerConfig:
         # Time and rigid body.
         if self.inspection_mode not in ("total_nbv", "segment_total_nbv"):
             raise ValueError("inspection_mode must be total_nbv or segment_total_nbv")
-        if self.inspection_task_semantics != "fresh_region_visit_v1":
-            raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
-        if self.segment_planning_mode != "sequential" or self.segment_completion_rule != "per_region":
-            raise ValueError("Segment global/aggregate tasks are retired; use sequential/per_region or Total NBV")
+        if type(self.region_history_enabled) is not bool:
+            raise ValueError("region_history_enabled must be a boolean")
         if self.inspection_mode == "segment_total_nbv":
             from autonomous.environment.segment_nbv_planner import SegmentTask
+            if self.inspection_task_semantics != "fresh_region_visit_v1":
+                raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
             SegmentTask.from_config(self)
             if self.inspection_target != "whole" or self.survey_mode != "directional":
                 raise ValueError("Segment NBV uses segment_regions, not legacy survey selectors")

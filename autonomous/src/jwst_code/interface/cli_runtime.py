@@ -13,7 +13,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.run_config import apply_to_args
-from interface.flight_tasks import DOWNLOAD_ARTIFACTS, FlightTasks, TERMINAL as FLIGHT_FINISHED
+from interface.flight_tasks import FlightTasks, TERMINAL as FLIGHT_FINISHED
 from interface.learning_tasks import FINISHED, STAGES, LearningTasks
 from interface.learning_requests import SETTINGS, estimate_learning_time, prepare_learning_request
 from interface.task_storage import RECORD_NAMES, TaskStorage, default_output_root
@@ -143,8 +143,8 @@ def build_parser():
                         help="Read the latest matching RT/PT pair index; --include-data embeds both PNGs as base64.")
     parser.add_argument("--artifact", default=argparse.SUPPRESS, metavar="RUN_ID",
                         help="Resolve a downloadable result file; --include-data exports its bytes inside JSON.")
-    parser.add_argument("--result-file", choices=sorted(DOWNLOAD_ARTIFACTS), default=argparse.SUPPRESS,
-                        help="Approved result filename for --artifact.")
+    parser.add_argument("--result-file", default=argparse.SUPPRESS,
+                        help="Approved result filename or capture artifact key returned by --archives.")
     parser.add_argument("--result-scene", default=argparse.SUPPRESS,
                         help="Scene recorded in the selected result; omitted for a run with one scene.")
     parser.add_argument("--cursor", type=int, default=argparse.SUPPRESS,
@@ -330,14 +330,15 @@ def flight_config(args, saved):
     for source, destination in (("controller", "controller"), ("checkpoint", "checkpoint"),
                                 ("episodes", "episodes"), ("seed", "seed"), ("max_steps", "episode_length_steps"),
                                 ("display_speed", "display_speed"), ("continuous", "continuous"),
-                                ("scene_source", "scene"), ("group1_scene_mode", "group1_scene_mode"),
                                 ("gpu_slices", "gpu_slices")):
         if source in args:
             raw[destination] = args[source]
+    scene_overrides = {destination: args[source] for source, destination in (
+        ("scene_source", "scene"), ("group1_scene_mode", "group1_scene_mode")) if source in args}
     if "scene" in args:
-        raw.update(scene="simple" if args["scene"] == "simple" else "group1")
+        scene_overrides["scene"] = "simple" if args["scene"] == "simple" else "group1"
         if args["scene"] != "simple":
-            raw["group1_scene_mode"] = args["scene"]
+            scene_overrides["group1_scene_mode"] = args["scene"]
     if "gpu_time_limit" in args:
         raw["wall_time_override"] = args["gpu_time_limit"] is not None
         if raw["wall_time_override"]:
@@ -365,7 +366,7 @@ def flight_config(args, saved):
     vars(namespace).update(args)
     namespace.livestream = 2 if raw.get("stream", True) else 0
     namespace.viz = "kit" if namespace.livestream else "none"
-    return apply_to_args(namespace, raw_config=raw)
+    return apply_to_args(namespace, raw_config=raw, scene_overrides=scene_overrides)
 
 
 def learning_body(args, saved):

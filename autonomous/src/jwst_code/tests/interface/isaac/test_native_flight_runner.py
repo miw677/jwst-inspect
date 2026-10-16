@@ -121,6 +121,38 @@ def test_current_workflow_u2_choice_overrides_model_history(tmp_path, enabled, d
         tmp_path / 'flight', {}, settings['scenarios'])
 
 
+@pytest.mark.parametrize('option', ['optionB', 'both'])
+@pytest.mark.parametrize('enabled', [False, True])
+def test_numeric_worker_resolves_current_u2_without_inheriting_model_image_delivery(tmp_path, option, enabled):
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    settings = example_settings(scene='group1')
+    settings['base_config'].update(controller='bc', u2_handoff=False, checkpoint=str(tmp_path / 'model/policy.pt'))
+    settings['base_config']['capture'].update(option=option, semantic_gt=True)
+    model_config = tmp_path / 'model/bc_run_config.json'
+    atomic_json(model_config, settings['base_config'])
+    original = model_config.read_bytes()
+    runner = NativeFlightRunner(settings, u2_handoff=enabled)
+
+    command, _ = runner._prepare_serial_command(tmp_path / 'flight', {}, settings['scenarios'][:1])
+
+    assert not runner.runtime_args  # The numerical workflow requests no viewport/livestream overrides.
+    arguments = build_parser().parse_args(command[3:])
+    resolved = apply_to_args(arguments)
+    assert resolved['stream'] is False
+    assert resolved['capture']['option'] == 'optionA'
+    assert resolved['capture']['semantic_gt'] is False
+    assert resolved['capture']['enabled'] is False
+    assert arguments.u2_handoff is enabled
+    assert resolved['u2_handoff'] is enabled
+    assert ('--u2-handoff' in command) is enabled
+    assert settings['base_config'] == read_json(model_config)
+    assert model_config.read_bytes() == original
+    for field in ('mission', 'scripted', 'reward'):
+        assert resolved[field] == settings['base_config'][field]
+
+
 @pytest.mark.parametrize('workers,variable_budget', [(1, False), (2, False), (1, True)])
 def test_case_checkpoints_keep_original_native_process_grouping(tmp_path, monkeypatch, workers, variable_budget):
     """Receipts change persistence, while the normal launcher retains serial-reset/per-case grouping."""

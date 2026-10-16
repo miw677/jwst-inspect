@@ -7,12 +7,13 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from autonomous.environment.flight_loop import _consume_flight_command, _record_inspection_history
+from autonomous.environment.flight_loop import _consume_flight_command, record_inspection_artifacts
 from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS, TASK_SEMANTICS
 from autonomous.evaluation.metrics import compute_episode_metrics, recompute_episode_metrics
 from autonomous.evaluation.recorder import build_telemetry_row
 from interface.flight_control import FlightControl
 from tests.autonomous.environment.test_region_mode_switching import ready_environment
+from tests.autonomous.environment.test_segment_nbv_planner import component_geometry
 from tests.helpers import recorder, row
 
 
@@ -99,8 +100,12 @@ def test_same_step_commands_keep_all_tasks_and_pending_visits_in_online_and_offl
     saved, control = recorder(tmp_path), FlightControl(tmp_path)
     try:
         saved.begin_episode()
-        saved.append(visit_row(1, inspection_mode="total_nbv", inspection_task_id=0, region_visit_id=0))
+        environment.step(state, torch.tensor([1]), step_id=1)
+        measured = build_telemetry_row(environment.get_last_telemetry(), backend="test_core")
+        measured.update(episode_id=1, seed=73, control_mode="automatic")
+        saved.append(measured)
         saved.flush()
+        control.publish_operator({**environment.flight_state(), "state": "running", "active": False}, force=True)
         for parameters in ({"regions": ["mirror", "bus"]}, {"regions": ["antenna"]}, {"mode": "total_nbv"}):
             FlightControl.request(tmp_path, "inspection_task", **parameters)
             _consume_flight_command(control, adapter, saved, episode=1,
@@ -128,14 +133,14 @@ def test_terminal_auto_reset_does_not_replace_finished_episode_history_with_new_
         saved.begin_episode()
         assert environment.request_inspection_task({"regions": ["mirror"]}, state)["accepted"]
         environment.step(state, torch.tensor([1]), step_id=1)
-        _record_inspection_history(environment, saved, 1, flush=True)
+        record_inspection_artifacts(environment, saved, 1, flush=True)
         state.position_m[:] = torch.tensor(environment.segment_planner.viewpoints[environment.segment_planner.goal[0]])
         environment.step(state, torch.tensor([2]), step_id=2)
         expected = environment.segment_planner.history(0)
         # Isaac's automatic reset happens before the loop reads the terminal telemetry and history.
         environment.reset(seed=74, preserve_terminal=True)
         environment.get_last_telemetry()
-        _record_inspection_history(environment, saved, 1, flush=True)
+        record_inspection_artifacts(environment, saved, 1, flush=True)
         actual = json.loads((tmp_path / "inspection_tasks.json").read_text())["tasks"]
         assert actual == [{"episode_id": 1, **task} for task in expected]
     finally:
@@ -152,11 +157,11 @@ def test_terminal_history_updates_summary_status_without_an_extra_physics_row(tm
         environment.step(state, torch.tensor([1]), step_id=1)
         measured = build_telemetry_row(environment.get_last_telemetry(), backend="test_core")
         saved.append(measured)
-        _record_inspection_history(environment, saved, 1)
+        record_inspection_artifacts(environment, saved, 1)
         before = saved.episode_metrics.summary()
         assert before["inspection_task_status"] == before["region_visit_status"] == "travelling"
         environment.finish_inspection_tasks(outcome)
-        _record_inspection_history(environment, saved, 1, flush=True)
+        record_inspection_artifacts(environment, saved, 1, flush=True)
         saved.end_episode(partial=True, reason="error" if outcome == "failed" else "manual_stop")
         saved.finish(state=outcome)
         online, offline = saved.summaries[0], recompute_episode_metrics(tmp_path / "telemetry.csv")[0]
@@ -177,6 +182,7 @@ def test_exported_episode_includes_visit_sidecar_and_recomputable_summary(tmp_pa
     source, output = tmp_path / "run", tmp_path / "export"
     saved = recorder(source)
     try:
+        saved.record_surface_samples(component_geometry(samples=512))
         saved.begin_episode()
         saved.append(visit_row(1))
         saved.end_episode()

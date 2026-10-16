@@ -59,6 +59,7 @@ class LoadedScene:
     source_metadata: Mapping[str, Any] | None = None
     group1_scene_mode: str = DEFAULT_GROUP1_SCENE_MODE
     survey_geometry: Any = None
+    regional_geometry_factory: Any = None
 
     def as_metadata(self) -> dict[str, Any]:
         """Expose source paths, reference points and scene distances for logs and recorded artifacts."""
@@ -120,8 +121,14 @@ def load_scene(
         from interface.group1.group1_survey import read_surface_survey
 
         survey_geometry = read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
-                                              scene_mode=group1_scene_mode, inspection_mode=mission.inspection_mode,
-                                              enable_region_inspection=enable_region_inspection)
+                                              scene_mode=group1_scene_mode, inspection_mode="total_nbv")
+        regional_geometry_factory = None
+        if enable_region_inspection and group1_scene_mode in {"jwst", "solar"}:
+            def regional_geometry_factory():
+                """Read optional labelled samples in this stage only when the core explicitly requests them."""
+                return read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
+                                           scene_mode=group1_scene_mode, enable_region_inspection=True,
+                                           standoff_m=configured_mission.standoff_m)
         return LoadedScene(
             scene_source="group1",
             source_usd=group1.source_usd,
@@ -133,6 +140,7 @@ def load_scene(
                              "runtime_assets": runtime_assets_metadata()},
             group1_scene_mode=group1_scene_mode,
             survey_geometry=survey_geometry,
+            regional_geometry_factory=regional_geometry_factory,
         )
 
     from pxr import Sdf, UsdGeom

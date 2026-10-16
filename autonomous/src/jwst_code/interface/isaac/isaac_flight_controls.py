@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import math
 import time
 
-from interface.flight_control import FlightControl, OPERATOR_COMMANDS
+from interface.flight_control import FlightControl, OPERATOR_COMMANDS, available_flight_commands
 
 
 class IsaacFlightControls:
@@ -16,6 +17,14 @@ class IsaacFlightControls:
 
         self.session = session
         self.config = deepcopy(config or {})
+        if self.config.get("inspection_mode") == "total_nbv":
+            from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
+            # Unused archived region fields must not prevent Total's panel from opening; these are editable drafts.
+            if not isinstance(self.config.get("segment_regions"), (list, tuple)):
+                self.config["segment_regions"] = list(SEGMENT_REGIONS)
+            target = self.config.get("segment_coverage_target")
+            if type(target) not in (int, float) or not math.isfinite(target) or not 0 < target <= 1:
+                self.config["segment_coverage_target"] = .95
         self._config_widgets = []
         self._segment_widgets = []
         self._total_widgets = []
@@ -127,6 +136,8 @@ class IsaacFlightControls:
             self.config["inspection_target"] = "whole"
             self.config["inspection_mode"] = "total_nbv"
             self.config["capture"]["semantic_gt"] = False
+            self.config['capture']['option'] = 'optionA'
+            self.config["region_history_enabled"] = False
         # A scene switch applies its actuator/gain/speed bounds together, on that scene's command grid.
         for key, bounds in control_space(self.config).items():
             section = self.config[bounds["section"]]
@@ -184,11 +195,18 @@ class IsaacFlightControls:
                 self._field_models.append((path, kind, field.get("choices"), widget.model))
                 if path == ["solar_dynamics"]:
                     self._solar_field = widget
+                elif path == ["region_history_enabled"]:
+                    self._region_history_field = widget
 
     def _set_config(self, path, value):
         """Update the next-flight draft in native units, preserving the common controller grid."""
         if self._syncing:
             return
+        if path == ["region_history_enabled"]:
+            lifecycle = self.session.state["state"] if self.session is not None else self.control.operator_status.get("state")
+            if lifecycle in {"running", "paused"}:
+                self._send("region_history", enabled=value)
+                return
         from autonomous.environment.parameter_settings import (
             CONTROL_GRIDS, SPEED_COMMAND_NAMES, control_range, snap_control_value,
         )
@@ -202,6 +220,8 @@ class IsaacFlightControls:
         for key in path[:-1]:
             target = target[key]
         target[path[-1]] = value
+        if path == ['capture', 'option']:
+            self.config['capture']['semantic_gt'] = value in {'optionB', 'both'}
         if path == ["mission", "velocity_limit_mps"]:
             for name in SPEED_COMMAND_NAMES:
                 maximum = snap_control_value(name, value, direction="lower", scene=self.config["scene"])
@@ -279,7 +299,8 @@ class IsaacFlightControls:
             FlightControl.request(self.root, command, **parameters)
             if command != "manual_input":
                 name = "automatic recovery" if command == "automatic" else command.replace("_", " ")
-                self._notice = "Requested " + name + (" · awaiting worker" if command in OPERATOR_COMMANDS or command == "inspection_task" else "")
+                self._notice = "Requested " + name + (" · awaiting worker" if command in OPERATOR_COMMANDS
+                                                       or command in {"inspection_task", "region_history"} else "")
                 self._message.text = self._notice
             if command in {"manual", "automatic"}:
                 previous_ack = self.control.operator_status.get("last_command", {}).get("id")
@@ -394,6 +415,11 @@ class IsaacFlightControls:
                             "Task queued · waiting for command delivery" if flight.get("queued") else
                             "Total NBV applied" if flight.get("inspection_mode") == "total_nbv" else
                             f"Regional task {flight.get('inspection_task_id')} applied")
+        elif flight.get("command") == "region_history" and identity != getattr(self, "_last_history_ack", None):
+            self._last_history_ack = identity
+            self._notice = (flight.get("reason", "Regional history request rejected") if not flight.get("accepted") else
+                            "Regional history request queued" if flight.get("queued") else
+                            "Regional history recording " + ("on" if state.get("region_history_enabled") else "off"))
         last = state.get("last_command", {})
         if last.get("id") and last["id"] != self._last_ack:
             self._last_ack = last["id"]
@@ -431,6 +457,11 @@ class IsaacFlightControls:
         if self.control.command() == "pause":
             mode += " · Paused"
         self._status.text = mode + " · " + phase
+        if state.get("inspection_mode") == "segment_total_nbv":
+            progress = state.get("region_visit_status", "pending")
+            if progress == "finishing":
+                progress = "Moving to final component view"
+            self._status.text += f" · {state.get('active_region') or 'Selecting region'} · {progress}"
         if state.get("safety_failed"):
             self._status.text += " · Safety failed"
         if recovery == "failed":
@@ -482,10 +513,11 @@ class IsaacFlightControls:
                 self._status.text += " · Safety failed"
         for widget in self._config_widgets:
             widget.enabled = idle and self.config.get("controller") == "scripted"
-        can_switch = (lifecycle == "running" and self.control.command() not in {"pause", "stop"}
-                      and state.get("phase") in {"inspect", "hover"} and not state.get("active")
-                      and recovery not in {"retreat", "return", "failed"})
-        can_apply = can_switch and state.get("region_inspection_available", False)
+        commands = available_flight_commands(
+            {"state": lifecycle, "latest": {**state, "control_mode": "manual" if state.get("active") else "automatic"}},
+            operator=state, lifecycle_command=self.control.command(), config=self.config,
+        )
+        can_apply = "inspection_task" in commands
         for widget in getattr(self, "_segment_widgets", []):
             widget.enabled = can_apply or (idle and self.config.get("inspection_mode") == "segment_total_nbv")
         for widget in getattr(self, "_total_widgets", []):
@@ -494,7 +526,17 @@ class IsaacFlightControls:
             self._apply_task.enabled = can_apply
             self._apply_task.text = "Start regional inspection · from 0%"
         if hasattr(self, "_resume_total"):
-            self._resume_total.enabled = can_switch and state.get("inspection_mode") == "segment_total_nbv"
+            self._resume_total.enabled = can_apply and state.get("inspection_mode") == "segment_total_nbv"
+        if hasattr(self, "_region_history_field"):
+            supported = (self.config.get("controller") == "scripted" and self.config.get("scene") == "group1"
+                         and self.config.get("group1_scene_mode") in {"jwst", "solar"})
+            self._region_history_field.enabled = (idle and supported) or "region_history" in commands
+            if not idle:
+                self._syncing = True
+                try:
+                    self._region_history_field.model.set_value(state.get("region_history_enabled") is True)
+                finally:
+                    self._syncing = False
         if hasattr(self, "_solar_field"):
             self._solar_field.enabled = idle and self.config.get("controller") == "scripted" and (
                 self.config.get("scene") == "group1" and self.config.get("group1_scene_mode") == "solar")

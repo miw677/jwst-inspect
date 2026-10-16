@@ -66,7 +66,8 @@ def test_loaded_scene_exposes_one_common_provenance_contract():
 
 
 @pytest.mark.parametrize("mode", ["jwst", "roman", "solar"])
-def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch, mode):
+@pytest.mark.parametrize("regional_enabled", [False, True])
+def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch, mode, regional_enabled):
     """A valid Group 1 selection must not depend on a missing Simple file."""
     from interface.group1.group1_adapter import Group1SceneSpec
     from interface.isaac import isaac_scene_loader as loader
@@ -82,19 +83,32 @@ def test_group1_does_not_read_simple_scene(tmp_path, monkeypatch, mode):
     monkeypatch.setattr(loader, "configure_inspector", lambda *args: None)
     from interface.group1 import group1_survey
     from types import SimpleNamespace
-    def survey(stage, mount, origin, *, scene_mode, inspection_mode, enable_region_inspection=False):
+    survey_calls = []
+    def survey(stage, mount, origin, *, scene_mode, inspection_mode="total_nbv",
+               enable_region_inspection=False, standoff_m=None):
         assert scene_mode == mode
         assert inspection_mode == "total_nbv"
-        assert not enable_region_inspection
+        survey_calls.append(enable_region_inspection)
+        if enable_region_inspection:
+            assert standoff_m == 30.0  # Mounted scene radius, not the incoming mission default of 25 m.
+        else:
+            assert standoff_m is None
         return SimpleNamespace(provenance={"target": "roman" if mode == "roman" else "jwst"})
     monkeypatch.setattr(group1_survey, "read_surface_survey", survey)
     result = loader.load_scene(object(), scene_source="group1", simple_scene_usd_path=tmp_path / "absent.usd",
                                group1_scene_usd_path="solar_scene.usda", target_usd_path=None,
-                               mission=FreeFlyerConfig(), group1_scene_mode=mode)
+                               mission=FreeFlyerConfig(), group1_scene_mode=mode,
+                               enable_region_inspection=regional_enabled)
     assert calls == [("solar_scene.usda", mode)]
     assert result.inspector_prim == loader.INSPECTOR_PRIM
     assert result.mission.standoff_m == 30.0
     assert result.as_metadata()["group1_scene_mode"] == mode
+    assert survey_calls == [False]  # Loading Total never builds the exterior sample population.
+    if regional_enabled and mode != "roman":
+        assert result.regional_geometry_factory() is not None
+        assert survey_calls == [False, True]
+    else:
+        assert result.regional_geometry_factory is None
 
 
 def test_group1_wrappers_preserve_single_body_and_solar_background():

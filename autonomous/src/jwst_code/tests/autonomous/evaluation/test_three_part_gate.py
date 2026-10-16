@@ -157,6 +157,76 @@ def test_entering_hover_without_physically_settling_remains_incomplete():
     assert not result["sections"]["regional"]["tasks"][0]["checks"]["completion_hover_settled"]
 
 
+@pytest.mark.parametrize("interruption", [None, "inspect", "total", "other_task", "failed"])
+def test_completion_can_use_only_the_same_uninterrupted_settled_manual_hover(interruption):
+    records = [visit_row(1), visit_row(2, phase="hover", hover_completed_event=True,
+               inspection_task_status="finishing", region_visit_status="finishing",
+               region_visit_observed_count=100, region_visit_coverage=100 / 512)]
+    middle = visit_row(3, phase="hover", inspection_task_status="finishing", region_visit_status="finishing",
+                       region_visit_observed_count=200, region_visit_coverage=200 / 512)
+    if interruption == "inspect":
+        middle["phase"] = "inspect"
+    elif interruption == "total":
+        middle["inspection_mode"] = "total_nbv"
+    elif interruption == "other_task":
+        middle["inspection_task_id"] = 2
+    elif interruption == "failed":
+        middle["hover_failed_event"] = True
+    records.extend([middle, visit_row(4, phase="hover", hover_completed_event=False,
+                    inspection_task_status="completed", region_visit_status="completed",
+                    region_visit_observed_count=487, region_visit_coverage=487 / 512)])
+    request = task()
+    request.update(end_step=4, completion_view_rule="reached_visible_target_v1")
+    request["visits"][0].update(end_step=4, completion_view={
+        "step": 4, "candidate_index": 3, "target_sample_index": 4, "distance_m": .7, "target_visible": True,
+    })
+    result = gate(records, [request])["sections"]["regional"]
+    assert result["tasks"][0]["checks"]["completion_hover_settled"] is (interruption is None)
+    assert (result["passed"] is True) is (interruption is None)
+
+
+def test_legacy_completion_does_not_borrow_an_earlier_hover_event():
+    records = rows()
+    records[0].update(phase="hover", hover_completed_event=True)
+    records[1]["hover_completed_event"] = False
+    result = gate(records)["sections"]["regional"]
+    assert result["status"] == "incomplete"
+    assert not result["tasks"][0]["checks"]["completion_hover_settled"]
+
+
+@pytest.mark.parametrize("change", [None, "missing", "far", "blind", "stale", "candidate", "sample"])
+def test_new_completion_contract_requires_arrival_and_current_target_visibility(change):
+    request = task()
+    request["completion_view_rule"] = "reached_visible_target_v1"
+    view = dict(step=2, candidate_index=3, target_sample_index=4, distance_m=.7, target_visible=True)
+    request["visits"][0]["completion_view"] = view
+    if change == "missing":
+        request["visits"][0].pop("completion_view")
+    elif change == "far":
+        view["distance_m"] = 1.01
+    elif change == "blind":
+        view["target_visible"] = False
+    elif change == "stale":
+        view["step"] = 1
+    elif change == "candidate":
+        view["candidate_index"] = -1
+    elif change == "sample":
+        view["target_sample_index"] = 4096
+    result = gate(tasks=[request])["sections"]["regional"]
+    assert result["passed"] is (change is None)
+    assert result["tasks"][0]["checks"]["all_completion_views_verified"] is (change is None)
+
+
+def test_threshold_met_while_still_finishing_is_incomplete_even_with_hover_rows():
+    request = task(status="finishing")
+    request["completion_view_rule"] = "reached_visible_target_v1"
+    request["visits"][0]["completion_view"] = None
+    result = gate(rows(status="finishing"), [request])["sections"]["regional"]
+    assert result["status"] == "incomplete"
+    assert result["tasks"][0]["checks"]["all_visits_coverage_met"]
+    assert not result["tasks"][0]["checks"]["task_completed"]
+
+
 @pytest.mark.parametrize("geometry_conflict", [False, True])
 def test_export_merge_and_offline_recompute_keep_authoritative_visits_and_gate_results(tmp_path, geometry_conflict):
     sources = []
@@ -165,7 +235,7 @@ def test_export_merge_and_offline_recompute_keep_authoritative_visits_and_gate_r
         saved = recorder(source)
         geometry = source / "surface_samples.npz"
         np.savez_compressed(geometry, sample_id=np.arange(4096), region_id=np.repeat(np.arange(8), 512),
-                            position_m=np.zeros((4096, 3)), candidate_id=np.arange(4),
+                            position_m=np.full((4096, 3), number if geometry_conflict else 0.), candidate_id=np.arange(4),
                             candidate_position_m=np.full((4, 3), number if geometry_conflict else 1))
         (source / "surface_samples.json").write_text(json.dumps({
             "samples_file": geometry.name, "samples_per_region": 512,

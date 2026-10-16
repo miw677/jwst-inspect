@@ -4,6 +4,7 @@ Run through Slurm using normal launcher arguments and initial Total NBV. Mirror 
 --segment-coverage-target (normally .95); Bus/Solar Array use a .1 transition-test threshold.
 Only durable FlightControl requests are sent. Physics, coverage, controller actions and limits stay untouched.
 The launcher's --max-steps bounds the whole sequence; incomplete coverage is a failed acceptance.
+Total initially allocates no regional module; passive history is enabled before Mirror and disabled during its visit.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import sys
 import numpy as np
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from autonomous.environment.segment_nbv_planner import REGION_SAMPLE_COLUMNS
 from interface.flight_control import FlightControl
 
 
@@ -47,6 +49,9 @@ class TaskSwitchAcceptance:
         self.episode = None
         self.total_since = self.hover_since = None
         self.hover_target = self.previous_surface = self.previous_directional = None
+        self.previous_history, self.previous_history_enabled = None, False
+        self.history_since = self.history_disable_visit = self.history_disable_coverage = None
+        self.history_disable_pending, self.history_cycle_complete = False, False
         self.request_id, self.expected_task = None, None
         self.request_step = self.last_step = 0
         self.last_flight = {}
@@ -60,19 +65,48 @@ class TaskSwitchAcceptance:
         if self.episode is None:
             self.episode = episode
             assert flight["inspection_mode"] == "total_nbv", "Acceptance must start in original Total NBV"
-            assert core.segment_planner is not None, "Eight-family regional switching is unavailable"
+            assert flight["region_inspection_available"], "Eight-family regional switching is unavailable"
+            assert not flight["region_history_enabled"], "Acceptance must start with passive history off"
+            assert core.regional.observer is None and core.segment_planner is None, "Regional module was eagerly built"
             self.events.append({"event": "initial_total", "step": step, "episode_id": episode, "seed": seed})
         assert episode == self.episode, "Acceptance must remain in one episode"
         assert not flight.get("safety_failed"), "A safety event occurred during acceptance"
-        self._check_cumulative(core)
+        self._check_cumulative(core, flight)
         self._check_command_failure()
+        if self.history_disable_pending:
+            if flight["region_history_enabled"]:
+                self._check_request_timeout(step)
+            else:
+                assert flight["inspection_task_id"] == self.expected_task, "History control replaced the current task"
+                assert flight["region_visit_id"] == self.history_disable_visit, "History control reset the current visit"
+                assert flight["region_visit_coverage"] >= self.history_disable_coverage
+                self.history_disable_pending, self.history_cycle_complete = False, True
+                self.events.append({"event": "history_disabled_during_visit", "step": step,
+                                    "region_visit_id": self.history_disable_visit,
+                                    "historical_observed_count": int(self.previous_history.sum())})
         if self.stage == "waiting_for_total":
             if flight["inspection_mode"] == "total_nbv" and flight["phase"] == "inspect":
                 if self.total_since is None:
                     self.total_since = step
                     self.events.append({"event": "total_inspecting", "step": step, "task_index": self.task_index})
                 if step - self.total_since >= self.options.total_steps:
-                    self._request_region(flight, step)
+                    if self.task_index == 0:
+                        self._request_history(True, step)
+                        self.stage = "awaiting_history_enable"
+                    else:
+                        self._request_region(flight, step)
+            return
+        if self.stage == "awaiting_history_enable":
+            if not flight["region_history_enabled"]:
+                self._check_request_timeout(step)
+                return
+            assert core.regional.observer is not None and core.segment_planner is None
+            self.history_since, self.stage = step, "history_during_total"
+            self.events.append({"event": "history_enabled_without_planner", "step": step})
+        if self.stage == "history_during_total":
+            assert flight["inspection_mode"] == "total_nbv" and core.segment_planner is None
+            if step - self.history_since >= self.options.total_steps:
+                self._request_region(flight, step)
             return
         if self.stage == "awaiting_task":
             if flight.get("inspection_task_id") != self.expected_task:
@@ -85,9 +119,19 @@ class TaskSwitchAcceptance:
             self.stage = "inspecting"
         if self.stage == "inspecting":
             self._observe_visit(flight, step)
+            if self.task_index == 0 and flight.get("region_visit_id") and self.history_disable_visit is None:
+                self.history_disable_visit = flight["region_visit_id"]
+                self.history_disable_coverage = flight["region_visit_coverage"]
+                self._request_history(False, step)
+                self.history_disable_pending = True
             assert flight.get("inspection_task_status") != "no_valid_view", "No valid regional view remains"
             if flight.get("inspection_task_status") != "completed":
                 return
+            if self.task_index == 0:
+                if self.history_disable_pending:
+                    return
+                assert self.history_cycle_complete
+                assert flight["region_visit_coverage"] > self.history_disable_coverage, "Fresh coverage stopped with history"
             assert flight["phase"] == "hover", "Task completion did not enter physical Hover"
             task = core.segment_planner.history(0)[-1]
             expected_regions = self.plan[self.task_index][0]
@@ -131,13 +175,35 @@ class TaskSwitchAcceptance:
             self.total_since = step
             self.stage = "waiting_for_total"
 
-    def _check_cumulative(self, core):
-        """Require monotonic episode masks; Total's current-cycle mask may legitimately reset."""
+    def _check_cumulative(self, core, flight):
+        """Keep original ledgers monotonic and optional history frozen, with null output while disabled."""
         surface, directional = _array(core.surface_survey.covered), _array(core._unique_covered)
         if self.previous_surface is not None:
             assert np.all(surface | ~self.previous_surface), "Historical surface observations were lost"
             assert np.all(directional | ~self.previous_directional), "Total episode coverage was cleared"
         self.previous_surface, self.previous_directional = surface.copy(), directional.copy()
+        enabled = flight["region_history_enabled"]
+        if self.history_cycle_complete:
+            assert not enabled, "History unexpectedly resumed without a request"
+        if not enabled:
+            assert all(name in flight and flight[name] is None for name in REGION_SAMPLE_COLUMNS), \
+                "Disabled history must publish unavailable values, not stale coverage or zeros"
+        if core.regional.observer is not None:
+            history = _array(core.regional.observer.covered)
+            if self.previous_history is not None:
+                assert np.all(history | ~self.previous_history), "Optional regional history was cleared"
+                if not enabled and not self.previous_history_enabled:
+                    np.testing.assert_array_equal(history, self.previous_history,
+                                                  err_msg="Disabled history continued to accumulate")
+            self.previous_history = history.copy()
+        self.previous_history_enabled = enabled
+
+    def _request_history(self, enabled, step):
+        """Toggle only the passive recorder through the same command used by CLI and both UIs."""
+        self.request_id = FlightControl.request(self.args.out_dir, "region_history", enabled=enabled)
+        self.request_step = step
+        self.events.append({"event": "history_requested", "enabled": enabled,
+                            "step": step, "request_id": self.request_id})
 
     def _request_region(self, flight, step):
         """Publish one fresh task through the production command-file path."""
@@ -183,9 +249,10 @@ class TaskSwitchAcceptance:
     def receipt(self, failure=""):
         """Keep scope explicit, including when Mirror's threshold was deliberately lowered."""
         passed = self.stage == "passed" and not failure
-        return {"schema": "native-region-reinspection-acceptance-v1", "passed": passed,
+        return {"schema": "native-region-reinspection-acceptance-v2", "passed": passed,
                 "scope": "runtime transitions and selected-region visits; not whole-target 95-percent qualification",
                 "mirror_coverage_target": self.mirror_target, "multi_region_coverage_target": self.options.multi_target,
+                "history_enable_disable_verified": self.history_cycle_complete,
                 "stage": self.stage, "last_step": self.last_step, "last_flight": self.last_flight,
                 "failure_reason": failure or ("" if passed else "Flight ended before the bounded sequence completed"),
                 "events": self.events, "visits": self.visits}

@@ -101,6 +101,30 @@ def test_eight_class_sample_order_preserves_legacy_mirror_and_sunshield_coordina
                                       sample_order=("mirror",) * 8, **common)
 
 
+def test_requested_only_measurement_does_not_create_passive_history(monkeypatch):
+    survey = SurfaceSurvey(geometry(), FreeFlyerConfig(), 1)
+    args = ([[0, 0, 4]], np.eye(3)[None], [MissionPhase.INSPECT])
+    requested = np.zeros_like(survey.covered)
+    requested[0, :7] = True
+    measured = []
+    original = survey.geometry.visible_samples
+
+    def observe(position, rotation, ids=None):
+        measured.append(np.asarray(ids).copy())
+        return original(position, rotation, ids)
+
+    monkeypatch.setattr(survey.geometry, 'visible_samples', observe)
+    result = survey.observe(*args, [0.], requested=requested, track_history=False)
+    np.testing.assert_array_equal(result, requested)
+    np.testing.assert_array_equal(measured[0], np.arange(7))
+    assert not survey.covered.any()
+    assert not survey.observe(*args, [.5], requested=requested, track_history=False).any()
+    assert not survey.observe(*args, [1.], track_history=False).any()
+    assert len(measured[-1]) == 0
+    survey.observe(*args, [2.])
+    assert survey.covered.all()  # Enabling history later measures existing unseen samples normally.
+
+
 
 
 
@@ -164,7 +188,7 @@ def test_new_csv_columns_follow_whole_target_coverage():
 
 def test_component_target_requires_labelled_geometry():
     cfg = FreeFlyerConfig(inspection_mode='segment_total_nbv', segment_regions=('mirror',))
-    with pytest.raises(ValueError, match='labelled survey geometry'):
+    with pytest.raises(ValueError, match='supported single-vehicle scene'):
         InspectionEnvironment(cfg)
 
 

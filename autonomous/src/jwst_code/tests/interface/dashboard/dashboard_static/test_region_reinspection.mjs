@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {TelemetryChart} from '../../../../interface/dashboard/dashboard_static/charts.js';
 import {regionVisits,selectedRegionVisit,freshRegionVisit,regionNames,regionHistorySeries} from '../../../../interface/dashboard/dashboard_static/telemetry.js';
+import {inspectionStatus} from '../../../../interface/dashboard/dashboard_static/gate_view.js';
 
 const source=fs.readFileSync(new URL('../../../../interface/dashboard/dashboard_static/app.js',import.meta.url),'utf8');
-const listeners=new Map(),elements=new Map(),requests=[];
+const listeners=new Map(),elements=new Map(),requests=[],messages=[];
 const node=selector=>{
   if(!elements.has(selector))elements.set(selector,{
     value:'',textContent:'',attributes:{},dataset:{},
@@ -20,9 +21,9 @@ const views=['total','history','region'].map(value=>{const item=node(value);item
 const context=vm.createContext({$:node,$$:selector=>selector==='[data-coverage-view]'?views:
   selector==='[data-segment-region]:checked'?[{value:'mirror'},{value:'bus'}]:[],
   busy:false,run:{id:'flight',config:{inspection_mode:'segment_total_nbv'}},coverageView:null,coverageVisit:'latest',
-  regionVisits,selectedRegionVisit,freshRegionVisit,regionNames,regionHistorySeries,
+  regionVisits,selectedRegionVisit,freshRegionVisit,regionNames,regionHistorySeries,inspectionStatus,
   document:{createElement:tag=>({tag,style:{},append(...children){this.children=children;}})},
-  active:()=>true,refreshControls:()=>{},render:()=>{},poll:()=>{},message:()=>{},
+  active:()=>true,refreshControls:()=>{},render:()=>{},poll:()=>{},message:value=>messages.push(value),formChanged:()=>{},
   text:(selector,value)=>{node(selector).textContent=value;},
   display:(value,digits)=>value==null?'—':Number(value).toFixed(digits),
   Option:function(text,value){this.text=text;this.value=value;},
@@ -96,13 +97,27 @@ assert.equal(requests.length,3,'Three chart modes are display-only');
 listeners.get('region:click')();context.coverageVisit='old';context.renderCoverage(rows,rows.at(-1));
 assert.equal(node('.ja-chart-value').hidden,false);
 assert.equal(node('#ja-metric-coverage').textContent,'95.0');
-assert.match(node('#ja-coverage-status').textContent,/completed/);
+assert.match(node('#ja-coverage-status').textContent,/Completed/);
 context.coverageVisit='latest';context.renderCoverage([{step:1,coverage_fraction:.9}],{});
 assert.equal(node('#ja-metric-coverage').textContent,'—');
 assert.equal(node('#ja-coverage-status').textContent,'No regional inspection has started');
 context.renderCoverage([{inspection_mode:'segment_total_nbv',selected_sample_coverage:.7}],{});
 assert.equal(node('#ja-metric-coverage').textContent,'70.0');
 assert.match(node('#ja-coverage-status').textContent,/Archived task semantics/);
+node('#ja-region-history-enabled').checked=true;
+await listeners.get('#ja-region-history-enabled:change')();
+node('#ja-region-history-enabled').checked=false;
+await listeners.get('#ja-region-history-enabled:change')();
+assert.deepEqual(JSON.parse(JSON.stringify(requests.slice(-2).map(item=>item.body))),[
+  {command:'region_history',enabled:true},{command:'region_history',enabled:false}]);
+assert.deepEqual(messages.slice(-2),['Regional history enable request sent','Regional history disable request sent'],
+  'Persistent request feedback records dispatch without contradicting later authoritative worker acknowledgement');
+context.active=()=>false;node('#ja-region-history-enabled').checked=true;
+await listeners.get('#ja-region-history-enabled:change')();
+assert.equal(requests.length,5,'An idle checkbox edits the next-flight draft without issuing a runtime command');
+const html=fs.readFileSync(new URL('../../../../interface/dashboard/dashboard_static/index.html',import.meta.url),'utf8');
+assert.match(html,/id="ja-region-history-enabled"[^>]*data-live-control="region-history"/,
+  'The runtime checkbox skips the generic form refresh that would otherwise erase the clicked state');
 
 // Real SVG renderer keeps the full episode axis and marks the measured visit's target/start.
 function svgNode(tag) {

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {regionalGateRows,renderGate} from '../../../../interface/dashboard/dashboard_static/gate_view.js';
+import {regionalGateRows,renderGate,inspectionStatus} from '../../../../interface/dashboard/dashboard_static/gate_view.js';
+
+assert.equal(inspectionStatus('finishing'),'Moving to final component view');
 
 function element(tag) {
   return {tag,children:[],dataset:{},style:{},textContent:'',append(...items){this.children.push(...items);},

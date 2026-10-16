@@ -102,7 +102,7 @@ SMOKE_EXPECTATIONS = {
     "smoke-delays": {"mission": {"observation_delay_steps": 2, "command_delay_steps": 5}, "abort_success": True},
     "smoke-cw": {"mission": {"relative_motion_model": "cw"}, "drift_class_met": True},
     "smoke-segment": {"mission": {"inspection_mode": "segment_total_nbv"},
-                      "episode": {"total_sample_count": 4096}, "regional_artifacts": True},
+                      "surface_sample_count": 4096, "regional_artifacts": True},
     # This smoke proves integration and records incomplete visits honestly; 95% completion is judged separately.
     "smoke-roman": {"scene_mode": "roman"},
     "smoke-u2": {"u2_package": True},

@@ -6,6 +6,7 @@ export operates on a stopped archive without importing Isaac or the Factory.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import csv
 import json
 import math
@@ -16,8 +17,10 @@ import stat
 import tempfile
 import time
 import uuid
+import warnings
 from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS
 from interface.group2.component_gt import GT_FIELDS, capture_file_fields
+from interface.group2.capture_delivery import append_delivery_tables, ensure_capture_identity
 
 
 # ---- Storage layout and export contracts ------------------------------------------------------
@@ -54,6 +57,131 @@ REQUIRED_CAPTURE_FIELDS = (
 )
 
 
+def capture_option(root):
+    """Identify the explicit option layout; arbitrary legacy/custom roots retain their old contract."""
+    root = Path(root).expanduser().absolute()
+    if (root.parent.name in {"auto_capture", "manual_capture"}
+            and root.parent.parent.name in {"optionA", "optionB"}
+            and root.parent.parent.parent.name == "group2"):
+        return root.parent.parent.name
+    return None
+
+
+def paired_capture_root(root):
+    """Return the matching B destination for an A capture, without creating or relocating any path."""
+    root = Path(root).expanduser().absolute()
+    if capture_option(root) != "optionA":
+        return None
+    return root.parent.parent.parent / "optionB" / root.parent.name / root.name
+
+
+def selected_capture_option(root, delivery_option=None):
+    """Resolve a requested delivery without silently moving an explicit output directory."""
+    layout = capture_option(root)
+    if delivery_option is None:
+        return layout, None
+    if delivery_option not in {"optionA", "optionB", "both"}:
+        raise ValueError("delivery_option must be optionA, optionB or both")
+    primary = "optionA" if delivery_option == "both" else delivery_option
+    if layout is not None and layout != primary:
+        raise ValueError("Capture directory option does not match the selected delivery")
+    paired = paired_capture_root(root) if delivery_option == "both" else None
+    if delivery_option == "both" and paired is None:
+        raise ValueError("Both deliveries require a group2/optionA/auto_capture or manual_capture run directory")
+    return primary, paired
+
+
+class CaptureDeliveryTransaction:
+    """Roll back failed selected deliveries while their writers belong to this capture lifecycle.
+
+    Existing images stay in place until both indexes are committed. Only this capture's new directories
+    and the writer-owned table/pointer files can be restored; source render files remain retryable.
+    A process crash can still leave an incomplete run, as with the original per-file storage contract.
+    """
+
+    def __init__(self, writer, record, sources):
+        self.writers = (writer,) if writer.paired_storage is None else (writer, writer.paired_storage)
+        self.record = record
+        self.sources = {validate_storage_path(writer.root, Path(path)): Path(path).read_bytes()
+                        for path in sources.values()}
+        self.states = []
+
+    def __enter__(self):
+        names = ("frames.csv", "labels.csv", "pairs.csv", "manifest.json", "calibration.json", "episode.json")
+        for writer in self.writers:
+            archive = getattr(writer, "archive", None)
+            table_root = archive or writer.root
+            paths = [writer.root / "latest.json", *(table_root / name for name in names)]
+            for path in paths:
+                validate_storage_path(writer.root, path)
+            files = {path: path.read_bytes() if path.is_file() else None for path in paths}
+            live = getattr(writer, "live", None)
+            transient = set(live.glob("pair_*")) if live else set()
+            if archive:
+                transient |= set(archive.glob("step_*"))
+            elif live is None:
+                transient |= set(writer.root.glob(f"step_*_{self.record['capture_id']}"))
+            self.states.append((writer, files, transient, deepcopy(getattr(writer, "episode", None)),
+                                getattr(writer, "last_step", None), getattr(writer, "pending", None)))
+        # __exit__ is not invoked when snapshot acquisition fails; change flags only after all reads succeed.
+        for writer in self.writers:
+            writer._defer_cleanup = True
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        try:
+            if error is not None:
+                for writer, files, previous, episode, step, pending in self.states:
+                    live, archive = getattr(writer, "live", None), getattr(writer, "archive", None)
+                    current = set(live.glob("pair_*")) if live else set()
+                    if archive:
+                        current |= set(archive.glob("step_*"))
+                    elif live is None:
+                        current |= set(writer.root.glob(f"step_*_{self.record['capture_id']}"))
+                    for directory in current - previous:
+                        _remove_delivery_directory(writer.root, directory)
+                    for path, data in files.items():
+                        validate_storage_path(writer.root, path)
+                        if data is None:
+                            path.unlink(missing_ok=True)
+                        else:
+                            temporary = path.with_name(path.name + ".restore.tmp")
+                            validate_storage_path(writer.root, temporary)
+                            temporary.write_bytes(data)
+                            os.replace(temporary, path)
+                    if hasattr(writer, "episode"):
+                        writer.episode, writer.last_step = episode, step
+                    if hasattr(writer, "pending"):
+                        writer.pending = pending
+                for path, data in self.sources.items():
+                    validate_storage_path(self.writers[0].root, path)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            else:
+                for writer in self.writers:
+                    if hasattr(writer, "live"):
+                        record = json.loads((writer.root / "latest.json").read_text(encoding="utf-8"))
+                        current = Path(record["realtime_rgb"]).parent
+                        try:
+                            writer._recycle_live_pairs(current)
+                        except OSError as exc:
+                            # Publication succeeded. Retained obsolete cache files do not require recapture.
+                            warnings.warn(f"Capture saved; live cache cleanup deferred: {exc}", RuntimeWarning)
+        finally:
+            for writer in self.writers:
+                writer._defer_cleanup = False
+        return False
+
+
+def _remove_delivery_directory(root, path):
+    """Remove only a verified transaction-owned new subtree, rejecting nested links and junctions."""
+    validate_storage_path(root, path)
+    for directory, folders, files in os.walk(path, followlinks=False):
+        for name in folders + files:
+            validate_storage_path(root, Path(directory) / name)
+    shutil.rmtree(path)
+
+
 # ---- Writer lifecycle: open, begin, prepare, commit, end, close ---------------------------------
 
 class Group2Storage:
@@ -65,7 +193,7 @@ class Group2Storage:
 
     def __init__(
         self, root, *, save_mode=0, keep_episodes=3, cadence_steps=None,
-        archive_enabled=True, retention_root=None,
+        archive_enabled=True, retention_root=None, delivery_option=None,
     ):
         """Validate the layout, acquire writer locks and clear abandoned live staging."""
         if save_mode not in SAVE_INTERVALS:
@@ -79,10 +207,12 @@ class Group2Storage:
         self.archive_enabled = bool(archive_enabled)
         self.retention_root = Path(retention_root).expanduser().resolve() if retention_root else None
         candidate = Path(root).expanduser().absolute()
+        self.delivery_option, paired_root = selected_capture_option(candidate, delivery_option)
+        self.paired_storage = None
         if self.retention_root:
             legacy = candidate.parent.parent == self.retention_root and candidate.name in {"auto_capture", "group2_capture"}
             centralized = (candidate.parent == self.retention_root and self.retention_root.name == "auto_capture"
-                           and self.retention_root.parent.name == "group2")
+                           and (self.retention_root.parent.name == "group2" or self.delivery_option is not None))
             if not (legacy or centralized):
                 raise ValueError("Run image root must use the managed automatic capture layout")
             validate_storage_path(self.retention_root, candidate)
@@ -105,6 +235,13 @@ class Group2Storage:
                 )
                 self._retention_lock = _acquire_writer_lock(retention_lock_path)
             self._initialize_live_cache()
+            if paired_root is not None:
+                self.paired_storage = Group2Storage(
+                    paired_root, save_mode=save_mode, keep_episodes=keep_episodes,
+                    cadence_steps=cadence_steps, archive_enabled=archive_enabled,
+                    retention_root=paired_root.parent if self.retention_root else None,
+                    delivery_option="optionB",
+                )
         except BaseException:
             if self._retention_lock:
                 self._retention_lock.close()
@@ -135,11 +272,14 @@ class Group2Storage:
             self._remove_storage_path(pending)
             pending.mkdir()
             _write_json_atomic(pending / "episode.json", metadata)
-            initialize_flight_csv(pending)
+            if not self.delivery_option:
+                initialize_flight_csv(pending)
             pending.rename(archive)
         self.episode = metadata
         self.archive = archive
         self.last_step = -1
+        if self.paired_storage is not None:
+            self.paired_storage.begin_episode(episode=episode, seed=seed, run_id=run_id)
 
     def prepare_frame(self) -> Path:
         """Return an empty incoming directory for the next Factory RT/PT capture."""
@@ -150,6 +290,21 @@ class Group2Storage:
         return self.incoming
 
     def commit_pair(self, record: dict, *, realtime_rgb, pathtraced_rgb, **semantic_files) -> dict:
+        """Publish A/B together; a failed member restores prior indexes and permits the same frame retry."""
+        if self.delivery_option is None or getattr(self, "_defer_cleanup", False):
+            return self._commit_pair(record, realtime_rgb=realtime_rgb, pathtraced_rgb=pathtraced_rgb,
+                                     **semantic_files)
+        record = ensure_capture_identity(record)
+        if self.episode is None or record.get("capture_run_id") != self.episode["run_id"]:
+            raise ValueError("Capture session does not match the active storage episode")
+        if record.get("run_id", self.episode["run_id"]) != self.episode["run_id"]:
+            raise ValueError("Capture run_id does not match the active storage episode")
+        sources = {"realtime_rgb": realtime_rgb, "pathtraced_rgb": pathtraced_rgb, **semantic_files}
+        with CaptureDeliveryTransaction(self, record, sources):
+            return self._commit_pair(record, realtime_rgb=realtime_rgb, pathtraced_rgb=pathtraced_rgb,
+                                     **semantic_files)
+
+    def _commit_pair(self, record: dict, *, realtime_rgb, pathtraced_rgb, **semantic_files) -> dict:
         """Validate and publish a complete pair, append its archive row, then recycle live files."""
         if self._lock is None or self.episode is None:
             raise RuntimeError("No active storage episode")
@@ -161,6 +316,8 @@ class Group2Storage:
         if set(semantic_files) - GT_FIELDS.keys():
             raise ValueError("Unexpected semantic capture files")
         record = {**record, **{key: str(value) for key, value in semantic_files.items()}}
+        if self.delivery_option:
+            record = ensure_capture_identity(record)
         fields = capture_file_fields(record)
         sources = {"realtime_rgb": Path(realtime_rgb), "pathtraced_rgb": Path(pathtraced_rgb),
                    **{key: Path(value) for key, value in semantic_files.items()}}
@@ -179,6 +336,21 @@ class Group2Storage:
         live_pair = self.live / f"pair_{uuid.uuid4().hex}"
         archive_pair = self.archive / f"step_{step:08d}" if selected else None
         csv_row = flight_data_row(record) if archive_pair else None
+        paired_record = None
+        if self.paired_storage is not None:
+            incoming = self.paired_storage.prepare_frame()
+            for key, name in fields.items():
+                shutil.copyfile(sources[key], incoming / name)
+            paired_record = self.paired_storage.commit_pair(
+                record, realtime_rgb=incoming / RGB_FIELDS["realtime_rgb"],
+                pathtraced_rgb=incoming / RGB_FIELDS["pathtraced_rgb"],
+                **{key: incoming / name for key, name in fields.items() if key in GT_FIELDS},
+            )
+        if self.delivery_option == "optionA":
+            # A carries navigation images/labels; semantic files belong only to a selected B delivery.
+            record = {key: value for key, value in record.items() if key not in GT_FIELDS}
+            fields = dict(RGB_FIELDS)
+            sources = {key: sources[key] for key in RGB_FIELDS}
         record = dict(
             record, episode_key=self.episode["episode_key"], run_id=self.episode["run_id"],
             image_storage={
@@ -190,6 +362,8 @@ class Group2Storage:
             },
         )
         record.update({key: str(live_pair / name) for key, name in fields.items()})
+        if paired_record is not None:
+            record["option_b_archive_record"] = paired_record["image_storage"]["archive_record"]
 
         # A complete archive and live directory must exist before latest.json points to them.
         self._publish_pair_files(record, sources, live_pair, archive_pair)
@@ -199,15 +373,17 @@ class Group2Storage:
             self.episode["pairs"] += 1
             self.episode["last_control_step"] = step
             _write_json_atomic(self.archive / "episode.json", self.episode)
-            csv_path = validate_storage_path(self.root, self.archive / CSV_NAME)
-            append_flight_row(csv_path.parent, csv_row)
+            if self.delivery_option:
+                archived_record = json.loads((archive_pair / "frame.json").read_text(encoding="utf-8"))
+                append_delivery_tables(self.archive, archived_record, option=self.delivery_option, capture_kind="auto")
+            else:
+                csv_path = validate_storage_path(self.root, self.archive / CSV_NAME)
+                append_flight_row(csv_path.parent, csv_row)
 
         # CSV failure leaves the published images available for offline table reconstruction.
         # External readers retry read_latest if turnover occurs between their two file reads.
-        for old_pair in self.live.glob("pair_*"):
-            if old_pair != live_pair:
-                self._remove_storage_path(old_pair)
-        self._remove_storage_path(self.incoming)  # Also removes the Factory's temporary pair manifest.
+        if not getattr(self, "_defer_cleanup", False):
+            self._recycle_live_pairs(live_pair)
         return record
 
     def end_episode(self, *, completed=True):
@@ -218,6 +394,8 @@ class Group2Storage:
         if self.archive:
             _write_json_atomic(self.archive / "episode.json", self.episode)
         self.episode = None
+        if self.paired_storage is not None:
+            self.paired_storage.end_episode(completed=completed)
 
     def close(self):
         """Mark an unfinished episode interrupted, clear live files and release writer locks."""
@@ -228,13 +406,24 @@ class Group2Storage:
             _write_json_atomic(self.root / "latest.json", None)
             self._remove_storage_path(self.live)
         finally:
-            self._lock.close()
-            self._lock = None
-            if self._retention_lock:
-                self._retention_lock.close()
-                self._retention_lock = None
+            try:
+                if self.paired_storage is not None:
+                    self.paired_storage.close()
+            finally:
+                self._lock.close()
+                self._lock = None
+                if self._retention_lock:
+                    self._retention_lock.close()
+                    self._retention_lock = None
 
     # ---- Internal storage stages ---------------------------------------------------------------
+
+    def _recycle_live_pairs(self, current):
+        """Release superseded live files only after both option publishers have committed."""
+        for old_pair in self.live.glob("pair_*"):
+            if old_pair != current:
+                self._remove_storage_path(old_pair)
+        self._remove_storage_path(self.incoming)
 
     def _initialize_live_cache(self):
         """Validate ownership before replacing the latest pointer and abandoned staging."""
@@ -355,7 +544,8 @@ def run_archives(retention_root):
     root = Path(retention_root).expanduser().resolve()
     records = []
     markers = (*root.glob("*/auto_capture/.group2-storage.json"), *root.glob("*/group2_capture/.group2-storage.json"))
-    if root.name == "auto_capture" and root.parent.name == "group2":
+    if root.name == "auto_capture":
+        # Explicit option roots may use another parent; marker and episode metadata still prove ownership.
         markers = (*markers, *root.glob("*/.group2-storage.json"))
     for marker in markers:
         try:

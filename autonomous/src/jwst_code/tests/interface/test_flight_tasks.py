@@ -22,6 +22,73 @@ import urllib.error
 import urllib.request
 
 
+@pytest.mark.parametrize("use_operator", [False, True])
+@pytest.mark.parametrize("scenario", ["inspect", "hover", "close_up", "reserve", "manual", "recovery",
+                                     "abort", "unsupported", "paused", "missing_guard"])
+def test_real_api_and_cli_share_worker_region_permissions(manager, use_operator, scenario):
+    """Read actual core-produced permissions through get(), including the no-operator headless path."""
+    from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase
+    from autonomous.environment.inspection_environment import InspectionEnvironment
+
+    def unexpected_geometry():
+        pytest.fail("Availability reads must not initialize the optional regional geometry")
+
+    core = InspectionEnvironment(FreeFlyerConfig(), regional_geometry_factory=(
+        None if scenario == "unsupported" else unexpected_geometry))
+    core.reset(seed=5)
+    core._phase[:] = MissionPhase.HOVER if scenario in {"hover", "close_up"} else MissionPhase.INSPECT
+    core.step_count[:] = 10
+    core._close_up_active[:] = scenario == "close_up"
+    core._propellant_reserve[:] = scenario == "reserve"
+    core.set_manual_control(scenario == "manual")
+    if scenario == "recovery":
+        core._recovery_state = "return"
+    if scenario == "abort":
+        core._phase[:] = MissionPhase.ABORT
+    worker = core.flight_state()
+    latest = {**worker, "control_mode": "manual" if scenario == "manual" else "automatic",
+              "close_up_active": bool(core._close_up_active[0]),
+              "propellant_reserve_active": bool(core._propellant_reserve[0])}
+    latest.pop("available_commands")  # Telemetry does not currently carry the operator's command list.
+    if scenario == "missing_guard":
+        latest.pop("close_up_active")
+    item = start(manager, stream=False)
+    folder = manager.backend.output_folder(manager._run_directory(item["id"]), item["children"][0])
+    atomic_json(folder / "status.json", {"state": "paused" if scenario == "paused" else "running", "latest": latest})
+    if use_operator:
+        atomic_json(folder / "operator_status.json", {**worker, "active": scenario == "manual"})
+    commands = manager.get(item["id"])["children"][0]["status"]["available_flight_commands"]
+    permitted = scenario in {"inspect", "hover"} or scenario == "missing_guard" and use_operator
+    for command, parameters in (("region_history", {"enabled": True}),
+                                ("inspection_task", {"regions": ["mirror"]})):
+        assert (command in commands) is permitted
+        if permitted:
+            FlightControl.request(folder, command, **parameters)
+        else:
+            with pytest.raises(ValueError, match="unavailable"):
+                FlightControl.request(folder, command, **parameters)
+    assert core.regional.observer is None and core.segment_planner is None
+
+
+def test_api_respects_empty_worker_permissions_but_ignores_old_episode_and_step(manager):
+    """An explicit current denial wins; a stale command receipt cannot permanently lock headless controls."""
+    item = start(manager, stream=False)
+    folder = manager.backend.output_folder(manager._run_directory(item["id"]), item["children"][0])
+    latest = {"episode_id": 3, "step": 20, "phase": "inspect", "control_mode": "automatic",
+              "region_inspection_available": True, "close_up_active": False, "propellant_reserve_active": False}
+    atomic_json(folder / "status.json", {"state": "running", "latest": latest})
+    for episode, step, permitted in ((3, 20, False), (3, 19, True), (2, 100, True)):
+        atomic_json(folder / "operator_status.json", {
+            "episode_id": episode, "step": step, "phase": "inspect", "available_commands": [], "active": False})
+        commands = manager.get(item["id"])["children"][0]["status"]["available_flight_commands"]
+        assert ("region_history" in commands) is permitted
+        if permitted:
+            FlightControl.request(folder, "region_history", enabled=True)
+        else:
+            with pytest.raises(ValueError, match="unavailable"):
+                FlightControl.request(folder, "region_history", enabled=True)
+
+
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("project_location", ["public/shared/autonomous/src/jwst_code",
                                              "personal/member/autonomous/src/jwst_code"])
@@ -62,8 +129,8 @@ def test_launch_modes_share_outputs_and_strip_cpu_allocation(
         assert "--partition=batch" in argv
     directory = manager._run_directory(item["id"])
     assert Path(env["OUT_DIR"]) == directory / "metrics"
-    assert Path(env["GROUP2_STORAGE_ROOT"]) == manager.root / "group2/auto_capture" / item["id"]
-    assert Path(env["GROUP2_RETENTION_ROOT"]) == manager.root / "group2/auto_capture"
+    assert Path(env["GROUP2_STORAGE_ROOT"]) == manager.root / "group2/optionA/auto_capture" / item["id"]
+    assert Path(env["GROUP2_RETENTION_ROOT"]) == manager.root / "group2/optionA/auto_capture"
     assert "output_dir" not in child and child["signal_port"] is None
     assert json.loads(Path(env["RUN_CONFIG"]).read_text())["scene"] == scene
     assert json.loads(Path(env["RUN_CONFIG"]).read_text())["group1_scene_mode"] == mode
@@ -137,8 +204,8 @@ def test_single_scene_uses_existing_launcher_and_managed_storage(manager):
     item=start(manager)
     calls=[c for c in manager.calls if c[0][0]=='sbatch'];assert len(calls)==1
     a=calls[0][1]['env']
-    assert a['GROUP2_STORAGE_ROOT']==str(manager.root/'group2/auto_capture'/item['id'])
-    assert a['GROUP2_RETENTION_ROOT']==str(manager.root/'group2/auto_capture')
+    assert a['GROUP2_STORAGE_ROOT']==str(manager.root/'group2/optionA/auto_capture'/item['id'])
+    assert a['GROUP2_RETENTION_ROOT']==str(manager.root/'group2/optionA/auto_capture')
     assert a['SCENE_SOURCE']=='group1'
     assert json.loads(Path(a['RUN_CONFIG']).read_text())['scene']=='group1'
     with pytest.raises(ValueError,match='current run'):start(manager)

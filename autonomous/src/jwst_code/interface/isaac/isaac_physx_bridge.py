@@ -111,7 +111,6 @@ def build_environment_config(args: argparse.Namespace, run_config):
     from autonomous.environment.parameter_settings import experiment_mission
 
     cfg.mission = experiment_mission(cfg.mission, getattr(args, "experiment_plan", None))
-    cfg.enable_region_inspection &= cfg.mission.continuous_inspection
     policy = load_policy_module(args.controller, "isaac")
     if hasattr(policy, "configure_mission"):
         cfg.mission = policy.configure_mission(cfg.mission, args)
@@ -184,6 +183,7 @@ class IsaacInspectionEnv(DirectRLEnv):
         return InspectionEnvironment(
             self.mission_cfg, self.num_envs, self.device, visual_target_relative_m=visual_target_relative_m,
             survey_geometry=self._loaded_scene.survey_geometry,
+            regional_geometry_factory=self._loaded_scene.regional_geometry_factory,
         )
 
     def close(self):

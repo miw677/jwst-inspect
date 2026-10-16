@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 import csv
 import hashlib
+import io
 import json
 import math
 import os
@@ -24,7 +25,7 @@ from autonomous.environment.definitions import (
 from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary, load_inspection_history
 from autonomous.environment.definitions import CLOSE_UP_STEP_FIELDS
-from autonomous.environment.segment_nbv_planner import SEGMENT_TELEMETRY_DEFAULTS
+from autonomous.environment.segment_nbv_planner import REGION_SAMPLE_COLUMNS, SEGMENT_TELEMETRY_DEFAULTS
 from autonomous.evaluation.propellant_ledger import (
     LEDGER_FILE, LEDGER_STEP_FIELDS, EpisodeLedger, ledger_manifest, read_ledger, write_ledger,
 )
@@ -240,7 +241,9 @@ def _as_numpy(value: Any) -> Any:
 
 
 def _copy_surface_samples(sources, output):
-    """Preserve one verified geometry alongside exported rows; reject ambiguous merged sample/candidate IDs."""
+    """Keep identical sample geometry and return each source's IDs in a union of adaptive viewpoints."""
+    import numpy as np
+
     artifacts = []
     for source in sources:
         metadata_path, samples_path = source / 'surface_samples.json', source / 'surface_samples.npz'
@@ -248,6 +251,8 @@ def _copy_surface_samples(sources, output):
         if present[0] != present[1]:
             raise ValueError('Surface sample export requires both metadata and NPZ geometry')
         if not present[0]:
+            if _requires_surface_samples(source):
+                raise ValueError('Recorded regional measurements or tasks require surface sample geometry')
             artifacts.append(None)
             continue
         metadata_bytes, sample_bytes = metadata_path.read_bytes(), samples_path.read_bytes()
@@ -256,12 +261,147 @@ def _copy_surface_samples(sources, output):
         if metadata.get('samples_file') != samples_path.name or metadata.get('samples_sha256') != digest:
             raise ValueError('Surface sample metadata does not identify the recorded NPZ geometry')
         artifacts.append((metadata_bytes, sample_bytes))
-    if not any(item is not None for item in artifacts):
-        return
-    if any(item != artifacts[0] for item in artifacts) or artifacts[0] is None:
-        raise ValueError('Merged recordings require identical surface sample geometry and metadata')
-    for filename, content in zip(('surface_samples.json', 'surface_samples.npz'), artifacts[0], strict=True):
-        (output / filename).write_bytes(content)
+    selected, mappings = None, []
+    for artifact in artifacts:
+        if artifact is None:
+            mappings.append(None)
+            continue
+        if selected is None or artifact == selected:
+            selected = artifact
+            with np.load(io.BytesIO(artifact[1]), allow_pickle=False) as arrays:
+                mappings.append(list(range(len(arrays['candidate_id']))))
+        else:
+            selected, mapping = _merge_surface_candidates(selected, artifact)
+            mappings.append(mapping)
+    if selected is not None:
+        for filename, content in zip(('surface_samples.json', 'surface_samples.npz'), selected, strict=True):
+            (output / filename).write_bytes(content)
+    return mappings
+
+
+def _merge_surface_candidates(left, right):
+    """Append distinct adaptive viewpoints without renumbering the existing union's candidate IDs."""
+    import numpy as np
+
+    left_metadata, right_metadata = json.loads(left[0]), json.loads(right[0])
+    for metadata in (left_metadata, right_metadata):
+        metadata.pop('candidate_count', None)
+        metadata.pop('samples_sha256', None)
+    conflict = 'Merged recordings require identical surface sample geometry and compatible candidate arrays'
+    if left_metadata != right_metadata:
+        raise ValueError(conflict)
+    with np.load(io.BytesIO(left[1]), allow_pickle=False) as previous, \
+            np.load(io.BytesIO(right[1]), allow_pickle=False) as current:
+        if set(previous.files) != set(current.files):
+            raise ValueError(conflict)
+        previous_count, current_count = len(previous['candidate_id']), len(current['candidate_id'])
+        if (not np.array_equal(previous['candidate_id'], np.arange(previous_count))
+                or not np.array_equal(current['candidate_id'], np.arange(current_count))):
+            raise ValueError(conflict)
+        shared = min(previous_count, current_count)
+        prefix = True
+        for key in previous.files:
+            if key.startswith('candidate_'):
+                if (len(previous[key]) != previous_count or len(current[key]) != current_count
+                        or previous[key].shape[1:] != current[key].shape[1:]
+                        or previous[key].dtype != current[key].dtype):
+                    raise ValueError(conflict)
+                prefix &= np.array_equal(previous[key][:shared], current[key][:shared])
+            else:
+                if not np.array_equal(previous[key], current[key]):
+                    raise ValueError(conflict)
+        if prefix:
+            return (right if current_count > previous_count else left), list(range(current_count))
+        candidate_fields = sorted(key for key in previous.files if key.startswith('candidate_')
+                                  and key != 'candidate_id')
+
+        def identity(arrays, index):
+            return tuple(np.asarray(arrays[key][index]).tobytes() for key in candidate_fields)
+
+        identities = {}
+        for index in range(previous_count):
+            identities.setdefault(identity(previous, index), index)
+        mapping, appended = [], []
+        for index in range(current_count):
+            key = identity(current, index)
+            if key not in identities:
+                identities[key] = previous_count + len(appended)
+                appended.append(index)
+            mapping.append(identities[key])
+        if not appended:
+            return left, mapping
+        arrays = {key: previous[key] for key in previous.files}
+        arrays.update({key: np.concatenate((previous[key], current[key][appended])) for key in candidate_fields})
+        arrays['candidate_id'] = np.arange(previous_count + len(appended), dtype=previous['candidate_id'].dtype)
+        buffer = io.BytesIO()
+        np.savez_compressed(buffer, **arrays)
+        binary = buffer.getvalue()
+    metadata = {**json.loads(left[0]), 'candidate_count': len(arrays['candidate_id']),
+                'samples_sha256': hashlib.sha256(binary).hexdigest()}
+    return (json.dumps(metadata, indent=2).encode('utf-8'), binary), mapping
+
+
+def _remap_regional_candidates(value, mapping):
+    """Rebind regional navigation and completion references; original Total IDs retain their own namespace."""
+    if mapping is None or mapping == list(range(len(mapping))):
+        return deepcopy(value)
+
+    def candidate_id(old):
+        if old in (None, ''):
+            return old
+        try:
+            number = int(old)
+            valid = not isinstance(old, bool) and float(old) == number
+        except (ValueError, TypeError, OverflowError):
+            valid, number = False, -1
+        if not valid or number >= len(mapping):
+            raise ValueError('Regional candidate reference is outside its source geometry')
+        if number < 0:
+            return old
+        return str(mapping[number]) if isinstance(old, str) else mapping[number]
+
+    def remap(item):
+        if isinstance(item, list):
+            return [remap(child) for child in item]
+        if not isinstance(item, dict):
+            return item
+        result = {key: remap(child) for key, child in item.items()}
+        if item.get('inspection_mode') == 'segment_total_nbv' and 'navigation_goal_index' in item:
+            result['navigation_goal_index'] = candidate_id(item['navigation_goal_index'])
+        view = result.get('completion_view')
+        if isinstance(view, dict) and 'candidate_index' in view:
+            view['candidate_index'] = candidate_id(view['candidate_index'])
+        return result
+
+    return remap(value)
+
+
+def _requires_surface_samples(source):
+    """Allow geometry-free Total inputs, but never discard the evidence behind accepted regional work."""
+    manifest = read_json(source / 'manifest.json', {})
+    if manifest.get('runtime', {}).get('surface_samples'):
+        return True
+    if read_json(source / 'inspection_tasks.json', {}).get('tasks'):
+        return True
+    measured_columns = (*REGION_SAMPLE_COLUMNS, 'selected_sample_coverage', 'whole_sample_coverage',
+                        'observed_sample_count', 'total_sample_count', 'region_visit_coverage',
+                        'region_visit_observed_count', 'region_visit_sample_count')
+
+    def has_measurements(row):
+        """Treat recorded zero coverage as measurement; old numeric mode placeholders carry no such contract."""
+        if row.get('inspection_tasks') or row.get('inspection_task_id') not in (None, '', 0, '0'):
+            return True
+        return (row.get('inspection_mode') in ('total_nbv', 'segment_total_nbv')
+                and any(row.get(key) not in (None, '') for key in measured_columns))
+
+    status = read_json(source / 'status.json', {})
+    if any(has_measurements(row) for row in status.get('summaries', [])):
+        return True
+    telemetry = source / 'telemetry.csv'
+    if telemetry.is_file():
+        with telemetry.open(newline='', encoding='utf-8') as stream:
+            return any(has_measurements(row) for row in csv.DictReader(stream))
+    return False
 
 
 def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_budget=False):
@@ -281,7 +421,7 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                 or any(manifest.get(key) != first.get(key) for key in ('telemetry_schema', 'episode_schema'))):
             raise ValueError('Parallel episode recordings have incompatible schemas or mission settings')
     statuses = [read_json(source / 'status.json', {}) for source in sources]
-    _copy_surface_samples(sources, output)
+    candidate_mappings = _copy_surface_samples(sources, output)
     summaries, offsets, budgets, count, latest = [], {}, {}, 0, None
     csv_summaries = []
     flight_budgets = {}
@@ -290,14 +430,17 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
         writer = csv.DictWriter(csv_file, fieldnames=TELEMETRY_CSV_COLUMNS, extrasaction='ignore')
         writer.writeheader()
         number = 0
-        for source, status, source_manifest in zip(sources, statuses, manifests, strict=True):
+        for source, status, source_manifest, candidate_mapping in zip(
+                sources, statuses, manifests, candidate_mappings, strict=True):
             remap = {}
-            source_histories = load_inspection_history(source, run_id=source_manifest.get('run_id'))
+            source_histories = _remap_regional_candidates(
+                load_inspection_history(source, run_id=source_manifest.get('run_id')), candidate_mapping)
             with (source / 'episodes.csv').open(newline='', encoding='utf-8') as stream:
                 source_summaries = {int(row['episode_id']): row for row in csv.DictReader(stream)}
 
             def normalize_control_row(row, counts):
                 """Upgrade older assisted-flight rows consistently in both merged CSV and JSONL."""
+                row = _remap_regional_candidates(row, candidate_mapping)
                 row['episode_id'] = remap[int(row['episode_id'])]
                 row.setdefault('control_mode', 'automatic')
                 key = row['episode_id']
@@ -315,7 +458,7 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                 clock = status.get('flight_budgets', {}).get(str(summary['episode_id']))
                 if clock is not None:
                     flight_budgets[str(number)] = clock
-                merged_summary = {**summary, 'episode_id': number}
+                merged_summary = {**_remap_regional_candidates(summary, candidate_mapping), 'episode_id': number}
                 if int(summary['episode_id']) in source_histories:
                     merged_summary['inspection_tasks'] = [
                         {key: value for key, value in task.items() if key != 'episode_id'}
@@ -375,6 +518,14 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                 'arguments': {**first['arguments'], 'episodes': len(summaries)},
                 'telemetry_path': str(output / 'telemetry.csv'), 'episode_metrics_path': str(output / 'episodes.csv'),
                 'gate_path': str(output / 'gate.json')}
+    manifest.pop('regional_candidate_id_maps', None)  # The new map describes this merge's direct sources only.
+    if any(mapping is not None and mapping != list(range(len(mapping))) for mapping in candidate_mappings):
+        manifest['regional_candidate_id_maps'] = [
+            {'source': str(source), 'candidate_ids': mapping}
+            for source, mapping in zip(sources, candidate_mappings, strict=True) if mapping is not None]
+    geometry = read_json(output / 'surface_samples.json')
+    if geometry is not None:
+        manifest['runtime'] = {**manifest.get('runtime', {}), 'surface_samples': geometry}
     if allow_variable_budget:
         maximum = max(budgets.values())
         manifest.update(per_episode_step_budgets=budgets,
@@ -481,23 +632,55 @@ class FlightRunRecorder:
         self.metadata["runtime"].update(changes)
         atomic_json(self.root / "manifest.json", self.metadata)
 
-    def record_surface_samples(self, geometry, planner) -> None:
-        """Save stable sample and candidate IDs so recorded navigation goals can be reconstructed."""
+    def record_surface_samples(self, geometry, planner=None) -> None:
+        """Save optional geometry once and add lazy planner candidates without changing recorded sample IDs."""
         import numpy as np
+
         path = self.root / "surface_samples.npz"
-        np.savez_compressed(path, sample_id=np.arange(len(geometry.points)), region_id=geometry.region,
-                            position_m=geometry.points, normal=geometry.normals, area_weight_m2=geometry.weights_m2,
-                            triangle_id=geometry.triangle_ids, barycentric=geometry.barycentric,
-                            double_sided=geometry.double_sided,
-                            candidate_id=np.arange(len(planner.viewpoints)),
-                            candidate_region_id=planner.candidate_regions,
-                            candidate_sample_id=planner.candidate_samples,
-                            candidate_position_m=planner.viewpoints, candidate_aim_point_m=planner.aim_points)
-        provenance = {**geometry.provenance, "samples_file": path.name,
+        metadata_path = self.root / "surface_samples.json"
+        # Compare the same representation that JSON persists, including nested tuple-valued taxonomy labels.
+        normalized_provenance = json.loads(json.dumps(json_safe(geometry.provenance), allow_nan=False))
+        samples = dict(sample_id=np.arange(len(geometry.points)), region_id=geometry.region,
+                       position_m=geometry.points, normal=geometry.normals, area_weight_m2=geometry.weights_m2,
+                       triangle_id=geometry.triangle_ids, barycentric=geometry.barycentric,
+                       double_sided=geometry.double_sided)
+        candidates = dict(candidate_id=np.arange(len(planner.viewpoints)) if planner is not None else np.empty(0, int),
+                          candidate_region_id=planner.candidate_regions if planner is not None else np.empty(0, int),
+                          candidate_sample_id=planner.candidate_samples if planner is not None else np.empty(0, int),
+                          candidate_position_m=planner.viewpoints if planner is not None else np.empty((0, 3)),
+                          candidate_aim_point_m=planner.aim_points if planner is not None else np.empty((0, 3)))
+        if path.exists() or metadata_path.exists():
+            previous = read_json(metadata_path)
+            if (not previous or not path.is_file()
+                    or hashlib.sha256(path.read_bytes()).hexdigest() != previous.get("samples_sha256")):
+                raise ValueError("Existing surface sample artifacts are incomplete or have a different hash")
+            with np.load(path, allow_pickle=False) as saved:
+                if (any(key not in saved or not np.array_equal(saved[key], value) for key, value in samples.items())
+                        or any(previous.get(key) != value for key, value in normalized_provenance.items())):
+                    raise ValueError("Regional sample geometry cannot change within a recording")
+                if planner is None:
+                    return  # An observer-only update must not erase previously recorded navigation candidates.
+                previous_count = len(saved["candidate_id"])
+                if previous_count:
+                    if (len(candidates["candidate_id"]) < previous_count
+                            or any(key not in saved or not np.array_equal(saved[key], value[:previous_count])
+                                   for key, value in candidates.items())):
+                        raise ValueError("Regional planner candidates cannot change within a recording")
+                    if len(candidates["candidate_id"]) == previous_count:
+                        return
+        temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+        try:
+            with temporary.open("xb") as stream:
+                np.savez_compressed(stream, **samples, **candidates)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        provenance = {**normalized_provenance, "samples_file": path.name,
                       "samples_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                      "candidate_count": len(planner.viewpoints),
-                      "coverage_metric": "distinct samples per family; selected and whole means weight families equally"}
-        atomic_json(self.root / "surface_samples.json", provenance)
+                      "candidate_count": len(candidates["candidate_id"]),
+                      "coverage_metric": normalized_provenance.get(
+                          "coverage_metric", "distinct samples per family; selected and whole means weight families equally")}
+        atomic_json(metadata_path, provenance)
         self.update_runtime(surface_samples=provenance)
 
     def record_inspection_tasks(self, episode_id, tasks, *, flush=False) -> None:

@@ -265,6 +265,8 @@ class NativeFlightRunner:
         """Write one existing native flight's inputs; application reuse does not alter its parsed arguments."""
         directory.mkdir(parents=True, exist_ok=False)
         config = deepcopy(self.settings["base_config"])
+        # Numerical experiments do not inherit image delivery choices from the teacher/model.
+        config["capture"].update(option="optionA", semantic_gt=False, enabled=False)
         config["episodes"] = len(scenarios)
         # Scripted runs here are internal teachers. Only actual BC sampling flights are handed off.
         enabled = config.get('u2_handoff', False) if self.u2_handoff is None else self.u2_handoff

@@ -2,8 +2,10 @@
 const sectionNames={common:'Common checks',total:'Total inspection',regional:'Regional inspection'};
 const statusNames={passed:'Passed',failed:'Failed',incomplete:'Incomplete',not_applicable:'Not applicable',
   unavailable:'Unavailable',completed:'Completed',interrupted:'Interrupted',superseded:'Replaced',
-  pending:'Pending',travelling:'Travelling',inspecting:'Inspecting',stopped:'Stopped',timeout:'Timed out'};
-const label=value=>statusNames[value]||value||'Unavailable';
+  pending:'Pending',travelling:'Travelling',inspecting:'Inspecting',finishing:'Moving to final component view',
+  stopped:'Stopped',timeout:'Timed out'};
+export const inspectionStatus=value=>statusNames[value]||value||'Unavailable';
+const label=inspectionStatus;
 const percent=value=>Number.isFinite(value)?(value*100).toFixed(1)+'%':'—';
 function node(tag,text,className) {
   const item=document.createElement(tag);

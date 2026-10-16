@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {deliveryRows,deliveryDetails} from '../../../../interface/dashboard/dashboard_static/handoff_view.js';
+import {deliveryRows,deliveryDetails,captureDetails} from '../../../../interface/dashboard/dashboard_static/handoff_view.js';
 
 const packages=[
   {path:'/results/scripted/run',relative_path:'.',status:'completed',finalized:true},
@@ -27,5 +27,24 @@ assert.equal(details.children[1].textContent,'dagger/round_01 · Incomplete');
 assert.equal(details.children[2].textContent,'/results/bc/run/dagger/round_01');
 details.open=true;
 assert.equal(deliveryDetails(packages,{open:details.open}).open,true);
+
+assert.equal(captureDetails([], 'flight'),null);
+const captures=captureDetails([
+  {option:'optionA',kind:'auto_capture',path:'/output/group2/optionA/auto_capture/flight',deliveries:[
+    {path:'/output/group2/optionA/auto_capture/flight/episode_01',available_files:[
+      {name:'frames.csv',artifact:'group2/optionA/auto_capture/flight/episode_01/frames.csv'}]}]},
+  {option:'optionB',kind:'manual_capture',path:'/output/group2/optionB/manual_capture/flight',deliveries:[]},
+  {option:null,kind:'auto_capture',path:'/output/old',deliveries:[]},
+], 'flight', {open:true});
+assert.equal(captures.open,true);
+assert.equal(captures.children[0].textContent,'Image delivery files');
+assert.equal(captures.children[1].textContent,'Option A · Automatic capture');
+assert.equal(captures.children[5].textContent,'Option B · Manual capture');
+assert.equal(captures.children[7].textContent,'Legacy · Automatic capture');
+const link=captures.children.find(node=>node.tag==='a');
+assert.equal(link.textContent,'frames.csv');
+const url=new URL(link.href,'http://localhost');
+assert.equal(url.searchParams.get('scene'),'group1');
+assert.equal(url.searchParams.get('file'),'group2/optionA/auto_capture/flight/episode_01/frames.csv');
 globalThis.document=documentBefore;
 console.log('Shared flight/BC delivery package display checks passed.');

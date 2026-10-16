@@ -2,10 +2,7 @@
 from __future__ import annotations
 
 import json
-import hashlib
 from pathlib import Path
-import shutil
-import tempfile
 
 import numpy as np
 
@@ -115,86 +112,11 @@ def capture_file_fields(record):
     return fields
 
 
-def export_factory(episode_dirs, destination):
-    """Export stopped GT archives in the current G2 Factory layout with seed-disjoint, paired splits.
+def export_factory(episode_dirs, destination, *, dataset_role="development"):
+    """Preserve the Factory export API while sharing manual captures, identities and portable role handling."""
+    from interface.group2.delivery_export import export_delivery
 
-    Only retained frames can be exported. This creates a development dataset, never a registered G2 release.
-    Published frames retain camera/state/task provenance; neither selected regions nor visible pixels filter GT.
-    """
-    from PIL import Image
-    from interface.group2.group2_storage import validate_storage_path
-
-    destination = Path(destination).expanduser().absolute()
-    if destination.exists():
-        raise FileExistsError(destination)
-    records, identities = [], set()
-    for directory in episode_dirs:
-        directory = Path(directory).expanduser().resolve()
-        episode = json.loads((directory / "episode.json").read_text())
-        if episode["status"] not in ("completed", "interrupted"):
-            raise ValueError("Stop the episode writer before exporting retained frames")
-        for frame in sorted(directory.glob("step_*/frame.json")):
-            validate_storage_path(directory, frame)
-            record = json.loads(frame.read_text())
-            if (record.get("schema_version") != "group3-live-capture-v3"
-                    or record.get("semantic_gt_verified") is not True or record.get("freeze_check") != "passed"):
-                raise ValueError(f"Frame has no verified same-camera semantic GT: {frame}")
-            fields = capture_file_fields(record)
-            if not GT_FIELDS.keys() <= fields.keys():
-                raise ValueError(f"Missing GT files: {frame}")
-            for key in ("episode_id", "seed", "run_id", "episode_key"):
-                if record.get(key) != episode[key]:
-                    raise ValueError(f"Frame/episode identity mismatch: {frame}")
-            identity = (episode["run_id"], episode["episode_key"], record["control_step"])
-            if identity in identities:
-                raise ValueError("Duplicate retained frame in export")
-            identities.add(identity)
-            files = {key: validate_storage_path(directory, frame.parent / name) for key, name in fields.items()}
-            sizes = []
-            for key, path in files.items():
-                if not path.is_file() or not path.stat().st_size:
-                    raise ValueError(f"Incomplete GT capture: {path}")
-                if path.suffix == ".png":
-                    with Image.open(path) as image:
-                        image.load()
-                        sizes.append(image.size)
-            if len(set(sizes)) != 1:
-                raise ValueError("RGB and semantic GT dimensions disagree")
-            table = json.loads(files["component_labels"].read_text())
-            if table["frame_id"] != record["frame_id"] or table["class_ids"] != FAMILY_IDS:
-                raise ValueError("Component label table identity or taxonomy mismatch")
-            frame_key = "f" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
-            group = f"seed:{episode['seed']}"
-            fraction = int(hashlib.sha256(group.encode()).hexdigest()[:8], 16) / 2**32
-            split = "train" if fraction < .7 else "val" if fraction < .85 else "test"
-            records.append((frame_key, split, group, record, files))
-    if not records:
-        raise ValueError("No retained GT frames to export")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".factory_export_", dir=destination.parent) as temporary:
-        pending = Path(temporary)
-        manifest = {"schema": "group3-factory-gt-export-v1", "development_only": True,
-                    "taxonomy_version": TAXONOMY_VERSION, "split_unit": "initial_state_seed",
-                    "pixel_coverage_is_not_surface_coverage": True, "frames": []}
-        splits = {}
-        for key, split, group, record, sources in records:
-            names = {"realtime_rgb": f"rgb_rt_{key}.png", "pathtraced_rgb": f"rgb_pt_{key}.png",
-                     "semantic_gt": f"semantic_segmentation_{key}.png", "semantic_labels": f"segmentation_classes_{key}.json",
-                     "component_gt": f"component_ids_{key}.png", "component_labels": f"component_labels_{key}.json"}
-            hashes = {}
-            for field, name in names.items():
-                shutil.copyfile(sources[field], pending / name)
-                hashes[name] = hashlib.sha256((pending / name).read_bytes()).hexdigest()
-            frame_metadata = f"frame_{key}.json"
-            (pending / frame_metadata).write_text(json.dumps({**record, **names}, indent=2, allow_nan=False))
-            hashes[frame_metadata] = hashlib.sha256((pending / frame_metadata).read_bytes()).hexdigest()
-            manifest["frames"].append({"frame_key": key, "split": split, "split_group": group,
-                                       "metadata": frame_metadata, "files": names, "sha256": hashes})
-            splits[key] = split
-        (pending / "splits.json").write_text(json.dumps(splits, indent=2))
-        (pending / "manifest.json").write_text(json.dumps(manifest, indent=2))
-        pending.rename(destination)
-    return destination / "manifest.json"
+    return export_delivery(episode_dirs, destination, option="optionB", dataset_role=dataset_role)
 
 
 def main():
@@ -203,9 +125,15 @@ def main():
     parser = argparse.ArgumentParser(description="Export retained RGB/semantic GT pairs for Group 2")
     parser.add_argument("--episode-dir", type=Path, nargs="+", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--option", choices=("optionA", "optionB"), default="optionB")
+    parser.add_argument("--dataset-role", choices=("development", "train", "validation", "test"), default="development")
+    parser.add_argument("--u2-package", type=Path, nargs="*", default=[])
     args = parser.parse_args()
     try:
-        print(export_factory(args.episode_dir, args.output))
+        from interface.group2.delivery_export import export_delivery
+
+        print(export_delivery(args.episode_dir, args.output, option=args.option, dataset_role=args.dataset_role,
+                              u2_packages=args.u2_package))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"Factory GT export: {exc}\n")
 

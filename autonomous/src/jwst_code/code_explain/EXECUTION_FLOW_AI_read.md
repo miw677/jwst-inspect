@@ -1,5 +1,27 @@
 # JWST Autonomous — Execution Flow and Output Reference
 
+## Configuration parity correction — 2026-10-15
+
+`isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before
+applying a new Start draft. `cli_runtime.flight_config` passes explicit scene overrides separately to
+`run_config.apply_to_args`: migrate the saved configuration first, apply scene/default and explicit
+overrides, then user `--set` edits and final compatibility checks. Saved explicit physics is not reset.
+Roman remains original Total NBV with its own labels; regional BC remains unsupported.
+
+## Group 2 option delivery update — 2026-10-15
+
+New managed captures use the shared `capture.option=optionA|optionB|both` selector, exposed as
+`--group2-option A|B|both` in CLI and Image delivery in Dashboard/Isaac. The default is A. Automatic and
+manual captures create only selected option roots through `task_storage.group2_run_paths`; enabled U2
+belongs only to optionA. `Group2Capture` renders once; both shares capture IDs and source-flight/session
+identity. A writes `frames.csv` plus camera `labels.csv`; B writes `pairs.csv` plus GT for JWST/Solar.
+`Group2Storage` and `ManualCaptureStorage` own publication and retention; managed manual folders use
+`step_<step>_<capture-id>/`. `capture_delivery` owns compact tables and calibrated camera-pose/motion labels;
+`delivery_export.export_delivery` owns portable A/B exports and answer-free test inputs, and
+`component_gt.export_factory` preserves the B entry point. Older paths and wide `flight_data.csv`
+descriptions below apply to legacy archives, not new option roots. Full-step telemetry and flight gates
+are unchanged. See [the current output contract](../interface/group2/README.md).
+
 This guide follows the current implementation from Dashboard startup to physical flight and saved results. It is intended for AI-assisted code navigation: each section identifies the owner of a calculation, its main entry points, and the next consumer. Paths are relative to `jwst_code/`; tests are omitted.
 
 **Read in order:** [1. Dashboard and dispatch](#1-dashboard-and-flight-dispatch) → [2. Group 3 core](#2-group-3-core-execution) → [3. Supporting interfaces](#3-supporting-interface-flows) → [4. Outputs](#4-output-locations-and-csv-reference).
@@ -1506,17 +1528,38 @@ GPU scheduling, control, recording and capture stay in their existing common own
 
 Shared CLI/Dashboard/native config -> `run_config.validate_config()` -> Group 1 labelled geometry ->
 `InspectionEnvironment` with `SegmentNBVPlanner` and `SurfaceSurvey` -> `SegmentScriptedFlightController` ->
-the shared physical action/safety interface. Eligible single-Inspector Scripted JWST/Solar flights load the
-eight-family geometry even when starting Total, allowing later mode switches. The original `NBVPlanner`
+the shared physical action/safety interface. Eligible single-Inspector Scripted JWST/Solar flights install
+a lazy eight-family geometry provider; initial Total with history off does not invoke it. The original `NBVPlanner`
 and Scripted guidance continue to own Total navigation; regional navigation is selected by active mode.
 `SurfaceSurvey` owns optical measurement, not navigation. The obsolete two-region planner is removed.
 
 At eligible measurement steps, `SurfaceSurvey.observe(requested=...)` returns current valid observations
-for both episode-unseen samples and current-visit samples requiring another observation. Historical surface
-bits accumulate for all families; the active visit only accepts new measurements after its arrival/start
-conditions. `SegmentNBVPlanner` chooses each region using fresh missing samples, retains it until its visit
-reaches the threshold, and selects the next unfinished visit. All selected visits complete then physical Hover.
-Incidental historical coverage does not complete a future visit. No valid view is an incomplete outcome.
+for episode-unseen samples when history is enabled and current-visit samples requiring another observation.
+Historical bits freeze when history is disabled; the active visit accepts valid travel observations after
+its task/region selection boundary. `SegmentNBVPlanner` retains the active region at the coverage threshold
+with status `finishing` until arrival within 1 m of its goal and a current observation of the goal's aim
+sample. The aim sample remains explicitly requested even if already covered. The next region starts only
+after that verified completion; the last completed visit enters physical Hover at its component view.
+Abort/Return preserves completed history but requires a current reached/visible view before Hover resumes.
+
+When useful untried goals run out, up to three repair passes append at most 24 valid oblique views each,
+then allow at most four useful views one retry each. The candidate arrays grow by stable suffixes and
+`candidate_revision` triggers recording; the fixed sample arrays never change. Finite search exhaustion
+remains incomplete, and predictions never earn coverage. Incidental observations of a pending component
+cannot pre-complete its fresh visit. Native all-region 95% qualification remains separate.
+
+Each regional replan considers the current safe-shell direction and nearby 10/25-degree arcs,
+aiming at still-unobserved samples. Normals remain visibility constraints rather than compulsory
+destinations. Nearby and distributed-shell views compete by new gain against travel and pointing cost,
+using the shared component-visible optical and ray validation.
+Actual empty camera frames are distinguished from cadence gaps by `SurfaceSurvey.last_measured`.
+At the existing timeout, a reached and genuinely measured zero-progress view is remembered within the
+visit. Generation and selection reject nearby repetitions of that failed prediction; fresh commands
+clear the failure memory, and different positions, directions or new predicted samples remain eligible.
+Only actual camera measurements retire predicted gains; reaching a pose alone is insufficient to end
+its dwell without a target observation or timeout. Nearby search is limited to 32 calls per visit and
+12 appended views per call. Manual Hover completion also checks the fixed anchor and settled vehicle;
+the regional gate can reuse an earlier settling event only within that same uninterrupted Hover/task.
 
 The pre-action boundary consumes `inspection_task` with either `mode=segment_total_nbv` plus regions/target,
 or `mode=total_nbv`. Commands can switch repeatedly in either direction during legal automatic Inspect/Hover.
@@ -1528,7 +1571,10 @@ applied until the worker confirms it; repeated delivery of one request does not 
 Original `coverage_fraction` / `unique_coverage_fraction`, historical eight-family `*_sample_coverage`, and
 fresh `region_visit_coverage` are separate quantities. `inspection_task_semantics=fresh_region_visit_v1`
 marks the new contract. `inspection_tasks.json` v2 retains per-task/per-visit outcomes; telemetry v13 and
-episode metrics v14 append visit identity, lifecycle and counts. Old global/aggregate results remain readable
+episode metrics v14 append visit identity, lifecycle and counts. New task histories additionally declare
+`completion_view_rule=reached_visible_target_v1` and preserve each visit's `completion_view` arrival facts,
+`adaptive_passes`, `retried_views` and `nearby_searches`; the existing CSV schemas remain unchanged. The regional gate validates
+that declared view rule while retaining older histories' contracts. Old global/aggregate results remain readable
 but are rejected as new task settings. Graph selection is display-only, selecting Total or one recorded visit
 with its own zero baseline and target; it never issues `inspection_task` or resets a ledger.
 
@@ -1686,3 +1732,68 @@ sections, while `_build_run_gate()` records whether the run is eligible for form
 select Total, eight-region history or one fresh visit; they never send control commands. The gate view
 renders backend verdicts. Qualification reads the same task ledger/geometry and copies them into its
 report bundle. Missing or interrupted visits stay visible rather than inheriting historical coverage.
+
+## Optional regional module (2026-10-15)
+
+`RegionalInspection` owns lazy eight-family geometry, the optional history ledger and planner activation.
+Default Total uses the original directional planner and two-family survey. `inspection_task` and
+`region_history` use the same validated control-boundary protocol in CLI, Dashboard and Isaac.
+`flight_control.available_flight_commands` carries worker permissions to CLI requests, `FlightTasks.get`
+and the native panel; current worker lists take precedence over the conservative headless fallback.
+`record_inspection_artifacts` saves geometry on first activation and candidate evidence when available.
+`RegionalEpisodeMetrics` owns fresh-visit evidence and the conditional regional gate; common/Total
+formulas stay in `metrics.py`. See [controls, outputs and limitations](../SEGMENT_NBV.md).
+
+Optional regional geometry remains lazy; Isaac scene loading passes its configured standoff radius.
+
+The optional policy `jwst-component-clear-exterior-v3` defines the region as its clear, externally
+inspectable surface population. It keeps raw points with a qualifying camera witness and replaces the
+others using deterministic area-distributed proposals on original triangles of the same eight-family
+region. Hidden membrane layers may therefore move to an exposed layer without changing the target asset
+or a triangle's semantic label. Points are never moved off a real mesh face or duplicated to fill a quota.
+Each region retains 512 distinct points, and 95% still requires 487 actual observations.
+
+`interface/group1/component_surface_scope.json` pins the target triangles, mesh/semantic spans and registry.
+`group1_survey.apply_component_surface_scope` delegates to `surface_exposure.sample_inspectable_exterior`.
+Confirmed enclosure and installation contacts are vetoed before camera tests, including surfaces
+closer than the optical ray endpoint tolerance. Uncertain cases still require a real clear witness.
+The sampler tests 96 distributed shell sites plus six axes per family, using the configured mission
+standoff radius and the area-weighted family centroid as camera aim. Every retained/replacement point
+has a witness that passes the same calibrated angle, resolution, field-of-view and full-mesh ray tests
+as observations. Missing a finite witness defines exclusion from this declared inspection scope; it does
+not establish that the point is physically internal or invisible from every possible position.
+
+This population is frozen before flight and never changes in response to coverage, elapsed time or gate
+results. `inspection_witnesses` records camera body positions, aim points, body rotations and per-sample
+view IDs. `inspection_scope` records sampling parameters, radius, source/camera hashes, old/new triangle
+and barycentric identities, replacement counts and witness hash. Exhausted proposals fail configuration
+instead of reducing the denominator. Older scope contracts/results retain their original identities.
+
+Coverage is `eligible_sample_count_fraction`. Original labelled-area weights remain normalization only;
+`eligible_area_m2=null` states that an exact exterior area has not been integrated. A witnessed point is
+visible from at least one declared view, not from all directions. Full original opaque occlusion triangles,
+G1 assets, G2 semantic labels/GT, original Total, Roman and BC remain unchanged. Asset fingerprint mismatch
+records `inspection_scope_status.applied=false`; it cannot claim the v3 exterior guarantee.
+
+The regional planner initializes from the saved camera witnesses, preserving every sample's usable
+view. It validates the shell radius, camera rotations, runtime aim agreement and actual visibility of
+assigned samples before accepting them. Shared views can cover many points; the 4096 samples are not
+4096 flight destinations. Gain counts only observations still needed for the visit threshold
+and is ranked against travel and pointing cost. Bounded nearby/full-shell
+search and useful retries available for actual residuals. Candidate IDs stay append-only.
+
+`component_clear_v2` requires incidence at most 75 degrees and projected surface resolution at most
+0.02 m/pixel: distance / (minimum focal pixels * incidence cosine). Authored sidedness, camera FOV and
+full original-mesh occlusion still apply. The legacy `surface_detail_v1` retains its original calculation.
+`SurveyGeometry.visible_samples` and `visible_sample_pairs` share the scalar optical predicate;
+`TensorSurfaceSurvey` implements the same rule for tensor observations.
+
+`surface_survey.aim_camera_rotation` includes the rotated camera mounting offset and fixed goal optical
+up. Predictions and normal regional guidance retain this calibrated attitude. Near its pointing pole,
+`SegmentNBVPlanner.attitude_guidance` uses the current real camera up for a smooth local roll correction;
+the candidate endpoint still restores the verified pose. `SegmentScriptedFlightController` supplies the
+current quaternion through the same controller call. Only active regional Inspect/Hover rows use this
+logic; other phases and Total delegate to the original controller. Existing
+torque limits, braking, speed, safe radius and episode length are unchanged. Predicted visibility never
+adds coverage; actual camera observations and final arrival/Hover evidence remain necessary.
+

@@ -145,10 +145,11 @@ class FlightSession:
             args.run_id = run_id
         stream = read_json(self.metrics / "stream.json")
         args.out_dir = str(directory / "metrics")
-        args.group2_storage_root = (str(storage.capture_root(run_id)) if config['controller'] == 'scripted' else '')
-        args.group2_retention_root = (str(storage.capture_root(run_id).parent)
-                                      if config['controller'] == 'scripted' else '')
-        args.group2_manual_storage_root = (str(storage.capture_root(run_id, 'manual_capture'))
+        args.group2_option = config['capture'].get('option', 'optionA')
+        capture_root = storage.capture_root(run_id, option=args.group2_option) if config['controller'] == 'scripted' else None
+        args.group2_storage_root = str(capture_root) if capture_root else ''
+        args.group2_retention_root = str(capture_root.parent) if capture_root else ''
+        args.group2_manual_storage_root = (str(storage.capture_root(run_id, 'manual_capture', option=args.group2_option))
                                            if config['controller'] == 'scripted' else '')
         args.u2_handoff_root = (str(storage.handoff_root(run_id))
                                if config['controller'] in {'scripted', 'bc'} and config.get('u2_handoff', False) else '')

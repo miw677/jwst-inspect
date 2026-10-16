@@ -1,5 +1,14 @@
 # JWST Autonomous dashboard
 
+Choose Image delivery A, B or both before starting; CLI uses `--group2-option A|B|both`
+and the shared setting is `capture.option=optionA|optionB|both`. A is the default. Automatic and manual
+captures use the same selection and create only the selected `group2/optionA` / `group2/optionB` roots.
+A saves `frames.csv` plus camera `labels.csv`; B saves `pairs.csv` plus semantic GT (JWST/Solar).
+With both, one capture supplies both image directories. Enabled U2 records belong only to A.
+Managed manual photos use `step_<step>_<capture-id>/`. Older `flight_data.csv` archives remain readable;
+their wide CSV descriptions below are legacy contracts, not files created in the new option roots.
+See [the Group 2 contract](../group2/README.md) for portable exports and test-input separation.
+
 **Local workspace audit references:** plain paths to `outputs/` or `group2_interface_revision/`
 refer to records outside this package. Those records are not included in a `jwst_code` checkout;
 the package documentation and source links remain clickable.
@@ -93,7 +102,7 @@ Local verification is recorded in the cleanup results (`../../../outputs/dashboa
 ## Configuration module organization
 
 `../run_config.py` keeps shared schema versions, defaults and numeric ranges together,
-followed by its five public entries: `defaults`, `validate_config`, `load_config`,
+followed by its public entries: `defaults`, `validate_config`,
 `mission_config` and `apply_to_args`. Their signatures and JSON field names are unchanged.
 
 Validation reads in one direction: isolate/normalize input, merge allowed fields into
@@ -504,17 +513,24 @@ together so RT and PT cannot be mixed when disk files rotate.
       quantiles.sqlite
       capture_<id>/               # small frame/transition sidecars when a camera is used
     worker.log                    # Slurm worker output
-  group2/auto_capture/<run-id>/
-    .live/                       # bounded current pair; cleared on shutdown
-    episode_<key>/
-      episode.json               # cadence, retention count and episode identity
-      flight_data.csv
-      step_<number>/
-        rgb_rt.png, rgb_pt.png, frame.json
-  group2/manual_capture/<run-id>/
-    flight_data.csv, latest.json
-    YYYYMMDD_HHMMSS_NN/
-      rgb_rt.png, rgb_pt.png, metadata.json
+  group2/                         # only selected option roots are created; A is default
+    optionA/auto_capture/<run-id>/
+      .live/                      # bounded current pair; cleared on shutdown
+      episode_<key>/
+        episode.json, frames.csv, labels.csv, calibration.json, manifest.json
+        step_<number>/rgb_rt.png, rgb_pt.png, frame.json
+    optionA/manual_capture/<run-id>/
+      frames.csv, labels.csv, calibration.json, manifest.json, latest.json
+      step_<step>_<capture-id>/rgb_rt.png, rgb_pt.png, metadata.json
+    optionA/u2_handoff/{scripted,bc}/<run-id>/  # when enabled
+    optionB/auto_capture/<run-id>/
+      .live/
+      episode_<key>/
+        episode.json, pairs.csv, calibration.json, manifest.json
+        step_<number>/rgb_rt.png, rgb_pt.png, frame.json, four GT files
+    optionB/manual_capture/<run-id>/
+      pairs.csv, calibration.json, manifest.json, latest.json
+      step_<step>_<capture-id>/rgb_rt.png, rgb_pt.png, metadata.json, four GT files
 ```
 
 Live, headless and managed CLI runs share `/data/scratch/<user>/jwst_output/` by default.

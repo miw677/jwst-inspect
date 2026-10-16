@@ -21,7 +21,7 @@ import numpy as np
 
 from autonomous.evaluation.artifact_io import json_safe
 from interface.group2.group2_adapter import serialize_inspector_state
-from interface.group2.group2_storage import Group2Storage
+from interface.group2.group2_storage import Group2Storage, selected_capture_option
 from interface.group2.component_gt import GT_FIELDS, ComponentSemanticLayer, write_component_gt
 from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path, verify_runtime_assets
 from interface.isaac.isaac_camera_display import (
@@ -53,12 +53,18 @@ class Group2Capture:
         save_mode=0, keep_episodes=3, resolution=(2464, 2056), pt_spp=128,
         cadence_steps=None, archive_enabled=True, retention_root=None,
         automatic_enabled=True, manual_root=None, semantic_gt=False,
+        source_flight_id=None, delivery_option=None,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
 
         snapshot supplies uncached physical state for the Isaac guard. Application updates render each pair
         while the guard holds physical time and checks that the body state stays unchanged.
         """
+        # Validate output selection before allocating a renderer or creating any directories.
+        selected_capture_option(storage_root, delivery_option)
+        if manual_root:
+            selected_capture_option(manual_root, delivery_option)
+        self.delivery_option = delivery_option
         self.schema_reference = _verified_schema_path()
         # Native imports belong here: importing this module alone must not require a running Isaac app.
         import carb
@@ -78,6 +84,7 @@ class Group2Capture:
         self.output = Path(out_dir).expanduser().resolve() / f"capture_{uuid.uuid4().hex[:12]}"
         self.output.mkdir(parents=True, exist_ok=False)
         self.next_frame_id = 0
+        self.source_flight_id = str(source_flight_id) if source_flight_id else ""
 
         base_factory = load_verified_factory_class(factory_root)
         self.sensor_camera = None
@@ -85,11 +92,11 @@ class Group2Capture:
         self.storage = None
         self.manual_storage = None
         self.manual_root = manual_root
-        self.semantic_gt = semantic_gt
+        self.semantic_gt = semantic_gt if delivery_option is None else delivery_option in {"optionB", "both"}
         self.semantic_layer = None
         self.factory = None
         try:
-            if semantic_gt:
+            if self.semantic_gt:
                 if scene_metadata.get("scene_source") != "group1" or scene_metadata.get("group1_scene_mode") == "roman":
                     raise ValueError("Component GT requires the JWST or Solar scene")
                 mount = scene_metadata["inspector_prim"].rsplit("/", 1)[0]
@@ -100,6 +107,7 @@ class Group2Capture:
                 self.storage = Group2Storage(
                     storage_root, save_mode=save_mode, keep_episodes=keep_episodes,
                     cadence_steps=cadence_steps, archive_enabled=archive_enabled, retention_root=retention_root,
+                    delivery_option=delivery_option,
                 )
         except BaseException:
             self.close()
@@ -225,7 +233,9 @@ class Group2Capture:
             if not self.manual_root:
                 raise ValueError("Manual photo output directory is not configured")
             if self.manual_storage is None:
-                self.manual_storage = ManualCaptureStorage(self.manual_root)
+                self.manual_storage = ManualCaptureStorage(
+                    self.manual_root, delivery_option=getattr(self, "delivery_option", None),
+                )
             record["flight_context"] = context or {}
         storage = self.manual_storage if manual else self.storage
         if storage is None:
@@ -276,6 +286,7 @@ class Group2Capture:
         """Build the pre-render record with capture identity and an isolated single-Inspector truth snapshot."""
         return {
             "schema_version": "group3-live-capture-v2", "frame_id": frame_id, "run_id": self.output.name,
+            "capture_run_id": self.output.name, "source_flight_id": getattr(self, "source_flight_id", ""),
             "episode_id": episode, "seed": seed, "control_step": step,
             "sim_time_s": step * dt_s, "dt_s": dt_s, "state_source": "truth",
             "capture_backend": "independent_viewport_capture", "factory_sha256": FACTORY_SHA256,

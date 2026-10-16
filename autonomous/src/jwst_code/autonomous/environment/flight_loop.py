@@ -142,7 +142,7 @@ def run_inspection(
                 scenario_scheduler.after_step(row)
             if on_step_end is not None:
                 on_step_end(step, action, row)
-            _record_inspection_history(environment, recorder, episode)
+            record_inspection_artifacts(environment, recorder, episode)
             budget = scenario_scheduler.budget_status() if scenario_scheduler is not None else None
             if budget is None:
                 recorder.append(row)
@@ -162,7 +162,7 @@ def run_inspection(
         core = getattr(environment, "task", environment)
         if hasattr(core, "finish_inspection_tasks"):
             core.finish_inspection_tasks("stopped" if stopped else (failure or "terminated"))
-        _record_inspection_history(environment, recorder, episode)
+        record_inspection_artifacts(environment, recorder, episode)
         recorder.end_episode(partial=stopped, reason="manual_stop" if stopped else failure)
         if on_episode_recorded is not None:
             on_episode_recorded(episode, not stopped)
@@ -191,24 +191,33 @@ def _consume_flight_command(control, environment, recorder, *, episode, scenario
         elif int(request["episode_id"]) != episode:
             result = {"accepted": False, "command": request["command"], "reason": "Episode changed"}
         else:
-            parameters = {"parameters": request["parameters"]} if request["command"] == "inspection_task" else {}
+            parameters = ({"parameters": request["parameters"]}
+                          if request["command"] in {"inspection_task", "region_history"} else {})
             result = environment.request_flight_command(request["command"], abort_id=request["abort_id"], **parameters)
         recorder.update_runtime(last_flight_command={"id": request["id"], **result})
-        if request["command"] == "inspection_task":
-            _record_inspection_history(environment, recorder, episode, flush=True)
+        if request["command"] in {"inspection_task", "region_history"}:
+            record_inspection_artifacts(environment, recorder, episode, flush=True)
             ack = {"id": request["id"], **result}
             control.pending_flight_ack = ack if result.get("queued") else None
-            control.publish_operator({**control.operator_status, "last_flight_command": ack}, force=True)
+            control.publish_operator({**control.operator_status, **environment.flight_state(),
+                                      "last_flight_command": ack}, force=True)
         if result.get("accepted") and manual_controller is not None:
             manual_controller.release()
             environment.set_manual_control(False)
 
 
-def _record_inspection_history(environment, recorder, episode, *, flush=False):
-    """Persist core-owned task identities even when two commands arrive before a measured control row."""
+def record_inspection_artifacts(environment, recorder, episode=None, *, flush=False):
+    """Persist lazy geometry and task identities, including two commands before a measured control row."""
     core = getattr(environment, "task", environment)
     planner = getattr(core, "segment_planner", None)
-    if planner is not None and hasattr(recorder, "record_inspection_tasks"):
+    regional = getattr(core, "regional", None)
+    observer = getattr(regional, "observer", None)
+    if observer is not None and hasattr(recorder, "record_surface_samples"):
+        revision = (id(observer.geometry), id(planner), getattr(planner, "candidate_revision", 0))
+        if getattr(recorder, "_regional_geometry_revision", None) != revision:
+            recorder.record_surface_samples(observer.geometry, planner)
+            recorder._regional_geometry_revision = revision
+    if episode is not None and planner is not None and hasattr(recorder, "record_inspection_tasks"):
         recorder.record_inspection_tasks(episode, core.get_inspection_history(), flush=flush)
 
 

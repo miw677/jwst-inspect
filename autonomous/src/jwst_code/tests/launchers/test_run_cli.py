@@ -4,6 +4,8 @@ from copy import deepcopy
 import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +23,85 @@ from launchers import run_cli
 def flight(*argv, saved=None):
     """Resolve actual public flags without starting a worker."""
     return cli.flight_config(vars(cli.build_parser().parse_args(argv)), {} if saved is None else saved)
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+@pytest.mark.parametrize('option,expected', [('A', 'optionA'), ('B', 'optionB'), ('both', 'both')])
+def test_cli_capture_option_matches_dashboard_and_overrides_saved_selection(mode, option, expected):
+    config = flight('--mode', mode, '--group2-option', option, saved={'capture': {'option': 'both'}})
+    assert config['capture']['option'] == expected
+    assert config['capture']['semantic_gt'] is (expected != 'optionA')
+    assert flight('--mode', mode, saved={'capture': {'option': option}})['capture']['option'] == expected
+    with pytest.raises(ValueError, match='U2 handoff requires Option A'):
+        flight('--mode', mode, '--group2-option', 'B', '--u2-handoff')
+
+
+@pytest.mark.parametrize('scene', ['roman', 'simple'])
+@pytest.mark.parametrize('selector', [['--group2-option', 'A'], ['--set', 'capture.option="A"']])
+def test_real_cli_saved_b_changes_scene_and_capture_before_final_validation(tmp_path, scene, selector):
+    """Exercise the executable dry-run path; no task manager, worker or GPU job is created."""
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = tmp_path / 'saved.json'
+    saved.write_text(json.dumps({'capture': {'option': 'B'}}), encoding='utf-8')
+    output = tmp_path / 'must-not-be-created'
+    result = subprocess.run([sys.executable, '-B', str(Path(run_cli.__file__).resolve()), '--local',
+                             '--config', str(saved), '--scene', scene, *selector,
+                             '--output', str(output), '--dry-run'], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    actual = json.loads(result.stdout)['config']
+    expected = validate_config({'scene': 'simple' if scene == 'simple' else 'group1',
+                                'group1_scene_mode': 'jwst' if scene == 'simple' else scene,
+                                'capture': {'option': 'A'}})
+    native_args = build_parser().parse_args([
+        '--scene-source', expected['scene'], '--group1-scene-mode', expected['group1_scene_mode'],
+        '--group2-option', 'A'])
+    native_args.livestream = 2
+    assert actual == expected == apply_to_args(native_args)
+    assert not output.exists()
+    assert json.loads(saved.read_text()) == {'capture': {'option': 'B'}}
+
+
+@pytest.mark.parametrize('scene_flags', [['--scene', 'roman'], ['--group1-scene-mode', 'roman']])
+def test_scene_capture_edits_keep_migration_and_last_set_precedence(scene_flags):
+    legacy = {'schema': 'jwst-run-config-v10', 'capture': {'semantic_gt': True}}
+    assert flight(*scene_flags, '--group2-option', 'A', saved=legacy)['capture']['option'] == 'optionA'
+    for capture in ({'option': 'B'}, {'option': 'both'}, {'semantic_gt': True}):
+        with pytest.raises(ValueError, match='Semantic GT'):
+            flight(*scene_flags, saved={'capture': capture})
+    final = flight(*scene_flags, '--group2-option', 'A', '--set', 'capture.option="B"',
+                   '--set', 'group1_scene_mode="jwst"', saved=legacy)
+    assert final['group1_scene_mode'] == 'jwst' and final['capture']['option'] == 'optionB'
+    with pytest.raises(ValueError, match='Semantic GT'):
+        flight(*scene_flags, '--group2-option', 'A', '--set', 'capture.option="B"', saved=legacy)
+    with pytest.raises(ValueError, match='Semantic GT'):
+        flight('--scene', 'jwst', '--group2-option', 'A',
+               saved={'group1_scene_mode': 'roman', 'capture': {'option': 'B'}})
+
+
+def test_scene_switch_preserves_explicit_saved_physics_and_rejects_regional_roman():
+    saved = validate_config({'capture': {'option': 'B'}})
+    before = deepcopy(saved)
+    with pytest.raises(ValueError, match=r'mission.max_thrust_n'):
+        flight('--scene', 'simple', '--group2-option', 'A', saved=saved)
+    assert saved == before
+    with pytest.raises(ValueError, match='Segment NBV requires'):
+        flight('--scene', 'roman', '--group2-option', 'A', '--inspection-mode', 'segment_total_nbv',
+               '--segment-regions', 'mirror', saved=saved)
+
+
+@pytest.mark.parametrize('mode', ['headless', 'webrtc'])
+def test_optional_history_flags_preserve_saved_choice_and_match_shared_config(mode):
+    assert flight('--mode', mode)['region_history_enabled'] is False
+    assert flight('--mode', mode, '--region-history')['region_history_enabled'] is True
+    assert flight('--mode', mode, saved={'region_history_enabled': True})['region_history_enabled'] is True
+    assert flight('--mode', mode, '--no-region-history', saved={'region_history_enabled': True})['region_history_enabled'] is False
+    assert flight('--mode', mode, '--set', 'region_history_enabled=true')['region_history_enabled'] is True
+    active = flight('--mode', mode, '--inspection-mode', 'segment_total_nbv', '--segment-regions', 'mirror')
+    assert active['region_history_enabled'] is False and active['inspection_mode'] == 'segment_total_nbv'
+    inactive = flight('--mode', mode, '--segment-regions', 'invalid-unused-draft')
+    assert inactive['inspection_mode'] == 'total_nbv' and inactive['region_history_enabled'] is False
 
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
@@ -49,7 +130,8 @@ def test_live_cli_switches_modes_through_shared_control_without_launching(monkey
     identity = '20261015_1200_scripted_headless_1234'
     metrics = tmp_path / 'metrics'
     latest = {'episode_id': 7, 'phase': 'inspect', 'inspection_mode': 'total_nbv',
-              'region_inspection_available': True}
+              'region_inspection_available': True, 'control_mode': 'automatic',
+              'close_up_active': False, 'propellant_reserve_active': False}
     atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
     def control(run_id, command, **parameters):
         assert run_id == identity
@@ -69,6 +151,28 @@ def test_live_cli_switches_modes_through_shared_control_without_launching(monkey
         previous = request['id']
         latest['inspection_mode'] = mode
         atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+
+
+def test_live_cli_history_toggle_uses_boolean_and_shared_worker_command(monkeypatch, tmp_path, capsys):
+    from interface.flight_control import FlightControl
+
+    metrics = tmp_path / 'metrics'
+    identity = '20261015_1200_scripted_headless_5678'
+    latest = {'episode_id': 2, 'phase': 'inspect', 'inspection_mode': 'total_nbv',
+              'region_inspection_available': True, 'region_history_enabled': False, 'control_mode': 'automatic',
+              'close_up_active': False, 'propellant_reserve_active': False}
+    atomic_json(metrics / 'status.json', {'state': 'running', 'latest': latest})
+    def control(run_id, command, **parameters):
+        assert run_id == identity
+        return {'request_id': FlightControl.request(metrics, command, **parameters)}
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: SimpleNamespace(control=control))
+    for enabled in (True, False):
+        assert cli.execute_cli(['--output', str(tmp_path), '--command', 'region_history',
+            '--run-id', identity, '--command-arg', 'enabled=' + str(enabled).lower()]) == 0
+        request = json.loads((metrics / 'control.json').read_text())['flight_request']
+        assert request['command'] == 'region_history' and request['parameters'] == {'enabled': enabled}
+        assert request['episode_id'] == 2
+        assert json.loads(capsys.readouterr().out)['request_id'] == request['id']
 
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
@@ -749,3 +853,22 @@ def test_every_shared_live_command_is_available_to_cli():
     assert set(action.choices) == CONTROL_COMMANDS
     for command in CONTROL_COMMANDS:
         assert cli.build_parser().parse_args(["--command", command]).command == command
+
+
+@pytest.mark.parametrize('overrides,option,u2', [
+    (['--no-u2-handoff'], 'optionB', False),
+    (['--set', 'u2_handoff=false'], 'optionB', False),
+    (['--set', 'capture.option="A"'], 'optionA', True),
+])
+def test_capture_selector_overrides_apply_before_final_u2_validation(overrides, option, u2):
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    saved = validate_config({'capture': {'option': 'A'}, 'u2_handoff': True})
+    flags = ['--group2-option', 'B', *overrides]
+    actual = flight(*flags, saved=saved)
+    native = apply_to_args(build_parser().parse_args(flags), raw_config=saved)
+    for config in (actual, native):
+        assert config['capture']['option'] == option
+        assert config['capture']['semantic_gt'] is (option == 'optionB')
+        assert config['u2_handoff'] is u2

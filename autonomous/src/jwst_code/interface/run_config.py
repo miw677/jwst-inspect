@@ -33,7 +33,9 @@ from interface.runtime_assets import canonical_group2_factory_root, runtime_asse
 
 # ---- Schema versions, UI defaults and accepted ranges ------------------------------------------
 
-VERSION = "jwst-run-config-v9"
+VERSION = "jwst-run-config-v11"
+PRE_CAPTURE_OPTION_VERSION = "jwst-run-config-v10"
+PRE_OPTIONAL_REGION_VERSION = "jwst-run-config-v9"
 PRE_SEGMENT_VERSION = "jwst-run-config-v8"
 CONTINUOUS_SPEED_VERSION = "jwst-run-config-v7"
 IDEAL_VERSION = "jwst-run-config-v6"
@@ -48,6 +50,7 @@ DEFAULT_EPISODE_STEPS = 8000
 DEFAULT_SPEED_LIMIT_MPS = 0.8
 DEFAULT_ANGULAR_SPEED_RADPS = math.radians(10)
 CADENCES = (1, 10, 50, 100)
+CAPTURE_OPTIONS = ('optionA', 'optionB', 'both')
 
 # Shared Scripted schema belongs to configuration, not a particular UI form.
 SCRIPTED_RANGES = {
@@ -96,6 +99,14 @@ def defaults(*, legacy=False):
     if not legacy:
         _apply_linked_motion_settings(config)
     return config
+
+
+def capture_option(value):
+    """Normalize the public A/B aliases into the single shared capture option contract."""
+    aliases = {'A': 'optionA', 'B': 'optionB', 'optionA': 'optionA', 'optionB': 'optionB', 'both': 'both'}
+    if not isinstance(value, str) or value not in aliases:
+        raise ValueError('capture.option must be A, B, or both')
+    return aliases[value]
 
 
 def scripted_defaults(*, scene="simple"):
@@ -199,6 +210,7 @@ def native_form_fields(config):
         {"path": "inspection_mode", "label": "Inspection mode", "group": "Scene & mission",
          "kind": "choice", "choices": ["total_nbv", "segment_total_nbv"],
          "choice_labels": ["Total NBV", "Segment NBV"]},
+        {"path": "region_history_enabled", "label": "Record regional history", "group": "Scene & mission", "kind": "bool"},
         {"path": "segment_regions", "label": "Component regions", "group": "Scene & mission",
          "kind": "multi_choice", "choices": list(SEGMENT_REGIONS)},
         {"path": "segment_coverage_target", "label": "Required coverage (0–1)", "group": "Scene & mission",
@@ -216,23 +228,21 @@ def native_form_fields(config):
         fields.append({"path": "reward." + name, "label": name.replace("_", " ").capitalize(),
                        "group": "Inspection & scoring", "kind": "float", "minimum": low, "maximum": high})
     for name, label, kind, choices in (
+        ("option", "Delivery option", "choice", list(CAPTURE_OPTIONS)),
         ("enabled", "Automatic capture", "bool", None), ("archive", "Save automatic images", "bool", None),
-        ("semantic_gt", "Save semantic GT", "bool", None),
         ("factory_root", "Camera source directory", "text", None),
         ("cadence_steps", "Capture every (steps)", "choice", list(CADENCES)),
         ("pt_spp", "PT samples per pixel", "int", None),
     ):
-        fields.append({"path": "capture." + name, "label": label, "group": "Camera & capture",
-                       "kind": kind, "choices": choices})
+        field = {"path": "capture." + name, "label": label, "group": "Camera & capture",
+                 "kind": kind, "choices": choices}
+        if name == 'option':
+            field['choice_labels'] = ['A · RGB + pose', 'B · RGB + GT', 'Both A and B']
+        fields.append(field)
     for cadence in CADENCES:
         fields.append({"path": f"capture.keep_by_cadence.{cadence}", "label": f"Keep episodes · {cadence} steps",
                        "group": "Camera & capture", "kind": "int"})
     return fields
-
-
-def load_config(path):
-    """Read one UTF-8 JSON file and validate its contents without checking workstation asset existence."""
-    return validate_config(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def mission_config(base, config):
@@ -255,14 +265,17 @@ def mission_config(base, config):
     )
     speed_limit = parameters.get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)
+    regional = config["inspection_mode"] == "segment_total_nbv"
+    region_defaults = FreeFlyerConfig()
+    region_values = {name: config[name] if regional else getattr(region_defaults, name) for name in (
+        "inspection_task_semantics", "segment_regions", "segment_planning_mode", "segment_completion_rule",
+        "segment_coverage_target")}
+    if regional:
+        region_values["segment_regions"] = tuple(region_values["segment_regions"])
     return replace(
         base, **parameters, **close_up_settings(config), continuous_inspection=config["continuous"],
         survey_mode=config["survey_mode"], inspection_target=config["inspection_target"],
-        inspection_mode=config["inspection_mode"], segment_regions=tuple(config["segment_regions"]),
-        inspection_task_semantics=config["inspection_task_semantics"],
-        segment_planning_mode=config["segment_planning_mode"],
-        segment_completion_rule=config["segment_completion_rule"],
-        segment_coverage_target=config["segment_coverage_target"],
+        inspection_mode=config["inspection_mode"], region_history_enabled=config["region_history_enabled"], **region_values,
         coverage_target=0.95,
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
@@ -320,13 +333,19 @@ def relative_motion_settings(args):
     return settings
 
 
-def apply_to_args(args, *, raw_config=None):
+def apply_to_args(args, *, raw_config=None, scene_overrides=None):
     """Resolve CLI-only and JSON runs through the same defaults, ranges and linked motion formulas.
 
     A saved JSON supplies omitted settings. Explicit episode/seed/budget/continuous and control/reward
     options override that snapshot; --set edits apply last. Shell defaults must not become JSON overrides.
+    Public CLI scene overrides apply after saved-schema migration; omitted motion fields use the new scene's
+    defaults, while explicitly saved physical values remain subject to its final constraints.
     """
     path = getattr(args, "run_config", "")
+    supplied_config = raw_config if raw_config is not None else (
+        json.loads(Path(path).read_text(encoding='utf-8')) if path else {})
+    option_explicit = (isinstance(supplied_config, dict) and isinstance(supplied_config.get('capture'), dict)
+                       and 'option' in supplied_config['capture'])
     livestream = getattr(args, "livestream", 0)
     if livestream < 0:  # Native AppLauncher uses -1 to inherit LIVESTREAM, not to enable streaming.
         livestream = int(os.environ.get("LIVESTREAM", "0"))
@@ -335,7 +354,7 @@ def apply_to_args(args, *, raw_config=None):
         visualizers = visualizers.split(",")
     visualized = livestream > 0 or "kit" in visualizers
     if path or raw_config is not None:
-        config = validate_config(raw_config) if raw_config is not None else load_config(path)
+        config = validate_config(supplied_config)
         if hasattr(args, "livestream") or hasattr(args, "visualizer") or hasattr(args, "viz"):
             config["stream"] = visualized
     else:
@@ -360,6 +379,19 @@ def apply_to_args(args, *, raw_config=None):
         if keep is not None:
             capture["keep_by_cadence"][str(capture["cadence_steps"])] = keep
 
+    if scene_overrides:
+        if set(scene_overrides) - {"scene", "group1_scene_mode"}:
+            raise ValueError("Scene overrides may only select scene or group1_scene_mode")
+        scene = scene_overrides.get("scene", config["scene"])
+        if scene != config["scene"]:
+            scene_defaults = _build_default_config(legacy=config["schema"] == STEP_VERSION, scene=scene)
+            for section in ("mission", "scripted"):
+                explicit = supplied_config.get(section, {})
+                for name, value in scene_defaults[section].items():
+                    if name not in explicit:
+                        config[section][name] = value
+        config.update(scene_overrides)
+
     # These parser values stay None until explicitly supplied, so defaults cannot erase a saved run.
     for field, argument in (("episodes", "episodes"), ("seed", "seed"),
                             ("episode_length_steps", "max_steps"), ("continuous", "continuous"),
@@ -372,15 +404,20 @@ def apply_to_args(args, *, raw_config=None):
         config["inspection_target"] = args.inspection_target
         if args.inspection_target != "whole":
             config["survey_mode"] = "regions"
-    for field in ("inspection_mode", "segment_regions", "segment_planning_mode", "segment_completion_rule",
+    for field in ("inspection_mode", "region_history_enabled", "segment_regions", "segment_planning_mode", "segment_completion_rule",
                   "segment_coverage_target"):
         value = getattr(args, field, None)
         if value is not None:
             config[field] = value
-    for name, argument in (("enabled", "capture"), ("archive", "capture_archive"), ("semantic_gt", "capture_semantic_gt")):
+    for name, argument in (("enabled", "capture"), ("archive", "capture_archive"), ("semantic_gt", "capture_semantic_gt"),
+                           ("option", "group2_option")):
         value = getattr(args, argument, None)
         if value is not None:
             config["capture"][name] = value
+    if not option_explicit and getattr(args, 'group2_option', None) is None:
+        legacy_gt = getattr(args, 'capture_semantic_gt', None)
+        if legacy_gt is not None:
+            config['capture']['option'] = 'both' if legacy_gt else 'optionA'
 
     for name, entry in CONTROL_PARAMETERS.items():
         value = getattr(args, name, None)
@@ -414,6 +451,9 @@ def apply_to_args(args, *, raw_config=None):
             target[parts[-1]] = json.loads(encoded)
         except json.JSONDecodeError as exc:
             raise ValueError(f"--set {field} requires a JSON value") from exc
+        if (field == 'capture.semantic_gt' and not option_explicit and getattr(args, 'group2_option', None) is None
+                and not any(value.startswith('capture.option=') for value in getattr(args, 'config_edits', []))):
+            config['capture']['option'] = 'both' if target[parts[-1]] else 'optionA'
     edited = {name for name in CONTROL_PARAMETERS if getattr(args, name, None) is not None}
     control_paths = {f"{entry[0]}.{name}": name for name, entry in CONTROL_PARAMETERS.items()}
     edited.update(control_paths[edit.partition("=")[0]] for edit in getattr(args, "config_edits", [])
@@ -451,6 +491,7 @@ def apply_to_args(args, *, raw_config=None):
     args.group1_scene_mode = config["group1_scene_mode"]
     args.inspection_target = config["inspection_target"]
     args.inspection_mode = config["inspection_mode"]
+    args.region_history_enabled = config["region_history_enabled"]
     args.controller = config["controller"]
     args.checkpoint = config["checkpoint"]
     args.episodes = config["episodes"]
@@ -462,6 +503,13 @@ def apply_to_args(args, *, raw_config=None):
 
     # Capture options remain transport settings; core state and policy are configured elsewhere.
     capture = config["capture"]
+    selector_supplied = (option_explicit or getattr(args, 'group2_option', None) is not None
+                         or any(edit.partition('=')[0] == 'capture.option'
+                                for edit in getattr(args, 'config_edits', [])))
+    # Old GT requests with custom image roots keep their existing layout; the adapter checks the path contract.
+    args.legacy_group2_delivery = bool(not selector_supplied and capture['semantic_gt']
+                                       and getattr(args, 'group2_storage_root', ''))
+    args.group2_option = capture['option']
     args.group2_factory_root = capture["factory_root"] if capture["enabled"] and config["scene"] == "group1" else ""
     args.group2_capture_every = capture["cadence_steps"]
     args.group2_keep_episodes = capture["keep_by_cadence"][str(capture["cadence_steps"])]
@@ -502,6 +550,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "survey_mode": "directional",
         "inspection_target": "whole",
         "inspection_mode": "total_nbv", "segment_regions": list(SEGMENT_REGIONS),
+        "region_history_enabled": False,
         "inspection_task_semantics": "fresh_region_visit_v1",
         "segment_planning_mode": "sequential", "segment_completion_rule": "per_region",
         "segment_coverage_target": .95,
@@ -513,7 +562,7 @@ def _build_default_config(*, legacy, scene="group1"):
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
-            "enabled": True, "archive": True, "semantic_gt": False, "cadence_steps": 100,
+            "enabled": True, "archive": True, "semantic_gt": False, "cadence_steps": 100, "option": "optionA",
             "keep_by_cadence": {"1": 1, "10": 3, "50": 3, "100": 5},
             "factory_root": runtime_asset_path("group2_factory").as_posix(),
             "resolution": [2464, 2056], "pt_spp": 128,
@@ -530,14 +579,17 @@ def _normalize_config_input(raw) -> tuple[dict, bool]:
     if not isinstance(raw, dict):
         raise ValueError("Configuration must be an object")
     supplied = deepcopy(raw)
+    capture = supplied.get('capture')
+    if isinstance(capture, dict) and 'option' not in capture and capture.get('semantic_gt') is True:
+        capture['option'] = 'both'  # Old image+GT requests retain both deliverables.
     if "schema" in supplied and "survey_mode" not in supplied:
         supplied["survey_mode"] = "directional"
     # Every new run owns one selected scene; the historical parallel flag has no scheduling effect.
     if "parallel" in supplied and type(supplied.pop("parallel")) is not bool:
         raise ValueError("parallel must be boolean in an older configuration")
     version = supplied.get("schema", VERSION)
-    # v8 has exactly the same motion settings as v9. Never apply historical actuator/speed migration to it.
-    if version == PRE_SEGMENT_VERSION:
+    # These versions share current motion settings; omitted history and capture-option fields use current defaults.
+    if version in (PRE_SEGMENT_VERSION, PRE_OPTIONAL_REGION_VERSION, PRE_CAPTURE_OPTION_VERSION):
         version = VERSION
     if version not in (VERSION, CONTINUOUS_SPEED_VERSION, IDEAL_VERSION, PHYSICAL_VERSION, WRENCH_VERSION, LINKED_VERSION,
                        STEP_VERSION, LEGACY_VERSION):
@@ -637,16 +689,13 @@ def _validate_run_settings(config):
     get_policy(config["controller"])
     for name, minimum, maximum in RUN_INTEGER_RANGES:
         config[name] = _validate_number(config[name], minimum, maximum, name, integer=True)
-    for name in ("continuous", "stream", "u2_handoff"):
+    for name in ("continuous", "stream", "u2_handoff", "region_history_enabled"):
         if type(config[name]) is not bool:
             raise ValueError(f"{name} must be boolean")
-    if config["segment_planning_mode"] != "sequential" or config["segment_completion_rule"] != "per_region":
-        raise ValueError("Segment global/aggregate tasks are retired; choose sequential regional reinspection "
-                         "with per_region completion, or Total NBV")
-    if config["inspection_task_semantics"] != "fresh_region_visit_v1":
-        raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
     if config["inspection_target"] in ("mirror", "sunshield"):
         # A specific old region has an unambiguous replacement. The new threshold is explicit in saved config.
+        if config["segment_planning_mode"] != "sequential" or config["segment_completion_rule"] != "per_region":
+            raise ValueError("Regional global/aggregate tasks are retired")
         config.update(inspection_mode="segment_total_nbv", segment_regions=[config["inspection_target"]],
                       segment_planning_mode="sequential", segment_completion_rule="per_region",
                       inspection_target="whole", survey_mode="directional")
@@ -664,11 +713,16 @@ def _validate_run_settings(config):
             raise ValueError("Regional inspection requires survey_mode=regions")
     if config["inspection_mode"] not in ("total_nbv", "segment_total_nbv"):
         raise ValueError("Choose Total NBV or Segment NBV")
-    task = SegmentTask(tuple(config["segment_regions"]) if isinstance(config["segment_regions"], list)
-                       else config["segment_regions"], config["segment_planning_mode"],
-                       config["segment_completion_rule"], config["segment_coverage_target"])
-    config["segment_regions"] = list(task.regions)
+    if config["region_history_enabled"] and (config["scene"] != "group1" or config["group1_scene_mode"] == "roman"
+                                             or config["controller"] != "scripted"):
+        raise ValueError("Regional history requires Scripted with the JWST or Solar scene")
     if config["inspection_mode"] == "segment_total_nbv":
+        if config["inspection_task_semantics"] != "fresh_region_visit_v1":
+            raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
+        task = SegmentTask(tuple(config["segment_regions"]) if isinstance(config["segment_regions"], list)
+                           else config["segment_regions"], config["segment_planning_mode"],
+                           config["segment_completion_rule"], config["segment_coverage_target"])
+        config["segment_regions"] = list(task.regions)
         if config["scene"] != "group1" or config["group1_scene_mode"] == "roman" or config["controller"] != "scripted":
             raise ValueError("Segment NBV requires Scripted with the JWST or Solar scene")
         if not config["continuous"]:
@@ -751,9 +805,13 @@ def _apply_linked_motion_settings(config):
 def _validate_capture_settings(config):
     """Validate capture switches, cadence, retention and image settings; disable capture when streaming is off."""
     capture = config["capture"]
+    capture['option'] = capture_option(capture['option'])
+    if capture['option'] == 'optionB' and config['u2_handoff']:
+        raise ValueError('U2 handoff requires Option A; select A or both, or disable U2 handoff')
     for key in ("enabled", "archive", "semantic_gt"):
         if type(capture[key]) is not bool:
             raise ValueError(f"capture.{key} must be boolean")
+    capture['semantic_gt'] = capture['option'] in {'optionB', 'both'}
     if capture["semantic_gt"] and (config["scene"] != "group1" or config["group1_scene_mode"] == "roman"):
         raise ValueError("Semantic GT currently requires the JWST or Solar scene")
     if not config["stream"]:

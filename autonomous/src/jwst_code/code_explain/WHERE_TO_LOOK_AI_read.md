@@ -1,5 +1,27 @@
 # Where to look: a task-oriented index of the Group 3 code base for agents
 
+## Configuration parity correction — 2026-10-15
+
+`isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before
+applying a new Start draft. `cli_runtime.flight_config` passes explicit scene overrides separately to
+`run_config.apply_to_args`: migrate the saved configuration first, apply scene/default and explicit
+overrides, then user `--set` edits and final compatibility checks. Saved explicit physics is not reset.
+Roman remains original Total NBV with its own labels; regional BC remains unsupported.
+
+## Group 2 option delivery update — 2026-10-15
+
+New managed captures use the shared `capture.option=optionA|optionB|both` selector, exposed as
+`--group2-option A|B|both` in CLI and Image delivery in Dashboard/Isaac. The default is A. Automatic and
+manual captures create only selected option roots through `task_storage.group2_run_paths`; enabled U2
+belongs only to optionA. `Group2Capture` renders once; both shares capture IDs and source-flight/session
+identity. A writes frames.csv plus camera labels.csv; B writes pairs.csv plus GT for JWST/Solar.
+`Group2Storage` and `ManualCaptureStorage` own publication and retention; managed manual folders use
+`step_<step>_<capture-id>/`. `capture_delivery` owns compact tables and calibrated camera-pose/motion labels;
+`delivery_export.export_delivery` owns portable A/B exports and answer-free test inputs, and
+`component_gt.export_factory` preserves the B entry point. Older paths and wide flight_data.csv
+descriptions below apply to legacy archives, not new option roots. Full-step telemetry and flight gates
+are unchanged. See [the current output contract](../interface/group2/README.md).
+
 Companion to the root `AGENTS.md`. Organised by the question an agent arrives with, not by folder. Every entry names the files and functions to read, the tests that pin the behaviour, and the document section with the detail; it does not re-explain the code. Paths are relative to `autonomous/src/jwst_code/` unless they start with `autonomous/`, `digital_twin/`, `benchmark/` or `/data`. No line numbers on purpose: they rot. Verified against `main` `9f2cc35` (tag `baseline-2026-10-06`) on 2026-10-06 and extended for the milestones D and E merge the same day; `tests/docs/test_agent_index.py` fails when a path named here stops existing. It is shared awareness, not a rulebook; the person directing an agent may choose otherwise. Edit it in the same change that moves or renames what an entry points at.
 
 ## 0. Five-minute orientation
@@ -37,7 +59,7 @@ Companion to the root `AGENTS.md`. Organised by the question an agent arrives wi
 | Scene geometry (JWST v2, Roman v3) | published asset versions, frozen for us in the runtime snapshot `/data/groups/autonomous/runs/g3_runtime_20261003` | `interface/group1/group1_adapter.py` (`mount_group1_scene`) through the text wrappers `interface/group1/group1_scene/{jwst,roman,solar}_scene.usda`, whose `@locked:…@` tokens `interface/group1/asset_baseline.py` (`bind_scene_assets`) rewrites in memory | a byte change in any locked file: `interface/runtime_assets.json` (schema `jwst-runtime-dependencies-v1`, 429 files) is bound to the SHA-256 of `interface/group1/asset_lock.json` (161 files); verification in `interface/runtime_assets.py` and `asset_baseline.py`; failure is fatal at start-up |
 | Safety zones (keep-out, standoff, outer range) | five `Zones/*` sphere prims inside the scene | `group1_adapter.py` (`read_group1_scene_spec`, `mission_config_from_group1`) → `autonomous/environment/task_rules.py` (`derive_config_from_scene_zones`); the common centre becomes the mission origin | re-authored prims, missing `zone:derivedRadiusMeters`, offset centres |
 | Inspector vehicle (mass, inertia, actuation, camera) | `inspector_microsat` v2 and its `inspector_spec.yaml` | `interface/group1/group1_scene/inspector_profile.json` (profile `g3-inspector-162kg-v1`, carries the spec hash) → `interface/group1/group1_inspector.py` (`inspector_mission`, idempotent; `configure_inspector`; `PHYSICS_PROFILE` identity consumed by BC checkpoints) | editing the profile without regenerating it from the spec; `inspector_mission` refuses a mode change on a configured mission |
-| Semantic labels and regions | surface registries published with the scene | `interface/group1/group1_survey.py` (`read_surface_survey`, `REGION_CLASSES`) → `autonomous/environment/surface_survey.py`; used by `survey_mode: regions` above 95 % coverage | a renamed class or registry shape |
+| Semantic labels and regions | surface registries published with the scene | `interface/group1/group1_survey.py` (`read_surface_survey`, `REGION_CLASSES`) → optional `RegionalInspection`, `surface_exposure.py` and `surface_survey.py`; fresh tasks use `inspection_mode=segment_total_nbv` | a renamed class or registry shape |
 | Camera intrinsics | in the spec | applied from the profile in `group1_inspector.py`; the aim point is measured from render bounds in `group1_adapter.py` | a geometry edit moves the aim silently |
 | Solar system (optional) | Group 1 solar data | `interface/group1/group1_solar_system.py`, `group1_solar_dynamics.py`; off for JWST and Roman | |
 
@@ -207,3 +229,78 @@ This file and `AGENTS.md` describe how the code base is laid out today; they are
 - `dashboard_static/telemetry.js` builds independent chart series; `gate_view.js` renders saved verdicts.
 - `qualify/runs.py` reads the component evidence, `report.py` publishes it, and `baseline.py` distinguishes
   strict original-field equivalence from byte identity using canonical SHA-256 projection checks.
+
+## Optional regional module (2026-10-15)
+
+`RegionalInspection` owns lazy eight-family geometry, the optional history ledger and planner activation.
+Default Total uses the original directional planner and two-family survey. `inspection_task` and
+`region_history` use the same validated control-boundary protocol in CLI, Dashboard and Isaac.
+`flight_control.available_flight_commands` carries worker permissions to CLI requests, `FlightTasks.get`
+and the native panel; do not rebuild regional permissions from the legacy phase table in a UI.
+`record_inspection_artifacts` saves geometry on first activation and whenever append-only candidates
+advance `candidate_revision`. In `segment_nbv_planner.py`, `update()` counts actual active-region images
+in transit; `finishing` retains the component goal after the threshold until a current visible aim sample
+and arrival within 1 m are verified. `_repair_candidates()` and `_recover_goal()` bound additional angles
+and once-only retries; new commands clear those visit budgets without changing the sample population.
+`requested_samples()` keeps the goal's aim sample measurable even after coverage/completion.
+`inspection_environment._update_segment_task()` applies the same current-view condition before automatic
+Hover, including after Abort/Return. `RegionalEpisodeMetrics` owns fresh-visit evidence and the conditional
+regional gate, including declared `completion_view_rule`/`completion_view` facts; common/Total formulas
+stay in `metrics.py`. Local checks do not establish all-region 95% capability.
+See [controls, outputs and limitations](../SEGMENT_NBV.md).
+
+For regional nearby-view behavior, start with `segment_nbv_planner._nearby_candidates`, `_choose_goal`
+and `_best_goal`. Candidate origins follow the existing safe shell; normals only constrain optical
+visibility. `update` handles actual target-frame dwell and transit-gain feedback. For manual Hover,
+`inspection_environment._update_segment_task` supplies anchor/settling completion eligibility;
+`RegionalEpisodeMetrics.append` retains a genuine earlier settling event only for that same Hover/task.
+These refinements are local and do not change original Total. Test receipts and ideal-view geometry
+comparisons at workspace `outputs/regional_nearby_views_2026-10-15` are not native flight qualification.
+
+The optional policy `jwst-component-clear-exterior-v3` defines the region as its clear, externally
+inspectable surface population. It keeps raw points with a qualifying camera witness and replaces the
+others using deterministic area-distributed proposals on original triangles of the same eight-family
+region. Hidden membrane layers may therefore move to an exposed layer without changing the target asset
+or a triangle's semantic label. Points are never moved off a real mesh face or duplicated to fill a quota.
+Each region retains 512 distinct points, and 95% still requires 487 actual observations.
+
+`interface/group1/component_surface_scope.json` pins the target triangles, mesh/semantic spans and registry.
+`group1_survey.apply_component_surface_scope` delegates to `surface_exposure.sample_inspectable_exterior`.
+Confirmed enclosure and installation contacts are vetoed before camera tests, including surfaces
+closer than the optical ray endpoint tolerance. Uncertain cases still require a real clear witness.
+The sampler tests 96 distributed shell sites plus six axes per family, using the configured mission
+standoff radius and the area-weighted family centroid as camera aim. Every retained/replacement point
+has a witness that passes the same calibrated angle, resolution, field-of-view and full-mesh ray tests
+as observations. Missing a finite witness defines exclusion from this declared inspection scope; it does
+not establish that the point is physically internal or invisible from every possible position.
+
+This population is frozen before flight and never changes in response to coverage, elapsed time or gate
+results. `inspection_witnesses` records camera body positions, aim points, body rotations and per-sample
+view IDs. `inspection_scope` records sampling parameters, radius, source/camera hashes, old/new triangle
+and barycentric identities, replacement counts and witness hash. Exhausted proposals fail configuration
+instead of reducing the denominator. Older scope contracts/results retain their original identities.
+
+Coverage is `eligible_sample_count_fraction`. Original labelled-area weights remain normalization only;
+`eligible_area_m2=null` states that an exact exterior area has not been integrated. A witnessed point is
+visible from at least one declared view, not from all directions. Full original opaque occlusion triangles,
+G1 assets, G2 semantic labels/GT, original Total, Roman and BC remain unchanged. Asset fingerprint mismatch
+records `inspection_scope_status.applied=false`; it cannot claim the v3 exterior guarantee.
+
+The regional planner initializes from the saved camera witnesses, preserving every sample's usable
+view. It validates the shell radius, camera rotations, runtime aim agreement and actual visibility of
+assigned samples before accepting them. Shared views can cover many points; the 4096 samples are not
+4096 flight destinations. Gain is ranked against travel and pointing cost, with bounded nearby/full-shell
+search and useful retries available for actual residuals. Candidate IDs stay append-only.
+
+`component_clear_v2` requires incidence at most 75 degrees and projected surface resolution at most
+0.02 m/pixel: distance / (minimum focal pixels * incidence cosine). Authored sidedness, camera FOV and
+full original-mesh occlusion still apply. The legacy `surface_detail_v1` retains its original calculation.
+`SurveyGeometry.visible_samples` and `visible_sample_pairs` share the scalar optical predicate;
+`TensorSurfaceSurvey` implements the same rule for tensor observations.
+
+`surface_survey.aim_camera_rotation` includes the rotated camera mounting offset and fixed goal optical
+up. Both predictions and `SegmentScriptedFlightController` use this calibrated attitude. Only active
+regional Inspect/Hover rows use it; other phases and Total delegate to the original controller. Existing
+torque limits, braking, speed, safe radius and episode length are unchanged. Predicted visibility never
+adds coverage; actual camera observations and final arrival/Hover evidence remain necessary.
+

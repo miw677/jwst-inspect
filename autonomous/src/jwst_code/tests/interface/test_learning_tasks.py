@@ -30,7 +30,7 @@ def test_playback_uses_current_u2_choice_instead_of_model_history(manager, tmp_p
     task = LearningTasks(manager).playback(model, **options)
     assert task['config']['u2_handoff'] is (enabled is True)
     assert task['config']['controller'] == 'bc' and task['config']['stream'] is True
-    assert not (manager.root / 'group2/u2_handoff').exists()
+    assert not (manager.root / 'group2/optionA/u2_handoff').exists()
 
 
 @pytest.mark.parametrize('next_task', ['flight', 'learning'])

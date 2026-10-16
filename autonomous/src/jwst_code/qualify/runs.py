@@ -18,7 +18,7 @@ from typing import Any
 
 from qualify import recipe
 from qualify.baseline import HASHED_FILES, compare_additive_schema, expected_hashes, sha256_of
-from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS, SEGMENT_TELEMETRY_DEFAULTS
+from autonomous.environment.segment_nbv_planner import SAMPLES_PER_REGION, SEGMENT_REGIONS, SEGMENT_TELEMETRY_DEFAULTS
 
 EVENT_FIELDS = (
     "keepout_violation_count", "corridor_violation_count", "velocity_violation_count",
@@ -80,6 +80,7 @@ class RunReading:
     gate_sections: dict[str, Any] = field(default_factory=dict)
     inspection_tasks: list[dict[str, Any]] = field(default_factory=list)
     surface_samples: dict[str, Any] | None = None
+    surface_sample_count: int | None = None
     artifact_errors: list[str] = field(default_factory=list)
 
     @property
@@ -182,16 +183,21 @@ def _read_regional_artifacts(reading: RunReading, manifest: dict[str, Any]) -> N
                 with np.load(directory / "surface_samples.npz", allow_pickle=False) as samples:
                     ids, regions = samples["sample_id"], samples["region_id"]
                     if (tuple(evidence.get("region_names", ())) != SEGMENT_REGIONS
+                            or len(ids) != SAMPLES_PER_REGION * len(SEGMENT_REGIONS)
                             or not np.array_equal(ids, np.arange(len(ids)))
                             or regions.shape != ids.shape
                             or set(regions.tolist()) != set(range(len(SEGMENT_REGIONS)))
+                            or any(np.count_nonzero(regions == index) != SAMPLES_PER_REGION
+                                   for index in range(len(SEGMENT_REGIONS)))
                             or samples["position_m"].shape != (len(ids), 3)
                             or samples["normal"].shape != (len(ids), 3)
                             or not np.isfinite(samples["position_m"]).all()
                             or not np.isfinite(samples["normal"]).all()):
                         raise ValueError("invalid component sample IDs, families or geometry shape")
-                    if len(ids) != _as_float(reading.episode.get("total_sample_count")):
+                    recorded_count = reading.episode.get("total_sample_count")
+                    if recorded_count not in (None, "") and len(ids) != _as_float(recorded_count):
                         raise ValueError("sample population differs from episodes.csv")
+                    reading.surface_sample_count = len(ids)
             except (OSError, ValueError, KeyError, TypeError) as error:
                 reading.artifact_errors.append(f"surface_samples.npz: {error}")
 
@@ -292,11 +298,15 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
             reasons.append("inspection_tasks.json missing or contains no valid tasks")
         if not reading.surface_samples:
             reasons.append("surface_samples.json missing or invalid")
+        expected_count = expectation.get("surface_sample_count")
+        if expected_count is not None and reading.surface_sample_count != expected_count:
+            reasons.append(f"surface_samples.npz sample count = {reading.surface_sample_count!r}, expected {expected_count}")
         for name in ("common", "regional"):
             section = reading.gate_sections.get(name, {})
             if not section.get("applicable"):
                 reasons.append(f"gate section {name} missing or not applicable")
-            elif name == "common" and section.get("safety_passed") is not True:
+            elif name == "common" and (section.get("safety_passed") is not True
+                                        or section.get("status") in {"failed", "unavailable"}):
                 reasons.append("common gate checks did not pass")
             elif name == "regional" and any(section.get("checks", {}).get(check) is not True for check in (
                     "authoritative_history_complete", "valid_visit_evidence")):
@@ -347,6 +357,7 @@ def summary_row(reading: RunReading) -> dict[str, Any]:
         "gate_applicable": reading.gate_applicable, "gate_green": reading.gate_green,
         "gate_sections": reading.gate_sections,
         "inspection_tasks": reading.inspection_tasks,
+        "surface_sample_count": reading.surface_sample_count,
         "artifact_errors": reading.artifact_errors,
         "path_length_m": e.get("path_length_m"), "inspection_mode": e.get("inspection_mode"),
         "region_visit_coverage": e.get("region_visit_coverage"), "active_region": e.get("active_region"),

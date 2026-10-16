@@ -54,7 +54,8 @@ def test_every_selected_region_is_visited_despite_history_and_incidental_observa
     goal = planner.goal[0]
     planner.update(np.array([[0., 25., 0.]]), [MissionPhase.INSPECT], covered, covered, steps=[11])
     assert planner.goal[0] == goal
-    assert not planner.switch_event[0] and not planner.visit_covered.any()
+    assert not planner.switch_event[0] and planner.visit_covered.sum() == 8
+    assert not planner.visit_completed_event[0]  # Transit observations count; completion still needs arrival.
     planner.update(planner.viewpoints[goal][None], [MissionPhase.INSPECT], covered, covered, steps=[12])
     assert planner.visit_completed_event[0] and not planner.completed[0]
     assert planner.visit_covered.sum() == 8  # The other region was in view, but its visit has not begun.
@@ -117,13 +118,72 @@ def test_total_start_activation_deactivation_and_same_step_history_are_independe
     assert planner.task_id[0] == 0 and not planner.active[0] and planner.history(0) == []
 
 
-def test_no_visible_candidate_reports_unmet_and_never_fabricates_completion():
+def test_no_visible_candidate_reports_unmet_and_never_fabricates_completion(monkeypatch):
     planner = SegmentNBVPlanner(component_geometry(), config(segment_regions=("mirror",)), 1)
     planner.visibility_cache = {i: np.zeros(64, bool) for i in range(len(planner.viewpoints))}
+    monkeypatch.setattr(planner.geometry, "visible_samples", lambda *args, **kwargs: np.zeros(64, bool))
     covered = np.zeros((1, 64), dtype=bool)
     planner.update(np.array([[0., 0., 25.]]), [MissionPhase.INSPECT], covered)
     assert planner.status[0] == "no_valid_view" and planner.goal[0] == -1
     assert not planner.completed[0] and not covered.any()
+    planner.deactivate(0, step=8000, reason="timeout")
+    task = planner.history(0)[0]
+    assert task['status'] == task['end_reason'] == 'timeout'
+    assert task['reason'] == task['visits'][0]['reason'] == 'no_valid_view'
+    assert task['candidate_visibility']['mirror']['sample_count'] == 8
+
+
+def test_oblique_candidates_reach_surface_blocked_along_every_normal_seed():
+    triangles = [[[i - 4, 0, 0], [i - 3.5, 0, 0], [i - 4, .5, 0]] for i in range(8)]
+    # A small unlabeled overhang blocks antenna's vertical normals; diagonal views see underneath.
+    triangles += [[[.9, -.1, .2], [1.6, -.1, .2], [1.6, .6, .2]],
+                  [[.9, -.1, .2], [1.6, .6, .2], [.9, .6, .2]]]
+    g = SurveyGeometry.from_triangles(
+        triangles, [*range(8), -1, -1], [False] * 10, camera_rotation=np.eye(3),
+        camera_offset_m=np.zeros(3), tan_half_fov=[1, 1], focal_pixels=[5000, 5000],
+        provenance={}, samples_per_region=32, region_names=SEGMENT_REGIONS)
+    antenna_ids = np.flatnonzero(g.region == SEGMENT_REGIONS.index('antenna'))
+    normal_positions = g.points[antenna_ids] + 25 * g.normals[antenna_ids]
+    assert not g.visibility.clear(normal_positions, g.points[antenna_ids]).any()
+    planner = SegmentNBVPlanner(g, FreeFlyerConfig(), 1)
+    original = [array.copy() for array in (planner.viewpoints, planner.aim_points, planner.candidate_regions,
+                                          planner.candidate_samples)]
+    assert not planner.candidate_visibility and planner.candidate_revision == 1
+    planner.replace_task(0, SegmentTask(('antenna',)))
+    assert set(planner.candidate_visibility) == {'antenna'} and planner.candidate_revision == 2
+    for before, after in zip(original, (planner.viewpoints, planner.aim_points, planner.candidate_regions,
+                                        planner.candidate_samples)):
+        np.testing.assert_array_equal(before, after[:len(before)])
+    assert len(planner.viewpoints) > len(original[0])
+    planner.replace_task(0, SegmentTask(('antenna',)), step=1)
+    assert planner.candidate_revision == 2  # Repeat visits reuse candidates, not earlier observations.
+    diagnostic = planner.candidate_visibility['antenna']
+    assert diagnostic['predicted_reachable_count'] == diagnostic['sample_count'] == 32
+    np.testing.assert_allclose(np.linalg.norm(planner.viewpoints, axis=1), planner.cfg.standoff_m)
+    assert not planner.visit_covered.any()  # Prediction cannot earn coverage.
+
+
+def test_runtime_task_does_not_consume_unused_total_segment_configuration():
+    cfg = FreeFlyerConfig(inspection_mode='total_nbv', segment_regions=(), segment_coverage_target=-1)
+    planner = SegmentNBVPlanner(component_geometry(), cfg, 1)
+    assert planner.history(0) == [] and not planner.candidate_visibility
+    planner.replace_task(0, SegmentTask(('mirror',)))
+    assert planner.tasks[0].regions == ('mirror',)
+    planner.reset([0])
+    assert planner.history(0) == [] and not planner.active[0]
+
+
+def test_calibrated_prediction_aims_from_optical_center():
+    g = component_geometry()
+    g.camera_offset_m = np.array([1.2, -.8, .5])
+    planner = SegmentNBVPlanner(g, config(segment_regions=('mirror',)), 1)
+    position, target = planner.viewpoints[0], planner.aim_points[0]
+    body = planner._view_rotation(position, target)
+    origin = position + body @ g.camera_offset_m
+    optical_forward = -(body @ g.camera_rotation)[:, 2]
+    sightline = target - origin
+    sightline /= np.linalg.norm(sightline)
+    assert optical_forward @ sightline > 1 - 1e-9
 
 
 def test_maneuver_pause_keeps_visit_and_completed_records_are_frozen():
@@ -189,15 +249,16 @@ def test_gain_beats_nearest_zero_gain_candidate():
     planner.visibility_cache = {i: np.zeros(64, bool) for i in range(len(planner.viewpoints))}
     candidates = np.flatnonzero(planner.candidate_regions == 0)
     planner.visibility_cache[candidates[-1]][:8] = True
-    planner.update(planner.viewpoints[candidates[0]][None], [MissionPhase.INSPECT], np.zeros((1, 64), bool))
-    assert planner.goal[0] == candidates[-1]
+    # Isolate scoring of the fixed pool; live selection may now add another useful nearby pose.
+    goal, _ = planner._best_goal(0, planner.viewpoints[candidates[0]], np.ones(64, bool), 0)
+    assert goal == candidates[-1]
 
 
 def test_segment_controller_brakes_at_view_without_changing_total_cruise():
     from autonomous.controllers.scripted_controller import ScriptedFlightController
     from autonomous.controllers.segment_scripted_controller import SegmentScriptedFlightController
     radial = torch.tensor([[1., 0., 0.]])
-    segment = SegmentScriptedFlightController(config())
+    segment = SegmentScriptedFlightController(config(), region_planner=SegmentNBVPlanner(component_geometry(), config(), 1))
     original = ScriptedFlightController(FreeFlyerConfig())
     assert segment._inspection_tangent(radial, radial).norm() == 0
     assert original._inspection_tangent(radial, radial).norm() == 1
@@ -220,7 +281,8 @@ def test_task_command_obeys_delay_and_rejects_phase_changed_before_delivery():
 
 
 def test_segment_completion_enters_hover_without_resetting_episode_or_observation_contract():
-    env = InspectionEnvironment(config(segment_regions=("mirror",)), survey_geometry=component_geometry())
+    env = InspectionEnvironment(config(segment_regions=("mirror",), region_history_enabled=True),
+                                survey_geometry=component_geometry())
     env.reset(seed=4)
     env._phase[:] = MissionPhase.INSPECT
     env._hold_steps[:] = env.mission_cfg.hold_min_steps
@@ -232,25 +294,30 @@ def test_segment_completion_enters_hover_without_resetting_episode_or_observatio
     env.step(state, torch.tensor([20]), step_id=20)
     assert env._phase[0] == MissionPhase.HOVER
     torch.testing.assert_close(env._hover_position_m, state.position_m)
-    assert env.surface_survey.covered.all() and env.step_count[0] == 20
+    assert env.regional.observer.covered.all() and env.step_count[0] == 20
     assert env.build_policy_observation(state).shape == (1, 18)
     assert env.get_last_telemetry()["inspection_task_completed_event"] == [True]
     assert "continue_inspection" not in env.flight_state()["available_commands"]
-    # Returning after an abort of an already completed task must settle in Hover again.
+    # Returning after an abort cannot immediately Hover away from its completed component view.
     env._phase[:] = MissionPhase.INSPECT
+    completed_position = state.position_m.clone()
+    state.position_m[:] = torch.tensor([[0., 25., 0.]])
     env.step(state, torch.tensor([21]), step_id=21)
+    assert env._phase[0] == MissionPhase.INSPECT and not env.segment_planner.completed_event[0]
+    state.position_m[:] = completed_position
+    env.step(state, torch.tensor([30]), step_id=30)
     assert env._phase[0] == MissionPhase.HOVER and not env.segment_planner.completed_event[0]
     assert env.request_inspection_task({"regions": ["bus"]}, state)["accepted"]
-    assert env._phase[0] == MissionPhase.INSPECT and env.surface_survey.covered.all()
+    assert env._phase[0] == MissionPhase.INSPECT and env.regional.observer.covered.all()
     assert env.segment_planner.task_id[0] == 2
-    env.step(state, torch.tensor([22]), step_id=22)
+    env.step(state, torch.tensor([40]), step_id=40)
     assert not env.segment_planner.visit_covered.any()
     state.position_m[:] = torch.tensor(env.segment_planner.viewpoints[env.segment_planner.goal[0]])
-    env.step(state, torch.tensor([30]), step_id=30)
+    env.step(state, torch.tensor([50]), step_id=50)
     assert env.segment_planner.completed_event[0] and env._phase[0] == MissionPhase.HOVER
     assert env.get_last_telemetry()["unique_coverage_fraction"].item() < env.mission_cfg.coverage_target
     assert env.request_inspection_task({"mode": "total_nbv"}, state)["accepted"]
-    env.step(state, torch.tensor([31]), step_id=31)
+    env.step(state, torch.tensor([51]), step_id=51)
     telemetry = env.get_last_telemetry()
     assert telemetry["inspection_mode"] == ["total_nbv"]
     assert telemetry["region_visit_status"] == ["completed"]  # Historical fact remains visible.
@@ -258,7 +325,8 @@ def test_segment_completion_enters_hover_without_resetting_episode_or_observatio
 
 
 def test_completion_waits_for_automatic_ownership_but_manual_observations_are_retained():
-    env = InspectionEnvironment(config(segment_regions=("mirror",)), survey_geometry=component_geometry())
+    env = InspectionEnvironment(config(segment_regions=("mirror",), region_history_enabled=True),
+                                survey_geometry=component_geometry())
     env.reset(seed=4)
     env._phase[:] = MissionPhase.INSPECT
     env._hold_steps[:] = env.mission_cfg.hold_min_steps
@@ -266,7 +334,7 @@ def test_completion_waits_for_automatic_ownership_but_manual_observations_are_re
                                 torch.zeros(1, 3), torch.zeros(1, 3))
     env.set_manual_control(True)
     env.step(state, torch.tensor([10]), step_id=10)
-    assert env._phase[0] == MissionPhase.INSPECT and env.surface_survey.covered.all()
+    assert env._phase[0] == MissionPhase.INSPECT and env.regional.observer.covered.all()
     assert not env.segment_planner.completed[0]
     env.set_manual_control(False)
     env.step(state, torch.tensor([20]), step_id=20)
@@ -285,7 +353,8 @@ def test_total_nbv_keeps_region_planner_dormant_and_original_coverage_cycle():
     state = TargetRelativeState(torch.tensor([[25., 0., 0.]]), torch.tensor([[0., 0., 0., 1.]]),
                                 torch.zeros(1, 3), torch.zeros(1, 3))
     env.step(state, torch.tensor([10]), step_id=10)
-    assert not env.segment_planner.active[0] and env._phase[0] == MissionPhase.INSPECT
+    assert env.segment_planner is None and env.regional.observer is None
+    assert env._phase[0] == MissionPhase.INSPECT
     assert env._cycle_id[0] == 2 and not env._covered.any()
 
 
@@ -308,3 +377,102 @@ def test_runtime_inspection_command_uses_the_same_strict_task_contract():
                        {"completion_rule": "aggregate"}, {"mode": "unsupported"}, {"unknown": 1}, None):
         with pytest.raises(ValueError):
             normalize_inspection_command(parameters)
+
+
+def witness_geometry(samples=8):
+    """Attach one genuine calibrated clear view per sampled point to a simple labelled surface fixture."""
+    from autonomous.environment.surface_survey import aim_camera_rotation
+    geometry = component_geometry(samples)
+    geometry.camera_rotation = np.array([[0., 0., 1.], [1., 0., 0.], [0., 1., 0.]])
+    geometry.camera_offset_m = np.array([.4, -.6, .3])
+    positions = np.repeat([[0., 0., 25.]], len(geometry.points), axis=0)
+    rotations = np.array([aim_camera_rotation(geometry, position, aim)
+                          for position, aim in zip(positions, geometry.points)])
+    geometry.provenance["inspection_witnesses"] = {
+        "positions_m": positions.tolist(), "aim_points_m": geometry.points.tolist(),
+        "body_rotations": rotations.tolist(), "sample_view_ids": list(range(len(geometry.points))),
+        "standoff_m": 25.,
+    }
+    return geometry
+
+
+def test_verified_witnesses_keep_every_clear_sample_view_without_normal_seed_cap():
+    geometry = witness_geometry(80)
+    planner = SegmentNBVPlanner(geometry, config(segment_regions=("mirror",)), 1)
+    assert np.count_nonzero(planner.candidate_regions == 0) == 80
+    assert planner.candidate_visibility["mirror"]["predicted_reachable_count"] == 80
+    assert not planner.visit_covered.any()
+    planner.update([[0., 0., 25.]], [MissionPhase.INSPECT], np.zeros((1, 640), bool), steps=[1])
+    selected, rotations = planner.attitude_guidance(planner.viewpoints[planner.goal], [MissionPhase.INSPECT])
+    assert selected.tolist() == [True]
+    np.testing.assert_allclose(rotations[0], planner._candidate_rotation(planner.goal[0]), atol=1e-10)
+    assert not planner.visit_covered.any(), "A verified candidate is not an actual camera observation"
+
+
+@pytest.mark.parametrize("fault", ["wrong_shell", "blocked_view", "invalid_rotation", "unmapped_sample", "inconsistent_aim"])
+def test_invalid_witness_contract_is_rejected_instead_of_claiming_sample_reachability(fault):
+    geometry = witness_geometry()
+    witness = geometry.provenance["inspection_witnesses"]
+    if fault == "wrong_shell":
+        witness["standoff_m"] = 24.
+    elif fault == "blocked_view":
+        witness["body_rotations"][0] = np.eye(3).tolist()  # Mounted optics now face sideways.
+    elif fault == "invalid_rotation":
+        witness["body_rotations"][0][0][0] = 9.
+    elif fault == "inconsistent_aim":
+        witness["aim_points_m"][0][0] += 1.
+    else:
+        witness["sample_view_ids"][0] = -1
+    with pytest.raises(ValueError, match="witness"):
+        SegmentNBVPlanner(geometry, config(segment_regions=("mirror",)), 1)
+
+
+def test_regional_controller_executes_predicted_mount_roll_instead_of_transported_roll(monkeypatch):
+    from autonomous.controllers.segment_scripted_controller import SegmentScriptedFlightController
+    from autonomous.environment.flight_math import rotate_vectors_xyzw
+    geometry, cfg = witness_geometry(), config(segment_regions=("mirror",), camera_up_axis_body="z")
+    planner = SegmentNBVPlanner(geometry, cfg, 1)
+    planner.update([[0., 0., 25.]], [MissionPhase.INSPECT], np.zeros((1, 64), bool), steps=[1])
+    controller = SegmentScriptedFlightController(cfg, region_planner=planner)
+    captured = []
+    def capture_attitude(observation, desired, **kwargs):
+        captured.append(desired.clone())
+        return torch.zeros((len(observation), 3), dtype=observation.dtype)
+    monkeypatch.setattr(controller, "torque_for_attitude", capture_attitude)
+    observation = torch.zeros((1, 18), dtype=torch.float64)
+    observation[:, :3] = torch.tensor(planner.viewpoints[planner.goal] / cfg.max_range_m)
+    for roll in (.2, 2.4):
+        observation[0, 3:7] = torch.tensor([np.sin(roll / 2), 0., 0., np.cos(roll / 2)])
+        controller.reset()
+        controller.act(observation, navigation_goal=torch.tensor([[0., 0., 1.]]),
+                       pointing_direction=torch.tensor([[0., 0., -1.]]), inspection_enabled=True,
+                       flight_phase=torch.tensor([MissionPhase.INSPECT]))
+    expected = planner._candidate_rotation(planner.goal[0])
+    for quaternion in captured:
+        columns = [rotate_vectors_xyzw(quaternion, torch.tensor(axis, dtype=quaternion.dtype)[None])[0].numpy()
+                   for axis in np.eye(3)]
+        np.testing.assert_allclose(np.column_stack(columns), expected, atol=1e-8)
+    assert controller._pointing_phases is None
+
+
+def test_region_attitude_keeps_noninspection_maneuvers_and_inactive_total_on_original_law():
+    from autonomous.controllers.scripted_controller import ScriptedFlightController
+    from autonomous.controllers.segment_scripted_controller import SegmentScriptedFlightController
+    geometry, cfg = witness_geometry(), config(segment_regions=("mirror",), camera_up_axis_body="z")
+    planner = SegmentNBVPlanner(geometry, cfg, 1)
+    planner.update([[0., 0., 25.]], [MissionPhase.INSPECT], np.zeros((1, 64), bool), steps=[1])
+    adaptive, original = SegmentScriptedFlightController(cfg, region_planner=planner), ScriptedFlightController(cfg)
+    observation = torch.zeros((1, 18), dtype=torch.float64)
+    observation[0, 2], observation[0, 6] = 25 / cfg.max_range_m, 1.
+    for phase in (MissionPhase.APPROACH, MissionPhase.ABORT, MissionPhase.OUTER_ORBIT, MissionPhase.RETURN):
+        adaptive.reset()
+        original.reset()
+        inputs = dict(pointing_direction=torch.tensor([[1., 0., -.2]]), flight_phase=torch.tensor([phase]),
+                      orbit_normal=torch.tensor([[0., 1., 0.]], dtype=observation.dtype))
+        torch.testing.assert_close(adaptive.act(observation, **inputs), original.act(observation, **inputs),
+                                   rtol=0, atol=0)
+    planner.deactivate(0, step=2)
+    adaptive.reset()
+    original.reset()
+    inputs = dict(pointing_direction=torch.tensor([[1., 0., -.2]]), flight_phase=torch.tensor([MissionPhase.INSPECT]))
+    torch.testing.assert_close(adaptive.act(observation, **inputs), original.act(observation, **inputs), rtol=0, atol=0)

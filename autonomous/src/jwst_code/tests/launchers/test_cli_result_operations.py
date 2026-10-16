@@ -10,7 +10,8 @@ from interface import cli_runtime as cli
 from interface.group2.group2_storage import Group2Storage
 from interface.learning_tasks import LearningTasks
 from interface.run_config import defaults
-from tests.helpers import add_pair, start
+from tests.helpers import start
+from tests.interface.group2.test_option_storage import publish
 
 
 @pytest.fixture
@@ -78,7 +79,7 @@ def test_artifact_export_preserves_bytes_across_chunks_and_uses_shared_allowlist
     exported = read_cli(capsys, *args, "--include-data")
     assert base64.b64decode(exported.pop("data_base64"), validate=True) == content
     assert exported == result
-    with pytest.raises(SystemExit):
+    with pytest.raises(ValueError, match="Invalid artifact"):
         cli.execute_cli(["--artifact", item["id"], "--result-file", "../config.json"])
     with pytest.raises(ValueError, match="Invalid scene"):
         cli.execute_cli([*args, "--result-scene", "another-group"])
@@ -108,12 +109,12 @@ def test_images_export_a_matching_pair_and_archive_index(result_manager, capsys,
     manager = result_manager
     item = start(manager, scene="group1")
     folder = manager.backend.output_folder(manager._run_directory(item["id"]), item["children"][0])
-    atomic_json(folder / "manifest.json", {"runtime": {"group2_capture": {"output": "cli_pair"}}})
+    atomic_json(folder / "manifest.json", {"runtime": {"group2_capture": {"output": "capture_a"}}})
     images = manager.storage.capture_root(item["id"])
     storage = Group2Storage(images, retention_root=images.parent, cadence_steps=10)
     try:
-        storage.begin_episode(episode=1, seed=1, run_id="cli_pair")
-        add_pair(storage, 0)
+        storage.begin_episode(episode=1, seed=42, run_id="capture_a")
+        publish(storage)
         pair = manager.latest_pair(item["id"])
         response = read_cli(capsys, "--images", item["id"], "--include-data")
         assert response["available"] and response["record"] == pair["record"]

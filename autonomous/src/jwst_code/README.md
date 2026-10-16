@@ -1,9 +1,31 @@
 # JWST Autonomous Inspection
 
+**Group 2 outputs:** choose A, B or both before the run (`--group2-option A|B|both`, shared
+`capture.option=optionA|optionB|both`); A is the default. Automatic and manual images follow the selection.
+Only selected `group2/optionA` / `group2/optionB` roots are created. A contains `frames.csv`, camera
+`labels.csv` and enabled U2 handoffs; B contains `pairs.csv` and semantic GT for JWST/Solar. With both,
+one capture supplies both directories. Manual photos use `step_<step>_<capture-id>/` in each selected root.
+Older wide `flight_data.csv` archives remain readable; their descriptions below are legacy contracts.
+Output organization does not enable neural navigation. See [the delivery contract](interface/group2/README.md).
+
 **Inspection modes:** original **Total NBV** is retained. **Segment NBV** checks selected components
 one at a time, with every new command starting fresh regional coverage at zero. Eligible single-Inspector
 Scripted flights can switch repeatedly in either direction without resetting episode or overall coverage.
+Eight-family historical statistics are separately opt-in. With both regional tasks and history disabled,
+Total loads no regional geometry or candidates. `autonomous/environment/regional_inspection.py` owns
+the optional observer/planner lifecycle; `autonomous/evaluation/regional_metrics.py` owns regional
+evidence and gate evaluation. Original Total navigation, safety and evaluation remain shared.
 See [mode controls, output columns and Factory GT](SEGMENT_NBV.md) for the current contract and limits.
+Regional inspection uses 512 distinct same-family exterior samples, each with a verified clear
+camera witness. The angle limit is 75 degrees and the projected resolution limit is 2 cm/pixel.
+NBV uses those witnesses and the regional controller executes the same calibrated camera pose.
+Near the fixed-up pointing singularity, regional guidance uses the actual camera attitude as a stable
+roll reference. View ranking caps gain at the observations still needed for the requested threshold;
+the actual coverage ledger continues to count every distinct visible sample.
+Full occlusion geometry, original Total, motion limits and the 95% target are unchanged.
+Roman retains original Total NBV; its separate semantic labels are not the JWST eight-family contract.
+A new Live Start uses the new regional-history selection. CLI scene and image-delivery overrides are
+resolved together before final compatibility checks; explicit saved physical values remain validated.
 
 **GitLab team edition:** the local `jwst_code` folder has its own source and startup guide.
 
@@ -62,8 +84,8 @@ These are renderer settings for visual inspection, not a calibrated space-lighti
 JWST, with shared flight physics and camera geometry unchanged. Native RT/PT and WebRTC checks are recorded in
 `outputs/jwst_lighting_2026-10-01/RESULTS.md` at the workspace root.
 
-CLI and Dashboard use the same capture layout under `group2/auto_capture/<run-id>/` in the selected
-output root. Retention counts archived episodes across runs, separately for each capture cadence.
+CLI and Dashboard use the same selected `group2/{optionA,optionB}/auto_capture/<run-id>/` layout
+in the output root. Retention counts archived episodes across runs, separately for each capture cadence.
 
 GPU resource samples use an explicit run ID so the native launcher's output and the completion check
 both use the sample's `metrics/status.json`. Sample recordings stay separate from production results.
@@ -129,7 +151,7 @@ DAgger lineage exists. Training/refinement completion alone never means the mode
 
 `TaskStorage` owns the new common `jwst_output/` root: Scripted CSVs under `scripted/<entrypoint>/<mode>`,
 BC stages under `bc/learning`, saved model bundles under `bc/model`, BC playback under `bc/flights`,
-Scripted images directly under `group2/auto_capture` and `group2/manual_capture`, resource profiles under
+Scripted images under selected `group2/{optionA,optionB}/auto_capture` and `manual_capture` roots, resource profiles under
 `gpu/profiles`, API metadata under `service/api`. Historical roots are read in place; no result migration
 or deletion is performed. See HOW_TO_USE for expanded paths, CLI flags and qualification status.
 
@@ -137,7 +159,7 @@ or deletion is performed. See HOW_TO_USE for expanded paths, CLI flags and quali
 
 U2 recording is optional and defaults off. Select **Export U2 handoff package** in Dashboard or pass
 `--u2-handoff` in CLI before starting. When enabled, ordinary Scripted and BC flights write a package under
-`group2/u2_handoff/{scripted,bc}/<run-id>/`. BC validation, model-selection flights and DAgger sampling
+`group2/optionA/u2_handoff/{scripted,bc}/<run-id>/` with A or both selected. BC validation, model-selection flights and DAgger sampling
 retain their stage/round/case folders beneath the learning task's BC delivery root. Each package contains
 the original flight CSV/configuration/result copies, continuous state/input/action/event streams, source
 identity, and a photo index. BC adds checkpoint identity and the actual encoded model inputs; DAgger stores
@@ -315,6 +337,7 @@ jwst_code/
 │  │  ├─ nbv_planner.py                    # Original Total NBV scoring and goal retention
 │  │  ├─ segment_nbv_planner.py            # Component tasks, view scoring and measured completion
 │  │  ├─ surface_survey.py                 # Optical visibility and cumulative surface measurements
+│  │  ├─ surface_exposure.py               # Component enclosure/contact scope and deterministic surface sampling
 │  │  ├─ surface_visibility_gpu.py   # Optional Stage 1 device traversal of the shared visibility BVH
 │  │  └─ inspection_environment.py         # Authoritative task state, physical-step evaluation and reset
 │  ├─ controllers/
@@ -511,7 +534,8 @@ New batch tasks use a CPU coordinator, bounded GPU preparation and recorded prod
 Live workers reserve their stream ports and publish connection metadata;
 the page connects after overview frames are ready. Stop saves the Live flight; Close session releases its allocation.
 New results use `/data/scratch/<user>/jwst_output/`: numerical Scripted flights are separated by entrypoint/mode;
-Scripted photos use `group2/auto_capture` and `group2/manual_capture`; BC learning and models live under `bc/`. Historical results remain readable at their original locations.
+Scripted photos use selected `group2/{optionA,optionB}/auto_capture` and `manual_capture` roots;
+BC learning and models live under `bc/`. Historical results remain readable at their original locations.
 
 Both routes enter `isaac_simulation_adapter.py`, then the shared `run_inspection()` loop in
 `autonomous/environment/flight_loop.py`. Execution is synchronous: capture finishes before the action, and its
@@ -601,7 +625,8 @@ alone does not verify GPU access, rendering or a policy checkpoint.
 New runs use `metrics/telemetry.csv` for complete step records and `metrics/episodes.csv` for one live-updated
 summary per episode. The offline reader and live recorder share the same metric accumulator; every summary
 can be reconstructed from the step CSV. Operational JSON/JSONL and quantile storage remain separate from
-those numerical exports. `group2/auto_capture/<run-id>/` holds images and camera/state metadata for all flight phases;
+those numerical exports. Selected `group2/{optionA,optionB}/auto_capture/<run-id>/` roots hold images
+and camera/state metadata for all flight phases;
 Dashboard capture defaults to every 100 steps. A Dashboard Slurm diagnostic log, when present, is
 `worker.log` at the run root. The actual run root depends on the launcher and execution backend.
 
@@ -693,7 +718,7 @@ class-label bytes are unchanged. The live adapter explicitly selects viewport ca
 own physics freeze, actual-camera validation and isolated sensor product. Upstream offline annotator
 orchestration is not used to advance a live flight. No trained perception model is included.
 
-`auto_capture/episode_*/flight_data.csv` preserves its original **19 columns** in order and appends
+The legacy `auto_capture/episode_*/flight_data.csv` format preserves its original **19 columns** in order and appends
 **26 fields**. The additions include schema reference/hash and scope, frame ID/seed/dt, truth/frame/unit
 markers, `cameras`, `resolution`, `realtime`, `pathtraced`, `controls`, pixel intrinsics, Inspector/Factory
 provenance, and body/camera transforms. Structured cells contain JSON. Image paths are relative to the
@@ -1084,13 +1109,55 @@ The replaced local Solar binary is archived in this task's `before.zip`, outside
 
 CLI, Dashboard and native Isaac share Total NBV / Segment NBV. The component task supports
 mirror, structure, sunshield, bus, solar_array, antenna, sensor and mli on JWST/Solar.
+The optional policy `jwst-component-clear-exterior-v3` defines the region as its clear, externally
+inspectable surface population. It keeps raw points with a qualifying camera witness and replaces the
+others using deterministic area-distributed proposals on original triangles of the same eight-family
+region. Hidden membrane layers may therefore move to an exposed layer without changing the target asset
+or a triangle's semantic label. Points are never moved off a real mesh face or duplicated to fill a quota.
+Each region retains 512 distinct points, and 95% still requires 487 actual observations.
+
+`interface/group1/component_surface_scope.json` pins the target triangles, mesh/semantic spans and registry.
+`group1_survey.apply_component_surface_scope` delegates to `surface_exposure.sample_inspectable_exterior`.
+Confirmed enclosure and installation contacts are vetoed before camera tests, including surfaces
+closer than the optical ray endpoint tolerance. Uncertain cases still require a real clear witness.
+The sampler tests 96 distributed shell sites plus six axes per family, using the configured mission
+standoff radius and the area-weighted family centroid as camera aim. Every retained/replacement point
+has a witness that passes the same calibrated angle, resolution, field-of-view and full-mesh ray tests
+as observations. Missing a finite witness defines exclusion from this declared inspection scope; it does
+not establish that the point is physically internal or invisible from every possible position.
+
+This population is frozen before flight and never changes in response to coverage, elapsed time or gate
+results. `inspection_witnesses` records camera body positions, aim points, body rotations and per-sample
+view IDs. `inspection_scope` records sampling parameters, radius, source/camera hashes, old/new triangle
+and barycentric identities, replacement counts and witness hash. Exhausted proposals fail configuration
+instead of reducing the denominator. Older scope contracts/results retain their original identities.
+
+Coverage is `eligible_sample_count_fraction`. Original labelled-area weights remain normalization only;
+`eligible_area_m2=null` states that an exact exterior area has not been integrated. A witnessed point is
+visible from at least one declared view, not from all directions. Full original opaque occlusion triangles,
+G1 assets, G2 semantic labels/GT, original Total, Roman and BC remain unchanged. Asset fingerprint mismatch
+records `inspection_scope_status.applied=false`; it cannot claim the v3 exterior guarantee.
+
 Every new command starts fresh visits at zero, uses sequential/per-region completion and must reach
 `segment_coverage_target` separately in each region. Original Total direction coverage and all eight
 historical surface ledgers continue independently. Both directions of runtime mode switching are supported
 during legal automatic Inspect/Hover, without restarting the flight; historical coverage cannot pre-complete
-a fresh visit. Global/aggregate settings are retired for new launches. Completion enters physical Hover;
-unreachable thresholds remain incomplete. Dashboard total/regional/history chart choices only change the
-display. Full usage, compatibility limits and output
+a fresh visit. Valid current-region observations count during travel after the command/selection boundary.
+Reaching the target enters `finishing`: the vehicle still reaches a component view within 1 m and confirms
+its aim sample is visible in a fresh measurement before completing the visit. The last completed visit
+then enters physical Hover at that part; Abort/Return also requires rejoining that visible view.
+Regional replanning also tests the current shell direction and nearby 10/25-degree arcs, aiming at
+unobserved surface samples. Nearby and distributed-shell views compete by new gain against travel and
+pointing cost. Regional clear-view optics require sidedness, FOV, incidence within 75 degrees,
+projected resolution and actual occlusion. The original Total optical rule is unchanged. Actual transit observations can retire an already
+satisfied goal. Arrival alone cannot retire a goal before an actual target observation or its timeout.
+Manual Hover keeps its fixed anchor and completes a visit only after settling at a valid component view.
+When useful goals run out, up to three repair passes add at most 24 optical/ray-validated oblique views
+each; at most four useful attempted views receive one retry. Neither predicted views nor arrival add
+coverage. Global/aggregate settings are retired for new launches; exhausted searches remain incomplete.
+The nearby-view and Hover refinements are local experiments, not native 95% qualification for all regions.
+Dashboard total/regional/history chart
+choices only change the display. Full usage, compatibility limits and output
 examples are in [SEGMENT_NBV.md](SEGMENT_NBV.md).
 
 The shared recorder writes one `jwst-gate-v2` result with Common, Total and Regional sections.
@@ -1102,10 +1169,11 @@ tool distinguishes byte identity from strict, hash-authenticated comparison of l
 ## Manual photos (implemented October 2; workstation checked October 3)
 
 Dashboard and native Isaac share the `take_photo` CLI/worker command. It saves one synchronized RT/PT pair
-with physical pose, velocity, episode, phase, simulation time and camera metadata in `manual_capture/`.
-The camera is initialized on demand when automatic capture is off. Manual photos have second-resolution
-IDs plus two random digits, are never evicted by automatic retention and remain visible after Stop.
-New automatic images use `auto_capture/`; historical `group2_capture/` roots remain readable.
+in each selected `group2/{optionA,optionB}/manual_capture/<flight-id>/step_<step>_<capture-id>/` folder.
+A has camera pose/motion `frames.csv` / `labels.csv`; B has `pairs.csv` / GT. Both retain capture timing
+and metadata. The camera is initialized on demand when automatic capture is off. Manual photos are never
+evicted by automatic retention and remain visible after Stop. Automatic images use each selected option's
+`auto_capture/`; historical date-named manual folders and `group2_capture/` roots remain readable.
 `interface/group2/manual_capture.py` owns permanent one-shot storage; `group2_capture.py` shares the same
 physics guard and renderer with automatic images. Control/status is in `interface/flight_control.py`.
 See HOW_TO_USE for commands, directory layout and native validation limits.

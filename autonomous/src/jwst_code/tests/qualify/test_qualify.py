@@ -152,7 +152,7 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     # A component smoke must record its actual mode and sample population, not directional proxy coverage.
     run_dir = fly(tmp_path / "smoke-segment", seed=50)
     reasons = " ".join(runs.judge_smoke(runs.read_run(run_dir), recipe.SMOKES[3])["reasons"])
-    assert "inspection_mode" in reasons and "total_sample_count" in reasons
+    assert "inspection_mode" in reasons and "surface_samples.npz sample count" in reasons
     with_bar = recipe.Flight("smoke-bar", "jwst", 50, compare_with_baseline=False, survey_mode="regions")
     monkeypatch.setitem(recipe.SMOKE_EXPECTATIONS, "smoke-bar", {"coverage_at_least": 2.0})
     assert "coverage" in " ".join(runs.judge_smoke(runs.read_run(run_dir), with_bar)["reasons"])

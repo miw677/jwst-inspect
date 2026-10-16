@@ -68,7 +68,7 @@ function formFixture(scene='group1') {
     defaults:config,capabilities:{},configuredSteps:c=>c.episode_length_steps,
     getPath:(obj,path)=>path.split('.').reduce((obj,key)=>obj?.[key],obj),
     rotationExact:Math.PI/18,rotationDirty:false,policy:'scripted',view:scene,inheritedFlightSettings:{},
-    specs:[],run:{},text:()=>{},refreshControls:()=>{},simulationDuration:()=>'',
+    specs:[],run:{},active:()=>false,text:()=>{},refreshControls:()=>{},simulationDuration:()=>'',
     readForm:()=>({config:{...config,mission:{...config.mission,velocity_limit_mps:Number($('#ja-speed').value)}},
       motion:{braking_distance_m:1,braking_angle_rad:.1}})});
   vm.runInContext(formHelpers+'\n'+formChanged,context);
@@ -87,6 +87,10 @@ for(const scene of ['group1','simple']){
   assert.equal(form.$('#ja-u2-handoff').checked,false);
   form.context.configToForm({...form.config,u2_handoff:true});
   assert.equal(form.$('#ja-u2-handoff').checked,true);
+  form.context.configToForm({...form.config,region_history_enabled:true});
+  assert.equal(form.$('#ja-region-history-enabled').checked,scene==='group1');
+  form.context.configToForm({...form.config,segment_regions:null,segment_coverage_target:'retired'});
+  assert.equal(form.$('#ja-segment-threshold').value,95,'Invalid inactive drafts do not break Total settings display');
   form.$('#ja-speed').value=.55;form.context.formChanged();
   assert.deepEqual(form.values(),scene==='group1'?[.5,.5,.5]:[.55,.55,.55]);
   form.$('#ja-speed').value=.4;form.context.formChanged();

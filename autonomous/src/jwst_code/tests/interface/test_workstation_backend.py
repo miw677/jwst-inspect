@@ -24,10 +24,10 @@ def test_submission_routes_passive_u2_to_shared_group2_root(manager, stream, ena
     task = manager.start(config)
     child = task['children'][0]
     submitted = next(kwargs['env'] for command, kwargs in manager.calls if command[0] == 'sbatch')
-    expected = str(manager.root / 'group2/u2_handoff' / policy / task['id']) if enabled else ''
+    expected = str(manager.root / 'group2/optionA/u2_handoff' / policy / task['id']) if enabled else ''
     assert submitted['U2_HANDOFF_ROOT'] == expected
     assert child.get('u2_handoff_root', '') == expected
-    assert not (manager.root / 'group2/u2_handoff').exists()
+    assert not (manager.root / 'group2/optionA/u2_handoff').exists()
 
 
 @pytest.mark.parametrize("failure", ["ports", "spawn", "exit"])
@@ -197,4 +197,15 @@ def test_stream_worker_restores_handlers_after_partial_registration(tmp_path, mo
     with pytest.raises(ValueError, match="signal registration failed"):
         backend.stream_worker(tmp_path)
     assert events == ["install", "restore", "release"]
+
+@pytest.mark.parametrize('option,primary', [('optionA', 'optionA'), ('optionB', 'optionB'), ('both', 'optionA')])
+def test_submission_routes_selected_capture_option_without_creating_other_directories(manager, option, primary):
+    item = manager.start({'capture': {'option': option}, 'stream': True})
+    env = next(kwargs['env'] for command, kwargs in manager.calls if command[0] == 'sbatch')
+    assert env['GROUP2_OPTION'] == option
+    assert Path(env['GROUP2_STORAGE_ROOT']) == manager.root / 'group2' / primary / 'auto_capture' / item['id']
+    assert Path(env['GROUP2_MANUAL_STORAGE_ROOT']) == manager.root / 'group2' / primary / 'manual_capture' / item['id']
+    assert env['U2_HANDOFF_ROOT'] == ''
+    assert not (manager.root / 'group2').exists()
+
 

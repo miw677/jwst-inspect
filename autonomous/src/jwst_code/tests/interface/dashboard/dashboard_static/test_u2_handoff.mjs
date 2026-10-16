@@ -8,6 +8,8 @@ const html=fs.readFileSync(new URL('../../../../interface/dashboard/dashboard_st
 const formSource=source.slice(source.indexOf('function configToForm('),source.indexOf('\nfunction selectedChildren('));
 const actionSource=source.slice(source.indexOf('async function action('),source.indexOf("\n$('#ja-play').addEventListener"));
 assert.match(html,/id="ja-u2-handoff" type="checkbox"\s*\/>Export U2 handoff package/);
+assert.match(html,/id="ja-group2-option"/);
+assert.doesNotMatch(html,/id="ja-semantic-gt"/);
 
 const nodes=new Map();
 const $=selector=>{
@@ -38,6 +40,30 @@ const context=vm.createContext({$:select,$$,defaults,structuredClone,bindings:{}
   refreshPolicyControls:()=>{},operatorControls:{update:()=>{}},chosen:()=>undefined,render:()=>{},
   workbench:{setPolicy:()=>{},activeTask:()=>learningActive,refreshHandoffControl:()=>{}}});
 vm.runInContext(formSource,context);
+
+// One selector controls both image deliveries and derives GT; legacy GT-only settings migrate to both.
+for(const [option,gt] of [['optionA',false],['optionB',true],['both',true]]){
+  const saved=structuredClone(defaults);saved.capture.option=option;saved.capture.semantic_gt=!gt;
+  context.configToForm(saved);
+  assert.equal($('#ja-group2-option').value,option);
+  assert.equal(context.readForm().config.capture.option,option);
+  assert.equal(context.readForm().config.capture.semantic_gt,gt);
+  $('#ja-u2-handoff').checked=true;context.formChanged();
+  assert.equal(context.readForm().config.u2_handoff,true,'Explicit B + U2 remains visible for shared validation');
+}
+for(const gt of [false,true]){
+  const legacy=structuredClone(defaults);legacy.capture.semantic_gt=gt;
+  context.configToForm(legacy);
+  assert.equal(context.readForm().config.capture.option,gt?'both':'optionA');
+}
+for(const scene of ['simple','roman']){
+  $('#ja-scene-select').value=scene;$('#ja-group2-option').value='both';context.formChanged();
+  assert.equal($('#ja-group2-option').value,'optionA');
+  assert.equal($('#ja-group2-option option[value="optionB"]').disabled,true);
+  assert.equal($('#ja-group2-option option[value="both"]').disabled,true);
+}
+context.configToForm(defaults);context.formChanged();
+assert.equal($('#ja-group2-option option[value="optionB"]').disabled,false);
 
 // Old configurations with no field remain off; an explicit saved value is restored verbatim.
 for(const value of [undefined,false,true]){
@@ -70,16 +96,20 @@ context.policy='scripted';context.formChanged();
 assert.equal($('#ja-u2-handoff').checked,false,'Changing controllers cannot opt in implicitly');
 context.configToForm(defaults);
 context.busy=true;context.refreshControls();assert.equal($('#ja-u2-handoff').disabled,true);
+assert.equal($('#ja-group2-option').disabled,true);
 context.busy=false;
 for(const state of ['starting','closing']){
   context.run={session:{state},children:[]};context.refreshControls();
   assert.equal($('#ja-u2-handoff').disabled,true);
+  assert.equal($('#ja-group2-option').disabled,true);
 }
 context.run={config:defaults,children:[{status:{state:'running'}}]};context.refreshControls();
 assert.equal($('#ja-u2-handoff').disabled,true);
+assert.equal($('#ja-group2-option').disabled,true);
 context.run=null;learningActive={state:'running'};context.refreshControls();
 assert.equal($('#ja-u2-handoff').disabled,true);
 learningActive=null;context.refreshControls();assert.equal($('#ja-u2-handoff').disabled,false);
+assert.equal($('#ja-group2-option').disabled,false);
 
 // Ordinary BC live flights mirror the shared U2 choice. GPU learning has its own fixed request.
 const wb=Object.create(BCWorkbench.prototype);
@@ -124,4 +154,4 @@ Object.assign(context,{request:async(_path,body)=>{posted=body;return context.ru
 vm.runInContext(actionSource,context);await context.action();
 assert.equal(posted.command,'start');assert.equal(posted.config.u2_handoff,false);
 assert.equal(posted.config.checkpoint,'/saved/model');assert.equal(context.run.config.u2_handoff,true);
-console.log('U2 form defaults, independent capture settings, locks, BC requests and restart checks passed.');
+console.log('A/B/both selector, legacy GT, scene eligibility, U2 independence, locks, BC and restart checks passed.');

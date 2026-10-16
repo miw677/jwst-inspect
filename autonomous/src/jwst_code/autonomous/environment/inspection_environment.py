@@ -23,8 +23,9 @@ from autonomous.environment.flight_math import (
 )
 from autonomous.environment.nbv_planner import NBVPlanner
 from autonomous.environment.segment_nbv_planner import (
-    SEGMENT_REGIONS, SegmentNBVPlanner, SegmentTask, normalize_inspection_command,
+    GOAL_REACHED_DISTANCE_M, SEGMENT_REGIONS, SegmentTask, normalize_inspection_command,
 )
+from autonomous.environment.regional_inspection import RegionalInspection, normalize_history_command
 from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey, TensorSurfaceSurvey
 from autonomous.environment.parameter_settings import parameter_rows
 from autonomous.environment.task_rules import (
@@ -50,7 +51,7 @@ class InspectionEnvironment:
     def __init__(
         self, cfg: FreeFlyerConfig, num_envs: int = 1, device: str | torch.device = "cpu",
         *, visual_target_relative_m: tuple[float, float, float] = (0, 0, 0),
-        survey_geometry=None, runtime_config=None, tensor_survey=False,
+        survey_geometry=None, runtime_config=None, tensor_survey=False, regional_geometry_factory=None,
     ) -> None:
         """Allocate task arrays; reset() selects the initial state and navigation goal."""
         self.mission_cfg = cfg
@@ -92,20 +93,19 @@ class InspectionEnvironment:
         if cfg.survey_mode != "directional" or cfg.inspection_target != "whole":
             raise ValueError("The two-region planner is retired; migrate legacy selectors through run_config "
                              "or supply an explicit Segment Total NBV task")
-        if (cfg.inspection_target != "whole" or cfg.inspection_mode == "segment_total_nbv") and survey_geometry is None:
-            raise ValueError("Regional inspection requires labelled survey geometry")
+        # A direct eight-family fixture is also a deferred provider; the native adapter supplies the legacy
+        # two-family survey separately. Default Total never constructs or measures the optional survey.
+        if survey_geometry is not None and tuple(survey_geometry.region_names) == SEGMENT_REGIONS:
+            geometry = survey_geometry
+            regional_geometry_factory = lambda: geometry
+            survey_geometry = None
         self.surface_survey = None
         if survey_geometry is not None:
             self.surface_survey = (TensorSurfaceSurvey(survey_geometry, cfg, num_envs, self.device) if tensor_survey
                                    else SurfaceSurvey(survey_geometry, cfg, num_envs))
-        self.segment_planner = None
         if cfg.inspection_mode == "segment_total_nbv" and tensor_survey:
             raise ValueError("Segment NBV is not yet qualified for batched BC search")
-        if (survey_geometry is not None and tuple(survey_geometry.region_names) == SEGMENT_REGIONS
-                and not tensor_survey and num_envs == 1):
-            self.segment_planner = SegmentNBVPlanner(survey_geometry, cfg, num_envs)
-        elif cfg.inspection_mode == "segment_total_nbv":
-            raise ValueError("Segment NBV requires a single vehicle with all eight component families")
+        self.regional = RegionalInspection(cfg, num_envs, None if tensor_survey else regional_geometry_factory)
 
         # Each accepted retreat gets an identity. The latest completion stays true until another retreat starts;
         # completed_count preserves all prior retreats. Event flags describe only one evaluated control step.
@@ -236,8 +236,7 @@ class InspectionEnvironment:
         self.planner.reset(env_ids)
         if self.surface_survey is not None:
             self.surface_survey.reset(env_ids if self._tensor_survey else env_ids.detach().cpu().numpy())
-        if self.segment_planner is not None:
-            self.segment_planner.reset(env_ids.detach().cpu().numpy())
+        self.regional.reset(env_ids.detach().cpu().numpy())
         self._hold_steps[env_ids] = 0
         self._phase[env_ids] = int(MissionPhase.APPROACH)
         self._inspection_started[env_ids] = False
@@ -349,7 +348,7 @@ class InspectionEnvironment:
                 self._phase if self._tensor_survey else self._phase.detach().cpu().numpy(), pointing=True)
             mask = torch.as_tensor(active, device=self.device)
             # Correct camera translation so the optical centre, rather than the body origin, aims at the sample.
-            offset = torch.as_tensor(self.surface_survey.geometry.camera_offset_m,
+            offset = torch.as_tensor(self.regional.observer.geometry.camera_offset_m,
                                      dtype=state.position_m.dtype, device=self.device).expand(self.num_envs, -1)
             points = torch.as_tensor(points, dtype=state.position_m.dtype, device=self.device)
             points = points - rotate_vectors_xyzw(state.quaternion_xyzw, offset)
@@ -402,9 +401,14 @@ class InspectionEnvironment:
         """Send a component task through the same optional uplink delay as other ground commands."""
         return self.request_flight_command("inspection_task", state, episode_id=episode_id, parameters=parameters)
 
+    @property
+    def segment_planner(self):
+        """Expose the optional planner to the shared controller without capturing an initial None reference."""
+        return self.regional.planner
+
     def _apply_inspection_task(self, parameters, state, *, episode_id=None):
         """Apply one task atomically to the live single-vehicle flight, without resetting coverage or physics."""
-        if self.segment_planner is None or self.num_envs != 1:
+        if not self.regional.available:
             return {"accepted": False, "reason": "Regional switching requires a supported single Scripted flight"}
         if (int(self._phase[0]) not in (MissionPhase.INSPECT, MissionPhase.HOVER)
                 or self._recovery_state in ("retreat", "return") or self._close_up_active[0]
@@ -418,15 +422,33 @@ class InspectionEnvironment:
         mode = parameters.pop("mode")
         step = int(self.step_count[0])
         if mode == "total_nbv":
-            self.segment_planner.deactivate(0, step=step, reason="interrupted")
+            if self.segment_planner is not None:
+                self.segment_planner.deactivate(0, step=step, reason="interrupted")
             direction = state.position_m / state.position_m.norm(dim=1, keepdim=True).clamp_min(1e-9)
             self.planner.select_and_lock_goal(torch.tensor([0], device=self.device), direction, self._covered)
         else:
-            self.segment_planner.replace_task(0, SegmentTask(**parameters), step=step)
+            try:
+                planner = self.regional.ensure_planner()
+            except ValueError as exc:
+                return {"accepted": False, "reason": str(exc)}
+            planner.replace_task(0, SegmentTask(**parameters), step=step)
         if self._phase[0] == MissionPhase.HOVER:
             self._apply_flight_command("continue_inspection", state)
         return {"accepted": True, "inspection_mode": mode,
-                "inspection_task_id": int(self.segment_planner.task_id[0])}
+                "inspection_task_id": int(self.segment_planner.task_id[0]) if self.segment_planner else 0}
+
+    def _apply_region_history(self, parameters, state, *, episode_id=None):
+        """Toggle passive historical observation without changing the current task or physical state."""
+        if (not self.regional.available or int(self._phase[0]) not in (MissionPhase.INSPECT, MissionPhase.HOVER)
+                or self._recovery_state in ("retreat", "return") or self._close_up_active[0]
+                or self._propellant_reserve[0] or self._manual_control
+                or episode_id is not None and int(self._episode_id[0]) != episode_id):
+            return {"accepted": False, "reason": "History changes require supported automatic Inspect or Hover"}
+        try:
+            self.regional.set_history(normalize_history_command(parameters)["enabled"])
+        except ValueError as exc:
+            return {"accepted": False, "reason": str(exc)}
+        return {"accepted": True, "region_history_enabled": self.regional.history_enabled}
 
     def request_flight_command(
         self, command: str, state: TargetRelativeState, *, episode_id: int | None = None, abort_id: int | None = None,
@@ -437,14 +459,15 @@ class InspectionEnvironment:
         State covers the full batch; optional episode/retreat identities filter eligible environments. The shared
         rule table defines allowed phases. Stale or unavailable requests are rejected rather than queued.
         """
-        if command == "inspection_task":
+        if command in {"inspection_task", "region_history"}:
             try:
-                parameters = normalize_inspection_command(parameters or {})
+                normalize = normalize_inspection_command if command == "inspection_task" else normalize_history_command
+                parameters = normalize(parameters or {})
             except (TypeError, ValueError) as exc:
                 return {"accepted": False, "command": command, "reason": str(exc)}
         elif parameters is not None:
-            raise ValueError("Only inspection_task accepts task parameters")
-        if command not in FLIGHT_COMMAND_PHASES and command != "inspection_task":
+            raise ValueError("Only inspection_task and region_history accept parameters")
+        if command not in FLIGHT_COMMAND_PHASES and command not in {"inspection_task", "region_history"}:
             raise ValueError(f"Unknown flight command: {command}")
         if self._recovery_state in ("retreat", "return"):
             return {"accepted": False, "command": command, "reason": "Automatic recovery is in progress"}
@@ -458,12 +481,14 @@ class InspectionEnvironment:
             due = self._last_evaluated_step_id + delay
             self._command_queue.append(
                 {"command": command, "episode_id": episode_id, "abort_id": abort_id, "due_step_id": due,
-                 **({"parameters": parameters} if command == "inspection_task" else {})},
+                 **({"parameters": parameters} if command in {"inspection_task", "region_history"} else {})},
             )
             return {"accepted": True, "command": command, "queued": True, "delay_steps": delay,
                     "due_step_id": due}
         if command == "inspection_task":
             return {"command": command, **self._apply_inspection_task(parameters, state, episode_id=episode_id)}
+        if command == "region_history":
+            return {"command": command, **self._apply_region_history(parameters, state, episode_id=episode_id)}
         return self._apply_flight_command(command, state, episode_id=episode_id, abort_id=abort_id, env_mask=env_mask)
 
     def _deliver_due_commands(self, state: TargetRelativeState, step_id: int) -> None:
@@ -475,6 +500,8 @@ class InspectionEnvironment:
         for entry in due:
             if entry["command"] == "inspection_task":
                 result = self._apply_inspection_task(entry["parameters"], state, episode_id=entry["episode_id"])
+            elif entry["command"] == "region_history":
+                result = self._apply_region_history(entry["parameters"], state, episode_id=entry["episode_id"])
             else:
                 result = self._apply_flight_command(
                     entry["command"], state, episode_id=entry["episode_id"], abort_id=entry["abort_id"],
@@ -660,23 +687,20 @@ class InspectionEnvironment:
                 and self.segment_planner.status[index] == "completed"
                 and "continue_inspection" in commands):
             commands.remove("continue_inspection")
-        if (self.segment_planner is not None and self.num_envs == 1 and phase in {"inspect", "hover"}
+        if (self.regional.available and phase in {"inspect", "hover"}
                 and self._recovery_state not in {"retreat", "return"} and not self._close_up_active[index]
                 and not self._propellant_reserve[index] and not self._manual_control):
-            commands.append("inspection_task")
+            commands.extend(("inspection_task", "region_history"))
         return {
             "phase": phase, "episode_id": int(self._episode_id[index]), "abort_id": int(self._abort_id[index]),
             "available_commands": commands,
-            "region_inspection_available": self.segment_planner is not None,
             **self.recovery_status(), "step": int(self.step_count[index]),
             "last_delivered_command": self.delivered_commands[-1] if self.delivered_commands else None,
             "dt_s": self.step_dt,
             "manual_steps": int(self._manual_steps[index]),
             "automatic_steps": int(self.step_count[index] - self._manual_steps[index]),
             "safety_failed": bool(self._had_violation[index]),
-            **({key: value[index] for key, value in self.segment_planner.telemetry(
-                self.surface_survey.covered, self.step_count.cpu().numpy()).items()}
-               if self.segment_planner is not None else {"inspection_mode": "total_nbv"}),
+            **{key: value[index] for key, value in self.regional.telemetry(self.step_count.cpu().numpy()).items()},
         }
 
     def enable_interactive_recovery(self, enabled=True, *, timeout_seconds=1800.) -> None:
@@ -955,7 +979,8 @@ class InspectionEnvironment:
 
     def _update_surface_survey(self, state, whole_coverage, terminated) -> None:
         """Measure the current optical view, then select guidance for the next action after scoring this one."""
-        if self.surface_survey is None:
+        self._last_telemetry.update(self.regional.telemetry(self.step_count.cpu().numpy()))
+        if self.surface_survey is None and self.regional.observer is None:
             return
         from autonomous.environment.flight_math import rotate_vectors_xyzw
 
@@ -971,29 +996,46 @@ class InspectionEnvironment:
             positions, rotations, phases = [v.cpu().numpy() for v in (positions, rotations, phases)]
             # Preserve the original float64 cadence; float32 can postpone a due measurement by one step.
             times = self.step_count.cpu().numpy() * self.step_dt
-        requested = self.segment_planner.requested_samples() if self.segment_planner is not None else None
-        observed = self.surface_survey.observe(positions, rotations, phases, times, requested=requested)
-        fractions = self.surface_survey.fractions()
-        for name in REGION_COLUMNS:
-            region = name.removesuffix("_coverage_fraction")
-            i = self.surface_survey.geometry.region_names.index(region)
-            self._last_telemetry[name] = torch.as_tensor(fractions[:, i], device=self.device)
+        if self.surface_survey is not None:
+            self.surface_survey.observe(positions, rotations, phases, times)
+            fractions = self.surface_survey.fractions()
+            for name in REGION_COLUMNS:
+                region = name.removesuffix("_coverage_fraction")
+                i = self.surface_survey.geometry.region_names.index(region)
+                self._last_telemetry[name] = torch.as_tensor(fractions[:, i], device=self.device)
+        observed = self.regional.observe(positions, rotations, phases, times)
         if self.segment_planner is not None:
             self._update_segment_task(state, positions, phases, observed)
+        else:
+            self._last_telemetry.update(self.regional.telemetry(self.step_count.cpu().numpy()))
 
     def _update_segment_task(self, state, positions, phases, observed):
         """Record measured component coverage and trigger one physical Hover after task completion."""
         planner = self.segment_planner
-        covered = self.surface_survey.covered
+        covered = self.regional.observer.covered
         phases = phases.copy()
         phases[self._close_up_active.cpu().numpy()] = -1
         if self._manual_control:
             phases[:] = -1  # Keep measured coverage, but do not take flight ownership from the operator.
         used_goal = planner.goal.copy()
-        planner.update(positions, phases, covered, observed, steps=self.step_count.cpu().numpy())
-        self._last_telemetry.update(planner.telemetry(covered, self.step_count.cpu().numpy()))
+        if observed is not None:
+            # Manual Hover keeps its original anchor; drifting past a candidate cannot complete that visit.
+            hover_positions = self._hover_position_m.detach().cpu().numpy()
+            settled = ((torch.linalg.norm(state.position_m - self._hover_position_m, dim=1)
+                        < HOVER_POSITION_TOLERANCE_M)
+                       & (torch.linalg.norm(state.linear_velocity_mps, dim=1)
+                          < self.mission_cfg.settled_speed_tolerance_mps)).cpu().numpy()
+            completion_allowed = [
+                phase != MissionPhase.HOVER or bool(
+                    goal >= 0 and settled[i]
+                    and ((hover_positions[i] - planner.viewpoints[goal]) ** 2).sum()
+                    <= GOAL_REACHED_DISTANCE_M ** 2)
+                for i, (phase, goal) in enumerate(zip(phases, used_goal))
+            ]
+            planner.update(positions, phases, covered, observed, steps=self.step_count.cpu().numpy(),
+                           completion_allowed=completion_allowed, measured=self.regional.observer.last_measured)
+        self._last_telemetry.update(self.regional.telemetry(self.step_count.cpu().numpy()))
         active = torch.as_tensor(planner.active, device=self.device)
-        self._last_telemetry["region_inspection_available"] = True
         self._last_telemetry["navigation_goal_index"][active] = torch.as_tensor(used_goal, device=self.device)[active]
         self._last_telemetry["nbv_goal_reached_event"][active] = False
         complete = torch.as_tensor(planner.completed, device=self.device)
@@ -1001,7 +1043,13 @@ class InspectionEnvironment:
         self._last_telemetry["task_success"] = torch.where(active, regional_success,
                                                         self._last_telemetry["task_success"])
         no_view = torch.as_tensor(planner.status == "no_valid_view", device=self.device)
-        hover = active & (complete | no_view) & (self._phase == MissionPhase.INSPECT)
+        # Completion can survive Abort/Return; rejoin the part's view before holding position again.
+        at_visible_view = torch.as_tensor([
+            bool(goal >= 0 and observed is not None and observed[i, planner.candidate_samples[goal]]
+                 and ((positions[i] - planner.viewpoints[goal]) ** 2).sum() <= GOAL_REACHED_DISTANCE_M ** 2)
+            for i, goal in enumerate(planner.goal)
+        ], device=self.device)
+        hover = active & ((complete & at_visible_view) | no_view) & (self._phase == MissionPhase.INSPECT)
         if not self._manual_control and bool(hover.any()):
             self._apply_flight_command("hover", state, env_mask=hover)
 
@@ -1441,7 +1489,7 @@ class InspectionEnvironment:
             return
         self.segment_planner.deactivate(0, step=int(self.step_count[0]), reason=reason)
         self._terminal_inspection_history = self.segment_planner.history(0)
-        terminal = self.segment_planner.telemetry(self.surface_survey.covered, self.step_count.cpu().numpy())
+        terminal = self.segment_planner.telemetry(self.regional.observer.covered, self.step_count.cpu().numpy())
         # Keep the mode that executed this final row; only its terminal statuses change.
         for key in ("inspection_task_status", "region_visit_status"):
             if key in self._last_telemetry:

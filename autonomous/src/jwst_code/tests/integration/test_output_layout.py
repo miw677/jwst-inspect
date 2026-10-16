@@ -8,12 +8,36 @@ from interface.isaac.isaac_simulation_adapter import _configure_output_paths
 from launchers.run_autonomous import build_parser
 from pathlib import Path
 from tests.helpers import start
-from tests.helpers import store_pair
+from tests.helpers import store_pair as store_legacy_pair
 import csv
 import json
 import os
 import pytest
 import subprocess
+
+
+def store_pair(storage, step):
+    """Keep legacy fixture coverage and provide recorded camera/GT evidence for the new delivery layout."""
+    if not storage.delivery_option:
+        return store_legacy_pair(storage, step)
+    import numpy as np
+    from PIL import Image
+    from interface.group2.component_gt import write_component_gt
+    from tests.interface.group2.test_option_storage import capture_record
+
+    pending = storage.prepare_frame()
+    record = capture_record(frame=step, step=step, episode=storage.episode['episode_id'])
+    record.update(seed=storage.episode['seed'], capture_run_id=storage.episode['run_id'], run_id=storage.episode['run_id'],
+                  source_flight_id=storage.root.name)
+    for name in ('rt', 'pt'):
+        Image.new('RGB', (4, 3), (step % 256, 40, 50)).save(pending / f'{name}.png')
+    pixels = np.zeros((3, 4, 4), dtype=np.uint8)
+    pixels[..., 3] = 255
+    gt = write_component_gt(pending, pixels, {'(0, 0, 0, 255)': {'class': 'BACKGROUND'}},
+                            frame_id=step, resolution=(4, 3))
+    record.update({key: value for key, value in gt.items() if key != 'files'})
+    return storage.commit_pair(record, realtime_rgb=pending / 'rt.png', pathtraced_rgb=pending / 'pt.png',
+                               **gt['files'])
 
 
 def test_new_run_separates_metrics_logs_and_images(manager):
@@ -25,7 +49,7 @@ def test_new_run_separates_metrics_logs_and_images(manager):
     assert not (root/'simple').exists()
     argv, options = next(c for c in manager.calls if c[0][0] == 'sbatch')
     assert options['env']['OUT_DIR'] == str(root/'metrics')
-    assert options['env']['GROUP2_STORAGE_ROOT'] == str(manager.root/'group2/auto_capture'/item['id'])
+    assert options['env']['GROUP2_STORAGE_ROOT'] == str(manager.root/'group2/optionA/auto_capture'/item['id'])
     assert '--output='+str(root/'worker.log') in argv
     (root/'worker.log').write_text('worker ready')
     assert manager.artifact_path(item['id'], 'simple', 'worker.log') == root/'worker.log'
@@ -222,7 +246,7 @@ def test_dashboard_reads_per_run_pairs_before_and_after_cross_run_eviction(manag
     child = manager.storage.directory(first_id, 'flight')/'metrics'
     (child/'telemetry.csv').write_text('step,reward\n1,10\n')
     atomic_json(child/'manifest.json', {'runtime':{'group2_capture':{'output':first_id}}})
-    scope = manager.root/'group2/auto_capture'
+    scope = manager.root/'group2/optionA/auto_capture'
     storage = capture(scope, first_id, keep=1, central=True)
     assert manager.latest_pair(first_id)['record']['run_id'] == first_id
     storage.close()
@@ -251,14 +275,132 @@ def test_runner_defaults_and_explicit_legacy_root(tmp_path):
     assert Path(args.out_dir).name == 'metrics'
     assert Path(args.out_dir).parent.parent == tmp_path/'out'
     assert not (Path(args.out_dir).parent/'logs').exists()
-    assert Path(args.group2_storage_root) == Path(args.out_dir).parent/'auto_capture'
-    assert Path(args.group2_retention_root) == tmp_path/'out'
+    assert Path(args.group2_storage_root) == tmp_path / 'out/group2/optionA/auto_capture' / args.run_id
+    assert Path(args.group2_retention_root) == tmp_path / 'out/group2/optionA/auto_capture'
+    assert Path(args.group2_manual_storage_root) == tmp_path / 'out/group2/optionA/manual_capture' / args.run_id
+    assert Path(args.u2_handoff_root) == tmp_path / 'out/group2/optionA/u2_handoff/scripted' / args.run_id
     args = build_parser().parse_args(['--out-dir',str(tmp_path/'custom'), '--run-id','custom',
                                      '--group2-storage-root',str(tmp_path/'legacy')])
     _configure_output_paths(args)
     assert Path(args.out_dir) == tmp_path/'custom'
     assert Path(args.group2_storage_root) == tmp_path/'legacy'
     assert not args.group2_retention_root
+
+
+def test_runner_keeps_explicit_capture_handoff_and_manual_roots(tmp_path, monkeypatch):
+    monkeypatch.setenv('JWST_OUTPUT_ROOT', str(tmp_path / 'common'))
+    monkeypatch.setenv('GROUP2_MANUAL_STORAGE_ROOT', str(tmp_path / 'manual-explicit'))
+    args = build_parser().parse_args(['--out-dir', str(tmp_path / 'metrics'), '--run-id', 'custom',
+                                     '--group2-storage-root', str(tmp_path / 'automatic-explicit'),
+                                     '--group2-retention-root', str(tmp_path / 'retention-explicit'),
+                                     '--u2-handoff-root', str(tmp_path / 'handoff-explicit')])
+    _configure_output_paths(args)
+    assert Path(args.group2_storage_root) == tmp_path / 'automatic-explicit'
+    assert Path(args.group2_retention_root) == tmp_path / 'retention-explicit'
+    assert Path(args.u2_handoff_root) == tmp_path / 'handoff-explicit'
+    assert not list(tmp_path.iterdir())
+
+
+def test_new_delivery_discovery_downloads_and_cli_share_one_flight(manager, monkeypatch, capsys):
+    """Both options and old tables remain addressable, with no duplicate episode accounting."""
+    from interface import cli_runtime
+
+    item = start(manager, scene='group1')
+    run_id = item['id']
+    directory = manager.storage.directory(run_id, 'flight')
+    roots = [(manager.storage.capture_root(run_id), 'optionA', 'auto_capture', 'frames.csv'),
+             (manager.storage.capture_root(run_id, option='optionB'), 'optionB', 'auto_capture', 'pairs.csv'),
+             (manager.storage.capture_root(run_id, 'manual_capture'), 'optionA', 'manual_capture', 'labels.csv'),
+             (manager.root / 'group2/auto_capture' / run_id, None, 'auto_capture', 'flight_data.csv')]
+    for index, (root, option, kind, name) in enumerate(roots):
+        folder = root / f'capture_{index}'
+        atomic_json(folder / 'manifest.json', {'option': option})
+        (folder / name).write_text('capture_id\nshared-capture\n')
+        (folder / 'calibration.json').write_text('{}')
+    result = manager.archives(run_id)
+    packages = result['capture_packages']
+    assert result['episodes'] == []
+    assert {(p['option'], p['kind']) for p in packages} == {(r[1], r[2]) for r in roots}
+    assert manager.get(run_id)['capture_packages'] == packages
+    assert len(manager.list()) == 1
+    for package in packages:
+        assert len(package['deliveries']) == 1
+        for file in package['deliveries'][0]['available_files']:
+            assert manager.artifact_path(run_id, 'group1', file['artifact']) == Path(file['path'])
+    selected = next(file for file in packages[0]['deliveries'][0]['available_files'] if file['name'] == 'frames.csv')
+    monkeypatch.setattr(cli_runtime, 'FlightTasks', lambda *args, **kwargs: manager)
+    assert cli_runtime.execute_cli(['--output', str(manager.root), '--archives', run_id]) == 0
+    assert json.loads(capsys.readouterr().out)['capture_packages'] == packages
+    assert cli_runtime.execute_cli(['--output', str(manager.root), '--artifact', run_id,
+                                    '--result-file', selected['artifact']]) == 0
+    assert json.loads(capsys.readouterr().out)['path'] == selected['path']
+    for invalid in ('../manifest.json', 'group2/optionA/auto_capture/other/frames.csv',
+                    str(directory / 'comparison.json')):
+        with pytest.raises(ValueError, match='Invalid artifact'):
+            manager.artifact_path(run_id, 'group1', invalid)
+
+
+def test_backend_uses_old_central_capture_without_moving_it(manager):
+    item = start(manager, scene='group1')
+    directory = manager.storage.directory(item['id'], 'flight')
+    legacy = manager.root / 'group2/auto_capture' / item['id']
+    legacy.mkdir(parents=True)
+    assert manager.backend.image_paths(directory, item['children'][0]) == (legacy.parent, legacy)
+    assert manager.backend.manual_image_path(directory, item['children'][0]) == (
+        manager.root / 'group2', manager.root / 'group2/manual_capture' / item['id'])
+    assert not manager.storage.capture_root(item['id']).exists()
+
+
+@pytest.mark.parametrize('legacy_layout', ['central', 'run_local'])
+def test_legacy_manual_only_run_keeps_its_original_preview_root(manager, legacy_layout):
+    item = start(manager, scene='group1')
+    directory = manager.storage.directory(item['id'], 'flight')
+    manual = (manager.root / 'group2/manual_capture' / item['id'] if legacy_layout == 'central' else
+              directory / 'manual_capture')
+    manual.mkdir(parents=True)
+    _, selected = manager.backend.manual_image_path(directory, item['children'][0])
+    assert selected == manual
+    assert manager.get(item['id'])['capture_packages'][0]['layout'] == 'legacy'
+    assert not manager.storage.capture_root(item['id']).exists()
+
+
+@pytest.mark.parametrize('launcher', ['run_batch.sbatch', 'run_webrtc.sh'])
+@pytest.mark.parametrize('explicit', [False, True])
+def test_shell_default_capture_paths_match_managed_layout(launch, tmp_path, monkeypatch, launcher, explicit):
+    selected = tmp_path / 'selected'
+    overrides = {'OUT_DIR': '', 'RUN_OUTPUT_ROOT': selected.as_posix(), 'U2_HANDOFF_ROOT': ''}
+    if explicit:
+        overrides.update(GROUP2_STORAGE_ROOT=(tmp_path / 'explicit-capture').as_posix(),
+                         GROUP2_RETENTION_ROOT=(tmp_path / 'explicit-retention').as_posix(),
+                         U2_HANDOFF_ROOT=(tmp_path / 'explicit-handoff').as_posix())
+    result, _, _, worker = launch(launcher, allocated='shard:user:4', **overrides)
+    assert result.returncode == 0, result.stdout + result.stderr
+    from tests.sbatch.test_run_webrtc import _resolve_worker_run
+    args, _ = _resolve_worker_run(worker)
+    monkeypatch.setenv('JWST_OUTPUT_ROOT', str(selected))
+    _configure_output_paths(args)
+    for flag, expected in (
+        ('--group2-storage-root', tmp_path / 'explicit-capture' if explicit else
+         selected / 'group2/optionA/auto_capture/local-shell-test'),
+        ('--group2-retention-root', tmp_path / 'explicit-retention' if explicit else
+         selected / 'group2/optionA/auto_capture'),
+        ('--u2-handoff-root', tmp_path / 'explicit-handoff' if explicit else
+         selected / 'group2/optionA/u2_handoff/scripted/local-shell-test'),
+    ):
+        assert Path(getattr(args, flag[2:].replace('-', '_'))) == expected
+
+
+@pytest.mark.parametrize('explicit', [False, True])
+def test_headless_handoff_uses_same_default_and_honors_explicit_root(tmp_path, monkeypatch, explicit):
+    from launchers.run_autonomous import _headless_handoff_collection
+
+    monkeypatch.setenv('JWST_OUTPUT_ROOT', str(tmp_path / 'common'))
+    supplied = tmp_path / 'custom' if explicit else None
+    output = tmp_path / 'flight/metrics'
+    with _headless_handoff_collection({'u2_handoff': True, 'controller': 'bc'}, output,
+                                     [output], 'bc-flight', supplied) as paths:
+        assert paths == [supplied if explicit else tmp_path / 'common/group2/optionA/u2_handoff/bc/bc-flight']
+    assert not list(tmp_path.iterdir())
 
 def test_streamed_retention_spans_runs_and_api_restart_without_crossing_owner_or_cadence(manager, monkeypatch):
     monkeypatch.setenv('USER', 'member-a')
@@ -353,7 +495,7 @@ def test_stream_submission_capture_root_matches_layout(manager, monkeypatch, lay
     item = start(manager, scene="group1", stream=True)
     env = [options["env"] for argv, options in manager.calls if argv[0] == "sbatch"][-1]
     image_root = Path(env["GROUP2_STORAGE_ROOT"])
-    expected_scope = manager.root / "group2/auto_capture"
+    expected_scope = manager.root / "group2/optionA/auto_capture"
     storage = Group2Storage(image_root, retention_root=env["GROUP2_RETENTION_ROOT"], cadence_steps=100)
     try:
         assert storage.retention_root == expected_scope

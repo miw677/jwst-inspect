@@ -18,14 +18,26 @@ and complete output details.
 |   |-- training/<run-id>/
 |   |-- recovery_tests/<run-id>/
 |   `-- flights/{dashboard,cli}/{headless,webrtc}/<flight-id>/metrics/
-|-- group2/
-|   |-- auto_capture/<scripted-flight-id>/
-|   |-- manual_capture/<scripted-flight-id>/
-|   `-- u2_handoff/{scripted,bc}/<run-id>/  # delivery records, separate from image retention
+|-- group2/                             # selected options only; A by default
+|   |-- optionA/
+|   |   |-- auto_capture/<scripted-flight-id>/
+|   |   |-- manual_capture/<scripted-flight-id>/
+|   |   `-- u2_handoff/{scripted,bc}/<run-id>/  # when enabled; separate from image retention
+|   `-- optionB/
+|       |-- auto_capture/<scripted-flight-id>/
+|       `-- manual_capture/<scripted-flight-id>/
 |-- gpu/profiles/                        # reusable resource measurements
 |-- qualify/<head>_<time>/               # qualification logs and per-flight results
 `-- service/api/                         # API state and logs
 ```
+
+Choose A, B or both before starting through the shared `capture.option=optionA|optionB|both` setting
+or CLI `--group2-option A|B|both`. Automatic and manual captures follow the same choice. A saves
+`frames.csv` and camera `labels.csv`; B saves `pairs.csv` and same-frame GT for JWST/Solar. With both,
+one capture supplies both directories. Enabled U2 requires A or both. Manual photo folders use
+`step_<step>_<capture-id>/` and contain RT/PT PNGs plus `metadata.json`; B adds four GT files. Automatic
+archives use `episode_<identity>/step_<step>/` and `frame.json`. New option roots do not create the wide
+legacy `flight_data.csv`; old date-named manual photos and CSV archives remain readable.
 
 Use each task's reported `directory` and `metrics/manifest.json` to locate its actual files.
 Managed worker logs are at the task root as `worker.log`; preparation records use the task's `gpu/` folder.
