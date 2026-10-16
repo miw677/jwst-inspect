@@ -22,6 +22,8 @@ from autonomous.environment.definitions import (
 from autonomous.evaluation.artifact_io import atomic_json, json_safe, read_json
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics, compute_gate_summary
 from autonomous.environment.definitions import CLOSE_UP_STEP_FIELDS
+from autonomous.environment.surface_survey import CAMERA_COVERAGE_FIELDS
+from autonomous.evaluation.coverage_reach import CAMERA_COVERAGE_FILE, read_camera_coverage, write_camera_coverage
 from autonomous.evaluation.propellant_ledger import (
     LEDGER_FILE, LEDGER_STEP_FIELDS, EpisodeLedger, ledger_manifest, read_ledger, write_ledger,
 )
@@ -182,7 +184,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         "mirror_coverage_fraction", "sunshield_coverage_fraction", "coverage_target",
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
         *LEDGER_STEP_FIELDS, *RESERVE_STEP_FIELDS,
-        *CLOSE_UP_STEP_FIELDS,
+        *CLOSE_UP_STEP_FIELDS, *CAMERA_COVERAGE_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
@@ -321,6 +323,16 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                             for row in read_ledger(source / LEDGER_FILE) if row['episode_id'] in remap]
     if ledger_rows:
         write_ledger(output / LEDGER_FILE, ledger_rows)
+    camera_rows, number = [], 0
+    for source, status in zip(sources, statuses, strict=True):
+        remap = {}
+        for summary in status.get("summaries", []):
+            number += 1
+            remap[str(int(summary["episode_id"]))] = number
+        camera_rows += [{**row, "episode_id": remap[row["episode_id"]]}
+                        for row in read_camera_coverage(source) if row["episode_id"] in remap]
+    if camera_rows:
+        write_camera_coverage(output, camera_rows)
     complete = all(status.get('state') == 'completed' for status in statuses)
     state = 'completed' if complete else 'stopped'
     manifest = {**first, 'run_id': run_id or output.parent.name, 'parallel_sources': list(map(str, sources)),
@@ -393,6 +405,7 @@ class FlightRunRecorder:
         self.flight_budgets = {}
         self.episode_metrics = None
         self.ledger = EpisodeLedger(cfg)
+        self.camera_rows = []   # per-episode camera-aware coverage (camera_coverage.csv), Group 1 scenes only
         self.closed = False
         self.last_flush = time.monotonic()
 
@@ -532,6 +545,10 @@ class FlightRunRecorder:
         self.ledger.end_episode(partial=partial)
         summary = self.episode_metrics.summary(pointing_p95=self._compute_pointing_p95(episode_id))
         self.summaries.append(summary)
+        if self.latest is not None and CAMERA_COVERAGE_FIELDS[0] in self.latest:
+            self.camera_rows.append({"episode_id": episode_id, "seed": summary.get("seed"),
+                                     **{name: self.latest.get(name) for name in CAMERA_COVERAGE_FIELDS}})
+            write_camera_coverage(self.root, self.camera_rows)
         self.episode_metrics = None
         self.flush()
 
@@ -604,6 +621,8 @@ class FlightRunRecorder:
             "mission": asdict(self.cfg),
             "config": getattr(self.args, "resolved_run_config", None),
             "propellant_ledger": {**ledger_manifest(self.cfg), "path": str(self.root / LEDGER_FILE)},
+            "camera_coverage": {"path": str(self.root / CAMERA_COVERAGE_FILE), "fields": list(CAMERA_COVERAGE_FIELDS),
+                                "written": "when the scene has a Group 1 surface survey; measured, not a bar"},
             **self.paths,
         }
         project = Path(__file__).resolve().parents[2]

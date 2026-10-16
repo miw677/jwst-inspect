@@ -8,6 +8,13 @@ export function flightSteps(row,limit){
   const automatic=recorded(row?.automatic_steps)??(total!==null&&manual!==null?Math.max(0,total-manual):null);
   return {total,manual,automatic,progress:automatic!==null&&limit>0?Math.min(100,100*automatic/limit):null};
 }
+// Camera-aware whole-target coverage (Group 1 scenes): of all labelled area, of the reachable area, and the ceiling.
+// Empty when the run has no surface survey; a missing reach file shows its two shares as unknown.
+export function cameraCoverageText(row){
+  if(row?.camera_coverage_fraction==null) return '';
+  const pct=field=>Number.isFinite(row[field])?(row[field]*100).toFixed(1)+'%':'unknown';
+  return ` · Camera (labelled surface): ${pct('camera_coverage_fraction')} · of reachable: ${pct('camera_reachable_coverage_fraction')} · ceiling: ${pct('camera_coverage_ceiling_fraction')}`;
+}
 export function coverageStatus(row,target='whole'){
   target=row?.inspection_target??target;
   const regional=target==='mirror'||target==='sunshield',name={mirror:'Mirror',sunshield:'Sunshield'}[target]||'Cycle';
@@ -40,7 +47,7 @@ export class Series {
     }
     if(this.rows.length>8000) {
       const keep=new Map();
-      for(const field of [...Object.values(fields),'mirror_coverage_fraction','sunshield_coverage_fraction'])
+      for(const field of [...Object.values(fields),'mirror_coverage_fraction','sunshield_coverage_fraction','camera_coverage_fraction','camera_reachable_coverage_fraction'])
         for(const row of envelope(this.rows,field,700)) keep.set(row.step,row);
       this.rows=[...keep.values()].sort((a,b)=>a.step-b.step);
     }

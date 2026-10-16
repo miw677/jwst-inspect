@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {Series,envelope,chartSeries,simTime,scoreRange,nearestPoint,flightSteps,coverageStatus} from '../../../../interface/dashboard/dashboard_static/telemetry.js';
+import {Series,envelope,chartSeries,simTime,scoreRange,nearestPoint,flightSteps,coverageStatus,cameraCoverageText} from '../../../../interface/dashboard/dashboard_static/telemetry.js';
 
 const sample=(step,episode=1)=>({episode_id:episode,step,dt_s:.1,reward:step===2345?900:step===3400?-500:-1,
   episode_return:step*.5,standoff_error_m:Math.sin(step/5),speed_mps:.4,coverage_fraction:(step%100)/100,
@@ -57,3 +57,11 @@ assert.equal(nearestPoint(points,2.1).y,900);
 assert.equal(nearestPoint(points,100).step,30);
 assert.equal(nearestPoint([],1),null);
 console.log('Web telemetry checks passed: bounded history, true peaks/returns, fixed detail and full ranges and point lookup.');
+
+// Camera-aware coverage in the coverage card: all three shares, unknown where no reach file matched, nothing without a survey.
+assert.equal(cameraCoverageText({camera_coverage_fraction:.281,camera_reachable_coverage_fraction:.822,camera_coverage_ceiling_fraction:.342}),
+  ' · Camera (labelled surface): 28.1% · of reachable: 82.2% · ceiling: 34.2%');
+assert.equal(cameraCoverageText({camera_coverage_fraction:.281,camera_reachable_coverage_fraction:null,camera_coverage_ceiling_fraction:null}),
+  ' · Camera (labelled surface): 28.1% · of reachable: unknown · ceiling: unknown');
+assert.equal(cameraCoverageText({coverage_fraction:.9}),'');
+assert.equal(cameraCoverageText(undefined),'');

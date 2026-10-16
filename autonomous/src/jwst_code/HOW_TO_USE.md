@@ -1418,9 +1418,17 @@ not reach the same percentage. Blank regional cells in old/Simple runs mean unav
 patch counts when its normal lies within `coverage_half_angle_deg` of the inspector's line of sight, whatever the
 camera points at. The regional fractions are camera-aware: a labelled surface sample counts only inside the real
 optical frustum (the Group 1 inspector camera, about 30 x 25 degrees), at incidence within 75 degrees, at most 2 cm
-per sensor pixel and unoccluded. The qualification reports combine them, area-weighted, as `camera_coverage`
-(`autonomous.evaluation.coverage_reach.camera_coverage_fraction`; Group 1 scenes only, blank elsewhere). It is
-measured, not a bar. `python -m launchers.run_coverage_reach --scene jwst` (CPU, run it in a Slurm job) reports
+per sensor pixel and unoccluded. Group 1 flights record three whole-target numbers on every step
+(`telemetry.jsonl`) and per episode (`camera_coverage.csv` beside `episodes.csv`, whose columns do not change):
+`camera_coverage_fraction` (seen area over all labelled area, hidden surfaces included),
+`camera_reachable_coverage_fraction` (seen area over the area any viewpoint on the standoff or close-up shell can see,
+plus anything the flight saw from elsewhere) and `camera_coverage_ceiling_fraction` (that reachable share: the most
+any flight can reach under the rules; JWST v2 0.342, Roman v3 0.920). The reachable area comes from per-scene reach
+files in `autonomous/evaluation/coverage_reach_cache/` (with `MANIFEST.csv`), matched to the flight by a fingerprint of
+its sampled surface and camera; with no matching file the last two are blank, never guessed. Regenerate one after a
+scene or camera change with `python -m launchers.run_coverage_reach --scene <mode> --write-cache` (CPU, in a Slurm
+job). The Dashboard's coverage card shows all three under the regional values, and the qualification reports carry
+them as `camera_coverage`, `camera_reachable_coverage` and `camera_coverage_ceiling`. They are measured, not a bar. `python -m launchers.run_coverage_reach --scene jwst` (CPU, run it in a Slurm job) reports
 how much of each region any aiming could see from the standoff and close-up shells and what field of view pointing
 at the target centre needs. On JWST v2 (2026-10-16): mirror 0.998, sunshield 0.314, labelled surface 0.331 from the
 standoff shell, all within the current field of view (13.7 degrees needed, 14.9 available); flights reach 0.27-0.30.

@@ -25,11 +25,14 @@ def main(argv=None) -> int:
     parser.add_argument("--scene", default="jwst", help="Group 1 scene mode (jwst, roman).")
     parser.add_argument("--viewpoints", type=int, default=600, help="Viewpoints per shell (Fibonacci sphere).")
     parser.add_argument("--out", default="", help="Optional JSON file for the result.")
+    parser.add_argument("--write-cache", action="store_true",
+                        help="Also store the reach mask (union of both shells) in autonomous/evaluation/coverage_reach_cache/, "
+                             "where flights look it up to report camera coverage of the reachable area and its ceiling.")
     args = parser.parse_args(argv)
 
     from pxr import Usd, UsdGeom
     from autonomous.environment.definitions import FreeFlyerConfig
-    from autonomous.evaluation.coverage_reach import reach, shell_viewpoints, summarize
+    from autonomous.evaluation.coverage_reach import reach, shell_viewpoints, summarize, write_reach_cache
     from interface.isaac.isaac_scene_loader import load_scene
 
     stage = Usd.Stage.CreateInMemory()
@@ -45,9 +48,15 @@ def main(argv=None) -> int:
               "camera": {"half_fov_deg": half_fov, "half_diagonal_deg": math.degrees(math.atan(math.hypot(*geometry.tan_half_fov))),
                          "focal_pixels": [float(f) for f in geometry.focal_pixels]},
               "viewpoints_per_shell": args.viewpoints, "shells": {}}
+    union = None
     for name, radius in shells.items():
         found = reach(geometry, shell_viewpoints(args.viewpoints, radius))
         result["shells"][name] = {"radius_m": radius, **summarize(geometry, found)}
+        union = found["seen"] if union is None else union | found["seen"]
+    labelled = geometry.region >= 0
+    result["ceiling_fraction"] = float(geometry.weights_m2[union & labelled].sum() / geometry.weights_m2[labelled].sum())
+    if args.write_cache:
+        result["cache"] = str(write_reach_cache(geometry, union, scene=args.scene, shells=shells, viewpoints=args.viewpoints))
     text = json.dumps(result, indent=2)
     print(text)
     if args.out:

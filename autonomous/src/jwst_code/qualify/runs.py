@@ -83,6 +83,7 @@ class RunReading:
     scripted: dict[str, Any] = field(default_factory=dict)
     step_events: dict[str, int] | None = None
     survey_area_m2: dict[str, float] = field(default_factory=dict)   # labelled surface areas (camera-aware coverage)
+    camera: dict[str, Any] = field(default_factory=dict)   # the last camera_coverage.csv row, if the run has one
 
     @property
     def completed(self) -> bool:
@@ -154,6 +155,8 @@ def read_run(directory: Path, *, step_events: bool = False) -> RunReading:
         reading.scripted = {k: ((manifest.get("config") or {}).get("scripted") or {}).get(k) for k in SCRIPTED_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
         reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
+        from autonomous.evaluation.coverage_reach import read_camera_coverage
+        reading.camera = (read_camera_coverage(directory) or [{}])[-1]
         reading.survey_area_m2 = ((((manifest.get("scene") or {}).get("source_contract") or {}).get("surface_survey") or {})
                                   .get("area_m2") or {})
         reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
@@ -412,7 +415,11 @@ def campaign_metrics(reading: RunReading) -> dict[str, float]:
     out = {key: _as_float(episode.get(key)) for key, _, _ in CAMPAIGN_METRICS}
     out["events"] = float(reading.events) if episode else math.nan
     from autonomous.evaluation.coverage_reach import camera_coverage_fraction
-    out["camera_coverage"] = camera_coverage_fraction(episode, reading.survey_area_m2)
+    # Recorded per episode (camera_coverage.csv); runs recorded before it existed fall back to the regional fractions.
+    recorded = _as_float(reading.camera.get("camera_coverage_fraction"))
+    out["camera_coverage"] = recorded if math.isfinite(recorded) else camera_coverage_fraction(episode, reading.survey_area_m2)
+    out["camera_reachable_coverage"] = _as_float(reading.camera.get("camera_reachable_coverage_fraction"))
+    out["camera_coverage_ceiling"] = _as_float(reading.camera.get("camera_coverage_ceiling_fraction"))
     injected = _as_bool(episode.get("abort_injected"))
     out["abort_success"] = (1.0 if _as_bool(episode.get("abort_success")) else 0.0) if injected else math.nan
     out["at_bar"] = math.nan if injected else (1.0 if out["final_coverage"] >= recipe.COVERAGE_TARGET else 0.0)
@@ -426,7 +433,8 @@ def summary_row(reading: RunReading) -> dict[str, Any]:
     e = reading.episode
     return {
         "state": reading.state, "steps": e.get("steps"), "coverage": e.get("final_coverage"),
-        "camera_coverage": campaign_metrics(reading)["camera_coverage"] if e else None,
+        **({k: campaign_metrics(reading)[k] for k in ("camera_coverage", "camera_reachable_coverage", "camera_coverage_ceiling")}
+           if e else {}),
         "time_to_target_s": e.get("time_to_coverage_target_s"), "standoff_mae_m": e.get("standoff_mae_m"),
         "min_range_m": e.get("min_range_m"), "events": reading.events if e else None,
         "abort_injected": e.get("abort_injected"), "abort_success": e.get("abort_success"),

@@ -1,0 +1,17 @@
+{
+ "schema": "g3-coverage-reach-v1",
+ "scene": "jwst",
+ "fingerprint": "b0e728de3b4a0208a045e5d4f3567696cac7470c27e4208041c5400f663c3eef",
+ "samples": 1024,
+ "reachable_hex": "dffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffef71000000022008000000000000000007fdedb000002000801000000000000000003fff7a800000200007f83a5afff8c400001000001ffffffffffffffff",
+ "shells_m": {
+  "standoff": 27.39527882871536,
+  "close_up": 23.54281774342726
+ },
+ "viewpoints_per_shell": 600,
+ "incidence_max_deg": 75.0,
+ "max_surface_m_per_pixel": 0.02,
+ "source": "/data/groups/autonomous/runs/g3_runtime_20261003/group1/files/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+ "created_at": "2026-10-16T15:42:24.972369+00:00",
+ "generator": "python -m launchers.run_coverage_reach --write-cache"
+}

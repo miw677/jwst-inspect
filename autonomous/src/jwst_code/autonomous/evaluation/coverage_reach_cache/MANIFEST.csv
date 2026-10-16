@@ -1,0 +1,3 @@
+file,bytes,sha256,source,created_at
+jwst.json,880,96287474ca15e05728406b11f6effba0a0f1db8ca14c654507b84e0a1acbc0c0,/data/groups/autonomous/runs/g3_runtime_20261003/group1/files/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda,2026-10-16T15:42:24.972369+00:00
+roman.json,885,7798e455e041e29612ac6ed0cfd2ae25cde0c02fe1d1417168f98d09bf1908f0,/data/groups/autonomous/runs/g3_runtime_20261003/group1/files/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda,2026-10-16T15:44:34.830292+00:00

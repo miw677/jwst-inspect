@@ -1,0 +1,17 @@
+{
+ "schema": "g3-coverage-reach-v1",
+ "scene": "roman",
+ "fingerprint": "f3bed79ff84be5b9f04303ecfd1b9329d21fccd1a75a36a27201210550706fa8",
+ "samples": 1024,
+ "reachable_hex": "0007e11fffdd5ffff802a6fe8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe7fffffffdfffffffffff81fffffcfeb7fffffffffe0bfffbbffdeffffffffff077fffffef7bfffffffff81fffffffffffffffffffe7",
+ "shells_m": {
+  "standoff": 12.465121203141592,
+  "close_up": 10.712213533949805
+ },
+ "viewpoints_per_shell": 600,
+ "incidence_max_deg": 75.0,
+ "max_surface_m_per_pixel": 0.02,
+ "source": "/data/groups/autonomous/runs/g3_runtime_20261003/group1/files/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda",
+ "created_at": "2026-10-16T15:44:34.830292+00:00",
+ "generator": "python -m launchers.run_coverage_reach --write-cache"
+}

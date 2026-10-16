@@ -15,6 +15,10 @@ from autonomous.environment.definitions import MissionPhase
 
 REGIONS = ("mirror", "sunshield")
 REGION_COLUMNS = tuple(f"{name}_coverage_fraction" for name in REGIONS)
+# Camera-aware whole-target coverage (autonomous.evaluation.coverage_reach.camera_fractions), measured, not a bar: seen
+# area over all labelled area, seen area over the area any shell viewpoint can see, and that reachable share (the
+# ceiling). telemetry.jsonl and camera_coverage.csv carry them; telemetry.csv and episodes.csv keep their columns.
+CAMERA_COVERAGE_FIELDS = ("camera_coverage_fraction", "camera_reachable_coverage_fraction", "camera_coverage_ceiling_fraction")
 
 
 class TriangleVisibility:
@@ -159,6 +163,9 @@ class SurfaceSurvey:
 
     def __init__(self, geometry: SurveyGeometry, cfg, num_envs):
         self.geometry, self.cfg = geometry, cfg
+        from autonomous.evaluation.coverage_reach import load_reach_mask
+
+        self.reach_mask = load_reach_mask(geometry)   # None when no reach file matches this geometry
         count = len(geometry.points)
         self.covered = np.zeros((num_envs, count), dtype=bool)
         self.attempted = np.zeros_like(self.covered)
@@ -188,6 +195,12 @@ class SurfaceSurvey:
         self.attempted[indices] = False
         self.goal[indices] = -1
         self.goal_age_s[indices] = self.next_measurement_s[indices] = 0
+
+    def camera_fractions(self):
+        """Return (N, 3) camera-aware whole-target coverage: of all labelled area, of the reachable area, and the ceiling."""
+        from autonomous.evaluation.coverage_reach import camera_fractions
+
+        return camera_fractions(self.geometry, self.covered, self.reach_mask)
 
     def fractions(self):
         """Return cumulative area estimates (N, 2); hidden surfaces are not removed from the denominator."""

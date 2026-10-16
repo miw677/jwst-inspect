@@ -22,7 +22,7 @@ from autonomous.environment.flight_math import (
     orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, sample_directions_in_cone,
 )
 from autonomous.environment.nbv_planner import NBVPlanner
-from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey
+from autonomous.environment.surface_survey import CAMERA_COVERAGE_FIELDS, REGION_COLUMNS, SurfaceSurvey
 from autonomous.environment.task_rules import (
     FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M,
     allowed_flight_commands, compute_maneuver_reward, compute_reward,
@@ -869,6 +869,9 @@ class InspectionEnvironment:
         fractions = self.surface_survey.fractions()
         for i, name in enumerate(REGION_COLUMNS):
             self._last_telemetry[name] = torch.as_tensor(fractions[:, i], device=self.device)
+        camera = self.surface_survey.camera_fractions()
+        for i, name in enumerate(CAMERA_COVERAGE_FIELDS):
+            self._last_telemetry[name] = torch.as_tensor(camera[:, i], device=self.device)
         if self.mission_cfg.survey_mode == "regions":
             # The CSV identifies the guidance used for this step, before selecting the next sample.
             active, _, _ = self.surface_survey.guidance(phases)

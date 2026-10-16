@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shlex
 import subprocess
@@ -744,3 +745,17 @@ def test_matrix_flights_flies_named_flights_and_reuse_judges_the_rest_from_an_ea
         assert run_qualify.main([*common, "--scratch", str(tmp_path / "fourth"), *extra], execute=site,
                                 sleep=lambda _: None, log=logs.append) == 2
         assert any(message in line for line in logs) and not any(a[0] == "sbatch" for a in site.calls)
+
+
+def test_reports_carry_camera_coverage_its_reachable_share_and_ceiling(tmp_path, short_recipe):
+    from autonomous.evaluation.coverage_reach import write_camera_coverage
+
+    run_dir = fly(tmp_path / "jwst-050", seed=50)
+    assert math.isnan(runs.campaign_metrics(runs.read_run(run_dir))["camera_reachable_coverage"])   # no sidecar
+    write_camera_coverage(run_dir, [{"episode_id": 1, "seed": 50, "camera_coverage_fraction": 0.28,
+                                     "camera_reachable_coverage_fraction": 0.85, "camera_coverage_ceiling_fraction": 0.33}])
+    metrics = runs.campaign_metrics(runs.read_run(run_dir))
+    assert (metrics["camera_coverage"], metrics["camera_reachable_coverage"], metrics["camera_coverage_ceiling"]) == (0.28, 0.85, 0.33)
+    assert runs.summary_row(runs.read_run(run_dir))["camera_reachable_coverage"] == 0.85
+    rows = {r["key"]: r for r in report.campaign_comparison({"jwst-050": metrics}, {})}
+    assert rows["camera_coverage_ceiling"]["campaign_mean"] == pytest.approx(0.33)

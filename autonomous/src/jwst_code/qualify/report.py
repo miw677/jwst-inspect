@@ -104,7 +104,10 @@ def campaign_comparison(campaign_rows: dict[str, dict[str, float]], reference_ro
     rows = []
     for key, label, digits in (*runs.CAMPAIGN_METRICS, ("events", "safety events", 0), ("abort_success", "abort succeeded (fraction)", 2),
                                ("at_bar", "nominal flights at coverage >= 0.95 (fraction)", 2),
-                               ("camera_coverage", "camera-aware coverage, labelled surface (fraction)", 3), *runs.LEDGER_METRICS):
+                               ("camera_coverage", "camera-aware coverage, labelled surface (fraction)", 3),
+                               ("camera_reachable_coverage", "camera-aware coverage of the reachable surface (fraction)", 3),
+                               ("camera_coverage_ceiling", "camera coverage ceiling: reachable share of the labelled surface", 3),
+                               *runs.LEDGER_METRICS):
         camp = np.array([m.get(key, math.nan) for m in campaign_rows.values()], dtype=float)
         ref = np.array([m.get(key, math.nan) for m in reference_rows.values()], dtype=float)
         row = {"key": key, "label": label, "digits": digits,

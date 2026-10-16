@@ -1,5 +1,5 @@
 import {setupParameters,motionParameters,setupPolicyControls,refreshPolicyControls,maneuverRewardFields,controlSliderState} from './parameters.js';
-import {Series,fields,simTime,chartSeries,coverageField,coverageStatus,flightSteps} from './telemetry.js';
+import {Series,fields,simTime,chartSeries,coverageField,coverageStatus,flightSteps,cameraCoverageText} from './telemetry.js';
 import {TelemetryChart} from './charts.js';
 import {overviewState} from './stream_state.js';
 import {BCWorkbench} from './bc_workbench.js';
@@ -326,7 +326,7 @@ function render() {
   coverageCard.querySelector('.ja-chart-title').textContent=targetName+' coverage';
   coverageCard.querySelector('.ja-chart-en').textContent=target==='whole'?'Cycle coverage · direction proxy':'Surface coverage · no acceptance threshold set';
   const percent=field=>display(last?.[field]==null?null:last[field]*100,1)+'%';
-  text('#ja-unique-coverage',`${label} · Whole directions: ${percent('unique_coverage_fraction')} · Mirror: ${percent('mirror_coverage_fraction')} · Sunshield: ${percent('sunshield_coverage_fraction')}`);
+  text('#ja-unique-coverage',`${label} · Whole directions: ${percent('unique_coverage_fraction')} · Mirror: ${percent('mirror_coverage_fraction')} · Sunshield: ${percent('sunshield_coverage_fraction')}`+cameraCoverageText(last));
   $('#ja-metrics .ja-heading .ja-kicker').textContent=`Recorded data · ${label} values in cards · peaks preserved for display`;
   $$('.ja-legend>span').forEach((n,i)=>n.hidden=view!==['simple','group1'][i]);
   for(const scene of ['simple','group1']) {
