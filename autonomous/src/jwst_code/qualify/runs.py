@@ -201,6 +201,16 @@ def _read_regional_artifacts(reading: RunReading, manifest: dict[str, Any]) -> N
             except (OSError, ValueError, KeyError, TypeError) as error:
                 reading.artifact_errors.append(f"surface_samples.npz: {error}")
 
+def u2_reasons(reading: RunReading) -> list[str]:
+    """Why a flight's U2 handoff package is not acceptable: it never started, or it fails the validator it ships."""
+    if not reading.u2_path:
+        return ["manifest runtime.u2_handoff.path missing (U2 export did not start)"]
+    if not (reading.u2_validation or {}).get("passed"):
+        failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
+        return ["U2 package fails its shipped validator: " + ", ".join(failed[:4])
+                + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else "")]
+    return []
+
 
 def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
     """Judge a gate flight at the recorded bar and report byte identity separately from additive-schema equality."""
@@ -233,6 +243,8 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
                 reasons.append("inspection_tasks.json missing or contains no valid tasks")
             if not reading.surface_samples:
                 reasons.append("surface_samples.json missing or invalid")
+    if "--u2-handoff" in flight.extra_args:
+        reasons += u2_reasons(reading)
     byte_identical: bool | None = None
     comparison = {"legacy_fields_identical": None, "comparison": None}
     if flight.compare_with_baseline and baseline is not None:
@@ -312,12 +324,7 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
                     "authoritative_history_complete", "valid_visit_evidence")):
                 reasons.append("regional gate has missing or invalid visit evidence")
     if expectation.get("u2_package"):
-        if not reading.u2_path:
-            reasons.append("manifest runtime.u2_handoff.path missing (U2 export did not start)")
-        elif not (reading.u2_validation or {}).get("passed"):
-            failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
-            reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
-                           + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
+        reasons += u2_reasons(reading)
     return {"green": not reasons, "reasons": reasons,
             "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
 

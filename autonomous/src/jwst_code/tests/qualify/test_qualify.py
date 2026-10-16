@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import shlex
+import shutil
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +18,7 @@ from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.recorder import FlightRunRecorder
 from interface import run_config
 from launchers import run_qualify
-from qualify import recipe, report, runs, slurm
+from qualify import recipe, report, runs, slurm, u2_dataset
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
 from tests.helpers import row
 
@@ -371,6 +373,11 @@ class FakeSite:
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
                     (package / "manifest.json").write_text("{}")
+                    (package / "contract.json").write_text(json.dumps({"package_schema": "group3-u2-native-package-v2"}))
+                    episode = package / "episode_0001"; episode.mkdir(exist_ok=True)
+                    (episode / "truth_state.csv").write_text(f"episode_id,seed,step,t_sim_s,phase\n1,{env['SEED']},0,0.0,approach\n")
+                    (episode / "events.csv").write_text("episode_id,seed,event_id,step,event_time_s,event_type,detail\n")
+                    (episode / "episode.json").write_text(json.dumps({"episode_id": 1, "seed": int(env["SEED"]), "steps": STEPS}))
                     (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
                     manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
@@ -537,6 +544,74 @@ def test_campaign_report_without_reference_runs_keeps_the_campaign_numbers():
     assert report.verdict(status) == ("MEASURED", [])
     status["levels"]["flights"]["runs"]["roman-050"]["summary"]["state"] = "running"
     assert report.verdict(status)[0] == "INCOMPLETE"
+
+
+def test_u2_export_flights_are_the_gate_flights_with_the_export_on():
+    flights = recipe.u2_export_flights("jwst")
+    assert len(flights) == 100 and all(f.extra_args == ("--u2-handoff",) and f.compare_with_baseline for f in flights)
+    assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
+    assert not recipe.u2_export_flights("roman")[0].compare_with_baseline   # the baseline has no Roman runs
+
+
+def test_gate_flight_with_the_export_on_needs_a_valid_package(tmp_path, short_recipe):
+    run_dir = fly(tmp_path / "jwst-051", seed=51)
+    flight = replace(recipe.u2_export_flights("jwst")[1], compare_with_baseline=False)
+    judgement = runs.judge_flight(runs.read_run(run_dir), flight, None)
+    assert not judgement["green"] and any("u2_handoff.path missing" in r for r in judgement["reasons"])
+
+
+def test_u2_export_assembles_the_group2_dataset(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "GATE_SEEDS", (50, 51, 54))                  # the measurement seed, one nominal, one abort
+    probe = tmp_path / "probe"
+    for f in recipe.u2_export_flights("jwst"):
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    # The qualified tree carries the pinned inspector profile and the runtime asset manifest; the shared assets are faked.
+    for rel in ("interface/group1/group1_scene/inspector_profile.json", "interface/runtime_assets.json"):
+        target = tmp_path / "autonomous/src/jwst_code" / rel; target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(run_qualify.PROJECT_ROOT / rel, target)
+    manifest = json.loads((run_qualify.PROJECT_ROOT / "interface/runtime_assets.json").read_text())
+    shared = tmp_path / "shared"
+    for name in u2_dataset.SCENE_INPUTS["jwst"]:
+        path = shared / manifest["entries"][name][len(u2_dataset.SNAPSHOT_PREFIX):]; path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+    monkeypatch.setattr(u2_dataset, "SHARED_ASSETS", shared)
+    monkeypatch.setenv("SLURM_JOB_ID", "4242")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--u2-export", "jwst", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    export = status["u2_export"]
+    assert status["verdict"] == "GREEN" and not export["problems"], status["reasons"]
+    assert (export["flights_included"], export["nominal"], export["abort"]) == (3, 2, 1) and export["inputs_hashed"] == 4
+    assert all(r["judgement"]["byte_identical"] for r in status["levels"]["flights"]["runs"].values())
+    dataset = Path(export["dataset"])
+    rows = list(csv.DictReader((dataset / "index.csv").open()))
+    assert [r["name"] for r in rows] == ["jwst-050", "jwst-051", "jwst-054"] and [r["abort_injected"] for r in rows] == ["False", "False", "True"]
+    assert rows[0]["u2_validation"] == "PASS=1 FAIL=0 SKIP=0" and rows[0]["byte_identical"] == "True"
+    assert (dataset / "flights/jwst-054/truth_state.csv").is_file() and (dataset / "flights/jwst-054/episode.json").is_file()
+    assert json.loads((dataset / "contract.json").read_text())["package_schema"] == "group3-u2-native-package-v2"
+    camera = json.loads((dataset / "camera.json").read_text())
+    assert [round(x, 9) for x in camera["boresight_body"]] == [-1.0, 0.0, 0.0] and [round(x, 9) for x in camera["up_body"]] == [0.0, 0.0, 1.0]
+    assert [round(x, 4) for x in camera["position_body_m"]] == [-0.2745, -0.312, 0.025]
+    assert camera["resolution_pixels"] == [2464, 2056] and camera["intrinsics_pixels"][0][0] > 4600
+    reproduce = json.loads((dataset / "REPRODUCE.json").read_text())
+    assert reproduce["schema"] == "jwst-asset-reproduce-v1" and reproduce["run_record"] == "slurm:4242"
+    assert reproduce["entry_point"].endswith("--u2-export jwst") and reproduce["environment"] == "/data/shared/env/IsaacLab/env_isaaclab"
+    assert len(reproduce["inputs"]) == 4 and all(len(i["sha256"]) == 64 for i in reproduce["inputs"])
+    card = (dataset / "README.md").read_text()
+    assert "2 nominal and 1 with one abort" in card and "camera.json" in card and "/data/scratch" not in card
+    summary = (tmp_path / "team" / "abc1234_u2-export-jwst" / "summary.md").read_text()
+    assert "# U2 export `jwst`" in summary and "**Group 2 dataset:**" in summary and "3 flights (2 nominal, 1 with the injected abort)" in summary
+    assert not (tmp_path / "team" / "abc1234_u2-export-jwst" / "dataset").exists()   # the dataset stays in scratch for the publisher
+    # A private path anywhere in the dataset is a problem the verdict reports: the publisher would refuse it.
+    (dataset / "flights/jwst-051/events.csv").write_text("episode_id,detail\n1,/data/scratch/someone/run\n")
+    assert u2_dataset.private_path_hits(dataset) == {"flights/jwst-051/events.csv": 1}
+    status["u2_export"]["problems"] = ["private paths in 1 file(s): flights/jwst-051/events.csv"]
+    assert report.verdict(status) == ("RED", ["u2 export: private paths in 1 file(s): flights/jwst-051/events.csv"])
 
 
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):

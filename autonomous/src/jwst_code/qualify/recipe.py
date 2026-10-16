@@ -72,6 +72,19 @@ def gate_flights(scene: str) -> list[Flight]:
     return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed)) for seed in GATE_SEEDS]
 
 
+U2_EXPORT_ARGS = ("--u2-handoff",)
+
+
+def u2_export_flights(scene: str) -> list[Flight]:
+    """The gate's 100 seeds on one scene with the Group 2 handoff export on (``--u2-export``).
+
+    The export records the flight without changing it (verified on main 2026-10-15: smoke-u2 and jwst-050 wrote
+    identical telemetry), so a gate scene is still compared byte for byte and the dataset is provably the gate's flights.
+    """
+    return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=U2_EXPORT_ARGS,
+                   compare_with_baseline=scene in GATE_SCENES) for seed in GATE_SEEDS]
+
+
 # One smoke per optional capability merged 2026-10-06 (Gwen's milestones D and E); never compared with the
 # baseline because each changes the flight on purpose. Each shows the path runs and records what it claims.
 SMOKES = (
