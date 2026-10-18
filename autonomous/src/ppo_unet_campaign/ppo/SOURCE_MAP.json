@@ -1,0 +1,394 @@
+{
+  "schema": "ppo-source-only-export-v2",
+  "files": [
+    {
+      "path": "native/capsule/code/campaign/contracts.py",
+      "sha256": "4430bdef017874907e15a0651f2ce900f6e5a4d068feed552de24aa942cc92a3",
+      "bytes": 3516,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/depth_storage.py",
+      "sha256": "3e463a1e060dbeeef0d6a5d3f3f5d581b934f005c1a570bcc7b9c67f14b15693",
+      "bytes": 8336,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/source/contact_tensor.py",
+      "sha256": "223b78e908425c4725d598e7fc61241ffb2a9a5f92c3c0e18c6a2024716afb07",
+      "bytes": 2939,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/source/cuda_geometry.py",
+      "sha256": "4be12430a406e4bced6d83358ffa6a4b3c54b1f3113403289fee3fd4a26fe8df",
+      "bytes": 7432,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/source/mission_core.py",
+      "sha256": "ce7890c71819ee0400400792d5b66ff8dd68d0585e1c9f50bac27e52c1c2df5c",
+      "bytes": 16511,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/source/native_physics.py",
+      "sha256": "f0aa68700714bcfbae772d2e730cd704629dad6397b3c12ee669dbdc8d5afb19",
+      "bytes": 1158,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/source/native_scene.py",
+      "sha256": "f691884219213d632ad58e412348b3d5d2836c39d64b278d964ee193fcdeab48",
+      "bytes": 6036,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/feedback/frozen-config-v1.json",
+      "sha256": "36fcd89aba77b7cccf21472d0bf88b991bd3e735bfb5becd34b83e5683771289",
+      "bytes": 551,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/feedback/frozen-config-v2.json",
+      "sha256": "e334f41d06b5f4e79d7fe48b6768195979c597d88bcdeccb9023506477a690e8",
+      "bytes": 374,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/feedback/quality.py",
+      "sha256": "9d538b28a2e09825d8388e0c6b9e3c8012ea0a1fb3155fc9d404af749c1e6069",
+      "bytes": 11017,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/feedback/quality_v2.py",
+      "sha256": "1cecbe31131c8d4df442a39a9c0bafaa061e352a82da4ec4235232ca60ba6f85",
+      "bytes": 7187,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/native/control.py",
+      "sha256": "67783fc90ffb88eed81bbfc8fca6a46f566573c286455743f50343f8f52a8f17",
+      "bytes": 3955,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/native/live_capture.py",
+      "sha256": "6b79290927cdfeb44541773e092449c047678e6173cb96c486431f0399fb28be",
+      "bytes": 15294,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/native/native_plant.py",
+      "sha256": "c7555d5b044b8649db42ef9f1b9b197c0f093e2575cd856624eb4a93f76d2230",
+      "bytes": 8841,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/native/native_semantic_hook.py",
+      "sha256": "aa7ea6fdd9880776c5e11ffba1b59ae8e6e2065cba77c2104d09bc29b444ed8e",
+      "bytes": 5338,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/native/run_native.py",
+      "sha256": "beb4aa15f10513f17863d2cc57e5a737c26060926a70bfc6c8826a157c712b9d",
+      "bytes": 44475,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/runtime/image-config.json",
+      "sha256": "47e669aa15f0502ddd3f9e91f046fe5627b399da7d8e84502e77ed739e6e767e",
+      "bytes": 18790,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/runtime/lighting-fixed2k.json",
+      "sha256": "43edc9eca15fa8ddf377e8b53f687c23bcc8ff97a21580314fc00751280a2c2c",
+      "bytes": 224,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/runtime/public-prior.json",
+      "sha256": "09e8b9f3a7084d608021cb76efca5479ec1eb8f88cd5f21dad90d42172eeb11e",
+      "bytes": 63546,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/environment.py",
+      "sha256": "7b12824db2d08c3141a7cd22d3558633eac012a2291fc074f93bf6086341ed40",
+      "bytes": 18650,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/geometry.py",
+      "sha256": "2db8d3b81dc9a8c3e5cba37ea441b71eff930c9a91998a8b1dcf340e29bcdc3d",
+      "bytes": 7154,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/image_ablation.py",
+      "sha256": "fcaac518c55afd1df97b232debcbf3a3aba9ef0f92ef74d64b7e2d67f74196ff",
+      "bytes": 2195,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/image_environment.py",
+      "sha256": "cc042e6efc15f4513f87f980854e1606a2e5e7d99058035dade5df41afd3ab91",
+      "bytes": 13630,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/image_policy.py",
+      "sha256": "4fb8a496625cf492087edfe5905f8d512e938eb835a999e91f894d5e27ad31b2",
+      "bytes": 6885,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/code/campaign/task/policy.py",
+      "sha256": "65ad4a1a8ec0dd1345dd618822dbf17b9990da8928f6c33541a9911697b1bbaf",
+      "bytes": 5364,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/work/ppo-unet-integration-20h/ppo/semantic-adapter/semantic_adapter.py",
+      "sha256": "adee8d63a0356ce61a710111583b7571fcd27d934f3d1d6ab7fb17ee40af7ec6",
+      "bytes": 6739,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/dedicated_entry.py",
+      "sha256": "19a70d2bc6a014aaa37fbe2b8806d2dd3af7923f1a13ce0da93fc8cab13d8575",
+      "bytes": 4005,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/dedicated_resources.py",
+      "sha256": "421d16fbf162d0cbc759e59cf43d4a8ed760e7eafb923f572a3177db044c9802",
+      "bytes": 3502,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/validate_matched.py",
+      "sha256": "d872528ffb717383294251533bb1dde46951ee0eea9d79b2b5c536a646fe59d6",
+      "bytes": 17819,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/validate_adapted.py",
+      "sha256": "73dd29e9f2407a879896f02d67e2b617dc091c68dcc9f57cc182880f9a898692",
+      "bytes": 17745,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/semantic_replay.py",
+      "sha256": "a7223bfb3536e419282626af1d0baace5434293a7a240ccbe44b76638e2d0af5",
+      "bytes": 4497,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/require_gates.py",
+      "sha256": "1b827d6525885a3430f07aa88446ffcc0b924655e0140d14b208d7eb84dc926f",
+      "bytes": 2980,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/audit_feedback_semantic.py",
+      "sha256": "082f28b0b26f4449c2fa888b07372dbd2a08a27bad8fb9c8b946a7644cbf2fcb",
+      "bytes": 19970,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/audit_native_original.py",
+      "sha256": "19562bc3d1676432b46869615bb7771d6d213a153f4711661df5695967b9839b",
+      "bytes": 30698,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/audit_native_semantic.py",
+      "sha256": "5aef07407473909b256c83b3a8af91798cbf7340a99a854ab5aaf8aeea3d822e",
+      "bytes": 31688,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/case-contract.json",
+      "sha256": "9ccc153e951dbb926c879a65d8457d7e2cf5d4bd7049b6804d7dfc5dd5db69cd",
+      "bytes": 1299,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "native/capsule/audits/case_guard.py",
+      "sha256": "dbd8abcb85209ab8fe8d991d8ed35698264946f165d13cda64b852dc5dc1187f",
+      "bytes": 1779,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/environment.py",
+      "sha256": "7b12824db2d08c3141a7cd22d3558633eac012a2291fc074f93bf6086341ed40",
+      "bytes": 18650,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/geometry.py",
+      "sha256": "2db8d3b81dc9a8c3e5cba37ea441b71eff930c9a91998a8b1dcf340e29bcdc3d",
+      "bytes": 7154,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/policy.py",
+      "sha256": "65ad4a1a8ec0dd1345dd618822dbf17b9990da8928f6c33541a9911697b1bbaf",
+      "bytes": 5364,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_environment.py",
+      "sha256": "cc042e6efc15f4513f87f980854e1606a2e5e7d99058035dade5df41afd3ab91",
+      "bytes": 13630,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_policy.py",
+      "sha256": "4fb8a496625cf492087edfe5905f8d512e938eb835a999e91f894d5e27ad31b2",
+      "bytes": 6885,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_backend.py",
+      "sha256": "c70268b3bbf3a74b207e9177eb46a9376dca7fd428e447cd83e849aefa0888c8",
+      "bytes": 17218,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_bindings.py",
+      "sha256": "b587c13d716184c871a46263d5d6ae93d37e457fa7fbbd19b748e05be0f19313",
+      "bytes": 7416,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_ablation.py",
+      "sha256": "fcaac518c55afd1df97b232debcbf3a3aba9ef0f92ef74d64b7e2d67f74196ff",
+      "bytes": 2195,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_evidence.py",
+      "sha256": "0707d9d40176247dd3699bdd921832bf0d842965a0b25dba8a7bfc85d8427d37",
+      "bytes": 1006,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/contracts.py",
+      "sha256": "4430bdef017874907e15a0651f2ce900f6e5a4d068feed552de24aa942cc92a3",
+      "bytes": 3516,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_train.py",
+      "sha256": "c07fe35a3c12ddd51daf1060fe5349d9209e89a9438388172b17a984683026b2",
+      "bytes": 23031,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/image_ppo_core.py",
+      "sha256": "46f4d7eb43a0d1fcd8bcde72b2e12bc0ada6b2bba32bbb70f6bccd04ca0b8469",
+      "bytes": 2942,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/global_reference.py",
+      "sha256": "64d919ffe7ad4d6918d01302a98602538d09e499580cb5984e9a5ba1a7c96942",
+      "bytes": 10324,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/decision_budget_contract.py",
+      "sha256": "30bcb5b19699096a5b68e8196bc703ffea39d00eb94929658b5b2036c9eace5e",
+      "bytes": 5891,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/physical_time_contract.py",
+      "sha256": "3164b1c0ea9da13a15533d67e76681548a3b97683bab42ef699f3b2237e3cfe8",
+      "bytes": 6384,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/config/image_config.json",
+      "sha256": "47e669aa15f0502ddd3f9e91f046fe5627b399da7d8e84502e77ed739e6e767e",
+      "bytes": 18790,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/config/macro_timing.json",
+      "sha256": "ef1cbedc2e78a1b4d6ec241dfea234164e8e125d2455834207d1973142eb67eb",
+      "bytes": 276,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/config/image_reward.json",
+      "sha256": "d1c90c2b7ba0172b769b89ef2c8b86822de41bedb1500b8980d89d5a23736192",
+      "bytes": 96,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "training/config/public_prior.json",
+      "sha256": "09e8b9f3a7084d608021cb76efca5479ec1eb8f88cd5f21dad90d42172eeb11e",
+      "bytes": 63546,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "README.md",
+      "sha256": "6ff024d6b09423ac06793c87969657608ff0f62bcf2c0908f854e55b478c3cfb",
+      "bytes": 5623,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "tools/verify_source.py",
+      "sha256": "759939c59081b53d475fbce5b27da7f6071bf63c32bdecfdf3da265c49972622",
+      "bytes": 1192,
+      "role": "frozen_source_config_or_documentation"
+    },
+    {
+      "path": "presentation/compose.py",
+      "sha256": "f605a384578470f36a06fa3802ec4c9981b184d4f490006ab40295d7eaf8a7a0",
+      "bytes": 16405,
+      "role": "clean_presentation_source_or_documentation"
+    },
+    {
+      "path": "presentation/qa.py",
+      "sha256": "2a8b68ebe0e5c077d1db4d4725a76d430cdf0e271733755d9f37449526d2ec15",
+      "bytes": 6121,
+      "role": "clean_presentation_source_or_documentation"
+    },
+    {
+      "path": "presentation/README.md",
+      "sha256": "145672d2997a1d6e1bfcfb2485f55a91a97d85be985df32307beae20fd2acaad",
+      "bytes": 3479,
+      "role": "clean_presentation_source_or_documentation"
+    },
+    {
+      "path": "presentation/requirements.txt",
+      "sha256": "21aa828e3ee8b30490bd0ed1456dfb5cd8ab0531e453179fa1c3f3f8616bccdc",
+      "bytes": 13,
+      "role": "clean_presentation_source_or_documentation"
+    },
+    {
+      "path": "presentation/.gitignore",
+      "sha256": "097d62ba8e12b7eff91308aa470e24f8f24ad815eac7d9017909f70a5b0391dc",
+      "bytes": 86,
+      "role": "clean_presentation_source_or_documentation"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "fa282c5aceb798c589890f442afd5c9722cb88e02def3d9867cb7e7a887e5e46",
+      "bytes": 173,
+      "role": "source_only_publication_guard"
+    }
+  ],
+  "scientific_sources_byte_identical": true,
+  "external_archived_selected_mission_sha256": "e9ce51e358b326d9c3e3f98ed6bad4bf4cf49060468b88ce7cc66173f5640c6f",
+  "capture_results_not_in_git": true,
+  "checkpoints_assets_photos_raw_data_runtime_receipts_excluded": true,
+  "perception_source_owner": "U-net node"
+}
