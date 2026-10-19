@@ -151,7 +151,8 @@ DAgger has independent rounds (1–10), flights per round, and maximum epochs pe
 default 100, `--dagger-epochs`). Stage 3 `--epochs` does not set DAgger's training budget.
 
 `p4_dagger.py` collects teacher-labelled states from actual BC rollouts and retrains one chosen model per
-round. It records learner action history, preserves finite pre-termination samples from failed flights,
+round. Its labels come from the memoryless teacher; the BC command that flew stays in telemetry. It
+preserves finite pre-termination samples from failed flights,
 and leaves safety termination active. New seeds go only into training; original validation/test splits
 remain frozen. Stage 5 compares the original BC, corrected BC and teacher on identical fresh cases when
 DAgger lineage exists. Training/refinement completion alone never means the model passed flight gates.
@@ -377,7 +378,7 @@ jwst_code/
 │  │  ├─ workflow.py                      # Stage dispatch and verified artifact identity; injected flight runner
 │  │  ├─ p1_automl_search.py               # Teacher TPE search, baseline comparison and qualification
 │  │  ├─ batch_flight.py             # Shared BC batched flight loop and buffered flight records
-│  │  ├─ batch_hooks.py              # Device history, same-state teacher labels and recovery perturbations
+│  │  ├─ batch_hooks.py              # Device-side policy inputs, same-state teacher labels and recovery perturbations
 │  │  ├─ workflow_checkpoint.py      # Stable case/stage plans, hashes, writer locks and stop requests
 │  │  ├─ training_checkpoint.py      # Atomic epoch generations, optimizer/RNG and best-state recovery
 │  │  ├─ training_data.py            # GPU-resident data or bounded pinned transfers with unchanged sampling
@@ -769,9 +770,9 @@ and reward coefficients are fixed. Inspector BC thrust/torque searches use 3-12 
 both in 0.05 increments. Initial exploration is derived from the total budget. Collection fills safe demonstration quotas
 by the teacher's validated scenario types with adaptive budgets.
 
-BC AutoML searches six training choices with Optuna TPE, fixed seed splits and epoch pruning.
+BC AutoML searches five training choices with Optuna TPE, fixed seed splits and epoch pruning.
 Learning rate searches **0.0001-0.001** in **0.0001** increments, starting at **0.0003**. It reserves
-the action test split, then exports a candidate shortlist. The six training choices are automatic;
+the action test split, then exports a candidate shortlist. The five training choices are automatic;
 the page shows a read-only configuration/result table and keeps early stopping at 15 epochs. Validation selects among qualified candidates
 on paired development flights before evaluating the winner on separate final scenarios. Saved reports
 and checkpoints keep the shared 18-D state, 6-D action and existing flight/capture CSV interfaces.
@@ -884,8 +885,8 @@ Continue/Return wait for completion and phase eligibility; every trial reuses th
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
 1,000-step increments. New runs use `jwst-run-config-v9`; new authored teacher studies use
-`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
-Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+`jwst-scripted-tuning-v9`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v9. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
 0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
 Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
@@ -943,13 +944,14 @@ Example: T 0.80 and I 0.90 in every family give 0.85. A set whose Hover family s
 when the other families gain more. Search flights end once the task is complete; held-out validation flies
 the full budget.
 Values rounded to 0.001 tie by tracking/pointing error, then impulse ratio.
-Extra safe steps after first completion do not change the recorded completion times. The selected teacher
-and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
+Extra safe steps after first completion do not change the recorded completion times. The initial baseline and
+up to five top search sets fly matching new seeds; the lowest validated qualifying score becomes the teacher,
+and only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
+New authored teacher studies use `jwst-scripted-tuning-v9` and require a fresh output directory.
 Browser settings use `jwst-bc-workbench-v14`, discarding drafts saved under earlier keys.
-The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
-search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
+The shared flight dynamics, reward calculation, CSV schemas and 18-D/6-D layout are unchanged.
+Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
@@ -982,7 +984,7 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
+The same units appear in BC results. New teacher settings use tuning-v9 and browser storage v14.
 
 
 ## Adaptive demonstration collection - 2026-09-30
@@ -1006,7 +1008,7 @@ positional/speed conditions and continuous stable hold (default five seconds); R
 completion. The shared environment still owns physical transitions.
 
 The collection uses **N + actual steps spent in complete maneuver cycles**, using the same scheduler
-as stages 1 and 4. No historical duration estimate, extra calibration flight, reserve multiplier or
+as stages 1, 4 and 5. No historical duration estimate, extra calibration flight, reserve multiplier or
 1,000-step rounding is needed. For N = 12,000 and a 2,000-step Abort/Return, the actual length is 14,000.
 Cases share one base-budget batch and may produce different shard lengths. All planned cycles and the
 base budget must finish. Cycle timeouts or the total cap min(3*N, 864,000) reject the attempt instead of
@@ -1017,7 +1019,7 @@ Abort/Return cycles by twice the Abort limit.
 including safe Inspection flights. Safety violations, distance/pointing failures, unstable Hover,
 failed/incomplete cycles or base budgets, excessive Abort response time and interrupted runs are excluded.
 Ordinary braking or low speed alone is not a rejection. The original coverage/flight assessment is
-saved alongside this admission decision; Stage 1/4 still require their fixed coverage threshold.
+saved alongside this admission decision; Stages 1 and 5 still require their fixed coverage threshold.
 More time helps preserve inspection opportunities but does not guarantee high coverage or BC success.
 
 Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
@@ -1031,8 +1033,8 @@ New manifests use **jwst-bc-demonstrations-v3** (stored policy inputs), `admissi
 separate strict `assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection
 reasons. Earlier v1/v2 datasets remain readable: their stored frames are sliced to the policy inputs. Physics/action
 contracts omit episode duration, so unequal shard lengths are compatible. Pre-action recording, seed-separated
-splits, phase-balanced training,
-MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact.
+splits, phase-balanced training, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact; the MLP now reads the
+53-value frame through a force head and a torque head, and earlier checkpoints are refused.
 
 Step 4 now shows seven primary flight metrics, paired Hover/Continue and Abort/Return outcomes,
 collapsed maneuver timing and dynamic per-policy scenario allocation. Recorded resultant impulse

@@ -276,7 +276,7 @@ Dashboard and `--list --task-type learning`. Before a passed candidate flies, re
 report (`feedback_sensitivity.probes`, `damping_balance`): torque-gain medians at the 0.3 deg attitude and
 pointing probes at or above about 0.8 and a damping balance at or below about 1.15; a balance near the 1.5 band
 edge means a steady pointing lag 1.5 times the teacher's, at the stage 5 limit.
-the test split does not guide AutoML. CUDA is required for the normal workflow. TPE proposals run on CPU,
+The test split does not guide AutoML. CUDA is required for the normal workflow. TPE proposals run on CPU,
 and independent trials may run concurrently when the measured resource plan selects multiple workers.
 The selected workflow stages run in dependency order. Stage 4 is skipped unless enabled.
 
@@ -880,10 +880,10 @@ To author or resume a teacher study through the same CLI:
 & $python -m launchers.run_cli --host $ws --project $project --stage optimize --resume-study "/path/to/learning/TASK_ID/optimize"
 ```
 
-New teacher studies use `jwst-scripted-tuning-v8` and all 14 registered controls. Sampling uses the scene's
+New teacher studies use `jwst-scripted-tuning-v9` and all 14 registered controls. Sampling uses the scene's
 command grids and makes all three speed ranges conditional on the sampled safety ceiling. A range with
 one legal grid value is represented honestly as that single value. Older study schemas require a new
-study directory; they cannot resume as v8. Resume otherwise requires
+study directory; they cannot resume as v9. Resume otherwise requires
 identical frozen settings and source fingerprints. Ordinary Dashboard/CLI submissions
 create new task directories; selecting an earlier dataset means reuse, not continuing its old training
 job. To recover a stopped run, select it in Dashboard history, inspect **Saved progress**, then choose
@@ -1371,7 +1371,7 @@ One **iteration** collects `num-envs × steps-per-env` transitions, then updates
 128/128 hidden layers, learning rate 0.0003 and four minibatches. Other recipe settings are available in
 `autonomous/ppo/training_config.py` and through `--config`; legacy `PPO_*` defaults remain supported.
 Training uses the shared 18-number true-state input and six normalized force/torque actions, not BC's
-supervised feature/history dataset. No AutoML is added to PPO.
+supervised demonstration dataset. No AutoML is added to PPO.
 
 The worker uses current pinned assets and task physics. This initial trainer supports Whole target in
 Simple/JWST/Roman and Solar background mode. Regional-only inspection and Solar orbital dynamics are

@@ -953,13 +953,13 @@ Training supply: p3_train.py → training_data.py → resident GPU tensors or bo
 
 `environment/parameter_settings.py` owns the 14 shared flight parameters and applies gains, speed limits,
 planning and actuator budgets. It recalculates braking/cruise while preserving physical properties and
-the study safety ceilings. New tuning-v8 studies search all 14 controls, including inspection speed
+the study safety ceilings. New tuning-v9 studies search all 14 controls, including inspection speed
 starting at 0.5 m/s. The sampler selects the safety ceiling first, then bounds all three speed commands
 by it on the scene's grids. A 0.4 m/s ceiling is valid; Inspector inspection then has one legal value.
 Historical teachers and model contracts keep their actual recorded values and remain reusable.
-`behavior_cloning/automl_settings.py` owns the six training search choices and TPE helpers. The API validates descriptors before sending choices to the worker. `flight_cases.py`
-owns scenario validation and command scheduling. Qualification thresholds and reward coefficients stay fixed. Optuna TPE
-receives negative measured time-ratio evaluation and signed constraints (<=0 is feasible). JSON progress and SQLite study state both preserve the study identity.
+`behavior_cloning/automl_settings.py` owns the five training search choices and TPE helpers. The API validates descriptors before sending choices to the worker. `flight_cases.py`
+owns scenario validation and command scheduling. Qualification thresholds and reward coefficients stay fixed. Stage 1 Optuna TPE
+receives the negative measured time-and-impulse score (`compare_teacher_cost()`) and signed constraints (<=0 is feasible). JSON progress and SQLite study state both preserve the study identity.
 `FlightAssessment` reuses `OnlineEpisodeMetrics` and adds contiguous Hover stability checks, command
 completion checks and fixed quality thresholds. `aggregate_assessments()` uses the worst constraint across
 scenarios, so a good average cannot hide a tested safety violation. Search settings and source hashes are
@@ -1104,7 +1104,8 @@ startup call the same capability validator; neither silently disables an unsuppo
 Stage 3 and each DAgger retraining round keep the existing CPU sampling generator; phase-balancing
 probabilities are proportional to the inverse square root of each phase's training row count
 (`p3_train.phase_sampling_weights`), so rare approach/hold rows are oversampled without equalizing them with
-inspection. `PreparedTrainingData` owns verified shards, frozen splits and one history-length cache.
+inspection. `PreparedTrainingData` owns verified shards, frozen splits, the derived 53-value feature frames,
+the expert-relabelled copies and one device tensor cache.
 `DeviceTrainingData` uses `training_data_device=auto|cpu|cuda`: auto respects both available memory and
 the worker's awarded share, retaining train/validation rows on the GPU when they fit. Otherwise, two
 bounded pinned buffers transfer only sampled rows. Explicit CUDA placement fails if the requested
@@ -1146,7 +1147,7 @@ Malformed indexes also fail; recovery never promotes an arbitrary uncommitted te
 Checkpoint cadence may redo epochs after the last committed boundary. Explicit `continue_from` starts
 a new single-configuration experiment from compatible parent weights, records the parent and resets
 optimizer/sampling state; later resume restores that new experiment's checkpoint.
-Submission checks the parent's architecture/history/mission contract and pins its path/hash. Before the first
+Submission checks the parent's architecture/feature/mission contract and pins its path/hash. Before the first
 commit, replay verifies that same parent; after a committed epoch, recovery uses the saved model/optimizer and
 does not depend on the original parent files remaining available.
 
@@ -1244,7 +1245,7 @@ Collection allocates safe demonstration quotas across validated families and ret
 three rounds. Each case credits its actual maneuver steps; all cases share one base-budget batch.
 Low coverage alone is admitted separately from strict task qualification. Every attempt remains in its
 batch folder. Combined shards retain hashes, seeds, plans, budgets and admission evidence. Teacher,
-dynamics, planning and history contracts must match.
+dynamics, planning and feature contracts must match.
 
 `p3_automl_search.py` uses TPE and epoch pruning. `p3_train.py` separates split seed from model seed, derives the
 feature frames from the stored inputs, runs the feedback-sensitivity probes on the validation split, reports actual
@@ -1256,9 +1257,9 @@ it never changes the imported source model. The API does not import or deseriali
 seeds. Both policies use the same teacher base budget and independently credit their actual maneuver steps.
 Thus their recorded lengths may differ without reducing either policy's ordinary inspection allowance.
 The winner must pass fixed qualification. Stage 5 ranks matched-scenario time ratios against the teacher:
-50% worst-family + 50% mean-family, lower is better (stage 1 also scores impulse). Within the 0.001
-comparison resolution,
-lower pointing/standoff error and lower effort break ties; stage 5 uses validation loss last.
+50% worst-family + 50% mean-family, lower is better (stage 1 instead ranks teachers by the mean of the
+per-family time-and-impulse scores). Within the 0.001 comparison resolution, lower pointing/standoff error and
+lower effort break ties; stage 5 uses validation loss last.
 Policy reward is retained for display and never ranks new candidates. Only after selection is frozen does `evaluate_final_test()` read the reserved action test;
 another `assess_model()` call flies untouched final seeds. No qualified candidate means no final test.
 Original model receipts and test data are not used as feedback during that search. Successful final model
@@ -1344,8 +1345,8 @@ Continue/Return wait for completion and phase eligibility; every trial reuses th
 
 BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
 1,000-step increments. New runs use `jwst-run-config-v9`; new authored teacher studies use
-`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
-Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+`jwst-scripted-tuning-v9`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v9. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
 0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
 Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
@@ -1403,13 +1404,14 @@ Example: T 0.80 and I 0.90 in every family give 0.85. A set whose Hover family s
 when the other families gain more. Search flights end once the task is complete; held-out validation flies
 the full budget.
 Values rounded to 0.001 tie by tracking/pointing error, then impulse ratio.
-Extra safe steps after first completion do not change the recorded completion times. The selected teacher
-and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
+Extra safe steps after first completion do not change the recorded completion times. The initial baseline and
+up to five top search sets fly matching new seeds; the lowest validated qualifying score becomes the teacher,
+and only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
+New authored teacher studies use `jwst-scripted-tuning-v9` and require a fresh output directory.
 Browser settings use `jwst-bc-workbench-v14`, discarding drafts saved under earlier keys.
-The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
-search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
+The shared flight dynamics, reward calculation, CSV schemas and 18-D/6-D layout are unchanged.
+Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
@@ -1442,7 +1444,7 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
+The same units appear in BC results. New teacher settings use tuning-v9 and browser storage v14.
 
 
 ## Adaptive demonstration collection - 2026-09-30
@@ -1466,7 +1468,7 @@ positional/speed conditions and continuous stable hold (default five seconds); R
 completion. The shared environment still owns physical transitions.
 
 The collection uses **N + actual steps spent in complete maneuver cycles**, using the same scheduler
-as stages 1 and 4. No historical duration estimate, extra calibration flight, reserve multiplier or
+as stages 1, 4 and 5. No historical duration estimate, extra calibration flight, reserve multiplier or
 1,000-step rounding is needed. For N = 12,000 and a 2,000-step Abort/Return, the actual length is 14,000.
 Cases share one base-budget batch and may produce different shard lengths. All planned cycles and the
 base budget must finish. Cycle timeouts or the total cap min(3*N, 864,000) reject the attempt instead of
@@ -1477,7 +1479,7 @@ Abort/Return cycles by twice the Abort limit.
 including safe Inspection flights. Safety violations, distance/pointing failures, unstable Hover,
 failed/incomplete cycles or base budgets, excessive Abort response time and interrupted runs are excluded.
 Ordinary braking or low speed alone is not a rejection. The original coverage/flight assessment is
-saved alongside this admission decision; Stage 1/4 still require their fixed coverage threshold.
+saved alongside this admission decision; Stages 1 and 5 still require their fixed coverage threshold.
 More time helps preserve inspection opportunities but does not guarantee high coverage or BC success.
 
 Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
@@ -1491,7 +1493,8 @@ New manifests use **jwst-bc-demonstrations-v3** (stored policy inputs), `admissi
 separate strict `assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection
 reasons. Earlier v1/v2 datasets remain readable: their stored frames are sliced to the policy inputs. Physics/action contracts omit episode duration, so unequal
 shard lengths are compatible. Pre-action recording, seed-separated splits, phase-balanced training,
-MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact.
+shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact; the MLP now reads the
+53-value frame through a force head and a torque head, and earlier checkpoints are refused.
 
 Step 3 now reads frozen search/model receipts into `training_summary()` and a shared frontend
 parameter table. Step 5 records candidate parameters, the selected trial and the original search
@@ -1713,8 +1716,8 @@ DAgger rounds (1–10), per-round flight totals (multiples of effective N, at mo
 epoch budget. Epoch caps may stop early through the existing validation-based patience rule.
 
 `p4_dagger.run_dagger` executes the selected BC and queries Scripted on each same pre-action state. The
-runtime commits a sample only after the corresponding real physics transition. The dataset stores teacher
-labels and actual previous BC actions. Valid failed-flight samples remain eligible; human takeover is
+runtime commits a sample only after the corresponding real physics transition. The dataset stores the
+BC-visited policy inputs with memoryless teacher labels (Scripted reset before each query). Valid failed-flight samples remain eligible; human takeover is
 excluded. Each `round_XX` keeps flights, additions, aggregate training data and `round_model` separately.
 The final round is published to `bc/model` without overwriting the original. Frozen held-out seed groups
 remain unchanged. Stage 5 runs original BC, refined BC and teacher on the same fresh scenarios and records

@@ -653,7 +653,7 @@ Functions follow their definition order in each source file. Qualified names ret
 **Functional flow**
 
 1. `available_policy_names()` exposes implemented choices. `load_policy_module()` imports only registered integration paths after `get_policy()` validates the name.
-2. Scripted, PPO and BC select explicit form/native adapters. BC model loading, history and physics checks live in its core modules.
+2. Scripted, PPO and BC select explicit form/native adapters. BC model loading and physics checks live in its core modules.
 
 **Function reference**
 
@@ -1572,6 +1572,7 @@ Freeze physics and normalization units in the mission contract and rebuild a mis
 | `DemonstrationWriter._publish` | Method | 199 | Replace the manifest only after referenced episode files have been written. |
 | `stored_input_layout` | Function | 204 | Return the shard array name, its row width and the columns holding the policy inputs for this manifest. |
 | `load_demonstrations` | Function | 220 | Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps. |
+
 ### 3.37. `autonomous/behavior_cloning/p3_train.py`
 
 **Source:** [autonomous/behavior_cloning/p3_train.py](../autonomous/behavior_cloning/p3_train.py) · 513 lines · 18 functions
@@ -1600,6 +1601,7 @@ Freeze physics and normalization units in the mission contract and rebuild a mis
 | `_load_continuation` | Function | 462 | Warm-start compatible parent weights; optimizer, sampler and epoch counters remain fresh. |
 | `_read_continuation` | Function | 469 | Read and validate parent weights once, rejecting a concurrent edit to their file or committed index. |
 | `evaluate_final_test` | Function | 497 | Evaluate the selected checkpoint once using its frozen seed split; never use this to rank candidates. |
+
 ### 3.38. `autonomous/controllers/bc_controller.py`
 
 **Source:** [autonomous/controllers/bc_controller.py](../autonomous/controllers/bc_controller.py) · 60 lines · 3 functions
@@ -1862,6 +1864,7 @@ old training curves or flight comparisons while deciding whether a new job may s
 | `_train_search_candidate` | Function | 326 | Keep trial setup, epoch reporting and training inside the worker's cooperative signal lifetime. |
 | `_train_search_candidate.report_epoch` | Function | 346 | Reconcile committed epochs and recheck pruning after a report/prune crash without conflicting values. |
 | `finish_search_candidate` | Function | 386 | Let the study owner commit one finished candidate before updating its JSON receipt. |
+
 ### Optional published-valve actuation (2026-09-29)
 
 `autonomous/environment/thruster_actuation.py` owns the policy-neutral allocator, valve delay, pulse
@@ -1898,7 +1901,7 @@ and selected speed ceilings. `snap_control_value()` and `control_space()` apply 
 values and descriptors. `DEFAULT_INSPECTION_SPEED_MPS` is 0.5. New run configs use v9; v7 stored values
 and omitted-field defaults remain historical, while newly explicit CLI speed edits follow current rules.
 `teacher_control_space()` validates initial commands and the conditional search bounds.
-`validate_settings()` writes tuning-v8 settings for all 14 registered controls, including inspection speed.
+`validate_settings()` writes tuning-v9 settings for all 14 registered controls, including inspection speed.
 `ParameterSearch.ask()` samples the safety ceiling before conditional Approach/Inspection/Abort ranges;
 all three speeds remain searchable on the scene's grid. A one-value conditional interval is represented
 as a real singleton rather than an invented wider range. `suggest_parameters()` accepts scene resolution
@@ -1939,7 +1942,7 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
+The same units appear in BC results. New teacher settings use tuning-v9 and browser storage v14.
 
 ### 3.47. `autonomous/behavior_cloning/p2_collect_demonstrations.py`
 
@@ -2583,8 +2586,8 @@ call this runner. A standalone runner keeps its package inside the explicit tria
 
 During DAgger, `record_action()` already queries the Scripted teacher at the BC-visited state. If the
 handoff requests labels, it copies that existing result into `handoff_teacher_action`. The passive export
-writes this to a separate restricted `teacher_labels.jsonl`; the executed action and BC history remain
-the learner's. Enabling the export never adds a second teacher call or puts its labels into BC inputs.
+writes this to a separate restricted `teacher_labels.jsonl`; the executed action remains the
+learner's. Enabling the export never adds a second teacher call or puts its labels into BC inputs.
 
 **Function reference**
 
@@ -2934,6 +2937,7 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 | `BatchLearningHooks.before_action` | Method | 160 | Capture the pre-action policy inputs and labels; the perturbed command reaches physics unchanged. |
 | `BatchLearningHooks.after_physics` | Method | 174 | Commit only physical successes; exceptions leave the final pending pair unrecorded. |
 | `BatchLearningHooks.flush` | Method | 185 | Copy a whole completed block and let the existing writer enforce shard/schema invariants. |
+
 ### 3.78. `autonomous/behavior_cloning/p4_dagger.py`
 
 **Source:** [autonomous/behavior_cloning/p4_dagger.py](../autonomous/behavior_cloning/p4_dagger.py) · 224 lines · 2 functions
@@ -2944,6 +2948,7 @@ scheduler state stay in `learning_tasks.py`; this module never imports the task 
 | --- | --- | ---: | --- |
 | `aggregate_training_data` | Function | 25 | Copy verified original/new shards and add only BC rollout seeds to the frozen training partition. |
 | `run_dagger` | Function | 71 | Run a bounded sequence of BC rollouts and retraining; return the last completed round's model. |
+
 ### 3.79. `interface/isaac/isaac_bc_cases.py`
 
 **Source:** [interface/isaac/isaac_bc_cases.py](../interface/isaac/isaac_bc_cases.py) · 78 lines · 5 functions
@@ -2983,6 +2988,7 @@ Sample up to 2048 held-out recorded inspection rows (`probe_row_indices`, determ
 | `require_feedback_gate` | Function | 246 | Refuse to publish a model whose stored feedback-sensitivity result failed; absent or not evaluated passes. |
 | `_median` | Function | 253 |  |
 | `_fmt` | Function | 260 |  |
+
 ### 3.81. `autonomous/behavior_cloning/expert_relabel.py`
 
 **Source:** [autonomous/behavior_cloning/expert_relabel.py](../autonomous/behavior_cloning/expert_relabel.py) · 233 lines · 19 functions
@@ -3016,6 +3022,7 @@ The perturbation primitives (`rotate_attitude`, `shift_velocity`, `shift_angular
 | `relabel_perturbed_rows` | Function | 180 | Copy a seeded sample of recorded rows, perturb each copy off the teacher's manifold and relabel it. |
 | `relabel_perturbed_rows.uniform` | Function | 203 |  |
 | `relabel_perturbed_rows.masked` | Function | 206 |  |
+
 ## Three coverage views and gate contract — 2026-10-15
 
 | Owner / entry | Contract |
