@@ -1,0 +1,343 @@
+{
+  "intended_source_only_whitelist": [
+    "ppo/methodology-correction-001/accept_matched85_data014.py",
+    "ppo/methodology-correction-001/accept_native63_inputs014.py",
+    "ppo/methodology-correction-001/audit_final_captures014.py",
+    "ppo/methodology-correction-001/audit_final_pixels014.py",
+    "ppo/methodology-correction-001/audit_learning_curves014.py",
+    "ppo/methodology-correction-001/audit_native63_compact014.py",
+    "ppo/methodology-correction-001/audit_native63_raster014.py",
+    "ppo/methodology-correction-001/audit_native63_raw014.py",
+    "ppo/methodology-correction-001/audit_pt117_incremental.py",
+    "ppo/methodology-correction-001/audit_pt117_raw.py",
+    "ppo/methodology-correction-001/audit_replay014.py",
+    "ppo/methodology-correction-001/audit_training120.py",
+    "ppo/methodology-correction-001/audit_training_attempts014.py",
+    "ppo/methodology-correction-001/compare_native_runtime014.py",
+    "ppo/methodology-correction-001/enrich_replay_contract014.py",
+    "ppo/methodology-correction-001/independent_metrics012.py",
+    "ppo/methodology-correction-001/make_final_panels014.py",
+    "ppo/methodology-correction-001/prepare_final_recount_index014.py",
+    "ppo/methodology-correction-001/prepare_fixed_example014.py",
+    "ppo/methodology-correction-001/replay_observations.py",
+    "ppo/methodology-correction-001/report/REPRODUCTION-014.md",
+    "ppo/methodology-correction-001/report/build_briefing.py",
+    "ppo/methodology-correction-001/report/full-study012/INPUT-SCHEMA.json",
+    "ppo/methodology-correction-001/report/full-study012/NORMALIZER014.md",
+    "ppo/methodology-correction-001/report/full-study012/README.md",
+    "ppo/methodology-correction-001/report/full-study012/RENDERING-FIELDS.md",
+    "ppo/methodology-correction-001/report/full-study012/ROOT-ACCEPTANCE-SCHEMA.json",
+    "ppo/methodology-correction-001/report/full-study012/build.py",
+    "ppo/methodology-correction-001/report/full-study012/contracts.py",
+    "ppo/methodology-correction-001/report/full-study012/normalize014.py",
+    "ppo/methodology-correction-001/report/full-study012/requirements.txt",
+    "ppo/methodology-correction-001/report/full-study012/schema_check.py",
+    "ppo/methodology-correction-001/report/full-study012/style.css",
+    "ppo/methodology-correction-001/report/full-study012/technical.html",
+    "ppo/methodology-correction-001/report/full-study012/technical.js",
+    "ppo/methodology-correction-001/report/full-study012/viewer.html",
+    "ppo/methodology-correction-001/report/full-study012/viewer.js",
+    "ppo/methodology-correction-001/report/package_final014.py",
+    "ppo/methodology-correction-001/report/prepare_actual_inputs014.py",
+    "ppo/methodology-correction-001/report/prepare_context014.py",
+    "ppo/methodology-correction-001/report/prepare_package_evidence014.py",
+    "ppo/methodology-correction-001/report/prepare_qualification_completion014.py",
+    "ppo/methodology-correction-001/report/publication014/build_source_capsule014.py",
+    "ppo/methodology-correction-001/report/publication014/publish_source014.py",
+    "ppo/methodology-correction-001/report/publication014/requirements-audit014.txt",
+    "ppo/methodology-correction-001/report/render_public013.py",
+    "ppo/methodology-correction-001/review_candidate014.py"
+  ],
+  "original_layout": "work/ppo-unet-integration-20h",
+  "plan_sha256": "32df764b3d5857674848f2d360dfa9761a84591bbb73e8efe77522657e5fd4d2",
+  "reproduction_guide": "ppo/methodology-correction-001/report/REPRODUCTION-014.md",
+  "schema": "curated-ppo-source-plan014-v2",
+  "source_files": [
+    {
+      "bytes": 8883,
+      "campaign_path": "ppo/methodology-correction-001/accept_matched85_data014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/accept_matched85_data014.py",
+      "sha256": "67ab8ec1d159c4640ffc967b2c479ca3a682a0c40e64887b2902f031a49596e8"
+    },
+    {
+      "bytes": 6360,
+      "campaign_path": "ppo/methodology-correction-001/accept_native63_inputs014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/accept_native63_inputs014.py",
+      "sha256": "69276de261c35c3f98d716476461b9402dad90be053b2883535e335691e524df"
+    },
+    {
+      "bytes": 13267,
+      "campaign_path": "ppo/methodology-correction-001/audit_final_captures014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_final_captures014.py",
+      "sha256": "1993ea86f6bcb093eaf4174577210fac7be86fa05c5357dfdfcdd837595be59a"
+    },
+    {
+      "bytes": 6924,
+      "campaign_path": "ppo/methodology-correction-001/audit_final_pixels014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_final_pixels014.py",
+      "sha256": "fd38d4db298a86495567f6c2f595afed69866d9f9a5705309230715a86e2207d"
+    },
+    {
+      "bytes": 2762,
+      "campaign_path": "ppo/methodology-correction-001/audit_learning_curves014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_learning_curves014.py",
+      "sha256": "af8039f1105d6dac7f9c3a650290cfabbda457979e170f91029cfac05761ddcb"
+    },
+    {
+      "bytes": 5490,
+      "campaign_path": "ppo/methodology-correction-001/audit_native63_compact014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_native63_compact014.py",
+      "sha256": "e6c6f92e8e7e2c4d5aabbc1b048786a1733fe681cc311dd8026124327d7d5c8f"
+    },
+    {
+      "bytes": 3535,
+      "campaign_path": "ppo/methodology-correction-001/audit_native63_raster014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_native63_raster014.py",
+      "sha256": "334017511da59b8c333e34cd4f236364a1f9840dfba236fbec8474ac5c3f8118"
+    },
+    {
+      "bytes": 5273,
+      "campaign_path": "ppo/methodology-correction-001/audit_native63_raw014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_native63_raw014.py",
+      "sha256": "a4bd9a90755bc6744e4718c0da88958834d06cd82a06faa362b226b8f29c1537"
+    },
+    {
+      "bytes": 8172,
+      "campaign_path": "ppo/methodology-correction-001/audit_pt117_incremental.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_pt117_incremental.py",
+      "sha256": "de2c49516fd719a6398b7d6fcd659ff25c3f03902f9e81feda769a611c15ee4b"
+    },
+    {
+      "bytes": 7163,
+      "campaign_path": "ppo/methodology-correction-001/audit_pt117_raw.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_pt117_raw.py",
+      "sha256": "9206cc64703cfe64dba8ad75a2deb6bcf254dd4e0858f1ce10765af85e62fa96"
+    },
+    {
+      "bytes": 4394,
+      "campaign_path": "ppo/methodology-correction-001/audit_replay014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_replay014.py",
+      "sha256": "7f9844977b43ab15424946fac62468ce46ee11c92614e0ac394f004045b3313e"
+    },
+    {
+      "bytes": 11330,
+      "campaign_path": "ppo/methodology-correction-001/audit_training120.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_training120.py",
+      "sha256": "2cc8121da2493c11439d43eab34d80eae543ecde080c6b931fcf584886f38250"
+    },
+    {
+      "bytes": 4635,
+      "campaign_path": "ppo/methodology-correction-001/audit_training_attempts014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/audit_training_attempts014.py",
+      "sha256": "779b066c997b881ae6fcbbdbd737f66d430e3acc9b7152602e575b2f5808edc2"
+    },
+    {
+      "bytes": 6465,
+      "campaign_path": "ppo/methodology-correction-001/compare_native_runtime014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/compare_native_runtime014.py",
+      "sha256": "594344fd1760f79345781028022b425f79fc1b340c3562492e5536a6d2f9b377"
+    },
+    {
+      "bytes": 6595,
+      "campaign_path": "ppo/methodology-correction-001/enrich_replay_contract014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/enrich_replay_contract014.py",
+      "sha256": "5103fc226d598aee524676dd93441281dae01f8a2636592b161cabe75c93c355"
+    },
+    {
+      "bytes": 7357,
+      "campaign_path": "ppo/methodology-correction-001/independent_metrics012.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/independent_metrics012.py",
+      "sha256": "50d890fa763cf5a0d3853e136648ec9fcbae0d7177e847943b523fbe3fdfc24e"
+    },
+    {
+      "bytes": 3568,
+      "campaign_path": "ppo/methodology-correction-001/make_final_panels014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/make_final_panels014.py",
+      "sha256": "a8c4fd6d2baa57695b6b1b46629c1ea0f34b6d03699b069a57bd53a4a8431102"
+    },
+    {
+      "bytes": 5640,
+      "campaign_path": "ppo/methodology-correction-001/prepare_final_recount_index014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/prepare_final_recount_index014.py",
+      "sha256": "297b2245c13957570c195162b126fc5e36bd1b7c0d3f68cd98f8c1b5ec078c5c"
+    },
+    {
+      "bytes": 6365,
+      "campaign_path": "ppo/methodology-correction-001/prepare_fixed_example014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/prepare_fixed_example014.py",
+      "sha256": "09e59d73f83c6955d9892ff9249ee4ec98204b5bbb3f2d457d9f3711f507d24d"
+    },
+    {
+      "bytes": 16886,
+      "campaign_path": "ppo/methodology-correction-001/replay_observations.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/replay_observations.py",
+      "sha256": "8ed8816a31db83a8268181693cdac9a1abf55c282963cb25693f81271044f2e0"
+    },
+    {
+      "bytes": 15753,
+      "campaign_path": "ppo/methodology-correction-001/report/REPRODUCTION-014.md",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/REPRODUCTION-014.md",
+      "sha256": "3c4b9c97794a28672c67f0ce80564aadfe4169c88b4723f2ca2b908bf03f94fa"
+    },
+    {
+      "bytes": 902,
+      "campaign_path": "ppo/methodology-correction-001/report/build_briefing.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/build_briefing.py",
+      "sha256": "d672c99f4ee92e13309834de785d187d4b58e8efab5beadf28a40dca0d5f8d35"
+    },
+    {
+      "bytes": 97903,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/INPUT-SCHEMA.json",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/INPUT-SCHEMA.json",
+      "sha256": "df32d8abe26a1534c45be8a725b197213bb4440d94d79434cd440d6e7a62cae2"
+    },
+    {
+      "bytes": 13419,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/NORMALIZER014.md",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/NORMALIZER014.md",
+      "sha256": "8dfe83698981618d9360de1a77d78112e7fdbf8613e89df3817246e39b943f38"
+    },
+    {
+      "bytes": 9859,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/README.md",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/README.md",
+      "sha256": "8426e4a8d32468e9bfab3b3e42a308a1c13e7879a33edda4c7c86c924878ccdf"
+    },
+    {
+      "bytes": 4993,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/RENDERING-FIELDS.md",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/RENDERING-FIELDS.md",
+      "sha256": "027c8fa7e25ccd0b8e9ecc805a0427a528b8ad25de73c43e55147fc9e15a36b7"
+    },
+    {
+      "bytes": 2668,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/ROOT-ACCEPTANCE-SCHEMA.json",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/ROOT-ACCEPTANCE-SCHEMA.json",
+      "sha256": "db5391889af6c04c0bbb61411cab2eb1f1e005ac8f9209524226b2a3acccc4d5"
+    },
+    {
+      "bytes": 5079,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/build.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/build.py",
+      "sha256": "e35ff52d2d91ac3992adddc994bf1acefa9512049de1e818bb90da72c5579be7"
+    },
+    {
+      "bytes": 30800,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/contracts.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/contracts.py",
+      "sha256": "f4140e960d19028214d6bd758b5ae26bd3a0c57151e1dcbbb3d536f721dd410a"
+    },
+    {
+      "bytes": 28564,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/normalize014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/normalize014.py",
+      "sha256": "61b01d40f53e97ccd317b66f13f3a885e65a76dcf1620f0e780b3c5804f55bdc"
+    },
+    {
+      "bytes": 74,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/requirements.txt",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/requirements.txt",
+      "sha256": "687d2d41b2af4414817a1eff964877dd96718789eeb52e3ff5b61c052988ac52"
+    },
+    {
+      "bytes": 3913,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/schema_check.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/schema_check.py",
+      "sha256": "e0dd7746ea4047464a4a862728458ff6cc605f428565a02e500ca78f617cbd88"
+    },
+    {
+      "bytes": 2718,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/style.css",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/style.css",
+      "sha256": "c1ca3337a7d9d2cb4b6c19c73451a1000299ceb4b707f3e6db4a93d1a4c72f7b"
+    },
+    {
+      "bytes": 6110,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/technical.html",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/technical.html",
+      "sha256": "0a6d262258c7f0a881e951374db287052c080ad712728faab3f5e56008cf80a5"
+    },
+    {
+      "bytes": 12257,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/technical.js",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/technical.js",
+      "sha256": "92b40331aeac32d7defbe80356a2673d2ce198d7f2879e4c81ff0025d0de00a0"
+    },
+    {
+      "bytes": 6558,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/viewer.html",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/viewer.html",
+      "sha256": "e6a40a5b23a5e05feccbd0c0fa9a6581a7633e2ab1f004720bd52f0798753795"
+    },
+    {
+      "bytes": 12140,
+      "campaign_path": "ppo/methodology-correction-001/report/full-study012/viewer.js",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/full-study012/viewer.js",
+      "sha256": "8738834b5a0d9588eb2e0f4a765e72996964866372b7541bcbc5d13640499c98"
+    },
+    {
+      "bytes": 13988,
+      "campaign_path": "ppo/methodology-correction-001/report/package_final014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/package_final014.py",
+      "sha256": "cb6a28a76d6d166dbbefc700cf6125002f268ed64cbe1b67b3f35d1d0955d881"
+    },
+    {
+      "bytes": 16337,
+      "campaign_path": "ppo/methodology-correction-001/report/prepare_actual_inputs014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/prepare_actual_inputs014.py",
+      "sha256": "5e88d353faf8b8d31ede3ef7af2872f1e561778cda742d7a3c27ea6e3e621889"
+    },
+    {
+      "bytes": 9565,
+      "campaign_path": "ppo/methodology-correction-001/report/prepare_context014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/prepare_context014.py",
+      "sha256": "ddd455005abc0714966de787117764e892eed79df073e2aa7587f3318a1d6036"
+    },
+    {
+      "bytes": 4366,
+      "campaign_path": "ppo/methodology-correction-001/report/prepare_package_evidence014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/prepare_package_evidence014.py",
+      "sha256": "32af6199f35654c27fc2c9c0aa1ac00a9ddad73a64437c18f48a99bcd182f3d2"
+    },
+    {
+      "bytes": 3095,
+      "campaign_path": "ppo/methodology-correction-001/report/prepare_qualification_completion014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/prepare_qualification_completion014.py",
+      "sha256": "c16705da966281da5e1ec61ce8fc087b7eda0a4bd4ee9a96885469f8898b21a3"
+    },
+    {
+      "bytes": 18944,
+      "campaign_path": "ppo/methodology-correction-001/report/publication014/build_source_capsule014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/publication014/build_source_capsule014.py",
+      "sha256": "71e460e031ee8e7f35bb336de3ed56c84ddb5f4834a25554434398f447747c53"
+    },
+    {
+      "bytes": 15606,
+      "campaign_path": "ppo/methodology-correction-001/report/publication014/publish_source014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/publication014/publish_source014.py",
+      "sha256": "4ce41859a99001e7cfe30d5ce219fb54c47e46a954522582bcaaac30f9b21b6b"
+    },
+    {
+      "bytes": 209,
+      "campaign_path": "ppo/methodology-correction-001/report/publication014/requirements-audit014.txt",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/publication014/requirements-audit014.txt",
+      "sha256": "a2d08d5ea36c78cc2bf7448592c418faa698421c693c16db760482c2dbb82f4c"
+    },
+    {
+      "bytes": 18128,
+      "campaign_path": "ppo/methodology-correction-001/report/render_public013.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/report/render_public013.py",
+      "sha256": "a35e7bead22e0dc22a169d92278794ba2928300ea2fabc4131ef66b65c58fdd2"
+    },
+    {
+      "bytes": 10697,
+      "campaign_path": "ppo/methodology-correction-001/review_candidate014.py",
+      "repository_path": "autonomous/src/ppo_unet_campaign/ppo/methodology_correction/review_candidate014.py",
+      "sha256": "500c65637971b6ce9ea3ba9d8176eeb9db73a3026fd804c769e2d95a177edfa0"
+    }
+  ],
+  "source_only": true,
+  "source_pins_state": "Actual finalization pins; verify against source-manifest and external Git binding",
+  "state": "ACTUAL_ACCEPTED_INPUTS_BOUND_SOURCE_BYTES_FROZEN",
+  "team_repository_of_record_updated": false
+}

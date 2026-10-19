@@ -1,0 +1,3451 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:jwst:matched-full-study-inputs:1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "jwst-matched-full-study-inputs-v1"
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "frozen_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expected_seeds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "default_seeds": {
+          "const": [
+            50,
+            51,
+            52
+          ]
+        },
+        "seed_amendment": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sha256",
+                    "bytes"
+                  ]
+                },
+                "accepted_utc": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "effective_utc": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "selection_uses_model_scores": {
+                  "const": false
+                },
+                "declared_before_affected_generation_fits_and_FINAL": {
+                  "const": true
+                }
+              },
+              "required": [
+                "source",
+                "accepted_utc",
+                "effective_utc",
+                "reason",
+                "selection_uses_model_scores",
+                "declared_before_affected_generation_fits_and_FINAL"
+              ]
+            }
+          ]
+        },
+        "all_attempted_seeds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "attempts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "training_domain": {
+                "enum": [
+                  "raster",
+                  "pt"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "complete",
+                  "failed",
+                  "stopped",
+                  "not_started"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "started_utc": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "receipt": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "available_results": {
+                "type": "array",
+                "minItems": 0,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sha256",
+                    "bytes"
+                  ]
+                }
+              },
+              "updates_completed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wall_s": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "seed",
+              "training_domain",
+              "status",
+              "reason",
+              "started_utc",
+              "receipt",
+              "available_results",
+              "updates_completed",
+              "wall_s"
+            ]
+          }
+        },
+        "primary_contrast": {
+          "const": "PT_target_PT_trained_minus_raster_trained_core_IoU"
+        },
+        "split_manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "TRAIN_views_per_domain": {
+          "const": 65
+        },
+        "DEV_views_per_domain": {
+          "const": 20
+        },
+        "FINAL_view_ids": {
+          "type": "array",
+          "minItems": 20,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer"
+          }
+        },
+        "scope_amendment": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "accepted_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "effective_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selection_uses_model_scores": {
+              "const": false
+            },
+            "declared_before_affected_generation_fits_and_FINAL": {
+              "const": true
+            }
+          },
+          "required": [
+            "source",
+            "accepted_utc",
+            "effective_utc",
+            "reason",
+            "selection_uses_model_scores",
+            "declared_before_affected_generation_fits_and_FINAL"
+          ]
+        },
+        "FINAL_generation_started_utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "FINAL_generation_start_availability": {
+          "enum": [
+            "recorded",
+            "not_recorded"
+          ]
+        },
+        "FINAL_generation_gate_opened_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "FINAL_generation_chronology_evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          }
+        },
+        "FINAL_generation_chronology_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confirmatory_results_frozen_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "model_freeze_deadline_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "science_freeze_deadline_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "target_delivery_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hard_delivery_deadline_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "source",
+        "frozen_utc",
+        "expected_seeds",
+        "default_seeds",
+        "seed_amendment",
+        "all_attempted_seeds",
+        "attempts",
+        "primary_contrast",
+        "split_manifest",
+        "TRAIN_views_per_domain",
+        "DEV_views_per_domain",
+        "FINAL_view_ids",
+        "scope_amendment",
+        "FINAL_generation_started_utc",
+        "FINAL_generation_start_availability",
+        "FINAL_generation_gate_opened_utc",
+        "FINAL_generation_chronology_evidence",
+        "FINAL_generation_chronology_definition",
+        "confirmatory_results_frozen_utc",
+        "model_freeze_deadline_utc",
+        "science_freeze_deadline_utc",
+        "target_delivery_utc",
+        "hard_delivery_deadline_utc"
+      ]
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "design_accepted_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "first_NEW_post_amendment_capture_utc": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ]
+        },
+        "new_post_amendment_capture_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capture_chronology_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reused_pre_amendment_captures": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "original_capture_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "original_condition_description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "allowed_use_under_amendment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reuse_authorization": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "not_regenerated_or_redated": {
+                "const": true
+              }
+            },
+            "required": [
+              "source",
+              "original_capture_utc",
+              "original_condition_description",
+              "allowed_use_under_amendment",
+              "reuse_authorization",
+              "not_regenerated_or_redated"
+            ]
+          }
+        },
+        "qualification_completed_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "active_condition_description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "active_gate_definitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "gate_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "metric_definition": {
+                "type": "string",
+                "minLength": 1
+              },
+              "component": {
+                "type": "string",
+                "minLength": 1
+              },
+              "class_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 9
+              },
+              "support_px": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "denominator_definition": {
+                "type": "string",
+                "minLength": 1
+              },
+              "observed_fraction": {
+                "type": "number",
+                "minimum": 0
+              },
+              "limit_fraction": {
+                "type": "number",
+                "minimum": 0
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "not_evaluated"
+                ]
+              }
+            },
+            "required": [
+              "gate_name",
+              "metric_definition",
+              "component",
+              "class_id",
+              "support_px",
+              "denominator_definition",
+              "observed_fraction",
+              "limit_fraction",
+              "status"
+            ]
+          }
+        },
+        "body_5_percent_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body_5_percent_limit_unchanged": {
+          "const": 0.05
+        },
+        "stability_design": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "RGB and model-input stability"
+            },
+            "design_acceptance": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "frozen_Node_amendment": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "Node_amendment_frozen_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "exact_metric_definitions": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "component_HDR_is_disclosed_diagnostic_only": {
+              "const": true
+            },
+            "body_HDR_limit_fraction": {
+              "const": 0.05
+            },
+            "body_MAE_limit_counts": {
+              "const": 2
+            },
+            "body_P99_limit_counts": {
+              "const": 20
+            },
+            "every_visible_family_MAE_limit_counts": {
+              "const": 3
+            },
+            "classifier_core_and_each_core_limit_pp": {
+              "const": 1
+            },
+            "native_and_exact_letterboxed_inputs_checked": {
+              "const": true
+            },
+            "camera_units_GT_profiles_reset_fixtures_features_verified": {
+              "const": true
+            },
+            "no_native_visible_family_disappears_at_model_input": {
+              "const": true
+            },
+            "full_panel_acceptance": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "measurements": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "space": {
+                    "enum": [
+                      "native",
+                      "exact_letterboxed_input"
+                    ]
+                  },
+                  "fixture_or_view": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "metric_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "component": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "support_px": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "limit": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "unit": {
+                    "enum": [
+                      "RGB_counts",
+                      "percentage_points",
+                      "fraction"
+                    ]
+                  },
+                  "status": {
+                    "const": "pass"
+                  },
+                  "source": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "sha256",
+                      "bytes"
+                    ]
+                  }
+                },
+                "required": [
+                  "space",
+                  "fixture_or_view",
+                  "metric_definition",
+                  "component",
+                  "support_px",
+                  "denominator_definition",
+                  "observed",
+                  "limit",
+                  "unit",
+                  "status",
+                  "source"
+                ]
+              }
+            }
+          },
+          "required": [
+            "name",
+            "design_acceptance",
+            "frozen_Node_amendment",
+            "Node_amendment_frozen_utc",
+            "exact_metric_definitions",
+            "component_HDR_is_disclosed_diagnostic_only",
+            "body_HDR_limit_fraction",
+            "body_MAE_limit_counts",
+            "body_P99_limit_counts",
+            "every_visible_family_MAE_limit_counts",
+            "classifier_core_and_each_core_limit_pp",
+            "native_and_exact_letterboxed_inputs_checked",
+            "camera_units_GT_profiles_reset_fixtures_features_verified",
+            "no_native_visible_family_disappears_at_model_input",
+            "full_panel_acceptance",
+            "measurements"
+          ]
+        },
+        "component_HDR_diagnostics": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "view_id": {
+                "type": "integer"
+              },
+              "comparison": {
+                "type": "string",
+                "minLength": 1
+              },
+              "class_id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "support_px": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "relative_L1": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "reference_abs_RGB_sum": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "absolute_mean_RGB_change": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "old10_percent_sensitivity_pass": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "rejected15_percent_sensitivity_pass": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "is_hard_gate": {
+                "const": false
+              },
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              }
+            },
+            "required": [
+              "view_id",
+              "comparison",
+              "class_id",
+              "name",
+              "support_px",
+              "relative_L1",
+              "reference_abs_RGB_sum",
+              "absolute_mean_RGB_change",
+              "old10_percent_sensitivity_pass",
+              "rejected15_percent_sensitivity_pass",
+              "is_hard_gate",
+              "source"
+            ]
+          }
+        },
+        "all85_TRAIN_DEV_inputs_qualified": {
+          "const": true
+        },
+        "complete_input_manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "paired_camera_geometry_GT_verified": {
+          "const": true
+        },
+        "raster_verified_not_path_tracing": {
+          "const": true
+        },
+        "raster_mode_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pt_mode_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "all_declared_views_retained": {
+          "const": true
+        },
+        "no_report_added_support_exclusions": {
+          "const": true
+        },
+        "original10_percent_failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "audience_label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "performed_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "status": {
+              "enum": [
+                "pass",
+                "fail",
+                "unexecuted"
+              ]
+            },
+            "condition_description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selection_chronology": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 0,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "gate_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "metric_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "component": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "class_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9
+                  },
+                  "support_px": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "limit_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "not_evaluated"
+                    ]
+                  }
+                },
+                "required": [
+                  "gate_name",
+                  "metric_definition",
+                  "component",
+                  "class_id",
+                  "support_px",
+                  "denominator_definition",
+                  "observed_fraction",
+                  "limit_fraction",
+                  "status"
+                ]
+              }
+            }
+          },
+          "required": [
+            "audience_label",
+            "performed_utc",
+            "source",
+            "status",
+            "condition_description",
+            "selection_chronology",
+            "rows"
+          ]
+        },
+        "all_component15_percent_precheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "audience_label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "performed_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "status": {
+              "enum": [
+                "pass",
+                "fail",
+                "unexecuted"
+              ]
+            },
+            "condition_description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selection_chronology": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 0,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "gate_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "metric_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "component": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "class_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9
+                  },
+                  "support_px": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "limit_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "not_evaluated"
+                    ]
+                  }
+                },
+                "required": [
+                  "gate_name",
+                  "metric_definition",
+                  "component",
+                  "class_id",
+                  "support_px",
+                  "denominator_definition",
+                  "observed_fraction",
+                  "limit_fraction",
+                  "status"
+                ]
+              }
+            }
+          },
+          "required": [
+            "audience_label",
+            "performed_utc",
+            "source",
+            "status",
+            "condition_description",
+            "selection_chronology",
+            "rows"
+          ]
+        },
+        "single_pair_stability_diagnostic": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "audience_label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "performed_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            },
+            "status": {
+              "enum": [
+                "pass",
+                "fail",
+                "unexecuted"
+              ]
+            },
+            "condition_description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selection_chronology": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 0,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "gate_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "metric_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "component": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "class_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9
+                  },
+                  "support_px": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator_definition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "limit_fraction": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "not_evaluated"
+                    ]
+                  }
+                },
+                "required": [
+                  "gate_name",
+                  "metric_definition",
+                  "component",
+                  "class_id",
+                  "support_px",
+                  "denominator_definition",
+                  "observed_fraction",
+                  "limit_fraction",
+                  "status"
+                ]
+              }
+            }
+          },
+          "required": [
+            "audience_label",
+            "performed_utc",
+            "source",
+            "status",
+            "condition_description",
+            "selection_chronology",
+            "rows"
+          ]
+        },
+        "other_history": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "audience_label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "performed_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unexecuted"
+                ]
+              },
+              "condition_description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "selection_chronology": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rows": {
+                "type": "array",
+                "minItems": 0,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "gate_name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "metric_definition": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "component": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "class_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 9
+                    },
+                    "support_px": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "denominator_definition": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "observed_fraction": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "limit_fraction": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "status": {
+                      "enum": [
+                        "pass",
+                        "fail",
+                        "not_evaluated"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "gate_name",
+                    "metric_definition",
+                    "component",
+                    "class_id",
+                    "support_px",
+                    "denominator_definition",
+                    "observed_fraction",
+                    "limit_fraction",
+                    "status"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "audience_label",
+              "performed_utc",
+              "source",
+              "status",
+              "condition_description",
+              "selection_chronology",
+              "rows"
+            ]
+          }
+        },
+        "native_material_readiness": {
+          "type": "string",
+          "minLength": 1
+        },
+        "independent_qualification_receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        }
+      },
+      "required": [
+        "active_contract",
+        "design_accepted_utc",
+        "first_NEW_post_amendment_capture_utc",
+        "new_post_amendment_capture_count",
+        "capture_chronology_definition",
+        "reused_pre_amendment_captures",
+        "qualification_completed_utc",
+        "active_condition_description",
+        "active_gate_definitions",
+        "body_5_percent_definition",
+        "body_5_percent_limit_unchanged",
+        "stability_design",
+        "component_HDR_diagnostics",
+        "all85_TRAIN_DEV_inputs_qualified",
+        "complete_input_manifest",
+        "paired_camera_geometry_GT_verified",
+        "raster_verified_not_path_tracing",
+        "raster_mode_name",
+        "pt_mode_name",
+        "all_declared_views_retained",
+        "no_report_added_support_exclusions",
+        "original10_percent_failure",
+        "all_component15_percent_precheck",
+        "single_pair_stability_diagnostic",
+        "other_history",
+        "native_material_readiness",
+        "independent_qualification_receipt"
+      ]
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "model_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "training_domain": {
+            "enum": [
+              "raster",
+              "pt"
+            ]
+          },
+          "fresh_random_initialization": {
+            "const": true
+          },
+          "initial_tensor_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sample_order_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "architecture_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "weights": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "fit_receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "updates": {
+            "const": 1950
+          },
+          "TRAIN_views": {
+            "const": 65
+          },
+          "DEV_views": {
+            "const": 20
+          },
+          "selected_epoch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "selection_domain": {
+            "enum": [
+              "raster",
+              "pt"
+            ]
+          },
+          "selection_rule": {
+            "const": "own_DEV_core_then_bus_then_earliest_epoch"
+          },
+          "fit_started_utc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "frozen_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "training_wall_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "selection_wall_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "timing_availability": {
+            "enum": [
+              "recorded",
+              "selection_and_start_not_recorded"
+            ]
+          },
+          "timing_source": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "chronology_evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            }
+          },
+          "chronology_definition": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "model_key",
+          "seed",
+          "training_domain",
+          "fresh_random_initialization",
+          "initial_tensor_sha256",
+          "sample_order_sha256",
+          "architecture_sha256",
+          "config",
+          "weights",
+          "fit_receipt",
+          "updates",
+          "TRAIN_views",
+          "DEV_views",
+          "selected_epoch",
+          "selection_domain",
+          "selection_rule",
+          "fit_started_utc",
+          "frozen_utc",
+          "training_wall_s",
+          "selection_wall_s",
+          "timing_availability",
+          "timing_source",
+          "chronology_evidence",
+          "chronology_definition"
+        ]
+      }
+    },
+    "cells": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "training_domain": {
+            "enum": [
+              "raster",
+              "pt"
+            ]
+          },
+          "evaluation_domain": {
+            "enum": [
+              "raster",
+              "pt"
+            ]
+          },
+          "weights_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "image_manifest": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "GT_manifest": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "score_receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "confusion_matrix": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "view_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer"
+            }
+          },
+          "view_count": {
+            "const": 20
+          },
+          "valid_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ignored_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "core_IoU": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "all_foreground_IoU": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "background_to_sunshield_fraction": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "class_metrics": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "class_id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "support_px": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "predicted_px": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "intersection_px": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "union_px": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "false_positive_px": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "IoU": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "precision": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "recall": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "class_id",
+                "name",
+                "support_px",
+                "predicted_px",
+                "intersection_px",
+                "union_px",
+                "false_positive_px",
+                "IoU",
+                "precision",
+                "recall"
+              ]
+            }
+          },
+          "scoring_started_utc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "scoring_wall_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "timing_availability": {
+            "enum": [
+              "recorded",
+              "per_cell_not_recorded"
+            ]
+          },
+          "timing_source": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "chronology_evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            }
+          },
+          "chronology_definition": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "seed",
+          "training_domain",
+          "evaluation_domain",
+          "weights_sha256",
+          "image_manifest",
+          "GT_manifest",
+          "score_receipt",
+          "confusion_matrix",
+          "view_ids",
+          "view_count",
+          "valid_pixels",
+          "ignored_pixels",
+          "core_IoU",
+          "all_foreground_IoU",
+          "background_to_sunshield_fraction",
+          "class_metrics",
+          "scoring_started_utc",
+          "scoring_wall_s",
+          "timing_availability",
+          "timing_source",
+          "chronology_evidence",
+          "chronology_definition"
+        ]
+      }
+    },
+    "primary_contrasts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "difference_pp": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seed",
+          "difference_pp"
+        ]
+      }
+    },
+    "primary_mean_difference_pp": {
+      "type": "number"
+    },
+    "examples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "view_id": {
+            "type": "integer"
+          },
+          "selection_frozen_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "purpose": {
+            "enum": [
+              "fixed",
+              "descriptive_best_case",
+              "descriptive_worst_case"
+            ]
+          },
+          "selection_rule": {
+            "enum": [
+              "fixed_FINAL85_or94_before_outcomes",
+              "seed50_PT_on_PT_best_core_after_freeze_lowest_index_tie",
+              "seed50_PT_on_PT_worst_core_after_freeze_lowest_index_tie"
+            ]
+          },
+          "ranking_scores": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              }
+            ]
+          },
+          "no_training_or_aggregate_filtering": {
+            "const": true
+          },
+          "camera_receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "raster_RGB": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "pt_RGB": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          },
+          "reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "raw_ids": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "display_png": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "class_map": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "display_source_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "display_is_palette_only": {
+                "const": true
+              }
+            },
+            "required": [
+              "raw_ids",
+              "display_png",
+              "class_map",
+              "display_source_sha256",
+              "display_is_palette_only"
+            ]
+          },
+          "predictions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "seed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "training_domain": {
+                  "enum": [
+                    "raster",
+                    "pt"
+                  ]
+                },
+                "evaluation_domain": {
+                  "enum": [
+                    "raster",
+                    "pt"
+                  ]
+                },
+                "weights_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "input_RGB_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "GT_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "prediction": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "raw_ids": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "bytes"
+                      ]
+                    },
+                    "display_png": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "bytes"
+                      ]
+                    },
+                    "class_map": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "bytes"
+                      ]
+                    },
+                    "display_source_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "display_is_palette_only": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "raw_ids",
+                    "display_png",
+                    "class_map",
+                    "display_source_sha256",
+                    "display_is_palette_only"
+                  ]
+                }
+              },
+              "required": [
+                "seed",
+                "training_domain",
+                "evaluation_domain",
+                "weights_sha256",
+                "input_RGB_sha256",
+                "GT_sha256",
+                "prediction"
+              ]
+            }
+          },
+          "region_comparison": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "correct_regions_png": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "missed_or_confused_regions_png": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "source_prediction_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "source_GT_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "display_derivation_receipt": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              }
+            },
+            "required": [
+              "correct_regions_png",
+              "missed_or_confused_regions_png",
+              "source_prediction_sha256",
+              "source_GT_sha256",
+              "display_derivation_receipt"
+            ]
+          }
+        },
+        "required": [
+          "view_id",
+          "selection_frozen_utc",
+          "purpose",
+          "selection_rule",
+          "ranking_scores",
+          "no_training_or_aggregate_filtering",
+          "camera_receipt",
+          "raster_RGB",
+          "pt_RGB",
+          "reference",
+          "predictions",
+          "region_comparison"
+        ]
+      }
+    },
+    "original_flight": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "image_caption": {
+          "type": "string",
+          "minLength": 1
+        },
+        "movie": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "movie_caption": {
+          "type": "string",
+          "minLength": 1
+        },
+        "movie_QA": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "preserved_flight_recheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "inspection_targets_met": {
+          "const": true
+        },
+        "safe_return": {
+          "const": true
+        },
+        "coverage_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image_detail_proxy_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "component_coverage": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "credited_geometric_fraction": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "accepted_image_detail_proxy_fraction": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "declared_proxy_target_fraction": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "name",
+              "credited_geometric_fraction",
+              "accepted_image_detail_proxy_fraction",
+              "declared_proxy_target_fraction"
+            ]
+          }
+        },
+        "capture_count": {
+          "const": 63
+        },
+        "decisions": {
+          "const": 127
+        },
+        "contacts": {
+          "const": 0
+        },
+        "path_length_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "home_error_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mission_time_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "changed_feedback_inputs": {
+          "const": 105
+        },
+        "changed_argmax_actions": {
+          "const": 0
+        },
+        "original_model_weights_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "actor_checkpoint_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "original_trace_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "PPO_ancestry_and_control_scope": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "source",
+        "image",
+        "image_caption",
+        "movie",
+        "movie_caption",
+        "movie_QA",
+        "preserved_flight_recheck",
+        "inspection_targets_met",
+        "safe_return",
+        "capture_count",
+        "decisions",
+        "contacts",
+        "path_length_m",
+        "home_error_m",
+        "mission_time_s",
+        "changed_feedback_inputs",
+        "changed_argmax_actions",
+        "original_model_weights_sha256",
+        "actor_checkpoint_sha256",
+        "original_trace_sha256",
+        "PPO_ancestry_and_control_scope"
+      ]
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "not_performed",
+            "completed"
+          ]
+        },
+        "kind": {
+          "const": "offline_fixed_trajectory"
+        },
+        "is_new_flight": {
+          "const": false
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_trace_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ]
+          }
+        },
+        "results": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "training_domain": {
+                "enum": [
+                  "raster",
+                  "pt"
+                ]
+              },
+              "render_domain": {
+                "enum": [
+                  "raster",
+                  "pt"
+                ]
+              },
+              "decisions": {
+                "const": 127
+              },
+              "changed_inputs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "changed_argmax_actions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max_absolute_input_difference": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max_absolute_probability_difference": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "seed",
+              "training_domain",
+              "render_domain",
+              "decisions",
+              "changed_inputs",
+              "changed_argmax_actions",
+              "max_absolute_input_difference",
+              "max_absolute_probability_difference"
+            ]
+          }
+        },
+        "pairwise_results": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "comparison": {
+                "enum": [
+                  "same_model_two_render_inputs",
+                  "same_render_two_models"
+                ]
+              },
+              "training_domain": {
+                "enum": [
+                  "raster",
+                  "pt",
+                  null
+                ]
+              },
+              "render_domain": {
+                "enum": [
+                  "raster",
+                  "pt",
+                  null
+                ]
+              },
+              "left_stream": {
+                "type": "string",
+                "minLength": 1
+              },
+              "right_stream": {
+                "type": "string",
+                "minLength": 1
+              },
+              "decisions": {
+                "const": 127
+              },
+              "changed_inputs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "changed_argmax_actions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max_absolute_input_difference": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "seed",
+              "comparison",
+              "training_domain",
+              "render_domain",
+              "left_stream",
+              "right_stream",
+              "decisions",
+              "changed_inputs",
+              "changed_argmax_actions",
+              "max_absolute_input_difference"
+            ]
+          }
+        },
+        "all63_actual_flight_poses_verified": {
+          "type": "boolean"
+        },
+        "not_used_for_recipe_checkpoint_seed_selection": {
+          "const": true
+        }
+      },
+      "required": [
+        "status",
+        "kind",
+        "is_new_flight",
+        "description",
+        "source_trace_sha256",
+        "evidence",
+        "results",
+        "pairwise_results",
+        "all63_actual_flight_poses_verified",
+        "not_used_for_recipe_checkpoint_seed_selection"
+      ]
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input_generation_wall_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "qualification_wall_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "qualification_timing_availability": {
+          "enum": [
+            "recorded",
+            "not_recorded"
+          ]
+        },
+        "qualification_timing_source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "qualification_timing_scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "FINAL_generation_wall_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "total_fit_wall_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "total_scoring_wall_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wall_time_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hardware_and_concurrency": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timing_receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "renderer_records": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "domain": {
+                "enum": [
+                  "raster",
+                  "pt"
+                ]
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wall_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "measurement_kind": {
+                "enum": [
+                  "whole_frame_wall",
+                  "GPU_stage_timer",
+                  "process_wall"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "hardware": {
+                "type": "string",
+                "minLength": 1
+              },
+              "receipt": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "bytes"
+                ]
+              }
+            },
+            "required": [
+              "domain",
+              "frames",
+              "wall_s",
+              "measurement_kind",
+              "scope",
+              "hardware",
+              "receipt"
+            ]
+          }
+        }
+      },
+      "required": [
+        "input_generation_wall_s",
+        "qualification_wall_s",
+        "qualification_timing_availability",
+        "qualification_timing_source",
+        "qualification_timing_scope",
+        "FINAL_generation_wall_s",
+        "total_fit_wall_s",
+        "total_scoring_wall_s",
+        "wall_time_definition",
+        "hardware_and_concurrency",
+        "timing_receipt",
+        "renderer_records"
+      ]
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "reconciliation_pending",
+            "settled"
+          ]
+        },
+        "commitment_bound_USD": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ]
+        },
+        "settled_spend_USD": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ]
+        },
+        "storage_transfer_pending": {
+          "type": "boolean"
+        },
+        "definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "commitment_bound_USD",
+        "settled_spend_USD",
+        "storage_transfer_pending",
+        "definition",
+        "receipt"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "FINAL_geometric_shift": {
+          "type": "string",
+          "minLength": 1
+        },
+        "historical_direction_overlap": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fresh_fit_holdout_definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "material_and_label_limitations": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result_interpretation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "physical_camera_generalization_claim": {
+          "const": false
+        },
+        "navigation_superiority_claim": {
+          "const": false
+        },
+        "smaller_gap_is_acceptance_gate": {
+          "const": false
+        }
+      },
+      "required": [
+        "FINAL_geometric_shift",
+        "historical_direction_overlap",
+        "fresh_fit_holdout_definition",
+        "material_and_label_limitations",
+        "result_interpretation",
+        "physical_camera_generalization_claim",
+        "navigation_superiority_claim",
+        "smaller_gap_is_acceptance_gate"
+      ]
+    },
+    "provenance": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "bytes"
+        ]
+      }
+    },
+    "reproduction_entry_point": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schema",
+    "protocol",
+    "qualification",
+    "models",
+    "cells",
+    "primary_contrasts",
+    "primary_mean_difference_pp",
+    "examples",
+    "original_flight",
+    "replay",
+    "timing",
+    "cost",
+    "scope",
+    "provenance",
+    "reproduction_entry_point"
+  ]
+}
