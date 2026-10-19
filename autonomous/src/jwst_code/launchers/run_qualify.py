@@ -17,6 +17,7 @@ small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -30,7 +31,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from qualify import recipe, report, runs, u2_dataset  # noqa: E402
+from qualify import capture, recipe, report, runs, u2_dataset  # noqa: E402
 from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
 from interface.test_output import TestOutput  # noqa: E402
@@ -392,6 +393,28 @@ class Qualifier:
                 self.say(f"{section}: {block['state']}" + (f", not green: {bad}" if bad else ""))
         self.checkpoint()
 
+    # -- the capture smoke ------------------------------------------------------------------------------------
+    def run_capture_smoke(self) -> None:
+        """One streamed capture flight judged through Group 2's deliveries; images exist only on streamed flights."""
+        smoke = self.level.capture
+        root = self.output.runs / smoke.directory
+        if self.args.dry_run:
+            self.say("would run (inline, in this environment): " + " ".join(shlex.quote(a) for a in capture.cli_argv(smoke, root)))
+            self.say(f"would export Option A (with the U2 package) and Option B from the archive, run each delivery's shipped "
+                     f"validator and the U2 validator, and expect {smoke.pairs} pairs per option over {smoke.steps} steps")
+            return
+        self.status["levels"]["capture"] = {"state": "incomplete", "name": smoke.name}
+        self.checkpoint()
+        self.say(f"capture smoke: {smoke.steps} steps at cadence {smoke.cadence} on {smoke.gpu_slices} slices "
+                 f"({smoke.gpu_minutes} min budget), {smoke.pairs} pairs per option")
+        record = capture.run(smoke, root, self.tree, execute=self.execute, log_dir=self.output.logs)
+        record["judgement"] = capture.judge(record, smoke)
+        record["state"] = "green" if record["judgement"]["green"] else ("incomplete" if record["judgement"].get("incomplete") else "red")
+        (root / "capture.json").write_text(json.dumps(record, indent=1, allow_nan=False), encoding="utf-8")
+        self.status["levels"]["capture"] = record
+        self.say(f"capture smoke: {record['state']}" + ("; ".join([""] + record["judgement"]["reasons"]) if record["judgement"]["reasons"] else ""))
+        self.checkpoint()
+
     # -- all ------------------------------------------------------------------------------------------------
     def run(self) -> int:
         self.say(f"tree {self.tree} head {self.identity['head']} branch {self.status['branch']} "
@@ -418,6 +441,8 @@ class Qualifier:
                 self.run_cli()
             if self.level.flights:
                 self.run_flights()
+            if self.level.capture:
+                self.run_capture_smoke()
         if self.args.dry_run:
             self.say("dry run complete; nothing was submitted")
             return 0
