@@ -524,8 +524,9 @@ Scripted teacher for a training label. Its optional copied label goes to a separ
 
 Each native package contains its own manifest/contract, per-episode streams and validation tools.
 `flight_records/` copies the available original CSV/JSON/JSONL/SQLite files, including telemetry, episode
-summaries, gate and configuration; those originals remain in place. `photos_index.json` records external
-photo locations and whether retained pairs exist. It does not duplicate image pixels: moving this package
+summaries, gate and configuration; those originals remain in place, and JSON copies have workstation paths
+reduced to basenames (the original's hash is kept as `source_sha256`). `photos_index.json` records photo
+locations relative to each capture root and whether retained pairs exist. It does not duplicate image pixels: moving this package
 alone does not move its photos. Headless exports can have complete numerical records and no images.
 
 `u2_validation.validate_package()` routes actual native packages to `u2_native_validation`, checks

@@ -18,6 +18,7 @@ import time
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.environment.definitions import PHASE_NAMES
 from interface.group2.component_gt import capture_file_fields
+from interface.group2.delivery_export import portable_paths
 from interface.group2.u2_native_validation import (
     NATIVE_SCHEMA, NATIVE_COMMAND_COLUMNS, NATIVE_OBS_COLUMNS, NATIVE_EVENT_TYPES,
 )
@@ -49,12 +50,12 @@ class U2FlightRecorder:
         self.root = Path(root)
         if self.root.exists() and any(self.root.iterdir()):
             raise FileExistsError(f"U2 output already contains files: {self.root}")
-        self.mission = _plain(asdict(mission) if is_dataclass(mission) else mission)
+        self.mission = portable_paths(_plain(asdict(mission) if is_dataclass(mission) else mission))
         self.dt_s = float(self.mission["dt_s"])
         if not math.isfinite(self.dt_s) or self.dt_s <= 0:
             raise ValueError("U2 requires a positive finite control step")
         self.run_id = str(run_id)
-        self.source_metadata = _plain(source_metadata or {})
+        self.source_metadata = portable_paths(_plain(source_metadata or {}))
         self.artifacts = []
         self.photos_index = None
         self.root.mkdir(parents=True, exist_ok=True)
@@ -116,7 +117,7 @@ class U2FlightRecorder:
             raise ValueError("U2 teacher labels must be normalized six-axis actions")
         if self.source_metadata.get("purpose") == "dagger_sampling" and teacher is None:
             raise ValueError("DAgger handoff requires the actual queried teacher label")
-        context = _plain({key: value for key, value in inputs.items() if key != "observation"})
+        context = portable_paths(_plain({key: value for key, value in inputs.items() if key != "observation"}))
         # Serialization now freezes nested tensors/arrays before the engine can change their storage.
         json.dumps(context, allow_nan=False)
         if phase is None and "flight_phase" in context:
@@ -238,7 +239,8 @@ class U2FlightRecorder:
         self.closed = True
 
     def attach_artifacts(self, source_dir, capture_roots=()):
-        """Copy completed original records, and index external photos without moving records or embedding images."""
+        """Copy completed original records with JSON host paths reduced to basenames, and index external photos
+        relative to their roots without moving records or embedding images."""
         if self.closed or self.artifacts or self.photos_index is not None:
             raise RuntimeError("Attach flight artifacts once, before closing the handoff")
         source = Path(source_dir).resolve(strict=True)
@@ -251,9 +253,10 @@ class U2FlightRecorder:
             if not resolved.is_relative_to(source):
                 raise ValueError("Flight artifact link escapes the source directory")
             target = destination / path.name
-            shutil.copyfile(resolved, target)
-            self.artifacts.append({"path": target.relative_to(self.root).as_posix(), "source": str(path),
-                                   "sha256": sha256_file(target), "bytes": target.stat().st_size})
+            portable = _portable_copy(resolved, target)
+            self.artifacts.append({"path": target.relative_to(self.root).as_posix(), "source": path.name,
+                                   "source_sha256": sha256_file(resolved), "sha256": sha256_file(target),
+                                   "bytes": target.stat().st_size, "portable": portable})
         roots = capture_roots.items() if isinstance(capture_roots, dict) else (
             (Path(path).name, path) for path in capture_roots)
         index = {"schema": "group3-external-photo-index-v1", "images_embedded": False, "capture_available": False,
@@ -262,7 +265,7 @@ class U2FlightRecorder:
             if not value:
                 continue
             root = Path(value).resolve()
-            index["roots"].append({"kind": str(kind), "path": str(root), "exists": root.is_dir()})
+            index["roots"].append({"kind": str(kind), "path": root.name, "exists": root.is_dir()})
             if not root.is_dir():
                 continue
             paths = sorted(set(root.rglob("frame.json")) | set(root.rglob("metadata.json")))
@@ -273,7 +276,7 @@ class U2FlightRecorder:
                     continue
                 if not path.resolve().is_relative_to(root):
                     continue
-                item = {"kind": str(kind), "metadata_path": str(path), "exists": path.is_file()}
+                item = {"kind": str(kind), "metadata_path": path.relative_to(root).as_posix(), "exists": path.is_file()}
                 try:
                     record = json.loads(path.read_text(encoding="utf-8"))
                     if not isinstance(record, dict):
@@ -292,8 +295,8 @@ class U2FlightRecorder:
                         if not candidate.is_relative_to(root) or not candidate.is_file():
                             candidate = path.parent / filename
                         exists = candidate.is_file() and candidate.resolve().is_relative_to(root)
-                        item["images"].append({"renderer": field, "path": str(candidate),
-                                               "recorded_reference": reference, "exists": exists,
+                        item["images"].append({"renderer": field, "path": candidate.relative_to(root).as_posix(),
+                                               "recorded_reference": portable_paths(reference), "exists": exists,
                                                "bytes": candidate.stat().st_size if exists else None,
                                                "sha256": sha256_file(candidate) if exists else None})
                 except (OSError, ValueError, TypeError) as exc:
@@ -394,6 +397,30 @@ def _plain(value):
     if isinstance(value, Path):
         return str(value)
     return value
+
+
+def _portable_copy(source, target):
+    """Copy one record; JSON/JSONL host paths become basenames. Return whether the copy differs from the original.
+
+    A record that does not parse is copied byte for byte (the shipped validator then names it), so a stray file
+    never turns a complete handoff into a failed one.
+    """
+    suffix = source.suffix.lower()
+    if suffix in (".json", ".jsonl"):
+        try:
+            text = source.read_text(encoding="utf-8")
+            values = [json.loads(text)] if suffix == ".json" else [
+                json.loads(line) for line in text.split("\n") if line.strip()]
+        except ValueError:
+            values = portable = None
+        else:
+            portable = portable_paths(values)
+        if values is not None and portable != values:
+            body = json.dumps(portable[0], indent=2) if suffix == ".json" else "\n".join(map(json.dumps, portable))
+            target.write_text(body + "\n", encoding="utf-8")
+            return True
+    shutil.copyfile(source, target)
+    return False
 
 
 def _vector(value, length):

@@ -112,8 +112,8 @@ applying the row-vector matrices of `calibration.json` to column vectors (you in
 - `semantic_segmentation.png` uses Group 2's Factory colours with its `class_mapping.json`.
 - Passing the validators establishes format, identity and continuity, not flight-gate success or Group 2 acceptance;
   `flight_records/gate.json` inside a U2 package carries the flight's own verdict.
-- An Option A delivery that embeds a U2 package still carries workstation paths inside that package's own records
-  (`u2/<id>/flight_records/*.json`); hand the U2 side over as the trajectory dataset until the recorder is updated.
+- A U2 package names no workstation path: JSON copies under `flight_records/` have host paths reduced to basenames
+  (the original's hash is kept as `source_sha256`), and `photos_index.json` is relative to each capture root.
 
 ## 5. Where to look in the code
 

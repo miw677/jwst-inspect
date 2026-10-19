@@ -11,6 +11,7 @@ import pytest
 import torch
 
 from autonomous.environment.definitions import FreeFlyerConfig
+from interface.group2.delivery_validation import HOST_PATH_ROOTS
 from interface.group2.u2_recording import U2FlightRecorder
 from interface.group2.u2_native_validation import consume_native, validate_native_package
 from interface.group2.u2_validation import (
@@ -375,6 +376,65 @@ def test_full_record_attachment_preserves_originals_and_only_indexes_retained_ph
     assert not report.failed, report.text()
     with pytest.raises(RuntimeError):
         recorder.attach_artifacts(records)
+
+
+def test_package_names_no_host_paths_and_keeps_original_record_hashes(tmp_path):
+    from dataclasses import asdict
+
+    mission = dict(asdict(FreeFlyerConfig()), asset_baseline={"root": "/data/shared/assets/baseline"})
+    recorder = U2FlightRecorder(tmp_path / "u2", run_id="run-1", mission=mission, source_metadata={
+        "backend": "cpu_test", "runtime": {"kit_portable_root": "/data/shared/kit"},
+        "scene": {"source_contract": {"inspector": {"asset_usd": "/data/shared/assets/inspector.usd"}}}})
+    recorder.begin_episode(1, 20, _state(), "approach")
+    action = torch.tensor([[.2, 0, 0, 0, 0, 0]])
+    for k in range(2):
+        recorder.record_action(1, 20, k, dict(_inputs(), scene_usd="/data/shared/assets/scene.usd"), action)
+        recorder.after_step(k + 1, action, _row(k + 1, phase="hold"))
+    recorder.end_episode(True)
+    records = tmp_path / "original"
+    records.mkdir()
+    for name, value in (("manifest.json", {"arguments": {"out_dir": "/data/scratch/u/run"},
+                                           "gate_path": "/data/scratch/u/run/gate.json"}),
+                        ("status.json", {"image_root": "/data/scratch/u/img"})):
+        (records / name).write_text(json.dumps(value))
+    (records / "telemetry.csv").write_text("step,x\n1,35\n")
+    captures = tmp_path / "auto_capture"
+    directory = captures / "episode_a/step_0"
+    directory.mkdir(parents=True)
+    (directory / "frame.json").write_text(json.dumps({"frame_id": 0, "episode_id": 1, "control_step": 0,
+                                                      "realtime_rgb": "/data/scratch/u/img/rgb_rt.png"}))
+    (directory / "rgb_rt.png").write_bytes(b"photo RT")
+    (directory / "rgb_pt.png").write_bytes(b"photo PT")
+    recorder.attach_artifacts(records, {"auto_capture": captures})
+    recorder.close()
+    for path in recorder.root.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            assert not [token for token in HOST_PATH_ROOTS if token in text], path
+    assert (records / "telemetry.csv").read_bytes() == (recorder.root / "flight_records/telemetry.csv").read_bytes()
+    manifest = json.loads((recorder.root / "manifest.json").read_text())
+    entries = {item["source"]: item for item in manifest["flight_records"]}
+    assert set(entries) == {"manifest.json", "status.json", "telemetry.csv"}
+    copy = recorder.root / "flight_records/manifest.json"
+    assert entries["manifest.json"]["portable"] is True
+    assert entries["manifest.json"]["source_sha256"] == sha256_file(records / "manifest.json")
+    assert entries["manifest.json"]["sha256"] == sha256_file(copy)
+    assert entries["manifest.json"]["bytes"] == copy.stat().st_size
+    assert entries["telemetry.csv"]["portable"] is False
+    assert entries["telemetry.csv"]["source_sha256"] == entries["telemetry.csv"]["sha256"]
+    assert json.loads(copy.read_text()) == {"arguments": {"out_dir": "run"}, "gate_path": "gate.json"}
+    index = json.loads((recorder.root / "photos_index.json").read_text())
+    assert index["roots"][0]["path"] == captures.name
+    assert index["captures"][0]["metadata_path"] == "episode_a/step_0/frame.json"
+    images = index["captures"][0]["images"]
+    assert all(image["exists"] and not Path(image["path"]).is_absolute() and (captures / image["path"]).is_file()
+               for image in images)
+    assert images[0]["recorded_reference"] == "rgb_rt.png"
+    report = validate_native_package(recorder.root)
+    assert not report.failed, report.text()
+    assert manifest["source_metadata"]["runtime"]["kit_portable_root"] == "kit"
+    episode = json.loads((recorder.root / "episode_0001/episode.json").read_text())
+    assert episode["resolved_config"]["mission"]["asset_baseline"]["root"] == "baseline"
 
 
 def test_dagger_teacher_queries_are_a_separate_restricted_stream(tmp_path):
