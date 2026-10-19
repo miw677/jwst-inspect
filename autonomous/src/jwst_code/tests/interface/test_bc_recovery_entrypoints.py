@@ -219,7 +219,8 @@ def test_native_resume_skips_completed_case_and_rejects_changed_inputs(tmp_path,
 
     settings = example_settings(scene='simple')
     settings.update(case_checkpoints=True)
-    cases = settings['scenarios'][:2]
+    # Teacher-search cases end on task completion and run only in GPU batches; the process runner flies ordinary cases.
+    cases = [{key: value for key, value in case.items() if key != 'end_on_completion'} for case in settings['scenarios'][:2]]
     output = tmp_path / 'flights'
     calls, groups = [], []
 

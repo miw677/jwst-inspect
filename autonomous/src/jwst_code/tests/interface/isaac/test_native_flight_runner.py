@@ -117,8 +117,10 @@ def test_current_workflow_u2_choice_overrides_model_history(tmp_path, enabled, d
         })
 
     arguments = ('--bc-dagger-teacher-config', 'teacher.json') if dagger else ()
+    # Teacher-search cases end on task completion and run only in GPU batches; the process runner flies ordinary cases.
+    cases = [{key: value for key, value in case.items() if key != 'end_on_completion'} for case in settings['scenarios']]
     NativeFlightRunner(settings, execute=execute, runtime_args=arguments, u2_handoff=enabled).run(
-        tmp_path / 'flight', {}, settings['scenarios'])
+        tmp_path / 'flight', {}, cases)
 
 
 @pytest.mark.parametrize('option', ['optionB', 'both'])
@@ -164,7 +166,8 @@ def test_case_checkpoints_keep_original_native_process_grouping(tmp_path, monkey
 
     settings = example_settings(scene='simple')
     settings['case_checkpoints'] = True
-    cases = settings['scenarios'][:3]
+    # Teacher-search cases end on task completion and run only in GPU batches; the process runner flies ordinary cases.
+    cases = [{key: value for key, value in case.items() if key != 'end_on_completion'} for case in settings['scenarios'][:3]]
     if variable_budget:
         cases = [{**case, 'base_steps': case['base_steps'] + 100 * index} for index, case in enumerate(cases)]
     commands = []
