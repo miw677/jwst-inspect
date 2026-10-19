@@ -257,6 +257,11 @@ def test_portable_records_name_no_host_paths_but_keep_prim_paths(tmp_path):
     assert frame["scene"]["source_contract"]["surface_survey"]["registry_sha256"] == "cd" * 32
     assert frame["source_camera_prim"] == "/World/envs/env_0/Inspector/InspectionCamera"
     assert portable_paths({"a": ["/tmp/x/y.png", "/World/Prim", 3]}) == {"a": ["y.png", "/World/Prim", 3]}
+    # A path inside a command line or a message, and a path used as a key, are reduced too; prim paths and URLs are not.
+    assert portable_paths("--/app/w=1 --portable-root /home/u/.cache/isaac/group1 --/x=2") == "--/app/w=1 --portable-root group1 --/x=2"
+    assert portable_paths('saved to "/data/scratch/u/run/gate.json", then /World/Target stayed') == 'saved to "gate.json", then /World/Target stayed'
+    assert portable_paths({"/data/shared/assets/a.usd": 1, "/World/A": 2}) == {"a.usd": 1, "/World/A": 2}
+    assert portable_paths("https://example.org/data/x and 1.5e-3 and v/data/not-a-root") == "https://example.org/data/x and 1.5e-3 and v/data/not-a-root"
 
 
 def test_duplicate_and_running_sources_are_rejected_before_publication(tmp_path):
