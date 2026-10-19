@@ -3017,3 +3017,36 @@ adds coverage; actual camera observations and final arrival/Hover evidence remai
 
 `SurfaceSurvey.last_measured` distinguishes actual empty observations from cadence gaps. Measured,
 reached, zero-progress views retain the existing per-visit failure feedback; new commands reset it.
+
+## Qualification tool, Group 2 deliveries and session close (2026-10-19)
+
+The `qualify/` package is the team's acceptance recipe as one command (`launchers/run_qualify.py`, class `Qualifier`). Every
+external call goes through `execute`, so `tests/qualify/` runs the whole flow against a fake scheduler whose flights are real
+recorder outputs. Guide: `qualify/README.md`.
+
+| Owner / entry | Responsibility |
+| --- | --- |
+| `recipe.Flight`, `recipe.SMOKES`, `recipe.SMOKE_EXPECTATIONS` | One bounded flight (scene, seed, abort, extra launcher arguments); the eight capability smokes and what each must record. |
+| `recipe.Campaign`, `recipe.CAMPAIGNS`, `recipe.segment_campaigns` | A capability at the gate's scale: the 100 seeds per scene with one feature on; the nine regional campaigns are generated per family. |
+| `recipe.CaptureSmoke`, `recipe.CAPTURE_SMOKE`, `recipe.Level` | The capture smoke's settings (400 steps, cadence 10, both options, U2 handoff, 2 slices, 45 min); what each level runs. |
+| `recipe.u2_export_flights` | The gate's flights of one scene with `--u2-handoff` added. |
+| `baseline.load_baseline`, `build_pointer`, `compare_additive_schema` | The pointer with per-run hashes; byte identity first, the known additive-schema projection second. |
+| `runs.read_run`, `judge_flight`, `judge_smoke`, `campaign_metrics`, `u2_reasons` | Read a run directory; judge a gate flight, a smoke, a flight with the export on; the metrics a campaign compares. |
+| `slurm.Slurm.submit` / `states` / `wait` | Submit (waiting a minute and retrying on the QOS submit cap), read `sacct`, poll until terminal. |
+| `slurm.FLIGHT_WRAPPER`, `write_flight_wrapper`, `flight_job` | The generated per-flight script: measures wall and VRAM, reads completion from `status.json`, clears its run directory on `SLURM_RESTART_COUNT`; `--open-mode=append`. |
+| `slurm.startup_abort`, `read_measure`, `write_plan` | The Isaac startup-abort signature (exit 134, no `status.json`, under a minute); the measure file; the plan the batch flights carry. |
+| `capture.cli_argv`, `cli_environment`, `run`, `layout`, `read_archive`, `export_commands`, `validator_commands`, `counts`, `judge` | The capture smoke: drive the CLI without the driver's `SLURM_*` variables, find the archives, read pairs and timing, export A (with the U2 package) and B, run the shipped validators, judge pairs, validators and manifest bytes per pair. |
+| `u2_dataset.assemble`, `camera_record`, `shared_inputs`, `private_path_hits`, `reproduce_record` | The trajectory dataset: episode files per flight, `camera.json`, `index.csv`, data card, `REPRODUCE.json`; the private-path scan. |
+| `report.verdict`, `finalize`, `render_summary`, `publish` | GREEN / RED / INCOMPLETE / MEASURED; the Markdown summary; the small files copied to the team folder. |
+| `Qualifier.fly`, `fly_gate_set`, `refly_startup_aborts`, `run_flights`, `run_campaign`, `run_u2_export`, `run_capture_smoke` | Submit through the window; the measurement flights then the batch set; one recorded re-fly per startup abort; the three run modes and the capture smoke. |
+
+Group 2 deliveries and the U2 package, changes of 2026-10-18/19:
+
+| Owner / entry | Responsibility |
+| --- | --- |
+| `capture_delivery._scene_identity` | The manifest entry keeps the scene without its source contract, named by SHA-256; the full record stays in `frame.json`. |
+| `delivery_export.portable_paths`, `EMBEDDED_HOST_PATH` | A host path becomes its basename whether it is a whole value, embedded in a longer string or a dictionary key; prim paths and URLs untouched. |
+| `u2_recording.U2FlightRecorder.attach_artifacts`, `_portable_copy` | Flight-record copies are path-portable for JSON/JSONL and byte-identical otherwise; each entry carries `source`, `source_sha256`, `sha256`, `bytes`, `portable`; the photo index is relative to each capture root. |
+| `flight_tasks.FlightTasks.control("close_session")` | On a running session: latch the close and stop the flight cooperatively; cancel the job only for an idle or starting worker. |
+| `cli_runtime._await_session_close`, `CLOSE_WAIT_S` | `--wait` returns when the session has left its open states (30 min cap). |
+| `task_storage.default_output_root`, `SCRATCH_ROOT` | `/data/scratch/<user>/jwst_output` only when `/data/scratch` exists; otherwise `<project>/output`. |

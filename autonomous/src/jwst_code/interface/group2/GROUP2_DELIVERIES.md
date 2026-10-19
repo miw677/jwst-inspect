@@ -12,6 +12,9 @@ need a camera-enabled flight on the workstation, the third comes from any flight
 Group 3's trajectory dataset for rendering (`python -m launchers.run_qualify --u2-export jwst`, see `qualify/README.md`)
 is a set of U2 packages' episode files for the 100 gate seeds with a `camera.json`; it needs no camera-enabled flight.
 
+Every level-3 qualification of the code flies this path once (the capture smoke, `qualify/capture.py`): a short streamed flight,
+both exports and the three validators above. A change that would break what you receive turns the team's verdict red before it merges.
+
 ## Run it yourself from the shared clone
 
 Every account in the `jwst` group can read Group 3's shared checkout, `/data/groups/autonomous/jwst_inspect`, which is
@@ -33,7 +36,7 @@ cd /data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code
   steps; 800 pairs over 8,000 steps, allow three hours with `--gpu-time-limit 180`), then the export and the
   validators of section 2.
 - **Limits that shape a run** (as the scheduler reports them): 6 GPU slices per account at once (a flight takes 2),
-  12 running and 24 submitted jobs, 96 GB of memory across your running GPU jobs; `interactive` jobs under one hour
+  12 running and 24 submitted jobs, 96 GB of memory across your running GPU jobs; `interactive` jobs up to three hours
   need no GPU plan, and the tool writes the plan its batch flights need from its own measurement flight. Run one
   100-seed dataset at a time per account. A job preempted by someone else's interactive session restarts itself.
 - **If something is red**: the run's `reports/summary.md` names the flight and the reason; send Group 3 the run

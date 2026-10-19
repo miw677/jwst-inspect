@@ -200,9 +200,25 @@ for the separate format and native runtime results.
 
 `python -m launchers.run_qualify --level 3` runs the team's acceptance recipe on this checkout (the test suite,
 the unified CLI driven as a member would, the nine gate flights compared with the recorded baseline hashes in
-`qualify/baseline.json`, and one smoke per optional capability or alternative configuration) and writes `latest.json` and a summary; the
-small files are published to `/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder.
-See `qualify/README.md` and HOW_TO_USE.md section 2.9.
+`qualify/baseline.json`, one smoke per optional capability or alternative configuration, and the capture smoke that
+flies the Group 2 image path once) and writes `latest.json` and a summary; the small files are published to
+`/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder. `--campaign <name>` measures one
+capability at the gate's scale and `--u2-export <scene>` assembles a trajectory dataset for Group 2.
+See `qualify/README.md` and HOW_TO_USE.md section 2.10.
+
+## Qualification and the Group 2 path (2026-10-16 to 2026-10-19)
+
+Fourteen merge requests landed on `main` between `3ad89ae` and `8f0e083`, each qualified GREEN on its own head before the
+merge. The baseline moved to `baseline-2026-10-16` on `3ad89ae`. The qualification tool gained `--u2-export <scene>`
+(the gate's seeds as a trajectory dataset for Group 2), nine regional campaigns (`segment-all`, `segment-<family>`)
+with regional metrics, a submit-cap retry, a flight wrapper that restarts a requeued flight clean, one recorded re-fly
+after an Isaac startup abort, and the capture smoke at the end of level 3 (a streamed flight through the CLI, both
+delivery exports and the three shipped validators). On the Group 2 side the live archive's `manifest.json` names the
+scene contract by digest (dense captures no longer slow down with every saved pair), `portable_paths` also reduces
+paths embedded in strings and keys, the U2 package copies flight records path-portable with `source_sha256`, and a
+session close on a running worker is latched and stopped cooperatively instead of cancelled, with the CLI's `--wait`
+returning when the worker has left. `default_output_root` falls back to `output/` on a Linux machine without
+`/data/scratch`. `interface/group2/GROUP2_DELIVERIES.md` gained "Run it yourself from the shared clone".
 
 ## New version contributions
 

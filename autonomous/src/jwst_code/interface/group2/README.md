@@ -1,7 +1,8 @@
 # Group 2 Data Interface
 
 > How to produce, export, validate and read these deliveries, with both pose conventions side by side:
-> [GROUP2_DELIVERIES.md](GROUP2_DELIVERIES.md) (2026-10-16).
+> [GROUP2_DELIVERIES.md](GROUP2_DELIVERIES.md) (2026-10-19), including "Run it yourself from the shared clone" for Group 2's own
+> accounts; ready-made trajectory datasets for the three scenes are at `/data/groups/autonomous/runs/datasets/`.
 
 ## Option A / Option B capture output — 2026-10-15
 

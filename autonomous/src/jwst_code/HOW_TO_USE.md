@@ -1007,6 +1007,11 @@ at runtime, the search still saves its measured winner and records `importance_e
 only the importance summary is empty. This recovery does not replace the startup dependency check.
 Do not add another Python environment's `site-packages` (for example Python 3.11) to Isaac Python 3.12.
 
+Three scheduler facts (2026-10-19). The plan gate exempts `interactive` GPU requests up to 180 minutes; longer ones need a
+measured plan in `--comment`. The CLI started inside a non-`cpu` Slurm allocation without GPU shards refuses to start
+("Current allocation has no verified GPU shard budget"): run it from a login shell, or unset the `SLURM_*` variables
+in a driver script. A streamed flight cannot start while a learning job (a BC pipeline) runs on the same account.
+
 ### 2.8 Saved results and task IDs
 
 Dashboard and CLI share **`/data/scratch/<user>/jwst_output/`**. Windows SSH launches keep results on the
@@ -1234,9 +1239,11 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
-python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (~5 h)
+python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
+python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)
+python -m launchers.run_qualify --u2-export jwst     # the gate's seeds with the U2 handoff on, assembled as a trajectory dataset for Group 2
 ```
 
 Outputs land in `/data/scratch/<you>/jwst_output/test/<UTC time>_qualify_<head>_<id>/`.
@@ -1448,8 +1455,9 @@ Solar continues using the pinned v3 background; optional external orbital forces
 
 ## Producing a Group 2 delivery
 
-Images are captured only on a streamed flight. One command flies, captures both options and the U2 package, and
-closes the session when the flight ends; the exporter then makes the portable copy and ships a validator with it:
+Images are captured only on a streamed flight. One command flies, captures both options and the U2 package, asks the
+worker to close once the flight's deliverables are finalised and returns when it has left; the exporter then makes the
+portable copy and ships a validator with it (every level-3 qualification flies this path once as the capture smoke):
 
 ```bash
 python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait
@@ -1458,7 +1466,8 @@ python tools/delivery_validation.py <new>/A
 ```
 
 The folder layout, the dataset roles, the two pose conventions and the conversion between them are in
-[Group 2 deliveries](interface/group2/GROUP2_DELIVERIES.md).
+[Group 2 deliveries](interface/group2/GROUP2_DELIVERIES.md), which also tells Group 2's own accounts how to run the export and the capture
+from the shared clone ("Run it yourself").
 
 ## One-shot photos and automatic image folders
 
