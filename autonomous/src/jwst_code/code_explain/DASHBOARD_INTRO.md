@@ -38,7 +38,7 @@ Full formulas, output fields, migration and capture limits: [Segment NBV guide](
 Dashboard and native Isaac share Manual flight & camera direction, Lighting and Camera & capture groups.
 They sit after Scene and before Controller. Both send the same commands to the active worker.
 Start/Pause/Resume follows session state. Stop saves one flight and leaves Live Isaac open;
-Close session & release GPU closes Isaac and releases its GPU job, while the Dashboard API stays open.
+Close session & release GPU closes Isaac and releases its GPU job, while the Dashboard API stays open. Since 2026-10-19 a session that is still flying is not cancelled: the flight stops at its next control boundary, the capture archive and the U2 package are closed, and the worker exits by itself; an idle worker's job is released at once.
 Start can launch another session without logging in again. Each subsequent Start creates a new saved run.
 Automated BC batches remain separate and reject manual takeover. See HOW_TO_USE for CLI control.
 
@@ -114,7 +114,8 @@ click **Start run** again. It does not release that live session's GPU or stop t
 To close everything:
 
 1. Click **Close session & release GPU** for a live flight, and **Cancel job** for active learning jobs.
-   Wait for their recorded status. You can use Close session even before pressing Stop.
+   Wait for their recorded status. You can use Close session even before pressing Stop: the flight then stops
+   cooperatively, its deliverables are closed, and the worker exits.
 2. Press **Ctrl+C** in PowerShell to close the tunnel.
 3. In the same window, run this to shut down the separate Dashboard API:
 
@@ -332,7 +333,7 @@ The Abort and Hover buttons **change their labels depending on what the inspecto
 | **Continue inspection**        | Hovering                                    | Leave the hover point and continue the same episode.                                                                                         |
 | **Start run / Pause / Resume** | Depends on the run state                    | Start the flight, pause the simulation or carry on.                                                                                          |
 | **Stop & keep results**        | During a flight                             | Save and end this flight. Live Isaac stays ready for another Start; the API stays open. |
-| **Close session & release GPU** | While a live session exists | Close Isaac and release its GPU job. The Dashboard API stays open; Start can launch another session. |
+| **Close session & release GPU** | While a live session exists | Ask Isaac to close: an idle worker's job is released at once; a flying one stops cooperatively and exits once its capture archive and U2 package are closed. The Dashboard API stays open; Start can launch another session. |
 
 **Hover holds the inspector in place while time, steps, pictures and scores keep going. Pause freezes the simulation.** You can't use Hover or Abort while paused. Once you're inspecting again, you can use them again without losing the episode history.
 

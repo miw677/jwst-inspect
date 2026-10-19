@@ -543,6 +543,16 @@ the same report. An invalid prerequisite stops dependent checks; report order an
 nominal and temporal-dropout cases are deliberately synthetic. Normal Dashboard/CLI flight export never
 calls this generator or injects those faults into a real flight.
 
+#### Finishing a streamed flight (2026-10-19)
+
+The order at the end of a flight matters for Group 2's deliveries. `run_inspection` returns and the recorder publishes
+`status.json` with `state: completed`; only then does `_IsaacFlightRun.close` close the capture storage (the episode's
+`manifest.json` and tables are final), copy the flight's records into the U2 package and finalise it (`attach_artifacts`,
+then `close`, which hashes every package file and every indexed image: minutes for a dense capture). A session close
+requested while the worker is still in that window is latched and the flight stopped cooperatively; the worker exits by
+itself at the end (`FlightTasks.control`). Cancelling the job there left the package unfinalised and the archive
+`incomplete` (2026-10-19). The CLI's `--wait` therefore returns only when the session has left (`_await_session_close`).
+
 ### 3.4 GPU worker ownership
 
 `interface/workstation_backend.py` submits each GPU job. Live jobs reserve stream ports with `StreamLease`,
@@ -624,6 +634,11 @@ handoff tree. Scripted/BC flight measurements include the enabled recording cost
 numerical training samples do not generate it.
 
 Route-dependent control/configuration/stream files may also appear. New runs do not need a separate `logs/` folder for numerical flight history: that history is `metrics/telemetry.csv`. The managed API's own service files live under `service/api/` (legacy `.service/` is still readable); standalone Slurm logs may be outside the run root.
+
+A qualification session (`launchers.run_qualify`) lands under `<output root>/test/<UTC time>_qualify_<head>[_<campaign>]_<id>/`
+with `reports/` (`latest.json`, `summary.md`, plans), `runs/<flight>/` (each a flight's metrics directory; `smoke-capture/` holds the
+capture smoke's own output root, exports and `capture.json`; `dataset/` the assembled trajectory dataset of an export run), `logs/`
+and `tmp/`; the small files are copied to `/data/groups/autonomous/runs/qualify/<head>[_campaign-<name>|_u2-export-<scene>]/`.
 
 ### 4.2 How the two numerical CSVs relate
 

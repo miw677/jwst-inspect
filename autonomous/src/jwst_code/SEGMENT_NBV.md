@@ -375,6 +375,17 @@ to background; the extra 255 ID mask preserves the distinction for an explicitly
 No Group 2 files or pinned dependency versions were changed. This validates format compatibility, not model
 training, image-to-pose navigation, defect localization or R2P performance.
 
+## Measured at the gate's scale (2026-10-19)
+
+The qualification tool flies the regional module on the gate's 100 seeds: `python -m launchers.run_qualify --campaign segment-all`
+and `--campaign segment-<family>` for each of the eight families (continuous flights with the family selected), reporting the
+regional metrics (visits requested and completed, visit coverage, per-family sample coverage, pointing) against the reference
+runs with bootstrap intervals. Evidence folders: `/data/groups/autonomous/runs/qualify/<head>_campaign-segment-<name>/`; the
+first complete set is on `95e3abc` and `28bcdf6` (2026-10-17 to 10-19): zero safety events and every abort complete in all nine,
+a single family completes its fresh visit on nominal flights, the eight-family tour reaches about two families in the episode
+budget. Level 3 also flies one `smoke-segment`. The tool's guide: `qualify/README.md`; the index entry: `code_explain/WHERE_TO_LOOK_AI_read.md`
+"Optional regional module".
+
 ## Code ownership
 
 | Owner | Files and reuse |
