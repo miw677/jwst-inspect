@@ -148,6 +148,19 @@ def test_close_cancels_owned_allocation_but_not_borrowed(manager):
     assert any(call[0][0] == "scancel" for call in manager.calls)
 
 
+def test_close_during_a_running_flight_stops_it_and_lets_the_worker_finish(manager):
+    """The worker closes the U2 package and the capture archive after the flight's status says completed; a cancel
+    there leaves them unfinalized, so a running worker is asked to stop and exits by itself."""
+    session, args, config = make_session(manager.root)
+    session.publish("running")
+    manager.control(read_json(Path(args.out_dir).parent / "comparison.json")["id"], "close_session")
+    assert session.closing()
+    assert not any(call[0][0] == "scancel" for call in manager.calls)
+    session.publish("idle")
+    manager.control(read_json(Path(args.out_dir).parent / "comparison.json")["id"], "close_session")
+    assert any(call[0][0] == "scancel" for call in manager.calls)
+
+
 @pytest.mark.parametrize('initial_option,next_option,initial_history,next_history,next_scene', [
     pytest.param('optionA', 'optionB', False, True, 'jwst', id='enable-history'),
     pytest.param('optionB', 'both', True, False, 'jwst', id='disable-history'),

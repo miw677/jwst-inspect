@@ -13,6 +13,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.run_config import apply_to_args
+from interface.flight_session import SESSION_OPEN
 from interface.flight_tasks import FlightTasks, TERMINAL as FLIGHT_FINISHED
 from interface.learning_tasks import FINISHED, STAGES, LearningTasks
 from interface.learning_requests import SETTINGS, estimate_learning_time, prepare_learning_request
@@ -292,8 +293,10 @@ def execute_cli(argv, *, config=None):
         code = _watch(tasks if learning else manager, result["id"], learning=learning)
         if not learning and resolved.get("stream") and not args.get("keep_session"):
             # A streamed worker stays up for another flight, holding its GPU slices until the time limit, unless
-            # the session is closed; an unattended capture flight has nobody to close it.
+            # the session is closed; an unattended capture flight has nobody to close it. The worker finalizes the
+            # flight's deliverables after the flight's status says completed, so the close is awaited, not assumed.
             _print({"id": result["id"], "close_session": manager.control(result["id"], "close_session")})
+            _print({"id": result["id"], "session": _await_session_close(manager, result["id"])})
         return code
     state = result["state"] if learning else result["children"][0]["state"]
     return 2 if state in (FINISHED | FLIGHT_FINISHED) - {"completed"} else 0
@@ -629,6 +632,20 @@ def _print_learning_allocation(request):
         settings = request["settings"]
         print(f"DAgger: {settings['dagger_rounds']} rounds, up to {settings['dagger_epochs']} retraining epochs "
               "per round. Stage 3 --epochs is independent.", file=sys.stderr)
+
+
+CLOSE_WAIT_S = 1800   # a dense capture's U2 package hashes every saved image before the worker exits
+
+
+def _await_session_close(manager, run_id, *, timeout_s=CLOSE_WAIT_S):
+    """Return the session's state once the worker has left (closed, failed) or, at the timeout, its current state."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        manager.poll()
+        state = manager.get(run_id).get("session", {}).get("state")
+        if state is None or state not in SESSION_OPEN or time.monotonic() > deadline:
+            return state or "closed"
+        time.sleep(5)
 
 
 def _watch(owner, task_id, *, learning):

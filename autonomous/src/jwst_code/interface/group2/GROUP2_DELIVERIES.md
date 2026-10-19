@@ -28,8 +28,9 @@ scripted inspection for 2,000 steps (200 s of simulation), captures an RT/PT pai
 cadence; 1, 10, 50 or 100), renders the semantic ground truth for Option B after each RT frame, and writes the U2
 package. Nobody needs to watch the stream. Measured on 2026-10-16: 20 pairs in 168 s of capture, about 8.8 s per pair
 at 2464×2056 with 128 path-traced samples per pixel; the whole run returned after 11 minutes. With `--wait` the CLI
-closes the streamed session when the flight ends; without it, or with `--keep-session`, the worker stays up for
-another flight until you close it (`--cancel <run id>`) or its time limit ends.
+asks the worker to close once the flight and its deliverables (the capture archive, the U2 package) are finalized, and
+returns when the worker has left; without it, or with `--keep-session`, the worker stays up for another flight until
+you close it (`--cancel <run id>`) or its time limit ends.
 
 Where it lands (`/data/scratch/<you>/jwst_output/` unless `JWST_OUTPUT_ROOT` says otherwise):
 
