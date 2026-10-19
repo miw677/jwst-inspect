@@ -12,6 +12,33 @@ need a camera-enabled flight on the workstation, the third comes from any flight
 Group 3's trajectory dataset for rendering (`python -m launchers.run_qualify --u2-export jwst`, see `qualify/README.md`)
 is a set of U2 packages' episode files for the 100 gate seeds with a `camera.json`; it needs no camera-enabled flight.
 
+## Run it yourself from the shared clone
+
+Every account in the `jwst` group can read Group 3's shared checkout, `/data/groups/autonomous/jwst_inspect`, which is
+kept at the team's `main`. Nothing below writes into it: results land in your own scratch,
+`/data/scratch/<you>/jwst_output/`. From a workstation shell:
+
+```bash
+source /data/shared/env/IsaacLab/env_isaaclab/bin/activate
+cd /data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code
+```
+
+- **Trajectories to render from** (no camera, no images): `python -m launchers.run_qualify --u2-export jwst --no-publish`
+  flies the 100 gate seeds (80 nominal, 20 with an injected abort at step 600) with the U2 handoff on and assembles
+  the dataset at `/data/scratch/<you>/jwst_output/test/<time>_qualify_<head>_<id>/dataset/` (episode files per flight,
+  `camera.json` with the inspector camera's mount and intrinsics, `index.csv`, a data card). About an hour; `simple`
+  and `roman` work the same way. `--no-publish` keeps the tool from copying its evidence into Group 3's team folder,
+  which your account cannot write. Ready-made copies for jwst and simple: `/data/groups/autonomous/runs/datasets/`.
+- **Images**: the command in section 1, with `--set capture.cadence_steps=10` for a dense set (one pair every ten
+  steps; 800 pairs over 8,000 steps, allow three hours with `--gpu-time-limit 180`), then the export and the
+  validators of section 2.
+- **Limits that shape a run** (as the scheduler reports them): 6 GPU slices per account at once (a flight takes 2),
+  12 running and 24 submitted jobs, 96 GB of memory across your running GPU jobs; `interactive` jobs under one hour
+  need no GPU plan, and the tool writes the plan its batch flights need from its own measurement flight. Run one
+  100-seed dataset at a time per account. A job preempted by someone else's interactive session restarts itself.
+- **If something is red**: the run's `reports/summary.md` names the flight and the reason; send Group 3 the run
+  folder's path. The tool's own guide is `qualify/README.md`.
+
 ## 1. Produce the images
 
 Images are captured only on a **streamed** flight: with streaming off the configuration switches capture off, so a
