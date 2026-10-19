@@ -137,7 +137,8 @@ class FlightTasks:
             return self.get(run_id)
 
     def control(self, run_id, command, **parameters):
-        """Share flight/session commands; Stop is cooperative, while Close cancels owned allocations."""
+        """Share flight/session commands; Stop is cooperative. Close cancels an idle or starting worker's allocation;
+        a worker that is flying, or finalizing a finished flight's deliverables, is asked to stop and exits by itself."""
         if command not in CONTROL_COMMANDS:
             raise ValueError("Invalid control command")
         with self.lock:
@@ -154,8 +155,15 @@ class FlightTasks:
                 if command == "close_session":
                     if parameters:
                         raise ValueError("Close session has no parameters")
-                    if read_session(folder).get("state") in SESSION_OPEN:
+                    session_state = read_session(folder).get("state")
+                    if session_state in SESSION_OPEN:
                         FlightControl.request(folder, command)
+                        if session_state == "running":
+                            # The U2 package and the capture archive are closed after the flight's own status says
+                            # completed (minutes for a dense capture: every saved image is hashed); a cancel here left
+                            # them unfinalized (2026-10-19). The flight stops cooperatively and the worker exits at the end.
+                            FlightControl.request(folder, "stop")
+                            continue
                     else:
                         FlightControl.request(folder, "stop")
                     if not self.backend.request_preparation_stop(child) and child.get("job_id"):

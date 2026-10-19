@@ -183,6 +183,8 @@ def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tm
 
     class Manager:
         backend = SimpleNamespace(enable_existing_allocation=lambda: None)
+        # After the close request the worker is still finalizing the flight's deliverables, then it leaves.
+        session_states = iter(['running', 'running', 'closed'])
 
         def poll(self):
             pass
@@ -192,7 +194,10 @@ def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tm
 
         def get(self, run_id):
             assert run_id == 'run-1'
-            return {'children': [{'state': 'completed', 'status': {'state': 'completed'}, 'stream_host': None, 'signal_port': None}]}
+            item = {'children': [{'state': 'completed', 'status': {'state': 'completed'}, 'stream_host': None, 'signal_port': None}]}
+            if ('run-1', 'close_session') in calls:
+                item['session'] = {'state': next(self.session_states, 'closed')}
+            return item
 
         def control(self, run_id, command, **parameters):
             calls.append((run_id, command))
@@ -204,7 +209,10 @@ def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tm
     argv = ['--output', str(tmp_path), '--controller', 'scripted', '--mode', mode, '--wait'] + (['--keep-session'] if keep else [])
     assert cli.execute_cli(argv) == 0
     assert (('run-1', 'close_session') in calls) is closes
-    assert ('"close_session"' in capsys.readouterr().out) is closes
+    out = capsys.readouterr().out
+    assert ('"close_session"' in out) is closes
+    # --wait returns only once the worker has left: the session is polled until it reads closed.
+    assert ('"session": "closed"' in out) is closes
 
 
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
