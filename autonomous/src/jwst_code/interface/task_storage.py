@@ -21,17 +21,20 @@ TASK_TIMEZONE = ZoneInfo("America/New_York")
 FLIGHT_LABEL = r"(?:scripted|ppo|bc)_(?:headless|webrtc)"
 LEARNING_LABEL = r"bc_(?:optimize|collect|train|dagger|validate|pipeline)"
 RECORD_NAMES = {"flight": "comparison.json", "learning": "request.json"}
+SCRATCH_ROOT = Path('/data/scratch')  # Exists on the lab workstation only.
 
 
 def default_output_root(project_root=None, *, environ=None):
-    """Share one personal output root; honor explicit legacy overrides without moving their contents."""
+    """Share workstation scratch, else the project's output; honor legacy overrides without moving their contents."""
     environment = os.environ if environ is None else environ
     override = next((environment[name] for name in ('JWST_OUTPUT_ROOT', 'JWST_DASHBOARD_ROOT', 'JWST_CLI_ROOT')
                      if environment.get(name)), None)
     if override:
         return override
+    if sys.platform == 'linux' and os.path.isdir(SCRATCH_ROOT):
+        return str(SCRATCH_ROOT / current_user() / 'jwst_output')
     project = Path(project_root) if project_root else Path(__file__).resolve().parents[1]
-    return f'/data/scratch/{current_user()}/jwst_output' if sys.platform == 'linux' else str(project / 'output')
+    return str(project / 'output')
 
 
 def group2_run_paths(root, run_id, controller='scripted', *, option='optionA'):

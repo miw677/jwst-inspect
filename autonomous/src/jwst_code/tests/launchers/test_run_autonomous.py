@@ -55,15 +55,16 @@ def test_headless_capture_is_disabled_and_model_is_not_faked():
 
 
 @pytest.mark.parametrize("account", ["hzhang", "another_member"])
-def test_native_output_uses_current_account_and_preserves_explicit_override(monkeypatch, account):
+def test_native_output_uses_current_account_and_preserves_explicit_override(monkeypatch, tmp_path, account):
     """Direct native startup shares the CLI/Dashboard root instead of writing into common source."""
     from interface import cli_runtime, task_storage
 
     monkeypatch.setattr(task_storage, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(task_storage, "current_user", lambda: account)
+    monkeypatch.setattr(task_storage, "SCRATCH_ROOT", tmp_path)  # Stand-in for the workstation's /data/scratch
     for name in ("JWST_OUTPUT_ROOT", "JWST_DASHBOARD_ROOT", "JWST_CLI_ROOT"):
         monkeypatch.delenv(name, raising=False)
-    expected = f"/data/scratch/{account}/jwst_output"
+    expected = str(tmp_path / account / "jwst_output")
     assert build_parser().parse_args([]).out_dir == expected == cli_runtime.default_cli_output_root()
     monkeypatch.setenv("JWST_OUTPUT_ROOT", "/custom/personal-results")
     assert build_parser().parse_args([]).out_dir == "/custom/personal-results"
