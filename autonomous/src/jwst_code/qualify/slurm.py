@@ -255,3 +255,16 @@ def read_measure(out_dir: Path) -> dict[str, Any] | None:
         return json.loads((out_dir / "qualify_measure.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+STARTUP_ABORT_EXIT = 134      # SIGABRT out of Isaac Sim before the first step; about one flight in 700
+STARTUP_ABORT_WALL_S = 60
+
+
+def startup_abort(measure: dict[str, Any] | None) -> bool:
+    """True when a flight died in the Isaac startup abort: the launcher left with exit 134 within a minute and the run
+    never wrote status.json, so nothing of the flight exists to judge and nothing about the code was tested."""
+    if not measure:
+        return False
+    return (int(measure.get("launcher_exit") or 0) == STARTUP_ABORT_EXIT and measure.get("state") == "missing"
+            and int(measure.get("wall_s") or 0) < STARTUP_ABORT_WALL_S)

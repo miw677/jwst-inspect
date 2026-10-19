@@ -20,6 +20,7 @@ import argparse
 import os
 import re
 import shlex
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -36,7 +37,7 @@ from interface.test_output import TestOutput  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
     BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
-    flight_job, read_measure, run_command, tests_job_argv, write_flight_wrapper, write_plan,
+    flight_job, read_measure, run_command, startup_abort, tests_job_argv, write_flight_wrapper, write_plan,
 )
 
 PYTEST_TAIL = re.compile(r"(?:(?P<failed>\d+) failed, )?(?P<passed>\d+) passed")
@@ -114,7 +115,9 @@ class Qualifier:
             "schema": report.STATUS_SCHEMA, "branch": args.branch or self.identity["branch"], "level": args.level,
             "full": args.full, "identity": self.identity, "baseline": self.baseline["baseline"],
             "started_at": report.utc_now(), "output_root": str(self.root), "levels": {}, "verdict": "INCOMPLETE",
+            "retries": {},
         }
+        self.retries: dict[str, dict] = self.status["retries"]
 
     # -- helpers --------------------------------------------------------------------------------------------
     def say(self, message: str) -> None:
@@ -206,6 +209,30 @@ class Qualifier:
                 self.say(f"{len(jobs)}/{len(flights)} flights submitted, {len(queue)} to go")
         return jobs
 
+    def refly_startup_aborts(self, flights, jobs, *, partition, time_limit, comments=None, timeout_s=4 * 3600) -> dict[str, str]:
+        """Re-fly, once, each flight whose attempt died in the Isaac startup abort (launcher exit 134 within a minute, no
+        status.json): a known runtime fault, about one flight in 700, that says nothing about the code under test. The
+        first attempt's job and measure stay in ``status["retries"]``; a flight is never re-flown twice."""
+        if self.args.dry_run:
+            return {}
+        retry = []
+        for flight in flights:
+            measure = read_measure(self.output.runs / flight.directory)
+            if flight.name in self.retries or not startup_abort(measure):
+                continue
+            self.retries[flight.name] = {"first_job": jobs.get(flight.name), "first_measure": measure,
+                                         "reason": "Isaac startup abort (launcher exit 134 before the first step)"}
+            shutil.rmtree(self.output.runs / flight.directory, ignore_errors=True)
+            retry.append(flight)
+        if not retry:
+            return {}
+        self.say("re-flying once after an Isaac startup abort: " + ", ".join(f.name for f in retry))
+        new_jobs = self.fly(retry, partition=partition, time_limit=time_limit, comments=comments, timeout_s=timeout_s)
+        jobs.update(new_jobs)
+        self.checkpoint()
+        self.wait(list(new_jobs.values()), timeout_s=timeout_s)
+        return new_jobs
+
     def read_flights(self, flights, jobs, *, smoke=False) -> dict:
         if self.args.dry_run:
             return {"state": "skipped", "runs": {f.name: {"job_id": jobs.get(f.name), "judgement": {"green": True, "reasons": [], "byte_identical": None}, "summary": {}, "measure": None} for f in flights}}
@@ -215,7 +242,7 @@ class Qualifier:
             judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
             records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
                                     "judgement": judgement, "measure": read_measure(self.output.runs / flight.directory),
-                                    "metrics": runs.campaign_metrics(reading)}
+                                    "metrics": runs.campaign_metrics(reading), "retry": self.retries.get(flight.name)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
 
@@ -251,6 +278,7 @@ class Qualifier:
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
         self.checkpoint()
         self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        self.refly_startup_aborts(reach, jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME, timeout_s=2 * 3600)
         block = self.read_flights(reach, jobs)
         comments = self.plans_from(reach, block, jobs)
         rest = [f for f in rest if f.scene in comments]
@@ -260,6 +288,8 @@ class Qualifier:
         self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
         self.checkpoint()
         self.wait(list(rest_jobs.values()), timeout_s=timeout_h * 3600)
+        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                                  timeout_s=timeout_h * 3600)
         all_jobs = {**jobs, **rest_jobs}
         self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
         return all_jobs
@@ -320,6 +350,7 @@ class Qualifier:
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
         self.checkpoint()
         self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        self.refly_startup_aborts(reach, jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME, timeout_s=2 * 3600)
         block = self.read_flights(reach, jobs)
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
         self.checkpoint()
@@ -338,6 +369,10 @@ class Qualifier:
         self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
         self.checkpoint()
         self.wait(list(rest_jobs.values()) + list(smoke_jobs.values()), timeout_s=(12 if self.args.full else 3) * 3600)
+        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                                  timeout_s=(12 if self.args.full else 3) * 3600)
+        self.refly_startup_aborts(list(self.level.smokes), smoke_jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME,
+                                  timeout_s=3 * 3600)
         # (c) the drift check on the smoke that asks for it, then judge everything
         for flight in self.level.smokes:
             if flight.drift_check and not self.args.dry_run:
