@@ -37,6 +37,10 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
     finished = set()
     last_poll = 0.
     step = 0
+    # Stage 1 search cases end once the whole task is complete. The host assessment decides from recorded rows, so
+    # rows are flushed every step while such a case is in the batch; the end step never depends on batch neighbours.
+    end_on_completion = [bool(plan["scenarios"][0].get("end_on_completion")) for plan in plans]
+    flush_rows = 1 if any(end_on_completion) else 32
 
     def flush():
         """Bulk transfer numeric fields, then feed unchanged CPU recorders and assessment accumulators."""
@@ -107,16 +111,17 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
             status = torch.stack((done, scheduler.invalid_command), dim=1).cpu().numpy()
             if status[:, 1].any():
                 raise RuntimeError("Scheduled batch command rejected or overlapped an unfinished maneuver")
-            if len(buffer) >= 32 or status[:, 0].any():
+            if len(buffer) >= flush_rows or status[:, 0].any():
                 flush()
-            for index in status[:, 0].nonzero()[0]:
-                index = int(index)
-                scheduler.finish(index, True)
+            ended = [int(index) for index in status[:, 0].nonzero()[0]]
+            completed = [index for index in range(count) if end_on_completion[index] and index not in finished
+                         and index not in ended and hooks[index].assessment.task_complete]
+            for index in ended + completed:
+                scheduler.finish(index, True, task_complete=index in completed)
                 hooks[index].scenario_scheduler = scheduler.reference[index]
                 hooks[index].end_episode(True)
-                budget = scheduler.reference[index].budget_status()
-                writers[index].flight_budgets["1"] = budget
-                writers[index].end_episode(reason=budget["failure_reason"])
+                writers[index].flight_budgets["1"] = scheduler.reference[index].budget_status()
+                writers[index].end_episode(reason=scheduler.reference[index].end_reason)
                 result = writers[index].finish(state="completed")
                 recorded_controller = (SimpleNamespace(policy_cfg=policies[index])
                                        if hasattr(controller, "policy_cfg") else controller)
@@ -124,8 +129,11 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                 if hasattr(hooks[index], "close"):
                     hooks[index].close("completed")
                 finished.add(index)
-            if status[:, 0].any() and retire_rows is not None:
-                retire_rows(torch.as_tensor(status[:, 0].nonzero()[0], device=device, dtype=torch.long), state)
+            if ended + completed:
+                rows = torch.as_tensor(ended + completed, device=device, dtype=torch.long)
+                if retire_rows is not None:
+                    retire_rows(rows, state)
+                done[rows] = True
             active &= ~done
     finally:
         # Retain valid buffered steps even when native physics, stop, or assessment fails.

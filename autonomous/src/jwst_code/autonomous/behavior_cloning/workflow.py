@@ -57,7 +57,9 @@ def artifact_reference(kind, directory):
             raise ValueError("Teacher physics profile changed; optimize and qualify a new Group 1 teacher")
     if kind == "dataset":
         manifest = read_json(path / "manifest.json")
-        if (manifest.get("schema") not in ("jwst-bc-demonstrations-v1", "jwst-bc-demonstrations-v2")
+        # Torch-free selection pre-check; p2_dataset.stored_input_layout is the authority at load time.
+        if (manifest.get("schema") not in ("jwst-bc-demonstrations-v1", "jwst-bc-demonstrations-v2",
+                                           "jwst-bc-demonstrations-v3")
                 or manifest.get("status") != "completed"):
             raise ValueError("Select a completed BC demonstration dataset")
         if sum(bool(ep.get("qualified") and ep.get("completed")) for ep in manifest.get("episodes", [])) < 3:
@@ -117,7 +119,7 @@ def describe_learning_workload(task, *, stage, inputs=None):
         if batch_size > 1 and execution['flight_backend'] != 'gpu_batch':
             raise ValueError('Parameter batch size greater than one requires the GPU batch flight backend')
         if execution['flight_backend'] == 'gpu_batch':
-            from autonomous.behavior_cloning.p1_automl_search import validate_settings
+            from autonomous.behavior_cloning.p1_automl_search import validate_settings, validation_policies
             study = validate_settings(study)
             capacity = min(execution['batch_environments'],
                            max(batch_size * len(study['scenarios']), len(study['validation_scenarios'])))
@@ -125,7 +127,8 @@ def describe_learning_workload(task, *, stage, inputs=None):
             batches = (math.ceil(len(study['scenarios']) / capacity)
                        + math.ceil((study['budget'] - 1) / batch_size)
                        * math.ceil(batch_size * len(study['scenarios']) / capacity)
-                       + 2 * math.ceil(len(study['validation_scenarios']) / capacity))
+                       + validation_policies(study['budget'])
+                       * math.ceil(len(study['validation_scenarios']) / capacity))
             return {'kind': 'simulation', 'description': 'Stage 1 GPU physics batches with independent task loops',
                     'independent_units': 1, 'max_workers': 1, 'config': config, 'recording': False,
                     'full_steps': config['episode_length_steps'], 'unit_factor': batches,
@@ -162,7 +165,7 @@ def describe_learning_workload(task, *, stage, inputs=None):
                              'epochs': options['dagger_epochs'], 'rounds': options['dagger_rounds'],
                              'episodes': units, 'full_steps': config['episode_length_steps'],
                              'parameters': {key: report[key] for key in
-                                 ('hidden_sizes', 'batch_size', 'learning_rate', 'history_steps', 'weight_decay')}})
+                                 ('hidden_sizes', 'batch_size', 'learning_rate', 'weight_decay')}})
             identity.update(dagger_rounds=options['dagger_rounds'], dagger_episodes=units,
                             dagger_epochs=options['dagger_epochs'])
         else:
@@ -177,9 +180,7 @@ def describe_learning_workload(task, *, stage, inputs=None):
     config['capture']['enabled'] = False
     if execution['flight_backend'] == 'gpu_batch':
         from autonomous.behavior_cloning.flight_cases import selected_scenarios
-        from autonomous.behavior_cloning.p2_collect_demonstrations import (
-            COLLECTION_HISTORY_STEPS, demonstration_scenarios,
-        )
+        from autonomous.behavior_cloning.p2_collect_demonstrations import demonstration_scenarios
         from autonomous.environment.parameter_settings import MISSION_PARAMETER_NAMES
 
         settings = read_json(teacher / 'settings.json')
@@ -196,15 +197,13 @@ def describe_learning_workload(task, *, stage, inputs=None):
                 for index, case in enumerate(cases):
                     case['recovery_perturbation'] = {'enabled': bool(index % 2), 'seed': case['seed'] + 700000}
                 scenarios.extend(cases)
-            history = COLLECTION_HISTORY_STEPS
         else:
             scenarios = selected_scenarios(options['seed'] + (700000 if stage == 'dagger' else 500000),
                                            names, units, episode_steps=config['episode_length_steps'])
             parameters = {key: value for key, value in parameters.items() if key in MISSION_PARAMETER_NAMES}
-            history = read_json(model / 'training_report.json').get('history_steps', COLLECTION_HISTORY_STEPS)
         capacity = min(execution['batch_environments'], len(scenarios))
-        # The batch profiler executes complete maneuver plans. Do not multiply maneuver duration a
-        # second time; remaining factors count replacement rounds, DAgger rounds and policy comparisons.
+        # The batch profiler flies shortened plans without maneuvers and scales them to the full base budget;
+        # remaining factors count replacement rounds, DAgger rounds and policy comparisons.
         if stage == 'collect':
             batch_factor = 3
         elif stage == 'dagger':
@@ -220,7 +219,7 @@ def describe_learning_workload(task, *, stage, inputs=None):
         return {'kind': 'bc_flight_batch', 'description': 'BC native GPU batch with production policy and recording',
             'independent_units': 1, 'max_workers': 1, 'case_count': units,
             'config': config, 'parameters': parameters, 'limits': limits, 'scenarios': scenarios,
-            'history_steps': history, 'recording': recording, 'batch_environments': capacity,
+            'recording': recording, 'batch_environments': capacity,
             'full_steps': config['episode_length_steps'], 'unit_factor': math.ceil(units / capacity) * batch_factor,
             'identity': identity, **extra}
     return {'kind': 'simulation', 'description': 'Independent episode lanes; adaptive stages retain their ordering',

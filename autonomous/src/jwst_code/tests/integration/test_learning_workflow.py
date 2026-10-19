@@ -117,7 +117,7 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
     args = build_parser().parse_args([
         "--scene-source", "simple", "--flight-experiment", str(plan_path), "--run-id", "fixture",
         "--out-dir", str(tmp_path / "metrics"), "--bc-dataset-dir", str(tmp_path / "dataset"),
-        "--bc-history-steps", "2", "--gate-min-episodes", "1",
+        "--gate-min-episodes", "1",
     ])
     args.device, args.backend = "cpu", "explicit_test_double"
     if collection or compensated:
@@ -144,7 +144,7 @@ def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
     assert manifest['admission_policy'] == ('safe_demonstrations' if collection else 'flight_qualification')
     assert manifest["provenance"]["source_sha256"]["autonomous/controllers/scripted_controller.py"]
     with np.load(tmp_path / "dataset/episode_00001.npz") as shard:
-        np.testing.assert_allclose(shard["features"][:, 44:62], torch.cat(frames[:len(applied)]).numpy())
+        np.testing.assert_allclose(shard["inputs"][:, 0:18], torch.cat(frames[:len(applied)]).numpy())
         np.testing.assert_allclose(shard["actions"], torch.cat(applied).numpy())
         assert shard["phases"][0] == int(MissionPhase.INSPECT)
         assert shard["phases"][1] == int(MissionPhase.HOVER)

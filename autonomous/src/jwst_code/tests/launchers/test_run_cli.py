@@ -260,6 +260,24 @@ def test_live_manual_command_forwards_json_without_launching(monkeypatch, tmp_pa
         cli.execute_cli(["--command", "manual", "--run-id", task_id, "--command-params", "[]", "--dry-run"])
 
 
+@pytest.mark.parametrize("flags,expected", [
+    (["fill_brightness=1.75"], {"fill_brightness": 1.75}),
+    (["fill_negative_x_brightness=0.5"], {"fill_negative_x_brightness": .5}),
+    (["fill_brightness=1", "fill_positive_z_brightness=1.5"],
+     {"fill_brightness": 1., "fill_positive_z_brightness": 1.5}),
+])
+def test_live_lighting_cli_preserves_group_and_direction_arguments(monkeypatch, tmp_path, flags, expected):
+    calls = []
+    task_id = "20261002_1200_scripted_headless_1234"
+    manager = SimpleNamespace(control=lambda *args, **kwargs: calls.append((args, kwargs)) or {"ok": True})
+    monkeypatch.setattr(cli, "FlightTasks", lambda *args, **kwargs: manager)
+    arguments = ["--output", str(tmp_path), "--command", "lighting", "--run-id", task_id]
+    for flag in flags:
+        arguments += ["--command-arg", flag]
+    assert cli.execute_cli(arguments) == 0
+    assert calls == [((task_id, "lighting"), expected)]
+
+
 def teacher(directory, *, continuous=False, scenarios=None):
     """Qualified metadata fixture, with no claim of measured native physics."""
     options = {"scene": "simple", "continuous": continuous}
@@ -610,7 +628,8 @@ def test_authored_study_init_resume_and_estimate(tmp_path, capsys):
     preview = json.loads(capsys.readouterr().out)
     assert preview["study_output"] == str(path) and preview["time_budget"]["scene"] == "simple"
     assert preview["resume"] is True
-    assert preview["time_budget"]["stages"]["optimize"]["work_units"] == 3 * 1000 * (2 * 4 + 2 * 8)
+    # Two search sets x four cases, plus held-out validation of the baseline and both candidates (8 cases each).
+    assert preview["time_budget"]["stages"]["optimize"]["work_units"] == 3 * 1000 * (2 * 4 + 3 * 8)
     assert preview["effective_flight_config"]["continuous"] is False
     with pytest.raises(ValueError, match="authored study"):
         cli.execute_cli(["--resume-study", str(path), "--trials", "10", "--dry-run"])

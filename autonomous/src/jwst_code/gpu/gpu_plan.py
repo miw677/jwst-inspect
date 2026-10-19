@@ -80,9 +80,11 @@ def workload_source_fingerprint(project, workload):
         learning += {
             'optimize': ['p1_automl_search.py', 'batch_flight.py', 'automl_settings.py'],
             'collect': ['p2_collect_demonstrations.py'],
-            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
-            'dagger': ['p4_dagger.py', 'p3_train.py'],
-            'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
+            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py', 'feedback_probes.py',
+                      'expert_relabel.py'],
+            'dagger': ['p4_dagger.py', 'p3_train.py', 'feedback_probes.py', 'expert_relabel.py'],
+            'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py',
+                         'feedback_probes.py', 'expert_relabel.py'],
         }.get(stage, [])
         if stage in ('optimize', 'collect', 'dagger', 'validate'):
             learning += ['batch_flight.py', 'batch_hooks.py']

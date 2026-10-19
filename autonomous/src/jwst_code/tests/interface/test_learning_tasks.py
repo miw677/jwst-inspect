@@ -7,7 +7,8 @@ from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.workflow import artifact_reference, verify_reference
 from interface.learning_tasks import LearningTasks, assessment_allocations, scenario_episode_previews
 from interface.learning_results import (
-    optimization_summary, training_summary, artifact_episode_plans, comparison_maneuver_outcomes,
+    feedback_gate_summary, optimization_summary, training_summary, artifact_episode_plans,
+    comparison_maneuver_outcomes,
 )
 from interface.learning_requests import SETTINGS, prepare_learning_request, validate_learning_settings
 from autonomous.behavior_cloning import workflow as worker
@@ -212,8 +213,10 @@ def test_initial_exploration_is_automatic_and_fits_total_budget(budget, explorat
 
 
 def test_collection_internal_settings_replace_old_manual_preferences():
-    options = validate_learning_settings({'episodes': 12, 'history_steps': 16, 'collection_rounds': 10})
-    assert options['history_steps'] == 4 and options['collection_rounds'] == 3
+    options = validate_learning_settings({'episodes': 12, 'collection_rounds': 10})
+    assert options['collection_rounds'] == 3 and 'history_steps' not in options
+    with pytest.raises(ValueError, match='Unknown learning settings'):
+        validate_learning_settings({'history_steps': 16})
 
 
 def test_hidden_training_patience_is_fixed_at_fifteen():
@@ -304,7 +307,6 @@ def test_training_summary_tracks_provisional_and_final_selection(tmp_path):
     assert summary['status'] == 'flight_selected' and summary['trial'] == 1
     rows = {row['name']: row for row in summary['rows']}
     assert rows['hidden_width']['selected'] == 256
-    assert rows['history_steps']['choices'] == [4, 8, 16, 32]
     assert rows['weight_decay']['choices'] == [0, .0001, .001]
     assert rows['learning_rate']['step'] == .0001
     assert training_summary(tmp_path, selection=selection, comparison={'qualified': True})['status'] == 'flight_validated'
@@ -313,13 +315,53 @@ def test_training_summary_tracks_provisional_and_final_selection(tmp_path):
     assert summary['status'] == 'flight_selection_failed' and all(row['selected'] is None for row in summary['rows'])
 
 
+def test_training_summary_follows_the_feedback_gate_and_the_search_receipt(tmp_path):
+    """The lowest action error does not win when its feedback gate failed; the receipt's selection is shown."""
+    from autonomous.behavior_cloning.automl_settings import training_space
+
+    space = training_space()
+    parameters = {name: item['value'] for name, item in space.items()}
+    trials = [dict(index=0, state='completed', parameters=parameters, validation_mse=.01, best_epoch=9,
+                   feedback_gate='failed'),
+              dict(index=1, state='completed', parameters={**parameters, 'hidden_width': 256}, validation_mse=.02,
+                   best_epoch=12, feedback_gate='passed')]
+    receipt = {'state': 'running', 'settings': {'space': space}, 'trials': trials}
+    atomic_json(tmp_path / 'automl_search.json', receipt)
+    summary = training_summary(tmp_path)
+    assert summary['status'] == 'best_observed' and summary['trial'] == 1
+    receipt.update(state='completed', selected=1)
+    atomic_json(tmp_path / 'automl_search.json', receipt)
+    summary = training_summary(tmp_path)
+    assert summary['status'] == 'training_selected' and summary['trial'] == 1
+    assert {row['name']: row['selected'] for row in summary['rows']}['hidden_width'] == 256
+    trials[1]['feedback_gate'] = 'failed'
+    receipt.update(state='failed', selected=None)
+    atomic_json(tmp_path / 'automl_search.json', receipt)
+    summary = training_summary(tmp_path)
+    assert summary['status'] == 'training_gate_failed' and summary['trial'] is None
+    atomic_json(tmp_path / 'training_report.json', {'hidden_sizes': [64], 'best_validation_recorded_mse': .004, 'splits': {
+        'train': {'relabelled': {'kept': 10}}, 'validation': {'relabelled': {'kept': 2}}}, 'feedback_sensitivity': {
+        'status': 'failed', 'failures': ['velocity_x_+0.01mps force: gain median 0.0100 outside (0.6, 1.4)'],
+        'skipped_probes': ['range_-0.10m force (12 unsaturated rows)']}})
+    assert training_summary(tmp_path)['feedback_gate'] == {
+        'status': 'failed', 'failed': True,
+        'failures': ['velocity_x_+0.01mps force: gain median 0.0100 outside (0.6, 1.4)'],
+        'skipped_probes': ['range_-0.10m force (12 unsaturated rows)']}
+    summary = training_summary(tmp_path)
+    assert summary['relabelled_rows'] == {'train': 10, 'validation': 2} and summary['validation_recorded_mse'] == .004
+    assert feedback_gate_summary({'status': 'not_evaluated', 'failures': ['only 12 inspection rows']}) == {
+        'status': 'not_evaluated', 'failed': False, 'failures': ['only 12 inspection rows'], 'skipped_probes': []}
+    assert feedback_gate_summary(None) is None
+
+
 def test_legacy_model_summary_does_not_invent_missing_search_ranges(tmp_path):
-    atomic_json(tmp_path / 'training_report.json', {'hidden_sizes': [64, 64], 'history_steps': 2,
+    atomic_json(tmp_path / 'training_report.json', {'hidden_sizes': [64, 64],
                 'learning_rate': .0003, 'batch_size': 128, 'weight_decay': 0, 'best_validation_mse': .2})
     summary = training_summary(tmp_path)
     assert summary['status'] == 'saved_model'
     assert all(row['initial'] is None and row['range'] is None and row['choices'] is None for row in summary['rows'])
-    assert {row['name']: row['selected'] for row in summary['rows']}['history_steps'] == 2
+    assert {row['name']: row['selected'] for row in summary['rows']}['hidden_width'] == 64
+    assert summary['feedback_gate'] is None and summary['relabelled_rows'] is None
 
 
 def test_collection_progress_includes_live_batch_without_double_counting(manager, monkeypatch):
@@ -542,8 +584,9 @@ def test_worker_always_invokes_automl_with_all_training_dimensions(tmp_path, mon
     atomic_json(request, {"settings": {}, "stages": ["train"], "inputs": {"dataset": reference}})
     result = worker.run_workflow(request, validate_settings=validate_learning_settings, services=services())
     assert len(calls) == 1 and calls[0][1]["device"] == "cuda:0"
-    from autonomous.behavior_cloning.automl_settings import training_space
-    assert len(training_space(calls[0][1]["space"])) == 6
+    from autonomous.behavior_cloning.automl_settings import TRAINING_PARAMETERS, training_space
+    assert set(training_space(calls[0][1]["space"])) == set(TRAINING_PARAMETERS) == {
+        "learning_rate", "hidden_width", "hidden_layers", "batch_size", "weight_decay"}
     assert calls[0][1]["trials"] == SETTINGS["training_trials"]
     assert result["completed_stages"] == ["train"] and result["state"] == "completed"
     assert result["artifacts"]["model"]["path"] == str(tmp_path / "train")

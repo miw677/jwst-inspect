@@ -756,7 +756,7 @@ def test_parallel_demonstration_merge_remains_loadable_and_rejects_modified_shar
     assert len(manifest['parallel_sources']) == 2
     for index, source in enumerate(sources):
         _, original = load_demonstrations(source)
-        np.testing.assert_array_equal(episodes[index * 2]['features'], original[0]['features'])
+        np.testing.assert_array_equal(episodes[index * 2]['inputs'], original[0]['inputs'])
     entry = read_json(sources[0] / 'manifest.json')['episodes'][0]
     (sources[0] / entry['file']).write_bytes(b'broken fixture')
     with pytest.raises(ValueError, match='hash changed'):
@@ -772,7 +772,8 @@ def test_native_parallel_cases_preserve_order_and_use_bounded_cache_slots(tmp_pa
     from autonomous.behavior_cloning.p1_automl_search import example_settings
     from tests.helpers import recorder, row
     settings = example_settings(scene='simple')
-    cases = settings['scenarios']
+    # Search cases end on task completion; the process runner flies only full-budget cases.
+    cases = [{key: value for key, value in case.items() if key != 'end_on_completion'} for case in settings['scenarios']]
     if variable_budget:
         cases = [{**case, 'collection': True, 'episode_steps': 12000 + index * 1000}
                  for index, case in enumerate(cases)]
@@ -852,8 +853,7 @@ def test_dagger_profile_exercises_learner_teacher_recording_and_numerical_retrai
     from autonomous.behavior_cloning import p3_train
 
     clock, commands, trained = [0.0], [], []
-    parameters = {'hidden_sizes': [64, 64], 'batch_size': 32, 'learning_rate': .001,
-                  'history_steps': 2, 'weight_decay': .0001}
+    parameters = {'hidden_sizes': [64, 64], 'batch_size': 32, 'learning_rate': .001, 'weight_decay': .0001}
     dataset = tmp_path / 'source_dataset'
     prepared = SimpleNamespace(manifest={'episodes': [{'samples': 1000}]})
     monkeypatch.setattr(launcher.time, 'monotonic', lambda: clock[0])
@@ -928,7 +928,7 @@ def test_training_profile_uses_sample_concurrency_for_residency_budget(tmp_path,
     workload = {'kind': 'training', 'dataset': 'fixture', 'seed': 7, 'epochs': 6,
                 'training_memory_workers': 4, 'space': {
                     'batch_size': {'choices': [32, 64]}, 'hidden_width': {'choices': [64]},
-                    'hidden_layers': {'choices': [2]}, 'history_steps': {'choices': [2]},
+                    'hidden_layers': {'choices': [2]},
                     'learning_rate': {'value': .001}, 'weight_decay': {'choices': [.0001]}}}
     launcher.run_measurement_unit(workload, tmp_path)
     assert batches == [32, 64]

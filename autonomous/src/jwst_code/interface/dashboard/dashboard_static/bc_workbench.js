@@ -9,7 +9,7 @@ const descriptions=['Search and qualify a Scripted teacher','Collect varied flig
 const labels={nominal:'Inspection',hover:'Hover / Continue',abort_return:'Abort / Return',combined:'Combined'};
 const terminal=new Set(['completed','failed','cancelled','interrupted','rejected']);
 const palette=['#91cd21','#65a9ff','#e4ae65'];
-const settingsKey='jwst-bc-workbench-v13';
+const settingsKey='jwst-bc-workbench-v14';
 const draftKey='jwst-bc-sources-v1';
 const historyKey='jwst-bc-stage-history-v1';
 const taskKey=task=>task?.history_id||task?.id||'';
@@ -309,7 +309,7 @@ export class BCWorkbench {
     this.$('.bc-toolbar').after(allocation);
     this.stats('optimize',[['Completed sets','0'],['Feasible candidates','—'],['Best evaluation','—']]);
     this.stats('collect',[['Recorded episodes','0'],['Saved demonstrations','0'],['Training samples','0']]);
-    this.stats('train',[['Epoch','—'],['Validation MSE','—'],['Best epoch','—']]);
+    this.stats('train',[['Epoch','—'],['Validation loss','—'],['Best epoch','—']]);
     this.stats('dagger',[['Round','—'],['Phase','—'],['Labelled samples','—']]);
     this.stats('validate',[['Paired scenarios','—'],['BC qualified','—'],['Teacher qualified','—']]);
     this.addChart('optimize','search','Evaluation value','Qualified candidates only · lower is better · baseline = 1.00','set');
@@ -408,7 +408,7 @@ export class BCWorkbench {
       dagger_epochs:100,...newLearningDraft({},structuredClone(settings))};
     this.episodePlans={};this.episodeSources={};this.episodeAdjustments={};
     this.settings.parameter_space={};this.settings.training_space={};this.settings.patience=15;
-    this.settings.collection_rounds=3;this.settings.history_steps=4;delete this.settings.startup_trials;
+    this.settings.collection_rounds=3;delete this.settings.startup_trials;
     this.renderSettings();
     this.renderOptimization();this.renderTraining();this.renderInitialization();this.renderSchedule();this.renderEpisodePlans();this.lock();
   }
@@ -624,8 +624,7 @@ export class BCWorkbench {
       if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}
       if(!this.defaults){
         this.defaults=this.data.settings;let saved={};
-        try{saved=JSON.parse(localStorage.getItem(settingsKey)||localStorage.getItem('jwst-bc-workbench-v12')||
-          localStorage.getItem('jwst-bc-workbench-v10')||'{}');}catch{}
+        try{saved=JSON.parse(localStorage.getItem(settingsKey)||'{}');}catch{}
         this.applySettings(newLearningDraft(this.defaults,saved));
         this.message('Choose a step, or select a saved task in History to continue.');
       }
@@ -719,9 +718,10 @@ export class BCWorkbench {
       if(t.result.feasible&&Number.isFinite(value))best=timed?Math.min(best,value):Math.max(best,value);
       return Number.isFinite(best)?[{x:t.index+1,y:best}]:[];
     });
-    const caption=timed?'Evaluation value':'Historical Policy reward';
+    const scored=trials.some(t=>t.result.family_scores);
+    const caption=scored?'Teacher score':timed?'Evaluation value':'Historical Policy reward';
     this.$('#bc-chart-search').closest('article').querySelector('h4').textContent=caption;
-    this.panel('optimize').querySelector('.bc-stat:last-child span').textContent=timed?'Best evaluation':'Historical reward';
+    this.panel('optimize').querySelector('.bc-stat:last-child span').textContent=scored?'Best score':timed?'Best evaluation':'Historical reward';
     this.updateStats('optimize',[trials.length,feasible.length,Number.isFinite(best)?number(best,3):'—']);
     this.progress('optimize',trials.length,task?.optimize_progress?.settings.budget||task?.settings.trials||this.settings.trials,'sets');
     this.plot('search',[search],[caption]);
@@ -746,9 +746,9 @@ export class BCWorkbench {
     this.updateStats('train',[train?`${train.epoch} / ${train.epochs}`:'—',train?number(train.best_validation_mse,6):'—',train?.best_epoch||'—']);
     if(automl)this.progress('train',automl.trials.filter(t=>['completed','pruned'].includes(t.state)).length,automl.settings.trials,'model trials');
     else this.progress('train',train?.epoch||0,train?.epochs||this.settings.epochs,'epochs');
-    this.plot('loss',[(train?.history||[]).map(h=>({x:h.epoch,y:h.train_mse})),(train?.history||[]).map(h=>({x:h.epoch,y:h.validation.mse}))],['Training','Validation']);
+    this.plot('loss',[(train?.history||[]).map(h=>({x:h.epoch,y:h.train_mse})),(train?.history||[]).map(h=>({x:h.epoch,y:h.validation.scaled_mse??h.validation.mse}))],['Training','Validation']);
     this.panel('train').querySelector('.bc-chart h4').textContent=automl?`${automl.state==='completed'?'Selected model':`Trial ${automl.active_trial||'—'}`} · action prediction error`:'Action prediction error';
-    this.renderRanking('train',(automl?.trials||[]).map(t=>({index:t.index,status:t.state,score:t.validation_mse})),automl?.importance);
+    this.renderRanking('train',(automl?.trials||[]).map(t=>({index:t.index,status:t.state==='completed'&&t.feedback_gate==='failed'?'Gate failed':t.state,score:t.validation_mse})),automl?.importance);
     this.renderTraining();
     task=this.task('dagger');
     const dagger=task?.dagger_progress,round=dagger?.round??0,total=dagger?.rounds??task?.settings.dagger_rounds??this.settings.dagger_rounds;
@@ -810,7 +810,7 @@ export class BCWorkbench {
     const node=this.$('#bc-parameters-train'),catalog=this.data.search_catalog?.training||{};
     const automatic=this.formSettings().training_automl!==false;
     this.$('#bc-training-mode-note').textContent=automatic
-      ?'AutoML searches MLP size, learning rate, batch size, history and weight decay. Each model uses the same data split.'
+      ?'AutoML searches MLP size, learning rate, batch size and weight decay. Each model uses the same data split and must pass the feedback-sensitivity gate.'
       :'Trains one model using the initial parameter values below and the selected maximum epochs. Flight validation remains a separate step.';
     const draft={status:'not_started',rows:Object.entries(catalog).map(([name,item])=>({
       name,label:item.label,initial:item.value,choices:automatic?item.choices:[item.value],
@@ -828,9 +828,10 @@ export class BCWorkbench {
       flight_validated:'Flight-selected model · final validation passed',
       final_validation_failed:'Flight-selected model · final validation failed',
       flight_selection_failed:'No candidate passed development flight qualification',
+      training_gate_failed:'No candidate passed the feedback-sensitivity gate',
       saved_model:'Saved model configuration · flight status not recorded'};
     const status=element('p','bc-selection-state',states[summary.status]||summary.status);
-    if(['final_validation_failed','flight_selection_failed'].includes(summary.status))status.classList.add('bc-error');
+    if(['final_validation_failed','flight_selection_failed','training_gate_failed'].includes(summary.status))status.classList.add('bc-error');
     node.append(status);
     if(summary.path)node.append(element('p','bc-muted bc-path',summary.path));
     if(summary.continuation_parent?.path)node.append(element('p','bc-muted bc-path',
@@ -838,14 +839,17 @@ export class BCWorkbench {
     const dataset=task?.inputs?.dataset?.path||summary.lineage?.dataset?.path;
     if(dataset)node.append(element('p','bc-muted bc-path','Dataset: '+dataset));
     node.append(element('p','bc-muted',summary!==draft?'Read only · values and ranges come from this saved training result.':automatic
-      ?'Read only · all six parameters are searched. Selected values come from recorded results.'
+      ?'Read only · all five parameters are searched. Selected values come from recorded results.'
       :'Read only · one model uses the initial values shown below. Saved values come from recorded results.'));
     const fixed=summary===draft?!automatic:task?.settings.training_automl===false;
     this.renderParameterTable(node,summary.rows,{training:true,fixed});
     if(summary.trial!=null||Number.isFinite(summary.validation_mse)){
       const trial=summary.trial!=null?`Trial ${summary.trial+1}`:'Saved model';
-      node.append(element('p','bc-muted',`${trial} · Validation MSE: ${number(summary.validation_mse,6)} · Best epoch: ${summary.best_epoch??'—'}`));
+      node.append(element('p','bc-muted',`${trial} · Validation loss: ${number(summary.validation_mse,6)} · Best epoch: ${summary.best_epoch??'—'}`));
     }
+    if(summary.relabelled_rows){node.append(element('p','bc-muted',`Teacher-relabelled copies: ${summary.relabelled_rows.train} train / ${summary.relabelled_rows.validation} validation · Recorded-row validation loss: ${number(summary.validation_recorded_mse,6)}`));}
+    if(summary.feedback_gate){const gate=summary.feedback_gate;const line=element('p',gate.failed?'bc-error':'bc-muted',
+      `Feedback-sensitivity gate: ${gate.status}${gate.failures?.length?' · '+gate.failures.slice(0,3).join('; '):''}${gate.skipped_probes?.length?` · ${gate.skipped_probes.length} probes not evaluated`:''}`);node.append(line);}
   }
   renderParameters(node,summary,title,teacher){
     node.replaceChildren(element('h4','',title));
@@ -874,15 +878,19 @@ export class BCWorkbench {
     }
     const score=element('div','bc-result-scores');
     const timed=!measured||Object.hasOwn(measured,'evaluation_value');
-    const scores=timed?[['Search evaluation',measured?.evaluation_value],['Worst category ratio',Math.max(...Object.values(measured?.category_ratios||{}))],
+    const families=Object.values(measured?.family_scores||{}),mean=values=>values.length?values.reduce((a,b)=>a+b,0)/values.length:NaN;
+    const scores=measured?.family_scores?[['Search score',measured.evaluation_value],['Worst category score',Math.max(...families.map(f=>f.score))],
+      ['Mean time ratio',mean(families.map(f=>f.time_ratio))],['Mean impulse ratio',mean(families.map(f=>f.impulse_ratio))],
+      ['Held-out score',candidate?.evaluation_value],['Policy reward · auxiliary',measured.policy_reward]]:
+      timed?[['Search evaluation',measured?.evaluation_value],['Worst category ratio',Math.max(...Object.values(measured?.category_ratios||{}))],
       ['Held-out evaluation',candidate?.evaluation_value],['Policy reward · auxiliary',measured?.policy_reward]]:
       [['Historical mean reward',measured?.objective],['Historical worst reward',measured?.worst_reward],
        ['Held-out mean reward',candidate?.objective],['Held-out baseline reward',validation.baseline?.objective]];
     scores.forEach(([label,value])=>{
       const cell=element('div');cell.append(element('span','bc-muted',label),element('strong','',number(value,2)));score.append(cell);
     });node.append(score);
-    this.renderTimeComparison(node,measured);
-    if(candidate?.time_comparison){node.append(element('h4','','Held-out time comparison'));this.renderTimeComparison(node,candidate);}
+    this.renderTimeComparison(node,measured);this.renderTeacherCost(node,measured);
+    if(candidate?.time_comparison){node.append(element('h4','','Held-out time comparison'));this.renderTimeComparison(node,candidate);this.renderTeacherCost(node,candidate);}
     if(measured||candidate){
       const checks=element('div','bc-table-wrap'),grid=element('table','bc-matrix'),head=element('thead'),r=element('tr');
       ['Flight constraint','Search','Held-out validation'].forEach(s=>r.append(element('th','',s)));head.append(r);grid.append(head);
@@ -917,7 +925,7 @@ export class BCWorkbench {
     node.append(element('h4','',stage==='validate'?'Candidate flight comparison':'Candidate results'));
     if(!entries.length){node.append(element('p','bc-muted','Measured candidates will appear here after a run.'));return;}
     const table=element('table','bc-matrix'),head=element('thead'),row=element('tr');
-    [stage==='optimize'?'Set':'Trial','Status',stage==='train'?'Validation MSE':timed?'Evaluation ↓':'Historical reward'].forEach(s=>row.append(element('th','',s)));head.append(row);table.append(head);
+    [stage==='optimize'?'Set':'Trial','Status',stage==='train'?'Validation loss':timed?'Evaluation ↓':'Historical reward'].forEach(s=>row.append(element('th','',s)));head.append(row);table.append(head);
     const body=element('tbody');entries.slice(-12).forEach(item=>{const r=element('tr');[item.index+1,item.status,number(item.score,stage==='train'?6:2)].forEach(v=>r.append(element('td','',v)));body.append(r);});table.append(body);node.append(table);
     if(Object.keys(importance).length){node.append(element('h4','','Estimated parameter importance'));
       Object.entries(importance).slice(0,6).forEach(([name,value])=>{const bar=element('div','bc-importance');bar.append(element('span','',name),element('strong','',number(value*100,0)+'%'));const fill=element('i');fill.style.width=Math.max(0,Math.min(100,value*100))+'%';bar.append(fill);node.append(bar);});
@@ -960,12 +968,13 @@ export class BCWorkbench {
       <div class="bc-help-body"><h4>How the teacher is selected</h4>
       <p>Each set flies every selected scenario. Four selections mean four flights per set, not twelve. Initial states and planned trigger steps are frozen for all candidates.</p>
       <p>Triggers count base steps: Hover and Abort at 50%; Combined Hover at 30% and Abort at 70%. At 10,000 base steps these are 5,000 / 3,000 / 7,000. Actual maneuver steps are added automatically. Late commands wait for a legal phase; unexecuted or incomplete maneuvers fail qualification.</p>
-      <p>Safety, distance, pointing, coverage and maneuver quality must all pass. Hover requires a continuous stable hold. A coverage failure means the task was not completed within the budget; it does not by itself mean unstable flight.</p>
+      <p>Every case must pass: no safety violation, coverage above 95%, standoff error (MAE) ≤ 1 m, pointing error (95th percentile) ≤ 2.5° and maneuvers within their time limits. Searched speeds stay below the sampled speed limit: inspection at most 80%, approach and abort at most 90%; each teacher flight's measured peak speed and angular rate must also stay under 95% of their limits. Hover requires a continuous stable hold. A coverage failure means the task was not completed within the budget; it does not by itself mean unstable flight.</p>
       <p>Coverage angle is a planning parameter. Every set is assessed with the same frozen coverage angle, so a wider setting cannot win simply by enlarging the counted viewing region.</p>
-      <p>The first set supplies the measured baseline. Ratio = candidate time / baseline time in the same case. Inspection uses first coverage-target time; Hover uses time to confirmed stable hold; Abort / Return uses command-to-return completion time. Combined averages those three ratios. Repeated cases are averaged within each category.</p>
-      <p><strong>Evaluation = 0.5 × worst category ratio + 0.5 × mean category ratio. Lower is better.</strong></p>
-      <p>Example: A has ratios 0.80 / 1.40 / 0.70: evaluation 1.183. B has 0.90 / 1.10 / 0.90: evaluation 1.033. Both qualify; B is selected because its slowest category regresses less. Below 1 is faster than the baseline. Values at 0.001 resolution are compared by error, then normalized control effort.</p>
-      <p>Policy reward is auxiliary and does not choose the teacher. Missing baseline times stop comparison. A selected teacher is exported only after qualification on new seeds.</p></div>`;
+      <p>The first set supplies the measured baseline. Time ratio T = candidate time / baseline time in the same case. Inspection uses first coverage-target time; Hover uses time to confirmed stable hold; Abort / Return uses command-to-return completion time. Combined averages those three ratios.</p>
+      <p>Impulse ratio I = candidate / baseline estimated impulse up to task completion: the later of reaching coverage and finishing the last scheduled maneuver. Impulse = translation impulse + attitude impulse ÷ lever arm (JWST/Roman/Solar 0.89 m, the mean of the published valves; Simple 0.1 m). It is an estimate for ranking, not measured propellant.</p>
+      <p><strong>Each category: S = 0.5 × T + 0.5 × I, averaged over its cases. Score = mean of the category scores. Lower is better; the baseline is 1.</strong> Only this mean ranks the sets; one category may be worse than the baseline when others gain more.</p>
+      <p>Search flights end once the task is complete; held-out validation flies the full budget. Values at 0.001 resolution are compared by error, then impulse ratio.</p>
+      <p>Policy reward is auxiliary and does not choose the teacher. Missing baseline times or impulses stop comparison. The top five search sets fly the held-out cases; the lowest validated qualifying score becomes the teacher.</p></div>`;
     this.panel('optimize').querySelector('.bc-result-heading h3').after(help);
   }
   renderTimeComparison(node,result){
@@ -982,6 +991,21 @@ export class BCWorkbench {
     }
     table.append(body);wrap.append(table);node.append(wrap);
     if(!result.feasible)node.append(element('p','bc-error','Rejected: check quality, coverage, schedule and the constraint results below. Missing times are not assigned a fabricated ratio.'));
+  }
+  renderTeacherCost(node,result){
+    if(!result?.impulse_comparison)return;
+    const table=(columns,rows)=>{
+      const wrap=element('div','bc-table-wrap'),grid=element('table','bc-matrix'),head=element('thead'),heading=element('tr');
+      columns.forEach(text=>heading.append(element('th','',text)));head.append(heading);grid.append(head);
+      const body=element('tbody');rows.forEach(cells=>{const row=element('tr');cells.forEach(text=>row.append(element('td','',text)));body.append(row);});
+      grid.append(body);wrap.append(grid);return wrap;
+    };
+    node.append(table(['Category','Time ratio T','Impulse ratio I','Score S'],Object.entries(result.family_scores||{})
+      .map(([family,item])=>[labels[family]||family,number(item.time_ratio,3),number(item.impulse_ratio,3),number(item.score,3)])));
+    node.append(table(['Scenario','Baseline completion · s','Candidate completion · s','Baseline impulse · N·s','Candidate impulse · N·s','Ratio'],
+      result.impulse_comparison.map(item=>[`${labels[item.family]||item.family} · seed ${item.seed}`,number(item.baseline_completion_seconds),
+        number(item.candidate_completion_seconds),number(item.baseline_impulse_ns),number(item.candidate_impulse_ns),number(item.ratio,3)])));
+    node.append(element('p','bc-muted',`Estimated impulse up to task completion = translation + attitude ÷ ${number(result.attitude_lever_arm_m,2)} m; a ranking estimate, not measured propellant.`));
   }
   scenarioSource(start){
     // Resolve one saved lineage for an individual stage or the first step of a pipeline.

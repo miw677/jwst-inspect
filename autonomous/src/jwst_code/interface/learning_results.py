@@ -155,6 +155,24 @@ def optimization_summary(directory, *, teacher=False):
             "collection_families": [name for name in COLLECTION_FAMILIES if name in tested & validated]}
 
 
+def feedback_gate_summary(result):
+    """Reduce a stored feedback-sensitivity result to the status and failures the Dashboard and CLI show."""
+    if not isinstance(result, dict):
+        return None
+    return {"status": result.get("status"), "failed": result.get("status") == "failed",
+            "failures": list(result.get("failures", [])),
+            "skipped_probes": list(result.get("skipped_probes", []))}
+
+
+def relabelled_rows(report):
+    """Count the expert-relabelled copies a training report learned from, per split; None for older reports."""
+    splits = report.get("splits") if isinstance(report, dict) else None
+    if not isinstance(splits, dict):
+        return None
+    counts = {name: splits.get(name, {}).get("relabelled", {}).get("kept") for name in ("train", "validation")}
+    return counts if all(isinstance(value, int) for value in counts.values()) else None
+
+
 def training_summary(directory, *, selection=None, comparison=None):
     """Present recorded model choices and search ranges, distinguishing action-error and flight selection."""
     directory = Path(directory)
@@ -163,11 +181,15 @@ def training_summary(directory, *, selection=None, comparison=None):
     if not search and not report:
         return None
     space = search.get("settings", {}).get("space") or report.get("training_search_space", {})
-    completed = [trial for trial in search.get("trials", []) if trial.get("state") == "completed"
-                 and type(trial.get("validation_mse")) in (int, float)
-                 and math.isfinite(trial["validation_mse"])]
-    selected = min(completed, key=lambda trial: trial["validation_mse"], default=None)
+    # The search receipt owns candidate selection; a trial that failed the feedback gate is never published.
+    eligible = [trial for trial in search.get("trials", []) if trial.get("state") == "completed"
+                and trial.get("feedback_gate") != "failed"
+                and type(trial.get("validation_mse")) in (int, float) and math.isfinite(trial["validation_mse"])]
+    selected = (next((trial for trial in eligible if trial["index"] == search["selected"]), None)
+                if search.get("selected") is not None
+                else min(eligible, key=lambda trial: trial["validation_mse"], default=None))
     status = ("training_selected" if search.get("state") == "completed" else
+              "training_gate_failed" if search.get("state") == "failed" else
               "best_observed" if selected else "training_pending") if search else "saved_model"
     if selection:
         if selection.get("selected") is not None:
@@ -192,7 +214,7 @@ def training_summary(directory, *, selection=None, comparison=None):
         if type(report.get("training_final_qualified")) is bool:
             status = "flight_validated" if report["training_final_qualified"] else "final_validation_failed"
     sizes = report.get("hidden_sizes", [])
-    parameters = {key: report.get(key) for key in ("learning_rate", "batch_size", "history_steps", "weight_decay")}
+    parameters = {key: report.get(key) for key in ("learning_rate", "batch_size", "weight_decay")}
     parameters.update(hidden_width=sizes[0] if sizes and len(set(sizes)) == 1 else None,
                       hidden_layers=len(sizes) if sizes else None)
     parameters.update((selected or {}).get("parameters", {}))
@@ -207,6 +229,9 @@ def training_summary(directory, *, selection=None, comparison=None):
             "trial": (selected or {}).get("index", report.get("training_trial")),
             "validation_mse": (selected or {}).get("validation_mse", report.get("best_validation_mse")),
             "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch"),
+            "validation_recorded_mse": report.get("best_validation_recorded_mse"),
+            "relabelled_rows": relabelled_rows(report),
+            "feedback_gate": feedback_gate_summary(report.get("feedback_sensitivity")),
             "continuation_parent": report.get("continuation_parent"),
             "lineage": read_json(directory / "learning_context.json", {})}
 

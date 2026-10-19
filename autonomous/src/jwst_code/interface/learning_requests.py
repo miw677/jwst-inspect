@@ -5,9 +5,10 @@ from copy import deepcopy
 import math
 
 from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, training_space
-from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_HISTORY_STEPS, COLLECTION_ROUNDS
+from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_ROUNDS
 from autonomous.behavior_cloning.workflow import ARTIFACT_FILES, STAGES, artifact_reference, verify_reference
 from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
+from autonomous.behavior_cloning.p1_automl_search import validation_policies as teacher_validation_policies
 from autonomous.behavior_cloning.flight_cases import (
     SCENARIO_FAMILIES, episode_count_plan, max_case_steps, validate_episode_count,
 )
@@ -23,7 +24,7 @@ EPISODE_COUNT_FIELDS = {"optimize": "validation_episodes", "collect": "episodes"
 SETTINGS = {
     "scene": "jwst", "scenarios": list(SCENARIOS), "trials": 1, "episodes": 40, "epochs": 100,
     "steps": 12000, "seed": 20260904, "validation_episodes": 8,
-    "search_batch_size": 1, "startup_trials": initial_exploration_sets(1), "history_steps": 4,
+    "search_batch_size": 1, "startup_trials": initial_exploration_sets(1),
     "parameter_space": {}, "training_space": {},
     "training_trials": 12, "shortlist": 3, "collection_rounds": 3, "gpu_slices": 4,
     "training_automl": True, "dagger_enabled": False, "dagger_rounds": 1, "dagger_episodes": 4,
@@ -36,7 +37,7 @@ SETTINGS = {
 INTEGER_RANGES = {
     "trials": (1, 500), "episodes": (1, 100), "epochs": (1, 500), "steps": (100, MAX_EPISODE_STEPS),
     "seed": (0, 2000000000), "validation_episodes": (1, 100),
-    "search_batch_size": (1, 8), "startup_trials": (1, 500), "history_steps": (1, 32),
+    "search_batch_size": (1, 8), "startup_trials": (1, 500),
     "patience": (1, 200), "training_trials": (1, 200),
     "shortlist": (1, 10), "collection_rounds": (1, 10), "gpu_slices": (1, 32),
     "dagger_rounds": (1, 10), "dagger_episodes": (1, 100), "dagger_epochs": (1, 500),
@@ -84,8 +85,7 @@ def validate_learning_settings(raw):
         raise ValueError("wall_minutes must be an integer between 1 and 43200")
     # Historical settings may contain a manual count; new runs always derive it from the total budget.
     value["startup_trials"] = initial_exploration_sets(value["trials"])
-    value.update(history_steps=COLLECTION_HISTORY_STEPS, collection_rounds=COLLECTION_ROUNDS,
-                 patience=SETTINGS["patience"])
+    value.update(collection_rounds=COLLECTION_ROUNDS, patience=SETTINGS["patience"])
     for key, (low, high) in INTEGER_RANGES.items():
         if key in EPISODE_COUNT_FIELDS.values():
             # Bounds and divisibility depend on the scheduled stage's actual artifact lineage.
@@ -209,9 +209,11 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
     validation_policies = 3 if dagger_validation else 2
     if purpose == "cpu_compatibility":
         candidates, validation_policies = 0, 2  # One frozen model and its teacher; no candidate selection.
+    teacher_policies = teacher_validation_policies(settings["trials"])  # Baseline plus top search candidates.
     work = {
         "optimize": (settings["steps"] * (settings["trials"] * len(settings["scenarios"])
-                                           + 2 * count_settings["validation_episodes"]), settings["trials"] + 2),
+                                           + teacher_policies * count_settings["validation_episodes"]),
+                     settings["trials"] + teacher_policies),
         "collect": (max_collection_steps * count_settings["episodes"] * COLLECTION_ROUNDS,
                     count_settings["episodes"] * COLLECTION_ROUNDS),
         "train": (samples * settings["epochs"] * trials, trials),
@@ -223,7 +225,8 @@ def estimate_learning_time(settings, stages, refs, history=(), *, study_settings
     if study_settings is not None:
         study = study_settings
         work["optimize"] = (config["episode_length_steps"] * (
-            study["budget"] * len(study["scenarios"]) + 2 * len(study["validation_scenarios"])), study["budget"] + 2)
+            study["budget"] * len(study["scenarios"]) + teacher_validation_policies(study["budget"])
+            * len(study["validation_scenarios"])), study["budget"] + teacher_validation_policies(study["budget"]))
     for stage in ('optimize', 'validate'):
         units, launches = work[stage]
         steps = (config['episode_length_steps'] if study_settings else settings['steps']) if stage == 'optimize' else base_steps
@@ -311,7 +314,7 @@ def prepare_learning_request(body, *, history=()):
 
         manifest = read_json(verify_reference(refs["dataset"]) / "manifest.json")
         parameters = {name: item["value"] for name, item in training_space(settings["training_space"]).items()}
-        continuation = validate_continuation(settings["continue_from"], parameters["history_steps"],
+        continuation = validate_continuation(settings["continue_from"],
             (parameters["hidden_width"],) * parameters["hidden_layers"], manifest["contract_hash"])
         settings["continue_from"] = continuation["path"]
         if settings["continue_from_sha256"] and settings["continue_from_sha256"] != continuation["sha256"]:

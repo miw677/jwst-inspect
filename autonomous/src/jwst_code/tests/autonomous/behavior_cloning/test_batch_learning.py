@@ -1,4 +1,4 @@
-"""Batched BC histories, recovery events and writer publication agree with scalar contracts on CPU fixtures."""
+"""Batched BC inputs, recovery events and writer publication agree with scalar contracts on CPU fixtures."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -44,8 +44,8 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
     scenarios = [{"seed": seed} for seed in (11, 12)]
     scalar, hooks = [], []
     for index, case in enumerate(scenarios):
-        expected = DemonstrationWriter(tmp_path / f"scalar_{index}", mission, policy, history_steps=3)
-        actual = DemonstrationWriter(tmp_path / f"batch_{index}", mission, policy, history_steps=3)
+        expected = DemonstrationWriter(tmp_path / f"scalar_{index}", mission, policy)
+        actual = DemonstrationWriter(tmp_path / f"batch_{index}", mission, policy)
         expected.begin_episode(1, case["seed"])
         actual.begin_episode(1, case["seed"])
         scalar.append(expected)
@@ -58,13 +58,15 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
         rows = [policy_inputs(25 + index + step * .01, list(MissionPhase)[step % len(MissionPhase)])
                 for index in range(2)]
         inputs = {key: torch.cat([row[key] for row in rows]) for key in rows[0]}
+        if dagger:   # DAgger labels are memoryless: the teacher is reset before every query
+            for controller in labels:
+                controller.reset()
         teacher = torch.cat([controller.act(**row) for controller, row in zip(labels, rows)])
         action = torch.full((2, 6), .17) if dagger else teacher
         active = torch.tensor([step < 5, True])
         batch.before_action(inputs, action, active, torch.tensor([min(step, 5), step]))
         for index in active.nonzero().flatten().tolist():
-            scalar[index].before_action(1, scenarios[index]["seed"], step, rows[index], teacher[index:index+1],
-                                        executed_action=action[index:index+1])
+            scalar[index].before_action(1, scenarios[index]["seed"], step, rows[index], teacher[index:index+1])
         if step == 8:  # Inject a physical failure after pre-action capture: this pair must never be committed.
             break
         batch.after_physics()
@@ -78,7 +80,7 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
             writer.close(status="failed")
         with np.load(expected.directory / "episode_00001.npz") as reference, \
                 np.load(hooks[index].demonstrations.directory / "episode_00001.npz") as actual:
-            for name in ("features", "actions", "phases", "steps"):
+            for name in ("inputs", "actions", "phases", "steps"):
                 np.testing.assert_allclose(actual[name], reference[name], rtol=0, atol=1e-7)
         assert len(np.load(expected.directory / "episode_00001.npz")["steps"]) == (5 if index == 0 else 8)
 
@@ -100,24 +102,24 @@ def test_dataset_merge_resume_validates_both_source_and_published_shards(tmp_pat
 
 
 def test_encoded_writer_rejects_duplicate_step_and_owns_block(tmp_path):
-    writer = DemonstrationWriter(tmp_path / "writer", FreeFlyerConfig(), ScriptedControllerConfig(), history_steps=1)
+    writer = DemonstrationWriter(tmp_path / "writer", FreeFlyerConfig(), ScriptedControllerConfig())
     writer.begin_episode(1, 5)
-    block = {"features": np.zeros((2, 44)), "actions": np.zeros((2, 6)),
+    block = {"inputs": np.zeros((2, 38)), "actions": np.zeros((2, 6)),
              "phases": np.array([0, 1]), "steps": np.array([0, 1])}
     writer.append_encoded_block(**block)
-    block["features"][:] = 99
+    block["inputs"][:] = 99
     with pytest.raises(ValueError, match="step sequence"):
         writer.append_encoded_block(**block)
     writer.close(status="failed")
     with np.load(writer.directory / "episode_00001.npz") as data:
-        assert not data["features"].any()
+        assert not data["inputs"].any()
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA numerical encoder check requires a local CUDA device")
 def test_native_encoder_checks_remain_on_cuda_and_match_regular_contract(monkeypatch):
-    from autonomous.behavior_cloning.bc_model import HistoryEncoder
+    from autonomous.behavior_cloning.bc_model import FeatureEncoder
     mission = FreeFlyerConfig()
-    ordinary, native = HistoryEncoder(mission, 3), HistoryEncoder(mission, 3, validate_on_device=True)
+    ordinary, native = FeatureEncoder(mission), FeatureEncoder(mission, validate_on_device=True)
     original = torch._assert_async
     checks = []
 
@@ -129,8 +131,5 @@ def test_native_encoder_checks_remain_on_cuda_and_match_regular_contract(monkeyp
     for step in range(3):
         inputs = {name: value.cuda() for name, value in policy_inputs(25 + step).items()}
         torch.testing.assert_close(native.encode(inputs), ordinary.encode(inputs), rtol=0, atol=0)
-        action = torch.full((1, 6), .1 * step, device="cuda")
-        native.record_action(action)
-        ordinary.record_action(action)
     torch.cuda.synchronize()
-    assert checks == ["cuda"] * 6
+    assert checks == ["cuda"] * 3

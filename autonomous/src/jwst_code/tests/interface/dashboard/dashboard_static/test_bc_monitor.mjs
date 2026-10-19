@@ -141,7 +141,7 @@ Object.assign(actions,{stage:'train',settings:{training_automl:false,gpu_slices:
   request:async(url,body)=>{requests.push({url,body});return {id:'submitted',stages:[body.stage||'validate'],state:'completed'};}});
 const clickAction=(action,extra={})=>actions.click({target:{closest:()=>({dataset:{action,...extra},disabled:false})}});
 actions.persist();
-assert.equal(JSON.parse(stored.get('jwst-bc-workbench-v13')).continue_from,'');
+assert.equal(JSON.parse(stored.get('jwst-bc-workbench-v14')).continue_from,'');
 assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).initialization.model,'/models/parent');
 assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).artifacts['train:dataset'],'/datasets/selected');
 actions.settings.training_automl=true;

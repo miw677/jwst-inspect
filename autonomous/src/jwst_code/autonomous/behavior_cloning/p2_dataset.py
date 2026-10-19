@@ -1,4 +1,8 @@
-"""Save dense, pre-action expert examples separately from flight CSVs and load verified episode shards."""
+"""Save dense, pre-action expert examples separately from flight CSVs and load verified episode shards.
+
+A shard row stores the policy inputs of one control step (observation, phase and planner guidance) with the
+teacher's clean command; the feature frame is derived from those inputs at load and flight time.
+"""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -14,12 +18,16 @@ import torch
 from autonomous.evaluation.artifact_io import atomic_json
 
 from autonomous.behavior_cloning.bc_model import (
-    FEATURE_SCHEMA, FRAME_SIZE, HistoryEncoder, contract_hash, mission_contract,
+    INPUT_SCHEMA, INPUT_SIZE, FeatureEncoder, contract_hash, mission_contract,
 )
 
 
-DATASET_SCHEMA = "jwst-bc-demonstrations-v2"
-DATASET_SCHEMAS = ("jwst-bc-demonstrations-v1", DATASET_SCHEMA)
+DATASET_SCHEMA = "jwst-bc-demonstrations-v3"
+# Earlier datasets stored causal windows of 44-value frames (newest frame last); each frame held the same policy
+# inputs followed by six previous-command columns. Those recordings remain usable as stored inputs.
+LEGACY_SCHEMAS = ("jwst-bc-demonstrations-v1", "jwst-bc-demonstrations-v2")
+LEGACY_FEATURE_SCHEMA, LEGACY_FRAME_SIZE, LEGACY_ACTION_COLUMNS = "jwst-bc-state-history-v1", 44, 6
+IDENTITY_KEYS = ("contract_hash", "teacher", "input_schema", "planning_parameters", "admission_policy")
 
 
 def merge_demonstration_batches(sources, output, *, resume=False):
@@ -37,8 +45,7 @@ def merge_demonstration_batches(sources, output, *, resume=False):
             raise ValueError('Cannot publish incomplete parallel demonstrations')
         if merged is None:
             merged = {**received, 'episodes': [], 'parallel_sources': list(map(str, sources))}
-        if any(received.get(key) != merged.get(key) for key in (
-                'contract_hash', 'teacher', 'history_steps', 'planning_parameters', 'admission_policy')):
+        if any(received.get(key) != merged.get(key) for key in IDENTITY_KEYS):
             raise ValueError('Parallel demonstrations have different teacher or state contracts')
         for entry in received['episodes']:
             number = len(merged['episodes']) + 1
@@ -68,27 +75,24 @@ def merge_demonstration_batches(sources, output, *, resume=False):
     temporary.rename(output)
 
 
-
-
 class DemonstrationWriter:
     """Record one Scripted teacher, one fixed dynamics contract and independently saved episode arrays."""
 
-    def __init__(self, directory, mission, controller_config, *, history_steps=4, provenance=None,
+    def __init__(self, directory, mission, controller_config, *, provenance=None,
                  admission_policy="flight_qualification"):
         """Create a fresh dataset; existing files are never appended or overwritten accidentally."""
         self.directory = Path(directory).expanduser().resolve()
         if admission_policy not in ("flight_qualification", "safe_demonstrations", "dagger_samples"):
             raise ValueError("Unsupported demonstration admission policy")
         self.directory.mkdir(parents=True, exist_ok=False)
-        self.encoder = HistoryEncoder(mission, history_steps)
+        self.encoder = FeatureEncoder(mission)
         contract = mission_contract(mission)
         self.manifest = {
-            "schema": DATASET_SCHEMA, "feature_schema": FEATURE_SCHEMA, "frame_size": FRAME_SIZE,
+            "schema": DATASET_SCHEMA, "input_schema": INPUT_SCHEMA, "input_size": INPUT_SIZE,
             "admission_policy": admission_policy,
-            "history_steps": history_steps, "mission_contract": contract, "contract_hash": contract_hash(contract),
+            "mission_contract": contract, "contract_hash": contract_hash(contract),
             "teacher": {"type": "scripted", "parameters": asdict(controller_config)},
             "state_source": "truth", "action_source": "pre_action_scripted_command",
-            "history_action_source": "command_sent_to_actuator",
             "planning_parameters": {name: getattr(mission, name)
                                     for name in ("coverage_half_angle_deg", "nbv_travel_weight", "nbv_goal_tolerance_deg")},
             "coordinate_frame": "target_origin_world_axes", "quaternion_order": "xyzw",
@@ -98,29 +102,23 @@ class DemonstrationWriter:
         self._publish()
 
     def begin_episode(self, episode: int, seed: int) -> None:
-        """Start a new contiguous shard and clear all previous state/action history."""
+        """Start a new contiguous shard."""
         if self.current is not None:
             raise RuntimeError("Finish the current BC episode first")
-        self.encoder.reset()
-        self.current = {"episode": episode, "seed": seed, "features": [], "actions": [], "phases": [], "steps": []}
+        self.current = {"episode": episode, "seed": seed, "inputs": [], "actions": [], "phases": [], "steps": []}
 
-    def before_action(self, episode: int, seed: int, step: int, inputs: dict, action: torch.Tensor,
-                      *, executed_action: torch.Tensor | None = None) -> None:
-        """Copy the teacher input and command before physics; commit only after that physical step succeeds."""
+    def before_action(self, episode: int, seed: int, step: int, inputs: dict, action: torch.Tensor) -> None:
+        """Copy the policy inputs and the teacher's command before physics; commit after that step succeeds."""
         if self.current is None or self.pending is not None:
             raise RuntimeError("BC sample lifecycle mismatch")
         if (episode, seed) != (self.current["episode"], self.current["seed"]) or step != len(self.current["steps"]):
             raise ValueError("BC episode/seed/step mismatch")
-        features = self.encoder.encode(inputs)
-        if len(features) != 1:
+        packed = self.encoder.pack(inputs)
+        if len(packed) != 1:
             raise ValueError("The shared flight recorder currently records one Inspector per episode")
         if action.shape != (1, 6) or not torch.isfinite(action).all() or (action.abs() > 1.00001).any():
             raise ValueError("Teacher actions must be finite normalized six-axis commands")
-        executed = action if executed_action is None else executed_action
-        if executed.shape != (1, 6) or not torch.isfinite(executed).all() or (executed.abs() > 1.00001).any():
-            raise ValueError("Executed commands must be finite normalized six-axis actions")
-        self.encoder.record_action(executed)
-        self.pending = (features[0].cpu().numpy().astype(np.float32, copy=True),
+        self.pending = (packed[0].cpu().numpy().astype(np.float32, copy=True),
                         action[0].detach().cpu().numpy().astype(np.float32, copy=True),
                         int(torch.as_tensor(inputs["flight_phase"]).reshape(-1)[0]), step)
 
@@ -128,24 +126,24 @@ class DemonstrationWriter:
         """Commit the pre-action pair after the corresponding physical step completes."""
         if self.pending is None or self.pending[3] + 1 != step:
             raise ValueError("BC sample does not match completed physics step")
-        for key, value in zip(("features", "actions", "phases", "steps"), self.pending, strict=True):
+        for key, value in zip(("inputs", "actions", "phases", "steps"), self.pending, strict=True):
             self.current[key].append(value)
         self.pending = None
 
-    def append_encoded_block(self, *, features, actions, phases, steps) -> None:
-        """Commit an owned CPU block encoded on device, after every represented physics step succeeded.
+    def append_encoded_block(self, *, inputs, actions, phases, steps) -> None:
+        """Commit an owned CPU block packed on device, after every represented physics step succeeded.
 
-        The batch loop owns causal history; this writer still owns shard shape, step continuity and admission.
+        The batch loop owns device batching; this writer still owns shard shape, step continuity and admission.
         Mixing scalar pending samples with the block interface within an episode is rejected.
         """
         if self.current is None or self.pending is not None:
             raise RuntimeError("BC encoded block lifecycle mismatch")
-        arrays = {"features": np.asarray(features, dtype=np.float32),
+        arrays = {"inputs": np.asarray(inputs, dtype=np.float32),
                   "actions": np.asarray(actions, dtype=np.float32),
                   "phases": np.asarray(phases), "steps": np.asarray(steps)}
         count = len(arrays["steps"])
         expected_start = len(self.current["steps"])
-        if (arrays["features"].shape != (count, self.encoder.input_size)
+        if (arrays["inputs"].shape != (count, INPUT_SIZE)
                 or arrays["actions"].shape != (count, 6)
                 or arrays["phases"].shape != (count,)
                 or not np.array_equal(arrays["steps"], np.arange(expected_start, expected_start + count))):
@@ -166,10 +164,10 @@ class DemonstrationWriter:
         filename = f"episode_{current['episode']:05d}.npz"
         target = self.directory / filename
         temporary = target.with_suffix(".tmp")
-        features = np.asarray(current["features"], dtype=np.float32).reshape(-1, self.encoder.input_size)
+        inputs = np.asarray(current["inputs"], dtype=np.float32).reshape(-1, INPUT_SIZE)
         actions = np.asarray(current["actions"], dtype=np.float32).reshape(-1, 6)
         with temporary.open("wb") as handle:
-            np.savez_compressed(handle, features=features, actions=actions,
+            np.savez_compressed(handle, inputs=inputs, actions=actions,
                                 phases=np.asarray(current["phases"], dtype=np.int64),
                                 steps=np.asarray(current["steps"], dtype=np.int64))
         temporary.replace(target)
@@ -178,10 +176,10 @@ class DemonstrationWriter:
         accepted = (admission.get("accepted") is True if self.manifest["admission_policy"] == "safe_demonstrations"
                     else assessment.get("feasible") is True)
         self.manifest["episodes"].append({
-            "episode": current["episode"], "seed": current["seed"], "file": filename, "samples": len(features),
+            "episode": current["episode"], "seed": current["seed"], "file": filename, "samples": len(inputs),
             "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "completed": completed,
-            "qualified": bool(completed and accepted and len(features)), "assessment": assessment,
-            "training_eligible": bool(len(features)) if dagger else bool(completed and accepted and len(features)),
+            "qualified": bool(completed and accepted and len(inputs)), "assessment": assessment,
+            "training_eligible": bool(len(inputs)) if dagger else bool(completed and accepted and len(inputs)),
             "sample_source": "bc_rollout_teacher_labels" if dagger else "scripted_rollout",
             "teacher_intervention_steps": 0,
             "recovery_perturbation": assessment.get("recovery_perturbation"),
@@ -203,13 +201,31 @@ class DemonstrationWriter:
         atomic_json(self.directory / "manifest.json", self.manifest, nonfinite="error", sort_keys=True)
 
 
+def stored_input_layout(manifest) -> tuple[str, int, slice]:
+    """Return the shard array name, its row width and the columns holding the policy inputs for this manifest."""
+    schema = manifest.get("schema")
+    if schema == DATASET_SCHEMA:
+        if manifest.get("input_schema") != INPUT_SCHEMA or manifest.get("input_size") != INPUT_SIZE:
+            raise ValueError("Invalid dataset input dimensions")
+        return "inputs", INPUT_SIZE, slice(None)
+    if schema in LEGACY_SCHEMAS:
+        history = manifest.get("history_steps")
+        if (manifest.get("feature_schema") != LEGACY_FEATURE_SCHEMA or manifest.get("frame_size") != LEGACY_FRAME_SIZE
+                or type(history) is not int or not 1 <= history <= 32):
+            raise ValueError("Invalid dataset feature dimensions")
+        return "features", LEGACY_FRAME_SIZE * history, slice(-LEGACY_FRAME_SIZE, -LEGACY_ACTION_COLUMNS)
+    raise ValueError("Unsupported demonstration schema")
+
+
 def load_demonstrations(directory) -> tuple[dict, list[dict]]:
-    """Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps."""
+    """Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps.
+
+    Every returned episode carries ``inputs`` (count, INPUT_SIZE) beside its actions, phases and steps.
+    """
     root = Path(directory).expanduser().resolve(strict=True)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    if manifest.get("schema") not in DATASET_SCHEMAS or manifest.get("feature_schema") != FEATURE_SCHEMA:
-        raise ValueError("Unsupported demonstration schema")
-    if (manifest.get("schema") == DATASET_SCHEMA
+    array_name, width, columns = stored_input_layout(manifest)
+    if (manifest.get("schema") != "jwst-bc-demonstrations-v1"
             and manifest.get("admission_policy") not in (
                 "flight_qualification", "safe_demonstrations", "dagger_samples", "dagger_aggregate")):
         raise ValueError("Unsupported demonstration admission policy")
@@ -219,9 +235,6 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
         raise ValueError("Dataset contract fingerprint mismatch")
     if manifest.get("state_source") != "truth" or manifest.get("action_source") != "pre_action_scripted_command":
         raise ValueError("This training pipeline requires synchronized Scripted truth-state demonstrations")
-    history = manifest["history_steps"]
-    if type(history) is not int or not 1 <= history <= 32 or manifest.get("frame_size") != FRAME_SIZE:
-        raise ValueError("Invalid dataset feature dimensions")
     episodes, identifiers = [], set()
     for entry in manifest["episodes"]:
         dagger_sample = (manifest.get("admission_policy") in ("dagger_samples", "dagger_aggregate")
@@ -244,11 +257,11 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
             raise ValueError(f"Episode shard hash mismatch: {path.name}")
         with np.load(path, allow_pickle=False) as data:
-            arrays = {key: data[key].copy() for key in ("features", "actions", "phases", "steps")}
+            arrays = {key: data[key].copy() for key in (array_name, "actions", "phases", "steps")}
         count = entry["samples"]
-        if (count < 1 or arrays["features"].shape != (count, FRAME_SIZE * history)
+        if (count < 1 or arrays[array_name].shape != (count, width)
                 or arrays["actions"].shape != (count, 6)):
-            raise ValueError("Invalid BC feature/action shapes")
+            raise ValueError("Invalid BC input/action shapes")
         if arrays["phases"].shape != (count,) or arrays["steps"].shape != (count,):
             raise ValueError("Invalid BC episode metadata shapes")
         if not np.array_equal(arrays["steps"], np.arange(count)):
@@ -258,25 +271,8 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
             raise ValueError("Nonfinite/out-of-range BC data")
         if ((arrays["phases"] < 0) | (arrays["phases"] > 7)).any():
             raise ValueError("Invalid demonstration phase")
+        arrays["inputs"] = np.ascontiguousarray(arrays.pop(array_name)[:, columns])
         episodes.append({**entry, **arrays})
     if not episodes:
         raise ValueError("No qualified completed teacher episodes; inspect the flight assessments first")
     return manifest, episodes
-
-
-def reframe_demonstrations(episodes, history_steps):
-    """Rebuild causal windows from each shard's current frame; reset padding at every episode boundary.
-
-    The last 44 values already contain the previous command, never the action label being predicted.
-    This supports existing dense datasets without changing their files or needing another collection.
-    """
-    if type(history_steps) is not int or not 1 <= history_steps <= 32:
-        raise ValueError("History length must be between 1 and 32")
-    result = []
-    for entry in episodes:
-        frames = entry["features"][:, -FRAME_SIZE:]
-        padded = np.pad(frames, ((history_steps - 1, 0), (0, 0)))
-        windows = np.lib.stride_tricks.sliding_window_view(padded, history_steps, axis=0)
-        features = windows.transpose(0, 2, 1).reshape(len(frames), history_steps * FRAME_SIZE).copy()
-        result.append({**entry, "features": features})
-    return result

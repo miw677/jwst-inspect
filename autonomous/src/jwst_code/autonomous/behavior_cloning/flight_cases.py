@@ -113,10 +113,15 @@ def validate_experiment(raw: dict) -> dict:
     for scenario in scenarios:
         required = {"name", "seed", "commands"}
         if (not isinstance(scenario, dict) or not required <= set(scenario)
-                or set(scenario) - required - {"collection", "episode_steps", "base_steps", "recovery_perturbation"}):
+                or set(scenario) - required - {"collection", "episode_steps", "base_steps", "recovery_perturbation",
+                                               "end_on_completion"}):
             raise ValueError("Each scenario requires name, seed and commands with supported collection metadata")
         if "collection" in scenario and scenario["collection"] is not True:
             raise ValueError("collection must explicitly be true")
+        # Stage 1 search cases may stop once the whole task is complete; every other case flies its budget.
+        if "end_on_completion" in scenario and (scenario["end_on_completion"] is not True
+                                                or "base_steps" not in scenario or scenario.get("collection")):
+            raise ValueError("end_on_completion must be true and is only valid for base-budget assessment cases")
         if "base_steps" in scenario:
             if type(scenario["base_steps"]) is not int or not 4 <= scenario["base_steps"] <= MAX_EPISODE_STEPS:
                 raise ValueError(f"base_steps must be an integer in [4, {MAX_EPISODE_STEPS}]")
@@ -300,6 +305,12 @@ class ScenarioScheduler:
         self.hard_cap = max_case_steps(self.base_steps) if self.base_steps else None
         self.cycle_limit = 1
         self._applied_deadline = None
+        self.task_completed = False
+
+    @property
+    def end_reason(self) -> str | None:
+        """Why the case ended early: a budget failure, or task completion for an end_on_completion case."""
+        return self.failure_reason or ("task_complete" if self.task_completed else None)
 
     def before_step(self, environment, step: int) -> None:
         """Schedule commands on the base clock and extend the physical deadline only for an active cycle."""
@@ -397,7 +408,10 @@ class ScenarioScheduler:
         if self.base_steps is not None:
             result["budget"] = self.budget_status()
             result["schedule_complete"] &= (not self.failure_reason and self.active_cycle is None
-                                            and self.total_steps - self.maneuver_steps == self.base_steps)
+                                            and (self.task_completed
+                                                 or self.total_steps - self.maneuver_steps == self.base_steps))
+        if self.current.get("end_on_completion"):
+            result["ended_on_completion"] = self.task_completed
         self.results.append(result)
         return result
 
@@ -517,9 +531,10 @@ class BatchScenarioScheduler:
         updated = torch.where(stable, self.hover_stable + telemetry["dt_s"].double(), 0.)
         self.hover_stable = torch.where(active, updated, self.hover_stable)
 
-    def finish(self, index, completed):
+    def finish(self, index, completed, *, task_complete=False):
         """Populate the existing scalar receipt builder once for one finished flight."""
         scheduler = self.reference[index]
+        scheduler.task_completed = task_complete
         scheduler.index = int(self.index[index])
         scheduler.total_steps = int(self.total_steps[index])
         scheduler.maneuver_steps = int(self.maneuver_steps[index])

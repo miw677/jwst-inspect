@@ -20,8 +20,6 @@ TRAINING_PARAMETERS = {
                       "allowed": [1, 2, 3, 4, 5], "value": 2},
     "batch_size": {"label": "Batch size", "kind": "categorical", "choices": [32, 64, 128, 256, 512],
                    "allowed": [32, 64, 128, 256, 512, 1024, 2048], "value": 256},
-    "history_steps": {"label": "Causal history frames", "kind": "categorical", "choices": [4, 8, 16, 32],
-                      "allowed": [1, 2, 4, 8, 16, 32], "value": 4},
     "weight_decay": {"label": "Weight decay", "kind": "categorical", "choices": [0.0, 0.0001, 0.001],
                      "allowed": [0.0, 0.0001, 0.001], "value": 0.0001},
 }

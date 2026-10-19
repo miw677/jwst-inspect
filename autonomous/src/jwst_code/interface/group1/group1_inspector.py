@@ -29,6 +29,11 @@ COM_BODY = SOURCE_TO_BODY @ np.asarray(PROFILE["mass"]["center_of_mass_wet_body_
 BASELINE = FreeFlyerConfig()
 DEFAULT_THRUST_N = PROFILE['control_defaults']['max_thrust_n']
 DEFAULT_TORQUE_NM = PROFILE['control_defaults']['max_torque_nm']
+# Mean |moment| / |force| over the 28 published valves (0.89 m). BC teacher scoring alone uses it to express torque
+# impulse as equivalent valve force impulse; control, physics and braking never read it.
+_VALVE_WRENCH = np.asarray(PROFILE['thruster_model']['wrench_body_per_valve'], dtype=float).T
+VALVE_MOMENT_ARM_M = float(np.mean(np.linalg.norm(_VALVE_WRENCH[:, 3:], axis=1)
+                                   / np.linalg.norm(_VALVE_WRENCH[:, :3], axis=1)))
 ACTUATION_PROFILE = "g3-inspector-162kg-ideal-wrench-v1"
 PHYSICS_PROFILE = f"{PROFILE['source_sha256']}:{ACTUATION_PROFILE}:{baseline_metadata()['lock_sha256']}"
 

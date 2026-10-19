@@ -94,7 +94,7 @@ def test_actual_budget_collection_rejects_incomplete_schedule_even_after_one_goo
     assert (failure or 'incomplete_budget_or_schedule') in admission['reasons']
 
 
-def test_variable_length_low_coverage_shards_and_legacy_schema_load(tmp_path):
+def test_variable_length_low_coverage_shards_and_unknown_schema_rejection(tmp_path):
     writer = DemonstrationWriter(tmp_path / 'dataset', FreeFlyerConfig(), ScriptedControllerConfig(),
                                  admission_policy='safe_demonstrations')
     for episode, length in ((1, 2), (2, 5), (3, 3)):
@@ -112,10 +112,10 @@ def test_variable_length_low_coverage_shards_and_legacy_schema_load(tmp_path):
     atomic_json(tmp_path / 'dataset/manifest.json', invalid, nonfinite="error")
     with pytest.raises(ValueError, match='admission policy'):
         load_demonstrations(tmp_path / 'dataset')
-    manifest['schema'] = 'jwst-bc-demonstrations-v1'
-    manifest.pop('admission_policy')
+    manifest['schema'] = 'jwst-bc-demonstrations-v0'
     atomic_json(tmp_path / 'dataset/manifest.json', manifest, nonfinite="error")
-    assert len(load_demonstrations(tmp_path / 'dataset')[1]) == 3
+    with pytest.raises(ValueError, match='Unsupported demonstration schema'):
+        load_demonstrations(tmp_path / 'dataset')
 
 
 def test_nonfinite_teacher_action_stops_recording(tmp_path):

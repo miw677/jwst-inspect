@@ -7,11 +7,15 @@ import numpy as np
 import pytest
 import torch
 
+from autonomous.behavior_cloning import feedback_probes
 from autonomous.behavior_cloning.p2_dataset import load_demonstrations
-from autonomous.behavior_cloning.bc_model import HistoryEncoder, load_checkpoint
-from autonomous.behavior_cloning.p3_train import split_episodes, train_candidate
+from autonomous.behavior_cloning.bc_model import FeatureEncoder, load_checkpoint
+from autonomous.behavior_cloning.p3_train import (
+    ACTION_SCALE_FLOOR, PreparedTrainingData, action_error_scale, evaluate_actions, phase_sampling_weights,
+    split_episodes, train_candidate,
+)
 from autonomous.controllers.bc_controller import BCFlightController
-from tests.autonomous.behavior_cloning.fixtures import fixture_dataset, policy_inputs
+from tests.autonomous.behavior_cloning.fixtures import cruise_dataset, fixture_dataset, policy_inputs
 
 
 def test_training_split_normalization_reload_and_mission_mismatch(tmp_path):
@@ -21,12 +25,33 @@ def test_training_split_normalization_reload_and_mission_mismatch(tmp_path):
     splits = split_episodes(episodes, 17)
     seed_sets = [{entry["seed"] for entry in values} for values in splits.values()]
     assert all(not first & second for index, first in enumerate(seed_sets) for second in seed_sets[index + 1:])
+    data = PreparedTrainingData(tmp_path / "data", 17)
     report = train_candidate(tmp_path / "data", tmp_path / "model", epochs=12, patience=12, learning_rate=.01,
-                      seed=17, hidden_sizes=(32, 32), batch_size=16)
+                      seed=17, hidden_sizes=(32, 32), batch_size=16, training_data=data)
     model, payload = load_checkpoint(tmp_path / "model/policy.pt")
-    expected_mean = np.concatenate([entry["features"] for entry in splits["train"]]).mean(axis=0)
-    np.testing.assert_allclose(model.feature_mean.numpy(), expected_mean, atol=1e-6)
-    assert report["best_validation_mse"] < report["history"][0]["validation"]["mse"]
+    # Normalization covers the recorded rows and the relabelled copies; the error scale only the recorded rows.
+    train_frames = data.tensors()["train"][0]
+    np.testing.assert_allclose(model.feature_mean.numpy(), train_frames.mean(dim=0).numpy(), atol=1e-5)
+    # The fixture teacher saturates on these rows, so every relabelled copy is dropped here; surviving copies are
+    # exercised by test_training_appends_surviving_relabelled_copies_after_the_recorded_rows.
+    relabelled = report["splits"]["train"]["relabelled"]
+    assert 0 < relabelled["requested"] and 0 <= relabelled["kept"] <= relabelled["requested"]
+    assert len(train_frames) == relabelled["recorded_rows"] + relabelled["kept"]
+    # The validation split's 12 inspection rows are all gate probe rows, so no relabelled copy may descend from them.
+    validation = report["splits"]["validation"]["relabelled"]
+    assert validation["excluded_rows"] == validation["recorded_rows"] == 12
+    assert validation["requested"] == validation["kept"] == 0 and validation["phase_samples"] == {}
+    assert len(data.tensors()["validation"][0]) == validation["recorded_rows"]
+    assert payload["training_relabel"] == report["training_relabel"] and report["training_relabel"]["schema"] == relabelled["schema"]
+    assert report["history"][0]["validation"]["recorded"]["rows"] == report["splits"]["validation"]["samples"]
+    assert report["best_validation_recorded_mse"] == report["history"][report["best_epoch"] - 1]["validation"]["recorded"]["scaled_mse"]
+    assert report["best_validation_mse"] < report["history"][0]["validation"]["scaled_mse"]
+    assert report["best_validation_mse"] == min(entry["validation"]["scaled_mse"] for entry in report["history"])
+    train_actions = torch.from_numpy(np.concatenate([entry["actions"] for entry in splits["train"]]))
+    objective = report["training_objective"]
+    assert objective["loss"] == "component_scaled_mse_v1" and objective["phase_balance_power"] == .5
+    np.testing.assert_allclose(objective["action_scale"], action_error_scale(train_actions).numpy(), rtol=1e-6)
+    assert payload["training_objective"] == objective
     assert report["closed_loop_validation"] == "not_run"
     progress = json.loads((tmp_path / "model/training_progress.json").read_text())
     assert progress["state"] == "completed" and progress["history"] == report["history"]
@@ -38,7 +63,7 @@ def test_training_split_normalization_reload_and_mission_mismatch(tmp_path):
     assert training_env["seeds"]["train"] == sorted(int(entry["seed"]) for entry in splits["train"])
     assert json.loads((tmp_path / "model/training_env.json").read_text()) == training_env
     inputs = policy_inputs(25.1)
-    direct = model(HistoryEncoder(mission, 2).encode(inputs))
+    direct = model(FeatureEncoder(mission).encode(inputs))
     assert torch.allclose(controller.act(**inputs), direct)
     controller.reset()
     assert torch.allclose(controller.act(**inputs), direct)
@@ -66,6 +91,63 @@ def test_training_split_normalization_reload_and_mission_mismatch(tmp_path):
     torch.save(payload, tmp_path / "bad.pt")
     with pytest.raises(ValueError, match="feature schema"):
         load_checkpoint(tmp_path / "bad.pt")
+
+def test_training_appends_surviving_relabelled_copies_after_the_recorded_rows(tmp_path, monkeypatch):
+    """Unsaturated cruise rows keep copies in both splits; selection sees them, the recorded figures do not."""
+    torch.set_num_threads(2)
+    cruise_dataset(tmp_path / "data")
+    # The gate's probe rows are excluded as validation parents; with a 60-row validation split every inspection row
+    # would be a probe row, so the probe sample is shrunk to leave candidates.
+    monkeypatch.setattr(feedback_probes, "SAMPLE_ROWS", 10)
+    data = PreparedTrainingData(tmp_path / "data", 17)
+    tensors = data.tensors()
+    for name in ("train", "validation"):
+        relabelled = data.split_report[name]["relabelled"]
+        samples = data.split_report[name]["samples"]
+        assert 0 < relabelled["kept"] <= relabelled["requested"]
+        assert all(len(value) == samples + relabelled["kept"] for value in tensors[name])
+        torch.testing.assert_close(tensors[name][1][:samples], torch.from_numpy(data.rows(name, "actions")))
+    assert data.split_report["validation"]["relabelled"]["excluded_rows"] == 10
+    assert data.split_report["train"]["relabelled"]["excluded_rows"] == 0
+    report = train_candidate(tmp_path / "data", tmp_path / "model", epochs=3, patience=3, learning_rate=.01,
+                             seed=17, hidden_sizes=(16,), batch_size=16, training_data=data)
+    model, payload = load_checkpoint(tmp_path / "model/policy.pt")
+    samples = data.split_report["validation"]["samples"]
+    best = report["history"][report["best_epoch"] - 1]["validation"]
+    assert best["rows"] == len(tensors["validation"][0]) and best["recorded"]["rows"] == samples
+    assert report["training_data_bytes"] == sum(value.numel() * value.element_size()
+                                                for name in ("train", "validation") for value in tensors[name])
+    scale = torch.tensor(payload["training_objective"]["action_scale"])
+    recorded_only = evaluate_actions(model, tuple(value[:samples] for value in tensors["validation"]), device="cpu",
+                                     action_scale=scale)
+    assert best["recorded"]["scaled_mse"] == pytest.approx(recorded_only["scaled_mse"], rel=1e-6)
+    assert best["recorded"]["scaled_mse"] != best["scaled_mse"]
+    assert report["best_validation_recorded_mse"] == best["recorded"]["scaled_mse"]
+    # Normalization covers recorded rows and copies; the error scale only the recorded rows.
+    np.testing.assert_allclose(model.feature_mean.numpy(), tensors["train"][0].mean(dim=0).numpy(), atol=1e-5)
+    np.testing.assert_allclose(payload["training_objective"]["action_scale"],
+                               action_error_scale(torch.from_numpy(data.rows("train", "actions"))).numpy(), rtol=1e-6)
+    # The seeded sample is reproducible, so a resumed job rebuilds the identical identity (splits incl. parents).
+    rebuilt = PreparedTrainingData(tmp_path / "data", 17)
+    assert rebuilt.split_report == data.split_report == payload["splits"]
+    assert all(torch.equal(a, b) for name in ("train", "validation")
+               for a, b in zip(rebuilt.tensors()[name], tensors[name]))
+
+
+def test_objective_scales_each_command_and_softens_phase_balance():
+    """Tiny torques get the same relative weight as forces; rare phases are oversampled, not equalized."""
+    actions = torch.zeros((4, 6))
+    actions[:, :3] = torch.tensor([[.2], [-.2], [.2], [-.2]])
+    actions[:, 3] = torch.tensor([.01, -.01, .01, -.01])
+    actions[:, 4] = .0001                        # nearly silent: held at the floor, not upweighted further
+    scale = action_error_scale(actions)
+    np.testing.assert_allclose(scale[:4].numpy(), [.2, .2, .2, .01], rtol=1e-6)
+    assert scale[4] == scale[5] == pytest.approx(ACTION_SCALE_FLOOR)
+    phases = torch.tensor([2] * 100 + [0] * 4)   # 100 inspection rows, 4 approach rows
+    weights = phase_sampling_weights(phases)
+    approach_share = float(weights[phases == 0].sum() / weights.sum())
+    assert approach_share == pytest.approx(1 / 6)  # 4 * 4**-.5 / (4 * 4**-.5 + 100 * 100**-.5); equalized was 1/2
+
 
 def test_split_groups_duplicate_initial_conditions_together():
     episodes = [{"seed": seed, "episode": index} for index, seed in enumerate([10, 10, 11, 12, 13, 14])]

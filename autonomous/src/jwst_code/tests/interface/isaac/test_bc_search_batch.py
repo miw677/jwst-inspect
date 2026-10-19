@@ -201,6 +201,53 @@ def test_batch_loop_retains_partial_rows_and_finishes_flights_independently(fail
         torch.testing.assert_close(retired[0][1][0], initial.linear_velocity_mps[0])
 
 
+def test_search_cases_end_on_the_step_their_task_completes():
+    """end_on_completion rows stop on the first step their assessment completes; other rows fly their budget."""
+    import math
+    from types import SimpleNamespace
+    from dataclasses import asdict
+    from autonomous.behavior_cloning.batch_flight import run_batch_flights
+    from autonomous.behavior_cloning.flight_cases import EXPERIMENT_SCHEMA
+    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+
+    missions, policies, runtime, _ = batch_configs()
+    task = InspectionEnvironment(missions[0], 4, runtime_config=runtime)
+    initial = task.reset()
+    plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [{"name": "nominal", "seed": 7 + i, "commands": [],
+              "base_steps": 6, **({"end_on_completion": True} if i % 2 else {})}]} for i in range(4)]
+    complete_after = {1: 2, 2: 3, 3: 4}  # row 2 completes too, but it was not asked to end early
+    rows, reasons, receipts = [[] for _ in range(4)], {}, {}
+
+    class Hook:
+        def __init__(self, index):
+            self.index, self.steps = index, 0
+            self.assessment = SimpleNamespace(task_complete=False)
+
+        def after_step(self, step, row):
+            self.steps += 1
+            self.assessment.task_complete = self.steps >= complete_after.get(self.index, math.inf)
+
+        def end_episode(self, completed):
+            receipts[self.index] = self.scenario_scheduler.results[-1]
+
+        def write_assessment(self, *args):
+            pass
+
+    writers = [SimpleNamespace(flight_budgets={}, append=lambda row, flight_budget, i=i: rows[i].append(row),
+                               end_episode=lambda i=i, **kw: reasons.__setitem__(i, kw["reason"]),
+                               finish=lambda **kw: {}) for i in range(4)]
+    controls = [SimpleNamespace(stop_requested=False, checkpoint=lambda writer: True) for _ in range(4)]
+    retired = []
+    run_batch_flights(task, initial, missions, policies, plans, asdict(AcceptanceLimits()), writers,
+                      [Hook(i) for i in range(4)], controls, lambda forces, torques: (initial, torch.zeros(4, dtype=bool)),
+                      retire_rows=lambda indices, state: retired.append(indices.tolist()))
+    assert [len(episode) for episode in rows] == [6, 2, 6, 4]
+    assert reasons == {0: None, 1: "task_complete", 2: None, 3: "task_complete"}
+    assert retired == [[1], [3], [0, 2]]
+    assert receipts[1]["ended_on_completion"] and receipts[1]["schedule_complete"]
+    assert "ended_on_completion" not in receipts[0] and receipts[0]["schedule_complete"]
+
+
 def test_only_explicit_gpu_backend_selects_batch_runner():
     from launchers.run_bc_workflow import create_flight_runner
     from interface.isaac.bc_search_runner import BatchSearchRunner
@@ -220,7 +267,8 @@ def test_gpu_workload_measures_scene_capacity_in_one_process():
     workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
     assert workload["max_workers"] == workload["independent_units"] == 1
     assert workload["batch_environments"] == 12
-    assert workload["unit_factor"] == 6  # Baseline + three proposal batches + held-out candidate/teacher batches.
+    # Baseline + three proposal batches + held-out batches for the baseline and the top five candidates.
+    assert workload["unit_factor"] == 10
     assert "cpu_assessment" not in workload
     ordinary = describe_learning_workload({"settings": validate_learning_settings({'flight_backend': 'process'}),
                                            "inputs": {}}, stage="optimize")
@@ -236,6 +284,77 @@ def test_search_profile_measures_validation_capacity_when_it_exceeds_search_capa
                                           'validation_episodes': 32, 'batch_environments': 32})
     workload = describe_learning_workload({'settings': options, 'inputs': {}}, stage='optimize')
     assert workload['batch_environments'] == 32
+
+
+@pytest.mark.parametrize("steps", [12000, 400])
+def test_search_profile_flies_shortened_plans_and_scales_to_the_full_budget(tmp_path, monkeypatch, steps):
+    import json
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+    from interface.learning_requests import validate_learning_settings
+    from interface.isaac import bc_search_runner
+
+    options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 2, "trials": 5,
+                                          "steps": steps, "batch_environments": 8, "validation_episodes": 8})
+    workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
+    flown = []
+    extra = 150  # Maneuver steps are physical durations; they are not scaled with the base budget.
+
+    def run_batch(self, trials, scenarios):
+        flown.extend(scenarios)
+        for index, scenario in enumerate(scenarios):
+            metrics = trials[0][0] / "workers" / f"case_{index}" / "attempt_0001" / "metrics"
+            metrics.mkdir(parents=True)
+            rows = scenario["base_steps"] + (extra if scenario["commands"] else 0)
+            (metrics / "status.json").write_text(json.dumps({"state": "completed", "saved_rows": rows}))
+
+    monkeypatch.setattr(bc_search_runner.BatchSearchRunner, "run_batch", run_batch)
+    scale, samples = bc_search_runner.measure_search_batch(workload, tmp_path)
+    profile = min(bc_search_runner.PROFILE_BASE_STEPS, steps)
+    full_plans = workload["bc_search_settings"]["scenarios"]
+    assert len(flown) == len(samples) == workload["batch_environments"] == 8
+    assert {scenario["base_steps"] for scenario in flown} == {profile}
+    shortened = steps > bc_search_runner.PROFILE_BASE_STEPS
+    for index, scenario in enumerate(flown):
+        original = full_plans[index % len(full_plans)]  # Profiles cycle through the real scenario plans.
+        # Shortened profiles drop maneuvers, whose physical duration does not shrink with the base budget.
+        assert scenario["commands"] == ([] if shortened else original["commands"])
+    assert all(sample["requested_steps"] == profile and sample["full_steps"] == steps for sample in samples)
+    if shortened:
+        assert scale == pytest.approx(workload["unit_factor"] * steps / profile)
+    else:
+        assert scale == pytest.approx(workload["unit_factor"])  # Short studies keep the complete-plan profile.
+
+
+def test_flight_profile_flies_shortened_plans_and_scales_to_the_full_budget(tmp_path, monkeypatch):
+    """Stage 2, 4 and 5 profiles keep every scenario family but fly short plans without maneuvers."""
+    import json
+    from autonomous.behavior_cloning.flight_cases import scenario_suite
+    from autonomous.behavior_cloning.p1_automl_search import example_settings
+    from interface.isaac import bc_search_runner
+
+    settings = example_settings(scene="simple")
+    workload = {"config": settings["base_config"], "limits": settings["limits"], "parameters": {},
+                "scenarios": scenario_suite(20260904, repetitions=2, episode_steps=12000),
+                "batch_environments": 4, "full_steps": 12000, "unit_factor": 3, "recording": False}
+    flown = []
+
+    def run(self, directory, parameters, scenarios):
+        flown.extend(scenarios)
+        for index, scenario in enumerate(scenarios):
+            metrics = directory / "workers" / f"case_{index}" / "attempt_0001" / "metrics"
+            metrics.mkdir(parents=True)
+            (metrics / "status.json").write_text(json.dumps({"state": "completed",
+                                                             "saved_rows": scenario["base_steps"]}))
+
+    monkeypatch.setattr(bc_search_runner.BatchSearchRunner, "run", run)
+    scale, samples = bc_search_runner.measure_flight_batch(workload, tmp_path)
+    profile = bc_search_runner.PROFILE_BASE_STEPS
+    assert len(flown) == len(samples) == 4
+    assert all(scenario["base_steps"] == profile and scenario["commands"] == [] for scenario in flown)
+    assert {scenario["name"].rsplit("_", 1)[0] for scenario in flown} == {"nominal", "hover", "abort_return",
+                                                                           "combined"}
+    assert all(sample["requested_steps"] == profile and sample["full_steps"] == 12000 for sample in samples)
+    assert scale == pytest.approx(3 * 12000 / profile)
 
 
 def test_cli_batch_size_reaches_only_learning_settings():
@@ -300,7 +419,7 @@ def test_gpu_runner_resumes_only_missing_cases_and_keeps_dataset_order(tmp_path,
                 raise RuntimeError("native failure after one committed case")
 
     target = tmp_path / "dataset"
-    arguments = ("--bc-dataset-dir", str(target), "--bc-history-steps", "4") if recording else ()
+    arguments = ("--bc-dataset-dir", str(target)) if recording else ()
     output = tmp_path / "flights"
     with pytest.raises(RuntimeError, match="native failure"):
         BatchSearchRunner(settings, execute=execute, runtime_args=arguments).run(output, {}, scenarios)

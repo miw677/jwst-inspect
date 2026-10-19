@@ -321,17 +321,14 @@ def _finite_tree(value):
 
 
 def _valid_bc_context(value, *, required=False):
-    """Validate recorded BC input shape without rerunning history encoding or model inference."""
+    """Validate recorded BC input shape without re-deriving features or running model inference."""
     if value is None:
         return not required
     if not isinstance(value, dict):
         return False
-    history = value.get("history_steps")
     encoded = value.get("encoded_features")
-    return (value.get("feature_schema") == "jwst-bc-state-history-v1" and value.get("frame_size") == 44
-            and type(history) is int and 1 <= history <= 32
-            and value.get("history_order") == "oldest_to_newest"
-            and isinstance(encoded, list) and len(encoded) == 1 and _finite_vector(encoded[0], 44 * history))
+    return (value.get("feature_schema") == "jwst-bc-state-error-v2" and value.get("frame_size") == 53
+            and isinstance(encoded, list) and len(encoded) == 1 and _finite_vector(encoded[0], 53))
 
 
 if __name__ == "__main__":

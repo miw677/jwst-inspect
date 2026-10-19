@@ -439,9 +439,19 @@ launchers pass `GROUP1_SCENE_MODE`; an empty USD override lets the selected mode
 All three compositions reference `inspector.usda` for the same published Inspector visual and consumer-owned physics/camera.
 The manifest records both the selected mode and resolved USD path. Physics, policy and CSV columns are shared.
 
-JWST's local composition also applies six static soft fill lights (5000), reduces the existing Sun (66050),
+JWST's local composition authors six soft fills with a 30000 reference; shared runtime initialization
+uses +X/-X/+Y/-Y/+Z/-Z factors 1.75/1/2/1.75/1.75/2 for both CLI and Dashboard.
+Reset restores these individual defaults; the group control sets a uniform factor. Close restores authored
+references to prevent repeated-session multiplication. The composition reduces the existing Sun (66050),
 and displays the star dome (2000) without using it for diffuse/specular lighting. Inspector lamps, physical
 state and camera geometry stay shared. This visual preset does not change the Solar composition.
+The six fill emitters use `visibleInPrimaryRay = false`, preserving illumination and shadow softness
+while hiding their disks from RT/PT camera backgrounds.
+`InspectionLighting` accepts shared `fill_brightness` and any subset of six `fill_<direction>_brightness`
+fields (positive/negative X, Y and Z). The shared command validator enforces 0–2 for each fill. Group
+settings apply before directional overrides, independently of argument order. Dashboard sliders use the
+same fields as CLI, read per-light values from worker status, and display mixed group settings; Reset
+restores startup values without exposing emitters.
 
 
 
@@ -516,10 +526,11 @@ command; Solar external forces remain in the original records. Native v2 valid r
 `sensor_latency_modelled=false`. These are synchronous simulation times, not measured sensor/network
 latency. Legacy native v1 retains its old blank-receipt rule when read. Manual/recovery rows keep their labels.
 
-BC's `BCFlightController.act()` optionally copies the exact float32 history tensor it supplied to the MLP.
-The handoff includes its feature schema, history order and checkpoint identity. It never reconstructs
-history or runs inference again. During DAgger, `FlightLearningHooks.record_action()` already queries the
-Scripted teacher for a training label. Its optional copied label goes to a separate restricted
+BC's `BCFlightController.act()` optionally copies the exact float32 53-value feature frame it supplied to the
+MLP. The snapshot records the feature schema, frame size and feature groups; the checkpoint path and contract
+hash stay in the controller metadata. It never re-encodes the frame or runs inference again. During DAgger, `FlightLearningHooks.record_action()` already queries the
+Scripted teacher for a training label, memorylessly (reset before each query, the same static law as
+`expert_relabel`; the GPU batch path does the same). Its optional copied label goes to a separate restricted
 `teacher_labels.jsonl`; the learner's command still flies, and labels are not added to its online inputs.
 
 Each native package contains its own manifest/contract, per-episode streams and validation tools.
@@ -965,7 +976,8 @@ reset their own state. At each control boundary:
    existing `request_flight_command()` API. It does not implement phase transitions itself.
 3. Complete any optional image capture. Read controller inputs and evaluate the Scripted teacher.
 4. `DemonstrationWriter.before_action()` copies **that pre-action input** and **that teacher command**.
-   The encoder includes prior commands only; it never adds its target action to its own input.
+   The stored inputs are the pre-action state, phase and planner guidance only; the teacher command is the
+   label and never enters the input.
 5. Advance native physics. Assess the resulting telemetry, remember completion events and commit the pending
    sample with `after_step()`. Append the original telemetry through the existing recorder.
 6. On episode end, qualify only completed flights that meet all fixed requirements; preserve stopped/failed
@@ -977,21 +989,39 @@ remain inspectable in an unqualified shard.
 
 ### 5.3 Learned policy interface
 
-`bc_model.HistoryEncoder` is shared by recording and inference. Each frame contains the existing
-18-D observation, 8 phase indicators, 12 public guidance values and 6 previous commanded actions. Default
-four-frame history gives 176 inputs. Guidance comprises the navigation direction, pointing direction,
-outer-orbit normal and relative Hover anchor (masked outside Hover). It comes from the core planner/task
-state, not a second planner inside BC. The MLP returns six bounded normalized world-frame wrench commands.
-Scripted's private roll memory is not leaked into the data; finite history is an approximation whose effect
-must be assessed in closed loop.
+`bc_model.FeatureEncoder` is shared by recording, training and inference and keeps no state between steps.
+`pack()` stores the 38 policy inputs of a control step: the 18-D observation, 8 phase indicators and 12 public
+guidance values (navigation direction, pointing direction, outer-orbit normal, relative Hover anchor masked
+outside Hover). `frame()` derives the 53-value input the MLP reads from those inputs and the mission
+constants: phase and abort flags, the radial unit vector, standoff/abort/escape radius errors, the
+phase-selected target displacement with its braking-envelope shape, the planner goal's cruise tangent,
+velocity with its radial and along-track components, the boresight tilt error with remaining angle and rate
+cap, angular velocity, the sightline rate, the inertia-weighted attitude error, angular velocity and sightline
+rate, and the gyroscopic torque. The teacher's force and torque laws are linear in these blocks, so the
+network only has to fit gains; absolute position, the raw quaternion, coverage and the previous command are
+not inputs, so there is nothing to memorize or copy. Guidance comes from the core planner/task state, not a
+second planner inside BC: the planner decides where to fly and look, the policy only how to fly there. The MLP
+returns six bounded normalized world-frame wrench commands from two heads, the force head reading only the
+translation blocks and the torque head only the rotation blocks (phase one-hot in both), as the teacher's laws
+do. Scripted's roll memory is approximated by a zero
+roll error (the tilt that takes the boresight to the pointing direction); the residual is second order in
+the tilt and is measured by the stage 3 replay floor. A roll probe about the boresight checks that the model,
+like the memoryless teacher, does not answer roll.
 
-Training groups complete episodes by seed, fits normalization on training samples and selects weights
-using validation error. Phase balancing affects training sampling, while reported holdout errors use all
+Training groups complete episodes by seed, appends expert-relabelled copies of a seeded 25 % sample of the train
+and validation rows (perturbed off the teacher's trajectory and labelled by the memoryless teacher,
+`expert_relabel.relabel_perturbed_rows`; validation copies never descend from the gate's probe rows), fits
+normalization on the train tensor (recorded rows and their relabelled copies) and selects weights using validation error over recorded rows and copies
+(the recorded-row figure is reported beside it). Phase balancing affects training sampling, while reported holdout errors use all
 samples. `policy.pt` freezes normalization, feature schema, dynamics/action scaling and dataset identity.
 
-Step 3 plots `train_mse` and validation `mse`: mean squared error across the six normalized teacher action
-labels. Validation reports also save force, torque and phase breakdowns; the chart shows the two aggregate
-curves. AutoML shows a running trial, then the candidate with the lowest validation MSE. A later Step 5
+Step 3 plots `train_mse` and validation `scaled_mse`: the training objective `component_scaled_mse_v1`, the
+mean squared error across the six normalized teacher action labels after dividing each component by its
+training-split RMS (`p3_train.action_error_scale`, floor 0.005), so attitude torques weigh as much as forces. Early
+stopping, `best_validation_mse`, Optuna pruning and the AutoML ranking all use that scaled value; the scale is
+saved as `training_objective` in `policy.pt` and the training report. Validation reports also save the raw
+`mse` and force, torque and phase breakdowns; the chart shows the two aggregate curves (older histories fall
+back to raw `mse`). AutoML shows a running trial, then the candidate with the lowest validation loss. A later Step 5
 flight-selected candidate does not automatically replace this training curve. Low action loss is separate
 from safe closed-loop flight and coverage.
 
@@ -1043,8 +1073,8 @@ Completed rows become inactive and the shared physics bridge retires their bodie
 inside the same running scene. Per-case native contact monitors remain attached to the shared bridge.
 
 The batch loop calls the existing controller and shared environment/task interfaces. `batch_hooks.py`
-handles causal input history, teacher labels and seeded recovery perturbations. It reuses
-`HistoryEncoder`, `ScriptedFlightController`, the existing recovery constants and `DemonstrationWriter`.
+handles packed policy inputs, teacher labels and seeded recovery perturbations. It reuses
+`FeatureEncoder`, `ScriptedFlightController`, the existing recovery constants and `DemonstrationWriter`.
 Actions and labels are captured before physics; only successful physical transitions enter the bounded
 recording buffer. Existing writers, safety rules, contact interpretation, qualification and admission
 functions remain authoritative. Lifecycle flags, native contacts and bounded recording blocks still
@@ -1057,7 +1087,7 @@ and goal thresholds from `surface_survey.py`. Batched deadlines go through the e
 the retired body's pose and clears velocity/wrench between physics substeps. Isolation still needs native
 collision evidence; holding a finished row alone does not prove cross-environment collision filtering.
 
-The shared `HistoryEncoder` keeps one feature/action validation contract. Ordinary calls raise Python
+The shared `FeatureEncoder` keeps one input validation contract. Ordinary calls raise Python
 validation errors; native CUDA batches can check the same tensor invariants on their device stream.
 A failed device assertion ends that worker; recovery retains earlier committed cases and starts a new
 worker for unfinished cases. It does not continue using a failed CUDA context.
@@ -1071,8 +1101,10 @@ runs multiple episodes; variable budgets or multiple workers keep the original i
 starting an alternative Kit loop. The marker is published after output files close. API preflight and native
 startup call the same capability validator; neither silently disables an unsupported feature.
 
-Stage 3 and each DAgger retraining round keep the existing CPU sampling generator and phase-balancing
-probabilities. `PreparedTrainingData` owns verified shards, frozen splits and one history-length cache.
+Stage 3 and each DAgger retraining round keep the existing CPU sampling generator; phase-balancing
+probabilities are proportional to the inverse square root of each phase's training row count
+(`p3_train.phase_sampling_weights`), so rare approach/hold rows are oversampled without equalizing them with
+inspection. `PreparedTrainingData` owns verified shards, frozen splits and one history-length cache.
 `DeviceTrainingData` uses `training_data_device=auto|cpu|cuda`: auto respects both available memory and
 the worker's awarded share, retaining train/validation rows on the GPU when they fit. Otherwise, two
 bounded pinned buffers transfer only sampled rows. Explicit CUDA placement fails if the requested
@@ -1214,17 +1246,19 @@ Low coverage alone is admitted separately from strict task qualification. Every 
 batch folder. Combined shards retain hashes, seeds, plans, budgets and admission evidence. Teacher,
 dynamics, planning and history contracts must match.
 
-`p3_automl_search.py` uses TPE and epoch pruning. `p3_train.py` separates split seed from model seed, reconstructs
-requested causal windows, reports actual epochs and reserves the action test split. Completed candidate
+`p3_automl_search.py` uses TPE and epoch pruning. `p3_train.py` separates split seed from model seed, derives the
+feature frames from the stored inputs, runs the feedback-sensitivity probes on the validation split, reports actual
+epochs and reserves the action test split. A candidate whose probes fail is excluded from the shortlist. Completed candidate
 files are hashed into the shortlist receipt. `publish_candidate()` copies a selected model to a new artifact;
 it never changes the imported source model. The API does not import or deserialize Torch models.
 
 `validate_model()` sends each shortlisted candidate through `assess_model()` with the same development
 seeds. Both policies use the same teacher base budget and independently credit their actual maneuver steps.
 Thus their recorded lengths may differ without reducing either policy's ordinary inspection allowance.
-The winner must pass fixed qualification. Stage 1 and stage 5 share matched-scenario time ratios:
-50% worst-family + 50% mean-family, lower is better. Within the 0.001 comparison resolution,
-lower pointing/standoff error and lower effort break ties; stage 5 uses validation MSE last.
+The winner must pass fixed qualification. Stage 5 ranks matched-scenario time ratios against the teacher:
+50% worst-family + 50% mean-family, lower is better (stage 1 also scores impulse). Within the 0.001
+comparison resolution,
+lower pointing/standoff error and lower effort break ties; stage 5 uses validation loss last.
 Policy reward is retained for display and never ranks new candidates. Only after selection is frozen does `evaluate_final_test()` read the reserved action test;
 another `assess_model()` call flies untouched final seeds. No qualified candidate means no final test.
 Original model receipts and test data are not used as feedback during that search. Successful final model
@@ -1315,7 +1349,7 @@ Changed studies require a fresh output directory; old study schemas cannot resum
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
 0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
 Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
-`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
+`jwst-bc-workbench-v14`; drafts saved under earlier keys are discarded with their obsolete settings.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
@@ -1348,24 +1382,32 @@ trigger steps, base steps used and credited maneuver steps. Hover retains its ph
 continuous 5 s hold; Abort/Return retain physical completion conditions. Whole-cycle timeouts and a total
 cap of min(3*N, 864,000) prevent indefinite extensions. Unfinished budgets or maneuvers fail qualification.
 
-First qualify safety, distance/pointing accuracy, coverage and all requested maneuvers in every case.
+First qualify safety, distance/pointing accuracy (standoff MAE <= 1 m, pointing p95 <= 2.5 deg), coverage
+and all requested maneuvers in every case.
+Teacher speeds stay below the sampled speed limit (inspection at most 80%, approach and abort at most
+90%), and every teacher flight's measured peak speed and angular rate stay under 95% of their limits.
 Coverage below target indicates an incomplete task within the budget and is shown separately from quality.
 The first parameter set freezes the measured baseline. Missing or unqualified baseline timings stop the
 study without exporting a teacher; increasing the budget alone does not waive safety or accuracy requirements.
 
-For each identical scenario name/seed, ratio = candidate completion time / baseline completion time.
+For each identical scenario name/seed, T = candidate time / baseline time (the family's time metrics) and
+I = candidate / baseline estimated impulse up to task completion, the later of reaching coverage and the last
+scheduled maneuver completing. Impulse = translation impulse + attitude impulse / lever arm (Group 1: 0.89 m,
+the mean arm of the 28 published valves; Simple: 0.1 m, its default torque/thrust ratio). It is a ranking
+estimate, not metered propellant; Scripted control and physics never use this lever arm.
 Repeated cases are averaged within their family. Each selected family has equal weight:
 
-`evaluation = 0.5 * worst family ratio + 0.5 * mean family ratio` (lower is better).
+`S_k = 0.5 * T_k + 0.5 * I_k`, `score = mean(S_k)` (lower is better; the baseline is 1). Only the mean ranks sets.
 
-Example for three selected families: A ratios 0.80 / 1.40 / 0.70 give 1.183; B ratios
-0.90 / 1.10 / 0.90 give 1.033. If both qualify, B wins because its weakest family regresses less.
-Values rounded to 0.001 tie by tracking/pointing error, then normalized force/torque effort.
+Example: T 0.80 and I 0.90 in every family give 0.85. A set whose Hover family scores 1.40 can still rank first
+when the other families gain more. Search flights end once the task is complete; held-out validation flies
+the full budget.
+Values rounded to 0.001 tie by tracking/pointing error, then impulse ratio.
 Extra safe steps after first completion do not change the recorded completion times. The selected teacher
 and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
 
 New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
+Browser settings use `jwst-bc-workbench-v14`, discarding drafts saved under earlier keys.
 The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
 search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
@@ -1440,13 +1482,14 @@ More time helps preserve inspection opportunities but does not guarantee high co
 
 Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
 and reasons remain saved. Native/recording/hash/shape failures stop the job rather than triggering
-random replacement flights. Collection records four causal frames internally; Step 3 can still search
-history lengths by rebuilding windows. Old manual collection-round/history preferences are ignored.
+random replacement flights. Collection stores the 38 policy inputs of each control step (state, phase and
+planner guidance); Step 3 derives the model's 53-value feature frame from them. Old manual collection-round
+preferences are ignored.
 The page shows saved counts, family quotas, current episode/phase, base steps, actual maneuver steps and exclusions.
 
-New manifests use **jwst-bc-demonstrations-v2**, `admission_policy: safe_demonstrations`, separate strict
-`assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection reasons.
-Historical v1 datasets remain readable. Physics/action contracts omit episode duration, so unequal
+New manifests use **jwst-bc-demonstrations-v3** (stored policy inputs), `admission_policy: safe_demonstrations`,
+separate strict `assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection
+reasons. Earlier v1/v2 datasets remain readable: their stored frames are sliced to the policy inputs. Physics/action contracts omit episode duration, so unequal
 shard lengths are compatible. Pre-action recording, seed-separated splits, phase-balanced training,
 MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact.
 
@@ -1470,15 +1513,17 @@ a collapsed disclosure; seven main rows, curves and the live entry remain visibl
   `thruster_actuation.py` remains separate: it implements optional valve allocation/actuation physics.
 - Collection retains variable episode lengths. Assessment uses the teacher's study budget for both policies,
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
-- Stage 1 and stage 5 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
-  Fixed safety/quality/maneuver gates come first; ranking uses equal weights for worst-family and mean-family
-  matched time ratios. Lower error/effort break near ties. Policy reward remains display-only for new selection;
+- Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
+  per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on
   the execution device. The temporary payload is released after controller construction; contract checks remain strict.
-- One AutoML job loads/checks demonstration shards and fixes seed-disjoint splits once. It keeps immutable
-  current frames and lazily caches only the current history length. Each candidate has fresh weights, optimizer,
-  normalization and sampling seed. Complete resume skips data preparation when no candidate needs training.
+- One AutoML job loads/checks demonstration shards, derives the immutable 53-value feature frames from the
+  stored policy inputs and fixes seed-disjoint splits once. Split tensors are materialized lazily (the test
+  split only for the final evaluation). Each candidate has fresh weights, optimizer, normalization and
+  sampling seed. Complete resume skips data preparation when no candidate needs training.
 - Existing output roots, raw CSV schemas and shared Slurm/PhysX owners remain in use. New BC execution
   and recovery options are described in Sections 5.5-5.6; old studies retain their source identity guard.
 

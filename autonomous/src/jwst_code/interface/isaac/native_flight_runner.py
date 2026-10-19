@@ -67,6 +67,8 @@ class NativeFlightRunner:
 
     def run(self, directory: Path, parameters: dict, scenarios: list[dict]) -> dict:
         """Run independent cases with measured concurrency, isolated processes and stable output order."""
+        if any(case.get('end_on_completion') for case in scenarios):
+            raise ValueError('Cases that end on task completion run only in GPU BC batches (flight_backend=gpu_batch)')
         if self.settings.get('case_checkpoints') or self.settings.get('resume'):
             return self._run_checkpointed(Path(directory), parameters, scenarios)
         workers = min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios))

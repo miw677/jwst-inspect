@@ -33,7 +33,7 @@ def saved_lineage(root, families):
     dataset_ref = artifact_reference("dataset", dataset)
     (model / "policy.pt").write_bytes(b"metadata-only test artifact")
     atomic_json(model / "training_report.json", {"split_seed": 7, "hidden_sizes": [32, 32],
-        "batch_size": 32, "learning_rate": .0003, "history_steps": 4, "weight_decay": 0})
+        "batch_size": 32, "learning_rate": .0003, "weight_decay": 0})
     atomic_json(model / "bc_run_config.json", {**config, "controller": "bc", "checkpoint": str(model / "policy.pt")})
     atomic_json(model / "learning_context.json", {"teacher": teacher_ref, "dataset": dataset_ref})
     return {"teacher": teacher_ref, "dataset": dataset_ref, "model": artifact_reference("model", model)}

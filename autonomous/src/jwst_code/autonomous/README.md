@@ -12,10 +12,12 @@ Group 3 owns state, flight mathematics, task rules, NBV, controllers, evaluation
 - `behavior_cloning/p2_collect_demonstrations.py`: varied plans, measured cycle budgets, collection and admission.
 - `behavior_cloning/p2_dataset.py`: dense pre-action demonstration recording and verified NPZ loading.
 - `behavior_cloning/p3_automl_search.py`: stage 3 dispatch, fixed-split search, pruning and hashed candidate shortlist.
-- `behavior_cloning/p3_train.py`: one-model training, prepared data and held-out action evaluation.
+- `behavior_cloning/p3_train.py`: one-model training, relabelled copies, feedback probes and held-out action evaluation.
+- `behavior_cloning/expert_relabel.py`: perturbation primitives, memoryless teacher labels and relabelled training copies.
+- `behavior_cloning/feedback_probes.py`: fixed feedback-sensitivity probes against the memoryless teacher; publication gate.
 - `behavior_cloning/p4_dagger.py`: BC rollout labels, frozen held-out splits and sequential corrective retraining.
 - `behavior_cloning/p5_validate_flight.py`: paired candidate flights and final untouched assessment.
-- `behavior_cloning/bc_model.py`: shared numerical input encoding, MLP and checkpoint loading.
+- `behavior_cloning/bc_model.py`: input contract, derived feature frame, two-head MLP and checkpoint loading.
 - `behavior_cloning/flight_cases.py`: shared experiment validation, cases and legal command timing.
 - `behavior_cloning/flight_evaluation.py`: shared fixed requirements and measured flight indicators.
 - `evaluation/`: all-policy metrics, CSV/manifest recording and common JSON IO.

@@ -209,7 +209,7 @@ def test_flight_profile_uses_teacher_budget_without_editing_saved_model(
     atomic_json(model / 'bc_run_config.json', {**teacher_config, 'controller': 'bc',
         'episode_length_steps': model_steps})
     atomic_json(model / 'training_report.json', {'split_seed': 7, 'hidden_sizes': [16], 'batch_size': 16,
-        'learning_rate': 0.001, 'history_steps': 1, 'weight_decay': 0.0})
+        'learning_rate': 0.001, 'weight_decay': 0.0})
     atomic_json(model / 'learning_context.json', {'teacher': teacher,
         'dataset': artifact_reference('dataset', dataset)})
     (model / 'policy.pt').write_bytes(b'profile-only model fixture')

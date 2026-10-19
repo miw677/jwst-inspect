@@ -21,7 +21,6 @@ from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, raise_if_stopping, scientific_options
 
 COLLECTION_ROUNDS = 3
-COLLECTION_HISTORY_STEPS = 4
 COLLECTION_FAMILIES = SCENARIO_FAMILIES
 
 
@@ -120,7 +119,7 @@ class RecoveryPerturbation:
 
 def collect_demonstrations(reference, options, folder, *, services):
     """Balance validated families using actual maneuver compensation; replace only unsafe or incomplete examples."""
-    from autonomous.behavior_cloning.p2_dataset import load_demonstrations
+    from autonomous.behavior_cloning.p2_dataset import IDENTITY_KEYS, load_demonstrations
 
     teacher = services.verify_reference(reference)
     settings = read_json(teacher / "settings.json")
@@ -189,8 +188,7 @@ def collect_demonstrations(reference, options, folder, *, services):
         flight = services.runner_factory({"base_config": batch_config, "limits": limits,
                                 "resume": options.get("resume", False),
                                 "timeout_seconds": options.get("wall_minutes", 240) * 60},
-                               runtime_args=("--bc-dataset-dir", str(batch / "dataset"),
-                                             "--bc-history-steps", str(COLLECTION_HISTORY_STEPS)))
+                               runtime_args=("--bc-dataset-dir", str(batch / "dataset"),))
         atomic_json(folder / "collection_progress.json", {"state": "running", "round": round_index + 1,
                     "quotas": quotas, "qualified": counts, "base_steps": base_steps, "episode_steps": base_steps,
                     "active_batch": batch.name, "recorded_before_batch": len(manifest["episodes"]) if manifest else 0,
@@ -213,8 +211,7 @@ def collect_demonstrations(reference, options, folder, *, services):
             manifest = {**deepcopy(received), "episodes": [], "status": "recording",
                         "collection": {"base_steps": base_steps, "budget_mode": "actual_maneuver_time", "quotas": quotas,
                                        "recovery_quotas": recovery_quotas, "recovery_policy": RECOVERY_POLICY}}
-        if any(received.get(key) != manifest.get(key)
-               for key in ("contract_hash", "teacher", "history_steps", "planning_parameters", "admission_policy")):
+        if any(received.get(key) != manifest.get(key) for key in IDENTITY_KEYS):
             raise ValueError("Collection batches have different teacher or state contracts")
         for entry, scenario in zip(received["episodes"], scenarios, strict=True):
             if entry["seed"] != scenario["seed"]:

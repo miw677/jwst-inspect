@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import asdict
+from functools import partial
 import hashlib
 import json
 import math
 from pathlib import Path
+import re
 
-from autonomous.behavior_cloning.flight_evaluation import candidate_rank, compare_flight_times, AcceptanceLimits
+from autonomous.behavior_cloning.flight_evaluation import candidate_rank, compare_teacher_cost, AcceptanceLimits
 from autonomous.behavior_cloning.flight_cases import (
     EXPERIMENT_SCHEMA,
     scenario_suite,
@@ -28,11 +30,16 @@ from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, require_optuna, suggest_parameters
 from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping, run_lock
 from interface.run_config import VERSION as RUN_CONFIG_SCHEMA, mission_config, validate_config
-from interface.group1.group1_inspector import PHYSICS_PROFILE
+from interface.group1.group1_inspector import PHYSICS_PROFILE, VALVE_MOMENT_ARM_M
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SETTINGS_SCHEMA = "jwst-scripted-tuning-v8"
+# v9: search cases end on task completion and trials are scored by time and estimated impulse (compare_teacher_cost).
+SETTINGS_SCHEMA = "jwst-scripted-tuning-v9"
+# Held-out validation flies the best few search candidates, not only the first. Each search trial sees one case per
+# family, so the single search winner is optimistic (2026-10-16 study: 0.754 in search, 0.880 when validated).
+VALIDATION_CANDIDATES = 5
+VALIDATION_SCHEMA = "jwst-teacher-validation-v2"
 SETTINGS_FIELDS = frozenset({
     "schema", "base_config", "actuator_assumption", "physical_profile", "bounds", "limits",
     "budget", "startup_trials", "seed", "initial_parameters", "scenarios", "validation_scenarios",
@@ -41,20 +48,90 @@ SETTINGS_FIELDS = frozenset({
 SIMPLE_PHYSICS_PROFILE = "simple-isotropic-v1"
 
 
-TEACHER_SPEED_DEPENDENCIES = {
-    name: "velocity_limit_mps" for name in ("approach_speed_mps", "orbit_speed_mps", "abort_speed_mps")
-}
+# Searched speeds stay below the sampled speed limit, which is also the safety line every BC stage judges against.
+# Inspection keeps the widest margin: it is most of the flight, where recovery pushes, radial corrections and BC
+# imitation error act (2026-10-18: a teacher cruising at its limit failed every perturbed demonstration).
+TEACHER_SPEED_FRACTIONS = {"approach_speed_mps": 0.9, "orbit_speed_mps": 0.8, "abort_speed_mps": 0.9}
+TEACHER_SPEED_DEPENDENCIES = {name: "velocity_limit_mps" for name in TEACHER_SPEED_FRACTIONS}
+
+
+def speed_ceiling(name, limit_mps, fraction, scene):
+    """Highest command on this speed's grid within fraction x limit; the tolerance absorbs float products."""
+    return snap_control_value(name, limit_mps * fraction + 1e-9, direction="lower", scene=scene)
+
+
+def validation_policies(trials):
+    """Count held-out validation policies for planning: the baseline plus up to the top search candidates."""
+    return 1 + min(trials, VALIDATION_CANDIDATES)
+
+
+def attitude_lever_arm_m(scene):
+    """Lever arm that converts torque impulse to equivalent force impulse in teacher scoring only.
+
+    Group 1 uses the mean moment arm of the published valves; Simple uses its default torque/thrust ratio
+    (0.05 N*m / 0.5 N = 0.1 m). Scripted control, physics and braking never use this value.
+    """
+    if scene == "group1":
+        return VALVE_MOMENT_ARM_M
+    defaults = FreeFlyerConfig()
+    return defaults.max_torque_nm / defaults.max_thrust_n
+
+
+def search_cases(scenarios):
+    """Mark search cases to end once the whole task is complete; held-out validation keeps full flights."""
+    return [{**scenario, "end_on_completion": True} for scenario in scenarios]
 
 
 def teacher_control_space(config, overrides=None):
-    """Validate searched teacher speeds against their shared, sampled safety ceiling."""
+    """Fit searched teacher speeds under their fraction of the sampled speed limit (TEACHER_SPEED_FRACTIONS).
+
+    Scene defaults are narrowed to fit: the Group 1 default Abort 0.8 m/s starts at 0.7 m/s under the default
+    0.8 m/s limit, Inspection searches up to 0.6 m/s and the limit from 0.5 m/s. Supplied values must already fit.
+    """
+    overrides = {} if overrides is None else overrides
     space = control_space(config, overrides)
-    ceiling = space["velocity_limit_mps"]
-    for name in TEACHER_SPEED_DEPENDENCIES:
-        if space[name]["value"] > ceiling["value"]:
-            raise ValueError(f"{name} starting value must not exceed the starting speed limit")
-        if space[name]["low"] > ceiling["low"]:
-            raise ValueError(f"{name} lower search bound must not exceed the speed-limit lower bound")
+    scene = config["scene"]
+    limit = space["velocity_limit_mps"]
+
+    def supplied(name, field):
+        """Whether the request set this field; defaults may be narrowed, supplied values may not."""
+        return field in overrides.get(name, {})
+
+    # The lowest searched limit must still leave every speed's lower bound a legal command.
+    needed = snap_control_value("velocity_limit_mps", max(space[name]["low"] / fraction - 1e-9
+                                for name, fraction in TEACHER_SPEED_FRACTIONS.items()), direction="upper", scene=scene)
+    if limit["low"] < needed:
+        if supplied("velocity_limit_mps", "low"):
+            raise ValueError(f"velocity_limit_mps lower search bound must be at least {needed} so every searched "
+                             "speed keeps a legal value")
+        limit["low"] = needed
+    limit["minimum"] = max(limit["minimum"], needed)
+    if limit["low"] > limit["value"]:
+        raise ValueError(f"velocity_limit_mps starting value must be at least {needed}")
+    for name, fraction in TEACHER_SPEED_FRACTIONS.items():
+        item = space[name]
+        top = speed_ceiling(name, limit["high"], fraction, scene)
+        if item["high"] > top:
+            if supplied(name, "high"):
+                raise ValueError(f"{name} upper search bound must not exceed {top} ({fraction:.0%} of the highest "
+                                 "searched speed limit)")
+            item["high"] = top
+        item["maximum"] = min(item["maximum"], speed_ceiling(name, limit["maximum"], fraction, scene))
+        start = speed_ceiling(name, limit["value"], fraction, scene)
+        if item["value"] > start:
+            if supplied(name, "value") or supplied("velocity_limit_mps", "value"):
+                raise ValueError(f"{name} starting value must not exceed {start} ({fraction:.0%} of the starting "
+                                 "speed limit)")
+            item["value"] = start
+        if (item["low"] > speed_ceiling(name, limit["low"], fraction, scene)
+                or not item["low"] <= item["value"] <= item["high"]):
+            raise ValueError(f"{name} lower search bound must fit {fraction:.0%} of the lowest searched speed limit")
+        if item["high"] <= item["low"]:
+            step = control_grid(name, scene=scene)["step"]
+            needed_high = snap_control_value("velocity_limit_mps", (item["low"] + step) / fraction - 1e-9,
+                                             direction="upper", scene=scene)
+            raise ValueError(f"{name} has no search range left under {fraction:.0%} of the speed limit; raise the "
+                             f"speed-limit upper bound to at least {needed_high}")
     return space
 
 
@@ -72,7 +149,7 @@ def example_settings(*, scene="group1", seed=20260904) -> dict:
         "limits": asdict(AcceptanceLimits.for_mission(mission_config(FreeFlyerConfig(), config))),
         "budget": 24, "startup_trials": initial_exploration_sets(24), "seed": seed,
         "initial_parameters": {},
-        "scenarios": scenario_suite(seed, episode_steps=12000),
+        "scenarios": search_cases(scenario_suite(seed, episode_steps=12000)),
         "validation_scenarios": scenario_suite(seed + 100000, repetitions=2, episode_steps=12000),
         "timeout_seconds": 7200, "search_batch_size": 1,
     }
@@ -135,6 +212,9 @@ def validate_settings(raw: dict) -> dict:
         if any(command.get("trigger_step", 1) >= config["episode_length_steps"]
                for scenario in settings[key] for command in scenario["commands"]):
             raise ValueError("Scheduled triggers must leave remaining episode steps for maneuvers")
+    if (not all(scenario.get("end_on_completion") for scenario in settings["scenarios"])
+            or any("end_on_completion" in scenario for scenario in settings["validation_scenarios"])):
+        raise ValueError("Search cases end on task completion and held-out validation cases fly their full budget")
     training_seeds = {scenario["seed"] for scenario in settings["scenarios"]}
     if training_seeds & {scenario["seed"] for scenario in settings["validation_scenarios"]}:
         raise ValueError("Validation initial-state seeds must be disjoint from tuning seeds")
@@ -158,8 +238,8 @@ def optimization_settings(options):
     settings["bounds"] = {name: [item["low"], item["high"]] for name, item in space.items()}
     # Starting values may differ from the scene defaults; the native plan always overrides linked UI fields.
     settings["initial_parameters"] = {name: item["value"] for name, item in space.items()}
-    settings["scenarios"] = selected_scenarios(options["seed"], options["scenarios"], len(options["scenarios"]),
-                                               episode_steps=options["steps"])
+    settings["scenarios"] = search_cases(selected_scenarios(options["seed"], options["scenarios"],
+                                                            len(options["scenarios"]), episode_steps=options["steps"]))
     settings["validation_scenarios"] = selected_scenarios(
         options["seed"] + 100000, options["scenarios"], options["validation_episodes"], episode_steps=options["steps"])
     return settings
@@ -177,6 +257,7 @@ def _run_study(settings, output, *, runner):
     """Own proposals and receipts under one writer lock, including recovery after an interrupted tell."""
     backend = getattr(runner, "settings", {}).get("flight_backend", "process")
     execution = {"search_backend": backend, "validation_backend": backend}
+    score = partial(compare_teacher_cost, attitude_lever_arm_m=attitude_lever_arm_m(settings["base_config"]["scene"]))
     baseline = {name: item["value"] for name, item in teacher_control_space(settings["base_config"]).items()}
     baseline.update(settings["initial_parameters"])
     source_hashes = {
@@ -190,7 +271,8 @@ def _run_study(settings, output, *, runner):
                             startup_trials=settings["startup_trials"], seed=settings["seed"],
                             experiment_identity={"settings": {key: value for key, value in settings.items()
                                 if key != "timeout_seconds"}, "source_sha256": source_hashes, "execution": execution},
-                            dependencies=TEACHER_SPEED_DEPENDENCIES, scene=settings["base_config"]["scene"],
+                            dependencies=TEACHER_SPEED_DEPENDENCIES, dependency_fractions=TEACHER_SPEED_FRACTIONS,
+                            scene=settings["base_config"]["scene"],
                             batch_size=settings["search_batch_size"])
     atomic_json(output / "settings.json", settings)
     baseline_path = output / "baseline.json"
@@ -204,7 +286,7 @@ def _run_study(settings, output, *, runner):
                              or baseline_receipt["scenarios"] != settings["scenarios"]):
         raise ValueError("Baseline receipt no longer matches the frozen study")
     if baseline_receipt and search.state["trials"] and search.state["trials"][0]["result"] is not None:
-        baseline_check = compare_flight_times(baseline_receipt["measurement"], baseline_receipt["measurement"])
+        baseline_check = score(baseline_receipt["measurement"], baseline_receipt["measurement"])
         if not baseline_check["feasible"]:
             rejected = {**baseline_failure, "search_result": baseline_check}
             atomic_json(output / "result.json", rejected)
@@ -233,7 +315,7 @@ def _run_study(settings, output, *, runner):
             if baseline_receipt is None:
                 raise ValueError("No measured baseline is available for this study")
             # Check every result before committing this batch to the optimizer.
-            results = [compare_flight_times(measured, baseline_receipt["measurement"])
+            results = [score(measured, baseline_receipt["measurement"])
                        for measured in measurements]
         except BaseException as exc:
             for trial, attempt in zip(batch, attempts):
@@ -247,40 +329,34 @@ def _run_study(settings, output, *, runner):
                 rejected = {**baseline_failure, "search_result": result}
                 atomic_json(output / "result.json", rejected)
                 return rejected
-    best = search.best()
-    if best is None:
+    if search.best() is None:  # best() also refreshes the optional parameter-importance analysis.
         result = {"status": "no_feasible_teacher", "teacher_exported": False,
                   "reason": "No measured candidate met every fixed constraint; review failures before collecting BC"}
         atomic_json(output / "result.json", result)
         return result
-    best = deepcopy(best)
-    validation_path = output / "validation.json"
-    if validation_path.exists():
-        validation = json.loads(validation_path.read_text(encoding="utf-8"))
-        if validation["parameters"] != best["parameters"] or validation.get("execution") != execution:
-            raise ValueError("Validation receipt no longer matches the selected teacher")
-    else:
-        # Explicit resume retains valid case receipts from the current attempt. Ordinary independent
-        # retries retain their previous directories and start a new attempt as before.
-        prior_attempts = len(list(output.glob("validation_candidate_*")))
-        resuming = bool(getattr(runner, "settings", {}).get("resume", False))
-        attempt = max(1, prior_attempts) if resuming else prior_attempts + 1
-        raise_if_stopping()
-        measured = runner.run(output / f"validation_candidate_{attempt:02d}", best["parameters"],
-                              settings["validation_scenarios"])
-        baseline_measured = measured
-        if best["index"] != 0:
-            baseline_measured = runner.run(output / f"validation_baseline_{attempt:02d}", baseline,
-                                            settings["validation_scenarios"])
-        validation = {"parameters": best["parameters"], "execution": execution,
-                      "candidate": compare_flight_times(measured, baseline_measured),
-                      "baseline": compare_flight_times(baseline_measured, baseline_measured)}
-        atomic_json(validation_path, validation)
-    qualified = validation["candidate"]["feasible"]
+    candidates = search.ranked(VALIDATION_CANDIDATES)
+    receipt = _validate_candidates(settings, output, runner, candidates, baseline, execution)
+    base = receipt["baseline_measurement"]
+    comparisons = [score(item["measurement"], base) for item in receipt["candidates"]]
+    passed = [index for index, comparison in enumerate(comparisons) if comparison["feasible"]]
+    # Select by validated score; when none qualifies, report the search leader's validation.
+    chosen = max(passed, key=lambda index: candidate_rank(comparisons[index])) if passed else 0
+    best = candidates[chosen]
+    qualified = bool(passed)
+    validation = {"parameters": best["parameters"], "execution": execution, "candidate": comparisons[chosen],
+                  "baseline": score(base, base)}
     result = {"status": "validated_teacher" if qualified else "validation_failed", "teacher_exported": qualified,
               "best_trial": best["index"], "parameters": best["parameters"], "search_result": best["result"],
               "validation": validation,
-              "claim": "Best observed feasible search candidate; not a global optimum or hardware certification"}
+              "validated_candidates": [
+                  {"trial": trial["index"], "search_rank": rank,
+                   "search_evaluation": trial["result"].get("evaluation_value"),
+                   "validation_evaluation": comparison.get("evaluation_value"), "feasible": comparison["feasible"]}
+                  for rank, (trial, comparison) in enumerate(zip(candidates, comparisons), 1)],
+              "selection_rule": (f"Lowest validated teacher score S among the feasible top {VALIDATION_CANDIDATES} "
+                                 "search candidates; S = mean over families of 0.5 time ratio + 0.5 estimated "
+                                 "impulse ratio"),
+              "claim": "Best validated feasible search candidate; not a global optimum or hardware certification"}
     if qualified:
         atomic_json(output / "teacher_run_config.json", settings["base_config"])
         for name, seed_offset, repetitions in (("teacher_experiment.json", 200000, 3),
@@ -292,6 +368,44 @@ def _run_study(settings, output, *, runner):
         atomic_json(output / "acceptance_limits.json", settings["limits"])
     atomic_json(output / "result.json", result)
     return result
+
+
+def _validate_candidates(settings, output, runner, candidates, baseline, execution):
+    """Fly the baseline, then each top search candidate, on the held-out cases; persist after every policy.
+
+    Explicit resume reuses the current attempt's case receipts. An ordinary retry starts a new attempt
+    directory for the policies that are still unmeasured; measured policies are never flown again.
+    """
+    path = output / "validation.json"
+    plan = {"schema": VALIDATION_SCHEMA, "execution": execution, "baseline_parameters": baseline,
+            "candidates": [{"trial": trial["index"], "parameters": trial["parameters"]} for trial in candidates]}
+    receipt = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if receipt is None:
+        receipt = {**plan, "baseline_measurement": None,
+                   "candidates": [{**item, "measurement": None} for item in plan["candidates"]]}
+    elif (receipt.get("schema") != VALIDATION_SCHEMA
+          or any(receipt.get(key) != plan[key] for key in ("execution", "baseline_parameters"))
+          or [{"trial": item["trial"], "parameters": item["parameters"]} for item in receipt["candidates"]]
+          != plan["candidates"]):
+        raise ValueError("Validation receipt no longer matches the selected candidates; use a new study directory")
+    attempts = [int(match.group(1)) for item in output.glob("validation_*")
+                if (match := re.fullmatch(r"validation_.+_(\d{2})", item.name))]
+    resuming = bool(getattr(runner, "settings", {}).get("resume", False))
+    attempt = max(attempts, default=1) if resuming else max(attempts, default=0) + 1
+    scenarios = settings["validation_scenarios"]
+    if receipt["baseline_measurement"] is None:
+        raise_if_stopping()
+        receipt["baseline_measurement"] = runner.run(
+            output / f"validation_baseline_{attempt:02d}", baseline, scenarios)
+        atomic_json(path, receipt)
+    for item in receipt["candidates"]:
+        if item["measurement"] is None:
+            raise_if_stopping()
+            # The search baseline is trial 0; its held-out flights are the baseline measurement above.
+            item["measurement"] = (receipt["baseline_measurement"] if item["trial"] == 0 else runner.run(
+                output / f"validation_trial_{item['trial']:04d}_{attempt:02d}", item["parameters"], scenarios))
+            atomic_json(path, receipt)
+    return receipt
 
 
 def create_sampler(optuna, startup_trials, seed, *, batch_size=1):
@@ -312,7 +426,8 @@ class ParameterSearch:
     """
 
     def __init__(self, path, bounds, baseline, *, budget=24, startup_trials=None, seed=20260904,
-                 experiment_identity=None, dependencies=None, scene="simple", batch_size=1):
+                 experiment_identity=None, dependencies=None, dependency_fractions=None, scene="simple",
+                 batch_size=1):
         """Open an identical study or create a fresh one with the current controller as its first trial."""
         if startup_trials is None:
             startup_trials = initial_exploration_sets(budget)
@@ -323,6 +438,12 @@ class ParameterSearch:
             raise ValueError("batch_size must be an integer from 1 to 8")
         self.batch_size = batch_size
         dependencies = {} if dependencies is None else dict(dependencies)
+        # A dependent value may use at most this fraction of its sampled parent (1 when not listed).
+        fractions = {} if dependency_fractions is None else dict(dependency_fractions)
+        if set(fractions) - set(dependencies) or any(
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1
+                for value in fractions.values()):
+            raise ValueError("Dependency fractions need a listed dependency and a value in (0, 1]")
         if not bounds or set(bounds) != set(baseline):
             raise ValueError("Baseline must name every searched parameter exactly once")
         if any(name not in bounds or parent not in bounds or name == parent
@@ -339,8 +460,9 @@ class ParameterSearch:
             ):
                 raise ValueError(f"{name} bounds must align with the control grid")
         for name, parent in dependencies.items():
-            parent_low = bounds[parent][0]
-            if bounds[name][0] > parent_low or baseline[name] > baseline[parent]:
+            fraction = fractions.get(name, 1.0)
+            if (bounds[name][0] > speed_ceiling(name, bounds[parent][0], fraction, scene)
+                    or baseline[name] > speed_ceiling(name, baseline[parent], fraction, scene)):
                 raise ValueError("Target speed must fit every selected speed ceiling")
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -352,6 +474,8 @@ class ParameterSearch:
             settings["batch_size"] = batch_size
         if dependencies or scene != "simple":
             settings.update(dependencies=dependencies, scene=scene)
+        if fractions:
+            settings["dependency_fractions"] = fractions
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest()
         fresh = not self.path.exists()
         if fresh:
@@ -413,6 +537,7 @@ class ParameterSearch:
         space = {name: {"kind": "float", "low": interval[0], "high": interval[1]}
                  for name, interval in sorted(settings["bounds"].items())}
         dependencies = settings.get("dependencies", {})
+        fractions = settings.get("dependency_fractions", {})
         parameters = {}
         # Sample ceilings first, then construct legal conditional target-speed ranges on the same grid.
         parents = sorted(set(dependencies.values()))
@@ -420,10 +545,9 @@ class ParameterSearch:
         for name in order:
             item = dict(space[name])
             if name in dependencies:
-                item["high"] = snap_control_value(
-                    name, min(item["high"], parameters[dependencies[name]]), direction="lower",
-                    scene=settings.get("scene", "simple"),
-                )
+                item["high"] = min(item["high"], speed_ceiling(name, parameters[dependencies[name]],
+                                                               fractions.get(name, 1.0),
+                                                               settings.get("scene", "simple")))
             parameters.update(suggest_parameters(live, {name: item}, resolution=settings.get("resolution")))
         trial = {"index": len(trials), "number": live.number, "parameters": parameters,
                  "method": ("baseline" if not trials else "random" if len(trials) < settings["startup_trials"]
@@ -487,6 +611,11 @@ class ParameterSearch:
                 self.state["importance_error"] = str(exc)
             self._save()
         return max(feasible, key=lambda t: candidate_rank(t["result"])) if feasible else None
+
+    def ranked(self, limit):
+        """Return up to `limit` measured feasible trials in selection order (the first equals best())."""
+        feasible = [t for t in self.state["trials"] if t["result"] and t["result"]["feasible"]]
+        return deepcopy(sorted(feasible, key=lambda t: candidate_rank(t["result"]), reverse=True)[:limit])
 
     def _save(self):
         """Publish a complete JSON progress receipt atomically."""

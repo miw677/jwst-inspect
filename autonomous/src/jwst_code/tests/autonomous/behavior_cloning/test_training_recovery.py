@@ -15,7 +15,9 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset, WeightedRandomSampler
 
 from autonomous.behavior_cloning.bc_model import load_checkpoint
-from autonomous.behavior_cloning.p3_train import PreparedTrainingData, evaluate_actions, train_candidate
+from autonomous.behavior_cloning.p3_train import (
+    PreparedTrainingData, evaluate_actions, phase_sampling_weights, train_candidate,
+)
 from autonomous.behavior_cloning.training_checkpoint import (
     TrainingInterrupted, load_training_checkpoint,
 )
@@ -82,7 +84,7 @@ def test_training_memory_budget_respects_award_and_actual_workers():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")
 def test_auto_residency_obeys_injected_award_despite_free_card_memory(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
-    supply = PreparedTrainingData(tmp_path / "data", 7).device_data(2, "cuda:0", "auto", memory_budget_bytes=1024)
+    supply = PreparedTrainingData(tmp_path / "data", 7).device_data("cuda:0", "auto", memory_budget_bytes=1024)
     assert supply.residency == "cpu" and not supply.resident
 
 
@@ -90,7 +92,7 @@ def test_auto_residency_obeys_injected_award_despite_free_card_memory(tmp_path):
 def test_normalization_is_identical_across_resident_and_pinned_data(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
     data = PreparedTrainingData(tmp_path / "data", 7)
-    statistics = [data.device_data(2, "cuda:0", mode).normalization() for mode in ("cuda", "cpu")]
+    statistics = [data.device_data("cuda:0", mode).normalization() for mode in ("cuda", "cpu")]
     assert all(torch.equal(first, second) for first, second in zip(*statistics))
     assert all(value.device.type == "cpu" for value in statistics[0])
 
@@ -259,7 +261,7 @@ def test_preinitialization_continuation_checks_submitted_hash_and_reuses_parent(
     options = dict(epochs=1, patience=5, seed=31, hidden_sizes=(8,), evaluate_test=False)
     train_candidate(tmp_path / "data", tmp_path / "parent", **options)
     data = PreparedTrainingData(tmp_path / "data", 31)
-    parent = validate_continuation(tmp_path / "parent", 2, (8,), data.manifest["contract_hash"])
+    parent = validate_continuation(tmp_path / "parent", (8,), data.manifest["contract_hash"])
     (tmp_path / "resumed").mkdir()  # Worker died during dataset setup, before any numerical checkpoint.
     actual = train_candidate(tmp_path / "data", tmp_path / "resumed", resume=True,
         continue_from=parent["path"], continue_from_sha256=parent["sha256"], **options)
@@ -268,7 +270,7 @@ def test_preinitialization_continuation_checks_submitted_hash_and_reuses_parent(
         train_candidate(tmp_path / "data", tmp_path / "changed", continue_from=parent["path"],
                         continue_from_sha256="0" * 64, **options)
     with pytest.raises(ValueError, match="architecture"):
-        validate_continuation(tmp_path / "parent", 2, (16,), data.manifest["contract_hash"])
+        validate_continuation(tmp_path / "parent", (16,), data.manifest["contract_hash"])
 
 
 @pytest.mark.parametrize("parent_format", ["policy", "recovery"])
@@ -291,16 +293,16 @@ def test_continuation_preflight_strictly_checks_parent_weights(tmp_path, parent_
         payload = load_training_checkpoint(parent)
         weights = payload["best_model"]
     if corruption == "missing":
-        del weights["layers.0.weight"]
+        del weights["force.0.weight"]
     else:
-        weights["layers.0.weight"] = weights["layers.0.weight"][:1]
+        weights["force.0.weight"] = weights["force.0.weight"][:1]
     if parent_format == "policy":
         torch.save(payload, source)
     else:
         save_training_checkpoint(parent, payload)
     random_state = torch.get_rng_state().clone()
     with pytest.raises(ValueError, match="Continuation checkpoint weights are incompatible"):
-        validate_continuation(source, 2, (8,), data.manifest["contract_hash"])
+        validate_continuation(source, (8,), data.manifest["contract_hash"])
     assert torch.equal(torch.get_rng_state(), random_state)
 
 
@@ -363,14 +365,14 @@ def test_missing_index_never_silently_restarts_existing_training(tmp_path):
 
 def test_index_only_loader_retains_original_cpu_rng_consumption(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
-    features, actions, phases = PreparedTrainingData(tmp_path / "data", 5).tensors(2)["train"]
+    features, actions, phases = PreparedTrainingData(tmp_path / "data", 5).tensors()["train"]
     for balanced in (False, True):
         generators = [torch.Generator().manual_seed(41) for _ in range(2)]
         old_data = TensorDataset(features, actions, torch.arange(len(features)))
         new_data = TensorDataset(torch.arange(len(features)))
         loaders = []
         for data, generator in zip((old_data, new_data), generators):
-            weights = torch.bincount(phases.long(), minlength=8).clamp_min(1)[phases.long()].double().reciprocal()
+            weights = phase_sampling_weights(phases)
             sampler = WeightedRandomSampler(weights, len(weights), generator=generator) if balanced else None
             loaders.append(DataLoader(data, batch_size=13, sampler=sampler, shuffle=not balanced, generator=generator))
         for _ in range(3):
@@ -382,14 +384,19 @@ def test_index_only_loader_retains_original_cpu_rng_consumption(tmp_path):
 def test_device_reduction_preserves_global_and_per_phase_denominators(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
     data = PreparedTrainingData(tmp_path / "data", 5)
-    rows = data.tensors(2)["validation"]
+    rows = data.tensors()["validation"]
     from autonomous.behavior_cloning.bc_model import BCNetwork
 
-    model = BCNetwork(88, (8,))
+    model = BCNetwork((8,))
     with torch.inference_mode():
         expected = (model(rows[0]) - rows[1]).square()
     actual = evaluate_actions(model, rows, device="cpu", batch_size=7)
+    assert "scaled_mse" not in actual
     assert actual["mse"] == pytest.approx(float(expected.mean()), rel=1e-6)
+    scale = torch.tensor([.2, .2, .2, .01, .02, .005])
+    scaled = evaluate_actions(model, rows, device="cpu", batch_size=7, action_scale=scale)
+    assert scaled["mse"] == pytest.approx(actual["mse"], rel=1e-6)
+    assert scaled["scaled_mse"] == pytest.approx(float((expected / scale.square()).mean()), rel=1e-6)
     assert actual["force_mse"] == pytest.approx(float(expected[:, :3].mean()), rel=1e-6)
     assert actual["torque_mse"] == pytest.approx(float(expected[:, 3:].mean()), rel=1e-6)
     for phase, value in actual["phase_mse"].items():
@@ -401,7 +408,8 @@ def test_resume_honors_already_reached_early_stop(tmp_path, monkeypatch):
 
     fixture_dataset(tmp_path / "data", episodes=6)
     values = iter((1.0, .5, .6))
-    monkeypatch.setattr(p3_train, "evaluate_actions", lambda *args, **kwargs: {"mse": next(values)})
+    monkeypatch.setattr(p3_train, "evaluate_actions",
+                        lambda *args, **kwargs: {"scaled_mse": next(values)})
 
     def interrupt(epoch, metrics):
         if epoch == 3:
@@ -427,7 +435,7 @@ def test_optuna_report_prune_boundary_replays_same_epoch(tmp_path):
     task = {"source": str(tmp_path / "data"), "directory": str(tmp_path / "model"),
             "dataset_sha256": data.manifest_sha256, "seed": 12, "index": 0, "device": "cpu",
             "epochs": 4, "patience": 9,
-            "parameters": {"hidden_width": 8, "hidden_layers": 1, "history_steps": 2,
+            "parameters": {"hidden_width": 8, "hidden_layers": 1,
                            "learning_rate": .001, "batch_size": 16, "weight_decay": 0.0}}
 
     def interrupted_prune():
@@ -491,7 +499,7 @@ def test_managed_continuation_resume_preserves_parent_provenance_for_initial_rep
     output.mkdir()
     arguments = []
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(p3_automl_search, "train_candidate", lambda *args, **kwargs: arguments.append(kwargs))
+    monkeypatch.setattr(p3_automl_search, "train_candidate", lambda *args, **kwargs: arguments.append(kwargs) or {})
     services = SimpleNamespace(verify_reference=lambda _: tmp_path / "data",
                                artifact_reference=lambda kind, path: {"kind": kind, "path": str(path)})
     options = {"training_automl": False, "training_space": {}, "epochs": 1, "patience": 2,
@@ -510,7 +518,7 @@ def test_completed_pruning_decision_cannot_change_after_resume(tmp_path):
     task = {"source": str(tmp_path / "data"), "directory": str(tmp_path / "model"),
             "dataset_sha256": data.manifest_sha256, "seed": 12, "index": 0, "device": "cpu",
             "epochs": 1, "patience": 9,
-            "parameters": {"hidden_width": 8, "hidden_layers": 1, "history_steps": 2,
+            "parameters": {"hidden_width": 8, "hidden_layers": 1,
                            "learning_rate": .001, "batch_size": 16, "weight_decay": 0.0}}
     trial.should_prune = lambda: False
     completed = train_search_candidate(task, training_data=data, trial=trial)
@@ -535,7 +543,7 @@ def test_automl_child_signal_commits_boundary_and_can_resume(tmp_path, signal_na
     task = {"source": str(tmp_path / "data"), "directory": str(tmp_path / "model"),
             "dataset_sha256": data.manifest_sha256, "seed": 12, "index": 0, "device": "cpu",
             "epochs": 2, "patience": 9, "trials": 1, "trial_id": trial._trial_id, "storage": storage,
-            "parameters": {"hidden_width": 8, "hidden_layers": 1, "history_steps": 2,
+            "parameters": {"hidden_width": 8, "hidden_layers": 1,
                            "learning_rate": .001, "batch_size": 16, "weight_decay": 0.0}}
     task_path, ready = tmp_path / "task.json", tmp_path / "ready"
     task_path.write_text(json.dumps(task), encoding="utf-8")
@@ -602,10 +610,10 @@ def test_failed_tell_cannot_publish_completed_candidate_receipt():
 def test_cuda_resident_and_bounded_pinned_rows_match_cpu_sampling(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
     data = PreparedTrainingData(tmp_path / "data", 7)
-    tensors = data.tensors(2)
+    tensors = data.tensors()
     indices = torch.tensor([3, 1, 4, 2, 0, 5])
     for mode in ("cuda", "cpu"):
-        supply = data.device_data(2, "cuda:0", mode)
+        supply = data.device_data("cuda:0", mode)
         for _ in range(5):
             rows = supply.batch("train", indices)
             for expected, actual in zip(tensors["train"], rows):

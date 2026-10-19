@@ -25,7 +25,7 @@ from launchers.run_autonomous import build_parser as build_flight_parser
 
 NATIVE_DIAGNOSTICS = {
     "abort_every", "abort_trigger_step", "gate_min_episodes", "flight_experiment", "acceptance_limits",
-    "bc_dataset_dir", "bc_history_steps", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
+    "bc_dataset_dir", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
     "group2_save_mode", "group2_storage_root", "group2_retention_root", "u2_handoff_root", "u2_context",
     "require_green", "control_dir",
 }

@@ -1,7 +1,7 @@
 """Device-side BC feature, teacher-label and recovery lifecycles for the shared batch flight loop.
 
 The existing encoder, Scripted policy, recovery constants and demonstration writer remain the owners of
-their contracts. This module batches independent history/counters; it does not implement flight or safety rules.
+their contracts. This module batches independent recovery counters; it does not implement flight or safety rules.
 Only random burst events and bounded, physically completed sample blocks cross to the CPU.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import torch
 
-from autonomous.behavior_cloning.bc_model import HistoryEncoder, mission_contract
+from autonomous.behavior_cloning.bc_model import FeatureEncoder, mission_contract
 from autonomous.behavior_cloning.p2_collect_demonstrations import RECOVERY_POLICY
 from autonomous.controllers.scripted_controller import ScriptedFlightController
 from autonomous.environment.definitions import MissionPhase
@@ -141,10 +141,7 @@ class BatchLearningHooks:
             raise ValueError("A recording batch requires the same data contract for every row")
         if any(mission_contract(mission) != mission_contract(missions[0]) for mission in missions[1:]):
             raise ValueError("BC recorded batch missions have different physical/feature contracts")
-        histories = {hook.demonstrations.encoder.history_steps for hook in hooks}
-        if len(histories) != 1:
-            raise ValueError("A recording batch requires one history length")
-        self.encoder = HistoryEncoder(missions[0], histories.pop(), validate_on_device=True)
+        self.encoder = FeatureEncoder(missions[0], validate_on_device=True)
         dagger = [hook.dagger_teacher is not None for hook in hooks]
         if any(dagger) and not all(dagger):
             raise ValueError("Teacher collection and DAgger cannot share a recording batch")
@@ -161,16 +158,17 @@ class BatchLearningHooks:
 
     @torch.inference_mode()
     def before_action(self, inputs, action, active, steps):
-        """Capture pre-action features/labels and record the actual command in next-step history."""
+        """Capture the pre-action policy inputs and labels; the perturbed command reaches physics unchanged."""
         if not self.recording:
             return action
         if self.pending is not None:
             raise RuntimeError("Batch demonstration sample has no successful physical step")
-        features = self.encoder.encode(inputs)
+        packed = self.encoder.pack(inputs)
+        if self.teacher is not None:
+            self.teacher.reset()    # DAgger labels are memoryless, as in isaac_learning.record_action
         label = self.teacher.act(**inputs) if self.teacher is not None else action
         executed = self.recovery.apply(inputs, action, active, steps) if self.recovery is not None else action
-        self.encoder.record_action(executed)
-        self.pending = (features, label.detach().clone(), inputs["flight_phase"].clone(), steps.clone(), active.clone())
+        self.pending = (packed, label.detach().clone(), inputs["flight_phase"].clone(), steps.clone(), active.clone())
         return executed
 
     def after_physics(self):
@@ -189,10 +187,10 @@ class BatchLearningHooks:
         if not self.buffer:
             return
         arrays = [torch.stack([item[column] for item in self.buffer]).cpu().numpy() for column in range(5)]
-        features, actions, phases, steps, masks = arrays
+        inputs, actions, phases, steps, masks = arrays
         for index, hook in enumerate(self.hooks):
             selected = masks[:, index]
             if selected.any():
-                hook.demonstrations.append_encoded_block(features=features[selected, index],
+                hook.demonstrations.append_encoded_block(inputs=inputs[selected, index],
                     actions=actions[selected, index], phases=phases[selected, index], steps=steps[selected, index])
         self.buffer.clear()

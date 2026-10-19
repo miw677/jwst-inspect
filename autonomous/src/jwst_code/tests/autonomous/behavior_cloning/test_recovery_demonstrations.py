@@ -1,4 +1,4 @@
-"""Recovery samples preserve expert labels, executed history, seeded scheduling and physical budgets."""
+"""Recovery samples preserve expert labels, seeded scheduling and physical budgets; executed commands stay in telemetry."""
 import numpy as np
 import pytest
 import torch
@@ -53,19 +53,18 @@ def test_no_bursts_outside_recovered_inspection(options):
     assert torch.equal(actions, original.expand_as(actions))
 
 
-def test_clean_label_and_executed_history_are_separate(tmp_path):
+def test_dataset_stores_the_clean_label_with_the_policy_inputs_only(tmp_path):
+    from autonomous.behavior_cloning.bc_model import FeatureEncoder
+
     mission = FreeFlyerConfig()
-    writer = DemonstrationWriter(tmp_path / "data", mission, ScriptedControllerConfig(), history_steps=1)
+    writer = DemonstrationWriter(tmp_path / "data", mission, ScriptedControllerConfig())
     writer.begin_episode(1, 12)
-    clean, executed = torch.zeros(1, 6), torch.tensor([[.03, .04, 0., 0., 0., 0.]])
-    writer.before_action(1, 12, 0, policy_inputs(25), clean, executed_action=executed)
-    executed.zero_()
+    clean = torch.zeros(1, 6)
+    writer.before_action(1, 12, 0, policy_inputs(25), clean)
     writer.after_step(1)
-    writer.before_action(1, 12, 1, policy_inputs(25), clean, executed_action=clean)
-    writer.after_step(2)
     writer.end_episode(completed=True, assessment={"feasible": True})
     with np.load(tmp_path / "data/episode_00001.npz") as shard:
+        assert set(shard.files) == {"inputs", "actions", "phases", "steps"}
         assert np.count_nonzero(shard["actions"]) == 0
-        np.testing.assert_allclose(shard["features"][1, -6:], [.03, .04, 0, 0, 0, 0])
-        assert np.count_nonzero(shard["features"][0, -6:]) == 0
+        np.testing.assert_allclose(shard["inputs"], FeatureEncoder(mission).pack(policy_inputs(25)).numpy())
 

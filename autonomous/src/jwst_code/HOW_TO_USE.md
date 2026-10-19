@@ -139,7 +139,7 @@ predecessor produces a usable result. Opening the page starts no experiments.
 | 1. Optimize parameters | Scene, mission scenarios, Parameter sets to test, episode steps | TPE searches all 14 controls, including inspection speed starting at 0.5 m/s. Shows ranges, measured selection, qualification and evaluation curves. |
 | 2. Collect demonstrations | Qualified teacher, Demonstration episodes | Flies the selected teacher on varied cases. Shows the teacher parameters, scenario allocation, collection progress and exclusions. |
 | 3. Train model | Dataset, AutoML (on by default), trials, epochs | Search training configurations, or turn AutoML off to train one configuration. |
-| 4. DAgger (optional) | Model, rounds, episodes per round, maximum epochs per round | Let BC fly, label its visited states with the teacher, aggregate training data and retrain. Off by default. |
+| 4. DAgger (optional) | Model, rounds, episodes per round, maximum epochs per round | Let BC fly, label its visited states with the memoryless teacher, aggregate training data and retrain. Off by default. |
 | 5. Validate flight | Model, Assessment episodes | Compares Teacher/BC on paired cases, selects a qualified candidate and runs a separate final assessment. After DAgger, also compares the original BC on the same cases. |
 
 All 14 teacher controls participate in search. Inspection speed starts at **0.5 m/s** and can be optimized:
@@ -185,11 +185,19 @@ and added maneuver steps separately. CSV step/time always means actual elapsed s
 
 Cycle timeouts and a total cap of min(3*N, 864,000) still apply. A timed-out or unfinished case fails;
 extra time does not relax safety, pointing or coverage requirements. Selecting all four families means
-four search flights per set, plus baseline/winner validation flights.
+four search flights per set, plus held-out validation flights for the baseline and the top five
+search candidates; the best validated candidate becomes the teacher (`result.json` lists all five).
 
-Every case must pass fixed safety, tracking, pointing, coverage and maneuver requirements. Completion
-times are compared against the same baseline cases. The evaluation is **50% worst-family time ratio +
-50% mean-family time ratio**, lower being better. Near ties use tracking/pointing error and effort.
+Every case must pass fixed requirements (zero safety violations, coverage above 95%, standoff MAE <= 1 m,
+pointing p95 <= 2.5 deg, maneuvers within their time limits). Each family
+then scores **S = 0.5 x time ratio + 0.5 x estimated impulse ratio** against the same baseline cases; the
+set's score is the mean over families, lower being better (baseline 1); only this mean ranks sets. The
+impulse counts translation plus attitude / lever arm (0.89 m for the Inspector, 0.1 m for Simple) up to task
+completion; it ranks candidates and is not measured propellant. Search flights stop once coverage and every
+scheduled maneuver are done; held-out validation, collection and ordinary flights keep their full budget.
+Near ties use tracking/pointing error, then impulse ratio.
+Teacher speeds stay below the sampled speed limit (inspection at most 80%, approach and abort at most
+90%), and every teacher flight's measured peak speed and angular rate stay under 95% of their limits.
 Policy reward is displayed separately and does not rank new selections. Qualification uses a frozen
 coverage reference angle, so changing the searched Coverage angle cannot simply inflate acceptance.
 An unqualified baseline stops the study; the winner must pass independent validation before collection.
@@ -232,18 +240,53 @@ exceed Training trials.
 | Hidden layer width | 128 | 32, 64, 128, 256, 512 |
 | Hidden layers | 2 | 1, 2, 3, 4, 5 |
 | Batch size | 256 | 32, 64, 128, 256, 512 |
-| Causal history frames | 4 | 4, 8, 16, 32 |
 | Weight decay | 0.0001 | 0, 0.0001, 0.001 |
 
-All candidates share one seed-disjoint train/validation/test split. Normalization uses training data
-only; causal history never crosses an episode boundary. Validation action error produces the shortlist;
+All candidates share one seed-disjoint train/validation/test split. Feature normalization statistics come
+from the train split as it is trained on, the recorded rows plus their relabelled copies (below); the action
+error scale, the per-axis data-support figures and the feedback gate use recorded rows only. The model reads one 53-value frame per control step, derived from the stored policy inputs (state,
+phase and planner guidance) as world-axis directions, errors and inertia-weighted terms; it never sees its
+own previous command or a history window. The network has two heads: the force head reads the translation
+blocks (position, speed, planner goal), the torque head the rotation blocks (attitude, rates, sightline), as the
+teacher's own laws do, so a camera-only change cannot move the thrust. Training also learns from
+expert-relabelled copies: 25 % of each split's recorded rows (train and validation, every recorded phase) is
+requested as copies, perturbed off the teacher's own trajectory (velocity, attitude about the boresight plane,
+body rate, pointing; continuous random amounts) and labelled by the recorded teacher run memorylessly
+(`expert_relabel.py`). Validation copies descend only from rows outside the gate's probe set (up to 2048
+inspection rows), so a validation split with at most 2048 inspection rows yields few or no copies there. Copies
+left identical to their parent and copies whose teacher label saturates (|a| >= 0.9 on any axis) are dropped:
+with a 0.55 1/s velocity gain the force saturates at about 0.06 m/s of velocity error, the end of the velocity
+range, so roughly 70-75 % of the requested copies survive. Nothing is written to the dataset, and the counts
+(recorded, excluded, requested, kept, unchanged, saturated) are recorded in the training report. On the teacher's flights attitude error and body rate move together, so without these copies the gains
+cannot be told apart. Validation action error over the recorded rows plus their copies ranks the candidates
+(the recorded-row figure is reported beside it and is the one comparable with models trained before the copies
+existed), and each candidate must also pass the feedback-sensitivity
+gate: on held-out recorded inspection rows the model's response to fixed velocity, attitude, angular-rate,
+pointing, roll, roll-rate, range and goal perturbations is compared with the memoryless teacher's response
+(gain ratio bands where the teacher responds, a quiet band where it does not; `feedback_probes.py`). The gate's
+rows are recorded rows kept out of the training copies, but its velocity, attitude, angular-rate, pointing and
+roll-rate probes use the same perturbation primitives at magnitudes inside the trained ranges, so a pass shows
+that the learned gains match the teacher's static law on that family; closed-loop behaviour is shown only by
+flights (the smoke flight and DAgger round 1). A candidate that fails is excluded from the shortlist and from
+publication.
+With fewer than 500 inspection rows the gate is recorded as not evaluated; a probe that leaves fewer than 100
+unsaturated rows is skipped and listed, not judged.
+The gate result, the copy counts and the recorded-row validation loss are shown in the training summary of the
+Dashboard and `--list --task-type learning`. Before a passed candidate flies, read its margin in the training
+report (`feedback_sensitivity.probes`, `damping_balance`): torque-gain medians at the 0.3 deg attitude and
+pointing probes at or above about 0.8 and a damping balance at or below about 1.15; a balance near the 1.5 band
+edge means a steady pointing lag 1.5 times the teacher's, at the stage 5 limit.
 the test split does not guide AutoML. CUDA is required for the normal workflow. TPE proposals run on CPU,
 and independent trials may run concurrently when the measured resource plan selects multiple workers.
 The selected workflow stages run in dependency order. Stage 4 is skipped unless enabled.
 
-The learning chart compares **training MSE** and **validation MSE**: the average squared difference
-between BC's six normalized action outputs and the teacher's six action labels (three force, three torque).
-It measures action imitation, not distance from the orbit or coverage. All selected scenarios train one
+The learning chart compares the **training loss** and **validation loss**: the average squared difference
+between BC's six normalized action outputs and the teacher's six action labels (three force, three torque),
+with each component divided by its typical size (RMS) in the training data, floor 0.005. The small attitude
+torques, about 1% of full scale, therefore count as much as the forces. Raw force, torque and per-phase errors
+stay in the training report. Rare flight phases such as approach and hold are sampled more often than their
+share of the rows, in proportion to the inverse square root of their row count, so inspection still keeps most
+of the training. The loss measures action imitation, not distance from the orbit or coverage. All selected scenarios train one
 model. A low loss still needs the flight test in Step 5.
 
 **Step 4: optional DAgger.** The top **Run remaining steps** bar and this stage share the same DAgger
@@ -650,6 +693,29 @@ maximum 2 seconds); resending renews it. Other commands are `brake`, `turn_stop`
 startup brightness are reported unavailable. Manual input sessions change after Brake/Pause/takeover, so
 old motion requests cannot restart movement. A queued command may expire if the simulator stalls.
 
+CLI and Dashboard both support all-fill and independent directional brightness. Each factor is relative
+to that light's authored reference intensity, not its current value. New CLI and Dashboard flights
+use the same directional preset (1x = 30000): **+X 1.75x, -X 1x, +Y 2x, -Y 1.75x, +Z 1.75x, -Z 2x**.
+Reset restores each direction's preset; Inspector lamps keep their pinned startup setting.
+Use any number of directional fields together:
+`fill_positive_x_brightness`, `fill_negative_x_brightness`, `fill_positive_y_brightness`,
+`fill_negative_y_brightness`, `fill_positive_z_brightness`, `fill_negative_z_brightness` (each 0–2).
+Unspecified lights keep their current values. `fill_brightness` sets all six to the same factor;
+if one command also contains directional fields, those override the common setting regardless of flag order.
+
+```powershell
+# Set all six to 1.75x; this replaces the directional mix until reset.
+& $python -m launchers.run_cli --host $ws --project $project --run-id $run --command lighting --command-arg fill_brightness=1.75
+# Adjust any subset; these two settings leave the other four unchanged.
+& $python -m launchers.run_cli --host $ws --project $project --run-id $run --command lighting `
+  --command-arg fill_positive_x_brightness=1.5 --command-arg fill_negative_z_brightness=0.5
+```
+
+Dashboard **Lighting** has an **All fill lights** slider and six sliders under **Individual fill lights**.
+Each slider changes only its named setting. The all-fill slider shows `mixed` when directional factors
+differ; its position is their mean until moved, when it sets all six. **Restore default lighting** resets
+both fill and Inspector lamps. Lighting changes are per-run and do not make the hidden fill disks visible.
+
 Dashboard and CLI now share the default output root. For a custom output root, pass its original `--output`. Locate the selected flight's existing `metrics/`
 folder: `operator_status.json` shows actual mode, episode, phase and last command result;
 `operator_events.jsonl` records accepted/rejected discrete actions. `run_cli --status` also includes the worker's
@@ -945,6 +1011,8 @@ Normally, choose the task, slices and optional time limit, then start it:
 
 Measurements run for at most 30 minutes, within a 35-minute interactive allocation. Full-workload time
 is an estimate scaled from measured control steps or training epochs, not a completed long-run timing.
+BC flight profiles (stages 1, 2, 4, 5) fly 500-base-step copies of the real plans without scheduled maneuvers
+and scale to the full base budget, so the profile also finishes on a busy shared card.
 Fresh compatible evidence is reused without changing its measurement timestamp (the inspected site
 default is 12 hours). New profiles use `<output-root>/gpu/profiles/`, normally
 `/data/scratch/<user>/jwst_output/gpu/profiles/`. The former `/data/scratch/<user>/gpu/profiles/`
@@ -1354,8 +1422,8 @@ flights are clean and half include small force perturbations, balanced within sc
 lasts 20 steps and requests 5% of the total thrust budget; perturbed steps cannot exceed 5% of Inspection
 steps. Bursts start only after stable inspection, with at least 100 clean steps between them; none are added
 during Hover or Abort. Short or unstable flights may receive fewer bursts, which is recorded honestly.
-The training labels remain the teacher's clean commands, while history contains the commands actually sent
-to the actuator. Dataset manifests record the mode, seed and measured burst counts/steps. These initial
+The training labels remain the teacher's clean commands; the command actually sent to the actuator is
+recorded in telemetry, not in the dataset. Dataset manifests record the mode, seed and measured burst counts/steps. These initial
 settings need flight validation; they are not a guarantee of improved BC performance.
 
 ### Total NBV and fresh regional inspection

@@ -205,7 +205,7 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
         (directory / 'policy.pt').write_bytes(str(index).encode())
         atomic_json(directory / 'bc_run_config.json', {'controller': 'bc'})
         atomic_json(directory / 'training_report.json', {'test': None, 'hidden_sizes': [32 * (index + 1)] * 2,
-                    'history_steps': 4, 'learning_rate': .0003, 'batch_size': 256,
+                    'learning_rate': .0003, 'batch_size': 256,
                     'weight_decay': .0001, 'best_validation_mse': .1 + index * .1, 'best_epoch': 5})
 
     model_files(root, 0)

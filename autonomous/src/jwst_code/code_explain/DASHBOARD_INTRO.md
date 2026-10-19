@@ -444,12 +444,12 @@ Remaining-step runs skip DAgger while it is off. Starting Step 4 directly still 
 | --- | --- | --- |
 | Optimize parameters | Scene, mission scenarios, total parameter sets; automatic exploration/TPE | All 14 controls are searched, including inspection speed starting at 0.5 m/s. The table shows initial values, bounds and selections. Curves and matrices show time-ratio evaluation, qualification and separate coverage/quality results; the circled ? explains selection. |
 | Collect demonstrations | Teacher source, target qualified episode count | Read-only teacher summary: saved scene, scenarios and all 14 effective parameter values. Quotas use the teacher's tested scenarios; collection history and retry limits remain shared internal settings. |
-| Train model | Dataset, AutoML switch (on by default), model trials, shortlist size, maximum epochs | AutoML searches six parameters. Turning it off trains one configuration using the displayed initial values and disables trial/shortlist controls. **Selected training configuration** shows recorded values; early stopping is fixed at 15 epochs. |
+| Train model | Dataset, AutoML switch (on by default), model trials, shortlist size, maximum epochs | AutoML searches five parameters (learning rate, hidden layer width, hidden layers, batch size, weight decay). Turning it off trains one configuration using the displayed initial values and disables trial/shortlist controls. **Selected training configuration** shows recorded values; early stopping is fixed at 15 epochs. |
 | Improve with DAgger | Starting model, pipeline inclusion switch, rounds (1-10, default 1), episodes per round (multiples of its scenario count N, default N), maximum epochs per round (1-500, default 100) | Inherits the model's teacher and dataset, collects teacher-labelled BC states, then retrains on accumulated examples. Flights are balanced across inherited scenarios. DAgger epochs are independent of Step 3. Shows round, collection/training phase, sample count, saved model, cancel and independent history. |
 | Validate flight | Model and assessment episodes per policy/batch | An AutoML shortlist first flies development seeds, then the chosen model and teacher fly separate final seeds. Single/refined models use final validation directly. A DAgger result additionally flies its original BC model on the same final cases, displaying Teacher, Refined BC and Original BC in metrics and curves. Qualification applies to the refined BC result. |
 
 All fourteen teacher controls, including inspection speed, participate in teacher search. When training
-AutoML is enabled, all six BC hyperparameters participate; there are no per-parameter Search/Fixed switches.
+AutoML is enabled, all five BC hyperparameters participate; there are no per-parameter Search/Fixed switches.
 Acceptance criteria, spacecraft mass/inertia and reward
 coefficients remain fixed. Starting values must lie inside their ranges; a conditional range with only
 one legal grid value is recorded as such. Initial exploration stays inside the total budget.
@@ -465,11 +465,18 @@ history v1; obsolete parameter overrides are discarded without changing saved ar
 When viewing a recorded collection, **Teacher used by displayed dataset** retains that run's original
 teacher summary independently of the source selected for the next collection.
 
-All BC candidates use the same seed-based train/validation/test split and training-only normalization.
+All BC candidates use the same seed-based train/validation/test split and normalization from the train split
+(recorded rows and relabelled copies).
 AutoML never ranks models by test loss. Median pruning can stop unpromising trials after warmup; early
-stopping limits an individual model. Histories are rebuilt causally from dense episode shards, with zero
-padding at each episode boundary, so an existing dataset can be reused for different history lengths.
-The shortlist is ranked by validation action MSE; final selection additionally requires native flight
+stopping limits an individual model. Each training row is one 53-value feature frame derived at load time from
+the stored 38 policy inputs of that control step (`FeatureEncoder.frame()`); there is no history window, so one
+v3 dataset (or a v1/v2 dataset sliced to its stored inputs) serves every candidate unchanged. Each candidate also
+learns from expert-relabelled copies of a seeded 25 % sample of the train rows and of the validation rows outside
+the gate's probe set (perturbed and labelled by the memoryless teacher); the feedback gate probes recorded rows
+kept out of those copies with the same perturbation kinds at smaller magnitudes, so it checks the learned gains,
+not flight. The network's force head reads only the translation blocks and its torque head only the rotation
+blocks.
+The shortlist is ranked by validation loss (component-scaled action MSE); final selection additionally requires native flight
 qualification. If no candidate qualifies, final tests are not evaluated. Final results cannot be reused
 as tuning data while continuing to claim that the same seeds are held out.
 
@@ -578,7 +585,7 @@ Changed studies require a fresh output directory; old study schemas cannot resum
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
 0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
 Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
-`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
+`jwst-bc-workbench-v14`; drafts saved under earlier keys are discarded with their obsolete settings.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
@@ -606,24 +613,32 @@ Hover uses physical tolerances plus a continuous 5 s hold, rather than a fixed-d
 Abort and Return use existing phase completion conditions. The episode budget remains a hard timeout;
 unexecuted or incomplete requests fail qualification. Demonstration collection retains varied seeded timings.
 
-First qualify safety, distance/pointing accuracy, coverage and all requested maneuvers in every case.
+First qualify safety, distance/pointing accuracy (standoff MAE <= 1 m, pointing p95 <= 2.5 deg), coverage
+and all requested maneuvers in every case.
+Teacher speeds stay below the sampled speed limit (inspection at most 80%, approach and abort at most
+90%), and every teacher flight's measured peak speed and angular rate stay under 95% of their limits.
 Coverage below target indicates an incomplete task within the budget and is shown separately from quality.
 The first parameter set freezes the measured baseline. Missing or unqualified baseline timings stop the
 study without exporting a teacher; increasing the budget alone does not waive safety or accuracy requirements.
 
-For each identical scenario name/seed, ratio = candidate completion time / baseline completion time.
+For each identical scenario name/seed, T = candidate time / baseline time (the family's time metrics) and
+I = candidate / baseline estimated impulse up to task completion, the later of reaching coverage and the last
+scheduled maneuver completing. Impulse = translation impulse + attitude impulse / lever arm (Group 1: 0.89 m,
+the mean arm of the 28 published valves; Simple: 0.1 m, its default torque/thrust ratio). It is a ranking
+estimate, not metered propellant; Scripted control and physics never use this lever arm.
 Repeated cases are averaged within their family. Each selected family has equal weight:
 
-`evaluation = 0.5 * worst family ratio + 0.5 * mean family ratio` (lower is better).
+`S_k = 0.5 * T_k + 0.5 * I_k`, `score = mean(S_k)` (lower is better; the baseline is 1). Only the mean ranks sets.
 
-Example for three selected families: A ratios 0.80 / 1.40 / 0.70 give 1.183; B ratios
-0.90 / 1.10 / 0.90 give 1.033. If both qualify, B wins because its weakest family regresses less.
-Values rounded to 0.001 tie by tracking/pointing error, then normalized force/torque effort.
+Example: T 0.80 and I 0.90 in every family give 0.85. A set whose Hover family scores 1.40 can still rank first
+when the other families gain more. Search flights end once the task is complete; held-out validation flies
+the full budget.
+Values rounded to 0.001 tie by tracking/pointing error, then impulse ratio.
 Extra safe steps after first completion do not change the recorded completion times. The selected teacher
 and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
 
 New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
+Browser settings use `jwst-bc-workbench-v14`, discarding drafts saved under earlier keys.
 The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
 search are unchanged. Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
@@ -704,13 +719,14 @@ More time helps preserve inspection opportunities but does not guarantee high co
 
 Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
 and reasons remain saved. Native/recording/hash/shape failures stop the job rather than triggering
-random replacement flights. Collection records four causal frames internally; Step 3 can still search
-history lengths by rebuilding windows. Old manual collection-round/history preferences are ignored.
+random replacement flights. Collection stores the 38 policy inputs of each control step (state, phase and
+planner guidance); Step 3 derives the model's 53-value feature frame from them. Old manual collection-round
+preferences are ignored.
 The page shows saved counts, family quotas, current episode/step/phase, automatic budget and exclusions.
 
-New manifests use **jwst-bc-demonstrations-v2**, `admission_policy: safe_demonstrations`, separate strict
-`assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection reasons.
-Historical v1 datasets remain readable. Physics/action contracts omit episode duration, so unequal
+New manifests use **jwst-bc-demonstrations-v3** (stored policy inputs), `admission_policy: safe_demonstrations`,
+separate strict `assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection
+reasons. Earlier v1/v2 datasets remain readable: their stored frames are sliced to the policy inputs. Physics/action contracts omit episode duration, so unequal
 shard lengths are compatible. Pre-action recording, seed-separated splits, phase-balanced training,
 MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact.
 
@@ -730,7 +746,6 @@ epochs remains a shared adjustable upper bound (default 100), not an AutoML sear
 | Hidden layer width | 128 | 32, 64, 128, 256, 512 |
 | Hidden layers | 2 | 1, 2, 3, 4, 5 |
 | Batch size | 256 | 32, 64, 128, 256, 512 |
-| Causal history frames | 4 | 4, 8, 16, 32 |
 | Weight decay | 0.0001 | 0, 0.0001, 0.001 |
 
 Learning-rate proposals use the exact discrete grid, not logarithmic sampling or epoch-by-epoch
@@ -841,15 +856,17 @@ DAgger rounds and epochs are independent training controls; their increments rem
   `thruster_actuation.py` remains separate: it implements optional valve allocation/actuation physics.
 - Collection retains variable episode lengths. Assessment uses the teacher's study budget for both policies,
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
-- Stages 1 and 5 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
-  Fixed safety/quality/maneuver gates come first; ranking uses equal weights for worst-family and mean-family
-  matched time ratios. Lower error/effort break near ties. Policy reward remains display-only for new selection;
+- Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
+  per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on
   the execution device. The temporary payload is released after controller construction; contract checks remain strict.
-- One AutoML job loads/checks demonstration shards and fixes seed-disjoint splits once. It keeps immutable
-  current frames and lazily caches only the current history length. Each candidate has fresh weights, optimizer,
-  normalization and sampling seed. Complete resume skips data preparation when no candidate needs training.
+- One AutoML job loads/checks demonstration shards, derives the immutable 53-value feature frames from the
+  stored policy inputs and fixes seed-disjoint splits once. Split tensors are materialized lazily (the test
+  split only for the final evaluation). Each candidate has fresh weights, optimizer, normalization and
+  sampling seed. Complete resume skips data preparation when no candidate needs training.
 - CLI flags, output folders, raw CSV schemas and native Slurm/PhysX execution routes are unchanged.
   Source fingerprints change after this refactor; in-progress studies keep their existing identity guard.
 

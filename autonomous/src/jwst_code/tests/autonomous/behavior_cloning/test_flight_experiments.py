@@ -8,7 +8,7 @@ from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControll
 from autonomous.behavior_cloning.flight_evaluation import (
     AcceptanceLimits, FlightAssessment, aggregate_assessments,
 )
-from autonomous.behavior_cloning.flight_evaluation import compare_flight_times, candidate_rank
+from autonomous.behavior_cloning.flight_evaluation import compare_flight_times, compare_teacher_cost, candidate_rank
 from autonomous.behavior_cloning.p5_validate_flight import maneuver_outcomes
 from autonomous.behavior_cloning.flight_cases import (
     EXPERIMENT_SCHEMA,
@@ -89,6 +89,111 @@ def test_resultant_impulse_is_separate_from_historical_axis_effort_and_gates():
     assessment.append(missing_force)
     assert assessment.finish(completed=True)["translation_impulse_ns"] is None
     assert FlightAssessment().finish(completed=False)["translation_impulse_ns"] is None
+
+
+def test_task_completion_waits_for_coverage_and_every_scheduled_cycle_and_freezes_impulse():
+    """The consumption cut-off is the later of coverage and the last maneuver; later steps do not move it."""
+    mission = replace(FreeFlyerConfig(), max_thrust_n=10, max_torque_nm=2)
+    scenario = {"name": "hover_1", "seed": 1, "commands": [{"command": "hover", "phase": "inspect", "delay_steps": 0},
+                {"command": "continue_inspection", "phase": "hover", "delay_steps": 0}]}
+    assessment = FlightAssessment(mission=mission, scenario=scenario)
+    actuation = dict(dt_s=.5, applied_force_x_normalized=.3, applied_force_y_normalized=.4,
+                     applied_force_z_normalized=0, applied_torque_x_normalized=0,
+                     applied_torque_y_normalized=0, applied_torque_z_normalized=.5)
+    assessment.append(good_row(1, **actuation))  # coverage is reached here, the hover cycle is still pending
+    assert assessment.coverage_seconds is not None and not assessment.task_complete
+    assessment.append(good_row(2, phase="hover", hover_position_error_m=.01, **actuation))
+    assessment.append(good_row(3, hover_inspect_completed_event=True, **actuation))
+    assert assessment.task_complete
+    assessment.append(good_row(4, **actuation))
+    result = assessment.finish(completed=True, scenario=scenario)
+    assert result["task_completion"] == {"seconds": pytest.approx(1.5), "translation_impulse_ns": pytest.approx(7.5),
+                                         "attitude_impulse_nms": pytest.approx(1.5)}
+    assert result["translation_impulse_ns"] == pytest.approx(10)
+    nominal = FlightAssessment(mission=mission, scenario={"name": "nominal_1", "seed": 2, "commands": []})
+    nominal.append(good_row(1, **actuation))
+    assert nominal.task_completion["seconds"] == pytest.approx(.5)
+    # Without a scenario only coverage is required; an unrecorded torque axis leaves attitude impulse unknown.
+    unrecorded = good_row(1, dt_s=.5)
+    unrecorded.pop("applied_torque_z_normalized")
+    untracked = FlightAssessment(mission=mission)
+    untracked.append(unrecorded)
+    assert untracked.task_completion == {"seconds": pytest.approx(.5), "translation_impulse_ns": 0,
+                                         "attitude_impulse_nms": None}
+
+
+def test_teacher_cost_averages_time_and_impulse_per_family_and_bounds_every_family():
+    cases = scenario_suite(42)  # one case per family
+    baseline = measured_times(cases)
+    assert compare_teacher_cost(baseline, baseline, attitude_lever_arm_m=.5)["evaluation_value"] == pytest.approx(1)
+    candidate = measured_times(cases, scale=.8, impulse_scale=.9)
+    result = compare_teacher_cost(candidate, baseline, attitude_lever_arm_m=.5)
+    assert result["family_scores"]["nominal"] == {"time_ratio": pytest.approx(.8), "impulse_ratio": pytest.approx(.9),
+                                                  "score": pytest.approx(.85)}
+    assert result["evaluation_value"] == pytest.approx(.85) and result["feasible"]
+    assert result["impulse_comparison"][0]["baseline_impulse_ns"] == pytest.approx(400 + 2 / .5)
+    # Attitude impulse uses the lever arm: only rotation changes, so only I moves.
+    turned = measured_times(cases)
+    for episode in turned["episodes"]:
+        episode["task_completion"]["attitude_impulse_nms"] = 6
+    assert compare_teacher_cost(turned, baseline, attitude_lever_arm_m=.5)["family_scores"]["hover"][
+        "impulse_ratio"] == pytest.approx(412 / 404)
+    # Only the mean ranks: one family may be worse than the default when the others gain more.
+    mixed = measured_times(cases, scale=.6)
+    mixed["episodes"][1]["timings"]["hover_seconds"] = 50 * 1.6
+    mixed["episodes"][1]["task_completion"]["translation_impulse_ns"] = 400 * 1.2
+    scored = compare_teacher_cost(mixed, baseline, attitude_lever_arm_m=.5)
+    assert scored["family_scores"]["hover"]["score"] > 1 and scored["evaluation_value"] < 1 and scored["feasible"]
+    assert "family_cost" not in scored["constraints"]
+    # A teacher whose measured peak nears its own limit is rejected however good its score; missing peaks fail.
+    assert scored["constraints"]["speed_headroom"] == pytest.approx(.7 - .95)
+    crowded = measured_times(cases, scale=.8)
+    crowded["episodes"][2]["peak_limit_fractions"] = {"speed": .97, "angular_rate": .3}
+    near = compare_teacher_cost(crowded, baseline, attitude_lever_arm_m=.5)
+    assert near["constraints"]["speed_headroom"] == pytest.approx(.02) and not near["feasible"]
+    crowded["episodes"][2]["peak_limit_fractions"] = None
+    assert compare_teacher_cost(crowded, baseline, attitude_lever_arm_m=.5)["constraints"]["angular_rate_headroom"] == 1
+    # Missing impulse evidence is never replaced by a fabricated ratio.
+    baseline["episodes"][0]["task_completion"] = None
+    missing = compare_teacher_cost(candidate, baseline, attitude_lever_arm_m=.5)
+    assert missing["evaluation_value"] is None and missing["constraints"]["reference"] > 0 and not missing["feasible"]
+    with pytest.raises(ValueError, match="lever arm"):
+        compare_teacher_cost(candidate, candidate, attitude_lever_arm_m=0)
+
+
+def test_peak_speed_and_angular_rate_are_reported_against_the_flight_limits():
+    mission = replace(FreeFlyerConfig(), velocity_limit_mps=.5, angular_velocity_limit_radps=.2)
+    assessment = FlightAssessment(mission=mission)
+    for step, (speed, rate) in enumerate([(.2, .02), (.45, .05), (.3, .01)], start=1):
+        assessment.append(good_row(step, speed_mps=speed, angular_speed_radps=rate))
+    assert assessment.finish(completed=True)["peak_limit_fractions"] == {
+        "speed": pytest.approx(.9), "angular_rate": pytest.approx(.25)}
+    assert FlightAssessment().finish(completed=False)["peak_limit_fractions"] is None
+
+
+def test_pointing_limit_is_two_and_a_half_degrees_for_every_bc_stage():
+    """Stage 1 freezes this limit into its settings and acceptance_limits.json, which later BC stages read."""
+    from autonomous.behavior_cloning.p1_automl_search import example_settings
+
+    assert AcceptanceLimits().maximum_pointing_p95_deg == 2.5
+    assert AcceptanceLimits.for_mission(FreeFlyerConfig()).maximum_pointing_p95_deg == 2.5
+    assert example_settings(scene="group1")["limits"]["maximum_pointing_p95_deg"] == 2.5
+    margins = {}
+    for error in (2.3, 2.6):
+        assessment = FlightAssessment()
+        for step in range(1, 21):
+            assessment.append(good_row(step, camera_pointing_error_deg=error))
+        margins[error] = assessment.finish(completed=True)["constraints"]["pointing"]
+    assert margins[2.3] == pytest.approx(-.2) and margins[2.6] == pytest.approx(.1)
+
+
+def test_only_base_budget_assessment_cases_may_end_on_completion():
+    case = {**scenario_suite(5, episode_steps=100)[0], "end_on_completion": True}
+    assert validate_experiment({"schema": EXPERIMENT_SCHEMA, "scenarios": [case]})["scenarios"][0] == case
+    for invalid in ({**case, "end_on_completion": False},
+                    {key: value for key, value in case.items() if key != "base_steps"}):
+        with pytest.raises(ValueError, match="end_on_completion"):
+            validate_experiment({"schema": EXPERIMENT_SCHEMA, "scenarios": [invalid]})
 
 
 def test_searched_coverage_angle_does_not_relax_fixed_coverage_assessment():

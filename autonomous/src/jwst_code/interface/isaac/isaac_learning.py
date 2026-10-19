@@ -47,8 +47,6 @@ def prepare_learning_arguments(args, run_config):
                 raise ValueError("DAgger teacher and BC playback contracts differ")
         if Path(args.bc_dataset_dir).expanduser().exists():
             raise ValueError("BC dataset directory must be new")
-        if not 1 <= args.bc_history_steps <= 32:
-            raise ValueError("BC history length must be in [1, 32]")
 
 
 class FlightLearningHooks:
@@ -88,11 +86,11 @@ class FlightLearningHooks:
             self.dagger_teacher = ScriptedFlightController(mission, build_scripted_config(
                 mission, ScriptedControllerConfig(**teacher_config["scripted"]), teacher_plan))
             args.runtime_metadata["dagger"] = {
-                "label_source": "scripted_same_state_guidance", "executed_policy": "bc", "teacher_intervention_steps": 0,
+                "label_source": "scripted_memoryless_same_state_guidance", "executed_policy": "bc",
+                "teacher_intervention_steps": 0,
             }
         self.demonstrations = DemonstrationWriter(
             args.bc_dataset_dir, mission, (self.dagger_teacher or controller).policy_cfg,
-            history_steps=args.bc_history_steps,
             admission_policy=("dagger_samples" if self.dagger_teacher is not None else
                               "safe_demonstrations" if self.plan and all(s.get("collection")
                               for s in self.plan["scenarios"]) else "flight_qualification"),
@@ -105,13 +103,12 @@ class FlightLearningHooks:
         """Reset only learning accumulators after the shared flight loop starts an episode."""
         self.handoff_teacher_action = None
         if self.enabled:
-            self.assessment = FlightAssessment(self.limits, mission=self.mission)
+            self.assessment = FlightAssessment(self.limits, mission=self.mission,
+                                               scenario=self.plan["scenarios"][episode - 1] if self.plan else None)
         if self.demonstrations is not None:
             from autonomous.behavior_cloning.p2_collect_demonstrations import RecoveryPerturbation
 
             self.demonstrations.begin_episode(episode, seed)
-            if self.dagger_teacher is not None:
-                self.dagger_teacher.reset()
             scenario = self.plan["scenarios"][episode - 1] if self.plan else {"seed": seed}
             self.recovery = RecoveryPerturbation(self.recording_mission, scenario)
 
@@ -124,15 +121,21 @@ class FlightLearningHooks:
             raise_if_stopping()
             self._stop_poll_at = now
 
-    def record_action(self, episode, seed, step, inputs, action, *, executed_action=None):
-        """Label BC-visited states with the teacher; retain the actual action for causal input history."""
+    def record_action(self, episode, seed, step, inputs, action):
+        """Store the policy inputs with the teacher's command; the executed (perturbed or BC) command stays in telemetry.
+
+        DAgger labels are the memoryless teacher's commands (reset before every query, as expert_relabel does): the
+        camera-up roll reference is the teacher's private memory and the BC frame holds no roll input, so a stateful
+        label after a BC-flown roll offset would carry a roll torque that no input explains.
+        """
         if self.dagger_teacher is not None:
+            self.dagger_teacher.reset()
             label = self.dagger_teacher.act(**inputs)
-            self.demonstrations.before_action(episode, seed, step, inputs, label, executed_action=action)
+            self.demonstrations.before_action(episode, seed, step, inputs, label)
             if self.capture_labels:
                 self.handoff_teacher_action = label.detach().clone()
         else:
-            self.demonstrations.before_action(episode, seed, step, inputs, action, executed_action=executed_action)
+            self.demonstrations.before_action(episode, seed, step, inputs, action)
 
     def transform_action(self, *values):
         """Delegate seeded teacher perturbations; the learner's DAgger action is never replaced."""
@@ -155,7 +158,7 @@ class FlightLearningHooks:
         assessed = self.assessment.finish(
             completed=completed, scenario=scheduler.current if scheduler else None,
             schedule=scheduler.results[-1] if scheduler else None,
-            reason="manual_stop" if not completed else scheduler.failure_reason if scheduler else None,
+            reason="manual_stop" if not completed else scheduler.end_reason if scheduler else None,
         )
         if scheduler and scheduler.current.get("collection"):
             from autonomous.behavior_cloning.p2_collect_demonstrations import assess_demonstration
