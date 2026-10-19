@@ -368,7 +368,7 @@ jwst_output/group2/optionA/
       └─ <native flight package>/
          ├─ manifest.json                    source/configuration, model hash, actual status, file hashes
          ├─ contract.json                    fields, units, timing and permitted use
-         ├─ flight_records/                  original numerical CSVs, configuration and results copied intact
+         ├─ flight_records/                  original CSVs copied intact; JSON copies with host paths reduced to basenames
          ├─ photos_index.json                references to retained images; images are not embedded
          ├─ tools/                           two standalone standard-library validator modules
          └─ episode_0001/                    one directory per actual flight episode
@@ -407,7 +407,7 @@ run manifest/log without disabling flight or safety. Final hashes are written on
 process termination can leave an unfinalized package that the receiver must reject as final evidence.
 
 Photos remain subject to existing retention and filesystem permissions. `photos_index.json` records
-external paths and export-time existence; copying only this package does not copy those images. BC has
+paths relative to each capture root (named by its basename) and export-time existence; copying only this package does not copy those images. BC has
 no new capture support from this change, so its photo index can be empty. Checkpoints are identified by
 path/hash rather than duplicated into the handoff.
 

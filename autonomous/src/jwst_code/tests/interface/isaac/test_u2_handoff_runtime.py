@@ -227,6 +227,8 @@ def test_u2_copies_final_control_and_capture_files_before_environment_close(tmp_
     records = {Path(item['source']).name: item for item in package['flight_records']}
     assert {'operator_status.json', 'capture_status.json', 'capture_cleanup.json', 'telemetry.csv'} <= records.keys()
     for item in records.values():
-        assert item['sha256'] == sha256_file(Path(item['source'])) == sha256_file(package_root / item['path'])
+        assert item['source_sha256'] == sha256_file(Path(args.out_dir) / item['source'])
+        assert item['sha256'] == sha256_file(package_root / item['path'])
+        assert item['portable'] or item['sha256'] == item['source_sha256']
     if telemetry_before_close:
         assert telemetry_before_close[0] == (Path(args.out_dir) / 'telemetry.csv').read_bytes()

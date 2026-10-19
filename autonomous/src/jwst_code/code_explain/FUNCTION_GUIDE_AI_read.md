@@ -2626,7 +2626,7 @@ An attempted action without a post-state is marked incomplete instead of creatin
 | `U2FlightRecorder.record_action` | Method | 101 | Copy the actual input/final requested action; retain BC inference context and separate teacher labels when present. |
 | `U2FlightRecorder.after_step` | Method | 134 | Join the completed state and actual applied wrench to the pending input/action, then append events. |
 | `U2FlightRecorder.end_episode` | Method | 208 | Retain valid transitions and distinguish completed, interrupted and incomplete-action episodes. |
-| `U2FlightRecorder.attach_artifacts` | Method | 239 | Copy original top-level CSV/JSON/JSONL/SQLite files into flight_records and write external photos_index.json. |
+| `U2FlightRecorder.attach_artifacts` | Method | 239 | Copy original top-level CSV/JSON/JSONL/SQLite files into flight_records (JSON host paths reduced to basenames, original hash kept) and write photos_index.json relative to each capture root. |
 | `U2FlightRecorder.close` | Method | 227 | Finalize partial episodes and hash every package file; preserve error/status and permit repeated close. |
 | `U2FlightRecorder._write_manifest` | Method | 365 | Record source identity, package hashes, artifact copies and the provisional acceptance boundary. |
 
