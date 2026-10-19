@@ -15,7 +15,7 @@ STATUS_SCHEMA = "g3-qualification-status-v1"
 TEAM_ROOT = Path("/data/groups/autonomous/runs/qualify")
 TEAM_GROUP = "jwst-autonomous"
 SMALL_FILES = ("status.json", "gate.json", "episodes.csv", "manifest.json", "propellant_ledger.csv", "drift.json",
-               "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz")
+               "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz", "capture.json")
 
 
 def utc_now() -> str:
@@ -55,6 +55,13 @@ def verdict(status: dict[str, Any]) -> tuple[str, list[str]]:
                     incomplete = True
                 else:
                     reasons.append(f"{name}: " + "; ".join(judgement.get("reasons", [])))
+    capture = status.get("levels", {}).get("capture")
+    if capture:
+        judgement = capture.get("judgement")
+        if judgement is None or (judgement.get("green") is False and judgement.get("incomplete")):
+            incomplete = True
+        elif judgement.get("green") is False:
+            reasons.append("capture smoke: " + "; ".join(judgement.get("reasons", [])))
     export = status.get("u2_export")
     if export:
         reasons += [f"u2 export: {problem}" for problem in export.get("problems", [])]
@@ -200,6 +207,8 @@ def render_summary(status: dict[str, Any]) -> str:
         if not block:
             continue
         lines += [f"**{title}:** {block.get('state')}", ""] + _flights_table(block, compared=compared) + [""]
+    if levels.get("capture"):
+        lines += [_capture_summary(levels["capture"]), ""]
     if status.get("retries"):
         lines += ["Re-flown once after an Isaac startup abort (launcher exit 134 before the first step): "
                   + ", ".join(f"{name} (first job {r.get('first_job')})" for name, r in status["retries"].items()), ""]
@@ -212,6 +221,20 @@ def render_summary(status: dict[str, Any]) -> str:
                   + (" Problems: " + "; ".join(export["problems"]) if export.get("problems") else ""), ""]
     lines += [f"Outputs: `{status.get('output_root')}`; published: `{status.get('published', '')}`", ""]
     return "\n".join(lines)
+
+
+def _capture_summary(capture: dict[str, Any]) -> str:
+    archive = capture.get("archive") or {}
+    flight = capture.get("flight") or {}
+    pairs = ", ".join(f"{name} {entry.get('pairs')}" for name, entry in archive.items()) or "none"
+    validators = ", ".join(f"{name} FAIL {entry['counts']['fail']}" if entry.get("counts") else f"{name} no report"
+                           for name, entry in (capture.get("validators") or {}).items()) or "none"
+    timing = (archive.get("optionA") or {}).get("timing") or {}
+    reasons = (capture.get("judgement") or {}).get("reasons") or []
+    return (f"**Capture smoke:** {capture.get('state')}: flight {flight.get('state')} ({flight.get('steps')} steps), pairs {pairs}; "
+            f"validators {validators}; per-pair non-render remainder first/last {timing.get('remainder_first_s')} / "
+            f"{timing.get('remainder_last_s')} s, renders {timing.get('render_mean_s')} s per pair; run `{capture.get('run_id')}`."
+            + (" Reasons: " + "; ".join(reasons) if reasons else ""))
 
 
 def write_status(output_root: Path, status: dict[str, Any]) -> Path:

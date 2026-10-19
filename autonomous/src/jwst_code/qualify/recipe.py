@@ -205,6 +205,37 @@ CAMPAIGNS = {
 
 
 @dataclass(frozen=True)
+class CaptureSmoke:
+    """One short streamed capture flight, judged through the deliveries Group 2 receives (qualify/capture.py).
+
+    Images exist only on streamed flights, which the gate's batch flights never are; this smoke is the only part of a
+    qualification that exercises the image path: the capture worker, both delivery options, the exporter and the
+    validators the deliveries ship, and the time per saved pair.
+    """
+
+    name: str = "smoke-capture"
+    scene: str = "jwst"
+    seed: int = REACHABILITY_SEED
+    steps: int = 400
+    cadence: int = 10
+    option: str = "both"
+    u2_handoff: bool = True
+    gpu_slices: int = 2
+    gpu_minutes: int = 45
+
+    @property
+    def directory(self) -> str:
+        return self.name
+
+    @property
+    def pairs(self) -> int:
+        return self.steps // self.cadence
+
+
+CAPTURE_SMOKE = CaptureSmoke()
+
+
+@dataclass(frozen=True)
 class Level:
     """What a level runs; higher levels include the lower ones."""
 
@@ -213,6 +244,7 @@ class Level:
     cli: bool = False
     flights: tuple[Flight, ...] = field(default_factory=tuple)
     smokes: tuple[Flight, ...] = field(default_factory=tuple)
+    capture: CaptureSmoke | None = None
 
 
 def level(number: int, *, full: bool = False) -> Level:
@@ -227,4 +259,5 @@ def level(number: int, *, full: bool = False) -> Level:
             seen = {f.name for f in flights}
             flights += [f for scene in GATE_SCENES for f in gate_flights(scene) if f.name not in seen]
         smokes = SMOKES
-    return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes)
+    return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes,
+                 capture=CAPTURE_SMOKE if number >= 3 else None)

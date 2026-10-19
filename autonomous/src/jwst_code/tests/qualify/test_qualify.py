@@ -9,7 +9,9 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +21,7 @@ from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.recorder import FlightRunRecorder
 from interface import run_config
 from launchers import run_qualify
-from qualify import recipe, report, runs, slurm, u2_dataset
+from qualify import capture, recipe, report, runs, slurm, u2_dataset
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
 from tests.helpers import row
 
@@ -355,6 +357,7 @@ class FakeSite:
         self.repo, self.jobs, self.calls = repo, {}, []
         self.tests = (tests_passed, tests_failed)
         self.plan_checks = 0
+        self.exports, self.validator_failures, self.capture_growth = [], 0, 0.0   # the capture smoke's fake CLI, exporter and validators
 
     def __call__(self, argv, **kwargs):
         self.calls.append(argv)
@@ -419,7 +422,44 @@ class FakeSite:
             self.plan_checks += 1; return subprocess.CompletedProcess(argv, 0, "gpu_plan:v1 ok\n", "")
         if argv[0] in ("chgrp", "chmod"):
             return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[0] == sys.executable and "launchers.run_cli" in argv:
+            return self.capture_flight(argv)
+        if argv[0] == sys.executable and "interface.group2.component_gt" in argv:
+            out = Path(argv[argv.index("--output") + 1]); (out / "tools").mkdir(parents=True)
+            (out / "tools" / "delivery_validation.py").write_text("# the validator every delivery ships\n"); (out / "manifest.json").write_text("{}")
+            self.exports.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "exported\n", "")
+        if argv[0] == sys.executable and argv[1:3] == ["tools/delivery_validation.py", "."]:
+            return subprocess.CompletedProcess(argv, 0, f"PASS 12 checks\nPASS=12 FAIL={self.validator_failures} SKIP=1\n", "")
+        if argv[0] == sys.executable and argv[1:3] == ["tools/u2_native_validation.py", "."]:
+            return subprocess.CompletedProcess(argv, 0, "PASS=6 FAIL=0 SKIP=1\n", "")
         raise AssertionError(f"unexpected command {argv}")
+
+    def capture_flight(self, argv):
+        """The CLI's streamed capture flight: metrics, the live archives and a U2 package under --output; JSON lines out."""
+        value = lambda flag: argv[argv.index(flag) + 1]
+        root, steps, seed = Path(value("--output")), int(value("--max-steps")), int(value("--seed"))
+        cadence = int(next(a for a in argv if a.startswith("capture.cadence_steps=")).split("=")[1])
+        run_id = f"fake_capture_{len(self.jobs)}"; self.jobs[run_id] = argv
+        metrics = root / "scripted/cli/webrtc" / run_id / "metrics"
+        fly(metrics, seed=seed); _patch_episode(metrics / "episodes.csv", steps=str(steps))
+        options = ("optionA", "optionB") if value("--group2-option") in ("both", "B") else ("optionA",)
+        at = datetime(2026, 10, 19, 1, 0, tzinfo=timezone.utc)
+        for name in options:
+            episode = root / "group2" / name / "auto_capture" / run_id / "episode_fake"
+            for i in range(steps // cadence):
+                step = episode / f"step_{i * cadence:08d}"; step.mkdir(parents=True)
+                (step / "frame.json").write_text(json.dumps({"frame_id": i, "control_step": i * cadence, "captured_at": at.isoformat(),
+                                                            "render_cost": {"realtime_s": 1.5, "pathtraced_s": 5.0}}))
+                for png in ("rgb_rt.png", "rgb_pt.png"):
+                    (step / png).write_bytes(b"png")
+                at += timedelta(seconds=8.0 + self.capture_growth * 0.5 * i)      # renders 6.5 s + a 1.5 s remainder, growing only when asked
+            (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": steps // cadence}))
+        if "--u2-handoff" in argv:
+            package = root / "group2/optionA/u2_handoff/scripted" / run_id; (package / "tools").mkdir(parents=True)
+            (package / "manifest.json").write_text("{}"); (package / "tools" / "u2_native_validation.py").write_text("# validator\n")
+        lines = ({"kind": "flight"}, {"id": run_id, "state": "starting", "children": [{"state": "starting"}]}, {"id": run_id, "close_session": True})
+        return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(line) + "\n" for line in lines), "")
 
 
 def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
@@ -478,6 +518,12 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+    # The capture smoke flew through the fake CLI, exported both options and validated them; its record is published.
+    smoke = status["levels"]["capture"]
+    assert smoke["state"] == "green" and smoke["run_id"].startswith("fake_capture_") and smoke["archive"]["optionA"]["pairs"] == 40, smoke.get("judgement")
+    assert set(smoke["validators"]) == {"A", "B", "U2"} and (published / "smoke-capture" / "capture.json").is_file()
+    assert "**Capture smoke:** green" in (root / "reports/summary.md").read_text()
+    assert not any("capture smoke" in r for r in status["reasons"])
 
 
 def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
@@ -590,6 +636,41 @@ def test_level_3_re_flies_a_startup_aborted_measurement_flight_once(tmp_path, sh
     assert any("re-flying once after an Isaac startup abort: jwst-050" in line for line in logs)
     summary = next((tmp_path / "scratch").glob("*/reports/summary.md")).read_text()
     assert f"Re-flown once after an Isaac startup abort (launcher exit 134 before the first step): jwst-050 (first job {site.aborted[0]})" in summary
+
+
+def test_level_3_carries_the_capture_smoke():
+    assert recipe.level(3).capture is recipe.CAPTURE_SMOKE and recipe.level(2).capture is None and recipe.level(1).capture is None
+    assert recipe.CAPTURE_SMOKE.pairs == 40 and recipe.CAPTURE_SMOKE.option == "both" and recipe.CAPTURE_SMOKE.u2_handoff
+    argv = capture.cli_argv(recipe.CAPTURE_SMOKE, Path("/out"))
+    assert argv[-2:] == ["--output", "/out"] and "--wait" in argv and "capture.cadence_steps=10" in argv
+    assert argv[argv.index("--mode") + 1] == "webrtc" and argv[argv.index("--max-steps") + 1] == "400"
+
+
+def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(tmp_path):
+    site, smoke = FakeSite(tmp_path), recipe.CAPTURE_SMOKE
+    root = tmp_path / "smoke"
+    run_id = capture.run_id_from_output(site(capture.cli_argv(smoke, root)).stdout)
+    assert run_id == "fake_capture_0" and capture.run_id_from_output("not json\n{\"kind\": \"flight\"}\n") is None
+    paths = capture.layout(root, run_id, smoke)
+    archive = capture.read_archive(paths["optionA"])
+    assert archive["pairs"] == 40 and archive["status"] == "completed" and archive["last_step"] == 390
+    assert archive["timing"]["render_mean_s"] == 6.5 and archive["timing"]["remainder_first_s"] == archive["timing"]["remainder_last_s"] == 1.5
+    assert capture.read_archive(tmp_path / "nowhere") == {"present": False, "pairs": 0, "status": None, "timing": {}}
+    assert capture.counts("...\nPASS=12 FAIL=0 SKIP=1\n") == {"pass": 12, "fail": 0, "skip": 1} and capture.counts("nothing") is None
+    record = capture.run(smoke, tmp_path / "run1", tmp_path, execute=site, log_dir=tmp_path / "logs")
+    assert capture.judge(record, smoke) == {"green": True, "incomplete": False, "reasons": []}
+    assert set(record["validators"]) == {"A", "B", "U2"} and record["exports"]["A"]["exit"] == 0 and "--u2-package" in site.exports[0]
+    assert (tmp_path / "logs" / "smoke-capture.log").is_file() and record["flight"] == {"state": "completed", "steps": "400", "error": ""}
+    # A failed check in a shipped validator is red; a growing per-pair time is red; a flight that never started is incomplete.
+    site.validator_failures = 2
+    red = capture.judge(capture.run(smoke, tmp_path / "run2", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
+    assert not red["green"] and not red["incomplete"] and any("validator A: 2 failed" in r for r in red["reasons"])
+    site.validator_failures, site.capture_growth = 0, 1.0
+    grown = capture.judge(capture.run(smoke, tmp_path / "run3", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
+    assert not grown["green"] and any("time per pair grows" in r for r in grown["reasons"]), grown
+    assert capture.judge({"run_id": None, "cli_exit": 2}, smoke) == {"green": False, "incomplete": True, "reasons": ["the CLI started no flight (exit 2)"]}
+    assert capture.judge({"run_id": "x", "flight": {"state": "running"}}, smoke)["incomplete"]
+    assert not capture.judge({"run_id": "x", "flight": {"state": "failed", "error": "boom"}}, smoke)["incomplete"]
 
 
 def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
