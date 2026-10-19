@@ -1,0 +1,33 @@
+{
+  "protocol_sha256": "c25ace87435923e69c720ecaa203f5027033d21a859af21dc0bc0e1a99a04238",
+  "data_sha256": "761a890faa38b5ea1162e68b8d1077754c9957b8b9ab1b5931e3460f175d1b80",
+  "training_source_sha256": "e7ce209b3495c7bca7ce66c48fd2967afbcfbae976239c7e1316910d6bd31dbe",
+  "constructor_sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0",
+  "architecture": {
+    "id": "unet-32-64-128-256-transpose-v1",
+    "channels": [
+      32,
+      64,
+      128,
+      256
+    ],
+    "input_channels": 3,
+    "num_classes": 10,
+    "norm": "group",
+    "groups": 8
+  },
+  "runtime": {
+    "torch": "2.7.1+cu128",
+    "CUDA": "12.8",
+    "numpy": "2.3.1",
+    "Pillow": "12.3.0",
+    "python": "3.11.13 | packaged by conda-forge | (main, Jun  4 2025, 14:48:23) [GCC 13.3.0]",
+    "GPU": "NVIDIA GeForce RTX 5090",
+    "driver": "595.91.07",
+    "AMP": false,
+    "TF32_matmul": false,
+    "TF32_cudnn": false,
+    "all_selected_same_host_and_runtime": true
+  },
+  "FINAL_inputs_opened": 0
+}

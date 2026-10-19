@@ -1,0 +1,32 @@
+{
+  "dataset_root": "/root/methodology-correction-20261019",
+  "operator_deployment_client_not_exported": true,
+  "copy_on_fresh_isolated_reproduction_only": true,
+  "files": {
+    "render_PT_data117.remote.py": "render_PT_data117.remote.py",
+    "render_raster_data071.remote.py": "render_raster_data071.remote.py",
+    "render_raster_FINAL121.remote.py": "render_raster_FINAL121.remote.py",
+    "render_mission_PT134.remote.py": "render_mission_PT134.remote.py",
+    "render_mission_resume160.remote.py": "render_mission_resume160.remote.py",
+    "render_mission_raster134.remote.py": "render_mission_raster134.remote.py",
+    "train_matched120.remote.py": "train_matched120.remote.py",
+    "inference126.py": "inference126.py",
+    "package_selected126.remote.py": "package_selected126.remote.py",
+    "score_final127.remote.py": "score_final127.remote.py",
+    "predict_mission140.remote.py": "predict_mission140.remote.py",
+    "data_QA119.remote.py": "data_QA119.remote.py",
+    "final_QA129.remote.py": "final_QA129.remote.py",
+    "analyze_input114.remote.py": "analyze_input114.remote.py",
+    "render_pt_recovery087.remote.py": "render_pt_recovery087.remote.py"
+  },
+  "dependencies": {
+    "frozen/unet_model.py": "train-code033/unet_model.py",
+    "frozen/code001": "code001"
+  },
+  "assets": [
+    "common-scene003.tar.gz→inputs/common",
+    "scene-controls004.tar.gz→inputs/controls004"
+  ],
+  "data": "Exact retained85TRAINDEV/20FINAL andoriginal63 nativecamera archives; bind hashes from actual final evidence index",
+  "runtime_guards": "Historical deadline/one-output guards stay intact; a future rerun needs new declared operational bindings, never overwrite the original outputs"
+}

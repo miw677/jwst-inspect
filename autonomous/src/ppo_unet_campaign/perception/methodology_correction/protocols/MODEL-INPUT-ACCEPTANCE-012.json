@@ -1,0 +1,82 @@
+{
+  "schema": "jwst-first-iteration-segmentation-input-acceptance-v1",
+  "decision": "ACCEPT_EXACT_TASK_INPUT_CRITERIA_PROSPECTIVELY_FULL_ACTUAL_QUALIFICATION_PENDING",
+  "frozen_utc": "2026-10-19T15:55:00Z",
+  "authority": "NewhumansteeringandrepeatedPlanningacceptanceofreviewer011taskalternativebeforeprimarytrainingorFINALaccess",
+  "parent_criteria": "work/ppo-unet-integration-20h/perception/methodology-correction-001/CONVERGENCE-CONTRACT-007.json",
+  "parent_finite_contract": "work/ppo-unet-integration-20h/perception/methodology-correction-001/FINITE-RECOVERY-CONTRACT-087.json",
+  "parent_criteria_sha256": "4cefbe886224213bf9e27e415400a9b65ab6c44a1fd7fb455f842c2f9cc912a4",
+  "parent_finite_contract_sha256": "63708083fc40e239742340d89af1315511421536336a9a25f2ccd46f4cf16a8f",
+  "post_diagnostic_engineering_amendment": true,
+  "rationale": "Modelsconsumeencoded8bitRGBandfixedpreprocessing,notHDR. PreserveaggregateHDRguardrailandabsoluteRGB/taskstabilitylimits;reportclassradianceinstabilityratherthanlabelitasconvergedtruth.",
+  "proposed15percent_component_HDR_gate_adopted": false,
+  "component_HDR_hard_gate": null,
+  "component_HDR_reporting": "AllpresentforegroundIDs1..9:relativeL1,absolutedifference,radianceandsupport;showold10percentandproposed15percentsensitivity.Retainactualstructure53.36percent,sensor31.38percent,bus10.7815percentfailuresinexposedview10.",
+  "old_decisions_retroactively_changed": false,
+  "fixed_pipeline": {
+    "name": "sharedPreview_sourceSun_OptiX_actualAA3_segmentationInput2048",
+    "production_configured_PT_sample_cap": 2048,
+    "lowering_to1024_or_further_sampling_search": false,
+    "scene_sha256": "a44706f0ae58f3e7805562fa604cde6b3665d92e7a84e597fda8d84d7a7072a2",
+    "scene_units": "1metre_per_sceneunit_Zup",
+    "materials_lighting_geometry_cameras_GT_exposure_encoding": "Samecorrected004sharedPreview/sourceSunand087recipe;noappearancefittingorbackgroundreplacement",
+    "effective_profile": "AA3;OptiXenabled/AOVtrue/blend0/temporaloff/invocation0;8bouncesand8specular_transmission;noenergyclamp/adaptive/pathcaches",
+    "profile_receipts": "Assertidenticalbeforesteps/atcapture/afterextrastepsandacrossindependentreset;source/runtimeidentitybound",
+    "sample_evidence": "Configuredcaps/actualsteps/extra4stepdeltaandavailablecounters;donotinventindependentcompleted-samplecounts"
+  },
+  "qualification_panel": {
+    "capture_indices": [0,10,31,62],
+    "required_comparisons": ["1024_vs2048","2048_vs_independent_process2048reset"],
+    "reference": "HighercaporindependentresetB;sharedunmodifiedGT;crosscap/resetGTmustmatch",
+    "completed_prior_worst_view_pair_can_be_reused": "Onlywithactualsource/config/profilebindingandretainedRGB/HDR/GT;remainingviews/reset/fixtures/classifierstillrequired",
+    "no_view_or_small_class_exclusion": true,
+    "missing_components": "ZeroGTsupport=null_unobservable,notzeroerrororpass;nativevisibleclasslostinmodelresizeexplicitlydisclosed"
+  },
+  "class_scope": {
+    "foreground_component_RGB_and_HDR_reporting_ids": [1,2,3,4,5,6,7,8,9],
+    "original_body_target_ids": [1,2,3,4,5,6,7,8],
+    "class_ids": {"background":0,"mirror":1,"structure":2,"sunshield":3,"bus":4,"solar_array":5,"antenna":6,"sensor":7,"mli":8,"inspector":9},
+    "ignore_id": 255,
+    "minimum_class_support_for_exclusion": null
+  },
+  "hard_gates_native": {
+    "body_HDR_relative_L1_max": 0.05,
+    "HDR_formula": "sum(abs(HDR_A-HDR_B))/max(1e-6,sum(abs(HDR_B)))overoriginalbodyGTmaskand3RGBchannels,float64accumulation",
+    "body_RGB_MAE_max_counts": 2,
+    "body_RGB_P99_max_counts": 20,
+    "each_visible_foreground_component_RGB_MAE_max_counts": 3,
+    "component_RGB_P99": "Reportforall;originalbodyP99gateisnotmislabelledasapriorcomponentP99gate",
+    "RGB_formula": "AbsoluteencodedRGBchannelerroroverfixedGTregion;meanoverallpixelsandchannels;99thpercentileofabsolutechannelerrors"
+  },
+  "hard_gates_model_input": {
+    "preprocessing": "PILbicubicRGBaspect-preservingresizeinto1920x1080blackletterbox;nearestIDresize;255paddingignored;divideRGBby255fortensor",
+    "body_RGB_MAE_max_counts_before_div255": 2,
+    "body_RGB_P99_max_counts_before_div255": 20,
+    "each_visible_foreground_component_RGB_MAE_max_counts_before_div255": 3,
+    "component_RGB_P99": "Reportall",
+    "GT_region_definition": "Same2048referenceIDsafterfixednearestresize,excluding255padding;noadaptiveROIorcontrastchange"
+  },
+  "classifier_stability": {
+    "existing_diagnostic_classifier_unchanged": true,
+    "pooled_core_IoU_absolute_change_max": 0.01,
+    "each_original_core_IoU_absolute_change_max": 0.01,
+    "original_core_classes": ["mirror","sunshield","bus"],
+    "other_classes": "Retainallconfusions/supportandperclassstability;donotpretendauxiliaryoldclassifierstabilityisnewmodelaccuracy"
+  },
+  "unchanged_other_hard_gates": [
+    "Finitecapturesandactualsource/camera/units/GT/profilealignment",
+    "Existingfixedgrayredbluemetalfixturesbothintensitiesandresetwith087patchRGB2/P9920/HDR5percentlimits;10xlightresponse/edges/gradientreportedwithoutgainrefit",
+    "Actualfixedfeature/nativepixel/inferencescalereview;boundary/thinstrut/materialsmoothingbiasdisclosed;I4independentassessment"
+  ],
+  "main_transition": {
+    "renderer_acceptance_requires_full_actual_pass": true,
+    "main_data_PT_fixed2048_only": true,
+    "training_requires": "All85matchedTRAINDEVtechnicalandsemantic/imagechecks;repairtechnicalfailuresatsameposes;validdarkviewsretained;symmetriceligibility;validatedsource/data/recipefreezebeforefit",
+    "FINAL_requires": "Allselectedmodelsandrender/preprocessing/settingsfrozenbeforeFINALimages/scores;056sourcescopeandrangeaimlimitsretained",
+    "reporting": "Full2x2/allseeds/percomponentabsoluteerrors/learningcurves/failures;nostand-infromoldGN/PPO/flight"
+  },
+  "permitted_scope": "Post-diagnosticfirst-iterationcontrolledsyntheticsegmentation-inputandtransferengineeringstudy",
+  "not_established": ["RawMonteCarloconvergence","Independentphysicalvalidation","Physicalcameraorrealmissiongeneralization","Pureintegratorsuperiority","NativeMDLreadiness","Newnavigationbenefit"],
+  "strict_existing_deadlines_caps_and_owner_authority_unchanged": true,
+  "reviewer_paid_operation_or_FINAL_access": false
+}

@@ -1,0 +1,33 @@
+{
+  "utc": "2026-10-19T20:05:36.095864+00:00",
+  "two_actual_seed_figures_visually_reviewed": true,
+  "selected_epoch_markers_match": [
+    {
+      "seed": 50,
+      "raster": 4,
+      "PT": 28
+    },
+    {
+      "seed": 51,
+      "raster": 10,
+      "PT": 30
+    }
+  ],
+  "all30epochs_and_4panels_per_seed_visible": true,
+  "all_axes_legends_titles_readable_without_clipping": true,
+  "PNG_and_PDF_export_from_same_Matplotlib_figure": true,
+  "no_plot_regeneration": true,
+  "own_domain_DEV_not_heldout_comparison": true,
+  "TRAIN_throughput_descriptive_not_hardware_benchmark": true,
+  "archive_sha256": "42c3e8f5d1e0f37c2912c2c03c4ef5d68412247d46c296f0c33f8085b44550e8",
+  "figures": [
+    {
+      "path": "work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training-curves193-retained\\retained\\seed50-learning-curves.png",
+      "sha256": "725ccbc3951f8bb6c882d017e351a7d36eca140001016d5dbc51875561c894ee"
+    },
+    {
+      "path": "work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training-curves193-retained\\retained\\seed51-learning-curves.png",
+      "sha256": "7af3b2d7894708b7eb2d8cfa35bfca6e3e17ab77145239df0c82e381f773ad18"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "utc": "2026-10-19T20:07:59.087101+00:00",
+  "replay": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\NATIVE63-QUALIFIED-REPLAY-014.json",
+    "sha256": "075c40cd1e3a9bf4d0d33e402b1ed00c3b3cde05157f2a58d9687da13222f7d1",
+    "bytes": 167964453
+  },
+  "contract": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\replay014-enriched\\QUALIFIED-PAIRED-REPLAY-INPUTS.json",
+    "sha256": "6816c935899f40701d55fba07d6ffdbc58727878749bf98f4c8b5e84c617546a",
+    "bytes": 1177628
+  },
+  "executed_auditor_source": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\audit_replay014.py",
+    "sha256": "7f9844977b43ab15424946fac62468ce46ee11c92614e0ac394f004045b3313e",
+    "bytes": 4394
+  },
+  "all8_streams_127_decisions_63_captures_verified": true,
+  "all_stream_and_pairwise_counts_recomputed": true,
+  "original_actions_checkpoint_and_quality_fixed": true,
+  "stream_results": [
+    {
+      "stream": "seed50-raster-raster",
+      "proposals_different_from_recorded_action": 6,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 125,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.331804022192955
+    },
+    {
+      "stream": "seed50-raster-pt",
+      "proposals_different_from_recorded_action": 19,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 125,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378517079342
+    },
+    {
+      "stream": "seed50-PT-raster",
+      "proposals_different_from_recorded_action": 25,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 125,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378484088486
+    },
+    {
+      "stream": "seed50-PT-pt",
+      "proposals_different_from_recorded_action": 5,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 105,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378516430205
+    },
+    {
+      "stream": "seed51-raster-raster",
+      "proposals_different_from_recorded_action": 8,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 125,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.4260551333427429
+    },
+    {
+      "stream": "seed51-raster-pt",
+      "proposals_different_from_recorded_action": 7,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 107,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378516659712
+    },
+    {
+      "stream": "seed51-PT-raster",
+      "proposals_different_from_recorded_action": 32,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 125,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378517150879
+    },
+    {
+      "stream": "seed51-PT-pt",
+      "proposals_different_from_recorded_action": 5,
+      "numeric_inputs_different_from_recorded_at_original_1e_7_tolerance": 105,
+      "max_absolute_observation_difference_from_recorded": 1.0,
+      "max_absolute_probability_difference_from_recorded": 0.9896378516925225
+    }
+  ],
+  "unflown_proposals": true,
+  "new_flight_or_causal_navigation_gain": false,
+  "no_actor_or_model_inference_by_auditor": true
+}
