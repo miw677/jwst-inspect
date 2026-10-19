@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -27,6 +28,8 @@ SEQUENCE_COLUMNS = ("sequence_index", "frame_key", *IDENTITY_FIELDS, "split", "m
 TRANSIENT = {"live", "staging", "tmp", "mode_0", "incoming", "pending", "episode_pending", "archive_pending"}
 # Filesystem roots a delivery must never name: the receiver gets basenames, identities travel as sha256 fields.
 HOST_PATH_ROOTS = ("/data/", "/home/", "/tmp/", "/mnt/", "/srv/", "/scratch/", "/var/", "/opt/")
+# A host path inside a longer string (a command line, a message): the token runs to whitespace or a quote/separator.
+EMBEDDED_HOST_PATH = re.compile(r"(?<![\w/.-])/(?:data|home|tmp|mnt|srv|scratch|var|opt)/[^\s\"'=,;:]+")
 
 
 def portable_paths(value):
@@ -34,14 +37,18 @@ def portable_paths(value):
 
     Capture records carry the scene contract and the Group 2 schema reference as workstation paths; the hashes
     beside them (factory_sha256, group2_schema_sha256, source_sha256, registry_sha256, manifest_sha256) are the
-    identities a consumer needs, and the shared tree refuses any file naming a private directory.
+    identities a consumer needs, and the shared tree refuses any file naming a private directory. A path embedded
+    in a longer string (the launcher's ``kit_args`` command line, 2026-10-19) and a dictionary key are reduced the
+    same way, because the receiving validator reads whole files, not fields.
     """
     if isinstance(value, dict):
-        return {key: portable_paths(item) for key, item in value.items()}
+        return {portable_paths(key) if isinstance(key, str) else key: portable_paths(item) for key, item in value.items()}
     if isinstance(value, list):
         return [portable_paths(item) for item in value]
-    if isinstance(value, str) and value.startswith(HOST_PATH_ROOTS):
-        return Path(value).name
+    if isinstance(value, str):
+        if value.startswith(HOST_PATH_ROOTS):
+            return Path(value).name
+        return EMBEDDED_HOST_PATH.sub(lambda match: Path(match.group(0)).name, value)
     return value
 
 

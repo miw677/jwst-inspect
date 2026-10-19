@@ -395,7 +395,8 @@ def test_package_names_no_host_paths_and_keeps_original_record_hashes(tmp_path):
     records.mkdir()
     for name, value in (("manifest.json", {"arguments": {"out_dir": "/data/scratch/u/run"},
                                            "gate_path": "/data/scratch/u/run/gate.json"}),
-                        ("status.json", {"image_root": "/data/scratch/u/img"})):
+                        ("status.json", {"image_root": "/data/scratch/u/img"}),
+                        ("config.json", {"kit_args": "--/app/w=1 --portable-root /home/u/.cache/isaac/group1 --/x=2"})):
         (records / name).write_text(json.dumps(value))
     (records / "telemetry.csv").write_text("step,x\n1,35\n")
     captures = tmp_path / "auto_capture"
@@ -414,7 +415,8 @@ def test_package_names_no_host_paths_and_keeps_original_record_hashes(tmp_path):
     assert (records / "telemetry.csv").read_bytes() == (recorder.root / "flight_records/telemetry.csv").read_bytes()
     manifest = json.loads((recorder.root / "manifest.json").read_text())
     entries = {item["source"]: item for item in manifest["flight_records"]}
-    assert set(entries) == {"manifest.json", "status.json", "telemetry.csv"}
+    assert set(entries) == {"manifest.json", "status.json", "config.json", "telemetry.csv"}
+    assert json.loads((recorder.root / "flight_records/config.json").read_text())["kit_args"] == "--/app/w=1 --portable-root group1 --/x=2"
     copy = recorder.root / "flight_records/manifest.json"
     assert entries["manifest.json"]["portable"] is True
     assert entries["manifest.json"]["source_sha256"] == sha256_file(records / "manifest.json")
