@@ -18,6 +18,10 @@ OPERATOR_COMMANDS = frozenset({"manual", "automatic", "brake", "turn_stop", "loo
                                "lighting", "reset_lighting", "manual_input"})
 CONTROL_COMMANDS = {"start", "pause", "resume", "stop", "close_session", "take_photo"} | FLIGHT_COMMANDS | OPERATOR_COMMANDS
 PAUSE_POLL_INTERVAL_S = 0.1
+FILL_LIGHT_PARAMETERS = {
+    f"fill_{direction}_brightness": direction
+    for direction in ("positive_x", "negative_x", "positive_y", "negative_y", "positive_z", "negative_z")
+}
 
 
 def available_flight_commands(status, *, operator=None, lifecycle_command="resume", config=None, restore_total=False):
@@ -358,7 +362,7 @@ def validate_operator_parameters(command, parameters, state):
     parameters = dict(parameters)
     fields = {
         "manual_speed": {"speed_mps", "turn_degps"},
-        "lighting": {"lamp_brightness", "fill_brightness"},
+        "lighting": {"lamp_brightness", "fill_brightness", *FILL_LIGHT_PARAMETERS},
         "manual_input": {"move", "turn", "duration_s"},
     }.get(command, set())
     if parameters.keys() - fields:
@@ -372,7 +376,7 @@ def validate_operator_parameters(command, parameters, state):
                            or not math.isfinite(v) or abs(v) > 1 for v in value)):
                 raise ValueError(f"{name} needs three normalized values in [-1, 1]")
             continue
-        maximum = {"speed_mps": state.get("max_speed_mps", 0),
+        maximum = 2 if name in FILL_LIGHT_PARAMETERS else {"speed_mps": state.get("max_speed_mps", 0),
                    "turn_degps": state.get("max_turn_degps", 0), "duration_s": 2,
                    "lamp_brightness": 4, "fill_brightness": 2}[name]
         if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)

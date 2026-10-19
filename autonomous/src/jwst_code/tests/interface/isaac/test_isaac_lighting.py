@@ -5,6 +5,13 @@ from types import SimpleNamespace
 import pytest
 
 from interface.isaac.isaac_lighting import InspectionLighting
+from interface.flight_control import FILL_LIGHT_PARAMETERS
+
+
+DEFAULT_FILLS = {
+    "positive_x": 1.75, "negative_x": 1.0, "positive_y": 2.0,
+    "negative_y": 1.75, "positive_z": 1.75, "negative_z": 2.0,
+}
 
 
 class Attribute:
@@ -47,7 +54,8 @@ def test_mounted_lamps_and_six_fills_do_not_change_sun_or_stars(monkeypatch):
                                                           UsdLux=SimpleNamespace(LightAPI=api)))
     parent = Prim("/Inspector/Lights", None, visible="invisible")
     lamp = Prim("/Inspector/Lights/Headlight", 200, parent)
-    fills = [Prim("/World/InspectionFill" + axis, 5000) for axis in ("PX", "NX", "PY", "NY", "PZ", "NZ")]
+    fills = [Prim("/World/InspectionFill" + "".join(part.title() for part in direction.split("_")), 5000)
+             for direction in FILL_LIGHT_PARAMETERS.values()]
     sun, stars = Prim("/World/Sun", 66050), Prim("/World/StarDome", 2000)
     lights = InspectionLighting(SimpleNamespace(Traverse=lambda: [parent, lamp, *fills, sun, stars]), "/Inspector")
     assert lights.status()["lamp"]["brightness"] == 0
@@ -60,8 +68,67 @@ def test_mounted_lamps_and_six_fills_do_not_change_sun_or_stars(monkeypatch):
     assert lamp.intensity.Get() == 400  # Validate all fields before changing either group.
     lights.apply("reset_lighting", {})
     assert lamp.intensity.Get() == 200 and parent.visibility.Get() == "invisible"
-    assert all(prim.intensity.Get() == 5000 for prim in fills)
-    assert lights.status()["fill"]["brightness"] == 1
+    assert [prim.intensity.Get() for prim in fills] == [5000 * value for value in DEFAULT_FILLS.values()]
+    assert lights.status()["fill"]["brightness"] == pytest.approx(sum(DEFAULT_FILLS.values()) / 6)
+
+
+@pytest.mark.parametrize("parameter,direction", FILL_LIGHT_PARAMETERS.items())
+def test_directional_fill_override_then_uniform_setting_and_reset(monkeypatch, parameter, direction):
+    api = lambda prim: SimpleNamespace(GetIntensityAttr=lambda: prim.intensity)
+    monkeypatch.setitem(sys.modules, "pxr", SimpleNamespace(UsdGeom=SimpleNamespace(Imageable=Imageable),
+                                                          UsdLux=SimpleNamespace(LightAPI=api)))
+    fills = {name: Prim("/World/InspectionFill" + "".join(part.title() for part in name.split("_")), 30000)
+             for name in FILL_LIGHT_PARAMETERS.values()}
+    lamp, sun = Prim("/Inspector/Headlight", 200), Prim("/World/Sun", 66050)
+    lights = InspectionLighting(SimpleNamespace(Traverse=lambda: [*fills.values(), lamp, sun]), "/Inspector")
+    assert lights.status()["fill"]["individual_defaults"] == DEFAULT_FILLS
+    lights.apply("lighting", {parameter: 0.25})
+    assert {name: prim.intensity.Get() for name, prim in fills.items()} == {
+        name: 7500 if name == direction else 30000 * DEFAULT_FILLS[name] for name in fills}
+    state = lights.status()["fill"]
+    assert state["mixed"] and state["individual"][direction] == .25
+    assert state["brightness"] == pytest.approx((sum(DEFAULT_FILLS.values()) - DEFAULT_FILLS[direction] + .25) / 6)
+    # Flag order cannot change precedence: a per-direction value overrides the common baseline.
+    lights.apply("lighting", {parameter: .5, "fill_brightness": 1.5})
+    assert all(prim.intensity.Get() == (15000 if name == direction else 45000) for name, prim in fills.items())
+    lights.apply("lighting", {"fill_brightness": 0})
+    assert all(prim.intensity.Get() == 0 for prim in fills.values())
+    assert not lights.status()["fill"]["mixed"]
+    lights.apply("reset_lighting", {})
+    assert {name: prim.intensity.Get() for name, prim in fills.items()} == {
+        name: 30000 * factor for name, factor in DEFAULT_FILLS.items()}
+    assert lights.status()["fill"]["mixed"] and lights.status()["fill"]["individual"] == DEFAULT_FILLS
+    assert lamp.intensity.Get() == 200 and sun.intensity.Get() == 66050
+
+
+def test_missing_direction_rejects_the_whole_lighting_request(monkeypatch):
+    api = lambda prim: SimpleNamespace(GetIntensityAttr=lambda: prim.intensity)
+    monkeypatch.setitem(sys.modules, "pxr", SimpleNamespace(UsdGeom=SimpleNamespace(Imageable=Imageable),
+                                                          UsdLux=SimpleNamespace(LightAPI=api)))
+    fill = Prim("/World/InspectionFillPositiveX", 30000)
+    lights = InspectionLighting(SimpleNamespace(Traverse=lambda: [fill]), "/Inspector")
+    with pytest.raises(ValueError, match="No adjustable"):
+        lights.apply("lighting", {"fill_brightness": 0, "fill_negative_x_brightness": 1.5})
+    assert fill.intensity.Get() == 52500
+
+
+def test_fill_startup_reset_and_recreated_session_use_directional_reference(monkeypatch):
+    api = lambda prim: SimpleNamespace(GetIntensityAttr=lambda: prim.intensity)
+    monkeypatch.setitem(sys.modules, "pxr", SimpleNamespace(UsdGeom=SimpleNamespace(Imageable=Imageable),
+                                                          UsdLux=SimpleNamespace(LightAPI=api)))
+    fill = Prim("/World/InspectionFillPositiveX", 30000)
+    stage = SimpleNamespace(Traverse=lambda: [fill])
+    for _ in range(2):
+        lights = InspectionLighting(stage, "/Inspector")
+        assert fill.intensity.Get() == 52500
+        assert lights.status()["fill"]["default"] == 1.75
+        assert lights.status()["fill"]["individual"] == {"positive_x": 1.75}
+        lights.apply("lighting", {"fill_positive_x_brightness": .5})
+        assert fill.intensity.Get() == 15000
+        lights.apply("reset_lighting", {})
+        assert fill.intensity.Get() == 52500
+        lights.close()
+        assert fill.intensity.Get() == 30000
 
 
 def test_photometric_inspector_lamp_scales_lumens_once_and_resets(monkeypatch):

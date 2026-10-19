@@ -65,12 +65,28 @@ def test_multiple_writers_do_not_overwrite_requests_or_lifecycle(control, tmp_pa
     ("manual_speed", {"speed_mps": .7}), ("lighting", {"fill_brightness": float("nan")}),
     ("manual_input", {"move": [2, 0, 0]}), ("manual_input", {"duration_s": 5}),
     ("manual", {"pose": [1, 2, 3]}),
+    ("lighting", {"fill_positive_x_brightness": 2.1}),
+    ("lighting", {"fill_negative_y_brightness": float("nan")}),
+    ("lighting", {"fill_positive_z_brightness": True}),
+    ("lighting", {"fill_positive_w_brightness": 1}),
 ])
 def test_invalid_input_rejected_before_write(control, tmp_path, command, parameters):
     with pytest.raises(ValueError):
         FlightControl.request(tmp_path, command, **parameters)
     assert not (tmp_path / "manual_input.json").exists()
     assert not (tmp_path / "operator_requests").exists()
+
+
+def test_uniform_and_directional_cli_values_reach_the_durable_lighting_request(control, tmp_path):
+    from interface.flight_control import FILL_LIGHT_PARAMETERS, parse_command_parameters
+
+    values = {name: (index + 1) / 4 for index, name in enumerate(FILL_LIGHT_PARAMETERS)}
+    parameters = parse_command_parameters({"command_arg": ["fill_brightness=1", *[
+        f"{name}={value}" for name, value in values.items()]]})
+    request_id = FlightControl.request(tmp_path, "lighting", **parameters)
+    requests, _ = control.operator_requests()
+    assert len(requests) == 1 and requests[0]["id"] == request_id
+    assert requests[0]["parameters"] == {"fill_brightness": 1, **values}
 
 
 def test_photo_is_one_shot_and_does_not_take_over_or_change_lifecycle(control, tmp_path):
