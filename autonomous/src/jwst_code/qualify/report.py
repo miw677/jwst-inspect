@@ -200,6 +200,9 @@ def render_summary(status: dict[str, Any]) -> str:
         if not block:
             continue
         lines += [f"**{title}:** {block.get('state')}", ""] + _flights_table(block, compared=compared) + [""]
+    if status.get("retries"):
+        lines += ["Re-flown once after an Isaac startup abort (launcher exit 134 before the first step): "
+                  + ", ".join(f"{name} (first job {r.get('first_job')})" for name, r in status["retries"].items()), ""]
     if export:
         lines += [f"**Group 2 dataset:** `{export.get('dataset')}`: {export.get('flights_included', 0)} flights "
                   f"({export.get('nominal', 0)} nominal, {export.get('abort', 0)} with the injected abort), "

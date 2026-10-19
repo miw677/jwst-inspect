@@ -512,6 +512,86 @@ def test_fly_holds_at_most_the_window_of_unfinished_submissions(tmp_path, short_
         qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3, timeout_s=1)
 
 
+def test_startup_abort_signature():
+    # The Isaac startup abort: SIGABRT (134) within a minute and no status.json; everything else is a real result.
+    assert slurm.startup_abort({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0})
+    assert not slurm.startup_abort({"launcher_exit": 134, "state": "missing", "wall_s": 400, "vram_mib": 0})
+    assert not slurm.startup_abort({"launcher_exit": 1, "state": "stopped", "wall_s": 6, "vram_mib": 0})     # a requeued flight
+    assert not slurm.startup_abort({"launcher_exit": 0, "state": "completed", "wall_s": 92, "vram_mib": 666})
+    assert not slurm.startup_abort(None) and not slurm.startup_abort({})
+
+
+def test_refly_once_after_an_isaac_startup_abort(tmp_path, short_recipe, monkeypatch):
+    args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--level", "3",
+                                                  "--scratch", str(tmp_path / "scratch"), "--poll", "0"])
+    qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path), sleep=lambda _: None, log=lambda _: None)
+    qualifier.root.mkdir(parents=True)
+    aborted, landed = recipe.gate_flights("jwst")[:2]
+    for flight, measure in ((aborted, {"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0}),
+                            (landed, {"launcher_exit": 0, "state": "completed", "wall_s": 92, "vram_mib": 666})):
+        out = qualifier.output.runs / flight.directory
+        out.mkdir(parents=True)
+        (out / "qualify_measure.json").write_text(json.dumps(measure))
+        (out / "worker.log").write_text("first attempt")
+    flown, waited = [], []
+    monkeypatch.setattr(qualifier, "fly", lambda flights, **kw: flown.append((list(flights), kw)) or {f.name: "j-retry" for f in flights})
+    monkeypatch.setattr(qualifier, "wait", lambda job_ids, **kw: waited.append(list(job_ids)) or {})
+    jobs = {aborted.name: "j1", landed.name: "j2"}
+    new = qualifier.refly_startup_aborts([aborted, landed], jobs, partition="batch", time_limit="01:00:00",
+                                         comments={"jwst": "gpu_plan:v1 ok"}, timeout_s=7)
+    assert new == {aborted.name: "j-retry"} and jobs == {aborted.name: "j-retry", landed.name: "j2"}
+    assert flown == [([aborted], {"partition": "batch", "time_limit": "01:00:00", "comments": {"jwst": "gpu_plan:v1 ok"}, "timeout_s": 7})]
+    assert waited == [["j-retry"]]
+    assert not (qualifier.output.runs / aborted.directory).exists()                       # the retry starts clean
+    assert (qualifier.output.runs / landed.directory / "worker.log").is_file()
+    assert qualifier.retries[aborted.name]["first_job"] == "j1" and qualifier.status["retries"] is qualifier.retries
+    assert qualifier.retries[aborted.name]["first_measure"]["launcher_exit"] == 134
+    # Never twice: the same signature after the retry is a real failure for the judge to report.
+    (qualifier.output.runs / aborted.directory).mkdir(parents=True)
+    (qualifier.output.runs / aborted.directory / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1}))
+    assert qualifier.refly_startup_aborts([aborted], jobs, partition="batch", time_limit="01:00:00") == {} and len(flown) == 1
+
+
+class AbortingSite(FakeSite):
+    """The first attempt of one flight dies in the Isaac startup abort; its retry flies normally."""
+
+    def __init__(self, repo, aborting="qualify-jwst-050"):
+        super().__init__(repo)
+        self.aborting, self.aborted = aborting, []
+
+    def __call__(self, argv, **kwargs):
+        if argv[0] == "sbatch" and f"--job-name={self.aborting}" in argv and not self.aborted:
+            self.calls.append(argv)
+            job = str(5000 + len(self.jobs)); self.jobs[job] = argv; self.aborted.append(job)
+            out = Path(kwargs["env"]["OUT_DIR"]); out.mkdir(parents=True, exist_ok=True)
+            (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0, "job_id": job}))
+            return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
+        return super().__call__(argv, **kwargs)
+
+
+def test_level_3_re_flies_a_startup_aborted_measurement_flight_once(tmp_path, short_recipe, monkeypatch):
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site = AbortingSite(tmp_path)
+    logs = []
+    run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                     execute=site, sleep=lambda _: None, log=logs.append)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    flights = status["levels"]["flights"]["runs"]
+    assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values()), flights
+    assert status["retries"] == {"jwst-050": flights["jwst-050"]["retry"]}
+    assert status["retries"]["jwst-050"]["first_job"] == site.aborted[0] and flights["jwst-050"]["job_id"] != site.aborted[0]
+    assert status["retries"]["jwst-050"]["first_measure"]["launcher_exit"] == 134
+    assert flights["jwst-050"]["measure"]["state"] == "completed" and site.plan_checks == 2   # the retry's wall wrote the plan
+    assert any("re-flying once after an Isaac startup abort: jwst-050" in line for line in logs)
+    summary = next((tmp_path / "scratch").glob("*/reports/summary.md")).read_text()
+    assert f"Re-flown once after an Isaac startup abort (launcher exit 134 before the first step): jwst-050 (first job {site.aborted[0]})" in summary
+
+
 def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     valves = recipe.CAMPAIGNS["valves"]
     flights = valves.flights()
