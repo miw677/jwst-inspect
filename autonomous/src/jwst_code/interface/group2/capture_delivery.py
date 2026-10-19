@@ -233,7 +233,7 @@ def _capture_provenance(root, record, identity, calibration_id):
         "capture_run_id": identity["capture_run_id"] or None,
         "frame_id": identity["frame_id"], "episode_id": identity["episode_id"],
         "control_step": identity["control_step"], "capture_kind": identity["capture_kind"],
-        "calibration_id": calibration_id, "scene": record.get("scene", {}),
+        "calibration_id": calibration_id, "scene": _scene_identity(record.get("scene", {})),
         "metadata_path": _relative_file(root, metadata) if metadata is not None else None,
     }
     for key in ("factory_sha256", "group2_schema_reference", "group2_schema_sha256", "captured_at",
@@ -242,6 +242,25 @@ def _capture_provenance(root, record, identity, calibration_id):
             provenance[key] = record[key]
     provenance["renderers"] = {key: record.get(key, {}).get("renderer") for key in ("realtime", "pathtraced")}
     return json.loads(_canonical_json(provenance))
+
+
+def _scene_identity(scene):
+    """The capture's scene without its source contract, which the manifest names by digest only.
+
+    The contract (about 200 KB of per-mesh survey spans, identical for every capture of a run) stays in each
+    capture's frame.json, reached through ``metadata_path``; ``sha256`` is the digest of its canonical JSON
+    (sorted keys, no spaces), so a reader can check the linked record against it. Keeping the whole contract
+    in every entry grew the manifest by 200 KB per saved pair, and since each append rewrites the manifest,
+    dense captures slowed down pair by pair (190 MB and 21 s per pair after 518 pairs on 2026-10-16).
+    """
+    if not isinstance(scene, dict):
+        return scene
+    scene = dict(scene)
+    contract = scene.get("source_contract")
+    if isinstance(contract, (dict, list)):
+        digest = hashlib.sha256(json.dumps(contract, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        scene["source_contract"] = {"sha256": digest, "recorded_in": "metadata_path"}
+    return scene
 
 
 def _gt_paths(root, record):

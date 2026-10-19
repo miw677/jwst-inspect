@@ -41,7 +41,9 @@ scripted/cli/webrtc/<flight-id>/metrics/                 telemetry.csv, episodes
 ```
 
 These folders are the live archive: their `manifest.json` and `frame.json` files name workstation paths and are not
-what you hand over. The exporter below makes the portable copy.
+what you hand over. The exporter below makes the portable copy. Each `frame.json` carries the full capture record,
+scene contract included; `manifest.json` links to it through `metadata_path` and names the scene contract by its
+SHA-256 rather than repeating it per pair (repeating it made dense captures slower with every saved pair).
 
 ## 2. Export a portable delivery
 
