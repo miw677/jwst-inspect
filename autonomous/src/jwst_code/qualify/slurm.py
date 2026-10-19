@@ -148,6 +148,13 @@ FLIGHT_WRAPPER = r'''#!/bin/bash
 set -u
 cd "$TREE/autonomous/src/jwst_code" || exit 70
 export INSPECTION_ROOT="$TREE/autonomous/src/jwst_code"
+RESTARTS=${SLURM_RESTART_COUNT:-0}
+if [ "$RESTARTS" -gt 0 ] && [ -d "$OUT_DIR" ]; then
+  # Slurm requeues a preempted job from the top (PreemptMode=REQUEUE) and the recorder refuses a run directory that
+  # already holds telemetry, so the restarted flight starts in an empty one; --open-mode=append keeps both logs.
+  echo "$(date '+%F %T') restart $RESTARTS of job ${SLURM_JOB_ID:-none}: clearing $OUT_DIR"
+  find "$OUT_DIR" -mindepth 1 -delete
+fi
 mkdir -p "$OUT_DIR"
 echo "$(date '+%F %T') job=${SLURM_JOB_ID:-none} head=$(git rev-parse --short HEAD 2>/dev/null) scene=$SCENE_SOURCE mode=${GROUP1_SCENE_MODE:-} seed=$SEED abort_every=$ABORT_EVERY extra=[$EXTRA_ARGS]"
 ( max=0; while :; do while IFS=, read -r pid mem; do pid=$(echo "$pid" | tr -d " "); mem=$(echo "$mem" | tr -d " "); if tr "\0" "\n" < /proc/$pid/environ 2>/dev/null | grep -q "^SLURM_JOB_ID=${SLURM_JOB_ID:-x}$"; then [ "$mem" -gt "$max" ] && max=$mem; fi; done < <(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>/dev/null); echo "$max" > "$OUT_DIR/qualify_vram_mib.txt"; sleep 10; done ) &
@@ -167,9 +174,9 @@ fi
 kill $SAMPLER 2>/dev/null; wait $SAMPLER 2>/dev/null
 VRAM=$(cat "$OUT_DIR/qualify_vram_mib.txt" 2>/dev/null || echo 0)
 echo "$(date '+%F %T') launcher exit=$RC status=$ST wall_s=$WALL own_vram_peak_mib=$VRAM"
-python3 - "$OUT_DIR/qualify_measure.json" "$RC" "$ST" "$WALL" "$VRAM" "${SLURM_JOB_ID:-}" <<'EOF'
+python3 - "$OUT_DIR/qualify_measure.json" "$RC" "$ST" "$WALL" "$VRAM" "${SLURM_JOB_ID:-}" "$RESTARTS" <<'EOF'
 import json, sys
-json.dump({"launcher_exit": int(sys.argv[2]), "state": sys.argv[3], "wall_s": int(sys.argv[4]), "vram_mib": int(sys.argv[5]), "job_id": sys.argv[6]}, open(sys.argv[1], "w"), indent=1)
+json.dump({"launcher_exit": int(sys.argv[2]), "state": sys.argv[3], "wall_s": int(sys.argv[4]), "vram_mib": int(sys.argv[5]), "job_id": sys.argv[6], "restarts": int(sys.argv[7])}, open(sys.argv[1], "w"), indent=1)
 EOF
 [ "$ST" = "completed" ] || exit 73
 exit 0
@@ -224,7 +231,7 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
         env["GROUP1_SCENE_MODE"] = scene["group1_scene_mode"]   # never sent for the simple scene
     argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{GPU_SLICES}", "-c", str(FLIGHT_CPUS),
             f"--mem={FLIGHT_MEMORY}", "-t", time_limit, f"--job-name={job_name or 'qualify-' + flight.name}",
-            f"--output={log_path}"]
+            f"--output={log_path}", "--open-mode=append"]
     if comment:
         argv.append(f"--comment={comment}")
     argv.append(str(wrapper))

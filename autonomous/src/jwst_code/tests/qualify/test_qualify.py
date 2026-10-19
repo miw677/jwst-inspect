@@ -208,6 +208,7 @@ def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(
                                  partition="interactive", time_limit="01:00:00")
     assert env_u2["U2_HANDOFF_ROOT"] == str(tmp_path / "u2" / "u2_handoff") and env_u2["EXTRA_ARGS"] == "--u2-handoff"
     assert env["CONTINUOUS"] == "0" and env["MAX_STEPS"] == str(recipe.MAX_STEPS) and "--comment" not in " ".join(argv)
+    assert "--open-mode=append" in argv   # a requeued flight's second attempt is logged after its first
     simple = recipe.Flight("simple-054", "simple", 54, abort=True)
     argv, env = slurm.flight_job(wrapper, tmp_path, simple, tmp_path / "simple-054", log_path=tmp_path / "l.log",
                                  partition="batch", time_limit="04:00:00", comment="gpu_plan:v1 x")
@@ -245,7 +246,20 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
-    assert measure["state"] == "completed" and measure["launcher_exit"] == 0
+    assert measure["state"] == "completed" and measure["launcher_exit"] == 0 and measure["restarts"] == 0
+    # A requeued job (SLURM_RESTART_COUNT set) finds its first attempt's files and starts in an empty directory.
+    stale = tmp_path / "out3"
+    (stale / "u2_handoff").mkdir(parents=True)
+    (stale / "telemetry.jsonl").write_text("first attempt\n", encoding="utf-8")
+    argv, env = slurm.flight_job(wrapper, tree, flight, stale, log_path=tmp_path / "l3.log",
+                                 partition="batch", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+           "SLURM_RESTART_COUNT": "1", "SLURM_JOB_ID": "77"}
+    completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0 and "restart 1 of job 77: clearing" in completed.stdout, completed.stdout + completed.stderr
+    assert not (stale / "telemetry.jsonl").exists() and not (stale / "u2_handoff").exists()
+    assert (stale / "args.txt").read_text().splitlines()[:2] == ["--set", 'survey_mode="directional"']
+    assert json.loads((stale / "qualify_measure.json").read_text())["restarts"] == 1
 
 
 def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
