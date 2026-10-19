@@ -29,6 +29,12 @@ latched and the flight stopped cooperatively, never cancelled (`flight_tasks.Fli
 falls back to `<project>/output` on a Linux machine without `/data/scratch`. Group 2's how-to, self-service included:
 `interface/group2/GROUP2_DELIVERIES.md`; the regional module and where its campaigns are measured: `SEGMENT_NBV.md`.
 
+Also on `main` since 2026-10-14 and not indexed until now: the scheduled close-up (`--close-up-at-step`, `mission.close_up_trigger_step` in
+`autonomous/environment/definitions.py`; measured by the `close-up` campaign), the coasting orbit (`scripted.standoff_hold_band_m`,
+`scripted.pointing_rate_feedforward`, same file; the `coasting` campaign), the per-capture render cost (`group2_capture.render_cost_record`,
+`render_cost` in `frame.json`), the run report (`launchers/run_report.py`, `autonomous/evaluation/run_report.py`), and the resumable R2P and PPO
+campaign drivers (`launchers/run_r2p_campaign.py`, `launchers/run_ppo_campaign.py`; rows in §1 and §6).
+
 ## Configuration parity correction — 2026-10-15
 
 `isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before
