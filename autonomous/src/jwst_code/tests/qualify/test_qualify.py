@@ -357,7 +357,7 @@ class FakeSite:
         self.repo, self.jobs, self.calls = repo, {}, []
         self.tests = (tests_passed, tests_failed)
         self.plan_checks = 0
-        self.exports, self.validator_failures, self.capture_growth = [], 0, 0.0   # the capture smoke's fake CLI, exporter and validators
+        self.exports, self.validator_failures, self.manifest_bloat = [], 0, False   # the capture smoke's fake CLI, exporter and validators
 
     def __call__(self, argv, **kwargs):
         self.calls.append(argv)
@@ -454,8 +454,10 @@ class FakeSite:
                                                             "render_cost": {"realtime_s": 1.5, "pathtraced_s": 5.0}}))
                 for png in ("rgb_rt.png", "rgb_pt.png"):
                     (step / png).write_bytes(b"png")
-                at += timedelta(seconds=8.0 + self.capture_growth * 0.5 * i)      # renders 6.5 s + a 1.5 s remainder, growing only when asked
+                at += timedelta(seconds=8.0)                                        # renders 6.5 s + a 1.5 s remainder
             (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": steps // cadence}))
+            per_pair = 200_000 if self.manifest_bloat else 2_000                     # the 2026-10-16 regression against the fixed archive
+            (episode / "manifest.json").write_text(json.dumps({"captures": {str(i): "x" * per_pair for i in range(steps // cadence)}}))
         if "--u2-handoff" in argv:
             package = root / "group2/optionA/u2_handoff/scripted" / run_id; (package / "tools").mkdir(parents=True)
             (package / "manifest.json").write_text("{}"); (package / "tools" / "u2_native_validation.py").write_text("# validator\n")
@@ -656,6 +658,7 @@ def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(
     archive = capture.read_archive(paths["optionA"])
     assert archive["pairs"] == 40 and archive["status"] == "completed" and archive["last_step"] == 390
     assert archive["timing"]["render_mean_s"] == 6.5 and archive["timing"]["remainder_first_s"] == archive["timing"]["remainder_last_s"] == 1.5
+    assert 80_000 < archive["manifest_bytes"] < 90_000 and capture.MANIFEST_BYTES_PER_PAIR * 40 > archive["manifest_bytes"]
     assert capture.read_archive(tmp_path / "nowhere") == {"present": False, "pairs": 0, "status": None, "timing": {}}
     assert capture.counts("...\nPASS=12 FAIL=0 SKIP=1\n") == {"pass": 12, "fail": 0, "skip": 1} and capture.counts("nothing") is None
     record = capture.run(smoke, tmp_path / "run1", tmp_path, execute=site, log_dir=tmp_path / "logs")
@@ -665,13 +668,14 @@ def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(
     # The CLI runs as from a login shell: the driver's own Slurm allocation must not be offered to it.
     assert site.cli_environment is not None and not any(key.startswith("SLURM_") for key in site.cli_environment)
     assert capture.cli_environment({"SLURM_JOB_ID": "7", "SLURM_JOB_PARTITION": "interactive", "PATH": "/bin"}) == {"PATH": "/bin"}
-    # A failed check in a shipped validator is red; a growing per-pair time is red; a flight that never started is incomplete.
+    # A failed check in a shipped validator is red; an archive manifest that grows with every pair is red; a flight that never
+    # started is incomplete.
     site.validator_failures = 2
     red = capture.judge(capture.run(smoke, tmp_path / "run2", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
     assert not red["green"] and not red["incomplete"] and any("validator A: 2 failed" in r for r in red["reasons"])
-    site.validator_failures, site.capture_growth = 0, 1.0
+    site.validator_failures, site.manifest_bloat = 0, True
     grown = capture.judge(capture.run(smoke, tmp_path / "run3", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
-    assert not grown["green"] and any("time per pair grows" in r for r in grown["reasons"]), grown
+    assert not grown["green"] and any("manifest.json is 200 KB per pair" in r for r in grown["reasons"]), grown
     assert capture.judge({"run_id": None, "cli_exit": 2}, smoke) == {"green": False, "incomplete": True, "reasons": ["the CLI started no flight (exit 2)"]}
     assert capture.judge({"run_id": "x", "flight": {"state": "running"}}, smoke)["incomplete"]
     assert not capture.judge({"run_id": "x", "flight": {"state": "failed", "error": "boom"}}, smoke)["incomplete"]

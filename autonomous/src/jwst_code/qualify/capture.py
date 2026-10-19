@@ -20,9 +20,8 @@ from qualify import recipe, runs
 from qualify.slurm import run_command
 
 COUNTS = re.compile(r"PASS=(\d+) FAIL=(\d+) SKIP=(\d+)")
-WINDOW = 10                 # pairs averaged at each end of the flight for the per-pair timing
-GROWTH_LIMIT = 1.5          # the last pairs' non-render remainder may be at most this many times the first pairs'
-REMAINDER_FLOOR_S = 2.0     # below this the remainder is noise, whatever the ratio
+WINDOW = 10                      # pairs averaged at each end of the flight for the per-pair timing (reported, not judged)
+MANIFEST_BYTES_PER_PAIR = 20_000  # the live archive's manifest.json per saved pair; the 2026-10-16 regression wrote 207 KB a pair
 
 
 def cli_argv(smoke: recipe.CaptureSmoke, root: Path) -> list[str]:
@@ -88,6 +87,10 @@ def read_archive(episode_dir: Path | None) -> dict[str, Any]:
         except (OSError, ValueError, KeyError, TypeError):
             continue
     frames.sort()
+    try:
+        manifest_bytes = (episode_dir / "manifest.json").stat().st_size
+    except OSError:
+        manifest_bytes = None
     timing: dict[str, Any] = {}
     if len(frames) >= 2:
         intervals = [(b[0] - a[0]).total_seconds() for a, b in zip(frames, frames[1:])]
@@ -98,7 +101,7 @@ def read_archive(episode_dir: Path | None) -> dict[str, Any]:
                   "remainder_first_s": round(_mean(remainders[:n]), 2), "remainder_last_s": round(_mean(remainders[-n:]), 2),
                   "render_mean_s": round(_mean([frame[1] for frame in frames]), 2)}
     return {"present": True, "pairs": len(frames), "status": status, "last_step": frames[-1][2] if frames else None,
-            "timing": timing}
+            "manifest_bytes": manifest_bytes, "timing": timing}
 
 
 def export_commands(paths: dict[str, Path | None]) -> list[tuple[str, list[str], Path]]:
@@ -182,7 +185,9 @@ def run(smoke: recipe.CaptureSmoke, root: Path, tree: Path, *, execute: Callable
 
 
 def judge(record: dict[str, Any], smoke: recipe.CaptureSmoke) -> dict[str, Any]:
-    """Green when the flight completed with every expected pair, every delivery validates, and the per-pair time is flat."""
+    """Green when the flight completed with every expected pair, every delivery validates, and the archive's manifest stays
+    small per pair. The per-pair timing is reported, not judged: at forty pairs a 40 ms-per-pair growth is invisible while GPU
+    contention moves the interval by tens of seconds (first real run, 2026-10-19)."""
     flight = record.get("flight") or {}
     if record.get("run_id") is None:
         return {"green": False, "incomplete": True, "reasons": [f"the CLI started no flight (exit {record.get('cli_exit')})"]}
@@ -201,6 +206,10 @@ def judge(record: dict[str, Any], smoke: recipe.CaptureSmoke) -> dict[str, Any]:
             reasons.append(f"{name}: {archive.get('pairs')} pairs saved, expected {smoke.pairs}")
         if archive.get("status") != "completed":
             reasons.append(f"{name}: episode status {archive.get('status')!r}")
+        pairs, size = archive.get("pairs") or 0, archive.get("manifest_bytes")
+        if size is not None and pairs and size > MANIFEST_BYTES_PER_PAIR * pairs:
+            reasons.append(f"{name}: manifest.json is {size / pairs / 1000:.0f} KB per pair (limit {MANIFEST_BYTES_PER_PAIR // 1000} KB): "
+                           "the archive grows with every saved pair")
     for name, export in (record.get("exports") or {}).items():
         if export.get("exit") != 0:
             reasons.append(f"export {name} failed (exit {export.get('exit')})")
@@ -211,11 +220,6 @@ def judge(record: dict[str, Any], smoke: recipe.CaptureSmoke) -> dict[str, Any]:
             reasons.append(f"validator {name} did not report")
         elif validated["counts"]["fail"]:
             reasons.append(f"validator {name}: {validated['counts']['fail']} failed check(s)")
-    timing = ((record.get("archive") or {}).get("optionA") or {}).get("timing") or {}
-    if timing:
-        first, last = timing["remainder_first_s"], timing["remainder_last_s"]
-        if last > max(REMAINDER_FLOOR_S, GROWTH_LIMIT * first):
-            reasons.append(f"time per pair grows: non-render remainder {first} s over the first pairs, {last} s over the last")
     return {"green": not reasons, "incomplete": False, "reasons": reasons}
 
 
