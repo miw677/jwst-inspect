@@ -423,6 +423,7 @@ class FakeSite:
         if argv[0] in ("chgrp", "chmod"):
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[0] == sys.executable and "launchers.run_cli" in argv:
+            self.cli_environment = kwargs.get("env")
             return self.capture_flight(argv)
         if argv[0] == sys.executable and "interface.group2.component_gt" in argv:
             out = Path(argv[argv.index("--output") + 1]); (out / "tools").mkdir(parents=True)
@@ -661,6 +662,9 @@ def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(
     assert capture.judge(record, smoke) == {"green": True, "incomplete": False, "reasons": []}
     assert set(record["validators"]) == {"A", "B", "U2"} and record["exports"]["A"]["exit"] == 0 and "--u2-package" in site.exports[0]
     assert (tmp_path / "logs" / "smoke-capture.log").is_file() and record["flight"] == {"state": "completed", "steps": "400", "error": ""}
+    # The CLI runs as from a login shell: the driver's own Slurm allocation must not be offered to it.
+    assert site.cli_environment is not None and not any(key.startswith("SLURM_") for key in site.cli_environment)
+    assert capture.cli_environment({"SLURM_JOB_ID": "7", "SLURM_JOB_PARTITION": "interactive", "PATH": "/bin"}) == {"PATH": "/bin"}
     # A failed check in a shipped validator is red; a growing per-pair time is red; a flight that never started is incomplete.
     site.validator_failures = 2
     red = capture.judge(capture.run(smoke, tmp_path / "run2", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)

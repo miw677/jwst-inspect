@@ -9,6 +9,7 @@ not grow with the pairs already saved (the manifest regression fixed on 2026-10-
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from datetime import datetime
@@ -132,11 +133,23 @@ def counts(text: str) -> dict[str, int] | None:
     return {"pass": int(match.group(1)), "fail": int(match.group(2)), "skip": int(match.group(3))} if match else None
 
 
+def cli_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The CLI's environment without the driver's Slurm variables.
+
+    Inside a GPU-partition allocation the CLI insists on reusing that allocation and refuses one without a verified
+    shard budget ("Current allocation has no verified GPU shard budget", the first real run, 2026-10-19); the
+    qualification driver holds no shards, and the smoke wants the CLI to submit its own stream worker exactly as a
+    member's login shell does.
+    """
+    source = os.environ if environ is None else environ
+    return {key: value for key, value in source.items() if not key.startswith("SLURM_")}
+
+
 def run(smoke: recipe.CaptureSmoke, root: Path, tree: Path, *, execute: Callable | None, log_dir: Path) -> dict[str, Any]:
     """Fly, export, validate and read; the record goes under ``levels.capture`` and is judged by ``judge``."""
     code_dir = str(tree / "autonomous/src/jwst_code")
     root.mkdir(parents=True, exist_ok=True)
-    result = run_command(cli_argv(smoke, root), execute=execute, cwd=code_dir)
+    result = run_command(cli_argv(smoke, root), execute=execute, cwd=code_dir, env=cli_environment())
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / f"{smoke.directory}.log").write_text((result.stdout or "") + (result.stderr or ""), encoding="utf-8")
     run_id = run_id_from_output(result.stdout or "")
