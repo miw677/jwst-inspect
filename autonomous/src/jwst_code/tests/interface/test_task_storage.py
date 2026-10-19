@@ -208,10 +208,28 @@ def test_default_roots_and_old_dashboard_status_fallback(tmp_path, monkeypatch, 
     assert not root.exists()
     monkeypatch.delenv("JWST_CLI_ROOT")
     monkeypatch.delenv('JWST_DASHBOARD_ROOT')
+    monkeypatch.setattr(task_storage, 'SCRATCH_ROOT', tmp_path)
     if cli.sys.platform == "linux":
-        assert cli.default_cli_output_root() == f'/data/scratch/{task_storage.current_user()}/jwst_output'
+        assert cli.default_cli_output_root() == str(tmp_path / task_storage.current_user() / 'jwst_output')
     else:
         assert Path(cli.default_cli_output_root()) == Path(cli.__file__).resolve().parents[1] / 'output'
+
+
+@pytest.mark.parametrize('scratch_present', [True, False])
+def test_linux_default_uses_workstation_scratch_only_when_it_exists(tmp_path, monkeypatch, scratch_present):
+    """A Linux PC without /data/scratch keeps results in the project's output folder; overrides still win."""
+    scratch, project = tmp_path / 'scratch', tmp_path / 'project'
+    if scratch_present:
+        scratch.mkdir()
+    monkeypatch.setattr(task_storage, 'SCRATCH_ROOT', scratch)
+    monkeypatch.setattr(task_storage, 'sys', SimpleNamespace(platform='linux'))
+    monkeypatch.setattr(task_storage, 'current_user', lambda: 'member' if scratch_present
+                        else pytest.fail('The project fallback must not need an account name'))
+    expected = scratch / 'member/jwst_output' if scratch_present else project / 'output'
+    assert task_storage.default_output_root(project, environ={}) == str(expected)
+    for name in ('JWST_OUTPUT_ROOT', 'JWST_DASHBOARD_ROOT', 'JWST_CLI_ROOT'):
+        assert task_storage.default_output_root(project, environ={name: '/chosen/root'}) == '/chosen/root'
+    assert not (scratch / 'member').exists() and not project.exists()
 
 
 def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_path):

@@ -1012,7 +1012,8 @@ Do not add another Python environment's `site-packages` (for example Python 3.11
 Dashboard and CLI share **`/data/scratch/<user>/jwst_output/`**. Windows SSH launches keep results on the
 workstation; they do not download into local `output/`. `--output` or `JWST_OUTPUT_ROOT` selects a different
 root. Existing `JWST_DASHBOARD_ROOT`/`JWST_CLI_ROOT` overrides remain supported. Local Windows uses
-`jwst_code/output/`. The entrypoint and rendering mode stay in the flight path and task metadata.
+`jwst_code/output/`. Off the workstation (no `/data/scratch`), Linux also uses `jwst_code/output/` unless
+`JWST_OUTPUT_ROOT` is set. The entrypoint and rendering mode stay in the flight path and task metadata.
 
 Direct Linux `python -m launchers.run_autonomous` uses the same personal root when `--out-dir` is
 omitted, including output-root environment overrides. It retains its native layout:

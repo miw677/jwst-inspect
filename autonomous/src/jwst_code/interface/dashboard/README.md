@@ -538,8 +538,9 @@ Flight records are grouped by policy, entry point and mode; BC learning and mode
 `bc/learning/` and `bc/model/`. `JWST_OUTPUT_ROOT` changes the shared root; the older
 `JWST_DASHBOARD_ROOT` and `JWST_CLI_ROOT` overrides remain accepted. Explicit manual-launcher
 `RUN_OUTPUT_ROOT` or `OUT_DIR` values still choose that launcher's output location. Windows local
-previews use the package's `output/` directory when no root is supplied. Older result directories
-remain readable in place.
+previews use the package's `output/` directory when no root is supplied. Off the workstation (no
+`/data/scratch`), Linux uses the same `output/` directory unless `JWST_OUTPUT_ROOT` is set. Older result
+directories remain readable in place.
 
 The unified CLI uses these same task/history readers for telemetry, matching photo pairs, archives,
 allowed result-file exports and learning logs. It also supports the Dashboard's BC artifact import
