@@ -36,6 +36,14 @@ def run_command(argv: list[str], *, execute: Callable | None = None, **kwargs) -
     return runner(argv, capture_output=True, text=True, **kwargs)
 
 
+# The member QOS caps submitted jobs (24 on this box). When another run of ours holds the queue, sbatch answers
+# QOSMaxSubmitJobPerUserLimit; aborting there leaves every flight already submitted as an orphan that keeps the queue
+# full (2026-10-16: eight campaigns died in a row that way). Waiting a minute and asking again is the right response.
+SUBMIT_LIMIT_MARKERS = ("QOSMaxSubmitJobPerUserLimit", "job submit limit")
+SUBMIT_RETRY_S = 60.0
+SUBMIT_RETRIES = 120            # two hours at most: a windowed campaign beside us drains three flights per minute or two
+
+
 class Slurm:
     """Submit and observe the member's own jobs."""
 
@@ -44,8 +52,13 @@ class Slurm:
         self.sleep = sleep
 
     def submit(self, argv: list[str], *, env: dict[str, str] | None = None) -> str:
-        result = run_command(argv, execute=self.execute, env={**os.environ, **(env or {})} if env else None)
-        if result.returncode != 0:
+        for attempt in range(SUBMIT_RETRIES + 1):
+            result = run_command(argv, execute=self.execute, env={**os.environ, **(env or {})} if env else None)
+            if result.returncode == 0:
+                break
+            if attempt < SUBMIT_RETRIES and any(marker in result.stderr for marker in SUBMIT_LIMIT_MARKERS):
+                self.sleep(SUBMIT_RETRY_S)
+                continue
             raise RuntimeError(f"sbatch failed ({result.returncode}): {result.stderr.strip()[:300]}")
         job_id = result.stdout.strip().split(";")[0]
         if not job_id.isdigit():

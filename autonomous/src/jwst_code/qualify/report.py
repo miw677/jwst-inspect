@@ -157,6 +157,8 @@ def render_campaign(status: dict[str, Any]) -> str:
                   "with a 95 % percentile bootstrap interval over the paired flights.", "",
                   "| Metric | Reference mean (n) | Campaign mean (n) | Difference | 95 % interval | Pairs |", "| --- | --- | --- | --- | --- | --- |"]
         for row in comparison:
+            if row["campaign_n"] == 0 and row["reference_n"] == 0:
+                continue   # a metric no flight recorded (regional columns on total flights, ledgers without a valve model)
             d = row["digits"]
             lines.append(f"| {row['label']} | {_number(row['reference_mean'], d)} ({row['reference_n']}) | {_number(row['campaign_mean'], d)} ({row['campaign_n']}) | "
                          f"{_number(row['difference'], d)} | {_number(row['ci_low'], d)} to {_number(row['ci_high'], d)} | {row['pairs']} |")

@@ -147,6 +147,25 @@ class Campaign:
                 for scene in self.scenes for seed in GATE_SEEDS]
 
 
+# The eight component families of the regional inspection (segment_nbv_planner.SEGMENT_REGIONS; a test keeps them equal).
+SEGMENT_REGIONS = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")
+SEGMENT_ARGS = ("--inspection-mode", "segment_total_nbv", "--continuous", "1")
+
+
+def segment_campaigns() -> dict[str, "Campaign"]:
+    """Regional inspection at the gate's scale: every family alone, and all eight in one flight (merged 2026-10-16, !20).
+
+    Regional flights run continuous, so they are never qualification-eligible and the gate's bar is shown for information
+    only; the regional metrics (visits requested and completed, visit coverage, per-family sample coverage) carry the result.
+    """
+    note = "the regional inspection (segment NBV) of {}: visits at the 0.95 threshold, Hover on completion; continuous flight"
+    campaigns = {"segment-all": Campaign("segment-all", ("jwst",), SEGMENT_ARGS, note=note.format("all eight component families in one flight"))}
+    for region in SEGMENT_REGIONS:
+        campaigns[f"segment-{region}"] = Campaign(f"segment-{region}", ("jwst",), (*SEGMENT_ARGS, "--segment-regions", region),
+                                                  note=note.format(f"the {region} family alone"))
+    return campaigns
+
+
 # One campaign per optional capability or alternative configuration: `python -m launchers.run_qualify --campaign NAME`.
 CAMPAIGNS = {
     "valves": Campaign("valves", ("jwst",), ("--published-thrusters",),
@@ -181,6 +200,7 @@ CAMPAIGNS = {
          "--set", "scripted.standoff_hold_band_m=0.8", "--set", "scripted.pointing_rate_feedforward=1.0"),
         note="every merged constraint on at once, valve model included: valves, comms delays, CW motion, deadbands, coasting "
              "(measured infeasible at the gate's budget on 2026-10-15; not the recorded D.6 set)"),
+    **segment_campaigns(),
 }
 
 
