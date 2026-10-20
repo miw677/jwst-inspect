@@ -8,7 +8,7 @@
 - A path starting `/data/` is on the workstation, readable by every `jwst` account unless noted.
 - `#NN` is an issue on the team repository's GitLab board. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
 - "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
-- "Real-time" and "rasterized" name the same renderer arm: Isaac's cheap real-time RTX mode, which the R2P harness labels "rasterized". "Path-traced" is the expensive reference at 128 samples per pixel. Both ray-trace.
+- "Rasterized" is the group's word for the cheap render arm (the page also says "fast render"; older records say "real-time"): Isaac's real-time RTX mode, few rays plus a denoiser. "Path-traced" is the faithful reference at 128 samples per pixel. Same moments, two drawings.
 - "The floor" is the scripted brain's measured score on 100 seeds (coverage, zero safety violations, every abort completed). A learned brain "meets the floor" when it matches those numbers on seeds it never saw.
 - "Pickable today" means nothing upstream blocks the card.
 - Cards name no owners. Whoever wants one claims it by assigning themselves to its issue on the board (or opening the issue if the card has none yet) and saying so in the group chat. The alignment document's task cards still record who was expected to lead what; this page does not repeat them.
@@ -45,10 +45,11 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *How our frames were scored:*
 
-1. **Two drawings of every moment.** At each capture step the simulator draws the same camera view twice: a fast render (Isaac's real-time RTX mode, about 0.6 s a frame) and a path-traced render (128 samples per pixel, about 9.7 s a frame, the faithful reference). Both are scored.
-2. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
-3. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
-4. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
+1. **Two drawings of every moment.** At each capture step the simulator draws the same camera view twice: the rasterized arm (the fast render: Isaac's real-time RTX mode, about 0.6 s a frame) and the path-traced arm (128 samples per pixel, about 9.7 s a frame, the faithful reference). Both are scored.
+2. **Why the fast one looks worse.** The telescope is mostly mirror and foil, so its look is made of reflections and bounced light. The fast render traces few rays, fills the gaps with a denoiser and drops most bounce light, so highlights blur and shadowed foil goes black; path tracing follows the light until it is right. On our frames a fifth of sunshield pixels are nearly black in the fast render and almost none in the path-traced one.
+3. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
+4. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
+5. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
 
 ## Seeing the gap
 
@@ -56,7 +57,7 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *The bigger message:* The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
 
-*Terms:* "fast render" is Isaac's real-time RTX renderer, the cheap mode that draws a frame in about 0.6 s; the R2P harness calls that arm "rasterized" and older records say "real-time". Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
+*Terms:* "rasterized" is the group's name for the cheap arm: Isaac's real-time RTX renderer, which draws a frame in about 0.6 s (the page also calls it the fast render; older records say "real-time"). Strictly it ray-traces with few rays and a denoiser rather than rasterizing, but the name is the one the whole group knows. Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
 
 *Why path-traced wins:* the model was trained on real-time renders, so path-traced ought to be the stranger of the two, yet it scores higher on every checkpoint. The reason is lighting, not the renderer: in our real-time captures about a fifth of sunshield pixels are nearly black, in path-traced almost none. Lit beats familiar. The difference is small, but it holds on all six checkpoints. The darkness itself is a question for Group 1.
 

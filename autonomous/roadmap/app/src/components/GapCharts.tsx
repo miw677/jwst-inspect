@@ -53,12 +53,12 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
       {headline && <p className="lede"><Inline tokens={headline} /></p>}
       {terms && <p className="terms"><span className="k">Terms</span> <Inline tokens={terms} /></p>}
       <figure><figcaption>How often each component is recognised in our views, real-time and path-traced. The three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images: the distance from bar to marker is the transfer gap.</figcaption>
-        <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "fast render (real-time RTX, the harness's \"rasterized\"), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
+        <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "rasterized (fast render, real-time RTX), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
       {message && <div className="callout"><span className="clabel">The bigger message</span><div className="ctext"><Inline tokens={message} /></div></div>}
       <Fold summary="Two more charts: why path-traced scores higher, and how consistent the gap is">
         {why && <div className="callout quiet"><span className="clabel">Why path-traced wins</span><div className="ctext"><Inline tokens={why} /></div></div>}
         <figure><figcaption>Share of labelled pixels that are nearly black (max RGB below 12 of 255) in our captures, per component and renderer.</figcaption>
-          <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "fast render", cls: "rt" }, { label: "path-traced render", cls: "pt" }]} /></figure>
+          <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "rasterized (fast render)", cls: "rt" }, { label: "path-traced", cls: "pt" }]} /></figure>
         <figure><figcaption>Path-traced minus real-time core score for every checkpoint Group 2 scored. All positive: small, consistent, in path tracing's favour.</figcaption>
           <Bars rows={gaps} maxv={0.1} /></figure>
       </Fold>

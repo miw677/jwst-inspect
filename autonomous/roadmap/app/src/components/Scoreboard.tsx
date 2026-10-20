@@ -37,7 +37,7 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
   };
   const cards: { key: string; label: string; val: number; sub: string; tail: JSX.Element | null }[] = [
     { key: "test", label: "Their own test images", val: scores.testCore, sub: `release ${scores.release}`, tail: <span className="delta ref">the bar to reach</span> },
-    { key: "rt", label: "Our flight views · fast render", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
+    { key: "rt", label: "Our flight views · rasterized (fast render)", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
     { key: "pt", label: "Our flight views · path-traced render", val: latest.pt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.pt, "pt") },
   ];
   return (
