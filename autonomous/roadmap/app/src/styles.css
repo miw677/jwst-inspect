@@ -475,3 +475,13 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 .face.back{box-shadow:0 12px 28px rgba(0,0,0,.45)}
 :root[data-theme=light] .face.front{box-shadow:0 10px 24px rgba(0,0,0,.14),0 2px 6px rgba(0,0,0,.08)}
 :root[data-theme=light] .face.front:hover{box-shadow:0 16px 32px rgba(0,0,0,.18),0 0 0 2px color-mix(in srgb,var(--click) 40%,transparent)}
+
+/* ---- stage intro: what we have / what is missing as two distinct boxes ---- */
+.qas.split{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}
+.qa.have{border-left:3px solid var(--accent)}
+.qa.missing{border-left:3px solid var(--need)}
+.qa.missing .q{color:var(--need)}
+.qa .a ul{columns:1;padding-left:1.1rem;margin:.25rem 0 0}
+.qa .a li{margin:.45rem 0;break-inside:avoid}
+.qa .a li+li{padding-top:.45rem;border-top:1px dashed var(--line)}
+@media (max-width:760px){.qas.split{grid-template-columns:1fr}}

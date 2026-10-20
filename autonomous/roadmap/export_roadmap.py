@@ -207,8 +207,17 @@ def export_roadmap(md, md_path=None):
         if not m: continue
         num, rest = int(m.group(1)), m.group(2)
         intro_blocks = blocks(s["intro"])
-        qas = [{"q": b["label"], "tokens": b["tokens"]} for b in intro_blocks if b["kind"] == "para" and b.get("label")]
-        solid = [b for b in intro_blocks if b["kind"] != "para" or not b.get("label")]
+        qas, solid, skip = [], [], set()
+        for i, b in enumerate(intro_blocks):
+            if i in skip: continue
+            if b["kind"] == "para" and b.get("label"):
+                qa = {"q": b["label"], "tokens": b["tokens"]}
+                nxt = intro_blocks[i + 1] if i + 1 < len(intro_blocks) else None
+                if not b["tokens"] and nxt and nxt["kind"] != "para":
+                    qa["blocks"] = [nxt]; skip.add(i + 1)
+                qas.append(qa)
+            else:
+                solid.append(b)
         cards = [card_model(c, num) for c in s["cards"]]
         for c in cards: c.update(changed(c["id"]) or {"changed": None, "added": None})
         stages.append({"num": num, "title": tokens(rest), "short": re.split(r"[:(]", rest)[0].strip(), "hue": STAGE_HUES.get(num, 200),
