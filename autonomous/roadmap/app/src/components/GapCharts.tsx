@@ -46,7 +46,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
     { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ["almost never:", "unlit hot side"] },
     { rows: ["mli"], lines: [`path-traced +${fmt(lo)} to +${fmt(hi)}`, "on every checkpoint"] },
   ];
-  const headline = labelled(text, "Headline"), message = labelled(text, "The bigger message"), why = labelled(text, "Why path-traced wins"), terms = labelled(text, "Terms"), second = labelled(text, "A second study, same direction");
+  const headline = labelled(text, "Headline"), message = labelled(text, "The bigger message"), why = labelled(text, "Why the fast render scores lower"), terms = labelled(text, "Terms"), second = labelled(text, "A second study, same direction");
   return (
     <section id="gap">
       <SectionHead n="05">Seeing the gap</SectionHead>
@@ -56,8 +56,8 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
         <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "rasterized (fast render, real-time RTX), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
       {message && <div className="callout"><span className="clabel">The bigger message</span><div className="ctext"><Inline tokens={message} /></div></div>}
       {second && <div className="callout quiet"><span className="clabel">A second study, same direction</span><div className="ctext"><Inline tokens={second} /></div></div>}
-      <Fold summary="Two more charts: why path-traced scores higher, and how consistent the gap is">
-        {why && <div className="callout quiet"><span className="clabel">Why path-traced wins</span><div className="ctext"><Inline tokens={why} /></div></div>}
+      <Fold summary="Two more charts: why the fast render scores lower, and how consistent the gap is">
+        {why && <div className="callout quiet"><span className="clabel">Why the fast render scores lower</span><div className="ctext"><Inline tokens={why} /></div></div>}
         <figure><figcaption>Share of labelled pixels that are nearly black (max RGB below 12 of 255) in our captures, per component and renderer.</figcaption>
           <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "rasterized (fast render)", cls: "rt" }, { label: "path-traced", cls: "pt" }]} /></figure>
         <figure><figcaption>Path-traced minus real-time core score for every checkpoint Group 2 scored. All positive: small, consistent, in path tracing's favour.</figcaption>
