@@ -229,7 +229,7 @@ def export_roadmap(md, md_path=None):
     words_changed = datetime.datetime.fromtimestamp(max(all_dates), datetime.timezone.utc).strftime("%Y-%m-%d") if all_dates else None
     return {"wordsChanged": words_changed, "generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "draft": draft.group(1) if draft else "",
-            "title": "Project roadmap", "eyebrow": "Group 3 · autonomous inspection",
+            "title": "Project Roadmap", "eyebrow": "Group 3 · autonomous inspection",
             "tagline": "What we have, what is missing, what we exchange with Groups 1 and 2, and how we get there.",
             "purpose": tokens(re.sub(r"^\*\*Purpose\.\*\*\s*", "", purpose)), "rules": blocks(rules),
             "where": {"current": current, "note": tokens(where_note)},
