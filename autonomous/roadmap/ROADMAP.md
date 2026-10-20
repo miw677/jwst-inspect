@@ -34,6 +34,20 @@ How well Group 2's recommended checkpoint recognises the three core components (
 
 Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.json` (test split); `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/summary.json` (our views, 1,100 pairs, frames resized to 1920×1600, 2026-10-19). Group 2's first scoring of the same frames at 1920×1080 (`…/g2_flight_captures_optionB_22900/flight_eval/summary.json`) gives 0.36 and 0.39; the page shows the latest record and keeps every reading in its history.
 
+## Notes behind the numbers
+
+*Their test images:*
+
+1. **Group 2's own dataset.** About 10,000 rendered frames of the scene from Group 2's rendering pipeline, real-time renderer, no lighting or material variation. 1,480 of them are held out as the test split (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.json`).
+2. **The same world the model learned in.** The test split comes from the same renders the model was trained on, so this is the score in familiar conditions.
+3. **Why it is the bar.** Group 2's own floor is 0.60 on these frames; the recommended checkpoint reaches 0.84. Our flight views are measured with the same yardstick, which is what makes the two right-hand cards comparable.
+
+*How our frames were scored:*
+
+1. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
+2. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
+3. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
+
 ## Seeing the gap
 
 *Headline:* In our views Group 2's model recognises about half of what it recognises on its own test images, and the hot side not at all.

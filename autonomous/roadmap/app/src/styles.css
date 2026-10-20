@@ -350,3 +350,16 @@ p.terms{font-size:.9rem;color:var(--muted);max-width:80ch;margin:.2rem 0 .8rem}
 .callout.quiet{border-color:var(--line2);border-left-color:var(--accent);background:var(--card)}
 .callout.quiet .ctext{font-size:.98rem}
 @media (max-width:560px){.callout{flex-direction:column;gap:.3rem;padding:.8rem .9rem}.callout .clabel{padding-top:0}}
+
+/* ---- info buttons and notes ---- */
+.info{display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;border-radius:50%;border:1px solid var(--click);background:none;color:var(--click);font:700 .72rem ui-serif,Georgia,serif;cursor:pointer;vertical-align:middle;margin-left:.3rem;padding:0;line-height:1}
+.info:hover{background:var(--click);color:#0d0d0d}
+dialog.note{border:1px solid var(--line);border-radius:14px;padding:0;max-width:min(40rem,calc(100vw - 2rem));width:100%;background:var(--card);color:var(--fg);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+dialog.note::backdrop{background:rgba(0,0,0,.62);backdrop-filter:blur(3px)}
+dialog.note .fhead{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1.2rem 0}
+dialog.note h3{font-size:1.25rem;margin:.4rem 1.2rem .4rem}
+dialog.note .fbody{padding:.3rem 1.2rem 1.2rem;line-height:1.6}
+ol.notelist{list-style:none;padding:0;margin:0;display:grid;gap:.7rem}
+ol.notelist li{display:flex;gap:.7rem;align-items:flex-start}
+ol.notelist .nn{flex:0 0 auto;display:grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--accent);color:#0d0d0d;font-weight:800;font-size:.85rem;margin-top:.1rem}
+.nlead{font-weight:700}.ndetail{color:var(--fg);font-size:.95rem;margin-top:.15rem}

@@ -237,6 +237,7 @@ def export_roadmap(md, md_path=None):
             "loop": [b for b in blocks(loop_lines) if b["kind"] != "code"],
             "brains": blocks(by.get("Which brain flies the missions", {"intro": []})["intro"]),
             "gap": blocks(by.get("Seeing the gap", {"intro": []})["intro"]),
+            "notes": blocks(by.get("Notes behind the numbers", {"intro": []})["intro"]),
             "exchange": blocks(by.get("Give and receive, on one table", {"intro": []})["intro"]),
             "board": blocks(by.get("Board hygiene", {"intro": []})["intro"]),
             "stages": stages}

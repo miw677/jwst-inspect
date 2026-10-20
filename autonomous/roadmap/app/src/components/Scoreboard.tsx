@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Scores } from "../types";
+import type { Scores, Block } from "../types";
+import { InfoButton, NoteDialog, noteFor } from "./NoteDialog";
 import { PathChip } from "./PathChip";
 import { Fold } from "./Fold";
 import { reducedMotion } from "../data";
@@ -22,8 +23,10 @@ function CountUp({ value }: { value: number }) {
   return <>{fmt(shown)}</>;
 }
 
-export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: Date | null; error: boolean }) {
+export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; readAt: Date | null; error: boolean; notes: Block[] }) {
   const latest = scores.latest; const prev = scores.previous;
+  const [note, setNote] = useState<string | null>(null);
+  const noteTitle: Record<string, string> = { test: "Their test images", rt: "How our frames were scored", pt: "How our frames were scored" };
   if (!latest) return <p className="small">No scoring record yet.</p>;
   const delta = (cur: number, key: "rt" | "pt") => {
     if (!prev) return null;
@@ -43,7 +46,7 @@ export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: 
       <div className="board">
         {cards.map((c) => (
           <div className={`scard ${c.key} tier-${tierFor(c.val)}`} key={c.key}>
-            <div className="slabel">{c.label} <span className="tiername">{TIER_LABEL[tierFor(c.val)]}</span></div>
+            <div className="slabel">{c.label} <span className="tiername">{TIER_LABEL[tierFor(c.val)]}</span> <InfoButton label={`About: ${noteTitle[c.key]}`} onClick={() => setNote(c.key)} /></div>
             <div className="snum"><CountUp value={c.val} /></div>
             <div className="smeter"><span style={{ width: `${Math.round(c.val * 100)}%` }} /></div>
             <div className="ssub">{c.sub}</div>{c.tail}
@@ -63,6 +66,7 @@ export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: 
           <tbody>{[...scores.readings].reverse().map((r) => (<tr key={r.record}><td>{r.date}</td><td><PathChip kind="box" full={`/data/groups/benchmark/records/${r.record}/`} url="" /></td><td>{r.resize}</td><td>{fmt(r.rt)}</td><td>{fmt(r.pt)}</td></tr>))}</tbody>
         </table></div>
       </Fold>
+      <NoteDialog title={note ? noteTitle[note] : ""} items={note ? noteFor(notes, noteTitle[note] + ":") ?? noteFor(notes, noteTitle[note]) : null} open={note !== null} onClose={() => setNote(null)} />
     </section>
   );
 }
