@@ -26,13 +26,13 @@ export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: 
   const latest = scores.latest; const prev = scores.previous;
   if (!latest) return <p className="small">No scoring record yet.</p>;
   const delta = (cur: number, key: "rt" | "pt") => {
-    if (!prev) return <span className="delta first">first reading</span>;
+    if (!prev) return null;
     const dv = cur - prev[key];
-    if (prev.date === latest.date) return <span className="delta flat">{Math.abs(dv).toFixed(2)} from the same frames scored at {prev.resize}</span>;
+    if (prev.date === latest.date) return null;   // a same-day rescoring is a method check, not movement; the fold's table has it
     const cls = dv > 0.0005 ? "up" : dv < -0.0005 ? "down" : "flat"; const arrow = cls === "up" ? "▲" : cls === "down" ? "▼" : "=";
     return <span className={`delta ${cls}`}>{arrow} {Math.abs(dv).toFixed(2)} since {prev.date}</span>;
   };
-  const cards: { key: string; label: string; val: number; sub: string; tail: JSX.Element }[] = [
+  const cards: { key: string; label: string; val: number; sub: string; tail: JSX.Element | null }[] = [
     { key: "test", label: "Their own test images", val: scores.testCore, sub: `release ${scores.release}`, tail: <span className="delta ref">the bar to reach</span> },
     { key: "rt", label: "Our flight views · real-time", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
     { key: "pt", label: "Our flight views · path-traced", val: latest.pt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.pt, "pt") },
