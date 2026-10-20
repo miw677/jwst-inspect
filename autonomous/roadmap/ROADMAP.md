@@ -8,6 +8,7 @@
 - A path starting `/data/` is on the workstation, readable by every `jwst` account unless noted.
 - `#NN` is an issue on the GitLab board of Gwen's repository. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
 - "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
+- "Real-time" and "rasterized" name the same renderer arm: Isaac's cheap real-time RTX mode, which the R2P harness labels "rasterized". "Path-traced" is the expensive reference at 128 samples per pixel. Both ray-trace.
 - "Pickable today" means nothing upstream blocks the card.
 - Cards name no owners. Whoever wants one claims it by assigning themselves to its issue on the board (or opening the issue if the card has none yet) and saying so in the group chat. The alignment document's task cards still record who was expected to lead what; this page does not repeat them.
 
@@ -15,11 +16,11 @@
 
 ## The problem we need to solve together
 
-1. **Our robot flies with the answer key open.** To choose its next move it needs two answers: where am I relative to the telescope, and which part am I looking at. Today the simulator hands it both, perfectly (`launchers/run_autonomous.py` line 41, `OBSERVATION_SOURCES = ("truth",)`).
-2. **The plan was to replace the answer key with a camera and a Group 2 model.** Our code has an empty socket for that model, built for one kind of answer: distance, angle, speed (`interface/group2/group2_adapter.py`). The launcher refuses the socket today and says why (`sbatch/run_webrtc.sh` lines 108–111).
-3. **Group 2 built a model that answers a different question:** which telescope component is in each pixel. It is good at mirror and sunshield and blind to the hot side (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`).
-4. **The two do not fit, and nobody is building the piece that would make them fit.** Group 2's message does not promise a position model; the teammate who built our delivery path judges it hard.
-5. **Until we agree what the robot should see,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
+1. *Today:* **Our robot flies with the answer key open.** To choose its next move it needs two answers: where am I relative to the telescope, and which part am I looking at. Today the simulator hands it both, perfectly (`launchers/run_autonomous.py` line 41, `OBSERVATION_SOURCES = ("truth",)`).
+2. *The plan:* **Replace the answer key with a camera and a Group 2 model.** Our code has an empty socket for that model, built for one kind of answer: distance, angle, speed (`interface/group2/group2_adapter.py`). The launcher refuses the socket today and says why (`sbatch/run_webrtc.sh` lines 108–111).
+3. *What Group 2 built:* **A model that answers a different question:** which telescope component is in each pixel. It is good at mirror and sunshield and blind to the hot side (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`).
+4. *The mismatch:* **The two do not fit, and nobody is building the piece that would make them fit.** Group 2's message does not promise a position model; the teammate who built our delivery path judges it hard.
+5. *What is at stake:* **Until we agree what the robot should see,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
 
 *What we need:* one team decision, with Group 2 in the room, from the four options on card 2.1. Everything in Stage 3 waits on it.
 
@@ -39,7 +40,9 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *The bigger message:* The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
 
-*Why path-traced wins:* In our real-time frames about a fifth of sunshield pixels are nearly black; in path-traced almost none. That is a question for Group 1.
+*Terms:* real-time is Isaac's real-time RTX renderer, the cheap mode; the R2P harness calls that arm "rasterized". Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
+
+*Why path-traced wins:* the model was trained on real-time renders, so path-traced ought to be the stranger of the two, yet it scores higher on every checkpoint. The reason is lighting, not the renderer: in our real-time captures about a fifth of sunshield pixels are nearly black, in path-traced almost none. Lit beats familiar. The difference is small, but it holds on all six checkpoints. The darkness itself is a question for Group 1.
 
 ## The loop in one paragraph
 

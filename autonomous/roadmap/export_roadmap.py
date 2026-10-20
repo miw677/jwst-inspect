@@ -217,9 +217,12 @@ def export_roadmap(md, md_path=None):
     steps, rest = [], []
     for l in problem["intro"]:
         if re.match(r"^\d+\.\s", l):
-            text = re.sub(r"^\d+\.\s+", "", l); m = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", text)
+            text = re.sub(r"^\d+\.\s+", "", l)
+            rm_ = re.match(r"^\*([^*]+?):\*\s*(.*)$", text); role = rm_.group(1).strip() if rm_ else None
+            if rm_: text = rm_.group(2)
+            m = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", text)
             head, body = (m.group(1), m.group(2)) if m else (text, "")
-            steps.append({"n": len(steps) + 1, "head": tokens(head.rstrip(":,")), "headFull": tokens(head), "body": tokens(body)})
+            steps.append({"n": len(steps) + 1, "role": role, "head": tokens(head.rstrip(":,")), "headFull": tokens(head), "body": tokens(body)})
         else: rest.append(l)
     draft = re.search(r"\((draft \d+)", title)
     all_dates = [t for t in (dates or []) if t]

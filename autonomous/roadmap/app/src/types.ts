@@ -24,7 +24,7 @@ export type Tier = "gray" | "white" | "green" | "blue" | "purple" | "orange";
 export interface Stage { num: number; title: Token[]; short: string; hue: number; tier: Tier; qas: { q: string; tokens: Token[] }[]; solid: Block[]; cards: Card[] }
 export interface Roadmap {
   wordsChanged: string | null; generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
-  where: { current: number; note: Token[] }; problem: { steps: { n: number; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
+  where: { current: number; note: Token[] }; problem: { steps: { n: number; role: string | null; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
   loop: Block[]; brains: Block[]; gap: Block[]; exchange: Block[]; board: Block[]; stages: Stage[];
 }
 
