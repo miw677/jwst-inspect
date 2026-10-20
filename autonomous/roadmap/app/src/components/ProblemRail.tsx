@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { load, store, copyText } from "../storage";
 import type { Roadmap } from "../types";
 import { Inline } from "./Inline";
 import { Blocks } from "./Blocks";
@@ -11,6 +12,9 @@ import type { Block } from "../types";
 export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; notes: Block[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const [exact, setExact] = useState(false);
+  const [answers, setAnswers] = useState<Record<number, "yes" | "no">>(() => load("g3-roadmap-answers", {}));
+  const [copied, setCopied] = useState(false);
+  const answer = (k: number, v: "yes" | "no") => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
   const step = problem.steps.find((s) => s.n === open);
   const body = (s: NonNullable<typeof step>) => (
     <div className="stepbody"><div><strong><Inline tokens={s.headFull} /></strong> <Inline tokens={s.body} />
@@ -38,8 +42,18 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
       {problem.rest.map((b, i) => {
         if (b.kind === "para" && b.label) {
           const next = problem.rest[i + 1]; const qs = next && next.kind === "list" ? next.items : null;
-          return (<div className="callout" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
-            {qs && <ol className="cq">{qs.map((q, k) => <li key={k}><Inline tokens={q.tokens} /></li>)}</ol>}</div></div>);
+          const plainQ = (k: number) => qs ? qs[k].tokens.map((x) => ("v" in x ? x.v : "")).join("") : "";
+          const answered = qs ? qs.filter((_, k) => answers[k]).length : 0;
+          return (<div className="callout decide" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
+            {qs && <ol className="cq">{qs.map((q, k) => (
+              <li key={k}><div className="qtext"><Inline tokens={q.tokens} /></div>
+                <div className="yn" role="group" aria-label={`Your answer to question ${k + 1}`}>
+                  {(/which of the two/i.test(plainQ(k)) ? [["yes", "Image-to-pose"], ["no", "Masks"]] : [["yes", "Yes"], ["no", "No"]]).map(([v, label]) => (
+                    <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v as "yes" | "no")}>{label}</button>))}
+                </div></li>))}</ol>}
+            {qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
+              <button type="button" className="clicky" onClick={() => copyText(qs.map((_, k) => { const choice = /which of the two/i.test(plainQ(k)); const a = answers[k]; const shown = !a ? "no answer" : choice ? (a === "yes" ? "image-to-pose" : "masks") : a; return `Q${k + 1} (${plainQ(k).slice(0, 60).trim()}…): ${shown}`; }).join("\n")).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy my answers for the group chat"}</button></div>)}
+          </div></div>);
         }
         if (b.kind === "list" && i > 0 && problem.rest[i - 1].kind === "para" && (problem.rest[i - 1] as { label: string | null }).label) return null;
         return <Blocks key={i} blocks={[b]} />; })}

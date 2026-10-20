@@ -23,7 +23,7 @@
 4. *The mismatch:* **The two do not fit, and the piece that would make them fit is only now being started.** The socket expects distance, angle and speed (`interface/group2/group2_adapter.py`); the model answers with masks (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`). No position model exists on either side; the first attempt at one was announced on 2026-10-20 (card 1.2). Until one exists our launcher refuses the socket (`sbatch/run_webrtc.sh` lines 108–111).
 5. *What is at stake:* **Until we agree what the robot should see,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
 
-*What we need:* one team decision, with Group 2 in the room. It is three yes-or-no questions, and everything in Stage 3 waits on the answers. The evidence is on card 2.1 and behind the info button beside this section's title.
+*What we need:* One team decision.
 
 - Is image-to-pose the team's closed loop, built to `interface/group2/group2_adapter.py`, with the six velocity numbers taken from the truth for now?
 - Do we also build masks-in-the-loop, the cheaper closed loop that keeps the true position and lets the regional planner work from Group 2's predicted labels?
