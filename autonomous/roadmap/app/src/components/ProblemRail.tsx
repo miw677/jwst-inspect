@@ -12,9 +12,11 @@ import type { Block } from "../types";
 export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; notes: Block[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const [exact, setExact] = useState(false);
-  const [answers, setAnswers] = useState<Record<number, "yes" | "no">>(() => load("g3-roadmap-answers", {}));
+  type Ans = "yes" | "no" | "none";
+  const [answers, setAnswers] = useState<Record<number, Ans>>(() => load("g3-roadmap-answers", {}));
   const [copied, setCopied] = useState(false);
-  const answer = (k: number, v: "yes" | "no") => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
+  const answer = (k: number, v: Ans) => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
+  const choices = (q: string): [Ans, string][] => /commit to deliver/i.test(q) ? [["yes", "Image-to-pose"], ["no", "Masks"], ["none", "Neither"]] : [["yes", "Yes"], ["no", "No"]];
   const step = problem.steps.find((s) => s.n === open);
   const body = (s: NonNullable<typeof step>) => (
     <div className="stepbody"><div><strong><Inline tokens={s.headFull} /></strong> <Inline tokens={s.body} />
@@ -48,11 +50,11 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
             {qs && <ol className="cq">{qs.map((q, k) => (
               <li key={k}><div className="qtext"><Inline tokens={q.tokens} /></div>
                 <div className="yn" role="group" aria-label={`Your answer to question ${k + 1}`}>
-                  {(/which of the two/i.test(plainQ(k)) ? [["yes", "Image-to-pose"], ["no", "Masks"]] : [["yes", "Yes"], ["no", "No"]]).map(([v, label]) => (
-                    <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v as "yes" | "no")}>{label}</button>))}
+                  {choices(plainQ(k)).map(([v, label]) => (
+                    <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v)}>{label}</button>))}
                 </div></li>))}</ol>}
             {qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
-              <button type="button" className="clicky" onClick={() => copyText(qs.map((_, k) => { const choice = /which of the two/i.test(plainQ(k)); const a = answers[k]; const shown = !a ? "no answer" : choice ? (a === "yes" ? "image-to-pose" : "masks") : a; return `Q${k + 1} (${plainQ(k).slice(0, 60).trim()}…): ${shown}`; }).join("\n")).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy my answers for the group chat"}</button></div>)}
+              <button type="button" className="clicky" onClick={() => copyText(qs.map((_, k) => { const a = answers[k]; const label = choices(plainQ(k)).find(([v]) => v === a)?.[1]; return `Q${k + 1} (${plainQ(k).slice(0, 60).trim()}…): ${label ? label.toLowerCase() : "no answer"}`; }).join("\n")).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy my answers for the group chat"}</button></div>)}
           </div></div>);
         }
         if (b.kind === "list" && i > 0 && problem.rest[i - 1].kind === "para" && (problem.rest[i - 1] as { label: string | null }).label) return null;

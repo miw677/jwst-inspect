@@ -25,9 +25,9 @@
 
 *What we need:* One team decision.
 
-- Is image-to-pose the team's closed loop, built to `interface/group2/group2_adapter.py`, with the six velocity numbers taken from the truth for now?
-- Do we also build masks-in-the-loop, the cheaper closed loop that keeps the true position and lets the regional planner work from Group 2's predicted labels?
-- Which of the two do we promise by November 13? The other becomes the stretch.
+- Do we build the closed loop on a model that reads the camera picture and estimates where the robot is and which way it points, plugged into the shared adapter (`interface/group2/group2_adapter.py`)? The simulator would keep supplying the speeds until that model can.
+- Do we also build the cheaper closed loop, where the robot keeps the simulator's true position but judges what it has inspected from Group 2's predicted masks instead of the simulator's own labels?
+- Which one do we commit to deliver by November 13?
 
 ## Scoreboard
 
