@@ -65,7 +65,7 @@ export default function App() {
   return (
     <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage }}>
       <main>
-        <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} scoresDate={scores.data?.latest?.date ?? null} />
+        <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
         {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} />}
         <LiveStrip live={live.data} readAt={live.readAt} />
         <ProblemRail problem={rm.problem} />
