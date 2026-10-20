@@ -3,18 +3,21 @@ import type { Roadmap } from "../types";
 import { Inline } from "./Inline";
 import { Blocks } from "./Blocks";
 import { SectionHead } from "./SectionHead";
+import { InfoButton, NoteDialog, noteFor } from "./NoteDialog";
+import type { Block } from "../types";
 
 /** The problem as an argument: five labelled pieces. Desktop: a horizontal rail with one panel below.
  *  Phone: a column of tappable cards whose evidence opens in place. One piece open at a time. */
-export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
+export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; notes: Block[] }) {
   const [open, setOpen] = useState<number | null>(null);
+  const [exact, setExact] = useState(false);
   const step = problem.steps.find((s) => s.n === open);
   const body = (s: NonNullable<typeof step>) => (
     <div className="stepbody"><div><strong><Inline tokens={s.headFull} /></strong> <Inline tokens={s.body} />
       <div className="stepnav">{s.n < problem.steps.length ? <button type="button" className="clicky" onClick={() => setOpen(s.n + 1)}>Next →</button> : <button type="button" className="clicky" onClick={() => setOpen(null)}>Close</button>}</div></div></div>);
   return (
     <section id="problem">
-      <SectionHead n="02">The problem we need to solve together</SectionHead>
+      <SectionHead n="02">The problem we need to solve together <InfoButton label="The problem, exactly: files, numbers, what each piece built" onClick={() => setExact(true)} /></SectionHead>
       <ol className="rail">
         {problem.steps.map((s) => (
           <li key={s.n} className={`step ${open !== null && s.n <= open ? "lit" : ""} ${open === s.n ? "open" : ""}`}>
@@ -35,6 +38,7 @@ export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
       {problem.rest.map((b, i) => b.kind === "para" && b.label
         ? (<div className="callout" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} /></div></div>)
         : <Blocks key={i} blocks={[b]} />)}
+      <NoteDialog title="The problem, exactly" items={noteFor(notes, "The problem, exactly") ?? noteFor(notes, "The problem, exactly:")} open={exact} onClose={() => setExact(false)} />
     </section>
   );
 }

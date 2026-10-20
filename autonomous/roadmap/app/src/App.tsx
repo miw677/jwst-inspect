@@ -69,7 +69,7 @@ export default function App() {
         <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
         {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} notes={rm.notes} />}
         <LiveStrip live={live.data} readAt={live.readAt} />
-        <ProblemRail problem={rm.problem} />
+        <ProblemRail problem={rm.problem} notes={rm.notes} />
         <section id="loop" className="band">
           <SectionHead n="03" kicker="The big picture">The loop, and where we are in it</SectionHead>
           <LoopSteps blocks={rm.loop} />
