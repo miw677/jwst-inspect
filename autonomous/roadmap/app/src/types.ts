@@ -25,7 +25,7 @@ export interface Stage { num: number; title: Token[]; short: string; hue: number
 export interface Roadmap {
   wordsChanged: string | null; generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
   where: { current: number; note: Token[] }; problem: { steps: { n: number; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
-  loop: Block[]; gap: Block[]; exchange: Block[]; board: Block[]; stages: Stage[];
+  loop: Block[]; brains: Block[]; gap: Block[]; exchange: Block[]; board: Block[]; stages: Stage[];
 }
 
 export interface Reading {

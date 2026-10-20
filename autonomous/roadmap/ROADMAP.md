@@ -35,11 +35,11 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 ## Seeing the gap
 
-1. **Mirror and sunshield: recognised about half the time in our views.** On Group 2's own test images the same model scores far higher; the dashed markers in the chart show the distance.
-2. **Bus and the hot side: almost never.** Solar array, antenna and sensor are unsupported in Group 2's own model card; the bus collapses on our views too.
-3. **Path-traced scores a little higher on every checkpoint.** A consistent 0.03 to 0.04. That is the first R2P number: small, and real.
-4. **Why: lighting.** In our real-time frames about a fifth of sunshield pixels are nearly black; in path-traced almost none. That is a question for Group 1.
-5. **The bigger message: a different world.** The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
+*Headline:* In our views Group 2's model recognises about half of what it recognises on its own test images, and the hot side not at all.
+
+*The bigger message:* The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
+
+*Why path-traced wins:* In our real-time frames about a fifth of sunshield pixels are nearly black; in path-traced almost none. That is a question for Group 1.
 
 ## The loop in one paragraph
 
@@ -59,6 +59,18 @@ qualification, scenes,     one paired attempt → matrix;    sees; get Group 2's
 constraints, regional,     dashboard + CLI as the face;    loading code; wire the    to Group 2 and Group 1;      report, release
 deliveries, datasets       close the constraints set       model in; score it RT/PT  learned adaptive policy
 ```
+
+## Which brain flies the missions
+
+Every mission needs a brain: the policy that looks at what the robot knows and picks the next move. The renderers, Group 2's model and the harness are about what the brain sees and how we measure it. The brain itself is a separate dial on steps 1, 4 and 5 of the loop. Three drivers, one car.
+
+*Scripted:* hand-written rules: survey directionally, visit the eight components, keep the standoff, abort on a fault. The driver who follows a written route. Measured on 100 seeds by the gate (`autonomous/controllers/scripted_controller.py`); it is the floor every other brain is judged against. State: working, the baseline of record.
+
+*BC, behaviour cloning:* a student that watched the scripted brain fly and learned to copy it: collect demonstrations, train a network, check it flies as well as its teacher on seeds it never saw (`launchers/run_bc_workflow.py`). It exists to prove the learning pipeline end to end, and because a learned brain can later be fed what the rules cannot use, like Group 2's masks. State: pipeline runs, floor not yet met, card 1.1.
+
+*PPO:* a student that learned by trial and error: fly, get scored on coverage and safety, adjust, repeat (`autonomous/ppo/campaign.py`). Its purpose is to beat the floor, or to handle what rules cannot, like choosing where to look next. Its author already feeds predicted masks into its input. State: on the fork, not on main, card 1.2.
+
+*Why the brain matters for R2P:* the pilot's matrix is brain × renderer: the same seeds flown by each brain under both renderers. A learned brain is what makes the renderer matter, because it is the brain that would read the camera instead of the answer key. That is Stage 2.
 
 ---
 

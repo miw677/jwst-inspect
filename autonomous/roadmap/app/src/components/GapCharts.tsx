@@ -1,16 +1,16 @@
-import type { Scores } from "../types";
-import { Blocks } from "./Blocks";
+import type { Scores, Block, Token } from "../types";
 import { Inline } from "./Inline";
 import { Fold } from "./Fold";
 import { SectionHead } from "./SectionHead";
-import type { Block } from "../types";
 
 interface Row { label: string; vals: { v: number; cls: string }[]; marker: number | null }
+interface Note { rows: string[]; lines: string[] }
 const fmt = (x: number) => x.toFixed(2);
 
-/** Horizontal paired bars drawn to scale in SVG. */
-function Bars({ rows, maxv = 1, pct = false, bold = [], legend = [] }: { rows: Row[]; maxv?: number; pct?: boolean; bold?: string[]; legend?: { label: string; cls: string }[] }) {
-  const width = 640, labelw = 120, rowh = 26, barw = width - labelw - 64, n = rows.length, height = n * rowh + 30;
+/** Horizontal paired bars drawn to scale in SVG, with optional notes written beside the rows they describe. */
+function Bars({ rows, maxv = 1, pct = false, bold = [], legend = [], notes = [] }: { rows: Row[]; maxv?: number; pct?: boolean; bold?: string[]; legend?: { label: string; cls: string }[]; notes?: Note[] }) {
+  const labelw = 120, rowh = 26, barw = 400, noteW = notes.length ? 210 : 0, width = labelw + barw + 64 + noteW, n = rows.length, height = n * rowh + 30;
+  const rowY = (label: string) => 10 + rows.findIndex((r) => r.label === label) * rowh;
   return (
     <>
       {legend.length > 0 && <div className="legend">{legend.map((l) => <span key={l.label}><i className={l.cls} />{l.label}</span>)}</div>}
@@ -23,35 +23,39 @@ function Bars({ rows, maxv = 1, pct = false, bold = [], legend = [] }: { rows: R
               <g key={j}><rect x={labelw} y={y + 2 + j * bh} width={w} height={bh - 1} className={v.cls} /><text x={labelw + w + 4} y={y + 2 + j * bh + bh / 2 + 3} className="val">{lab}</text></g>); })}
             {r.marker !== null && (<line x1={labelw + barw * Math.max(0, Math.min(1, r.marker / maxv))} y1={y} x2={labelw + barw * Math.max(0, Math.min(1, r.marker / maxv))} y2={y + rowh - 4} className="marker" />)}
           </g>); })}
+        {notes.map((nt, k) => { const ys = nt.rows.map(rowY).filter((y) => y >= 0); if (!ys.length) return null; const top = Math.min(...ys) + 2, bottom = Math.max(...ys) + rowh - 6; const x = labelw + barw + 54; return (
+          <g key={k} className="note">
+            <line x1={x} y1={top} x2={x} y2={bottom} /><line x1={x} y1={top} x2={x + 6} y2={top} /><line x1={x} y1={bottom} x2={x + 6} y2={bottom} />
+            {nt.lines.map((ln, j) => <text key={j} x={x + 12} y={(top + bottom) / 2 + 4 + (j - (nt.lines.length - 1) / 2) * 15}>{ln}</text>)}
+          </g>); })}
       </svg>
     </>
   );
 }
 
-/** Short findings as tiles: a bold lead and one line each. */
-function Findings({ blocks }: { blocks: Block[] }) {
-  const list = blocks.find((b) => b.kind === "list");
-  if (!list || list.kind !== "list") return <Blocks blocks={blocks} />;
-  return (
-    <ol className="findings">
-      {list.items.map((it, i) => { const lead = it.tokens.find((tk) => tk.t === "strong"); const rest = it.tokens.filter((tk) => tk !== lead); return (
-        <li key={i} className="finding"><span className="fn">{i + 1}</span><div><div className="flead">{lead && "v" in lead ? lead.v : ""}</div><div className="fdetail"><Inline tokens={rest} /></div></div></li>); })}
-    </ol>);
-}
+const labelled = (blocks: Block[], label: string): Token[] | null => { const b = blocks.find((x) => x.kind === "para" && x.label === label); return b && b.kind === "para" ? b.tokens : null; };
 
 export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
   const latest = scores.latest; if (!latest) return null;
   const perClass: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.perClass[c]?.rt ?? 0, cls: "rt" }, { v: latest.perClass[c]?.pt ?? 0, cls: "pt" }], marker: scores.testPerClass[c] ?? null }));
   const dark: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.dark[c]?.rt ?? 0, cls: "rt" }, { v: latest.dark[c]?.pt ?? 0, cls: "pt" }], marker: null }));
   const gaps: Row[] = latest.models.map((m) => ({ label: m.name.replace("_", " "), vals: [{ v: m.pt - m.rt, cls: "pt" }], marker: null }));
+  const ptMinusRt = latest.models.map((m) => m.pt - m.rt); const lo = Math.min(...ptMinusRt), hi = Math.max(...ptMinusRt);
+  const notes: Note[] = [
+    { rows: ["mirror", "sunshield"], lines: ["about half of their", "own test score"] },
+    { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ["almost never:", "unlit hot side"] },
+    { rows: ["mli"], lines: [`path-traced +${fmt(lo)} to +${fmt(hi)}`, "on every checkpoint"] },
+  ];
+  const headline = labelled(text, "Headline"), message = labelled(text, "The bigger message"), why = labelled(text, "Why path-traced wins");
   return (
     <section id="gap">
       <SectionHead n="05">Seeing the gap</SectionHead>
-      <Findings blocks={text} />
-      <figure><figcaption>How often each component is recognised in our views; the three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images; the distance from bar to marker is the transfer gap.</figcaption>
-        <Bars rows={perClass} bold={scores.core} legend={[{ label: "real-time, our views", cls: "rt" }, { label: "path-traced, our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
+      {headline && <p className="lede"><Inline tokens={headline} /></p>}
+      <figure><figcaption>How often each component is recognised in our views, real-time and path-traced. The three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images: the distance from bar to marker is the transfer gap.</figcaption>
+        <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "real-time, our views", cls: "rt" }, { label: "path-traced, our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
+      {message && <div className="callout"><span className="clabel">The bigger message</span><div className="ctext"><Inline tokens={message} /></div></div>}
       <Fold summary="Two more charts: why path-traced scores higher, and how consistent the gap is">
-        <figure><figcaption>Share of labelled pixels that are nearly black (max RGB below 12 of 255) in our captures. The sunshield is dark in one renderer and lit in the other: the lighting question for Group 1.</figcaption>
+        <figure><figcaption>{why ? <Inline tokens={why} /> : "Share of labelled pixels that are nearly black in our captures."} Shown here: the share of labelled pixels with max RGB below 12 of 255.</figcaption>
           <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "real-time", cls: "rt" }, { label: "path-traced", cls: "pt" }]} /></figure>
         <figure><figcaption>Path-traced minus real-time core score for every checkpoint Group 2 scored. All positive: small, consistent, in path tracing's favour.</figcaption>
           <Bars rows={gaps} maxv={0.1} /></figure>

@@ -18,6 +18,7 @@ import { Fold } from "./components/Fold";
 import { ExchangeLanes } from "./components/ExchangeLanes";
 import { LoopSteps } from "./components/LoopSteps";
 import { SectionHead } from "./components/SectionHead";
+import { Brains } from "./components/Brains";
 
 const MIN = 60 * 1000;
 
@@ -73,6 +74,7 @@ export default function App() {
           <SectionHead n="03" kicker="The big picture">The loop, and where we are in it</SectionHead>
           <LoopSteps blocks={rm.loop} />
           <Blocks blocks={rm.loop.filter((b) => b.kind !== "list")} />
+          <Brains blocks={rm.brains} />
           <h3 className="sub">The five stages, and which one is lit</h3>
           <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         </section>
