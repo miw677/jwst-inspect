@@ -1,33 +1,40 @@
-# Source publication scope
+# Publication and retained evidence
 
-This topic branch publishes the PPO/U-net campaign source and documentation to the
-accessible sponsor-side GitLab copy:
+The completed PPO/U-Net source and corrected R2P study are consolidated on:
 
-`gitlab.com/nvidia-harvard/jwst_inspect-autonomous`
+- Project: `gitlab.com/nvidia-harvard/jwst_inspect-autonomous`
+- Branch: `ccoffrant/ppo-unet-source-wrapup-20261018`
+- Earlier combined scientific source: `7f3a2efe43fc408c7e437b9342466ed418a5617f`
+- Current entry point: [first-iteration handoff](README.md)
 
-The current root `AGENTS.md` identifies
-`gitlab.com/gwen-sarapata/jwst_inspect-autonomous` as Group 3's repository of record.
-The existing provisioned key was denied an ordinary read of that repository. No
-alternate credential, account change or authentication retry was attempted. The
-wrap-up coordinator selected this accessible sponsor-side copy under the user's
-request to publish the project source to GitLab. Transfer to the team repository
-remains a representative/access dependency. This publication must not be described as an update or merge in the
-team repository of record.
+The 20 October wrap-up adds the final report, recorded mission video, portable
+report inputs and a CPU report builder. Small presentation binaries use the
+repository's existing Git LFS rules. Scientific source files retain their
+original bytes and identities; documentation distinguishes the corrected
+raster/PT result from the earlier comparison between two path tracers.
 
-All additions are under `autonomous/`. Existing shared, personal and pinned
-scientific checkouts were preserved. No default branch, shared runtime, flight
-output or qualification baseline was modified. The original model, data, recipe,
-source and runtime pins remain historical scientific identities. Source export
-organizes them and adds usage tools; it is not another experiment.
+All project changes are under `autonomous/`. No default-branch push, force push,
+main merge, shared runtime change or baseline change is included.
 
-Verification covers the new source package, byte-preserved historical files and
-small CPU checks. A full workstation qualification campaign was not rerun, and no
-merge is requested. Existing measured evidence, including failed attempts and
-scientific limitations, remains in external retained artifact sets. The branch
-contains no checkpoints, raw images, generated datasets, movies, PDFs, runtime
-receipts, credentials or binary assets.
+The root agent guide identifies `gitlab.com/gwen-sarapata/jwst_inspect-autonomous`
+as Group 3's repository of record. This publication continues the already-used
+sponsor-side branch. It does not claim an update or merge in the team repository.
 
-The handoff also includes a source-only patch for later transfer of these reviewed
-additions. No force push, default-branch push or automatic merge is part of the
-publication. Canonical benchmark deposition, team-repository integration and
-retained-storage release are separate responsibilities.
+## What is stored where
+
+| Material | Location |
+|---|---|
+| PPO/native-controller source, U-Net/rendering/training source, independent audits and report tools | This Git branch |
+| Final report, recorded mission video and presentation inputs | `first-iteration/`, binary assets in Git LFS |
+| Selected models, all training checkpoints, raw renders and complete audit evidence | Retained external packages identified in `first-iteration/ARTIFACTS.json` and the scientific source manifests |
+| Local duplicate cleanup plan, deletion receipts and recovery map | Planning's `final-wrapup-20261020/` workspace folder |
+
+Source publication is not a backup of all raw experiment data. Local cleanup
+removes only verified duplicate or archive-backed intermediates, and retains
+recovery records. Unique scientific evidence, canonical archives and trained
+models remain protected.
+
+Verification covers source identities, focused CPU checks, documentation links,
+portable report reproduction and media identities. It does not repeat training
+or the simulator qualification campaign. The proposed image-controlled flight
+is future work.

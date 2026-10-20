@@ -1,54 +1,60 @@
-# PPO inspection and U-net perception campaign
+# JWST inspection: PPO, rendering and component recognition
 
-This package collects the source behind a completed JWST inspection simulation and
-its component-segmentation comparison. It provides readable usage guides and small
-CPU entry points while preserving the exact scientific implementations and hashes.
-It adds a self-contained research package; it does not change the shared Group 3
-runtime, default flight configuration or baseline.
+This package contains the completed October 2026 inspection mission and the
+corrected rasterization-to-path-tracing (R2P) study. It brings together PPO
+training and flight control, paired rendering, U-Net training and evaluation,
+decision replay, and the final presentation.
 
-Start with the module that matches your task:
+**Start with the [first-iteration handoff](../../docs/ppo_unet_campaign/README.md).**
+It links the final report and video, explains the results, and separates the
+current study from earlier experiments.
 
-| Task | Guide |
+| Task | Entry point |
 |---|---|
-| Verify a model bundle or segment an RGB image | [Perception guide](../../docs/ppo_unet_campaign/perception.md) |
-| Understand PPO training, the flown controller and semantic feedback | [PPO guide](ppo/README.md) |
-| Recompose the presentation from retained flight data | [Presentation guide](ppo/presentation/README.md) |
-| Review release identities and component IDs | [Perception contract](../../interface/ppo_unet_campaign/perception-contract.json) |
-| Understand the GitLab publication scope | [Publication notes](../../docs/ppo_unet_campaign/publication.md) |
+| Read the report or watch the recorded mission | [Public delivery](../../docs/ppo_unet_campaign/first-iteration/README.md) |
+| Understand the whole pipeline | [Architecture and source map](../../docs/ppo_unet_campaign/README.md#pipeline-and-source-map) |
+| Inspect the PPO training and flown controller | [PPO source guide](ppo/README.md) |
+| Reproduce the corrected raster/PT study or use its four frozen U-Nets | [Corrected-study guide](../../docs/ppo_unet_campaign/methodology_correction.md) |
+| Audit saved predictions, cameras, training or decision replay | [PPO audit and reproduction guide](../../docs/ppo_unet_campaign/ppo_methodology_correction014/REPRODUCTION-014.md) |
+| Rebuild the final briefing | [Presentation instructions](../../docs/ppo_unet_campaign/first-iteration/README.md#rebuild-the-report) |
+| Recompose the recorded-flight movie | [Movie compositor](ppo/presentation/README.md) |
+| Use the earlier deployed U-Net bundle | [Historical perception guide](../../docs/ppo_unet_campaign/perception.md) |
+| Understand publication and retained data | [Publication scope](../../docs/ppo_unet_campaign/publication.md) |
 
-## Check the source without simulation
+## Current result
 
-From the repository root, with Python 3.11 or later:
+The recorded PPO mission collected 63 images, travelled 548.5 m, recorded zero
+contacts, and returned within 0.09 m of its start. PPO chose inspection actions;
+a separate controller executed physical motion.
+
+The corrected study compares genuine nvdiffrast rasterization with path tracing.
+It trained four fresh U-Nets: two matched runs in each training domain, with
+65 training, 20 development and 20 held-out test views per domain. Mean core IoU
+on path-traced test images was 16.47% for raster-trained models and 33.19% for
+path-tracing-trained models. Full four-way results and component limitations are
+in the report. Fixed-route replay changed proposed actions; those alternative
+actions were not flown.
+
+Earlier RTPT/PT128 work compared two path tracers. Its implementations and
+evidence remain historical records, not the current raster/PT result.
+
+## Check source without simulation
+
+Run from the repository root with Python 3.11 or later:
 
 ```sh
-python autonomous/src/ppo_unet_campaign/perception/verify_sources.py
-python autonomous/src/ppo_unet_campaign/ppo/tools/verify_source.py
-python -m unittest discover -s autonomous/src/ppo_unet_campaign/perception/tests -v
+python -B autonomous/src/ppo_unet_campaign/perception/verify_sources.py
+python -B autonomous/src/ppo_unet_campaign/ppo/tools/verify_source.py
+python -B -m unittest discover -s autonomous/src/ppo_unet_campaign/perception/tests -v
 ```
 
-These checks verify source identities, parse Python and test release-file handling.
-They do not load a model, train, render images, launch a mission or access a GPU.
-Inference needs the complete external bundle plus PyTorch, NumPy and Pillow.
-Presentation needs retained flight inputs, NumPy, Pillow and an existing FFmpeg
-executable. Model weights, scene assets, datasets, photos, videos and PDFs are not
-stored in this source tree.
+For the corrected U-Net source manifest:
 
-## What the demonstration establishes
+```sh
+cd autonomous/src/ppo_unet_campaign/perception/methodology_correction
+python -B verify_source181.py --manifest SOURCE-MANIFEST.json
+```
 
-The frozen PPO actor selects viewpoints and capture/return actions. Classical
-motion control and safety execute them using known geometry and simulator state.
-U-net supplies predicted component/foreground information; ground truth is used
-only for evaluation. Presentation consumes the recorded trace and images.
-
-The updated U-net improves measured component IoU on both a separate fresh-view
-evaluation and the completed flight. The renderer gap also widens. The flight has
-substantial overlap with development locations, and feedback changed no selected
-same-state actions. Successful operation and recognition gains therefore do not
-establish causal navigation benefit, PPO superiority or physical transfer. Both
-compared renderers use path tracing. The photographic video backdrop is illustrative
-and leaves recorded camera observations unchanged.
-
-Historical algorithms are kept byte-for-byte in each module's source catalog. Do
-not edit a frozen source, relax a model/scene/gate hash or rerun the consumed test
-while continuing to claim its old identity. Follow the guides for the required
-external artifacts and the precise scope of the retained results.
+These checks do not train, render, load a model, start a flight or use a GPU.
+Scientific implementations remain byte-preserved under their source manifests.
+The final presentation uses separate portable inputs and does not rescore data.
