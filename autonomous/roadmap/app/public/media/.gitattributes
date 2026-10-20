@@ -1,0 +1,2 @@
+# Short clips shown on the page are committed as plain files, not LFS objects, so the Pages job needs no git-lfs.
+*.mp4 -filter -diff -merge -text

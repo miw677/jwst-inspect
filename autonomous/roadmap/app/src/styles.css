@@ -377,3 +377,9 @@ ol.notelist .nn{flex:0 0 auto;display:grid;place-items:center;width:1.6rem;heigh
   .card>.crow{grid-template-columns:auto 1fr;grid-template-areas:"id title" "id badges" "id gist" "id open";row-gap:.3rem}
   .card .opencue{grid-area:open;justify-self:start;align-self:start;margin-top:.1rem}
 }
+
+/* ---- clips ---- */
+li.vidli{list-style:none;margin:.8rem 0 .6rem;padding:0}
+figure.vid{margin:0;padding:.5rem;background:var(--box);border:1px solid var(--line2);border-radius:12px;max-width:40rem}
+figure.vid video{display:block;width:100%;height:auto;border-radius:8px;background:#000}
+figure.vid figcaption{margin:.5rem .2rem 0;font-size:.86rem;color:var(--muted)}
