@@ -27,7 +27,7 @@
 
 - Is image-to-pose the team's closed loop, built to `interface/group2/group2_adapter.py`, with the six velocity numbers taken from the truth for now?
 - Do we also build masks-in-the-loop, the cheaper closed loop that keeps the true position and lets the regional planner work from Group 2's predicted labels?
-- Which of the two is the result we promise by November 13, and which is the stretch?
+- Which of the two do we promise by November 13? The other becomes the stretch.
 
 ## Scoreboard
 

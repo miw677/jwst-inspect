@@ -21,7 +21,7 @@ export function ExchangeLanes({ blocks }: { blocks: Block[] }) {
   return (
     <div className="lanes">
       {lane("g1", "Group 1 · scenes and lighting")}
-      <div className="lane us"><h3>Group 3 · us</h3><p className="small">An arrow pointing away from us is something we give; pointing at us, something we need.</p></div>
+      <div className="lane us"><h3>Group 3 · us</h3><div className="lanekey"><span className="give"><i>→</i>we give this to them</span><span className="need"><i>←</i>we need this from them</span></div></div>
       {lane("g2", "Group 2 · perception")}
     </div>);
 }
