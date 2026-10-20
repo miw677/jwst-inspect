@@ -59,11 +59,13 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *How our frames were scored:*
 
-1. **Two drawings of every moment.** At each capture step the simulator draws the same camera view twice: the rasterized arm (the fast render: Isaac's real-time RTX mode, about 0.6 s a frame) and the path-traced arm (128 samples per pixel, about 9.7 s a frame, the faithful reference). Both are scored.
-2. **Why the fast one looks worse.** The telescope is mostly mirror and foil, so its look is made of reflections and bounced light. The fast render traces few rays, fills the gaps with a denoiser and drops most bounce light, so highlights blur and shadowed foil goes black; path tracing follows the light until it is right. On our frames a fifth of sunshield pixels are nearly black in the fast render and almost none in the path-traced one.
-3. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
-4. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
-5. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
+1. **Two drawings of every moment.** At each capture step the simulator draws the same camera view twice: the rasterized arm (the fast render: Isaac's real-time RTX mode, about 0.6 s a frame) and the path-traced arm (128 samples per pixel, about 9.7 s a frame, the faithful reference). The simulator also saves the true component mask for that moment.
+2. **Where the score comes from.** Group 2 ran their segmentation model on each of our frames and compared the mask it predicted with the true mask saved beside the picture. The overlap between the two, averaged over mirror, sunshield and bus, is the score on the card; the numbers are in `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/summary.json`.
+3. **Why the fast render's picture is less faithful.** The telescope is mostly mirror and foil, so what the camera sees is reflections and bounced light. The fast render traces few rays, fills the gaps with a denoiser and drops most bounced light, so parts of the foil come out nearly black: a fifth of sunshield pixels in our fast-render frames, against almost none in the path-traced ones.
+4. **How that becomes a lower score.** A nearly black pixel gives the model nothing to recognise, so it misses more of the sunshield in fast-render frames. That is why the fast-render card reads 0.35 and the path-traced card 0.38: the same model, the same moments, a darker picture.
+5. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
+6. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
+7. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
 
 ## Seeing the gap
 
