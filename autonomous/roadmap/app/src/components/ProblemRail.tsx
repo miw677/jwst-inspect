@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Roadmap } from "../types";
 import { Inline } from "./Inline";
 import { Blocks } from "./Blocks";
+import { SectionHead } from "./SectionHead";
 
 /** The problem as a horizontal stepper; one step open at a time, the rail lights up to it. */
 export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
@@ -9,7 +10,7 @@ export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
   const step = problem.steps.find((s) => s.n === open);
   return (
     <section id="problem">
-      <h2>The problem we need to solve together</h2>
+      <SectionHead n="02">The problem we need to solve together</SectionHead>
       <ol className="rail">
         {problem.steps.map((s) => (
           <li key={s.n} className={`step ${open !== null && s.n <= open ? "lit" : ""} ${open === s.n ? "open" : ""}`}>
@@ -25,7 +26,9 @@ export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
             <div className="stepnav">{step.n < problem.steps.length ? <button type="button" className="clicky" onClick={() => setOpen(step.n + 1)}>Next step →</button> : <button type="button" className="clicky" onClick={() => setOpen(null)}>Close</button>}</div></div></div>)
               : (<p className="hint">Open a step to see the evidence behind it, or <button type="button" className="linkbtn" onClick={() => setOpen(1)}>start at step 1</button>.</p>)}
       </div>
-      <Blocks blocks={problem.rest} />
+      {problem.rest.map((b, i) => b.kind === "para" && b.label
+        ? (<div className="callout" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} /></div></div>)
+        : <Blocks key={i} blocks={[b]} />)}
     </section>
   );
 }

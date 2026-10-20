@@ -21,7 +21,7 @@
 4. **The two do not fit, and nobody is building the piece that would make them fit.** Group 2's message does not promise a position model; the teammate who built our delivery path judges it hard.
 5. **Until we agree what the robot should see,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
 
-**What we need:** one team decision, with Group 2 in the room, from the four options on card 2.1. Everything in Stage 3 waits on it.
+*What we need:* one team decision, with Group 2 in the room, from the four options on card 2.1. Everything in Stage 3 waits on it.
 
 ## Scoreboard
 
@@ -43,7 +43,12 @@ The model recognises mirror and sunshield about half the time in our views and t
 
 **Where we are:** Stage 2. Stages 0 and 1 have working pieces to finish; Stage 2 is the decision that lets Stage 3 start.
 
-We fly the inspector around the telescope and record what it did and what its camera saw. Group 2 uses those images to train a model that recognises telescope parts in a picture, and works with Group 1 when the scene itself (lighting, materials) is what makes recognition fail. Group 2 hands the model back; we plug it into the robot in place of the simulator's perfect answers; we fly the same missions under a cheap renderer and an expensive one and measure how much the robot's behaviour changes. That difference is the R2P result. The frames where the model failed go back to Group 2, they retrain, and we go round again. Today the loop has one missing joint: the plug between Group 2's model and our robot (Stage 2).
+1. **We fly and record.** The inspector flies its missions; we keep the trajectory and every camera frame, real-time and path-traced, with the true masks.
+2. **Group 2 trains a recogniser on our frames.** When the scene itself defeats recognition (lighting, materials), Group 1 fixes the scene.
+3. **The model comes back and we plug it in.** It replaces the simulator's perfect answers in the robot's observation. This joint is missing today (Stage 2).
+4. **We fly the same missions under both renderers.** Cheap real-time and expensive path-traced, same seeds, same settings.
+5. **The difference in behaviour is the R2P result.** Coverage, safety and abort rates per renderer, and the gap between them.
+6. **Failures go back to Group 2.** The frames where the model was wrong, by component, renderer and view; they retrain; we go round again.
 
 ```
 Stage 0  solid ground      Stage 1  basics (us alone)      Stage 2  the hinge        Stage 3  the loop            Stage 4  close

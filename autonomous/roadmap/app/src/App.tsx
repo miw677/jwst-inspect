@@ -16,6 +16,8 @@ import { LiveStrip } from "./components/LiveStrip";
 import { Blocks } from "./components/Blocks";
 import { Fold } from "./components/Fold";
 import { ExchangeLanes } from "./components/ExchangeLanes";
+import { LoopSteps } from "./components/LoopSteps";
+import { SectionHead } from "./components/SectionHead";
 
 const MIN = 60 * 1000;
 
@@ -67,16 +69,22 @@ export default function App() {
         {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} />}
         <LiveStrip live={live.data} readAt={live.readAt} />
         <ProblemRail problem={rm.problem} />
-        <section id="loop"><h2>The loop, and where we are in it</h2>
+        <section id="loop" className="band">
+          <SectionHead n="03" kicker="The big picture">The loop, and where we are in it</SectionHead>
+          <LoopSteps blocks={rm.loop} />
+          <Blocks blocks={rm.loop.filter((b) => b.kind !== "list")} />
+          <h3 className="sub">The five stages, and which one is lit</h3>
           <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
-          <Blocks blocks={rm.loop} />
         </section>
+        <section id="stages">
+        <SectionHead n="04">The stages and their cards</SectionHead>
         <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />
         {rm.stages.filter((s) => stageVisible(s.num) && !(searching && s.cards.length > 0 && !s.cards.some(matches))).map((s) => (
           <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
+        </section>
         {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
-        <section id="exchange"><h2>What we exchange with the other groups</h2><ExchangeLanes blocks={rm.exchange} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
-        <section id="board"><h2>Keeping the board honest</h2><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
+        <section id="exchange"><SectionHead n="06">What we exchange with the other groups</SectionHead><ExchangeLanes blocks={rm.exchange} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
+        <section id="board"><SectionHead n="07">Keeping the board honest</SectionHead><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
         <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
         <FocusDialog card={focusCard} list={visibleList} onClose={closeCard} />
         <HowToDialog roadmap={rm} open={howto} onClose={() => setHowto(false)} />
