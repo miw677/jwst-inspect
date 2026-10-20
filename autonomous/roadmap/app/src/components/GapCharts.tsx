@@ -52,7 +52,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
       <SectionHead n="05">Seeing the gap</SectionHead>
       {headline && <p className="lede"><Inline tokens={headline} /></p>}
       {terms && <p className="terms"><span className="k">Terms</span> <Inline tokens={terms} /></p>}
-      <figure><figcaption>How often each component is recognised in our views, real-time and path-traced. The three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images: the distance from bar to marker is the transfer gap.</figcaption>
+      <figure><figcaption>How often each component is recognised in our views, rasterized (fast render) and path-traced. The three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images: the distance from bar to marker is the transfer gap.</figcaption>
         <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "rasterized (fast render, real-time RTX), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
       {message && <div className="callout"><span className="clabel">The bigger message</span><div className="ctext"><Inline tokens={message} /></div></div>}
       {second && <div className="callout quiet"><span className="clabel">A second study, same direction</span><div className="ctext"><Inline tokens={second} /></div></div>}
