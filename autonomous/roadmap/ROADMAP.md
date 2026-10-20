@@ -3,10 +3,10 @@
 **Purpose.** One page the team can read in a few minutes that says, in plain words, what we have already built, what is missing, what we give to and need from Group 1 and Group 2, and how we iterate toward the final product. Every statement points at something a teammate or their agent can open.
 
 **How to read a path.**
-- A path like `qualify/README.md` is inside `autonomous/src/jwst_code/` of the team repository (Gwen's `jwst_inspect-autonomous`, `main` at `ccdabe6` on 2026-10-19). On the workstation the same tree is `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code/`.
+- A path like `qualify/README.md` is inside `autonomous/src/jwst_code/` of the team repository on gitlab.com (`main` at `ccdabe6` on 2026-10-19; the page's links open it). On the workstation the same tree is `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code/`.
 - A path starting `autonomous/` without the jwst_code part is at the repository root, for example `autonomous/src/r2p_harness/README.md`.
 - A path starting `/data/` is on the workstation, readable by every `jwst` account unless noted.
-- `#NN` is an issue on the GitLab board of Gwen's repository. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
+- `#NN` is an issue on the team repository's GitLab board. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
 - "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
 - "Real-time" and "rasterized" name the same renderer arm: Isaac's cheap real-time RTX mode, which the R2P harness labels "rasterized". "Path-traced" is the expensive reference at 128 samples per pixel. Both ray-trace.
 - "Pickable today" means nothing upstream blocks the card.
@@ -122,7 +122,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Have on main:* `autonomous/ppo/campaign.py`, `autonomous/ppo/recovery.py`, `autonomous/ppo/training_config.py`, `autonomous/controllers/ppo_controller.py`, `launchers/run_ppo_training.py`; restart plumbing proven by `/data/groups/autonomous/runs/g3-07_ppo_killresume_a8402cb/README.md` ("restart plumbing, not policy quality").
 - *Have on the fork, not in the team repo:* branch `ccoffrant/ppo-unet-source-wrapup-20261018` (236 files, all under `autonomous/src/ppo_unet_campaign/`, `autonomous/docs/ppo_unet_campaign/`, `autonomous/interface/ppo_unet_campaign/`). Start with `autonomous/src/ppo_unet_campaign/README.md` and `autonomous/docs/ppo_unet_campaign/ppo.md`. It touches nothing in the shared runtime; its `publication.md` says no merge was requested and that the author's key could not read Gwen's repository.
 - *Missing:* G.3 long-partition sbatch with checkpointing (#40), G.4 multi-seed sweep (#41), G.5 curves (#42), G.6 evaluate against the learned-policy floor (#43). And two decisions: whether the fork package merges as a self-contained research package (level 1, with guides), and what, if anything, plugs into the dashboard's PPO option.
-- *Iterate:* access to Gwen's repository for the branch's author (a Maintainer grants it) → merge request → qualify → the dashboard plays the published checkpoint.
+- *Iterate:* access to the team repository for the branch's author (a Maintainer grants it) → merge request → qualify → the dashboard plays the published checkpoint.
 
 ### Card 1.3 — From one paired attempt to the pilot matrix · pickable today
 - *Have:* harness v1.2, `autonomous/src/r2p_harness/README.md` (plain tour: `autonomous/src/r2p_harness/FOR_HUMANS.md`); one validated pair published, `/data/groups/autonomous/runs/g3-08_pair_r2p_20261014T003327Z_428d4455/README.md` (scripted, JWST, seed 50, nine checks pass); render cost measured, `/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md` (path tracing about 9.7 s per frame against 0.6 s real-time); a resumable campaign runner, `launchers/run_r2p_campaign.py` and `autonomous/evaluation/r2p_campaign.py`; a proposed matrix, `autonomous/evaluation/sweeps/r2p_pilot_v1.json` (policy × renderer, 100 episodes per cell, "not yet agreed with the G3-09 owners").
@@ -177,7 +177,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 ### Card 2.5 — Bring the fork's PPO + U-Net package into the team repository · blocked by repository access
 - *Have:* the branch on the fork (card 1.2), with its own CPU-only checks (`python autonomous/src/ppo_unet_campaign/perception/verify_sources.py`).
-- *Missing:* read and write access to Gwen's repository for the branch's author; a merge request; the guide updates the standing rule requires; a decision whether anything in it should run from the shared runtime.
+- *Missing:* read and write access to the team repository for the branch's author; a merge request; the guide updates the standing rule requires; a decision whether anything in it should run from the shared runtime.
 - *Iterate:* access → request → level-1 qualification (no shared files touched) → merge → the roadmap links to it as the record of the demo.
 
 ### Card 2.6 — What we need from Group 1
