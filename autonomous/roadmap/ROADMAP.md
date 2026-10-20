@@ -45,9 +45,10 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *How our frames were scored:*
 
-1. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
-2. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
-3. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
+1. **Two drawings of every moment.** At each capture step the simulator draws the same camera view twice: a fast render (Isaac's real-time RTX mode, about 0.6 s a frame) and a path-traced render (128 samples per pixel, about 9.7 s a frame, the faithful reference). Both are scored.
+2. **Two sizes.** Our camera frames are 2464×2056; Group 2's model expects 1920×1080, so every frame is resized before scoring.
+3. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
+4. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
 
 ## Seeing the gap
 
@@ -55,7 +56,7 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *The bigger message:* The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
 
-*Terms:* real-time is Isaac's real-time RTX renderer, the cheap mode; the R2P harness calls that arm "rasterized". Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
+*Terms:* "fast render" is Isaac's real-time RTX renderer, the cheap mode that draws a frame in about 0.6 s; the R2P harness calls that arm "rasterized" and older records say "real-time". Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
 
 *Why path-traced wins:* the model was trained on real-time renders, so path-traced ought to be the stranger of the two, yet it scores higher on every checkpoint. The reason is lighting, not the renderer: in our real-time captures about a fifth of sunshield pixels are nearly black, in path-traced almost none. Lit beats familiar. The difference is small, but it holds on all six checkpoints. The darkness itself is a question for Group 1.
 
