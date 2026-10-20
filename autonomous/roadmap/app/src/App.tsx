@@ -75,11 +75,11 @@ export default function App() {
           <LoopSteps blocks={rm.loop} />
           <Blocks blocks={rm.loop.filter((b) => b.kind !== "list")} />
           <Brains blocks={rm.brains} />
-          <h3 className="sub">The five stages, and which one is lit</h3>
-          <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         </section>
         <section id="stages">
         <SectionHead n="04">The stages and their cards</SectionHead>
+        <p className="small flowhint">Five stages, the lit one is where we are. Tap a stage to open its cards; "Show every stage" lists them all.</p>
+        <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />
         {rm.stages.filter((s) => stageVisible(s.num) && !(searching && s.cards.length > 0 && !s.cards.some(matches))).map((s) => (
           <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
