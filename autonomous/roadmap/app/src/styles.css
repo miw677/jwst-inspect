@@ -366,3 +366,14 @@ ol.notelist .nn{flex:0 0 auto;display:grid;place-items:center;width:1.6rem;heigh
 
 .flowhint{margin:.1rem 0 .2rem}
 #stages .flowwrap{margin-top:.4rem}
+
+/* ---- phone: the toolbar does not follow the page, and the chips scroll in one row ---- */
+@media (max-width:760px){
+  .toolbar{position:static;backdrop-filter:none;background:none;border-bottom:1px solid var(--line);padding:.5rem 0 .7rem}
+  .toolbar .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px .2rem;-webkit-overflow-scrolling:touch}
+  .toolbar .chips::-webkit-scrollbar{display:none}
+  .toolbar .chip.f{flex:0 0 auto}
+  .tools{width:100%;justify-content:space-between}
+  .card>.crow{grid-template-columns:auto 1fr;grid-template-areas:"id title" "id badges" "id gist" "id open";row-gap:.3rem}
+  .card .opencue{grid-area:open;justify-self:start;align-self:start;margin-top:.1rem}
+}

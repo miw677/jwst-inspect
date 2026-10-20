@@ -9,6 +9,7 @@
 - `#NN` is an issue on the team repository's GitLab board. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
 - "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
 - "Real-time" and "rasterized" name the same renderer arm: Isaac's cheap real-time RTX mode, which the R2P harness labels "rasterized". "Path-traced" is the expensive reference at 128 samples per pixel. Both ray-trace.
+- "The floor" is the scripted brain's measured score on 100 seeds (coverage, zero safety violations, every abort completed). A learned brain "meets the floor" when it matches those numbers on seeds it never saw.
 - "Pickable today" means nothing upstream blocks the card.
 - Cards name no owners. Whoever wants one claims it by assigning themselves to its issue on the board (or opening the issue if the card has none yet) and saying so in the group chat. The alignment document's task cards still record who was expected to lead what; this page does not repeat them.
 
@@ -113,7 +114,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 *Give and receive:* one question to Group 1 and the sponsor (the valve profile, card 1.5). Nothing needed from Group 2.
 *How we iterate:* each card ends with a published artifact (a checkpoint, a campaign folder, a decision line) and a qualification smoke that keeps it honest afterwards.
 
-### Card 1.1 — Behaviour cloning to its floor · pickable today
+### Card 1.1 — Train the BC student until it matches the scripted floor · pickable today
 - *Have:* `launchers/run_bc_workflow.py`; stages `optimize, collect, train, dagger, validate` in `autonomous/behavior_cloning/workflow.py`; stage code `autonomous/behavior_cloning/p1_automl_search.py` … `p5_validate_flight.py`; branches `hzhang/bc_measurement_topk` and `hzhang/bc_gpu_checkpoints` on the team repository. The pipeline's first full run on `main` is Phase 4 block 8 tonight; the validate stage has stopped at its own 19-minute self-sized limit on every run so far (the per-stage episode counts live in `autonomous/behavior_cloning/flight_cases.py`).
 - *Missing:* F.4 train (#34), F.5 evaluate against the scripted floor on held-out seeds (#35), F.6 iterate (#36), F.7 publish the checkpoint (#37). Milestone F was due 2026-10-19.
 - *Iterate:* fix the validate sizing → one full pipeline run → held-out evaluation → publish → we add a BC playback smoke to the qualification tool so the checkpoint is re-flown on every merge.
