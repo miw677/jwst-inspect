@@ -8,7 +8,7 @@ Reads the cards Markdown (the single source of the words) and Group 2's scoring 
 Inline text is exported as tokens (text, strong, em, code, path, issue, card) so the page never renders raw HTML.
 Standard library only.  Usage: python3 export_roadmap.py <cards.md> <data dir> <out dir>
 """
-import json, re, sys, datetime
+import json, re, sys, datetime, subprocess
 from pathlib import Path
 
 GWEN = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous"
@@ -22,6 +22,7 @@ CLASSES = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", 
 CORE = ("mirror", "sunshield", "bus")
 RECOMMENDED = "tier2_seed1"
 STAGE_HUES = {0: 205, 1: 170, 2: 82, 3: 45, 4: 300}
+STAGE_TIERS = {0: "gray", 1: "white", 2: "green", 3: "blue", 4: "purple"}   # loot tiers; orange is the finished loop
 
 # ------------------------------------------------------------------ inline tokens
 
@@ -158,8 +159,40 @@ def card_model(card, stage_num):
             "gist": gist, "deps": deps, "unblocks": unblocks, "unblocksStage": unblocks_stage, "groups": groups, "stage": stage_num,
             "body": blocks(card["lines"]), "searchText": plain(title + " " + raw).lower()}
 
-def export_roadmap(md):
+def blame_dates(md_path):
+    """Per line: the author date of the commit that last touched it, from git blame. None when not in a repository."""
+    try:
+        p = Path(md_path).resolve()
+        out = subprocess.run(["git", "blame", "--line-porcelain", "--", p.name], capture_output=True, text=True, check=True, cwd=str(p.parent)).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        return None
+    dates, cur = [], None
+    for line in out.splitlines():
+        if line.startswith("author-time "): cur = int(line.split()[1])
+        elif line.startswith("\t"): dates.append(cur)
+    return dates
+
+def card_spans(md):
+    """Line spans (1-based, inclusive) of every card in the Markdown, keyed by card id."""
+    lines = md.splitlines(); spans = {}; cur = None; start = 0
+    for i, l in enumerate(lines, 1):
+        m = re.match(r"^###\s+Card\s+(\d\.\d)\b", l)
+        if m or l.startswith("## "):
+            if cur: spans[cur] = (start, i - 1)
+            cur, start = (m.group(1), i) if m else (None, 0)
+    if cur: spans[cur] = (start, len(lines))
+    return spans
+
+def export_roadmap(md, md_path=None):
     title, intro, sections = parse(md)
+    dates = blame_dates(md_path) if md_path else None
+    spans = card_spans(md)
+    def changed(cid):
+        if not dates or cid not in spans: return None
+        a, b = spans[cid]; ts = [t for t in dates[a - 1:b] if t]
+        if not ts: return None
+        f = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
+        return {"changed": f(max(ts)), "added": f(min(ts))}
     by = {s["title"]: s for s in sections}
     purpose = next((l for l in intro if l.startswith("**Purpose.**")), "")
     rules = [l for l in intro if l.startswith("- ")]
@@ -176,8 +209,10 @@ def export_roadmap(md):
         intro_blocks = blocks(s["intro"])
         qas = [{"q": b["label"], "tokens": b["tokens"]} for b in intro_blocks if b["kind"] == "para" and b.get("label")]
         solid = [b for b in intro_blocks if b["kind"] != "para" or not b.get("label")]
+        cards = [card_model(c, num) for c in s["cards"]]
+        for c in cards: c.update(changed(c["id"]) or {"changed": None, "added": None})
         stages.append({"num": num, "title": tokens(rest), "short": re.split(r"[:(]", rest)[0].strip(), "hue": STAGE_HUES.get(num, 200),
-                       "qas": qas, "solid": solid, "cards": [card_model(c, num) for c in s["cards"]]})
+                       "tier": STAGE_TIERS.get(num, "gray"), "qas": qas, "solid": solid, "cards": cards})
     problem = by.get("The problem we need to solve together", {"intro": []})
     steps, rest = [], []
     for l in problem["intro"]:
@@ -187,7 +222,9 @@ def export_roadmap(md):
             steps.append({"n": len(steps) + 1, "head": tokens(head.rstrip(":,")), "headFull": tokens(head), "body": tokens(body)})
         else: rest.append(l)
     draft = re.search(r"\((draft \d+)", title)
-    return {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    all_dates = [t for t in (dates or []) if t]
+    words_changed = datetime.datetime.fromtimestamp(max(all_dates), datetime.timezone.utc).strftime("%Y-%m-%d") if all_dates else None
+    return {"wordsChanged": words_changed, "generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "draft": draft.group(1) if draft else "",
             "title": "Project roadmap", "eyebrow": "Group 3 · autonomous inspection",
             "tagline": "What we have, what is missing, what we exchange with Groups 1 and 2, and how we get there.",
@@ -228,7 +265,7 @@ def export_live():
 if __name__ == "__main__":
     md, data, out = sys.argv[1:4]
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    roadmap = export_roadmap(Path(md).read_text()); scores = export_scores(data)
+    roadmap = export_roadmap(Path(md).read_text(), md_path=Path(md)); scores = export_scores(data)
     (out / "roadmap.json").write_text(json.dumps(roadmap, indent=1)); (out / "scores.json").write_text(json.dumps(scores, indent=1))
     live = out / "live.json"
     if not live.exists(): live.write_text(json.dumps(export_live(), indent=1))

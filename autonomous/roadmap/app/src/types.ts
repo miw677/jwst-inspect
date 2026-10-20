@@ -18,10 +18,12 @@ export type CardState = "go" | "wait" | "done" | "note";
 export interface Card {
   id: string; title: Token[]; titleText: string; states: Token[][]; state: CardState; gist: string;
   deps: string[]; unblocks: string[]; unblocksStage: number[]; groups: string[]; stage: number; body: Block[]; searchText: string;
+  changed: string | null; added: string | null;
 }
-export interface Stage { num: number; title: Token[]; short: string; hue: number; qas: { q: string; tokens: Token[] }[]; solid: Block[]; cards: Card[] }
+export type Tier = "gray" | "white" | "green" | "blue" | "purple" | "orange";
+export interface Stage { num: number; title: Token[]; short: string; hue: number; tier: Tier; qas: { q: string; tokens: Token[] }[]; solid: Block[]; cards: Card[] }
 export interface Roadmap {
-  generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
+  wordsChanged: string | null; generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
   where: { current: number; note: Token[] }; problem: { steps: { n: number; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
   loop: Block[]; gap: Block[]; exchange: Block[]; board: Block[]; stages: Stage[];
 }

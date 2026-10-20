@@ -11,7 +11,7 @@ export function CardRow({ card, lit, read }: { card: Card; lit: boolean; read: b
         <span className="cid">{card.id}</span>
         <span className="ctitle"><Inline tokens={card.title} /></span>
         <span className="badges">{card.states.map((s, i) => <span key={i} className={`badge ${badgeClass(s.map((t) => ("v" in t ? t.v : "")).join(" "))}`}><Inline tokens={s} /></span>)}</span>
-        <span className="gist">{card.gist}</span>
+        <span className="gist">{card.gist}{card.changed && <span className="changed"> · changed {card.changed}</span>}</span>
         <span className="opencue" aria-hidden="true">Open ›</span>
       </div>
     </div>

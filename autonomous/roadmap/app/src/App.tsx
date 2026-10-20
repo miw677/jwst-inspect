@@ -15,6 +15,7 @@ import { GapCharts } from "./components/GapCharts";
 import { LiveStrip } from "./components/LiveStrip";
 import { Blocks } from "./components/Blocks";
 import { Fold } from "./components/Fold";
+import { ExchangeLanes } from "./components/ExchangeLanes";
 
 const MIN = 60 * 1000;
 
@@ -23,7 +24,7 @@ export default function App() {
   const scores = useJson<Scores>("data/scores.json", 5 * MIN);
   const live = useJson<Live>("data/live.json", 2 * MIN);
   const [theme, setTheme] = useState<"dark" | "light">(() => load("g3-roadmap-theme", "dark"));
-  const [selected, setSelected] = useState<number | null>(() => { const v = Number(load<unknown>("g3-roadmap-stage", null)); return Number.isInteger(v) && v >= 0 && v <= 9 ? v : null; });
+  const [selected, setSelected] = useState<number | null>(() => { const raw = load<unknown>("g3-roadmap-stage", null); if (raw === null || raw === undefined || raw === "") return null; const v = Number(raw); return Number.isInteger(v) && v >= 0 && v <= 9 ? v : null; });
   const [showAll, setShowAll] = useState(false);
   const [filters, setFilters] = useState<Filters>({ query: "", state: null, groups: [] });
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export default function App() {
   return (
     <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage }}>
       <main>
-        <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
+        <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} scoresDate={scores.data?.latest?.date ?? null} />
         {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} />}
         <LiveStrip live={live.data} readAt={live.readAt} />
         <ProblemRail problem={rm.problem} />
@@ -74,7 +75,7 @@ export default function App() {
         {rm.stages.filter((s) => stageVisible(s.num) && !(searching && s.cards.length > 0 && !s.cards.some(matches))).map((s) => (
           <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
         {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
-        <section id="exchange"><h2>What we exchange with the other groups</h2><Fold summary="Open the table (eleven items, who gives what to whom, and where it lives)"><Blocks blocks={rm.exchange} /></Fold></section>
+        <section id="exchange"><h2>What we exchange with the other groups</h2><ExchangeLanes blocks={rm.exchange} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
         <section id="board"><h2>Keeping the board honest</h2><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
         <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
         <FocusDialog card={focusCard} list={visibleList} onClose={closeCard} />

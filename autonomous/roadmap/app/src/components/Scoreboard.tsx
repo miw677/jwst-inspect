@@ -3,6 +3,7 @@ import type { Scores } from "../types";
 import { PathChip } from "./PathChip";
 import { Fold } from "./Fold";
 import { reducedMotion } from "../data";
+import { tierFor, TIER_LABEL, TIER_BOUNDS } from "../tiers";
 
 const fmt = (x: number) => x.toFixed(2);
 
@@ -40,8 +41,8 @@ export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: 
       <h2>The score we want to move <span className={`live ${readAt && !error ? "ok" : ""}`} title={readAt ? `scores.json read ${readAt.toLocaleTimeString()}` : "waiting for scores.json"}>live</span></h2>
       <div className="board">
         {cards.map((c) => (
-          <div className={`scard ${c.key}`} key={c.key}>
-            <div className="slabel">{c.label}</div>
+          <div className={`scard ${c.key} tier-${tierFor(c.val)}`} key={c.key}>
+            <div className="slabel">{c.label} <span className="tiername">{TIER_LABEL[tierFor(c.val)]}</span></div>
             <div className="snum"><CountUp value={c.val} /></div>
             <div className="smeter"><span style={{ width: `${Math.round(c.val * 100)}%` }} /></div>
             <div className="ssub">{c.sub}</div>{c.tail}
@@ -50,6 +51,7 @@ export function Scoreboard({ scores, readAt, error }: { scores: Scores; readAt: 
       </div>
       <Fold summary={`What the score is, every reading so far (${scores.readings.length}), and how it updates`}>
         <p className="small">Mean intersection-over-union over the three core components (mirror, sunshield, bus), 0 to 1, for Group 2's recommended checkpoint (<code>{scores.checkpoint}</code> of release <code>{scores.release}</code>). The left card is their own test split; the other two are the same checkpoint on RT/PT capture pairs from flights flown with our CLI. 95 % intervals: {fmt(latest.rtCi[0])}–{fmt(latest.rtCi[1])} and {fmt(latest.ptCi[0])}–{fmt(latest.ptCi[1])}. The goal is for the two right-hand numbers to climb toward the left one as Group 2 trains on our frames. The page re-reads <code>data/scores.json</code> every five minutes; refreshing that file moves the numbers for everyone.</p>
+        <div className="tierlegend">{TIER_BOUNDS.map((b) => <span key={b.tier} className={`tier-${b.tier}`}><i />{b.tier === "orange" ? "mythic" : b.tier} from {b.from.toFixed(2)}</span>)}</div>
         <div className="tablewrap"><table>
           <thead><tr><th>Date</th><th>Record</th><th>Resize</th><th>RT core</th><th>PT core</th></tr></thead>
           <tbody>{[...scores.readings].reverse().map((r) => (<tr key={r.record}><td>{r.date}</td><td><PathChip kind="box" full={`/data/groups/benchmark/records/${r.record}/`} url="" /></td><td>{r.resize}</td><td>{fmt(r.rt)}</td><td>{fmt(r.pt)}</td></tr>))}</tbody>

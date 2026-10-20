@@ -19,9 +19,11 @@ export function ProblemRail({ problem }: { problem: Roadmap["problem"] }) {
           </li>
         ))}
       </ol>
+      <div className="progress" aria-hidden="true"><span style={{ width: `${((open ?? 0) / problem.steps.length) * 100}%` }} /></div>
       <div className="stepout">
-        {step ? (<div className="stepbody"><span className="n">{step.n}</span><div><strong><Inline tokens={step.headFull} /></strong> <Inline tokens={step.body} /></div></div>)
-              : (<p className="hint">Open a step to see the evidence behind it.</p>)}
+        {step ? (<div className="stepbody"><span className="n">{step.n}</span><div><strong><Inline tokens={step.headFull} /></strong> <Inline tokens={step.body} />
+            <div className="stepnav">{step.n < problem.steps.length ? <button type="button" className="clicky" onClick={() => setOpen(step.n + 1)}>Next step →</button> : <button type="button" className="clicky" onClick={() => setOpen(null)}>Close</button>}</div></div></div>)
+              : (<p className="hint">Open a step to see the evidence behind it, or <button type="button" className="linkbtn" onClick={() => setOpen(1)}>start at step 1</button>.</p>)}
       </div>
       <Blocks blocks={problem.rest} />
     </section>

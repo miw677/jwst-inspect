@@ -4,9 +4,9 @@
 
 **How to read a path.**
 - A path like `qualify/README.md` is inside `autonomous/src/jwst_code/` of the team repository (Gwen's `jwst_inspect-autonomous`, `main` at `ccdabe6` on 2026-10-19). On the workstation the same tree is `/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code/`.
-- A path starting `autonomous/` (no `src/jwst_code`) is at the repository root, for example `autonomous/src/r2p_harness/README.md`.
+- A path starting `autonomous/` without the jwst_code part is at the repository root, for example `autonomous/src/r2p_harness/README.md`.
 - A path starting `/data/` is on the workstation, readable by every `jwst` account unless noted.
-- `#NN` is an issue on the GitLab board of Gwen's repository. Branches on the NVIDIA fork (`nvidia-harvard/jwst_inspect-autonomous`) are named in full.
+- `#NN` is an issue on the GitLab board of Gwen's repository. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
 - "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
 - "Pickable today" means nothing upstream blocks the card.
 - Cards name no owners. Whoever wants one claims it by assigning themselves to its issue on the board (or opening the issue if the card has none yet) and saying so in the group chat. The alignment document's task cards still record who was expected to lead what; this page does not repeat them.
