@@ -14,14 +14,14 @@ export function ExchangeLanes({ blocks }: { blocks: Block[] }) {
       <h3>{title}</h3>
       {rows.filter((r) => r.lane === key).map((r, i) => (
         <div className={`xitem ${r.from3 ? "out" : "in"}`} key={i}>
-          <span className="arrow" aria-label={r.from3 ? "we give" : "we receive"}>{r.from3 ? "→" : "←"}</span>
+          <span className="arrow" aria-label={r.from3 ? "we give" : "we receive"}>{key === "g1" ? (r.from3 ? "←" : "→") : (r.from3 ? "→" : "←")}</span>
           <div className="xbody"><div className="xwhat"><Inline tokens={r.what} /></div><div className="xwhere"><Inline tokens={r.where} /></div><span className="xstate"><Inline tokens={r.state} /></span></div>
         </div>))}
     </div>);
   return (
     <div className="lanes">
       {lane("g1", "Group 1 · scenes and lighting")}
-      <div className="lane us"><h3>Group 3 · us</h3><div className="lanekey"><span className="give"><i>→</i>we give this to them</span><span className="need"><i>←</i>we need this from them</span></div></div>
+      <div className="lane us"><h3>Group 3 · us</h3><div className="lanekey"><span className="give"><i>←&nbsp;→</i>pointing away from this column: we give it</span><span className="need"><i>→&nbsp;←</i>pointing at this column: we need it</span></div></div>
       {lane("g2", "Group 2 · perception")}
     </div>);
 }
