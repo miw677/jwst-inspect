@@ -20,10 +20,14 @@
 1. *Today:* **Our robot flies with the answer key open.** To choose its next move it needs two answers: where am I relative to the telescope, and which part am I looking at. Today the simulator hands it both, perfectly (`launchers/run_autonomous.py` line 41, `OBSERVATION_SOURCES = ("truth",)`).
 2. *The plan:* **Replace the answer key with a camera and a Group 2 model.** Our code has an empty socket for that model, built for one kind of answer: distance, angle, speed (`interface/group2/group2_adapter.py`). The launcher refuses the socket today and says why (`sbatch/run_webrtc.sh` lines 108–111).
 3. *What Group 2 built:* **A model that answers a different question:** which telescope component is in each pixel. It is good at mirror and sunshield and blind to the hot side (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`).
-4. *The mismatch:* **The two do not fit, and nobody is building the piece that would make them fit.** The socket expects distance, angle and speed (`interface/group2/group2_adapter.py`); the model answers with masks (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`). No position model exists on either side; the first attempt at one was announced on 2026-10-20 (card 1.2). Until one exists our launcher refuses the socket (`sbatch/run_webrtc.sh` lines 108–111).
+4. *The mismatch:* **The two do not fit, and the piece that would make them fit is only now being started.** The socket expects distance, angle and speed (`interface/group2/group2_adapter.py`); the model answers with masks (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`). No position model exists on either side; the first attempt at one was announced on 2026-10-20 (card 1.2). Until one exists our launcher refuses the socket (`sbatch/run_webrtc.sh` lines 108–111).
 5. *What is at stake:* **Until we agree what the robot should see,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
 
-*What we need:* one team decision, with Group 2 in the room, from the four options on card 2.1. Everything in Stage 3 waits on it.
+*What we need:* one team decision, with Group 2 in the room. It is three yes-or-no questions, and everything in Stage 3 waits on the answers. The evidence is on card 2.1 and behind the info button beside this section's title.
+
+- Is image-to-pose the team's closed loop, built to `interface/group2/group2_adapter.py`, with the six velocity numbers taken from the truth for now?
+- Do we also build masks-in-the-loop, the cheaper closed loop that keeps the true position and lets the regional planner work from Group 2's predicted labels?
+- Which of the two is the result we promise by November 13, and which is the stretch?
 
 ## Scoreboard
 

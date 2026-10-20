@@ -386,3 +386,6 @@ figure.vid figcaption{margin:.5rem .2rem 0;font-size:.86rem;color:var(--muted)}
 
 .sechead .info{vertical-align:middle;margin-left:.5rem}
 dialog.note.wide{max-width:min(52rem,calc(100vw - 2rem))}
+
+ol.cq{margin:.6rem 0 0;padding-left:1.4rem;display:grid;gap:.35rem;font-size:1rem}
+ol.cq li::marker{color:var(--accent);font-weight:800}

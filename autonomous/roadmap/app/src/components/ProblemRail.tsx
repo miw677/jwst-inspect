@@ -35,9 +35,14 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
       <div className="stepout">
         {step ? body(step) : (<p className="hint">Open a piece to see the evidence behind it, or <button type="button" className="linkbtn" onClick={() => setOpen(1)}>start with today</button>.</p>)}
       </div>
-      {problem.rest.map((b, i) => b.kind === "para" && b.label
-        ? (<div className="callout" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} /></div></div>)
-        : <Blocks key={i} blocks={[b]} />)}
+      {problem.rest.map((b, i) => {
+        if (b.kind === "para" && b.label) {
+          const next = problem.rest[i + 1]; const qs = next && next.kind === "list" ? next.items : null;
+          return (<div className="callout" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
+            {qs && <ol className="cq">{qs.map((q, k) => <li key={k}><Inline tokens={q.tokens} /></li>)}</ol>}</div></div>);
+        }
+        if (b.kind === "list" && i > 0 && problem.rest[i - 1].kind === "para" && (problem.rest[i - 1] as { label: string | null }).label) return null;
+        return <Blocks key={i} blocks={[b]} />; })}
       <NoteDialog title="The problem, exactly" items={noteFor(notes, "The problem, exactly") ?? noteFor(notes, "The problem, exactly:")} open={exact} onClose={() => setExact(false)} />
     </section>
   );
