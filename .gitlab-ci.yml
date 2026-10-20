@@ -1,0 +1,33 @@
+# Group 3 roadmap page. Builds only on the `roadmap` branch, so the pipeline never runs for other work.
+# Two jobs: `export` turns the words and Group 2's score files into JSON; `pages` builds the React app and
+# publishes it as the project's Pages site (private to members once Pages access control is set in the UI).
+stages: [export, deploy]
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "roadmap"'
+    - when: never
+
+export:
+  stage: export
+  image: python:3.12-alpine
+  script:
+    - python3 autonomous/roadmap/export_roadmap.py autonomous/roadmap/ROADMAP.md autonomous/roadmap/data autonomous/roadmap/app/public/data
+  artifacts:
+    paths: [autonomous/roadmap/app/public/data/]
+    expire_in: 1 week
+
+pages:
+  stage: deploy
+  image: node:20-alpine
+  needs: [export]
+  cache:
+    key: roadmap-npm
+    paths: [autonomous/roadmap/app/node_modules/]
+  script:
+    - cd autonomous/roadmap/app
+    - npm ci --no-audit --no-fund
+    - npm run build
+    - rm -rf ../../../public && mv dist ../../../public
+  artifacts:
+    paths: [public]

@@ -1,0 +1,48 @@
+{
+ "release_id": "scene_v2_deeplab_20261015",
+ "recommended_model_seed": 1,
+ "seed_summary": {
+  "1": {
+   "mIoU_core": 0.8413,
+   "per_class_IoU": {
+    "background": 0.9863,
+    "mirror": 0.9494,
+    "structure": 0.8299,
+    "sunshield": 0.8368,
+    "bus": 0.7379,
+    "solar_array": 0.39,
+    "antenna": 0.2427,
+    "sensor": 0.2177,
+    "mli": 0.7378
+   }
+  },
+  "2": {
+   "mIoU_core": 0.8055,
+   "per_class_IoU": {
+    "background": 0.9781,
+    "mirror": 0.9679,
+    "structure": 0.8379,
+    "sunshield": 0.7626,
+    "bus": 0.686,
+    "solar_array": 0.0637,
+    "antenna": 0.1059,
+    "sensor": 0.1571,
+    "mli": 0.6639
+   }
+  },
+  "3": {
+   "mIoU_core": 0.8008,
+   "per_class_IoU": {
+    "background": 0.946,
+    "mirror": 0.9626,
+    "structure": 0.8145,
+    "sunshield": 0.7847,
+    "bus": 0.6552,
+    "solar_array": 0.095,
+    "antenna": 0.1041,
+    "sensor": 0.1354,
+    "mli": 0.2382
+   }
+  }
+ }
+}

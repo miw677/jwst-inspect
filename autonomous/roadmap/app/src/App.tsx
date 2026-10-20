@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Card, Live, Roadmap, Scores } from "./types";
+import { useJson, reducedMotion } from "./data";
+import { load, store } from "./storage";
+import { ActionsContext } from "./actions";
+import { Header } from "./components/Header";
+import { Scoreboard } from "./components/Scoreboard";
+import { ProblemRail } from "./components/ProblemRail";
+import { Flow } from "./components/Flow";
+import { Toolbar, type Filters } from "./components/Toolbar";
+import { StagePanel } from "./components/StagePanel";
+import { FocusDialog } from "./components/FocusDialog";
+import { HowToDialog } from "./components/HowToDialog";
+import { GapCharts } from "./components/GapCharts";
+import { LiveStrip } from "./components/LiveStrip";
+import { Blocks } from "./components/Blocks";
+import { Fold } from "./components/Fold";
+
+const MIN = 60 * 1000;
+
+export default function App() {
+  const roadmap = useJson<Roadmap>("data/roadmap.json", 0);
+  const scores = useJson<Scores>("data/scores.json", 5 * MIN);
+  const live = useJson<Live>("data/live.json", 2 * MIN);
+  const [theme, setTheme] = useState<"dark" | "light">(() => load("g3-roadmap-theme", "dark"));
+  const [selected, setSelected] = useState<number | null>(() => { const v = Number(load<unknown>("g3-roadmap-stage", null)); return Number.isInteger(v) && v >= 0 && v <= 9 ? v : null; });
+  const [showAll, setShowAll] = useState(false);
+  const [filters, setFilters] = useState<Filters>({ query: "", state: null, groups: [] });
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const [howto, setHowto] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>(() => load("g3-roadmap-read", []));
+
+  useEffect(() => { document.documentElement.toggleAttribute("data-theme", theme === "light"); if (theme === "light") document.documentElement.setAttribute("data-theme", "light"); store("g3-roadmap-theme", theme); }, [theme]);
+
+  const rm = roadmap.data;
+  const current = rm?.where.current ?? 2;
+  const stageShown = selected !== null && rm?.stages.some((s) => s.num === selected) ? selected : current;
+  const allCards = useMemo(() => (rm ? rm.stages.flatMap((s) => s.cards) : []), [rm]);
+  const byId = useMemo(() => new Map(allCards.map((c) => [c.id, c])), [allCards]);
+
+  const searching = filters.query.trim() !== "";
+  const matches = useCallback((c: Card) => {
+    if (filters.state && c.state !== filters.state) return false;
+    if (filters.groups.some((g) => !c.groups.includes(g))) return false;
+    if (searching) { const q = filters.query.trim().toLowerCase(); if (!c.searchText.includes(q) && !c.body.some((b) => JSON.stringify(b).toLowerCase().includes(q))) return false; }
+    return true;
+  }, [filters, searching]);
+  const stageVisible = (n: number) => showAll || searching || n === stageShown;
+  const visibleList = useMemo(() => allCards.filter((c) => stageVisible(c.stage) && matches(c)), [allCards, showAll, searching, stageShown, matches]);
+
+  const showStage = useCallback((n: number) => { setSelected(n); setShowAll(false); store("g3-roadmap-stage", n);
+    window.setTimeout(() => { document.getElementById(`stage-${n}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }); }, 30); }, []);
+  const openCard = useCallback((id: string) => { const c = byId.get(id); if (!c) return; if (!showAll && c.stage !== stageShown) { setSelected(c.stage); store("g3-roadmap-stage", c.stage); }
+    setFocusId(id); setReadIds((r) => { if (r.includes(id)) return r; const nr = [...r, id]; store("g3-roadmap-read", nr); return nr; }); history.replaceState(null, "", `#card-${id}`); }, [byId, showAll, stageShown]);
+  const closeCard = useCallback(() => { setFocusId(null); history.replaceState(null, "", " "); }, []);
+
+  useEffect(() => { if (!rm) return; const m = /^#card-(\d\.\d)$/.exec(location.hash); if (m && byId.has(m[1])) openCard(m[1]); }, [rm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!rm) return <main><p className="small">{roadmap.error ? "Could not read data/roadmap.json." : "Loading the roadmap…"}</p></main>;
+  const focusCard = focusId ? byId.get(focusId) ?? null : null;
+  return (
+    <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage }}>
+      <main>
+        <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
+        {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} />}
+        <LiveStrip live={live.data} readAt={live.readAt} />
+        <ProblemRail problem={rm.problem} />
+        <section id="loop"><h2>The loop, and where we are in it</h2>
+          <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
+          <Blocks blocks={rm.loop} />
+        </section>
+        <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />
+        {rm.stages.filter((s) => stageVisible(s.num) && !(searching && s.cards.length > 0 && !s.cards.some(matches))).map((s) => (
+          <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
+        {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
+        <section id="exchange"><h2>What we exchange with the other groups</h2><Fold summary="Open the table (eleven items, who gives what to whom, and where it lives)"><Blocks blocks={rm.exchange} /></Fold></section>
+        <section id="board"><h2>Keeping the board honest</h2><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
+        <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
+        <FocusDialog card={focusCard} list={visibleList} onClose={closeCard} />
+        <HowToDialog roadmap={rm} open={howto} onClose={() => setHowto(false)} />
+      </main>
+    </ActionsContext.Provider>
+  );
+}

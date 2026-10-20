@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Export the roadmap as JSON for the self-rendering page.
+
+Reads the cards Markdown (the single source of the words) and Group 2's scoring files, writes
+  <out>/roadmap.json   the words: header, problem steps, loop, stages, cards, exchange table, board notes
+  <out>/scores.json    the numbers: scoreboard, per-class scores, dark-pixel shares, per-model gaps, history
+  <out>/live.json      a placeholder the publisher job overwrites (jobs, verdicts, who claimed which issue)
+Inline text is exported as tokens (text, strong, em, code, path, issue, card) so the page never renders raw HTML.
+Standard library only.  Usage: python3 export_roadmap.py <cards.md> <data dir> <out dir>
+"""
+import json, re, sys, datetime
+from pathlib import Path
+
+GWEN = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous"
+FORK = "https://gitlab.com/nvidia-harvard/jwst_inspect-autonomous"
+FORK_PREFIXES = ("ccoffrant/", "apmc5/")
+BRANCH_PREFIXES = ("ccoffrant/", "hzhang/", "gwen-sarapata/", "jwei/", "jcirone/", "apmc5/", "integrate/")
+PATH_EXT = (".md", ".py", ".sh", ".json", ".html", ".js", ".csv", ".sbatch", ".txt", ".npz", ".png", ".usda")
+ROOT_PREFIXES = ("autonomous/", "benchmark/", "digital_twin/", "docs/")
+TOP_LEVEL = ("AGENTS.md", "HOW_TO_USE.md", "SEGMENT_NBV.md")
+CLASSES = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")
+CORE = ("mirror", "sunshield", "bus")
+RECOMMENDED = "tier2_seed1"
+STAGE_HUES = {0: 205, 1: 170, 2: 82, 3: 45, 4: 300}
+
+# ------------------------------------------------------------------ inline tokens
+
+def code_token(text):
+    if text.startswith("/data/") or text.startswith("/home/"):
+        return {"t": "path", "kind": "box", "full": text, "url": ""}
+    if " " in text or text.startswith("--") or "=" in text or "(" in text:
+        return {"t": "code", "v": text}
+    if text.startswith(BRANCH_PREFIXES) and not text.endswith(PATH_EXT):
+        base = FORK if text.startswith(FORK_PREFIXES) else GWEN
+        return {"t": "path", "kind": "branch", "full": text, "url": f"{base}/-/tree/{text}"}
+    if "/" not in text and text not in TOP_LEVEL:
+        return {"t": "code", "v": text}
+    if ("/" in text or text.endswith(PATH_EXT)) and not text.startswith("#"):
+        rel = text if text.startswith(ROOT_PREFIXES) else "autonomous/src/jwst_code/" + text
+        kind = "tree" if text.endswith("/") else "blob"
+        return {"t": "path", "kind": "repo", "full": rel, "url": f"{GWEN}/-/{kind}/main/{rel.rstrip('/')}"}
+    return {"t": "code", "v": text}
+
+TEXT_RE = re.compile(r"(\*\*.+?\*\*|(?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w/])#\d{1,4}\b|\bcard \d\.\d\b)")
+
+def text_tokens(s):
+    out = []
+    for part in TEXT_RE.split(s):
+        if not part: continue
+        if part.startswith("**") and part.endswith("**"): out.append({"t": "strong", "v": part[2:-2]})
+        elif part.startswith("*") and part.endswith("*") and len(part) > 2: out.append({"t": "em", "v": part[1:-1]})
+        elif re.fullmatch(r"#\d{1,4}", part): out.append({"t": "issue", "n": int(part[1:]), "url": f"{GWEN}/-/issues/{part[1:]}"})
+        elif re.fullmatch(r"card \d\.\d", part): out.append({"t": "card", "id": part.split()[1]})
+        else: out.append({"t": "text", "v": part})
+    return out
+
+def tokens(md):
+    out = []
+    for part in re.split(r"(`[^`]+`)", md):
+        if part.startswith("`") and part.endswith("`") and len(part) > 1: out.append(code_token(part[1:-1]))
+        elif part: out.extend(text_tokens(part))
+    return out
+
+def plain(md):
+    s = re.sub(r"`([^`]*)`", r"\1", md); s = re.sub(r"\*", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+LABEL_RE = re.compile(r"^\*([^*]+?)[.:]\*\s*(.*)$", re.S)
+
+def labelled(text):
+    m = LABEL_RE.match(text)
+    return ({"label": m.group(1).strip(), "tokens": tokens(m.group(2))} if m else {"label": None, "tokens": tokens(text)})
+
+# ------------------------------------------------------------------ blocks
+
+def list_items(lines, i):
+    """Collect a (possibly nested one level) list starting at lines[i]; returns (items, next index)."""
+    items = []; j = i
+    while j < len(lines):
+        m = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", lines[j])
+        if not m: break
+        items.append((len(m.group(1)), m.group(2), m.group(3))); j += 1
+    nested, k = [], 0
+    while k < len(items):
+        ind, mk, text = items[k]; subs = []; n = k + 1
+        while n < len(items) and items[n][0] > ind: subs.append(items[n]); n += 1
+        item = labelled(text); item["ordered"] = mk[0].isdigit()
+        if subs: item["items"] = [dict(labelled(t), ordered=m2[0].isdigit()) for _, m2, t in subs]
+        nested.append(item); k = n
+    return nested, j
+
+def blocks(lines):
+    """Generic blocks: paragraphs (labelled or not), lists, tables, code."""
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip(): i += 1; continue
+        if line.startswith("```"):
+            j = i + 1; buf = []
+            while j < len(lines) and not lines[j].startswith("```"): buf.append(lines[j]); j += 1
+            out.append({"kind": "code", "text": "\n".join(buf)}); i = j + 1; continue
+        if re.match(r"^-{3,}\s*$", line): i += 1; continue
+        if line.lstrip().startswith("|"):
+            j = i; rows = []
+            while j < len(lines) and lines[j].lstrip().startswith("|"): rows.append(lines[j]); j += 1
+            cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows if not re.match(r"^\s*\|?\s*-{3,}", r)]
+            out.append({"kind": "table", "head": [tokens(c) for c in cells[0]], "rows": [[tokens(c) for c in r] for r in cells[1:]]}); i = j; continue
+        if re.match(r"^(\s*)([-*]|\d+\.)\s+", line):
+            items, j = list_items(lines, i); out.append({"kind": "list", "items": items}); i = j; continue
+        j = i; buf = []
+        while j < len(lines) and lines[j].strip() and not re.match(r"^(```|\s*[-*]\s|\s*\d+\.\s|\s*\|)", lines[j]):
+            if buf and re.match(r"^\*[^*]+?[.:]\*\s", lines[j]): break
+            buf.append(lines[j].strip()); j += 1
+        para = labelled(" ".join(buf)); para["kind"] = "para"; out.append(para); i = j
+    return out
+
+# ------------------------------------------------------------------ document
+
+def parse(md):
+    lines = md.splitlines()
+    title = next((l[2:].strip() for l in lines if l.startswith("# ")), "Roadmap")
+    sections, cur, intro = [], None, []
+    for line in lines:
+        if line.startswith("# "): continue
+        m = re.match(r"^##\s+(.*)$", line)
+        if m: cur = {"title": m.group(1).strip(), "intro": [], "cards": []}; sections.append(cur); continue
+        m = re.match(r"^###\s+(.*)$", line)
+        if m and cur is not None: cur["cards"].append({"head": m.group(1).strip(), "lines": []}); continue
+        if cur is None: intro.append(line)
+        elif cur["cards"]: cur["cards"][-1]["lines"].append(line)
+        else: cur["intro"].append(line)
+    return title, intro, sections
+
+def state_class(states):
+    s = " ".join(states).lower()
+    if "pickable" in s: return "go"
+    if "done" in s or "delivered" in s or "in progress" in s: return "done"
+    if "blocked" in s or "needs" in s: return "wait"
+    return "note"
+
+def card_model(card, stage_num):
+    head, *states = [s.strip() for s in card["head"].split(" · ")]
+    cm = re.match(r"^Card\s+(\d\.\d)\s+—\s+(.*)$", head)
+    cid, title = (cm.group(1), cm.group(2)) if cm else ("", head)
+    raw = "\n".join(card["lines"])
+    gm = (re.search(r"^- \*Missing:\*\s*(.*)$", raw, re.M) or re.search(r"^- \*(?:Have|What we have):\*\s*(.*)$", raw, re.M) or re.search(r"^- (.*)$", raw, re.M))
+    gist = plain(gm.group(1)) if gm else ""
+    if gist:
+        sent = re.split(r"(?<=[.;])\s", gist); gist = sent[0]
+        if len(gist) < 40 and len(sent) > 1: gist += " " + sent[1]
+        if len(gist) > 160: gist = gist[:157].rsplit(" ", 1)[0] + "…"
+    blocking_words = " ".join(s for s in states if re.search(r"blocked|after|once", s, re.I))
+    deps = sorted(set(re.findall(r"\b(\d\.\d)\b", blocking_words)))
+    unblocks = sorted(set(re.findall(r"\b(\d\.\d)\b", " ".join(s for s in states if s.lower().startswith("blocks")))))
+    unblocks_stage = [int(n) for n in re.findall(r"blocks every Stage (\d)", " ".join(states))]
+    groups = [g for g, pat in (("g1", "Group 1"), ("g2", "Group 2")) if pat in raw or pat in title]
+    return {"id": cid, "title": tokens(title), "titleText": plain(title), "states": [tokens(s) for s in states], "state": state_class(states),
+            "gist": gist, "deps": deps, "unblocks": unblocks, "unblocksStage": unblocks_stage, "groups": groups, "stage": stage_num,
+            "body": blocks(card["lines"]), "searchText": plain(title + " " + raw).lower()}
+
+def export_roadmap(md):
+    title, intro, sections = parse(md)
+    by = {s["title"]: s for s in sections}
+    purpose = next((l for l in intro if l.startswith("**Purpose.**")), "")
+    rules = [l for l in intro if l.startswith("- ")]
+    loop = by.get("The loop in one paragraph", {"intro": []})
+    where = next((l for l in loop["intro"] if l.startswith("**Where we are:**")), "")
+    cur_m = re.search(r"Stage (\d)", where); current = int(cur_m.group(1)) if cur_m else 2
+    where_note = re.sub(r"^\*\*Where we are:\*\*\s*Stage \d\.\s*", "", where)
+    loop_lines = [l for l in loop["intro"] if not l.startswith("**Where we are:**")]
+    stages = []
+    for s in sections:
+        m = re.match(r"^Stage (\d) — (.*)$", s["title"])
+        if not m: continue
+        num, rest = int(m.group(1)), m.group(2)
+        intro_blocks = blocks(s["intro"])
+        qas = [{"q": b["label"], "tokens": b["tokens"]} for b in intro_blocks if b["kind"] == "para" and b.get("label")]
+        solid = [b for b in intro_blocks if b["kind"] != "para" or not b.get("label")]
+        stages.append({"num": num, "title": tokens(rest), "short": re.split(r"[:(]", rest)[0].strip(), "hue": STAGE_HUES.get(num, 200),
+                       "qas": qas, "solid": solid, "cards": [card_model(c, num) for c in s["cards"]]})
+    problem = by.get("The problem we need to solve together", {"intro": []})
+    steps, rest = [], []
+    for l in problem["intro"]:
+        if re.match(r"^\d+\.\s", l):
+            text = re.sub(r"^\d+\.\s+", "", l); m = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", text)
+            head, body = (m.group(1), m.group(2)) if m else (text, "")
+            steps.append({"n": len(steps) + 1, "head": tokens(head.rstrip(":,")), "headFull": tokens(head), "body": tokens(body)})
+        else: rest.append(l)
+    draft = re.search(r"\((draft \d+)", title)
+    return {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "draft": draft.group(1) if draft else "",
+            "title": "Project roadmap", "eyebrow": "Group 3 · autonomous inspection",
+            "tagline": "What we have, what is missing, what we exchange with Groups 1 and 2, and how we get there.",
+            "purpose": tokens(re.sub(r"^\*\*Purpose\.\*\*\s*", "", purpose)), "rules": blocks(rules),
+            "where": {"current": current, "note": tokens(where_note)},
+            "problem": {"steps": steps, "rest": blocks(rest)},
+            "loop": [b for b in blocks(loop_lines) if b["kind"] != "code"],
+            "gap": blocks(by.get("Seeing the gap", {"intro": []})["intro"]),
+            "exchange": blocks(by.get("Give and receive, on one table", {"intro": []})["intro"]),
+            "board": blocks(by.get("Board hygiene", {"intro": []})["intro"]),
+            "stages": stages}
+
+# ------------------------------------------------------------------ scores
+
+def export_scores(data_dir):
+    data_dir = Path(data_dir)
+    release = json.loads((data_dir / "g2_v2_deeplab_release_excerpt.json").read_text())
+    seed = str(release["recommended_model_seed"]); test = release["seed_summary"][seed]
+    readings = []
+    for f in sorted(data_dir.glob("g2_flight_captures_*_summary.json")):
+        s = json.loads(f.read_text())
+        rt, pt = s["results"][RECOMMENDED + "_rt"], s["results"][RECOMMENDED + "_pt"]
+        readings.append({"record": f.name.replace("_summary.json", ""), "date": s["created_utc"][:10], "resize": s["img"], "captures": s["n_captures"],
+                         "rt": round(rt["mIoU_core"], 4), "pt": round(pt["mIoU_core"], 4),
+                         "rtCi": [round(rt["ci_core"]["lo"], 4), round(rt["ci_core"]["hi"], 4)], "ptCi": [round(pt["ci_core"]["lo"], 4), round(pt["ci_core"]["hi"], 4)],
+                         "perClass": {c: {"rt": rt["per_class_IoU"].get(c), "pt": pt["per_class_IoU"].get(c)} for c in CLASSES},
+                         "dark": {c: {"rt": (s.get("dark_pixel_share", {}).get("rt", {}) or {}).get(c), "pt": (s.get("dark_pixel_share", {}).get("pt", {}) or {}).get(c)} for c in CLASSES},
+                         "models": [{"name": m, "rt": round(s["results"][m + "_rt"]["mIoU_core"], 4), "pt": round(s["results"][m + "_pt"]["mIoU_core"], 4)} for m in s["models"]]})
+    readings.sort(key=lambda r: (r["date"], r["record"]))
+    return {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "release": release["release_id"], "checkpoint": RECOMMENDED,
+            "classes": list(CLASSES), "core": list(CORE), "testCore": round(test["mIoU_core"], 4), "testPerClass": {c: test["per_class_IoU"].get(c) for c in CLASSES},
+            "latest": readings[-1] if readings else None, "previous": readings[-2] if len(readings) > 1 else None, "readings": readings}
+
+def export_live():
+    return {"generated": None, "note": "Written by the publisher job on the workstation; until then the page shows nothing live.",
+            "phase4": None, "queue": [], "verdicts": [], "claims": {}}
+
+if __name__ == "__main__":
+    md, data, out = sys.argv[1:4]
+    out = Path(out); out.mkdir(parents=True, exist_ok=True)
+    roadmap = export_roadmap(Path(md).read_text()); scores = export_scores(data)
+    (out / "roadmap.json").write_text(json.dumps(roadmap, indent=1)); (out / "scores.json").write_text(json.dumps(scores, indent=1))
+    live = out / "live.json"
+    if not live.exists(): live.write_text(json.dumps(export_live(), indent=1))
+    ncards = sum(len(s["cards"]) for s in roadmap["stages"])
+    print(f"wrote {out}/roadmap.json ({len(roadmap['stages'])} stages, {ncards} cards), scores.json ({len(scores['readings'])} readings), live.json")

@@ -1,0 +1,41 @@
+export type Token =
+  | { t: "text"; v: string }
+  | { t: "strong"; v: string }
+  | { t: "em"; v: string }
+  | { t: "code"; v: string }
+  | { t: "path"; kind: "repo" | "box" | "branch"; full: string; url: string }
+  | { t: "issue"; n: number; url: string }
+  | { t: "card"; id: string };
+
+export interface Item { label: string | null; tokens: Token[]; ordered: boolean; items?: Item[] }
+export type Block =
+  | { kind: "para"; label: string | null; tokens: Token[] }
+  | { kind: "list"; items: Item[] }
+  | { kind: "table"; head: Token[][]; rows: Token[][][] }
+  | { kind: "code"; text: string };
+
+export type CardState = "go" | "wait" | "done" | "note";
+export interface Card {
+  id: string; title: Token[]; titleText: string; states: Token[][]; state: CardState; gist: string;
+  deps: string[]; unblocks: string[]; unblocksStage: number[]; groups: string[]; stage: number; body: Block[]; searchText: string;
+}
+export interface Stage { num: number; title: Token[]; short: string; hue: number; qas: { q: string; tokens: Token[] }[]; solid: Block[]; cards: Card[] }
+export interface Roadmap {
+  generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
+  where: { current: number; note: Token[] }; problem: { steps: { n: number; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
+  loop: Block[]; gap: Block[]; exchange: Block[]; board: Block[]; stages: Stage[];
+}
+
+export interface Reading {
+  record: string; date: string; resize: string; captures: number; rt: number; pt: number; rtCi: [number, number]; ptCi: [number, number];
+  perClass: Record<string, { rt: number | null; pt: number | null }>; dark: Record<string, { rt: number | null; pt: number | null }>;
+  models: { name: string; rt: number; pt: number }[];
+}
+export interface Scores {
+  generated: string; release: string; checkpoint: string; classes: string[]; core: string[]; testCore: number;
+  testPerClass: Record<string, number | null>; latest: Reading | null; previous: Reading | null; readings: Reading[];
+}
+export interface Live {
+  generated: string | null; note?: string; phase4?: unknown; queue: { id: string; name: string; state: string; time?: string }[];
+  verdicts: { head: string; verdict: string; when: string; kind?: string }[]; claims: Record<string, string[]>;
+}
