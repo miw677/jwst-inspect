@@ -43,7 +43,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
   const ptMinusRt = latest.models.map((m) => m.pt - m.rt); const lo = Math.min(...ptMinusRt), hi = Math.max(...ptMinusRt);
   const notes: Note[] = [
     { rows: ["mirror", "sunshield"], lines: ["about half of their", "own test score"] },
-    { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ["almost never:", "unlit hot side"] },
+    { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ["almost never:", "the bus side"] },
     { rows: ["mli"], lines: [`path-traced +${fmt(lo)} to +${fmt(hi)}`, "on every checkpoint"] },
   ];
   const headline = labelled(text, "Headline"), message = labelled(text, "The bigger message"), why = labelled(text, "Why the fast render scores lower"), terms = labelled(text, "Terms"), second = labelled(text, "A second study, same direction");
