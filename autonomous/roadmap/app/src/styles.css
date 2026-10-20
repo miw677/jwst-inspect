@@ -410,3 +410,6 @@ ol.cq li::marker{color:var(--accent);font-weight:800}
 .callout.decide ol.cq li{counter-increment:q}
 .callout.decide .qtext::before{content:counter(q) ". ";color:var(--decide);font-weight:800}
 .ynfoot .small{font-size:.85rem;font-weight:400;color:var(--muted)}
+
+/* ---- phones: charts keep a readable size and scroll sideways inside their box ---- */
+@media (max-width:760px){figure{overflow-x:auto;-webkit-overflow-scrolling:touch}svg.bars{min-width:640px}figure.scorefig svg.bars{min-width:0}}

@@ -81,7 +81,7 @@ export default function App() {
         <p className="small flowhint">Five stages, the lit one is where we are. Tap a stage to open its cards; "Show every stage" lists them all.</p>
         <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />
-        {rm.stages.filter((s) => stageVisible(s.num) && !(searching && s.cards.length > 0 && !s.cards.some(matches))).map((s) => (
+        {rm.stages.filter((s) => stageVisible(s.num) && !(searching && (s.cards.length === 0 || !s.cards.some(matches)))).map((s) => (
           <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
         </section>
         {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
