@@ -60,7 +60,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
         {why && <div className="callout quiet"><span className="clabel">Why the fast render scores lower</span><div className="ctext"><Inline tokens={why} /></div></div>}
         <figure><figcaption>Share of labelled pixels that are nearly black (max RGB below 12 of 255) in our captures, per component and renderer.</figcaption>
           <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "rasterized (fast render)", cls: "rt" }, { label: "path-traced", cls: "pt" }]} /></figure>
-        <figure><figcaption>Path-traced minus real-time core score for every checkpoint Group 2 scored. All positive: small, consistent, in path tracing's favour.</figcaption>
+        <figure><figcaption>Path-traced minus fast-render core score for every checkpoint Group 2 scored. All positive: small, consistent, in path tracing's favour.</figcaption>
           <Bars rows={gaps} maxv={0.1} /></figure>
       </Fold>
     </section>

@@ -7,7 +7,7 @@
 - A path starting `autonomous/` without the jwst_code part is at the repository root, for example `autonomous/src/r2p_harness/README.md`.
 - A path starting `/data/` is on the workstation, readable by every `jwst` account unless noted.
 - `#NN` is an issue on the team repository's GitLab board. Branches on the NVIDIA fork (nvidia-harvard/jwst_inspect-autonomous on gitlab.com) are named in full.
-- "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is RT and PT frames with the camera pose per frame (the data for a model that estimates position from an image); B is RT and PT frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
+- "Option A" and "Option B" are the two image delivery formats our capture path writes (`code_explain/DASHBOARD_INTRO.md`, first paragraph): A is fast-render and path-traced frames with the camera pose per frame (the data for a model that estimates position from an image); B is the same frames with the ground-truth component mask per frame (the data for training or scoring a segmentation model). They are data formats, not workflows.
 - "Rasterized" is the group's word for the cheap render arm (the page also says "fast render"; older records say "real-time"): Isaac's real-time RTX mode, few rays plus a denoiser. "Path-traced" is the slow arm at 128 samples per pixel that follows the light fully, used as the comparison point. Same moments, two drawings; nobody grades how they look, only whether the model can still do its job on the cheap one.
 - "The floor" is the scripted brain's measured score on 100 seeds (coverage, zero safety violations, every abort completed). A learned brain "meets the floor" when it matches those numbers on seeds it never saw.
 - "Pickable today" means nothing upstream blocks the card.
@@ -21,7 +21,7 @@
 2. *The plan:* **Replace the answer key with a Group 2 model that turns the camera picture into position and pointing.** Our launcher has an empty observation socket for that model, the adapter file `interface/group2/group2_adapter.py`, built for one kind of answer: position, pointing and speed. Today the flight script refuses to use it and says why (`sbatch/run_webrtc.sh` lines 108–111).
 3. *What Group 2 built:* **A model that labels components in a picture, not one that measures position.** Group 2's segmentation model (release `scene_v2_deeplab_20261015`) says which telescope component is in each pixel. It is strong on mirror and sunshield, and its model card lists solar array, antenna and sensor as not yet supported because they are unlit in the training frames (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`).
 4. *The mismatch:* **Masks are not a position, and the first position model was only announced on 2026-10-20.** The observation socket expects position, pointing and speed (`interface/group2/group2_adapter.py`); Group 2's segmentation model answers with per-pixel component masks (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md`). No position model exists on either side; the first attempt at one, inside the PPO package, was announced on 2026-10-20 (card 1.2). Until one exists the flight script refuses the socket (`sbatch/run_webrtc.sh` lines 108–111).
-5. *What is at stake:* **Until we agree which model's output the robot flies on,** the R2P study can only measure perception, not navigation, and the three groups keep building toward different plugs. Group 2's first scores on our own flight views (below) show the loop is already turning; the valve is the missing part.
+5. *What is at stake:* **The R2P study can only measure perception, not navigation.** That stays true until we agree which model's output the robot flies on; meanwhile the three groups keep building to different interfaces. Group 2's first scores on our own flight views (below) show the loop already turning; the decision is the missing part.
 
 *What we need:* One team decision.
 
@@ -33,7 +33,7 @@
 
 How well Group 2's recommended checkpoint recognises the three core components (mirror, sunshield, bus), as a mean intersection-over-union from 0 to 1. The first column is their own test images; the other two are our flight views under each renderer. The page below draws these from Group 2's `summary.json` files, so the numbers move when they publish a new scoring record.
 
-| | Group 2's own test images | Our flight views, real-time | Our flight views, path-traced |
+| | Group 2's own test images | Our flight views, rasterized (fast render) | Our flight views, path-traced |
 | --- | --- | --- | --- |
 | Core components, recommended checkpoint (Tier 2, seed 1) | 0.84 | 0.35 | 0.38 |
 
@@ -53,7 +53,7 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *Their test images:*
 
-1. **Group 2's own dataset.** About 10,000 rendered frames of the scene from Group 2's rendering pipeline, real-time renderer, no lighting or material variation. 1,480 of them are held out as the test split (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.json`).
+1. **Group 2's own dataset.** About 10,000 rendered frames of the scene from Group 2's rendering pipeline, drawn with the fast (rasterized) renderer, no lighting or material variation. 1,480 of them are held out as the test split (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.json`).
 2. **The same world Group 2's model learned in.** The test split comes from the same renders Group 2's model was trained on, so this is the score in familiar conditions.
 3. **Why it is the bar.** Group 2's own floor is 0.60 on these frames; the recommended checkpoint reaches 0.84. Our flight views are measured with the same yardstick, which is what makes the two right-hand cards comparable.
 
@@ -73,7 +73,7 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 *The bigger message:* Group 2's segmentation model was trained on Group 2's own rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
 
-*Terms:* "rasterized" is the group's name for the cheap arm: Isaac's real-time RTX renderer, which draws a frame in about 0.6 s (the page also calls it the fast render; older records say "real-time"). Strictly it ray-traces with few rays and a denoiser rather than rasterizing, but the name is the one the whole group knows. "Path-traced" is the slow arm that follows the light fully, the comparison point. Nobody is grading looks: the question is whether the model, and later the robot, can still do the job on the cheap render. Path-traced is the expensive reference at 128 samples per pixel (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Both ray-trace. Group 2's model saw neither: it was trained on Group 2's own renders.
+*Terms:* "rasterized" is the group's name for the cheap arm: Isaac's real-time RTX renderer, about 0.6 s a frame (the page also calls it the fast render; older records say "real-time"). Strictly it ray-traces with few rays and a denoiser rather than rasterizing, but the name is the one the whole group knows. "Path-traced" is the slow arm, 128 samples per pixel, about 9.7 s a frame, used as the comparison point (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`). Nobody is grading looks: the question is whether the model, and later the robot, can still do the job on the cheap render. Group 2's model was trained on Group 2's own renders, so both of our arms are new to it.
 
 *A second study, same direction:* the PPO package's report of 2026-10-20 trained fresh recognisers of its own, one per renderer, on its own renders (65 training and 20 test views, two runs). Training on path-traced images raised core recognition on path-traced tests from 16.5 % to 33.2 %, and swapping the input renderer on a fixed route changed 9 to 30 of 127 proposed actions. Different model, different renders, same lesson: train in the world you fly in.
 
@@ -83,24 +83,17 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 **Where we are:** Stage 2. Stages 0 and 1 have working pieces to finish; Stage 2 is the decision that lets Stage 3 start.
 
-1. **We fly and record.** The inspector flies its missions; we keep the trajectory and every camera frame, real-time and path-traced, with the true masks.
+1. **We fly and record.** The inspector flies its missions; we keep the trajectory and every camera frame, fast-render and path-traced, with the true masks.
 2. **Group 2 trains a recogniser on our frames.** When the scene itself defeats recognition (lighting, materials), Group 1 fixes the scene.
 3. **Group 2's model comes back and we plug it in.** Its output replaces the simulator's perfect answers in the robot's observation. This joint is missing today (Stage 2).
-4. **We fly the same missions under both renderers.** Cheap real-time and expensive path-traced, same seeds, same settings.
+4. **We fly the same missions under both renderers.** The cheap rasterized render and the slow path-traced one, same seeds, same settings.
 5. **The difference in behaviour is the R2P result.** Coverage, safety and abort rates per renderer, and the gap between them.
 6. **Failures go back to Group 2.** The frames where Group 2's model was wrong, by component, renderer and view; they retrain; we go round again.
 
-```
-Stage 0  solid ground      Stage 1  basics (us alone)      Stage 2  the hinge        Stage 3  the loop            Stage 4  close
-scripted flights, gate,    BC to its floor; PPO merged;    decide what the robot     R2P pilot with real          freezes Nov 6 / 13,
-qualification, scenes,     one paired attempt → matrix;    sees; get Group 2's       perception; failures back    full evaluation,
-constraints, regional,     dashboard + CLI as the face;    loading code; wire the    to Group 2 and Group 1;      report, release
-deliveries, datasets       close the constraints set       model in; score it RT/PT  learned adaptive policy
-```
 
 ## Which brain flies the missions
 
-Every mission needs a brain: the policy that looks at what the robot knows and picks the next move. The renderers, Group 2's model and the harness are about what the brain sees and how we measure it. The brain itself is a separate dial on steps 1, 4 and 5 of the loop. Three drivers, one car.
+Every mission needs a brain: the policy that looks at what the robot knows and picks the next move. The renderers, Group 2's model and the R2P harness are about what the brain sees and how we measure it. The brain itself is a separate dial on steps 1, 4 and 5 of the loop. Three drivers, one car.
 
 *Scripted:* hand-written rules: survey directionally, visit the eight components, keep the standoff, abort on a fault. The driver who follows a written route. Measured on 100 seeds by the gate (`autonomous/controllers/scripted_controller.py`); it is the floor every other brain is judged against. State: working; reproduced on the final head on 2026-10-20, the baseline of record.
 
@@ -118,8 +111,8 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - A scripted inspector that flies three scenes (JWST, Roman, solar) and completes its missions and aborts: `autonomous/controllers/scripted_controller.py`, scenes in `interface/group1/group1_adapter.py` (`GROUP1_SCENE_FILES`).
 - A qualification tool that re-flies the whole gate and every smoke before a merge: `launchers/run_qualify.py`, guide `qualify/README.md`. Latest full result on `main`: `/data/groups/autonomous/runs/qualify/8f0e083/` (`summary.md`, `latest.json`, one folder per smoke). The reference it compares against: `/data/groups/autonomous/runs/qualify/3ad89ae/summary.md` (GREEN, 2,758 tests, 2026-10-16). On 2026-10-20 the final head `8f0e083` reproduced that baseline block by block: full gate GREEN with every smoke, the eight capability campaigns and all nine regional campaigns identical to their first measurements, the three trajectory datasets GREEN, the dense capture complete at 800 of 800 pairs; the BC pipeline was the last block still running.
 - Operational constraints measured as campaigns (valves, delays, Clohessy-Wiltshire motion, propellant saver, coasting, close-up, all constraints with valves): code in `autonomous/environment/thruster_actuation.py` and `interface/run_config.py`; results in `/data/groups/autonomous/runs/qualify/8f0e083_campaign-<name>/`.
-- Regional (per-component) inspection, eight families: `SEGMENT_NBV.md`, `autonomous/environment/segment_nbv_planner.py`; regional campaigns under `/data/groups/autonomous/runs/qualify/<head>_campaign-segment-<region>/` (Phase 4 blocks 4–6 are filling these for `8f0e083` tonight).
-- Data for Group 2: image deliveries A and B and the U2 trajectory package, `interface/group2/GROUP2_DELIVERIES.md` (section "Run it yourself from the shared clone"); ready-made trajectory datasets for all three scenes, `/data/groups/autonomous/runs/datasets/README.md`. Group 2 has already run the capture path from their own account: `/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/HANDOFF.txt` (five flights, 1,100 RT/PT pairs with masks).
+- Regional (per-component) inspection, eight families: `SEGMENT_NBV.md`, `autonomous/environment/segment_nbv_planner.py`; regional campaigns under `/data/groups/autonomous/runs/qualify/8f0e083_campaign-segment-<region>/` (all nine measured on 2026-10-19 and 10-20).
+- Data for Group 2: image deliveries A and B and the U2 trajectory package, `interface/group2/GROUP2_DELIVERIES.md` (section "Run it yourself from the shared clone"); ready-made trajectory datasets for all three scenes, `/data/groups/autonomous/runs/datasets/README.md`. Group 2 has already run the capture path from their own account: `/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/HANDOFF.txt` (five flights, 1,100 pairs of fast-render and path-traced frames with masks).
 - The face of the project: the dashboard and the CLI, `code_explain/DASHBOARD_INTRO.md`, `HOW_TO_USE.md`, `interface/dashboard/README.md`. The CLI is flown by the capture smoke in every level-3 qualification (`/data/groups/autonomous/runs/qualify/8f0e083/smoke-capture/`).
 - Guides for people and agents: `AGENTS.md`, `code_explain/WHERE_TO_LOOK_AI_read.md`, `code_explain/EXECUTION_FLOW_AI_read.md`. Rule since 2026-10-19: every merge request carries its guide updates.
 
@@ -135,7 +128,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 *How we iterate:* each card ends with a published artifact (a checkpoint, a campaign folder, a decision line) and a qualification smoke that keeps it honest afterwards.
 
 ### Card 1.1 — Train the BC student until it matches the scripted floor · pickable today
-- *Have:* `launchers/run_bc_workflow.py`; stages `optimize, collect, train, dagger, validate` in `autonomous/behavior_cloning/workflow.py`; stage code `autonomous/behavior_cloning/p1_automl_search.py` … `p5_validate_flight.py`; branches `hzhang/bc_measurement_topk` and `hzhang/bc_gpu_checkpoints` on the team repository. The pipeline's first full run on `main` is Phase 4 block 8 tonight; the validate stage has stopped at its own 19-minute self-sized limit on every run so far (the per-stage episode counts live in `autonomous/behavior_cloning/flight_cases.py`).
+- *Have:* `launchers/run_bc_workflow.py`; stages `optimize, collect, train, dagger, validate` in `autonomous/behavior_cloning/workflow.py`; stage code `autonomous/behavior_cloning/p1_automl_search.py` … `p5_validate_flight.py`; branches `hzhang/bc_measurement_topk` and `hzhang/bc_gpu_checkpoints` on the team repository. The pipeline's first full run on `main` is Phase 4 block 8 (2026-10-20); the validate stage has stopped at its own 19-minute self-sized limit on every run so far (the per-stage episode counts live in `autonomous/behavior_cloning/flight_cases.py`).
 - *Missing:* F.4 train (#34), F.5 evaluate against the scripted floor on held-out seeds (#35), F.6 iterate (#36), F.7 publish the checkpoint (#37). Milestone F was due 2026-10-19.
 - *Iterate:* fix the validate sizing → one full pipeline run → held-out evaluation → publish → we add a BC playback smoke to the qualification tool so the checkpoint is re-flown on every merge.
 
@@ -147,9 +140,9 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Iterate:* access to the team repository for the branch's author (a Maintainer grants it) → merge request → qualify → the dashboard plays the published checkpoint.
 
 ### Card 1.3 — From one paired attempt to the pilot matrix · pickable today
-- *Have:* harness v1.2, `autonomous/src/r2p_harness/README.md` (plain tour: `autonomous/src/r2p_harness/FOR_HUMANS.md`); one validated pair published, `/data/groups/autonomous/runs/g3-08_pair_r2p_20261014T003327Z_428d4455/README.md` (scripted, JWST, seed 50, nine checks pass); render cost measured, `/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md` (path tracing about 9.7 s per frame against 0.6 s real-time); a resumable campaign runner, `launchers/run_r2p_campaign.py` and `autonomous/evaluation/r2p_campaign.py`; a proposed matrix, `autonomous/evaluation/sweeps/r2p_pilot_v1.json` (policy × renderer, 100 episodes per cell, "not yet agreed with the G3-09 owners").
+- *Have:* harness v1.2, `autonomous/src/r2p_harness/README.md` (plain tour: `autonomous/src/r2p_harness/FOR_HUMANS.md`); one validated pair published, `/data/groups/autonomous/runs/g3-08_pair_r2p_20261014T003327Z_428d4455/README.md` (scripted, JWST, seed 50, nine checks pass); render cost measured, `/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md` (path tracing about 9.7 s per frame against 0.6 s for the fast render); a resumable campaign runner, `launchers/run_r2p_campaign.py` and `autonomous/evaluation/r2p_campaign.py`; a proposed matrix, `autonomous/evaluation/sweeps/r2p_pilot_v1.json` (policy × renderer, 100 episodes per cell, "not yet agreed with the G3-09 owners").
 - *Missing:* the R2P harness's `closed_loop` mode is refused "until a policy that consumes images exists" (README section 1), so today a campaign measures images and cost, not behaviour; H.2 render settings with Group 1 (#45). Board hygiene: H.1 (#44) and H.7 (#50) look complete by this evidence and should be closed or re-worded.
-- *Iterate:* dry-run the campaign runner on the proposed matrix with the scripted policy → publish the folder → that is Group 2's paired RT/PT image set at scale, and the dress rehearsal for Stage 3.
+- *Iterate:* dry-run the campaign runner on the proposed matrix with the scripted policy → publish the folder → that is Group 2's paired fast-render and path-traced image set at scale, and the dress rehearsal for Stage 3.
 
 ### Card 1.4 — The dashboard and CLI as the face of the project · pickable today
 - *Have:* every scene, delivery option, regional mode and policy family is in the dashboard (`interface/dashboard/dashboard_static/index.html`, policies under `interface/dashboard/dashboard_policy/`); the CLI (`interface/cli_runtime.py`) is flown on every level-3 run; unit tests `tests/interface/dashboard/`. A streamed session now finishes its deliverables before closing (merged 2026-10-19, `code_explain/DASHBOARD_INTRO.md`, "Close session").
@@ -165,15 +158,15 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 ## Stage 2 — The hinge: connecting Group 2's model to our robot
 
-*What we have:* an empty socket in our launcher; Group 2's trained model; a third version of the idea on the fork, outside the shared code. Three pieces, no agreement.
+*What we have:* an empty observation socket in our launcher; Group 2's segmentation model; the PPO package's own recogniser on the fork, outside the shared code. Three pieces, no agreement.
 *What is missing:* the agreement on what goes into the observation socket, Group 2's loading code, the wiring, and the first scores of Group 2's model on our flight views.
-*Give and receive:* we need from Group 2 the loading module and their RT-versus-PT scores; we give Group 2 paired images at scale and the frames where Group 2's model fails. Group 1 holds the lighting fix that makes three components visible at all.
+*Give and receive:* we need from Group 2 the loading module and their fast-render-versus-path-traced scores; we give Group 2 paired images at scale and the frames where Group 2's model fails. Group 1 holds the lighting change that would light the three components that are dark in the training frames today.
 *How we iterate:* decide → wire → fly the same seeds under both renderers → the coverage gap is the first real R2P number → failures back to Group 2 → retrain → repeat.
 
 ### Card 2.1 — Decide what the robot sees · pickable today · a team decision with Group 2 in the room · blocks every Stage 3 card
 - *Have:* the robot reads perfect simulator state: `launchers/run_autonomous.py` line 41, `OBSERVATION_SOURCES = ("truth",)`. The observation socket for a Group 2 model is refused on purpose: `sbatch/run_webrtc.sh` lines 108–111 ("Group 2 has not published a compatible target-relative state model"). What the socket was written to accept is a full state (position, quaternion, velocities): `interface/group2/group2_adapter.py` (`STATE_COMPONENT_SIZES`). The R2P harness says the same: `autonomous/src/r2p_harness/README.md` section 1, closed loop refused until a policy consumes images.
-- *What Group 2 built instead:* a model that labels every pixel as one of nine classes (background plus our eight component families): `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md` and `release.json` (Tier 2, recommended seed 1, 44–48 ms per 1920×1080 frame on one GPU shard; trained on real-time renders only; solar array, antenna and sensor unsupported because unlit; do not run on Roman). Tier 1 from-scratch model: `/data/groups/benchmark/records/g2_v2_unet_recipe_17717/`. Where Group 2's model fails by view angle: `/data/groups/benchmark/records/g2_v2_coverage_report_14891/g2_v2_coverage_report.html`.
-- *What the fork branch built:* its own ten-class segmentation model feeding predicted masks into a PPO policy's input, outside the shared runtime: fork branch `ccoffrant/ppo-unet-source-wrapup-20261018`, files `autonomous/interface/ppo_unet_campaign/perception-contract.json` and `autonomous/docs/ppo_unet_campaign/perception.md`. Its own limits section: the mask input changed none of the 127 chosen actions; both renderers he compared are path tracers.
+- *What Group 2's package provides:* a model that labels every pixel as one of nine classes (background plus our eight component families): `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/model_card.md` and `release.json` (Tier 2, recommended seed 1, 44–48 ms per 1920×1080 frame on one GPU shard; trained on fast renders only; its model card lists solar array, antenna and sensor as not yet supported because they are unlit in its training frames, and asks that it not be run on Roman). Tier 1 from-scratch model: `/data/groups/benchmark/records/g2_v2_unet_recipe_17717/`. Group 2's own view-angle diagnostics: `/data/groups/benchmark/records/g2_v2_coverage_report_14891/g2_v2_coverage_report.html`.
+- *What the fork branch built:* its own ten-class segmentation model feeding predicted masks into a PPO policy's input, outside the shared runtime: fork branch `ccoffrant/ppo-unet-source-wrapup-20261018`, files `autonomous/interface/ppo_unet_campaign/perception-contract.json` and `autonomous/docs/ppo_unet_campaign/perception.md`. Its own limits section: the mask input changed none of the 127 chosen actions; both renderers it compared are path tracers.
 - *Missing:* the decision, which is three yes-or-no questions: (1) is image-to-pose the team's closed loop, built to `interface/group2/group2_adapter.py` with velocities from the truth for now; (2) do we also build masks-in-the-loop as the cheaper closed loop; (3) which of them is the result we promise by November 13. The resolutions, in code terms:
   1. **Open loop only.** Change nothing in the flight code; Group 2 keeps scoring masks on our saved pictures (card 2.4). Cost zero, already working. R2P stays a statement about recognition, never about navigation.
   2. **Masks in the loop.** Keep the truth for position. Add an estimator that takes the predicted mask and the true pose and works out which surfaces were seen, and let the regional planner plan on that instead of its ray cast. Coverage is geometric today, so this is a new module of a few days, plus wiring Group 2's model into the capture step and a smoke test. The cheapest closed loop, because every input exists; it needs Group 2's loading module (card 2.2).
@@ -187,14 +180,14 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Iterate:* module arrives → a five-line load-and-predict check on one of their own Option B frames (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/step_<n>/rgb_rt.png` against `semantic_segmentation.png`) → done.
 
 ### Card 2.3 — Wire the chosen model behind the observation socket · blocked by 2.1 and 2.2
-- *Have:* the adapter and reader scaffolding, `interface/group2/group2_adapter.py`, `interface/group2/group2_reader.py`; the capture path that already writes RT and PT frames with ground-truth masks at a cadence (`interface/group2/capture_delivery.py`); the R2P harness's truth-firewall check that will catch a leak of oracle state (`autonomous/src/r2p_harness/README.md` section 8).
+- *Have:* the adapter and reader scaffolding, `interface/group2/group2_adapter.py`, `interface/group2/group2_reader.py`; the capture path that already writes fast-render and path-traced frames with ground-truth masks at a cadence (`interface/group2/capture_delivery.py`); the R2P harness's truth-firewall check that will catch a leak of oracle state (`autonomous/src/r2p_harness/README.md` section 8).
 - *Missing:* a new observation source value, the call to Group 2's model at capture cadence, the predicted mask stored beside the ground-truth mask in the capture archive, a qualification smoke that flies it, and guide updates.
 - *Iterate:* a stub first (ground-truth masks with noise, no model) so the plumbing is tested → Group 2's frozen checkpoint → the R2P harness's `closed_loop` mode can be switched on.
 
-### Card 2.4 — Score Group 2's model on our flight views, real-time against path-traced · done by Group 2 on 2026-10-19 · the first open-loop R2P evidence
-- *Have:* Group 2 flew five Option B flights with our CLI (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/`, 1,100 RT/PT pairs with masks) and scored all six frozen checkpoints on them the same morning: `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` (frames resized to 1920×1080) and `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md` (1920×1600, closer to our 2464×2056 aspect). Per-capture statistics in `per_capture_stats.npz` beside each report.
-- *What the numbers say (both resizes agree):* on our flight views the recommended Tier 2 checkpoint scores core mIoU 0.35–0.36 on RT and 0.38–0.39 on PT, against 0.84 on Group 2's own test split. Mirror and sunshield hold at 0.45–0.65; bus collapses to about 0.00; the smaller Tier 1 model does slightly better than Tier 2 here. Path-traced frames score 0.03–0.04 higher than real-time frames on every checkpoint, and the report's dark-pixel table points at why: in our RT frames 19 % of sunshield pixels are nearly black against under 1 % in PT.
-- *What it means:* Group 2's model does not transfer from its own rendered dataset to our flight views yet, and the renderer gap on our views is real, small and in PT's favour. That is exactly the feedback the loop is for: our views and lighting are what Group 2 should train on next (card 3.2), and our RT lighting is a question for Group 1 (card 2.6).
+### Card 2.4 — Score Group 2's model on our flight views, rasterized against path-traced · done by Group 2 on 2026-10-19 · the first open-loop R2P evidence
+- *Have:* Group 2 flew five Option B flights with our CLI (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/`, 1,100 pairs of fast-render and path-traced frames with masks) and scored all six frozen checkpoints on them the same morning: `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` (frames resized to 1920×1080) and `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md` (1920×1600, closer to our 2464×2056 aspect). Per-capture statistics in `per_capture_stats.npz` beside each report.
+- *What the numbers say (both resizes agree):* on our flight views the recommended Tier 2 checkpoint scores core mIoU 0.35–0.36 on the fast render and 0.38–0.39 on path-traced, against 0.84 on Group 2's own test split. Mirror and sunshield hold at 0.45–0.65; bus collapses to about 0.00; the smaller Tier 1 model does slightly better than Tier 2 here. Path-traced frames score 0.03–0.04 higher than fast-render frames on every checkpoint, and the report's dark-pixel table points at why: in our fast-render frames 19 % of sunshield pixels are nearly black against under 1 % in path-traced.
+- *What it means:* Group 2's model does not transfer from its own rendered dataset to our flight views yet, and the renderer gap on our views is real, small and in path tracing's favour. That is exactly the feedback the loop is for: our views and lighting are what Group 2 should train on next (card 3.2), and the lighting in our fast-render frames is a question for Group 1 (card 2.6).
 - *Missing:* nothing on this card. Our own 800-pair dense reference can be added when the pool allows.
 
 ### Card 2.5 — Bring the fork's PPO + U-Net package into the team repository · blocked by repository access
@@ -203,7 +196,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Iterate:* access → request → level-1 qualification (no shared files touched) → merge → the roadmap links to it as the record of the demo.
 
 ### Card 2.6 — What we need from Group 1
-- The sun vector and lighting fix that leaves solar array, antenna and sensor unlit in nearly every frame (Group 2's model card, "Known limitations"; Group 2 says Group 1 is investigating).
+- The sun-vector and lighting change for the training frames, in which solar array, antenna and sensor are unlit in nearly every frame (Group 2's model card, "Known limitations", notes that Group 1 is looking into it).
 - The render-settings convention for paired runs, H.2 (#45).
 - An answer on the valve profile against the episode budget (card 1.5).
 
@@ -211,7 +204,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 ## Stage 3 — The loop itself (needs Stage 2)
 
-*What we have:* every instrument: harness, campaign runner, qualification, deliveries, datasets, three scenes.
+*What we have:* every instrument: the R2P harness, the campaign runner, the qualification tool, the deliveries, the datasets, three scenes.
 *What is missing:* a policy that consumes perception, so that the renderer can change behaviour; the pilot run; the feedback path to Group 2 as a routine.
 *Give and receive:* we give Group 2 failure frames by component, renderer and view angle; we receive retrained checkpoints; Group 1 receives scene findings (lighting, materials) that the failures expose.
 *How we iterate:* pilot → rank what matters → retrain → re-fly → freeze for the full evaluation.
@@ -221,7 +214,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Missing:* I.1 policies (#51; scripted now, BC when 1.1 publishes), I.2 matrix agreed (#52), I.3 run (#53), I.4 bootstrap confidence-interval method signed off (#54, waiting since 2026-10-15), I.6 rank dimensions for the full evaluation (#56); the sponsor's evaluation criteria, requested and not answered.
 
 ### Card 3.2 — Failures back to Group 2 and Group 1, as a routine · pickable once 2.4 delivers scores
-- *Have:* capture archives that hold RT, PT and ground-truth masks per step; Group 2's own view-angle diagnostics (`g2_v2_coverage_report_14891`) showing rear-low views collapse.
+- *Have:* capture archives that hold fast-render and path-traced frames and ground-truth masks per step; Group 2's own view-angle diagnostics (`g2_v2_coverage_report_14891`) showing where recognition drops in rear-low views.
 - *Missing:* a small script that, from a flight archive plus predicted masks, lists the frames where the prediction and the ground truth disagree by component, renderer and view bin, and writes them to a folder Group 2 can read. Then a cadence (weekly) for sending it.
 
 ### Card 3.3 — Learned policies on perception (PPO estimated-state track, G3-19 adaptive inspection) · blocked by 2.3 and 1.1 or 1.2
@@ -257,13 +250,13 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 | --- | --- | --- | --- |
 | Group 3 → Group 2 | Trajectory datasets, three scenes | `/data/groups/autonomous/runs/datasets/README.md` | delivered |
 | Group 3 → Group 2 | Image deliveries A/B with masks, self-service | `interface/group2/GROUP2_DELIVERIES.md`; their run `/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/` | working from their account |
-| Group 3 → Group 2 | Paired RT/PT images at pilot scale | card 1.3 | one pair published |
+| Group 3 → Group 2 | Paired fast-render and path-traced images at pilot scale | card 1.3 | one pair published |
 | Group 3 → Group 2 | Failure frames by component, renderer, view | card 3.2 | not built |
 | Group 2 → Group 3 | Segmentation model package | `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/` | delivered 2026-10-16 |
 | Group 2 → Group 3 | Loading module `observation_adapter.py` | nowhere we can read | missing, asked |
-| Group 2 → Group 3 | RT-versus-PT scores on our flight views | `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` | delivered 2026-10-19 |
+| Group 2 → Group 3 | Fast-render-versus-path-traced scores on our flight views | `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` | delivered 2026-10-19 |
 | Group 2 → Group 3 | Temporal-fault fixture (U2) | #71 | sign-off pending |
-| Group 1 → Group 2, 3 | Lighting fix for hot-side components | Group 2 model card, "Known limitations" | investigating |
+| Group 1 → Group 2, 3 | Lighting change for the hot-side components | Group 2 model card, "Known limitations" | investigating |
 | Group 1 → Group 3 | Render-settings convention (H.2) | #45 | open |
 | Group 3 → Group 1, sponsor | Valve-profile question | card 1.5 | not yet asked |
 

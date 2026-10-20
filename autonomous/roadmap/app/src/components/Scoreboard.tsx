@@ -56,13 +56,13 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
       <Fold summary={`About the score, its tiers, and every reading so far (${scores.readings.length})`}>
         <div className="qas about">
           <div className="qa"><div className="q">What it measures</div><div className="a">How well Group 2's recommended checkpoint recognises mirror, sunshield and bus, as mean intersection-over-union from 0 to 1. Checkpoint <code>{scores.checkpoint}</code>, release <code>{scores.release}</code>.</div></div>
-          <div className="qa"><div className="q">Where the numbers come from</div><div className="a">Left: their own 1,480-frame test split. Right two: the same checkpoint on {latest.captures.toLocaleString()} RT/PT pairs flown with our CLI. 95 % intervals {fmt(latest.rtCi[0])}–{fmt(latest.rtCi[1])} and {fmt(latest.ptCi[0])}–{fmt(latest.ptCi[1])}.</div></div>
+          <div className="qa"><div className="q">Where the numbers come from</div><div className="a">Left: their own 1,480-frame test split. Right two: the same checkpoint on {latest.captures.toLocaleString()} pairs of fast-render and path-traced frames flown with our CLI. 95 % intervals {fmt(latest.rtCi[0])}–{fmt(latest.rtCi[1])} and {fmt(latest.ptCi[0])}–{fmt(latest.ptCi[1])}.</div></div>
           <div className="qa"><div className="q">What we want</div><div className="a">The two right-hand numbers climbing toward the left one as Group 2 trains on our frames.</div></div>
           <div className="qa"><div className="q">How it updates</div><div className="a">The page re-reads <code>data/scores.json</code> every five minutes. Drop Group 2's newest <code>summary.json</code> into <code>data/</code> and push.</div></div>
         </div>
         <div className="tierlegend">{TIER_BOUNDS.map((b) => <span key={b.tier} className={`tier-${b.tier}`}><i />{TIER_NAME[b.tier]} from {b.from.toFixed(2)}</span>)}</div>
         <div className="tablewrap"><table>
-          <thead><tr><th>Date</th><th>Record</th><th>Resize</th><th>RT core</th><th>PT core</th></tr></thead>
+          <thead><tr><th>Date</th><th>Record</th><th>Resize</th><th>Fast-render core</th><th>Path-traced core</th></tr></thead>
           <tbody>{[...scores.readings].reverse().map((r) => (<tr key={r.record}><td>{r.date}</td><td><PathChip kind="box" full={`/data/groups/benchmark/records/${r.record}/`} url="" /></td><td>{r.resize}</td><td>{fmt(r.rt)}</td><td>{fmt(r.pt)}</td></tr>))}</tbody>
         </table></div>
       </Fold>
