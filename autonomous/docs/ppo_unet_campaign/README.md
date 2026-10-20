@@ -79,3 +79,7 @@ This branch is in the sponsor-side `nvidia-harvard/jwst_inspect-autonomous` proj
 It has not been merged into `main` or the Group 3 repository of record.
 The source is organized as a research package; it does not change the shared
 dashboard/runtime or its qualification baseline. See [publication notes](publication.md).
+
+## Historical experiment storage
+
+The local working project has been reduced by archiving historical bulk data. See the [storage and recovery guide](storage/README.md) for retained working files, archive locations and the exact recovery catalog. The scientific results and published report/video are unchanged.
