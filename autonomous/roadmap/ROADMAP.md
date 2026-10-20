@@ -101,7 +101,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 *PPO:* a student that learned by trial and error: fly, get scored on coverage and safety, adjust, repeat (`autonomous/ppo/campaign.py`). Its purpose is to beat the floor, or to handle what rules cannot, like choosing where to look next. Its author already feeds predicted masks into its input and has announced image-estimated position as the next step. State: first end-to-end report 2026-10-20; on the fork, not on main; code push announced, card 1.2.
 
-*Why the brain matters for R2P:* the pilot's matrix is brain × renderer: the same seeds flown by each brain under both renderers. A learned brain is what makes the renderer matter, because it is the brain that would read the camera instead of the answer key. That is Stage 2.
+*Why the brain matters for R2P:* The R2P pilot flies the same missions twice, once under each renderer, and compares what the robot did. If the brain reads the simulator's true numbers, the picture never reaches it, so changing the renderer cannot change anything it does: the gap is zero by construction. Only a brain that takes something from the picture, Group 2's masks or an estimated position, can be affected by the renderer. That is why the Stage 2 decision comes before the pilot: it decides whether the pilot can measure navigation at all.
 
 ---
 
