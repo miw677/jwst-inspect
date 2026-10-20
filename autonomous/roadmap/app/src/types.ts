@@ -3,7 +3,7 @@ export type Token =
   | { t: "strong"; v: string }
   | { t: "em"; v: string }
   | { t: "code"; v: string }
-  | { t: "path"; kind: "repo" | "box" | "branch"; full: string; url: string }
+  | { t: "path"; kind: "repo" | "box" | "branch" | "fork"; full: string; url: string; branch?: string; missing?: boolean }
   | { t: "issue"; n: number; url: string }
   | { t: "card"; id: string };
 

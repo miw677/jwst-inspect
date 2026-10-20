@@ -8,7 +8,7 @@ export function ExchangeLanes({ blocks }: { blocks: Block[] }) {
   const table = blocks.find((b) => b.kind === "table");
   if (!table || table.kind !== "table") return null;
   const rows = table.rows.map((r) => { const dir = text(r[0]); const from3 = dir.startsWith("Group 3");
-    return { dir, from3, lane: /^Group 1/.test(dir) || /→ Group 1/.test(dir) ? "g1" : "g2", what: r[1], where: r[2], state: r[3] }; });
+    return { dir, from3, lane: /Group 1/.test(dir) ? "g1" : "g2", what: r[1], where: r[2], state: r[3] }; });
   const lane = (key: "g1" | "g2", title: string) => (
     <div className={`lane ${key}`}>
       <h3>{title}</h3>
@@ -20,7 +20,7 @@ export function ExchangeLanes({ blocks }: { blocks: Block[] }) {
     </div>);
   return (
     <div className="lanes">
-      {lane("g1", "Group 1 · scenes and lighting")}
+      {lane("g1", "Group 1 · scenes and lighting, through Group 2")}
       <div className="lane us"><h3>Group 3 · us</h3><div className="lanekey"><span className="give"><i>←&nbsp;→</i>we give</span><span className="need"><i>→&nbsp;←</i>we need</span></div></div>
       {lane("g2", "Group 2 · perception")}
     </div>);

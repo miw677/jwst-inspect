@@ -24,6 +24,49 @@ RECOMMENDED = "tier2_seed1"
 STAGE_HUES = {0: 205, 1: 170, 2: 82, 3: 45, 4: 300}
 STAGE_TIERS = {0: "gray", 1: "white", 2: "green", 3: "blue", 4: "purple"}   # loot tiers; orange is the finished loop
 
+# Paths that exist only on a fork branch (not merged anywhere): key = folder name, value = branch
+FORK_BRANCH_DIRS = {"ppo_unet_campaign": "ccoffrant/ppo-unet-source-wrapup-20261018"}
+JWST = "autonomous/src/jwst_code/"
+MISSING_PATHS = []
+
+def _git_tree():
+    """File and folder listing of the repository (origin/main when fetched, else HEAD), or None without git."""
+    here = Path(__file__).resolve().parent
+    try:
+        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=here, capture_output=True, text=True, check=True).stdout.strip()
+    except Exception:
+        return None
+    for ref in ("origin/main", "HEAD"):
+        r = subprocess.run(["git", "ls-tree", "-r", "--name-only", "--full-tree", ref], cwd=root, capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip():
+            files = set(r.stdout.split("\n")); files.discard("")
+            dirs = set()
+            for f in files:
+                parts = f.split("/")
+                for i in range(1, len(parts)): dirs.add("/".join(parts[:i]))
+            return {"ref": ref, "files": files, "dirs": dirs}
+    return None
+
+TREE = _git_tree()
+
+def resolve_repo(text):
+    """A repository path as written in the words -> (full path, kind, url, branch), checked against the real tree.
+    Tries the path as written, then under the jwst_code package (which has its own autonomous/ folder)."""
+    isdir = text.endswith("/"); t = text.rstrip("/")
+    for key, branch in FORK_BRANCH_DIRS.items():
+        if key in t:
+            return t + ("/" if isdir else ""), "fork", f"{FORK}/-/{'tree' if isdir else 'blob'}/{branch}/{t}", branch
+    cands = [JWST + t, t] if t in TOP_LEVEL else [t, JWST + t]
+    if TREE:
+        for c in cands:
+            if c in TREE["files"] or c in TREE["dirs"]:
+                d = c in TREE["dirs"]
+                return c + ("/" if d else ""), "repo", f"{GWEN}/-/{'tree' if d else 'blob'}/main/{c}", None
+        MISSING_PATHS.append(text)
+        return None
+    rel = t if t.startswith(ROOT_PREFIXES) else JWST + t
+    return rel + ("/" if isdir else ""), "repo", f"{GWEN}/-/{'tree' if isdir else 'blob'}/main/{rel}", None
+
 # ------------------------------------------------------------------ inline tokens
 
 def code_token(text):
@@ -37,9 +80,13 @@ def code_token(text):
     if "/" not in text and text not in TOP_LEVEL:
         return {"t": "code", "v": text}
     if ("/" in text or text.endswith(PATH_EXT)) and not text.startswith("#"):
-        rel = text if text.startswith(ROOT_PREFIXES) else "autonomous/src/jwst_code/" + text
-        kind = "tree" if text.endswith("/") else "blob"
-        return {"t": "path", "kind": "repo", "full": rel, "url": f"{GWEN}/-/{kind}/main/{rel.rstrip('/')}"}
+        r = resolve_repo(text)
+        if r is None:
+            return {"t": "path", "kind": "repo", "full": text, "url": "", "missing": True}
+        full, kind, url, branch = r
+        tok = {"t": "path", "kind": kind, "full": full, "url": url}
+        if branch: tok["branch"] = branch
+        return tok
     return {"t": "code", "v": text}
 
 TEXT_RE = re.compile(r"(\*\*.+?\*\*|(?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w/])#\d{1,4}\b|\bcard \d\.\d\b)")
@@ -284,4 +331,6 @@ if __name__ == "__main__":
     live = out / "live.json"
     if not live.exists(): live.write_text(json.dumps(export_live(), indent=1))
     ncards = sum(len(s["cards"]) for s in roadmap["stages"])
+    if MISSING_PATHS:
+        print("WARNING: %d path(s) not found in the repository tree (%s): %s" % (len(set(MISSING_PATHS)), TREE["ref"] if TREE else "no git", ", ".join(sorted(set(MISSING_PATHS)))), file=sys.stderr)
     print(f"wrote {out}/roadmap.json ({len(roadmap['stages'])} stages, {ncards} cards), scores.json ({len(scores['readings'])} readings), live.json")

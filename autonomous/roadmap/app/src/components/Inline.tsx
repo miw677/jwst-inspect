@@ -13,7 +13,7 @@ export function Inline({ tokens, fullPaths = false }: { tokens: Token[]; fullPat
           case "strong": return <strong key={i}>{tk.v}</strong>;
           case "em": return <em key={i}>{tk.v}</em>;
           case "code": return <code key={i}>{tk.v}</code>;
-          case "path": return <PathChip key={i} kind={tk.kind} full={tk.full} url={tk.url} fullLabel={fullPaths} />;
+          case "path": return <PathChip key={i} kind={tk.kind} full={tk.full} url={tk.url} branch={tk.branch} missing={tk.missing} fullLabel={fullPaths} />;
           case "issue": return <a key={i} className="issue" href={tk.url} target="_blank" rel="noopener">#{tk.n}</a>;
           case "card": return (
             <a key={i} className="dep" href={`#card-${tk.id}`} data-dep={tk.id}

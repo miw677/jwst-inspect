@@ -485,3 +485,8 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 .qa .a li{margin:.45rem 0;break-inside:avoid}
 .qa .a li+li{padding-top:.45rem;border-top:1px dashed var(--line)}
 @media (max-width:760px){.qas.split{grid-template-columns:1fr}}
+
+/* ---- lane key spacing; fork-branch and unresolved paths ---- */
+.lanekey i{margin-right:.45rem}
+.pth[data-kind=fork] .pbtn code{border-style:dashed}
+.pth.missing .pbtn code{opacity:.75;text-decoration:underline dotted}
