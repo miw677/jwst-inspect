@@ -1,5 +1,6 @@
 import type { Scores } from "../types";
 import { Blocks } from "./Blocks";
+import { Inline } from "./Inline";
 import { Fold } from "./Fold";
 import { SectionHead } from "./SectionHead";
 import type { Block } from "../types";
@@ -27,6 +28,17 @@ function Bars({ rows, maxv = 1, pct = false, bold = [], legend = [] }: { rows: R
   );
 }
 
+/** Short findings as tiles: a bold lead and one line each. */
+function Findings({ blocks }: { blocks: Block[] }) {
+  const list = blocks.find((b) => b.kind === "list");
+  if (!list || list.kind !== "list") return <Blocks blocks={blocks} />;
+  return (
+    <ol className="findings">
+      {list.items.map((it, i) => { const lead = it.tokens.find((tk) => tk.t === "strong"); const rest = it.tokens.filter((tk) => tk !== lead); return (
+        <li key={i} className="finding"><span className="fn">{i + 1}</span><div><div className="flead">{lead && "v" in lead ? lead.v : ""}</div><div className="fdetail"><Inline tokens={rest} /></div></div></li>); })}
+    </ol>);
+}
+
 export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
   const latest = scores.latest; if (!latest) return null;
   const perClass: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.perClass[c]?.rt ?? 0, cls: "rt" }, { v: latest.perClass[c]?.pt ?? 0, cls: "pt" }], marker: scores.testPerClass[c] ?? null }));
@@ -35,7 +47,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
   return (
     <section id="gap">
       <SectionHead n="05">Seeing the gap</SectionHead>
-      <Blocks blocks={text} />
+      <Findings blocks={text} />
       <figure><figcaption>How often each component is recognised in our views; the three in green are the core components the scoreboard counts. The dashed marker is the same model on Group 2's own test images; the distance from bar to marker is the transfer gap.</figcaption>
         <Bars rows={perClass} bold={scores.core} legend={[{ label: "real-time, our views", cls: "rt" }, { label: "path-traced, our views", cls: "pt" }, { label: "same model on their own test images", cls: "marker" }]} /></figure>
       <Fold summary="Two more charts: why path-traced scores higher, and how consistent the gap is">

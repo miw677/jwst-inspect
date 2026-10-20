@@ -35,9 +35,11 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 ## Seeing the gap
 
-The model recognises mirror and sunshield about half the time in our views and the bus almost never. Path-traced frames score a little higher than real-time frames on every checkpoint, and Group 2's own dark-pixel table says why: in our real-time frames about a fifth of sunshield pixels are nearly black, in path-traced almost none. So the first R2P number exists, it is small, and it points at lighting. The bigger message is that the model was trained on a different world than the one our robot flies in. That is the feedback loop working on day one: our frames are what Group 2 should train on next.
-
----
+1. **Mirror and sunshield: recognised about half the time in our views.** On Group 2's own test images the same model scores far higher; the dashed markers in the chart show the distance.
+2. **Bus and the hot side: almost never.** Solar array, antenna and sensor are unsupported in Group 2's own model card; the bus collapses on our views too.
+3. **Path-traced scores a little higher on every checkpoint.** A consistent 0.03 to 0.04. That is the first R2P number: small, and real.
+4. **Why: lighting.** In our real-time frames about a fifth of sunshield pixels are nearly black; in path-traced almost none. That is a question for Group 1.
+5. **The bigger message: a different world.** The model was trained on Group 2's rendered dataset, not on the views our robot flies. Our frames are what Group 2 should train on next. The loop is working on day one.
 
 ## The loop in one paragraph
 
