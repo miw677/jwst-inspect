@@ -273,7 +273,9 @@ expert-relabelled copies: 25 % of each split's recorded rows (train and validati
 requested as copies, perturbed off the teacher's own trajectory (velocity, attitude about the boresight plane,
 body rate, pointing, which turns the target attitude instead on viewpoint rows, and the goal's remaining arc on
 regional Inspect rows; continuous random amounts; pole-cap rows are never turned in attitude) and labelled by
-the recorded teacher run memorylessly (`expert_relabel.py`). That teacher is the guided Scripted law
+the recorded teacher run memorylessly (`expert_relabel.py`). Every Hover row also adds four range-only copies
+(+-0.15 m along the radial): the hover point is stored relative to the vehicle, so the teacher's Hover command does
+not follow the standoff range, and the few recorded Hover rows never show it. That teacher is the guided Scripted law
 (`guided_scripted_controller.py`): plain Scripted on Total rows, regional arc braking and the supplied target
 attitude on viewpoint rows. Validation copies descend only from rows outside the gate's probe set (up to 2048
 rows per probe stratum), so a small validation split yields few or no copies there. Copies

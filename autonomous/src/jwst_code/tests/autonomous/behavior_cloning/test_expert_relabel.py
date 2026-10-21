@@ -142,7 +142,7 @@ def test_total_rows_are_perturbed_and_labelled_exactly_as_before_viewpoint_guida
     assert_golden(labels, data["relabel__labels"])
     assert report["parents_sha256"] == before["parents_sha256"] and report["kept"] == before["kept"]
     assert {name: report["kinds_applied"][name] for name in before["kinds_applied"]} == before["kinds_applied"]
-    assert report["schema"] == "jwst-bc-expert-relabel-v2" != before["schema"]
+    assert report["schema"] == relabel.RELABEL_SCHEMA != before["schema"]
 
 
 def _guided_rows(count, seed=5):
@@ -230,3 +230,33 @@ def test_goal_arc_and_target_attitude_primitives():
     assert changed <= set(range(IN_TARGET_ATTITUDE.start, IN_TARGET_ATTITUDE.stop))
     total = FeatureEncoder(mission).pack(cruise_states(mission, cruise_teacher_config(), 8, seed=1)[0])
     assert torch.equal(relabel.rotate_target_attitude(total, axis[:8], 2.0), total)   # no valid target: unchanged
+
+
+def test_hover_rows_add_range_copies_whose_teacher_force_does_not_move():
+    """Hover holds a point stored relative to the vehicle: a radial move leaves the teacher's force where it was,
+    and every Hover parent adds HOVER_RANGE_COPIES such copies after the other kinds."""
+    mission, policy = tensor_body_mission(), cruise_teacher_config()
+    inputs, _ = cruise_states(mission, policy, 60, seed=5)
+    position = inputs["observation"][:, 0:3] * mission.max_range_m
+    offset = 0.05 * torch.randn((60, 3), generator=torch.Generator().manual_seed(2))
+    inputs["observation"][:, 7:10] = 0.0    # a held Hover: at rest near its point, so no command saturates
+    inputs = {**inputs, "flight_phase": torch.full((60,), int(MissionPhase.HOVER)),
+              "hover_position_m": position + offset}
+    encoder = FeatureEncoder(mission)
+    packed, phases = encoder.pack(inputs), torch.full((60,), int(MissionPhase.HOVER))
+    teacher = relabel.MemorylessTeacher(encoder, asdict(policy))
+    moved = relabel.shift_range(packed, mission, 0.1)
+    torch.testing.assert_close(teacher.act(moved)[:, :3], teacher.act(packed)[:, :3], atol=1e-4, rtol=1e-4)
+    rows, labels, copy_phases, report = relabel.relabel_perturbed_rows(
+        encoder, asdict(policy), packed, phases, generator=torch.Generator().manual_seed(9))
+    assert report["hover_range_requested"] == relabel.HOVER_RANGE_COPIES * len(packed)
+    assert 0 < report["kinds_applied"]["hover_range"] <= report["kept"] == len(rows)
+    assert report["requested"] + report["hover_range_requested"] == (report["kept"] + report["unchanged"]
+                                                                     + report["saturated"])
+    assert (copy_phases == int(MissionPhase.HOVER)).all()
+    torch.testing.assert_close(labels, teacher.act(rows))
+    # No Hover row in a split: no range copy, and the other copies are the ones drawn before range copies existed.
+    inspect = torch.full((60,), int(MissionPhase.INSPECT))
+    total = relabel.relabel_perturbed_rows(encoder, asdict(policy), packed, inspect,
+                                           generator=torch.Generator().manual_seed(9))[3]
+    assert total["hover_range_requested"] == total["kinds_applied"]["hover_range"] == 0

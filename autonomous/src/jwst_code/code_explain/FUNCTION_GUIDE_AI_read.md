@@ -3374,40 +3374,40 @@ Sample up to 2048 held-out recorded rows per stratum (`STRATA`: Total and viewpo
 
 ### 3.81. `autonomous/behavior_cloning/expert_relabel.py`
 
-**Source:** [autonomous/behavior_cloning/expert_relabel.py](../autonomous/behavior_cloning/expert_relabel.py) · 309 lines · 22 functions
+**Source:** [autonomous/behavior_cloning/expert_relabel.py](../autonomous/behavior_cloning/expert_relabel.py) · 326 lines · 22 functions
 
 **Responsibility:** Perturb stored policy inputs off the teacher's own trajectory and label them with the recorded teacher (`GuidedScriptedFlightController`: the Scripted law plus viewpoint guidance) run memorylessly; the one implementation behind the gate's probes and the stage 3 training copies.
 
 **Functional flow**
 
-The perturbation primitives (`rotate_attitude`, `shift_velocity`, `shift_angular_rate`, `rotate_pointing`, `shift_range`, `rotate_goal`, `shift_coverage`, `rotate_goal_arc`, `rotate_target_attitude`; scalar, one-element or per-row magnitudes) and `pointing_unit` act on the stored 44-value row and never touch the observation columns the frame and the teacher ignore. `MemorylessTeacher` builds the recorded configuration and resets before every batched call; DAgger labels (`isaac_learning.record_action`, `batch_hooks`) are memoryless the same way. `relabel_perturbed_rows` requests a seeded `RELABEL_FRACTION` of a split's recorded rows as copies (parents from every recorded phase, never from the excluded gate rows), draws each perturbation kind independently with continuous random magnitudes from `RELABEL_RANGES`, labels the copies, drops copies left identical to their parent and copies whose label saturates, and returns rows, labels, parent phases and a report (counts incl. unchanged and saturated, kinds, parent hash) that `p3_train.PreparedTrainingData` stores in the split report. Pole-cap rows never get attitude or target-attitude perturbations; on valid target-attitude rows the pointing kind turns the target attitude, and the goal-arc kind applies to regional Inspect rows without abort.
+The perturbation primitives (`rotate_attitude`, `shift_velocity`, `shift_angular_rate`, `rotate_pointing`, `shift_range`, `rotate_goal`, `shift_coverage`, `rotate_goal_arc`, `rotate_target_attitude`; scalar, one-element or per-row magnitudes) and `pointing_unit` act on the stored 44-value row and never touch the observation columns the frame and the teacher ignore. `MemorylessTeacher` builds the recorded configuration and resets before every batched call; DAgger labels (`isaac_learning.record_action`, `batch_hooks`) are memoryless the same way. `relabel_perturbed_rows` requests a seeded `RELABEL_FRACTION` of a split's recorded rows as copies (parents from every recorded phase, never from the excluded gate rows), draws each perturbation kind independently with continuous random magnitudes from `RELABEL_RANGES`, adds `HOVER_RANGE_COPIES` range-only copies of every Hover parent after all other draws (schema `jwst-bc-expert-relabel-v3`; Total copies are unchanged), labels the copies, drops copies left identical to their parent and copies whose label saturates, and returns rows, labels, parent phases and a report (counts incl. unchanged and saturated, kinds, parent hash) that `p3_train.PreparedTrainingData` stores in the split report. Pole-cap rows never get attitude or target-attitude perturbations; on valid target-attitude rows the pointing kind turns the target attitude, and the goal-arc kind applies to regional Inspect rows without abort.
 
 **Function reference**
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `relabel_settings` | Function | 69 | The fixed training-time relabelling rule, recorded in every training report and policy checkpoint. |
-| `_column` | Function | 76 | Broadcast a scalar or one-element magnitude, or reshape a per-row (N,) / (N, 1) one, to (N, 1) like ``like``. |
-| `quaternion_product` | Function | 82 | Hamilton product of XYZW quaternions, (N, 4) each. |
-| `rotate_about` | Function | 90 | Rodrigues rotation of (N, 3) vectors about unit axes (N, 3) by a scalar or per-row angle in degrees. |
-| `perpendicular_axis` | Function | 98 | A unit axis perpendicular to ``unit`` (N, 3), rotated from a fixed reference by a scalar or per-row angle. |
-| `boresight_axes` | Function | 106 | Camera boresight (body -X) in world axes and two world axes perpendicular to it. |
-| `pointing_unit` | Function | 115 | The planner's pointing direction (IN_POINTING) as a world unit vector, the axis pointing probes turn about. |
-| `rotate_attitude` | Function | 121 | Rotate the stored attitude about world unit axes (N, 3) by a scalar or per-row angle; keep w >= 0. |
-| `shift_velocity` | Function | 131 | Add a world-axis velocity change (N, 3) in m/s to the stored normalized velocity. |
-| `shift_angular_rate` | Function | 139 | Add a world-axis angular-rate change (N, 3), as a fraction of the angular velocity limit. |
-| `rotate_pointing` | Function | 146 | Rotate the planner's pointing direction about world unit axes (N, 3) by a scalar or per-row angle. |
-| `shift_range` | Function | 153 | Move the stored position along its radial direction by a scalar or per-row distance in metres. |
-| `rotate_goal` | Function | 162 | Rotate the planner's navigation goal about the radial direction by a scalar or per-row angle. |
-| `rotate_goal_arc` | Function | 171 | Turn the navigation goal along its great circle through the radial: the remaining arc grows by ``degrees``. |
-| `target_boresight` | Function | 191 | Camera boresight (body -X) of the stored target attitude, in world axes. |
-| `rotate_target_attitude` | Function | 198 | Rotate the stored target attitude of target-attitude rows about world unit axes (N, 3); keep w >= 0. |
-| `shift_coverage` | Function | 210 | Change the stored coverage fraction (which neither the frame nor the teacher reads). |
-| `MemorylessTeacher.__init__` | Method | 222 | Build the guided Scripted controller from the recorded teacher parameters on the encoder's mission. |
-| `MemorylessTeacher.act` | Method | 228 | Commands for stored policy-input rows (N, INPUT_SIZE), evaluated in batches with a reset before each. |
-| `relabel_perturbed_rows` | Function | 237 | Copy a seeded sample of recorded rows, perturb each copy off the teacher's manifold and relabel it. |
-| `relabel_perturbed_rows.uniform` | Function | 271 | Uniform samples in [low, high) from the relabelling generator. |
-| `relabel_perturbed_rows.masked` | Function | 274 | Keep a perturbation only on rows whose kind column is selected; zero elsewhere. |
+| `relabel_settings` | Function | 74 | The fixed training-time relabelling rule, recorded in every training report and policy checkpoint. |
+| `_column` | Function | 81 | Broadcast a scalar or one-element magnitude, or reshape a per-row (N,) / (N, 1) one, to (N, 1) like ``like``. |
+| `quaternion_product` | Function | 87 | Hamilton product of XYZW quaternions, (N, 4) each. |
+| `rotate_about` | Function | 95 | Rodrigues rotation of (N, 3) vectors about unit axes (N, 3) by a scalar or per-row angle in degrees. |
+| `perpendicular_axis` | Function | 103 | A unit axis perpendicular to ``unit`` (N, 3), rotated from a fixed reference by a scalar or per-row angle. |
+| `boresight_axes` | Function | 111 | Camera boresight (body -X) in world axes and two world axes perpendicular to it. |
+| `pointing_unit` | Function | 120 | The planner's pointing direction (IN_POINTING) as a world unit vector, the axis pointing probes turn about. |
+| `rotate_attitude` | Function | 126 | Rotate the stored attitude about world unit axes (N, 3) by a scalar or per-row angle; keep w >= 0. |
+| `shift_velocity` | Function | 136 | Add a world-axis velocity change (N, 3) in m/s to the stored normalized velocity. |
+| `shift_angular_rate` | Function | 144 | Add a world-axis angular-rate change (N, 3), as a fraction of the angular velocity limit. |
+| `rotate_pointing` | Function | 151 | Rotate the planner's pointing direction about world unit axes (N, 3) by a scalar or per-row angle. |
+| `shift_range` | Function | 158 | Move the stored position along its radial direction by a scalar or per-row distance in metres. |
+| `rotate_goal` | Function | 167 | Rotate the planner's navigation goal about the radial direction by a scalar or per-row angle. |
+| `rotate_goal_arc` | Function | 176 | Turn the navigation goal along its great circle through the radial: the remaining arc grows by ``degrees``. |
+| `target_boresight` | Function | 196 | Camera boresight (body -X) of the stored target attitude, in world axes. |
+| `rotate_target_attitude` | Function | 203 | Rotate the stored target attitude of target-attitude rows about world unit axes (N, 3); keep w >= 0. |
+| `shift_coverage` | Function | 215 | Change the stored coverage fraction (which neither the frame nor the teacher reads). |
+| `MemorylessTeacher.__init__` | Method | 227 | Build the guided Scripted controller from the recorded teacher parameters on the encoder's mission. |
+| `MemorylessTeacher.act` | Method | 233 | Commands for stored policy-input rows (N, INPUT_SIZE), evaluated in batches with a reset before each. |
+| `relabel_perturbed_rows` | Function | 242 | Copy a seeded sample of recorded rows, perturb each copy off the teacher's manifold and relabel it. |
+| `relabel_perturbed_rows.uniform` | Function | 277 | Uniform samples in [low, high) from the relabelling generator. |
+| `relabel_perturbed_rows.masked` | Function | 280 | Keep a perturbation only on rows whose kind column is selected; zero elsewhere. |
 
 ## Three coverage views and gate contract — 2026-10-15
 

@@ -11,7 +11,10 @@ arc-length braking and the supplied target attitude; on Total rows it is the pla
 Five perturbation kinds: velocity, attitude, angular rate, pointing (on rows with a valid target attitude the
 target attitude turns instead, since the teacher then ignores pointing) and, on regional cruise rows only, the
 goal's remaining arc. Pole-cap rows (stored ``polar_cap``) are never turned in attitude or target attitude: there
-the planner's target follows the current attitude, so a turned copy would carry a stale target.
+the planner's target follows the current attitude, so a turned copy would carry a stale target. Hover rows also
+get dedicated range copies: the hover point is stored relative to the vehicle, so a radial move leaves the
+teacher's hover command unchanged, while the recorded Hover rows never vary their range and a learner would carry
+Inspect's standoff response into Hover (the gate's Hover range probes).
 
 Two consumers share the primitives. The feedback-sensitivity gate (feedback_probes) applies fixed perturbations to
 held-out rows and compares responses; stage 3 training (p3_train.PreparedTrainingData) appends copies of a seeded
@@ -39,7 +42,7 @@ from autonomous.environment.definitions import (
 from autonomous.environment.flight_math import rotate_vectors_xyzw
 
 
-RELABEL_SCHEMA = "jwst-bc-expert-relabel-v2"
+RELABEL_SCHEMA = "jwst-bc-expert-relabel-v3"
 # Training-time relabelling, fixed for every entry point: per split, this share of the recorded rows is requested as
 # copies; parents come from rows not in ``exclude``, so fewer are drawn when the excluded rows leave too few.
 RELABEL_FRACTION = 0.25
@@ -49,8 +52,10 @@ RELABEL_RANGES = {"velocity_mps": 0.06,   # per world axis, uniform in +-range
                   "angular_rate": 0.12,   # per world axis, fraction of the angular velocity limit, uniform in +-range
                   "pointing_deg": 3.0,    # uniform in [0, range] about a random axis perpendicular to the pointing
                                           # (the target boresight on target-attitude rows)
-                  "goal_arc_deg": 1.5}    # uniform in +-range along the goal's great circle: ~0.7 m at 27.4 m
+                  "goal_arc_deg": 1.5,    # uniform in +-range along the goal's great circle: ~0.7 m at 27.4 m
                                           # (larger arc changes mostly saturate the braking force and are dropped)
+                  "hover_range_m": 0.15}  # Hover range copies: uniform in +-range along the radial
+HOVER_RANGE_COPIES = 4                    # range copies per recorded Hover row (Hover is ~0.3 % of the rows)
 SATURATION = 0.9                          # a teacher command at or beyond this on any axis is not a usable label
 RELABEL_BATCH = 4096
 
@@ -69,7 +74,7 @@ INSPECT = IN_PHASE.start + int(MissionPhase.INSPECT)
 def relabel_settings():
     """The fixed training-time relabelling rule, recorded in every training report and policy checkpoint."""
     return {"schema": RELABEL_SCHEMA, "fraction": RELABEL_FRACTION, "kind_probability": RELABEL_KIND_PROBABILITY,
-            "ranges": dict(RELABEL_RANGES), "saturation": SATURATION}
+            "ranges": dict(RELABEL_RANGES), "hover_range_copies": HOVER_RANGE_COPIES, "saturation": SATURATION}
 
 
 # ---- perturbation primitives (shared by the gate and by training) ------------------------------------------
@@ -242,7 +247,8 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     Copies left identical to their parent (no kind drawn, or none that changed the row) or whose teacher command
     saturates are dropped; ``kinds_applied`` counts the kinds applied to the kept copies. Parents come from every
     recorded phase and the copies keep their parent's phase. The random draws do not depend on the rows: the
-    four Total kinds come first, as before viewpoint guidance, so Total rows are perturbed exactly as then.
+    four Total kinds come first, as before viewpoint guidance, so Total rows are perturbed exactly as then. Every
+    Hover row that may be a parent then adds HOVER_RANGE_COPIES range-only copies, drawn after all the other kinds.
     Returns ``(inputs, labels, phases, report)``.
     """
     packed = torch.as_tensor(inputs, dtype=torch.float32).cpu()
@@ -288,7 +294,16 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     kinds = torch.cat((kinds, (torch.rand((count, 1), generator=generator) < RELABEL_KIND_PROBABILITY)
                        & cruise[:, None]), dim=1)
     rows = rotate_goal_arc(rows, masked(uniform((count, 1), -ranges["goal_arc_deg"], ranges["goal_arc_deg"]), 4))
-    labels = MemorylessTeacher(encoder, teacher_parameters).act(rows) if count else packed.new_zeros((0, 6))
+    # Hover range copies come last, so every draw above (and so each Total copy) is unchanged.
+    hover_parents = candidates[phases[candidates] == int(MissionPhase.HOVER)].repeat(HOVER_RANGE_COPIES)
+    hover_rows = shift_range(packed[hover_parents], mission,
+                             uniform((len(hover_parents), 1), -ranges["hover_range_m"], ranges["hover_range_m"]))
+    kinds = torch.cat((torch.cat((kinds, torch.zeros((count, 1), dtype=torch.bool)), dim=1),
+                       torch.cat((torch.zeros((len(hover_parents), 5), dtype=torch.bool),
+                                  torch.ones((len(hover_parents), 1), dtype=torch.bool)), dim=1)))
+    guided = torch.cat((guided, hover_rows[:, IN_TARGET_ATTITUDE_VALID.start] > 0.5))
+    rows, parents = torch.cat((rows, hover_rows)), torch.cat((parents, hover_parents))
+    labels = MemorylessTeacher(encoder, teacher_parameters).act(rows) if len(rows) else packed.new_zeros((0, 6))
     # Perturbed means changed: a drawn kind can leave the row as it was (a zero pointing vector has no rotation),
     # and an exact copy of its parent carrying a different label is not a usable row.
     changed = (rows != packed[parents]).any(dim=1)
@@ -297,9 +312,11 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     kept_parents = parents[keep]
     kept_phases = phases[kept_parents]
     applied = {"velocity": kinds[:, 0], "attitude": kinds[:, 1], "angular_rate": kinds[:, 2],
-               "pointing": kinds[:, 3] & ~guided, "target_attitude": kinds[:, 3] & guided, "goal_arc": kinds[:, 4]}
+               "pointing": kinds[:, 3] & ~guided, "target_attitude": kinds[:, 3] & guided, "goal_arc": kinds[:, 4],
+               "hover_range": kinds[:, 5]}
     report = {**relabel_settings(), "recorded_rows": int(len(packed)),
-              "excluded_rows": int(len(packed) - len(candidates)), "requested": int(count), "kept": int(keep.sum()),
+              "excluded_rows": int(len(packed) - len(candidates)), "requested": int(count),
+              "hover_range_requested": int(len(hover_parents)), "kept": int(keep.sum()),
               "unchanged": int((~changed).sum()), "saturated": int((changed & ~usable).sum()),
               "guided_rows": int(guided[keep].sum()), "polar_rows_skipped": int(polar.sum()),
               "kinds_applied": {name: int(mask[keep].sum()) for name, mask in applied.items()},
