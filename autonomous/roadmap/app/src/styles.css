@@ -558,3 +558,6 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 .loopstep.gap{border:1px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 .loopstep.gap .ln{background:var(--accent);color:#0d0d0d}
 @media (max-width:860px){.loopstep.s6::after{color:var(--fg)}}
+
+/* ---- the commitment line inside the decision box ---- */
+.callout.decide .commit{font-size:1rem;font-weight:400;line-height:1.5;margin:.6rem 0 .3rem;padding:.55rem .8rem;border-left:3px solid var(--decide);background:color-mix(in srgb,var(--decide) 9%,transparent);border-radius:0 8px 8px 0}
