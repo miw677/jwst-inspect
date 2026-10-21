@@ -166,7 +166,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 *What we have:* an empty observation socket in our launcher; Group 2's segmentation model; the PPO package's own recogniser on the fork, outside the shared code. Three pieces, no agreement.
 *What is missing:* the agreement on what goes into the observation socket, Group 2's loading code, the wiring, and the first scores of Group 2's model on our flight views.
-*Give and receive:* we need from Group 2 the loading module and their fast-render-versus-path-traced scores; we give Group 2 paired images at scale and the frames where Group 2's model fails. Group 1 holds the lighting change that would light the three components that are dark in the training frames today; Group 2 work with Group 1 on it, we do not ask Group 1 directly.
+*Give and receive:* we need from Group 2 the loading module for the v2 package and the predicted masks per capture (their scores are in hand); we give Group 2 paired images at scale and the frames where Group 2's model fails. Group 1 holds the lighting change that would light the three components that are dark in the training frames today; Group 2 work with Group 1 on it, we do not ask Group 1 directly.
 *How we iterate:* decide → wire → fly the same seeds under both renderers → the coverage gap is the first real R2P number → failures back to Group 2 → retrain → repeat.
 
 ### Card 2.1 — Decide what the robot sees · pickable today · a team decision with Group 2 in the room · blocks every Stage 3 card
@@ -260,7 +260,9 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 | Group 3 → Group 2 | Failure frames by component, renderer, view | card 3.2 | not built |
 | Group 2 → Group 3 | Segmentation model package | `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/` | delivered 2026-10-16 |
 | Group 2 → Group 3 | Loading module `observation_adapter.py` for the v2 package | first version in Group 2's run folders of 2026-10-08; the v2 version nowhere | missing |
-| Group 2 → Group 3 | Fast-render-versus-path-traced scores on our flight views | `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` | delivered 2026-10-19 |
+| Group 2 → Group 3 | Fast-render-versus-path-traced scores on our flight views, with per-capture counts | `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md` (and the 1920×1080 scoring beside it, `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/`) | delivered 2026-10-19 |
+| Group 2 → Group 3 | Predicted masks per capture, keyed by our capture ids | not in the scoring records (they hold `per_capture_stats.npz`, `report.md`, `summary.json` only) | to ask |
+| Group 2 → Group 3 | Position-and-attitude model from live camera frames (question 1) | none exists; the observation socket is still refused (`sbatch/run_webrtc.sh` lines 108–111) | not started |
 | Group 2 → Group 3 | Temporal-fault fixture (U2) | #71 | sign-off pending |
 | Group 1 → Group 2, 3 | Lighting change for the hot-side components | Group 2 model card, "Known limitations" | investigating |
 | Group 1 → Group 3, through Group 2 | Render-settings convention (H.2) | #45 | open |
