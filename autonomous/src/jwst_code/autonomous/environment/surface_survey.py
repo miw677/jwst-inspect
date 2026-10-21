@@ -137,6 +137,108 @@ def aim_camera_rotation(geometry, position, target, up=None):
     raise ValueError("Calibrated camera aim did not converge at this pose")
 
 
+def _row_norm(vector):
+    """Torch row norms as the square root of summed squares, like NumPy's vector norm."""
+    import torch
+
+    return torch.sqrt((vector * vector).sum(dim=-1))
+
+
+def aim_camera_rotation_batch(camera_rotation, camera_offset_m, position, target, up=None, *, iterations=16):
+    """Torch float64 twin of aim_camera_rotation for (N, 3) body positions and target points.
+
+    Every row runs the same default up, right-axis fallback and fixed-point iteration, and keeps the body rotation
+    of the iteration where the scalar solver returns. Rows the scalar solver would reject (degenerate target,
+    invalid up, optical centre on the target, no convergence) report False instead of raising, so a batch never
+    synchronises per row. Returns body-to-target rotations (N, 3, 3) and converged flags (N,).
+    """
+    import torch
+
+    position = torch.as_tensor(position, dtype=torch.float64)
+    device = position.device
+    target = torch.as_tensor(target, dtype=torch.float64, device=device).expand_as(position)
+    mount = torch.as_tensor(camera_rotation, dtype=torch.float64, device=device)
+    offset = torch.as_tensor(camera_offset_m, dtype=torch.float64, device=device)
+    axes = torch.eye(3, dtype=torch.float64, device=device)
+    forward = target - position
+    distance = _row_norm(forward)
+    valid = torch.isfinite(distance) & (distance >= 1e-9)
+    forward = forward / torch.where(valid, distance, 1.)[:, None]
+    if up is None:
+        up = torch.where((forward[:, 2].abs() < .9)[:, None], axes[2], axes[1])
+    else:
+        up = torch.as_tensor(up, dtype=torch.float64, device=device).expand_as(position)
+        valid &= torch.isfinite(up).all(dim=1) & (_row_norm(up) >= 1e-9)
+    origin, done = position, torch.zeros_like(valid)
+    body = torch.zeros(len(position), 3, 3, dtype=torch.float64, device=device)
+    for _ in range(iterations):
+        forward = target - origin
+        norm = _row_norm(forward)
+        valid &= done | (norm >= 1e-9)
+        forward = forward / torch.where(norm >= 1e-9, norm, 1.)[:, None]
+        right = torch.linalg.cross(forward, up, dim=1)
+        fallback = torch.linalg.cross(forward, axes[forward.abs().argmin(dim=1)], dim=1)
+        right = torch.where((_row_norm(right) < 1e-9)[:, None], fallback, right)
+        right = right / _row_norm(right)[:, None]
+        optical = torch.stack((right, torch.linalg.cross(right, forward, dim=1), -forward), dim=2)
+        candidate = optical @ mount.T
+        next_origin = position + candidate @ offset
+        arrived = ~done & (_row_norm(next_origin - origin) < 1e-11)
+        body = torch.where(arrived[:, None, None], candidate, body)
+        done = done | arrived
+        origin = next_origin
+    return body, valid & done
+
+
+def pole_guided_optical_up(camera_rotation, candidate_up, position, aim, current_quaternion):
+    """Torch float64 twin of SegmentNBVPlanner.attitude_guidance's optical up choice for (N,) rows.
+
+    Outside the pole cap (candidate up farther than sine 0.1 from the body-to-aim sightline) the candidate up is
+    returned unchanged. Inside it, the up starts from the current camera up and blends smoothly back to the
+    candidate up at the cap edge. Rows with a degenerate sightline, or a non-unit attitude inside the cap, return NaN
+    so the solver reports them unconverged. Returns optical up (N, 3) and in-cap flags (N,).
+    """
+    import torch
+
+    from autonomous.environment.flight_math import rotate_vectors_xyzw
+
+    position = torch.as_tensor(position, dtype=torch.float64)
+    device = position.device
+    mount = torch.as_tensor(camera_rotation, dtype=torch.float64, device=device)
+    up = torch.as_tensor(candidate_up, dtype=torch.float64, device=device).expand_as(position)
+    quaternion = torch.as_tensor(current_quaternion, dtype=torch.float64, device=device)
+    forward = torch.as_tensor(aim, dtype=torch.float64, device=device) - position
+    distance = _row_norm(forward)
+    sightline = torch.isfinite(distance) & (distance >= 1e-9)
+    forward = forward / torch.where(sightline, distance, 1.)[:, None]
+    parallel = (up * forward).sum(dim=1)
+    projected = up - parallel[:, None] * forward
+    sine = _row_norm(projected)
+    in_cap = sightline & (sine < .1)
+    unit = torch.isfinite(quaternion).all(dim=1) & ((_row_norm(quaternion) - 1).abs() <= 1e-6 + 1e-5)  # np.isclose
+
+    # The actual camera up, projected off the sightline; its right axis covers an up along the sightline.
+    actual_up = rotate_vectors_xyzw(quaternion, mount[:, 1].expand_as(position))
+    actual_up = actual_up - forward * (actual_up * forward).sum(dim=1, keepdim=True)
+    actual_right = rotate_vectors_xyzw(quaternion, mount[:, 0].expand_as(position))
+    actual_up = torch.where((_row_norm(actual_up) < 1e-6)[:, None],
+                            torch.linalg.cross(actual_right, forward, dim=1), actual_up)
+    actual_up = actual_up / _row_norm(actual_up)[:, None]
+    # The correction vanishes at the pole and recovers the candidate up at the cap edge.
+    blend = (sine / .1).clamp(max=1.)
+    blend = blend * blend * (3 - 2 * blend)
+    roll = torch.atan2((forward * torch.linalg.cross(actual_up, projected, dim=1)).sum(dim=1),
+                       (actual_up * projected).sum(dim=1))
+    roll = torch.where(sine < 1e-12, 0., roll) * blend
+    plane_up = (actual_up * torch.cos(roll)[:, None]
+                + torch.linalg.cross(forward, actual_up, dim=1) * torch.sin(roll)[:, None])
+    parallel = parallel * blend
+    capped = plane_up * torch.sqrt((1 - parallel * parallel).clamp_min(0.))[:, None] + parallel[:, None] * forward
+    optical_up = torch.where(in_cap[:, None], capped, up)
+    usable = sightline & (~in_cap | unit)
+    return torch.where(usable[:, None], optical_up, torch.full_like(optical_up, float("nan"))), in_cap
+
+
 @dataclass
 class SurveyGeometry:
     """Target-local metres, optical camera-to-body rotation and fixed sample/occlusion evidence."""

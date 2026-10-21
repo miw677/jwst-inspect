@@ -24,6 +24,43 @@ from autonomous.evaluation.artifact_io import atomic_json, read_json
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# One ordinary Live check flight (run_live_flights): its own directory and the Live composition inputs.
+LIVE_FLIGHT_FIELDS = frozenset({'directory', 'model', 'teacher', 'policy', 'seed', 'steps', 'region_history',
+                                'inspection_mode', 'segment_regions', 'flow'})
+
+
+def live_check_flight_config(flight):
+    """One check flight's validated Live configuration: headless, no images or U2, no timed close-up.
+
+    run_live_flights flies it; the CLI dry run of a region check prints one. The inspection fields come from
+    learning_requests.live_inspection_fields for model and teacher flights alike.
+    """
+    from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.learning_requests import live_flight_config, live_inspection_fields, teacher_flight_config
+    from interface.run_config import validate_config
+
+    if (not isinstance(flight, dict) or set(flight) - LIVE_FLIGHT_FIELDS
+            or (flight.get('model') is None) == (flight.get('teacher') is None)
+            or not isinstance(flight.get('flow', {}), (dict, type(None)))):
+        raise ValueError('A live check flight names its directory, one model or teacher, policy, seed, steps, '
+                         'inspection mode, component regions and an optional flow')
+    mode, regions = flight.get('inspection_mode', 'total_nbv'), flight.get('segment_regions')
+    history = flight.get('region_history', True)
+    if flight.get('model') is not None:
+        config = live_flight_config(flight['model'], policy=flight['policy'], seed=flight['seed'],
+                                    steps=flight['steps'], region_history=history, inspection_mode=mode,
+                                    segment_regions=regions)
+    else:
+        # Stage S flies an exported teacher before any model exists, with the same Live inspection fields.
+        if flight['policy'] != 'teacher':
+            raise ValueError('A flight without a model flies its teacher')
+        config = teacher_flight_config(artifact_reference('teacher', flight['teacher'])['path'])
+        config.update(episodes=1, seed=flight['seed'], episode_length_steps=flight['steps'],
+                      **live_inspection_fields(mode, regions, history))
+    # Teacher and BC fly the same task: neither runs a timed close-up (BC never learned one).
+    config.update(stream=False, u2_handoff=False, close_up={**config['close_up'], 'trigger_step': -1},
+                  capture={**config['capture'], 'enabled': False})
+    return validate_config(config)
 
 
 class NativeFlightRunner:
@@ -69,6 +106,9 @@ class NativeFlightRunner:
         """Run independent cases with measured concurrency, isolated processes and stable output order."""
         if any(case.get('end_on_completion') for case in scenarios):
             raise ValueError('Cases that end on task completion run only in GPU BC batches (flight_backend=gpu_batch)')
+        # Only viewpoint-family cases name a viewpoint table; their exported goals exist only in tensor batches.
+        if any('viewpoint_table' in case for case in scenarios):
+            raise ValueError('Viewpoint-goal cases run only in GPU BC batches (flight_backend=gpu_batch)')
         if self.settings.get('case_checkpoints') or self.settings.get('resume'):
             return self._run_checkpointed(Path(directory), parameters, scenarios)
         workers = min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(scenarios))
@@ -122,6 +162,70 @@ class NativeFlightRunner:
             target = Path(self.runtime_args[self.runtime_args.index('--bc-dataset-dir') + 1])
             merge_demonstration_batches([path / 'dataset' for path in paths], target)
         return {**aggregate_assessments(episodes), 'episodes': episodes}
+
+    def run_live_flights(self, flights, *, on_finished=None):
+        """Fly ordinary Live configurations (no --flight-experiment, no scheduler), one native process per flight.
+
+        Each flight is {directory (new), model (a published BC model) or teacher (an exported teacher; Stage S),
+        policy 'bc'|'teacher', seed, steps, region_history (default True), inspection_mode, segment_regions,
+        flow (a region flow definition or None)}.
+        live_check_flight_config composes each configuration, so these are the same flights as a Step 6 Live
+        flight, headless and without image delivery. A flow flight runs region_flow_driver (JWST_REGION_FLOW); a BC
+        flow flight also opens region_dynamic check mode for exactly its model. JWST_GPU_WORKERS flights fly at once.
+        Resume belongs to the caller: on_finished(index) runs, one at a time, after each flight completed.
+        Returns {"directory", "metrics"} per flight, in input order; a failed native process raises.
+        """
+        from autonomous.behavior_cloning.p5_validate_flight import REGION_DYNAMIC_CHECK_ENV
+        from interface.isaac.region_flow_driver import FLOW_ENV, FLOW_FILE
+
+        configs = [live_check_flight_config(flight) for flight in flights]   # refuse every bad flight before any starts
+        workers = min(int(os.environ.get('JWST_GPU_WORKERS', '1')), len(flights))
+        if workers < 1:
+            raise ValueError('Native flight worker count must be positive')
+        slots, callback = Queue(), Lock()
+        for slot in range(workers):
+            slots.put(slot)
+
+        def run_flight(index):
+            flight, config = flights[index], configs[index]
+            directory = Path(flight['directory']).resolve()
+            directory.mkdir(parents=True, exist_ok=False)
+            atomic_json(directory / 'run_config.json', config)
+            environment = {**os.environ, 'JWST_GPU_WORKERS': '1'}
+            for name in ('JWST_BC_CASE_REQUEST', FLOW_ENV, REGION_DYNAMIC_CHECK_ENV):
+                environment.pop(name, None)
+            if flight.get('flow') is not None:
+                atomic_json(directory / FLOW_FILE, flight['flow'])
+                environment[FLOW_ENV] = str(directory / FLOW_FILE)
+                if config['controller'] == 'bc':
+                    environment[REGION_DYNAMIC_CHECK_ENV] = str(Path(config['checkpoint']).parent)
+            metrics = directory / 'metrics'
+            command = [self.python, '-m', 'launchers.run_autonomous', *self.runtime_args,
+                       '--run-config', str(directory / 'run_config.json'), '--run-id', directory.name,
+                       '--out-dir', str(metrics), '--no-u2-handoff']
+            atomic_json(directory / 'command.json', {'argv': command, 'cwd': str(PROJECT_ROOT)})
+            slot = slots.get()
+            try:
+                if workers > 1:
+                    root = Path(os.environ.get('KIT_PORTABLE_ROOT', Path.home() / '.cache/jwst_inspect'))
+                    environment['KIT_PORTABLE_ROOT'] = str(root / f'worker_{slot}')
+                with (directory / 'worker.log').open('w', encoding='utf-8') as log:
+                    self._execute_native(command, log, environment, startup_status=metrics / 'status.json')
+            finally:
+                slots.put(slot)
+            if on_finished is not None:
+                with callback:
+                    on_finished(index)
+            return {'directory': str(directory), 'metrics': str(metrics)}
+
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
+            return list(pool.map(run_flight, range(len(flights))))
+        except BaseException:
+            self._stop_native_workers()
+            raise
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
 
     def _run_checkpointed(self, directory, parameters, scenarios):
         """Attach case receipts to the original process grouping and shared environment reset lifecycle."""

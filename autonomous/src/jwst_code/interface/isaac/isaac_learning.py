@@ -76,14 +76,15 @@ class FlightLearningHooks:
         args = self.args
         self.recording_mission = mission
         if getattr(args, "bc_dagger_teacher_config", ""):
-            from autonomous.controllers.scripted_controller import ScriptedFlightController
+            from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
             from autonomous.environment.definitions import ScriptedControllerConfig
             from autonomous.environment.parameter_settings import build_scripted_config
 
             teacher_path = Path(args.bc_dagger_teacher_config)
             teacher_config = json.loads(teacher_path.read_text(encoding="utf-8"))
             teacher_plan = load_experiment(teacher_path.with_name("teacher_experiment.json"))
-            self.dagger_teacher = ScriptedFlightController(mission, build_scripted_config(
+            # The learning teacher: Scripted on Total rows, following viewpoint guidance where the inputs carry it.
+            self.dagger_teacher = GuidedScriptedFlightController(mission, build_scripted_config(
                 mission, ScriptedControllerConfig(**teacher_config["scripted"]), teacher_plan))
             args.runtime_metadata["dagger"] = {
                 "label_source": "scripted_memoryless_same_state_guidance", "executed_policy": "bc",
@@ -125,8 +126,9 @@ class FlightLearningHooks:
         """Store the policy inputs with the teacher's command; the executed (perturbed or BC) command stays in telemetry.
 
         DAgger labels are the memoryless teacher's commands (reset before every query, as expert_relabel does): the
-        camera-up roll reference is the teacher's private memory and the BC frame holds no roll input, so a stateful
-        label after a BC-flown roll offset would carry a roll torque that no input explains.
+        camera-up roll reference is the teacher's private memory and, outside viewpoint rows, the BC frame holds no
+        roll input, so a stateful label after a BC-flown roll offset would carry a roll torque that no input explains.
+        Process flights never fly viewpoint goals, so no stored row is a pole-cap row here.
         """
         if self.dagger_teacher is not None:
             self.dagger_teacher.reset()

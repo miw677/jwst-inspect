@@ -4,7 +4,14 @@ On the teacher's flights the camera lags the pointing direction by a fixed multi
 error and angular velocity are one degree of freedom in the recorded rows: a learner cannot tell which of them the
 torque follows, nor that the force follows neither. This module owns the way out that needs no flight: perturb
 stored policy inputs off that manifold and label them with the recorded teacher configuration run memorylessly
-(reset before every call), which is exactly the static law the feature frame represents.
+(reset before every call), which is exactly the static law the feature frame represents. The teacher is the
+guided Scripted law (GuidedScriptedFlightController), which also follows the rows' viewpoint guidance: regional
+arc-length braking and the supplied target attitude; on Total rows it is the plain Scripted law.
+
+Five perturbation kinds: velocity, attitude, angular rate, pointing (on rows with a valid target attitude the
+target attitude turns instead, since the teacher then ignores pointing) and, on regional cruise rows only, the
+goal's remaining arc. Pole-cap rows (stored ``polar_cap``) are never turned in attitude or target attitude: there
+the planner's target follows the current attitude, so a turned copy would carry a stale target.
 
 Two consumers share the primitives. The feedback-sensitivity gate (feedback_probes) applies fixed perturbations to
 held-out rows and compares responses; stage 3 training (p3_train.PreparedTrainingData) appends copies of a seeded
@@ -20,15 +27,19 @@ import math
 
 import torch
 
-from autonomous.behavior_cloning.bc_model import IN_NAVIGATION_GOAL, IN_OBSERVATION, IN_POINTING, FeatureEncoder
-from autonomous.controllers.scripted_controller import ScriptedFlightController
+from autonomous.behavior_cloning.bc_model import (
+    IN_NAVIGATION_GOAL, IN_OBSERVATION, IN_PHASE, IN_POINTING, IN_REGION_MODE, IN_TARGET_ATTITUDE,
+    IN_TARGET_ATTITUDE_VALID, FeatureEncoder,
+)
+from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
 from autonomous.environment.definitions import (
-    OBS_ANGULAR_VELOCITY, OBS_COVERAGE, OBS_LINEAR_VELOCITY, OBS_POSITION, OBS_QUATERNION, ScriptedControllerConfig,
+    OBS_ABORT_REQUESTED, OBS_ANGULAR_VELOCITY, OBS_COVERAGE, OBS_LINEAR_VELOCITY, OBS_POSITION, OBS_QUATERNION,
+    MissionPhase, ScriptedControllerConfig,
 )
 from autonomous.environment.flight_math import rotate_vectors_xyzw
 
 
-RELABEL_SCHEMA = "jwst-bc-expert-relabel-v1"
+RELABEL_SCHEMA = "jwst-bc-expert-relabel-v2"
 # Training-time relabelling, fixed for every entry point: per split, this share of the recorded rows is requested as
 # copies; parents come from rows not in ``exclude``, so fewer are drawn when the excluded rows leave too few.
 RELABEL_FRACTION = 0.25
@@ -36,7 +47,10 @@ RELABEL_KIND_PROBABILITY = 0.5            # each perturbation kind is drawn inde
 RELABEL_RANGES = {"velocity_mps": 0.06,   # per world axis, uniform in +-range
                   "attitude_deg": 3.0,    # uniform in [0, range] about a random axis perpendicular to the boresight
                   "angular_rate": 0.12,   # per world axis, fraction of the angular velocity limit, uniform in +-range
-                  "pointing_deg": 3.0}    # uniform in [0, range] about a random axis perpendicular to the pointing
+                  "pointing_deg": 3.0,    # uniform in [0, range] about a random axis perpendicular to the pointing
+                                          # (the target boresight on target-attitude rows)
+                  "goal_arc_deg": 1.5}    # uniform in +-range along the goal's great circle: ~0.7 m at 27.4 m
+                                          # (larger arc changes mostly saturate the braking force and are dropped)
 SATURATION = 0.9                          # a teacher command at or beyond this on any axis is not a usable label
 RELABEL_BATCH = 4096
 
@@ -48,6 +62,8 @@ LINEAR_VELOCITY = slice(IN_OBSERVATION.start + OBS_LINEAR_VELOCITY.start,
 ANGULAR_VELOCITY = slice(IN_OBSERVATION.start + OBS_ANGULAR_VELOCITY.start,
                          IN_OBSERVATION.start + OBS_ANGULAR_VELOCITY.stop)
 COVERAGE = IN_OBSERVATION.start + OBS_COVERAGE
+ABORT = IN_OBSERVATION.start + OBS_ABORT_REQUESTED
+INSPECT = IN_PHASE.start + int(MissionPhase.INSPECT)
 
 
 def relabel_settings():
@@ -152,6 +168,45 @@ def rotate_goal(packed, degrees):
     return out
 
 
+def rotate_goal_arc(packed, degrees):
+    """Turn the navigation goal along its great circle through the radial: the remaining arc grows by ``degrees``.
+
+    The axis is r x g normalized (a goal parallel to the radial turns about a fixed perpendicular), so a positive
+    angle moves the goal away from the current direction; the goal's length is kept. "Parallel" is |r x g| below
+    1e-5 of the goal length: float32 cross products of near-parallel unit vectors carry ~1e-7 of noise, whose
+    direction is not perpendicular to the goal (a goal at its view, where arrival rows sit).
+    """
+    out = packed.clone()
+    position = packed[:, POSITION]
+    radial = position / position.norm(dim=1, keepdim=True).clamp_min(1e-8)
+    goal = packed[:, IN_NAVIGATION_GOAL]
+    cross = torch.linalg.cross(radial, goal, dim=1)
+    norm = cross.norm(dim=1, keepdim=True)
+    parallel = norm <= 1e-5 * goal.norm(dim=1, keepdim=True)
+    axis = torch.where(parallel, FeatureEncoder._perpendicular(radial), cross / norm.clamp_min(1e-12))
+    out[:, IN_NAVIGATION_GOAL] = rotate_about(goal, axis, degrees)
+    return out
+
+
+def target_boresight(packed):
+    """Camera boresight (body -X) of the stored target attitude, in world axes."""
+    forward = torch.zeros((len(packed), 3), dtype=packed.dtype, device=packed.device)
+    forward[:, 0] = -1.0
+    return rotate_vectors_xyzw(packed[:, IN_TARGET_ATTITUDE], forward)
+
+
+def rotate_target_attitude(packed, axis, degrees):
+    """Rotate the stored target attitude of target-attitude rows about world unit axes (N, 3); keep w >= 0."""
+    out = packed.clone()
+    half = torch.deg2rad(_column(degrees, packed)) / 2
+    rotation = torch.cat((axis * torch.sin(half), torch.cos(half)), dim=1)
+    target = quaternion_product(rotation, packed[:, IN_TARGET_ATTITUDE])
+    target = target * torch.where(target[:, 3:4] < 0, -1.0, 1.0)
+    valid = packed[:, IN_TARGET_ATTITUDE_VALID] > 0.5
+    out[:, IN_TARGET_ATTITUDE] = torch.where(valid, target, packed[:, IN_TARGET_ATTITUDE])
+    return out
+
+
 def shift_coverage(packed, delta):
     """Change the stored coverage fraction (which neither the frame nor the teacher reads)."""
     out = packed.clone()
@@ -161,15 +216,17 @@ def shift_coverage(packed, delta):
 
 # ---- the memoryless teacher and training-time relabelling --------------------------------------------------
 class MemorylessTeacher:
-    """The recorded Scripted configuration queried as a static state-to-command map: reset before every call."""
+    """The recorded Scripted configuration, following each row's viewpoint guidance, queried as a static
+    state-to-command map: reset before every call."""
 
     def __init__(self, encoder, teacher_parameters):
         self.encoder = encoder
-        self.controller = ScriptedFlightController(encoder.mission, ScriptedControllerConfig(**teacher_parameters))
+        self.controller = GuidedScriptedFlightController(encoder.mission,
+                                                         ScriptedControllerConfig(**teacher_parameters))
 
     @torch.inference_mode()
     def act(self, packed):
-        """Commands for stored policy-input rows (N, 38), evaluated in batches with a reset before each."""
+        """Commands for stored policy-input rows (N, INPUT_SIZE), evaluated in batches with a reset before each."""
         outputs = []
         for start in range(0, len(packed), RELABEL_BATCH):
             self.controller.reset()
@@ -177,17 +234,23 @@ class MemorylessTeacher:
         return torch.cat(outputs) if outputs else packed.new_zeros((0, 6))
 
 
-def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, generator, exclude=None):
+def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, generator, exclude=None, polar_cap=None):
     """Copy a seeded sample of recorded rows, perturb each copy off the teacher's manifold and relabel it.
 
-    ``inputs`` (N, 38) and ``phases`` (N,) are the recorded rows of one split; ``exclude`` lists row indices that
-    may not serve as parents (the gate's probe rows). Copies left identical to their parent (no kind drawn, or none
-    that changed the row) or whose teacher command saturates are dropped; ``kinds_applied`` counts the kinds drawn
-    for the kept copies. Parents come from every recorded phase and the copies keep their parent's phase. Returns
-    ``(inputs, labels, phases, report)``.
+    ``inputs`` (N, INPUT_SIZE), ``phases`` (N,) and ``polar_cap`` (N,) bool (None: no pole-cap row) are the
+    recorded rows of one split; ``exclude`` lists row indices that may not serve as parents (the gate's probe rows).
+    Copies left identical to their parent (no kind drawn, or none that changed the row) or whose teacher command
+    saturates are dropped; ``kinds_applied`` counts the kinds applied to the kept copies. Parents come from every
+    recorded phase and the copies keep their parent's phase. The random draws do not depend on the rows: the
+    four Total kinds come first, as before viewpoint guidance, so Total rows are perturbed exactly as then.
+    Returns ``(inputs, labels, phases, report)``.
     """
     packed = torch.as_tensor(inputs, dtype=torch.float32).cpu()
     phases = torch.as_tensor(phases).reshape(-1).cpu()
+    polar_flags = (torch.zeros(len(packed), dtype=torch.bool) if polar_cap is None
+                   else torch.as_tensor(polar_cap, dtype=torch.bool).reshape(-1).cpu())
+    if polar_flags.shape != phases.shape:
+        raise ValueError("polar_cap must hold one flag per recorded row")
     mission = encoder.mission
     candidates = torch.ones(len(packed), dtype=torch.bool)
     if exclude is not None:
@@ -199,6 +262,11 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     count = len(rows)
     kinds = torch.rand((count, 4), generator=generator) < RELABEL_KIND_PROBABILITY
     ranges = RELABEL_RANGES
+    guided = rows[:, IN_TARGET_ATTITUDE_VALID.start] > 0.5
+    polar = polar_flags[parents] & guided
+    cruise = (rows[:, IN_REGION_MODE.start] > 0.5) & (rows[:, INSPECT] > 0.5) & (rows[:, ABORT] < 0.5)
+    kinds[:, 1] &= ~polar           # in the pole cap the true target follows the current attitude
+    kinds[:, 3] &= ~polar
 
     def uniform(shape, low, high):
         return torch.empty(shape).uniform_(low, high, generator=generator)
@@ -212,8 +280,14 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     rows = rotate_attitude(rows, perpendicular_axis(boresight, uniform((count, 1), 0.0, 2 * math.pi)),
                            masked(uniform((count, 1), 0.0, ranges["attitude_deg"]), 1))
     rows = shift_angular_rate(rows, masked(uniform((count, 3), -ranges["angular_rate"], ranges["angular_rate"]), 2))
-    rows = rotate_pointing(rows, perpendicular_axis(pointing_unit(rows), uniform((count, 1), 0.0, 2 * math.pi)),
-                           masked(uniform((count, 1), 0.0, ranges["pointing_deg"]), 3))
+    turn, degrees = uniform((count, 1), 0.0, 2 * math.pi), masked(uniform((count, 1), 0.0, ranges["pointing_deg"]), 3)
+    rows = torch.where(guided[:, None],
+                       rotate_target_attitude(rows, perpendicular_axis(target_boresight(rows), turn), degrees),
+                       rotate_pointing(rows, perpendicular_axis(pointing_unit(rows), turn), degrees))
+    # The goal's arc steers only regional cruise; drawn after the Total kinds and for every row.
+    kinds = torch.cat((kinds, (torch.rand((count, 1), generator=generator) < RELABEL_KIND_PROBABILITY)
+                       & cruise[:, None]), dim=1)
+    rows = rotate_goal_arc(rows, masked(uniform((count, 1), -ranges["goal_arc_deg"], ranges["goal_arc_deg"]), 4))
     labels = MemorylessTeacher(encoder, teacher_parameters).act(rows) if count else packed.new_zeros((0, 6))
     # Perturbed means changed: a drawn kind can leave the row as it was (a zero pointing vector has no rotation),
     # and an exact copy of its parent carrying a different label is not a usable row.
@@ -222,11 +296,13 @@ def relabel_perturbed_rows(encoder, teacher_parameters, inputs, phases, *, gener
     keep = changed & usable
     kept_parents = parents[keep]
     kept_phases = phases[kept_parents]
+    applied = {"velocity": kinds[:, 0], "attitude": kinds[:, 1], "angular_rate": kinds[:, 2],
+               "pointing": kinds[:, 3] & ~guided, "target_attitude": kinds[:, 3] & guided, "goal_arc": kinds[:, 4]}
     report = {**relabel_settings(), "recorded_rows": int(len(packed)),
               "excluded_rows": int(len(packed) - len(candidates)), "requested": int(count), "kept": int(keep.sum()),
               "unchanged": int((~changed).sum()), "saturated": int((changed & ~usable).sum()),
-              "kinds_applied": {name: int(kinds[keep, index].sum())
-                                for index, name in enumerate(("velocity", "attitude", "angular_rate", "pointing"))},
+              "guided_rows": int(guided[keep].sum()), "polar_rows_skipped": int(polar.sum()),
+              "kinds_applied": {name: int(mask[keep].sum()) for name, mask in applied.items()},
               "phase_samples": {str(int(phase)): int((kept_phases == phase).sum())
                                 for phase in torch.unique(kept_phases)},
               "parents_sha256": hashlib.sha256(kept_parents.to(torch.int64).numpy().tobytes()).hexdigest()}

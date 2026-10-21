@@ -12,8 +12,12 @@ from types import SimpleNamespace
 import traceback
 
 
-def _create_environment(cfg, args_list):
-    """Reuse scene/rigid-body assembly; add native monitors to every clone before PhysX initializes."""
+def _create_environment(cfg, args_list, viewpoint_table=None):
+    """Reuse scene/rigid-body assembly; add native monitors to every clone before PhysX initializes.
+
+    A viewpoint table (cases flying exported viewpoint goals) is verified against the loaded scene, and its
+    camera mount enables the core's batched viewpoint goals.
+    """
     from interface.isaac.isaac_physx_bridge import IsaacInspectionEnv
     from interface.isaac.isaac_contact_monitor import InspectorContactMonitor
     from interface.isaac.bc_search_runner import validate_batch_capabilities
@@ -36,9 +40,16 @@ def _create_environment(cfg, args_list):
                 for mission, args in zip(self.search_missions, args_list)]
             runtime = BatchedFlightConfig(self.search_missions, (*MISSION_PARAMETER_NAMES,
                 "maneuver_cruise_speed_mps", "angular_braking_angle_rad", "episode_length_steps"), self.device)
+            camera = None
+            if viewpoint_table is not None:
+                from interface.group1.viewpoint_table import verify_viewpoint_table
+
+                verify_viewpoint_table(viewpoint_table, survey_geometry=self._loaded_scene.survey_geometry,
+                                       standoff_m=self.mission_cfg.standoff_m)
+                camera = viewpoint_table["camera"]
             return InspectionEnvironment(self.mission_cfg, self.num_envs, self.device,
                 visual_target_relative_m=visual_target_relative_m, survey_geometry=self._loaded_scene.survey_geometry,
-                runtime_config=runtime, tensor_survey=True)
+                runtime_config=runtime, tensor_survey=True, viewpoint_camera=camera)
 
         def _setup_scene(self):
             """Install each cloned body's contact report before solver initialization."""
@@ -91,7 +102,10 @@ def run_batch(args_list, configs):
     cfg = build_environment_config(physics_args, configs[0])
     cfg.scene.num_envs = len(args_list)
     cfg.scene.clone_in_fabric = False
-    environment = _create_environment(cfg, args_list)
+    # Batches never run the live eight-family planner; viewpoint cases fly the scene's exported goals instead.
+    cfg.enable_region_commands = cfg.enable_region_inspection = False
+    viewpoint_table = batch_viewpoint_table(configs[0], [args.experiment_plan for args in args_list])
+    environment = _create_environment(cfg, args_list, viewpoint_table)
     writers, hooks, controls = [], [], []
     try:
         task = environment.task
@@ -109,6 +123,10 @@ def run_batch(args_list, configs):
             args.runtime_metadata.update(simulation_device=str(environment.device), policy_device=str(task.device),
                 search_execution='gpu_tensor_batch_v2', batch_environments=len(args_list), lane=index,
                 view_planner='fibonacci_sphere_nbv', attitude_controller='target_center_minimum_roll')
+            if viewpoint_table is not None:
+                args.runtime_metadata.update(view_planner='fibonacci_sphere_nbv+exported_viewpoint_goals',
+                    viewpoint_table={'scene_mode': viewpoint_table['scene_mode'],
+                                     'sha256': viewpoint_table['table_sha256']})
             hook = FlightLearningHooks(args, environment.search_missions[index])
             hooks.append(hook)
             writer = FlightRunRecorder(args, environment.search_missions[index])
@@ -163,7 +181,7 @@ def run_batch(args_list, configs):
         run_batch_flights(task, state, environment.search_missions, environment.search_policies,
             [args.experiment_plan for args in args_list], args_list[0].assessment_limits,
             writers, hooks, controls, physics_step, controller=controller, learning=learning,
-            retire_rows=environment.retire_flight_rows)
+            retire_rows=environment.retire_flight_rows, viewpoint_table=viewpoint_table)
     except BaseException as exc:
         for writer in writers:
             if not writer.closed:
@@ -179,6 +197,27 @@ def run_batch(args_list, configs):
                 cleanup.callback(control.close)
             for hook, writer in zip(hooks, writers):
                 cleanup.callback(hook.close, 'completed' if writer.state == 'completed' else 'failed')
+
+
+def batch_viewpoint_table(config, plans):
+    """The scene's checked viewpoint table when some case names one (viewpoint-family cases), else None.
+
+    Every such case must name the repository table of the batch's scene; the scene geometry is verified later,
+    once the native scene has loaded.
+    """
+    from autonomous.behavior_cloning.flight_cases import viewpoint_table_sha256
+
+    named = {viewpoint_table_sha256(case['viewpoint_table']) for plan in plans
+             for case in plan['scenarios'] if 'viewpoint_table' in case}
+    if not named:
+        return None
+    from interface.group1.viewpoint_table import read_viewpoint_table
+
+    table = read_viewpoint_table(config.get('group1_scene_mode') if config.get('scene') == 'group1' else 'simple')
+    if named != {table['table_sha256']}:
+        raise ValueError('Viewpoint cases were planned with another viewpoint table than the scene now has; '
+                         'plan them again (optimize a new teacher) after regenerating the table')
+    return table
 
 
 def main(argv=None):

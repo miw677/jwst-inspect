@@ -16,6 +16,7 @@ import signal
 import threading
 from urllib.parse import parse_qs, urlsplit
 
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS
 from autonomous.evaluation.artifact_io import json_safe, read_json
 from interface.run_config import defaults, describe_policies, motion_profiles
 from interface.flight_tasks import FlightTasks
@@ -32,6 +33,8 @@ HEALTH_IDENTITY_FIELDS = ("nonce", "user", "uid", "project", "root", "fingerprin
 MAX_REQUEST_BYTES = 65536
 DOWNLOAD_CHUNK_BYTES = 65536
 PINNED_PAIR_LIMIT = 8
+PLAYBACK_FIELDS = {"path", "policy", "seed", "steps", "u2_handoff", "region_history", "inspection_mode",
+                   "segment_regions"}
 SCHEDULER_POLL_INTERVAL_S = 3
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -115,6 +118,9 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
                 return self._send_json(learning.overview())
             if len(parts) == 4 and parts[:2] == ["api", "learning"] and parts[3] == "log":
                 return self._send_json(learning.log_tail(parts[2]))
+            if len(parts) == 4 and parts[:2] == ["api", "learning"] and parts[3] == "validation-traces":
+                batch = query.get("batch", ["final"])[0]
+                return self._send_json(learning.validation_traces(parts[2], batch=batch))
             if len(parts) >= 3 and parts[:2] == ["api", "runs"]:
                 run_id = parts[2]
                 if len(parts) == 3:
@@ -150,6 +156,12 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
                     raise ValueError("CPU compatibility requires model inputs and optional settings")
                 return self._send_json(learning.start({**body, "stage": "validate", "run_all": False,
                                                       "purpose": "cpu_compatibility"}), 201)
+            if self.path == "/api/learning/region-check":
+                if (not isinstance(body, dict) or set(body) - {"inputs", "settings", "purpose"}
+                        or body.get("purpose") not in REGION_CHECKS):
+                    raise ValueError("A region check requires model inputs, a region_static or region_dynamic "
+                                     "purpose and optional settings")
+                return self._send_json(learning.start({**body, "stage": "validate", "run_all": False}), 201)
             if self.path == "/api/learning/import":
                 return self._send_json(learning.register(body["kind"], body["path"]))
             if self.path == "/api/learning/cancel":
@@ -159,7 +171,12 @@ def make_server(manager, host="127.0.0.1", port=8088, *, identity=None, owner_ui
             if self.path == "/api/learning/recovery":
                 return self._send_json(learning.recovery(body["id"], verify=True))
             if self.path == "/api/learning/playback":
-                return self._send_json(learning.playback(body["path"], u2_handoff=body.get("u2_handoff", False)), 201)
+                if not isinstance(body, dict) or "path" not in body or set(body) - PLAYBACK_FIELDS:
+                    raise ValueError("A live flight takes a model path and optional policy, seed, steps, U2 export, "
+                                     "region history, inspection mode and component regions")
+                # U2 export is always an explicit choice; other omitted fields keep LearningTasks.playback's defaults.
+                options = {"u2_handoff": False} | {key: body[key] for key in PLAYBACK_FIELDS - {"path"} if key in body}
+                return self._send_json(learning.playback(body["path"], **options), 201)
             if self.path == "/api/runs":
                 return self._send_json(manager.start(body), 201)
             parts = urlsplit(self.path).path.strip("/").split("/")

@@ -335,9 +335,13 @@ function refreshControls() {
     latest?.inspection_mode==='segment_total_nbv'&&latest?.inspection_task_status==='completed';
   $('#ja-hover').dataset.command=hoverCommand;
   text('#ja-hover',phase==='hover'?'Continue inspection':'Hover');
-  text('#ja-hover-status',phase==='hover'?'Position hold active · time and capture continue':'Hold position while time and capture continue.');
+  // A BC model trained without a maneuver never receives it; the server says why.
+  const support=child?.status.maneuver_support;
+  text('#ja-hover-status',support?.families?.hover===false?support.reason:
+    phase==='hover'?'Position hold active · time and capture continue':'Hold position while time and capture continue.');
   const phaseText={approach:'Approaching',hold:'Settling at inspection distance',inspect:'Inspecting',hover:'Holding inspection position',abort:'Retreating',outer_orbit:'Retreat complete · outer orbit',return:'Returning to inspection'};
-  text('#ja-abort-status',active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
+  text('#ja-abort-status',support?.families?.abort_return===false?support.reason:
+    active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
 }
 function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view);}
 function chosen(){const cs=selectedChildren();return cs.find(c=>c.scene==='group1')||cs[0];}
@@ -438,6 +442,7 @@ function render() {
   text('#ja-score-step',`${label} · STEP ${last?.step??'—'} · 0.1 s / control step`);
   text('#ja-score-total-note',`${label} · Σ rₜ · retained across coverage cycles`);
   renderCoverage(data,inspection,child?.inspection_tasks);
+  workbench?.renderLiveTelemetry(data,run);
   renderGate($('#ja-gate-results'),child?.gate??child?.status.gate,child?.inspection_tasks);
   $('#ja-metrics .ja-heading .ja-kicker').textContent=`Recorded data · ${label} values in cards · peaks preserved for display`;
   $$('.ja-legend>span').forEach((n,i)=>n.hidden=view!==['simple','group1'][i]);
@@ -514,7 +519,10 @@ async function poll() {
     if(run){const previous=run,previousCurrent=run.session?.current_run_id,value=await request('/api/runs/'+run.id);if(version!==selectionVersion)return;run=value;
       if(previousCurrent===run.id&&run.session?.current_run_id&&run.session.current_run_id!==run.id){
         const next=await request('/api/runs/'+run.session.current_run_id);
-        configToForm(next.config);selectRun(next,true);updateLifecycle(previous);await refreshHistory();return;
+        // A reused live-flight session keeps its new run in the BC workspace.
+        if(policy==='bc'&&next.config.controller!=='bc'&&workbench?.isLiveFlight(previous))workbench.adoptLiveFlight(next);
+        else configToForm(next.config);
+        selectRun(next,true);updateLifecycle(previous);await refreshHistory();return;
       }
       updateLifecycle(previous);
       const available=run.children.map(c=>c.status.latest?.episode_id).filter(Boolean);
@@ -623,7 +631,9 @@ async function init(){try{const boot=await request('/api/config');({defaults,cap
   workbench=new BCWorkbench(root,{request,isFlightActive:active,
     getHandoff:()=>$('#ja-u2-handoff').checked,
     setHandoff:enabled=>{$('#ja-u2-handoff').checked=enabled;formChanged();},onFlight:value=>{
-    configToForm(value.config);selectRun(value);refreshHistory();poll();
+    // Step 6 starts every flight here; a teacher is a Scripted run that stays in the BC workspace.
+    if(workbench.flightPolicy(value)==='bc')configToForm(value.config);
+    selectRun(value);refreshHistory();poll();
   }});
   const requestedPolicy=new URLSearchParams(location.search).get('policy');
   const initial=policies.some(item=>item.name===requestedPolicy&&item.available)?{...defaults,controller:requestedPolicy}:defaults;

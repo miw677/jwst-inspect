@@ -205,7 +205,8 @@ def build_contract() -> dict:
         ],
         "controller_input_scope": "observations.csv contains the 18-dimensional state observation only. "
                                   "Scripted navigation/phase guidance is not completely recorded; this fixture "
-                                  "cannot replay the full controller or supply BC's 53-value feature frame.",
+                                  "cannot replay the full controller or supply BC's derived feature frame "
+                                  "(61 values for frame-v3 models, 53 for frame-v2).",
     }
 
 

@@ -12,6 +12,7 @@ import time
 import uuid
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
+from interface.flight_control import require_bc_flight_capabilities
 from interface.run_config import validate_config
 from interface.task_storage import TaskStorage
 
@@ -61,6 +62,7 @@ def request_session(metrics, command, *, config=None):
     for field in (*RESOURCE_FIELDS, "controller", "checkpoint"):
         if settings[field] != state["config"][field]:
             raise ValueError(f"Close the current session before changing {field}")
+    require_bc_flight_capabilities(settings)       # the native panel's Start bypasses FlightTasks.start
     request = {"session_id": state["id"], "revision": state["revision"], "config": settings}
     try:
         with (directory / "start_request.json").open("x", encoding="utf-8") as stream:

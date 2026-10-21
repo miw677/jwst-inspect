@@ -1,6 +1,6 @@
 """Device-side BC feature, teacher-label and recovery lifecycles for the shared batch flight loop.
 
-The existing encoder, Scripted policy, recovery constants and demonstration writer remain the owners of
+The existing encoder, guided Scripted teacher, recovery constants and demonstration writer remain the owners of
 their contracts. This module batches independent recovery counters; it does not implement flight or safety rules.
 Only random burst events and bounded, physically completed sample blocks cross to the CPU.
 """
@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import torch
 
 from autonomous.behavior_cloning.bc_model import FeatureEncoder, mission_contract
-from autonomous.behavior_cloning.p2_collect_demonstrations import RECOVERY_POLICY
-from autonomous.controllers.scripted_controller import ScriptedFlightController
+from autonomous.behavior_cloning.p2_collect_demonstrations import RECOVERY_POLICY, goal_finishing
+from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
 from autonomous.environment.definitions import MissionPhase
 from autonomous.environment.flight_math import compute_camera_pointing
 from autonomous.environment.parameter_settings import BatchedFlightConfig, CONTROLLER_NAMES
@@ -55,7 +55,9 @@ class BatchRecoveryPerturbation:
         angular = observation[:, 10:13].norm(dim=1) * mission.angular_velocity_limit_radps
         _, _, aligned = compute_camera_pointing(observation[:, 3:7], inputs["pointing_direction"],
                                                 mission.camera_alignment_tolerance_deg)
-        stable = (self.enabled & inspection & (self.remaining == 0)
+        # Rows dwelling at a viewpoint goal are never pushed: a burst there would only spoil the arrival.
+        inspection_window = inspection & ~goal_finishing(inputs, mission)
+        stable = (self.enabled & inspection_window & (self.remaining == 0)
                   & (self.inspection_steps >= self.next_inspection_step)
                   & ((distance - mission.standoff_m).abs() <= mission.standoff_tolerance_m)
                   & (speed <= mission.velocity_limit_mps) & aligned
@@ -87,7 +89,7 @@ class BatchRecoveryPerturbation:
             for index, step, direction in zip(starts, event_steps, directions):
                 self.bursts[index].append({"start_step": step, "steps": 0, "direction_world": direction,
                     "requested_force_n": self.missions[index].max_thrust_n * RECOVERY_POLICY["force_fraction"]})
-        perturb = active & inspection & self.enabled & (self.remaining > 0)
+        perturb = active & inspection_window & self.enabled & (self.remaining > 0)
         executed = action.detach().clone()
         executed[:, :3] += self.direction.to(action) * perturb[:, None] * RECOVERY_POLICY["force_fraction"]
         executed.clamp_(-1, 1)
@@ -149,7 +151,7 @@ class BatchLearningHooks:
             teacher_policies = [hook.dagger_teacher.policy_cfg for hook in hooks]
             teacher_cfg = BatchedFlightConfig(teacher_policies,
                 (*CONTROLLER_NAMES, "braking_distance_m", "safety_speed_fraction"), device)
-            self.teacher = ScriptedFlightController(missions[0], teacher_cfg)
+            self.teacher = GuidedScriptedFlightController(missions[0], teacher_cfg)
         else:
             self.recovery = BatchRecoveryPerturbation(missions,
                 [hook.plan["scenarios"][0] for hook in hooks], device)
@@ -157,8 +159,11 @@ class BatchLearningHooks:
                 hook.recovery = SimpleNamespace(summary=lambda index=index: self.recovery.summary(index))
 
     @torch.inference_mode()
-    def before_action(self, inputs, action, active, steps):
-        """Capture the pre-action policy inputs and labels; the perturbed command reaches physics unchanged."""
+    def before_action(self, inputs, action, active, steps, *, polar_cap=None):
+        """Capture the pre-action policy inputs and labels; the perturbed command reaches physics unchanged.
+
+        polar_cap is the environment's (N,) attitude_polar_cap of this step; None records no pole-cap rows.
+        """
         if not self.recording:
             return action
         if self.pending is not None:
@@ -168,7 +173,9 @@ class BatchLearningHooks:
             self.teacher.reset()    # DAgger labels are memoryless, as in isaac_learning.record_action
         label = self.teacher.act(**inputs) if self.teacher is not None else action
         executed = self.recovery.apply(inputs, action, active, steps) if self.recovery is not None else action
-        self.pending = (packed, label.detach().clone(), inputs["flight_phase"].clone(), steps.clone(), active.clone())
+        polar_cap = torch.zeros_like(active) if polar_cap is None else polar_cap.to(active.device, torch.bool)
+        self.pending = (packed, label.detach().clone(), inputs["flight_phase"].clone(), steps.clone(), active.clone(),
+                        polar_cap.clone())
         return executed
 
     def after_physics(self):
@@ -186,11 +193,12 @@ class BatchLearningHooks:
         """Copy a whole completed block and let the existing writer enforce shard/schema invariants."""
         if not self.buffer:
             return
-        arrays = [torch.stack([item[column] for item in self.buffer]).cpu().numpy() for column in range(5)]
-        inputs, actions, phases, steps, masks = arrays
+        arrays = [torch.stack([item[column] for item in self.buffer]).cpu().numpy() for column in range(6)]
+        inputs, actions, phases, steps, masks, polar_cap = arrays
         for index, hook in enumerate(self.hooks):
             selected = masks[:, index]
             if selected.any():
                 hook.demonstrations.append_encoded_block(inputs=inputs[selected, index],
-                    actions=actions[selected, index], phases=phases[selected, index], steps=steps[selected, index])
+                    actions=actions[selected, index], phases=phases[selected, index], steps=steps[selected, index],
+                    polar_cap=polar_cap[selected, index])
         self.buffer.clear()

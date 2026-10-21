@@ -15,6 +15,22 @@ from autonomous.environment.task_rules import visible_patch_mask
 from autonomous.evaluation.metrics import OnlineEpisodeMetrics
 
 
+# A teacher must keep measured peaks below this fraction of its own speed and angular-rate limits in every scored
+# flight, so recovery pushes and BC imitation error do not cross the safety line BC is later judged by.
+TEACHER_PEAK_LIMIT_FRACTION = 0.95
+# Time measured per scenario family; a case averages its ratios. Mixed viewpoint cases also time coverage.
+FAMILY_TIME_METRICS = {"nominal": ("coverage_seconds",),
+                       "maneuvers": ("coverage_seconds", "hover_seconds", "abort_return_seconds"),
+                       "viewpoint": ("viewpoint_seconds",)}
+# The command kind each request time measures; a kind whose requests were all interrupted is not timed.
+TIMED_REQUESTS = {"hover_seconds": "hover", "abort_return_seconds": "abort", "viewpoint_seconds": "viewpoint"}
+
+
+def scenario_family(name: str) -> str:
+    """The family of a case named <family>_<n>; retired family names of saved records pass through unchanged."""
+    return name.rsplit("_", 1)[0]
+
+
 @dataclass(frozen=True)
 class AcceptanceLimits:
     """Initial experiment quality bar; these values are configurable requirements, not validated vehicle limits."""
@@ -60,6 +76,21 @@ class AcceptanceLimits:
         if self.coverage_reference_half_angle_deg is not None and self.coverage_reference_half_angle_deg > 90:
             raise ValueError("coverage_reference_half_angle_deg cannot exceed 90 degrees")
 
+    def hover_settled(self, segment: dict) -> bool:
+        """Whether one recorded Hover segment settled within the settle limit and then held for the hold time.
+
+        Callers choose the segments it judges; current records skip a Hover a planned later command interrupted.
+        """
+        settle = segment.get("settle_s")
+        return (settle is not None and settle <= self.maximum_hover_settle_seconds
+                and segment.get("stable_s", 0) + 1e-8 >= self.hover_hold_seconds)
+
+
+def abort_time_met(constraints: dict) -> bool:
+    """Whether a recorded abort_time margin (seconds over maximum_abort_seconds, <= 0 passes) is finite and met."""
+    margin = constraints.get("abort_time")
+    return type(margin) in (int, float) and math.isfinite(margin) and margin <= 0
+
 
 class FlightAssessment:
     """Reuse the shared metrics accumulator and separately measure each contiguous hover segment."""
@@ -79,17 +110,27 @@ class FlightAssessment:
         self.coverage_seconds = None
         self.abort_started_seconds = None
         self.abort_return_seconds = []
+        # The planned stay (outer orbit after the Abort completed, before Return) is not abort / return flight time;
+        # settling into the orbit cruise before abort_completed_event is.
+        self.outer_orbit_seconds, self.abort_settled = 0.0, False
         self.hover_started_seconds = None
         self.hover_cycle_seconds = []
+        self.hover_superseded = self.hover_converted = 0
+        self.viewpoint_completed = self.viewpoint_superseded = self.viewpoint_timeouts = 0
+        self.viewpoint_request_id, self.viewpoint_started_seconds = 0, None
+        self.viewpoint_cycle_seconds = []
         self.previous_phase = None
         self.mission = mission
         self.translation_impulse_ns = 0.0
         self.force_record_complete = mission is not None
         self.attitude_impulse_nms = 0.0
         self.torque_record_complete = mission is not None
-        # The whole task is complete at the first instant with coverage and every scheduled maneuver cycle done.
+        # The whole task is complete at the first instant with coverage (unless a pure viewpoint case waives it),
+        # every scheduled maneuver cycle done and every viewpoint goal completed or replaced.
         commands = [command["command"] for command in (scenario or {}).get("commands", [])]
-        self.expected_cycles = {"hover": commands.count("hover"), "abort_return": commands.count("abort")}
+        self.coverage_required = (scenario or {}).get("coverage_required", True)
+        self.expected_cycles = {"hover": commands.count("hover"), "abort_return": commands.count("abort"),
+                                "viewpoint": commands.count("viewpoint")}
         self.task_completion = None
         self.reference_normals = self.reference_covered = None
         self.qualification_coverage = None
@@ -130,18 +171,27 @@ class FlightAssessment:
         if self.coverage_seconds is None and coverage > self.limits.minimum_coverage:
             self.coverage_seconds = elapsed
         if row.get("abort_trigger_event"):
-            self.abort_started_seconds = elapsed - dt
+            self.abort_started_seconds, self.outer_orbit_seconds, self.abort_settled = elapsed - dt, 0.0, False
+            if self.hover_started_seconds is not None:   # an Abort from Hover ends that hover cycle
+                self.hover_converted += 1
+                self.hover_started_seconds = None
+        if row["phase"] == "outer_orbit" and self.abort_started_seconds is not None and self.abort_settled:
+            self.outer_orbit_seconds += dt
+        if row.get("abort_completed_event") and self.abort_started_seconds is not None:
+            self.abort_settled = True   # this step still counts; later outer-orbit steps wait for Return
         if row.get("return_completed_event") and self.abort_started_seconds is not None:
-            self.abort_return_seconds.append(elapsed - self.abort_started_seconds)
+            self.abort_return_seconds.append(elapsed - self.abort_started_seconds - self.outer_orbit_seconds)
             self.abort_started_seconds = None
         if row["phase"] == "hover" and self.previous_phase != "hover":
             self.hover_started_seconds = elapsed - dt
         if row.get("hover_inspect_completed_event") and self.hover_started_seconds is not None:
             self.hover_cycle_seconds.append(elapsed - self.hover_started_seconds)
             self.hover_started_seconds = None
-        if (self.task_completion is None and self.coverage_seconds is not None
-                and len(self.hover_cycle_seconds) >= self.expected_cycles["hover"]
-                and len(self.abort_return_seconds) >= self.expected_cycles["abort_return"]):
+        self._append_viewpoint(row, elapsed, dt)
+        if (self.task_completion is None and (self.coverage_seconds is not None or not self.coverage_required)
+                and len(self.hover_cycle_seconds) + self.hover_converted >= self.expected_cycles["hover"]
+                and len(self.abort_return_seconds) >= self.expected_cycles["abort_return"]
+                and self.viewpoint_completed + self.viewpoint_superseded >= self.expected_cycles["viewpoint"]):
             # A cut-off for consumption only; the per-family times above remain the time measurements.
             self.task_completion = {
                 "seconds": elapsed,
@@ -151,14 +201,17 @@ class FlightAssessment:
         self.previous_phase = row["phase"]
         if pointing is not None:
             self.pointing.append(pointing)
+        self.hover_superseded += bool(row.get("hover_superseded_event"))
         if row["phase"] != "hover":
             if self.hover is not None:
+                # A planned Continue / Abort replaced this Hover before it settled; it is not a stability failure.
+                self.hover["interrupted"] = bool(row.get("hover_superseded_event"))
                 self.hover_segments.append(self.hover)
                 self.hover = None
             return
         if self.hover is None:
             self.hover = {"duration_s": 0.0, "stable_s": 0.0, "longest_stable_s": 0.0,
-                          "settle_s": None, "maximum_error_m": 0.0}
+                          "settle_s": None, "maximum_error_m": 0.0, "interrupted": False}
         hover = self.hover
         error, speed = float(row["hover_position_error_m"]), float(row["speed_mps"])
         if not math.isfinite(error) or not math.isfinite(speed):
@@ -171,9 +224,23 @@ class FlightAssessment:
         if hover["settle_s"] is None and hover["stable_s"] + 1e-8 >= self.limits.hover_hold_seconds:
             hover["settle_s"] = max(0.0, hover["duration_s"] - hover["stable_s"])
 
+    def _append_viewpoint(self, row, elapsed, dt):
+        """Count viewpoint goal outcomes and time each goal from its request to its completion (jsonl fields)."""
+        self.viewpoint_completed += bool(row.get("viewpoint_completed_event"))
+        self.viewpoint_superseded += bool(row.get("viewpoint_superseded_event"))
+        self.viewpoint_timeouts += bool(row.get("viewpoint_timeout_event"))
+        request = row.get("viewpoint_request_id") or 0
+        if request != self.viewpoint_request_id:
+            self.viewpoint_request_id, self.viewpoint_started_seconds = request, elapsed - dt
+        if row.get("viewpoint_completed_event") and self.viewpoint_started_seconds is not None:
+            self.viewpoint_cycle_seconds.append(elapsed - self.viewpoint_started_seconds)
+            self.viewpoint_started_seconds = None
+        if not row.get("viewpoint_active"):
+            self.viewpoint_started_seconds = None
+
     @property
     def task_complete(self) -> bool:
-        """True once coverage and every scheduled maneuver cycle have been observed in this episode."""
+        """True once coverage (if required), every scheduled maneuver cycle and viewpoint goal are done."""
         return self.task_completion is not None
 
     def _measure_reference_coverage(self, row: dict) -> float:
@@ -209,21 +276,23 @@ class FlightAssessment:
         ))
         # The core also latches safety failures without a counted violation, such as invalid/recovery states.
         safety = max(safety, int(summary["safety_failed"]))
-        expected = {"hover": 0, "continue_inspection": 0, "abort": 0, "return_to_inspect": 0}
-        for command in (scenario or {}).get("commands", []):
-            expected[command["command"]] += 1
-        actual = {
-            "hover": summary["hover_completed_count"], "continue_inspection": summary["hover_inspect_completed_count"],
-            "abort": summary["abort_completed_count"], "return_to_inspect": summary["return_to_inspect_count"],
-        }
-        missing = sum(max(0, count - actual[name]) for name, count in expected.items())
-        failures = sum(summary[name] for name in (
-            "hover_failed_count", "hover_inspect_failed_count", "abort_failed_count", "return_failed_count",
-        ))
+        requested = [command["command"] for command in (scenario or {}).get("commands", [])]
+        # Per command kind: a request ends completed, interrupted by a planned later command, or failed.
+        outcomes = {name: {"requested": requested.count(name), "completed": int(completed_count),
+                           "interrupted": int(interrupted), "failed": int(failed)}
+                    for name, completed_count, interrupted, failed in (
+                        ("hover", summary["hover_completed_count"], self.hover_superseded,
+                         summary["hover_failed_count"]),
+                        ("continue_inspection", summary["hover_inspect_completed_count"], 0,
+                         summary["hover_inspect_failed_count"]),
+                        ("abort", summary["abort_completed_count"], 0, summary["abort_failed_count"]),
+                        ("return_to_inspect", summary["return_to_inspect_count"], 0, summary["return_failed_count"]),
+                        ("viewpoint", self.viewpoint_completed, self.viewpoint_superseded, self.viewpoint_timeouts))}
+        missing = sum(max(0, item["requested"] - item["completed"] - item["interrupted"]) for item in outcomes.values())
+        failures = sum(item["failed"] for item in outcomes.values())
         hover_segments = self.hover_segments + ([self.hover] if self.hover is not None else [])
-        unstable = sum(segment["stable_s"] + 1e-8 < limits.hover_hold_seconds
-                       or segment["settle_s"] is None
-                       or segment["settle_s"] > limits.maximum_hover_settle_seconds for segment in hover_segments)
+        unstable = sum(not segment.get("interrupted") and not limits.hover_settled(segment)
+                       for segment in hover_segments)
         standoff = float(summary["standoff_mae_m"])
         abort_time = float(summary["abort_response_time_s"])
         coverage = (self.qualification_coverage if self.qualification_coverage is not None
@@ -232,12 +301,12 @@ class FlightAssessment:
             "safety": float(safety),
             "complete": (-1.0 if completed and self.rows and (schedule is None or schedule["schedule_complete"])
                          else 1.0),
-            "coverage": limits.minimum_coverage - coverage + 1e-9,
+            "coverage": limits.minimum_coverage - coverage + 1e-9 if self.coverage_required else -1.0,
             "standoff": standoff - limits.maximum_standoff_mae_m if math.isfinite(standoff) else 1e3,
             "pointing": p95 - limits.maximum_pointing_p95_deg if math.isfinite(p95) else 1e3,
             "maneuvers": float(missing + failures + unstable),
             "abort_time": (abort_time - limits.maximum_abort_seconds if math.isfinite(abort_time) else 1e3)
-                          if expected["abort"] or summary["abort_count"] else -1.0,
+                          if outcomes["abort"]["requested"] or summary["abort_count"] else -1.0,
         }
         reward = float(summary["episode_return"])
         if not math.isfinite(reward):
@@ -247,10 +316,12 @@ class FlightAssessment:
         timings = {"coverage_seconds": self.coverage_seconds,
                    "hover_seconds": max(hover_times) if hover_times else None,
                    "hover_cycle_seconds": max(self.hover_cycle_seconds) if self.hover_cycle_seconds else None,
-                   "abort_return_seconds": max(self.abort_return_seconds) if self.abort_return_seconds else None}
+                   "abort_return_seconds": max(self.abort_return_seconds) if self.abort_return_seconds else None,
+                   "viewpoint_seconds": sum(self.viewpoint_cycle_seconds) if self.viewpoint_cycle_seconds else None}
         return {"objective": reward, "constraints": constraints,
                 "feasible": all(value <= 0 for value in constraints.values()),
-                "steps": self.rows, "hover_segments": hover_segments,
+                "steps": self.rows, "hover_segments": hover_segments, "outcomes": outcomes,
+                "coverage_required": self.coverage_required,
                 "translation_impulse_ns": self.translation_impulse_ns if self.force_record_complete and self.rows else None,
                 "task_completion": self.task_completion,
                 "peak_limit_fractions": self._peak_limit_fractions(summary),
@@ -282,23 +353,9 @@ def aggregate_assessments(episodes: list[dict]) -> dict:
     if any(set(episode["constraints"]) != names for episode in episodes):
         raise ValueError("Inconsistent assessment constraints")
     constraints = {name: max(episode["constraints"][name] for episode in episodes) for name in sorted(names)}
-    regional = {}
-    for name in ("mirror_coverage_fraction", "sunshield_coverage_fraction"):
-        values = [episode.get("summary", {}).get(name) for episode in episodes]
-        regional[name] = float(np.mean(values)) if all(v is not None for v in values) else None
     return {"objective": float(np.mean([episode["objective"] for episode in episodes])),
             "worst_reward": min(episode["objective"] for episode in episodes), "constraints": constraints,
-            "feasible": all(value <= 0 for value in constraints.values()), "episode_count": len(episodes),
-            "regional_coverage": regional}
-
-
-# A teacher must keep measured peaks below this fraction of its own speed and angular-rate limits in every scored
-# flight, so recovery pushes and BC imitation error do not cross the safety line BC is later judged by.
-TEACHER_PEAK_LIMIT_FRACTION = 0.95
-# Time measured per scenario family; combined cases average the three ratios.
-FAMILY_TIME_METRICS = {"nominal": ("coverage_seconds",), "hover": ("hover_seconds",),
-                       "abort_return": ("abort_return_seconds",),
-                       "combined": ("coverage_seconds", "hover_seconds", "abort_return_seconds")}
+            "feasible": all(value <= 0 for value in constraints.values()), "episode_count": len(episodes)}
 
 
 def compare_flight_times(candidate: dict, baseline: dict) -> dict:
@@ -315,14 +372,15 @@ def compare_flight_times(candidate: dict, baseline: dict) -> dict:
     for family, episode, previous in pairs:
         case = _time_rows(family, episode, previous)
         rows += case
-        reference_ok &= all(_positive(row["baseline_seconds"]) for row in case)
-        timing_ok &= all(_positive(row["candidate_seconds"]) for row in case)
-        if all(row["ratio"] is not None for row in case):
-            families.setdefault(family, []).append(float(np.mean([row["ratio"] for row in case])))
+        timed = [row for row in case if not row["skipped"]]
+        reference_ok &= all(_positive(row["baseline_seconds"]) for row in timed)
+        timing_ok &= all(_positive(row["candidate_seconds"]) for row in timed)
+        if timed and all(row["ratio"] is not None for row in timed):
+            families.setdefault(family, []).append(float(np.mean([row["ratio"] for row in timed])))
     constraints.update(reference=0.0 if reference_ok else 1.0, timing=0.0 if timing_ok else 1.0)
     category_ratios = {family: float(np.mean(values)) for family, values in families.items()}
     value = None
-    if reference_ok and timing_ok:
+    if reference_ok and timing_ok and category_ratios:
         value = .5 * max(category_ratios.values()) + .5 * float(np.mean(list(category_ratios.values())))
     summaries = [episode.get("summary", {}) for _, episode, _ in pairs]
     effort_ratios = []
@@ -358,17 +416,18 @@ def compare_teacher_cost(candidate: dict, baseline: dict, *, attitude_lever_arm_
     for family, episode, previous in pairs:
         case = _time_rows(family, episode, previous)
         rows += case
+        timed = [row for row in case if not row["skipped"]]
         initial, measured = (_equivalent_impulse(item, attitude_lever_arm_m) for item in (previous, episode))
-        reference_ok &= _positive(initial) and all(_positive(row["baseline_seconds"]) for row in case)
-        timing_ok &= all(_positive(row["candidate_seconds"]) for row in case)
+        reference_ok &= _positive(initial) and all(_positive(row["baseline_seconds"]) for row in timed)
+        timing_ok &= all(_positive(row["candidate_seconds"]) for row in timed)
         impulse_ok &= _positive(measured)
         ratio = measured / initial if _positive(initial) and _positive(measured) else None
         impulse_rows.append({"scenario": episode["scenario"], "family": family, "seed": episode["seed"],
                              "baseline_completion_seconds": (previous.get("task_completion") or {}).get("seconds"),
                              "candidate_completion_seconds": (episode.get("task_completion") or {}).get("seconds"),
                              "baseline_impulse_ns": initial, "candidate_impulse_ns": measured, "ratio": ratio})
-        if ratio is not None and all(row["ratio"] is not None for row in case):
-            times.setdefault(family, []).append(float(np.mean([row["ratio"] for row in case])))
+        if ratio is not None and timed and all(row["ratio"] is not None for row in timed):
+            times.setdefault(family, []).append(float(np.mean([row["ratio"] for row in timed])))
             impulses.setdefault(family, []).append(ratio)
     constraints.update(reference=0.0 if reference_ok else 1.0, timing=0.0 if timing_ok else 1.0,
                        impulse=0.0 if impulse_ok else 1.0)
@@ -378,7 +437,7 @@ def compare_teacher_cost(candidate: dict, baseline: dict, *, attitude_lever_arm_
         measured = all(type(value) in (int, float) and math.isfinite(value) for value in values)
         constraints[f"{key}_headroom"] = max(values) - TEACHER_PEAK_LIMIT_FRACTION if measured else 1.0
     value, family_scores = None, {}
-    if reference_ok and timing_ok and impulse_ok:
+    if reference_ok and timing_ok and impulse_ok and times:
         for family in times:
             time_ratio, impulse_ratio = float(np.mean(times[family])), float(np.mean(impulses[family]))
             family_scores[family] = {"time_ratio": time_ratio, "impulse_ratio": impulse_ratio,
@@ -406,7 +465,7 @@ def _matched_cases(candidate, baseline):
         raise ValueError("Time comparison requires identical scenario names and initial-state seeds")
     pairs = []
     for episode in received:
-        family = episode["scenario"].rsplit("_", 1)[0]
+        family = scenario_family(episode["scenario"])
         if family not in FAMILY_TIME_METRICS:
             raise ValueError(f"Unsupported time comparison family: {family}")
         pairs.append((family, episode, reference[episode["scenario"], episode["seed"]]))
@@ -414,14 +473,23 @@ def _matched_cases(candidate, baseline):
 
 
 def _time_rows(family, episode, previous):
-    """Build one case's per-metric time rows; a ratio exists only when both measured times are positive."""
+    """Build one case's per-metric time rows; a ratio exists only when both measured times are positive.
+
+    A request kind that one policy left entirely to planned interrupts is not timed (skipped: interrupted).
+    """
     rows = []
-    for metric in FAMILY_TIME_METRICS[family]:
+    metrics = FAMILY_TIME_METRICS[family]
+    if family == "viewpoint" and episode.get("coverage_required", True):
+        metrics = ("coverage_seconds", *metrics)
+    for metric in metrics:
         initial = previous.get("timings", {}).get(metric)
         measured = episode.get("timings", {}).get(metric)
+        kind = TIMED_REQUESTS.get(metric)
+        skipped = "interrupted" if kind and any(_all_interrupted(item, kind) for item in (episode, previous)) else None
         rows.append({"scenario": episode["scenario"], "family": family, "metric": metric, "seed": episode["seed"],
                      "baseline_seconds": initial, "candidate_seconds": measured,
-                     "ratio": measured / initial if _positive(initial) and _positive(measured) else None,
+                     "ratio": (measured / initial if not skipped and _positive(initial) and _positive(measured)
+                               else None), "skipped": skipped,
                      "qualified": episode.get("feasible") is True,
                      "quality_pass": all(margin <= 0 for key, margin in episode["constraints"].items()
                                          if key not in {"coverage", "complete"}),
@@ -430,6 +498,12 @@ def _time_rows(family, episode, previous):
                      "schedule_complete": episode.get("constraints", {}).get("complete", 1) <= 0,
                      "executed": (episode.get("schedule") or {}).get("executed", [])})
     return rows
+
+
+def _all_interrupted(episode, kind):
+    """Whether every request of this kind ended interrupted (recorded outcomes only; older records time all)."""
+    outcome = (episode.get("outcomes") or {}).get(kind)
+    return bool(outcome) and outcome["requested"] > 0 and outcome["requested"] - outcome["interrupted"] <= 0
 
 
 def _equivalent_impulse(episode, lever_arm_m):

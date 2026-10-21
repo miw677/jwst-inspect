@@ -2,6 +2,8 @@
 
 The task/controller/scheduler evaluate a complete batch on device. Only lifecycle decisions, native contact
 callbacks and bounded recording batches cross to the host. Scalar writers and acceptance formulas are reused.
+The default controller is the learning teacher (GuidedScriptedFlightController): Scripted on Total rows, following
+the environment's viewpoint guidance on rows flying an exported viewpoint goal.
 """
 from types import SimpleNamespace
 import time
@@ -13,24 +15,26 @@ from autonomous.behavior_cloning.flight_cases import (
 )
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
 from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping
-from autonomous.controllers.scripted_controller import ScriptedFlightController
+from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
 from autonomous.environment.definitions import TargetRelativeState
 from autonomous.environment.parameter_settings import BatchedFlightConfig, CONTROLLER_NAMES
 from autonomous.evaluation.recorder import build_telemetry_row
 
 
 def run_batch_flights(task, initial, missions, policies, plans, limits, writers, hooks, controls, physics_step,
-                      *, controller=None, learning=None, retire_rows=None):
+                      *, controller=None, learning=None, retire_rows=None, viewpoint_table=None):
     """Execute one independently seeded episode per row; never reset a finished physical body.
 
     physics_step receives GPU force/torque arrays and returns a GPU TargetRelativeState plus real contact flags.
     retire_rows freezes completed native bodies after their final state has been recorded.
+    viewpoint_table is the scene's loaded table when plans fly viewpoint goals (the task then needs viewpoint_camera).
     Writers/hooks are owned by the caller, which closes partial output on any failure.
     """
     count, device = task.num_envs, task.device
     policy = BatchedFlightConfig(policies, (*CONTROLLER_NAMES, "braking_distance_m", "safety_speed_fraction"), device)
-    controller = controller or ScriptedFlightController(task.mission_cfg, policy)
-    scheduler = BatchScenarioScheduler(plans, AcceptanceLimits(**limits), device, task.step_dt)
+    controller = controller or GuidedScriptedFlightController(task.mission_cfg, policy)
+    scheduler = BatchScenarioScheduler(plans, AcceptanceLimits(**limits), device, task.step_dt,
+                                       viewpoint_table=viewpoint_table)
     active = torch.ones(count, dtype=torch.bool, device=device)
     state = initial
     buffer = []
@@ -85,7 +89,8 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
             inputs = task.get_controller_inputs(observation, state)
             action = controller.act(**inputs)
             if learning is not None:
-                action = learning.before_action(inputs, action, active, scheduler.total_steps)
+                action = learning.before_action(inputs, action, active, scheduler.total_steps,
+                                                polar_cap=task.attitude_polar_cap)
             action = torch.where(active[:, None], action, 0.)
             forces, torques = task.prepare_action(action)
             forces, torques = forces * active[:, None], torques * active[:, None]

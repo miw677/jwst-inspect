@@ -38,6 +38,9 @@ NATIVE_EVENT_TYPES = tuple(name for name in EVENT_TYPES if not name.startswith("
 NATIVE_FILES = ("episode.json", "truth_state.csv", "observations.csv", "commands.csv", "events.csv",
                 "controller_inputs.jsonl")
 CONTROL_MODES = {"automatic", "manual", "recovery"}
+# Frame width of every served BC feature schema. bc_model.FRAME_LAYOUTS owns the layouts; this bundled tool
+# runs without Torch or the repository, so it keeps the sizes (tests/interface/group2 checks they agree).
+BC_FRAME_SIZES = {"jwst-bc-state-error-v2": 53, "jwst-bc-state-error-v3": 61}
 
 
 def validate_native_package(package_dir):
@@ -326,9 +329,9 @@ def _valid_bc_context(value, *, required=False):
         return not required
     if not isinstance(value, dict):
         return False
-    encoded = value.get("encoded_features")
-    return (value.get("feature_schema") == "jwst-bc-state-error-v2" and value.get("frame_size") == 53
-            and isinstance(encoded, list) and len(encoded) == 1 and _finite_vector(encoded[0], 53))
+    size, encoded = BC_FRAME_SIZES.get(value.get("feature_schema")), value.get("encoded_features")
+    return (size is not None and value.get("frame_size") == size and isinstance(encoded, list) and len(encoded) == 1
+            and _finite_vector(encoded[0], size))
 
 
 if __name__ == "__main__":

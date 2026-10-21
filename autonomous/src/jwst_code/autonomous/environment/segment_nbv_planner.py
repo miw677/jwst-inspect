@@ -34,6 +34,7 @@ SAMPLES_PER_REGION = 512
 VIEWS_PER_REGION = 64
 GOAL_REACHED_DISTANCE_M = 1.0
 GOAL_TIMEOUT_S = 120
+GOAL_DWELL_S = 2   # seconds within GOAL_REACHED_DISTANCE_M, in INSPECT, before a seen aim sample completes a view
 MAX_ADAPTIVE_PASSES = 3
 MAX_ADAPTIVE_VIEWS_PER_PASS = 24
 MAX_RETRY_VIEWS = 4
@@ -743,7 +744,7 @@ contribute to the shared survey ledger.
                 self.reached_hold_s[i] = self.reached_hold_s[i] + self.cfg.dt_s if reached else 0
                 exhausted = (not finishing and gained and not np.any(
                     self._predicted_visibility(goal) & self.masks[region] & ~self.visit_covered[i]))
-                photographed = self.reached_hold_s[i] >= 2 and self.goal_observed[i]
+                photographed = self.reached_hold_s[i] >= GOAL_DWELL_S and self.goal_observed[i]
                 if not exhausted and not photographed and self.goal_age_s[i] < GOAL_TIMEOUT_S:
                     continue
                 if (self.goal_age_s[i] >= GOAL_TIMEOUT_S and reached and self.goal_measured[i]

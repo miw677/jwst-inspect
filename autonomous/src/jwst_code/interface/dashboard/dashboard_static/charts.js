@@ -26,7 +26,8 @@ export class TelemetryChart {
     svg.addEventListener('keydown',event=>this.inspectKey(event));
   }
 
-  render(datasets,{mode='detail',xmax=null,threshold=null,startTime=null}={}) {
+  // markers: [{x,label,color,row}] vertical reference lines; baseline: a horizontal reference value (e.g. 0).
+  render(datasets,{mode='detail',xmax=null,threshold=null,startTime=null,markers=[],baseline=null}={}) {
     const selected=this.active;
     this.clearProbe();
     this.svg.replaceChildren();
@@ -52,6 +53,20 @@ export class TelemetryChart {
         stroke:'#a0a8af','stroke-dasharray':'3 5','data-visit-start':startTime}));
       this.svg.append(svgNode('text',{x:Math.min(x+3,frame.right-70),y:frame.bottom-6,
         fill:'#a0a8af','font-size':9},'Visit started'));
+    }
+    if(Number.isFinite(baseline)&&baseline>=this.range.low&&baseline<=this.range.high) {
+      const y=this.y(baseline);
+      this.svg.append(svgNode('line',{x1:frame.left,x2:frame.right,y1:y,y2:y,
+        stroke:'#6d767e','stroke-dasharray':'4 4','data-baseline':baseline}));
+    }
+    for(const marker of markers) {
+      if(!Number.isFinite(marker.x))continue;
+      const x=this.x(marker.x),color=marker.color||'#a0a8af';
+      this.svg.append(svgNode('line',{x1:x,x2:x,y1:frame.top,y2:frame.bottom,
+        stroke:color,'stroke-dasharray':'2 4',opacity:.85,'data-marker':marker.x}));
+      // Labels of coinciding markers stack in rows instead of overlapping.
+      if(marker.label)this.svg.append(svgNode('text',{x:Math.min(x+3,frame.right-60),y:frame.top+10+11*(marker.row||0),
+        fill:color,'font-size':9},marker.label));
     }
     const clip=svgNode('clipPath',{id:this.svg.id+'-clip'});
     clip.append(svgNode('rect',{x:frame.left,y:frame.top,width:485,height:143}));
@@ -117,9 +132,11 @@ export class TelemetryChart {
       }
       previous=point;
     }
+    // Optional per-series styling; series without it keep the shared 2 px solid line.
+    const style=set.opacity!==undefined?{opacity:set.opacity}:{};
     this.svg.append(svgNode('path',{
-      d:path,fill:'none',stroke:set.color,'stroke-width':2,'stroke-linejoin':'round',
-      'clip-path':`url(#${this.svg.id}-clip)`
+      d:path,fill:'none',stroke:set.color,'stroke-width':set.width??2,'stroke-linejoin':'round',
+      'clip-path':`url(#${this.svg.id}-clip)`,...style
     }));
     if(set.data.length===1)this.svg.append(svgNode('circle',{
       cx:this.x(set.data[0].x),cy:this.y(set.data[0].y),r:3,fill:set.color,

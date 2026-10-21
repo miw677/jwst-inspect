@@ -15,6 +15,7 @@ import torch
 from autonomous.behavior_cloning.bc_model import INPUT_SCHEMA, INPUT_SIZE
 from autonomous.behavior_cloning.feedback_probes import require_feedback_gate
 from autonomous.behavior_cloning.flight_cases import selected_scenarios, validate_episode_count
+from autonomous.behavior_cloning.flight_evaluation import scenario_family
 from autonomous.behavior_cloning.p2_dataset import DATASET_SCHEMA, load_demonstrations
 from autonomous.behavior_cloning.p3_train import train_candidate
 from autonomous.environment.parameter_settings import MISSION_PARAMETER_NAMES
@@ -43,7 +44,7 @@ def aggregate_training_data(source, additions, output, splits, *, resume=False):
     frozen["train"] = sorted(set(frozen["train"]) | added)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=resume)
-    # The aggregate is always written in the current dataset layout: stored policy inputs per row.
+    # The aggregate is always written in the current dataset layout: stored policy inputs and pole-cap flags per row.
     import numpy as np
 
     manifest = {key: value for key, value in base.items()
@@ -58,9 +59,9 @@ def aggregate_training_data(source, additions, output, splits, *, resume=False):
             name = f"episode_{number:05d}.npz"
             destination = output / name
             np.savez_compressed(destination, inputs=entry["inputs"], actions=entry["actions"],
-                                phases=entry["phases"], steps=entry["steps"])
+                                phases=entry["phases"], steps=entry["steps"], polar_cap=entry["polar_cap"])
             metadata = {key: value for key, value in entry.items()
-                        if key not in ("inputs", "actions", "phases", "steps")}
+                        if key not in ("inputs", "actions", "phases", "steps", "polar_cap")}
             manifest["episodes"].append({**metadata, "episode": number, "file": name,
                 "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
                 "source_episode": entry["episode"], "source_dataset": str(directory)})
@@ -88,7 +89,7 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
         if config[key] != teacher_config[key]:
             raise ValueError(f"DAgger teacher and model differ in {key}")
     settings = read_json(teacher / "settings.json")
-    names = sorted({case["name"].rsplit("_", 1)[0] for case in settings["scenarios"]})
+    names = sorted({scenario_family(case["name"]) for case in settings["scenarios"]})
     validate_episode_count(options["dagger_episodes"], names, "dagger")
     forbidden = set(context.get("excluded_seeds", []))
     forbidden.update(entry["seed"] for entry in read_json(dataset / "manifest.json")["episodes"])
@@ -128,7 +129,8 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             start = options["seed"] + 700000 + (number - 1) * 1000
             while True:
                 scenarios = selected_scenarios(start, names, options["dagger_episodes"],
-                                               episode_steps=teacher_config["episode_length_steps"])
+                                               episode_steps=teacher_config["episode_length_steps"],
+                                               viewpoint_table=settings.get("viewpoint_table"))
                 seeds = {case["seed"] for case in scenarios}
                 if max(seeds) > 2147483647:
                     raise ValueError("DAgger seed range exceeds supported simulator limits")

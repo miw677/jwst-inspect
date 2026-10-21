@@ -64,6 +64,8 @@ class IsaacInspectionEnvCfg(DirectRLEnvCfg):
     group1_scene_mode: str = os.environ.get("GROUP1_SCENE_MODE", DEFAULT_GROUP1_SCENE_MODE)
     target_usd_path: str = os.environ.get("JWST_TARGET_USD", "")
     enable_region_inspection: bool = False
+    # Component tasks and history toggles; False keeps a BC flight's eight-region history passive.
+    enable_region_commands: bool = True
     # Bind the Inspector authored in the loaded scene rather than spawning another body.
     inspector: RigidObjectCfg = RigidObjectCfg(
         prim_path=INSPECTOR_PRIM_PATTERN,
@@ -88,8 +90,6 @@ def build_environment_config(args: argparse.Namespace, run_config):
     cfg.seed = args.seed
     cfg.scene_source = args.scene_source
     cfg.group1_scene_mode = args.group1_scene_mode
-    cfg.enable_region_inspection = (args.controller == "scripted" and args.scene_source == "group1"
-                                    and args.group1_scene_mode in {"jwst", "solar"})
     cfg.mission = replace(cfg.mission, episode_length_steps=args.max_steps)
     # Comms delays (D.3) and relative motion (E.1) live in the mission config, so the manifest records them.
     cfg.mission = replace(
@@ -114,6 +114,18 @@ def build_environment_config(args: argparse.Namespace, run_config):
     policy = load_policy_module(args.controller, "isaac")
     if hasattr(policy, "configure_mission"):
         cfg.mission = policy.configure_mission(cfg.mission, args)
+    # Component tasks: always for Scripted, for BC only once its model passed the component launch checks
+    # (p5_validate_flight owns that rule; learning_results caches it). A BC flight also loads the eight-region geometry for its passive history
+    # or a configured Segment NBV flight, whose planner exists whatever the command setting.
+    regional_scene = args.scene_source == "group1" and args.group1_scene_mode in {"jwst", "solar"}
+    if args.controller == "bc":
+        from interface.learning_results import bc_region_commands_enabled
+
+        cfg.enable_region_commands = regional_scene and bc_region_commands_enabled(getattr(args, "checkpoint", ""))
+    else:
+        cfg.enable_region_commands = regional_scene and args.controller == "scripted"
+    cfg.enable_region_inspection = cfg.enable_region_commands or (regional_scene and args.controller == "bc" and (
+        cfg.mission.region_history_enabled or cfg.mission.inspection_mode == "segment_total_nbv"))
     cfg.episode_length_s = args.max_steps * cfg.mission.dt_s
     cfg.scene_usd_path = str(Path(args.scene_usd).expanduser().resolve())
     cfg.group1_scene_usd_path = str(Path(args.group1_scene_usd).expanduser().resolve()) if args.group1_scene_usd else ""
@@ -184,6 +196,7 @@ class IsaacInspectionEnv(DirectRLEnv):
             self.mission_cfg, self.num_envs, self.device, visual_target_relative_m=visual_target_relative_m,
             survey_geometry=self._loaded_scene.survey_geometry,
             regional_geometry_factory=self._loaded_scene.regional_geometry_factory,
+            regional_commands=self.cfg.enable_region_commands,
         )
 
     def close(self):

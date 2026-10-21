@@ -18,7 +18,8 @@ from torch.utils.data import DataLoader, TensorDataset, WeightedRandomSampler
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.p2_dataset import load_demonstrations
 from autonomous.behavior_cloning.bc_model import (
-    BCNetwork, CHECKPOINT_SCHEMA, FEATURE_SCHEMA, FRAME_SIZE, INPUT_SCHEMA, FeatureEncoder, mission_from_contract,
+    BCNetwork, CHECKPOINT_SCHEMA, FEATURE_SCHEMA, FRAME_SIZE, INPUT_SCHEMA, FeatureEncoder, guided_rows,
+    mission_from_contract,
 )
 from autonomous.behavior_cloning.expert_relabel import relabel_perturbed_rows, relabel_settings
 from autonomous.behavior_cloning.feedback_probes import probe_feedback_sensitivity, probe_row_indices
@@ -36,11 +37,13 @@ from autonomous.evaluation.training_provenance import (
 
 
 # Training objective. Each command component's error is divided by that component's RMS in the training split,
-# so small attitude torques (about 1% of full scale) count as much as forces. Rare flight phases are oversampled by
-# the inverse square root of their row count instead of being equalized with the dominant inspection phase.
+# so small attitude torques (about 1% of full scale) count as much as forces. Rare flight phases, and the rarer
+# viewpoint-guided rows of each phase, are oversampled by the inverse square root of their row count instead of
+# being equalized with the dominant Total inspection rows.
 TRAINING_OBJECTIVE = "component_scaled_mse_v1"
 ACTION_SCALE_FLOOR = 0.005    # normalized command units; a nearly silent component is not upweighted beyond this
-PHASE_BALANCE_POWER = 0.5     # sampling weight of a row = (training rows in its phase) ** -PHASE_BALANCE_POWER
+PHASE_BALANCE_POWER = 0.5     # sampling weight of a row = (training rows in its stratum) ** -PHASE_BALANCE_POWER
+BALANCE_STRATA = "phase_x_guided"   # stratum = flight phase x viewpoint-guided (bc_model.guided_rows)
 
 
 def action_error_scale(actions):
@@ -48,10 +51,12 @@ def action_error_scale(actions):
     return actions.double().square().mean(dim=0).sqrt().clamp_min(ACTION_SCALE_FLOOR).float()
 
 
-def phase_sampling_weights(phases):
-    """Oversample rare phases by the inverse square root of their row count; inspection keeps most draws."""
-    counts = torch.bincount(phases.long(), minlength=8).clamp_min(1)
-    return counts[phases.long()].double().pow(-PHASE_BALANCE_POWER)
+def phase_sampling_weights(phases, guided=None):
+    """Oversample rare strata (phase, or phase x ``guided`` (N,) bool) by the inverse square root of their row
+    count; Total inspection keeps most draws. Without guided rows the weights equal the phase-only ones."""
+    strata = phases.long() + (8 * guided.long() if guided is not None else 0)
+    counts = torch.bincount(strata, minlength=16).clamp_min(1)
+    return counts[strata].double().pow(-PHASE_BALANCE_POWER)
 
 
 def split_episodes(episodes: list[dict], seed: int) -> dict[str, list[dict]]:
@@ -83,7 +88,7 @@ class PreparedTrainingData:
         self.encoder = FeatureEncoder(mission_from_contract(self.manifest["mission_contract"]))
         for entry in episodes:
             entry["features"] = self.encoder.frame(torch.from_numpy(entry["inputs"])).numpy()
-            for name in ("inputs", "features", "actions", "phases", "steps"):
+            for name in ("inputs", "features", "actions", "phases", "steps", "polar_cap"):
                 entry[name].setflags(write=False)
         frozen = self.manifest.get("frozen_splits")
         if frozen is None:
@@ -100,11 +105,14 @@ class PreparedTrainingData:
         self.split_report = {}
         for name, selected in self.splits.items():
             phases = np.concatenate([entry["phases"] for entry in selected])
+            guided = guided_rows(torch.from_numpy(np.concatenate([entry["features"] for entry in selected]))).numpy()
             self.split_report[name] = {
                 "seeds": sorted({int(entry["seed"]) for entry in selected}),
                 "episodes": [entry["episode"] for entry in selected],
                 "samples": sum(entry["samples"] for entry in selected),
                 "phase_samples": {str(int(phase)): int((phases == phase).sum()) for phase in np.unique(phases)},
+                "guided_samples": {str(int(phase)): int((phases[guided] == phase).sum())
+                                   for phase in np.unique(phases[guided])},
             }
         # Stage 3 learns from the recorded rows plus expert-relabelled copies of a seeded sample of them (see
         # expert_relabel): the copies make the gains identifiable that the teacher's own flights hide. Validation
@@ -112,10 +120,11 @@ class PreparedTrainingData:
         self.relabelled = {}
         teacher_parameters = self.manifest["teacher"]["parameters"]
         for index, name in enumerate(("train", "validation")):
-            exclude = probe_row_indices(self.rows(name, "phases")) if name == "validation" else None
+            inputs, phases, polar = (self.rows(name, key) for key in ("inputs", "phases", "polar_cap"))
+            exclude = probe_row_indices(phases, inputs, polar) if name == "validation" else None
             copies, labels, phases, report = relabel_perturbed_rows(
-                self.encoder, teacher_parameters, self.rows(name, "inputs"), self.rows(name, "phases"),
-                generator=torch.Generator().manual_seed(split_seed + index + 1), exclude=exclude)
+                self.encoder, teacher_parameters, inputs, phases,
+                generator=torch.Generator().manual_seed(split_seed + index + 1), exclude=exclude, polar_cap=polar)
             self.relabelled[name] = (self.encoder.frame(copies), labels, phases)
             self.split_report[name]["relabelled"] = report
         self._tensors = {}
@@ -123,7 +132,8 @@ class PreparedTrainingData:
         self._device_key = None
 
     def rows(self, split, key):
-        """Concatenate one stored array (inputs, actions, phases, steps) over a split's recorded episodes only."""
+        """Concatenate one stored array (inputs, actions, phases, steps, polar_cap) over a split's recorded
+        episodes only."""
         return np.concatenate([entry[key] for entry in self.splits[split]])
 
     def tensors(self, *, include_test=False):
@@ -217,7 +227,7 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
     generator = torch.Generator().manual_seed(seed)
     sampler = None
     if balance_phases:
-        weights = phase_sampling_weights(train_phases)
+        weights = phase_sampling_weights(train_phases, guided_rows(train_features))
         sampler = WeightedRandomSampler(weights, len(weights), replacement=True, generator=generator)
     # Keep DataLoader's CPU generator consumption and sampler semantics, but gather the rows on their device.
     loader = DataLoader(TensorDataset(torch.arange(len(train_features))), batch_size=batch_size,
@@ -238,7 +248,8 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
     scale = action_error_scale(torch.from_numpy(data.rows("train", "actions")))
     objective = {"loss": TRAINING_OBJECTIVE, "action_scale": scale.tolist(), "action_scale_floor": ACTION_SCALE_FLOOR,
                  "action_scale_rows": "recorded_train_rows",
-                 "phase_balance_power": PHASE_BALANCE_POWER if balance_phases else None}
+                 "phase_balance_power": PHASE_BALANCE_POWER if balance_phases else None,
+                 "balance_strata": BALANCE_STRATA if balance_phases else None}
     scale = scale.to(device)
     recipe = {"epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate, "patience": patience,
               "seed": seed, "split_seed": split_seed, "hidden_sizes": list(hidden_sizes), "weight_decay": weight_decay,
@@ -331,7 +342,8 @@ def _train_candidate(dataset, output, *, epochs, batch_size, learning_rate, pati
     feedback = probe_feedback_sensitivity(
         model, data.encoder, manifest["teacher"]["parameters"], data.rows("validation", "inputs"),
         data.rows("validation", "phases"), data.rows("validation", "actions"), device=device,
-        support_inputs=data.rows("train", "inputs"), support_phases=data.rows("train", "phases"))
+        support_inputs=data.rows("train", "inputs"), support_phases=data.rows("train", "phases"),
+        polar_cap=data.rows("validation", "polar_cap"))
     payload = {
         "schema": CHECKPOINT_SCHEMA, "feature_schema": FEATURE_SCHEMA, "frame_size": FRAME_SIZE,
         "input_schema": INPUT_SCHEMA, "hidden_sizes": list(hidden_sizes), "state_dict": best_state,
@@ -479,17 +491,20 @@ def _read_continuation(source, hidden_sizes, contract_hash):
         saved = load_training_checkpoint(source)
         identity = saved["identity"]
         recipe, weights = identity["recipe"], saved["best_model"]
-        compatible = recipe["hidden_sizes"] == list(hidden_sizes) and identity["contract_hash"] == contract_hash
         if weights is None:
             raise ValueError("Continuation requires at least one completed parent epoch")
+        # A parent trained on an older frame has narrower normalization statistics than the current frame.
+        compatible = (recipe["hidden_sizes"] == list(hidden_sizes) and identity["contract_hash"] == contract_hash
+                      and getattr(weights.get("feature_mean"), "shape", None) == (FRAME_SIZE,))
     else:
         saved = read_checkpoint(source)
-        compatible = saved["hidden_sizes"] == list(hidden_sizes) and saved["contract_hash"] == contract_hash
+        compatible = (saved["hidden_sizes"] == list(hidden_sizes) and saved["contract_hash"] == contract_hash
+                      and saved["feature_schema"] == FEATURE_SCHEMA)
         weights = saved["state_dict"]
     if hashlib.sha256(identity_path.read_bytes()).hexdigest() != digest:
         raise ValueError("Continuation parent changed while loading")
     if not compatible:
-        raise ValueError("Continuation model architecture or mission contract differs")
+        raise ValueError("Continuation model architecture, feature frame or mission contract differs")
     return weights, {"path": str(source), "sha256": digest, "optimizer": "reset",
                      "normalization": "current_training_split"}
 

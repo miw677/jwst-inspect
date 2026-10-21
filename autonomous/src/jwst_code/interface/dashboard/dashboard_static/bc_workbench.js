@@ -1,20 +1,63 @@
 // BC workflow presentation and requests. Physical rules, qualification and training remain in Python.
 import {TelemetryChart} from './charts.js';
+import {inspectionStatus} from './gate_view.js';
 import {deliveryDetails} from './handoff_view.js';
+import {chartSeries,envelope,freshRegionVisit,regionHistorySeries,regionLabel,regionNames,selectedRegionVisit,simTime}
+  from './telemetry.js';
 
 const stages=['optimize','collect','train','dagger','validate'];
 const titles=['Optimize parameters','Collect demonstrations','Train model','Improve with DAgger','Validate flight'];
 const descriptions=['Search and qualify a Scripted teacher','Collect varied flights with a fixed teacher',
   'Train one model or search configurations','Collect teacher labels on BC flights, then retrain','Select by flight, then test on unseen seeds'];
-const labels={nominal:'Inspection',hover:'Hover / Continue',abort_return:'Abort / Return',combined:'Combined'};
+// Stage 1 offers the server's scenario_families; hover, abort_return and combined only label saved four-family records.
+const labels={nominal:'Inspection',maneuvers:'Hover / Abort',viewpoint:'Viewpoints',
+  hover:'Hover / Continue',abort_return:'Abort / Return',combined:'Combined'};
+const scenarioHints={nominal:'Whole vehicle · no commands',
+  maneuvers:'Step 1: early Continue, then Abort · later: 1–2 of each',viewpoint:'Viewpoint goals · then back to Total'};
+const caseFamily=name=>String(name).replace(/_\d+$/,'');
+// Stage 5 impulse gap per paired case: a policy's translation impulse to task completion over the teacher's on the
+// same case, minus 1 (0 = equal). Cases without both recorded impulses are left out.
+const impulseGaps=(episodes,teacher)=>episodes.flatMap(episode=>{
+  const paired=teacher.find(t=>t.scenario===episode.scenario&&t.seed===episode.seed);
+  const gap=episode.task_completion?.translation_impulse_ns/paired?.task_completion?.translation_impulse_ns-1;
+  const {scenario,seed}=episode;
+  return Number.isFinite(gap)?[{scenario,seed,family:caseFamily(scenario),gap}]:[];});
+// Qualified (feasible) episodes per scenario family.
+const qualifiedByFamily=(episodes,families)=>Object.fromEntries(families.map(family=>
+  [family,episodes.filter(e=>e.feasible&&caseFamily(e.scenario)===family).length]));
+// Model checks are separate saved tasks on one published model; none becomes the main training result.
+const checkPurposes={cpu_compatibility:'CPU compatibility check',region_static:'Region check',region_dynamic:'Region command check'};
+const regionChecks=['region_static','region_dynamic'];
+const taskModel=task=>task?.inputs?.model?.path||task?.inputs?.model;
+// Capability and command-family names come from the server (overview capability_labels, command_family_labels).
+const capabilityStates={passed:'Passed',failed:'Not passed',not_checked:'Not checked'};
+// How help text shows each published default acceptance limit (overview acceptance_limits).
+const limitHelpTexts={minimum_coverage:value=>`${value*100}%`,maximum_standoff_mae_m:value=>`${value} m`,
+  maximum_pointing_p95_deg:value=>`${value}°`,hover_hold_seconds:value=>`${value} seconds`};
+const flowNames={total_then_region:'Total → region',region_hover_continue:'Region · Hover → Continue',
+  region_abort_return:'Region · Abort → Return',completion_to_neighbour:'Completion Hover → next region'};
+// Recorded jsonl events drawn as letters on the Stage 5 charts; any *_failed_event is drawn as ×.
+const eventMarks={hover_completed_event:'H',hover_inspect_completed_event:'C',abort_completed_event:'A',
+  return_completed_event:'R',viewpoint_completed_event:'V',viewpoint_timeout_event:'V!',
+  viewpoint_superseded_event:'V→',hover_superseded_event:'H→'};
 const terminal=new Set(['completed','failed','cancelled','interrupted','rejected']);
-const palette=['#91cd21','#65a9ff','#e4ae65'];
-const settingsKey='jwst-bc-workbench-v14';
+const palette=['#91cd21','#65a9ff'];
+// Live flight is a sixth view, not a pipeline step: it has no Start-at option, history, resume or monitor.
+const views=[...stages,'live'];
+const liveTitle='Live flight',liveDescription='Watch a teacher or BC model fly one seed';
+// Stage 5 results show the teacher and the BC model only; original_bc is still flown and saved, and the job
+// monitor counts its cases while a DAgger assessment runs.
+const tracePolicies=['teacher','bc'],traceNames={teacher:'Teacher',bc:'BC'};
+const policyColor=policy=>palette[tracePolicies.indexOf(policy)];
+const settingsKey='jwst-bc-workbench-v15';
 const draftKey='jwst-bc-sources-v1';
 const historyKey='jwst-bc-stage-history-v1';
 const taskKey=task=>task?.history_id||task?.id||'';
 const element=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls||'';if(text!==undefined)n.textContent=text;return n;};
 const number=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'—';
+// Large default runs: tables longer than tableRows fold the rest behind "Show all" (expandedTables keeps the choice
+// across the 4 s redraw), and Stage 5 offers a seed list instead of buttons above seedButtons paired seeds.
+const tableRows=12,seedButtons=24;
 // Store angular limits in rad/s; show the same deg/s units as the shared flight controls.
 const parameterScale=name=>name==='angular_velocity_limit_radps'?180/Math.PI:1;
 const roundedParameters=new Set(['max_thrust_n','max_torque_nm','velocity_limit_mps','angular_velocity_limit_radps']);
@@ -54,14 +97,55 @@ export function recoveryLines(recovery){
   return lines;
 }
 
-// Snap presentation values to the backend's permitted totals; scenario sampling stays in Python.
+// Snap presentation values to the backend's permitted totals; scenario sampling stays in Python. A changed
+// source keeps the flights per family-weight unit: step is the plan's weight sum.
 export function episodeCountValue(value,plan,previousPlan=null){
   const allowed=Object.keys(plan?.allocations||{}).map(Number).sort((a,b)=>a-b);
   if(!allowed.length)return null;
   let requested=Number.isFinite(value)?value:plan.default;
-  if(previousPlan?.scenario_count&&previousPlan.scenario_count!==plan.scenario_count)
-    requested=requested/previousPlan.scenario_count*plan.scenario_count;
+  if(previousPlan?.step&&previousPlan.step!==plan.step)requested=requested/previousPlan.step*plan.step;
   return allowed.reduce((best,total)=>Math.abs(total-requested)<Math.abs(best-requested)?total:best,allowed[0]);
+}
+
+// One per-family text of a Python allocation for the plan tables and the pipeline line.
+export function allocationText(plan,count){
+  const allocation=plan?.allocations?.[String(count)];if(!allocation)return '';
+  const mixed=plan.variants?.[String(count)]?.viewpoint_mixed;
+  return plan.families.map(family=>`${labels[family]||family} ${allocation[family]}${
+    family==='viewpoint'&&mixed?` (${mixed} mixed)`:''}`).join(' · ');
+}
+
+// Model records say passed/failed/not_checked; a comparison records true/false/null for the families it flew.
+// labels is the server's capability_labels, in its capability order.
+export function capabilityTags(capabilities,labels){
+  const state=value=>value===true||value==='passed'?'passed':value===false||value==='failed'?'failed':'not_checked';
+  return Object.entries(labels||{}).map(([key,label])=>({key,label,state:state(capabilities?.[key])}));
+}
+
+// One table per region-check receipt (p5_region_checks): regions (static) or flows (dynamic) by policy and seed.
+// A receipt row is one case holding each policy's judgement; bc is null where the teacher failed and BC was not flown.
+export function regionCheckTable(purpose,receipt){
+  const cases=receipt?.cases||[],dynamic=purpose==='region_dynamic',name=row=>dynamic?row.flow:row.regions?.[0];
+  const seeds=[...new Set(cases.map(c=>c.seed))].sort((a,b)=>a-b);
+  const names=dynamic?[...new Set(cases.map(name))]:regionNames.filter(region=>cases.some(c=>name(c)===region));
+  const cell=(row,policy)=>{const result=row?.[policy];
+    return result?.passed===true?`Pass${Number.isFinite(result.coverage)?` · ${(result.coverage*100).toFixed(1)}%`:''}`:
+      result?.passed===false?`Fail${result.failed_checks?.length?` · ${result.failed_checks.join(', ')}`:''}`:
+      row?.status==='teacher_failed'?'Not flown · teacher failed':'Not flown';};
+  return {scope:`${names.length} ${dynamic?'flows':'regions'} × ${seeds.length} seed${seeds.length===1?'':'s'}`,
+    verdict:receipt?.qualified===true?'Passed':receipt?.qualified===false?'Not passed':'Pending',
+    columns:[dynamic?'Flow':'Region',...tracePolicies.flatMap(policy=>seeds.map(seed=>`${traceNames[policy]} · ${seed}`))],
+    rows:names.map(item=>[dynamic?flowNames[item]||item:regionLabel(item),...tracePolicies.flatMap(policy=>
+      seeds.map(seed=>cell(cases.find(c=>name(c)===item&&c.seed===seed),policy)))])};
+}
+
+// A plain read-only table; every cell is assigned with textContent. Rows for which shown(index) is false are hidden.
+function matrixTable(columns,rows,cellClass=()=>'',shown=()=>true){
+  const wrap=element('div','bc-table-wrap'),grid=element('table','bc-matrix'),head=element('thead'),heading=element('tr');
+  columns.forEach(text=>heading.append(element('th','',text)));head.append(heading);grid.append(head);
+  const body=element('tbody');rows.forEach((cells,index)=>{const row=element('tr');row.hidden=!shown(index);
+    cells.forEach(text=>row.append(element('td',cellClass(text),text)));body.append(row);});
+  grid.append(body);wrap.append(grid);return wrap;
 }
 
 // One presentation model for the stage cards and button-side monitors; all counts come from receipts.
@@ -118,10 +202,11 @@ export function stageMonitor(task,stage) {
     if(progress)view.lines.push(`Teacher-labelled samples: ${daggerSamples(progress).toLocaleString('en-US')}`);
   } else if(stage==='validate') {
     if(flight?.label)view.lines.push(flight.label);
-    else view.lines.push('Preparing paired flight assessment');
+    else view.lines.push(regionChecks.includes(task.purpose)?'Preparing region check flights':'Preparing paired flight assessment');
   }
   if(flight) {
-    if(stage!=='collect')view.lines.push(`${stage==='validate'?'Paired cases':'Scenarios'} completed: ${flight.completed} / ${flight.total}`);
+    const counted=stage!=='validate'?'Scenarios':regionChecks.includes(task.purpose)?'Region flights':'Paired cases';
+    if(stage!=='collect')view.lines.push(`${counted} completed: ${flight.completed} / ${flight.total}`);
     const active=flight.cases.filter(c=>!['completed','waiting','failed','stopped','cancelled'].includes(c.state));
     const caseLine=c=>{
       const clock=c.budget?`Base steps ${c.budget.base_steps_used.toLocaleString('en-US')} / ${c.budget.base_steps.toLocaleString('en-US')} · Maneuver steps +${c.budget.maneuver_steps.toLocaleString('en-US')}`:
@@ -135,6 +220,180 @@ export function stageMonitor(task,stage) {
   return view;
 }
 
+// A recorded assessment scheduled these commands only when a case carries one (viewpoints: ['viewpoint']).
+export function scheduledManeuvers(result,kinds=['hover','abort']){
+  return (result?.scenarios||[]).some(c=>(c.commands||[]).some(command=>kinds.includes(command.command)));
+}
+
+// Display aggregates of one recorded comparison; every value is read from the saved assessment. With several
+// families each tile also gets a per-family note.
+export function validationView(result){
+  const blank={verdict:null,scope:'',tiles:['—','—','—'],notes:['','','']};
+  if(!result)return blank;
+  const cases=result.scenarios||[],count=cases.length,families=[...new Set(cases.map(c=>caseFamily(c.name)))];
+  const teacher=result.reports?.teacher?.episodes||[],bc=result.reports?.bc?.episodes||[];
+  // Every family's timed rows count; a row skipped for an interrupted request carries no ratio.
+  const rows=(result.flight_comparison?.time_comparison||[]).filter(row=>Number.isFinite(row.ratio));
+  const ratios=rows.map(row=>({family:row.family??caseFamily(row.scenario),value:row.ratio}));
+  const gaps=rows.map(row=>Math.abs(row.candidate_seconds-row.baseline_seconds)).filter(Number.isFinite);
+  const impulse=impulseGaps(bc,teacher).map(item=>({family:item.family,value:item.gap}));
+  const qualified=qualifiedByFamily(bc,families);
+  const signed=value=>(value>0?'+':'')+value.toFixed(2);
+  const span=(items,text)=>items.length?text(Math.min(...items.map(i=>i.value)),Math.max(...items.map(i=>i.value))):'—';
+  const ratioText=(low,high)=>low===high?low.toFixed(4):`${low.toFixed(4)}–${high.toFixed(4)}`;
+  const impulseText=(low,high)=>low===high?`${signed(low*100)} %`:`${signed(low*100)}…${signed(high*100)} %`;
+  const perFamily=text=>families.length<2?'':families.map(family=>{const shown=text(family);
+    return shown?`${labels[family]||family} ${shown}`:'';}).filter(Boolean).join(' · ');
+  const familySpan=(items,text)=>family=>{const own=items.filter(item=>item.family===family);return own.length?span(own,text):'';};
+  // Only a recorded backend is named; older comparisons did not record it.
+  const backend={gpu_batch:'GPU batch',process:'CPU physics'}[result.flight_backend];
+  const scope=[`${count} paired seed${count===1?'':'s'}`,families.map(family=>labels[family]||family).join(', '),
+    scheduledManeuvers(result)?'Hover / Abort scheduled':'no Hover or Abort scheduled',
+    scheduledManeuvers(result,['viewpoint'])?'viewpoint goals scheduled':'',backend,
+    `teacher qualified ${teacher.filter(e=>e.feasible).length} / ${count}`,
+    gaps.length?`largest time gap ${Math.max(...gaps).toFixed(1)} s`:''].filter(Boolean).join(' · ');
+  return {verdict:result.qualified===true?'Qualified':result.qualified===false?'Rejected':null,scope,tiles:[
+    `${bc.filter(e=>e.feasible).length} / ${count}`,span(ratios,ratioText),span(impulse,impulseText)],notes:[
+    perFamily(family=>`${qualified[family]} / ${cases.filter(c=>caseFamily(c.name)===family).length}`),
+    perFamily(familySpan(ratios,ratioText)),perFamily(familySpan(impulse,impulseText))]};
+}
+
+// The recorded stage 5 comparison that published a model: its paired seeds, case budget and reference numbers.
+export function modelAssessment(tasks,path){
+  if(!path)return null;
+  return (tasks||[]).filter(task=>!checkPurposes[task.purpose]).map(task=>task.validate_progress)
+    .find(comparison=>comparison?.model?.path===path)||null;
+}
+
+// ---- DAgger effect: Stage 5 flies the model DAgger started from (original_bc) and the refined BC on the same paired
+// cases as the teacher. Gaps are % differences from the teacher per case; a row skipped for an interrupted request
+// has no gap. Round flights inside DAgger use new seeds each round, so they are not paired and are not used here.
+export function daggerEffect(comparison){
+  const reports=comparison?.reports,dagger=comparison?.dagger_comparison;
+  if(!dagger||!reports?.original_bc||!reports?.bc||!reports?.teacher)return null;
+  const cases=comparison.scenarios||[],index=new Map(cases.map((c,i)=>[`${c.name}|${c.seed}`,i+1]));
+  const teacher=reports.teacher.episodes||[],families=[...new Set(cases.map(c=>caseFamily(c.name)))];
+  const worst=values=>values.length?Math.max(...values):null;
+  const side=(policy,flights)=>{
+    const episodes=reports[policy].episodes||[];
+    const time=(flights?.time_comparison||[]).filter(row=>Number.isFinite(row.ratio)).map(row=>({
+      x:index.get(`${row.scenario}|${row.seed}`),y:100*(row.ratio-1),family:row.family??caseFamily(row.scenario),
+      metric:row.metric,seed:row.seed})).filter(point=>Number.isFinite(point.x));
+    const impulse=impulseGaps(episodes,teacher).map(item=>({x:index.get(`${item.scenario}|${item.seed}`),
+      y:100*item.gap,family:item.family,seed:item.seed})).filter(point=>Number.isFinite(point.x));
+    return {time,impulse,qualified:episodes.filter(e=>e.feasible).length,families:qualifiedByFamily(episodes,families),
+      pointing:worst(episodes.map(e=>e.constraints?.pointing).filter(Number.isFinite)),
+      standoff:worst(episodes.map(e=>e.constraints?.standoff).filter(Number.isFinite)),
+      speed:worst(episodes.map(e=>e.peak_limit_fractions?.speed).filter(Number.isFinite)),
+      angular:worst(episodes.map(e=>e.peak_limit_fractions?.angular_rate).filter(Number.isFinite))};
+  };
+  // groups: each family's case numbers; assessment cases interleave families, so the charts band them by family.
+  return {cases:cases.length,families,
+    familyCases:Object.fromEntries(families.map(family=>[family,cases.filter(c=>caseFamily(c.name)===family).length])),
+    groups:families.map(family=>({family,cases:cases.flatMap((c,i)=>caseFamily(c.name)===family?[i+1]:[])})),
+    before:side('original_bc',dagger.before),after:side('bc',dagger.after)};
+}
+// Table rows [metric, before, after, change, better]; better is true / false, or null when unchanged or missing.
+// Gaps compare by magnitude (closer to the teacher is better); margins and peaks are better when lower.
+export function daggerEffectRows(effect){
+  if(!effect)return [];
+  const mean=points=>points.length?points.reduce((sum,point)=>sum+Math.abs(point.y),0)/points.length:null;
+  const largest=points=>points.length?points.reduce((top,point)=>Math.abs(point.y)>Math.abs(top.y)?point:top).y:null;
+  const percent=value=>Number.isFinite(value)?`${value>0?'+':''}${value.toFixed(2)} %`:'—';
+  const margin=value=>Number.isFinite(value)?value.toFixed(3):'—';
+  const share=value=>Number.isFinite(value)?`${(100*value).toFixed(0)} %`:'—';
+  const row=(label,before,after,text,{higher=false,magnitude=false,unit=value=>value.toFixed(2)}={})=>{
+    const b=magnitude?Math.abs(before):before,a=magnitude?Math.abs(after):after;
+    const comparable=Number.isFinite(b)&&Number.isFinite(a),delta=comparable?unit(Math.abs(a-b)):null;
+    // A difference below the shown precision is no change (and is neither better nor worse).
+    const same=comparable&&(delta===unit(0)||text(before)===text(after));
+    const better=!comparable||same?null:higher?a>b:a<b;
+    return [label,text(before),text(after),!comparable?'—':same?'no change':`${a>b?'+':'-'}${delta}`,better];
+  };
+  const pct=' %',rows=[
+    row('Qualified seeds',effect.before.qualified,effect.after.qualified,value=>`${value} / ${effect.cases}`,
+      {higher:true,unit:value=>String(value)}),
+    row('Mean time gap to teacher',mean(effect.before.time),mean(effect.after.time),
+      value=>Number.isFinite(value)?`${value.toFixed(2)} %`:'—',{unit:value=>value.toFixed(2)+pct}),
+    row('Largest time gap',largest(effect.before.time),largest(effect.after.time),percent,
+      {magnitude:true,unit:value=>value.toFixed(2)+pct}),
+    row('Mean impulse gap to teacher',mean(effect.before.impulse),mean(effect.after.impulse),
+      value=>Number.isFinite(value)?`${value.toFixed(2)} %`:'—',{unit:value=>value.toFixed(2)+pct}),
+    row('Largest impulse gap',largest(effect.before.impulse),largest(effect.after.impulse),percent,
+      {magnitude:true,unit:value=>value.toFixed(2)+pct}),
+    row('Worst pointing margin',effect.before.pointing,effect.after.pointing,margin,{unit:value=>value.toFixed(3)}),
+    row('Worst standoff margin',effect.before.standoff,effect.after.standoff,margin,{unit:value=>value.toFixed(3)}),
+    row('Peak speed (of limit)',effect.before.speed,effect.after.speed,share,{unit:value=>(100*value).toFixed(0)+pct}),
+    row('Peak angular rate (of limit)',effect.before.angular,effect.after.angular,share,
+      {unit:value=>(100*value).toFixed(0)+pct})];
+  if(effect.families.length>1)for(const family of effect.families)rows.push(row(`Qualified · ${labels[family]||family}`,
+    effect.before.families[family],effect.after.families[family],value=>`${value} / ${effect.familyCases[family]}`,
+    {higher:true,unit:value=>String(value)}));
+  return rows;
+}
+// A small paired dot chart: per case, the before (hollow) and after (filled) gap to the teacher (dashed 0 line).
+// groups ({family,cases}) order the x axis: each case gets one equal slot and several families get labelled bands.
+function renderGapChart(svg,before,after,color,groups){
+  const frame={left:46,right:531,top:14,bottom:157},node=(tag,attributes,text)=>{
+    const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [key,value] of Object.entries(attributes))n.setAttribute(key,value);
+    if(text!==undefined)n.textContent=text;return n;};
+  svg.setAttribute('viewBox','0 0 550 190');svg.replaceChildren();
+  const points=[...before,...after];
+  if(!points.length){
+    svg.append(node('text',{x:288,y:90,fill:'#a0a8af','text-anchor':'middle','font-size':11},'No paired cases recorded'));
+    return;
+  }
+  const bands=groups?.length?groups:[{cases:Array.from({length:Math.max(...points.map(point=>point.x))},(_,i)=>i+1)}];
+  const slots=new Map(bands.flatMap(band=>band.cases).map((value,slot)=>[value,slot]));
+  const width=(frame.right-frame.left)/slots.size,unit=Math.min(4,width/5);   // offsets shrink with dense cases
+  // The axis spans the 95th percentile of |gap| so one far case cannot flatten the rest; cases beyond it are drawn
+  // as triangles on the edge (their tooltip keeps the recorded value) and counted in the corner.
+  const sizes=points.map(point=>Math.abs(point.y)).sort((a,b)=>a-b);
+  const typical=sizes[Math.min(sizes.length-1,Math.floor(.95*(sizes.length-1)))];
+  const reach=1.15*Math.max(.05,sizes.at(-1)<=2*typical?sizes.at(-1):1.5*typical);
+  const x=value=>frame.left+(slots.get(value)+.5)*width;
+  const y=value=>frame.top+(reach-value)/(2*reach)*(frame.bottom-frame.top);
+  for(const value of [reach,reach/2,0,-reach/2,-reach]){
+    svg.append(node('line',{x1:frame.left,x2:frame.right,y1:y(value),y2:y(value),stroke:value===0?'#6d767e':'#2b3035',
+      ...(value===0?{'stroke-dasharray':'4 4','data-baseline':0}:{})}));
+    svg.append(node('text',{x:38,y:y(value)+4,fill:'#a0a8af','text-anchor':'end','font-size':10},
+      `${value>0?'+':''}${Number(value.toPrecision(2))}`));
+  }
+  if(bands.length<2){
+    const first=bands[0].cases[0],last=bands[0].cases.at(-1);
+    for(const [value,anchor,at] of [[first,'start',frame.left],[last,'end',frame.right]])
+      svg.append(node('text',{x:at,y:181,fill:'#a0a8af','text-anchor':anchor,'font-size':10},`case ${value}`));
+  }else{
+    let start=0;
+    bands.forEach((band,index)=>{
+      if(index)svg.append(node('line',{x1:frame.left+start*width,x2:frame.left+start*width,y1:frame.top,y2:frame.bottom,
+        stroke:'#3a4148','stroke-dasharray':'2 4','data-band':band.family}));
+      svg.append(node('text',{x:frame.left+(start+band.cases.length/2)*width,y:181,fill:'#a0a8af','text-anchor':'middle',
+        'font-size':10},`${labels[band.family]||band.family} · ${band.cases.length} case${band.cases.length===1?'':'s'}`));
+      start+=band.cases.length;});
+  }
+  // Several timed metrics of one case (maneuvers) sit side by side; before and after are offset slightly.
+  const metrics=['coverage_seconds','hover_seconds','abort_return_seconds','viewpoint_seconds'];
+  const edge=.94*reach;let clipped=0;     // off-scale marks sit just inside the frame
+  const draw=(list,filled)=>list.filter(point=>slots.has(point.x)).forEach(point=>{
+    const slot=metrics.indexOf(point.metric),shift=(slot>0?(slot-1.5)*unit:0)+(filled?unit/2:-unit/2);
+    const cx=x(point.x)+shift,off=Math.abs(point.y)>reach,size=Math.min(filled?3.2:3.6,width/3);
+    const paint={fill:filled?color:'none',stroke:filled?color:'#9aa3ab','stroke-width':1.4,'data-gap':point.y};
+    if(off)clipped++;
+    // An off-scale case points out of the frame at the axis edge.
+    const cy=y(Math.sign(point.y)*edge),tip=Math.sign(point.y)>0?-1:1;
+    const dot=off?node('path',{d:`M${cx-size} ${cy-tip*size} L${cx+size} ${cy-tip*size} L${cx} ${cy+tip*size*1.4} Z`,
+      'data-off-scale':point.y,...paint}):node('circle',{cx,cy:y(point.y),r:size,...paint});
+    dot.append(node('title',{},`Case ${point.x} · ${labels[point.family]||point.family} · seed ${point.seed}${
+      point.metric?` · ${point.metric.replace('_seconds','')}`:''} · ${filled?'after':'before'} DAgger ${
+      point.y>0?'+':''}${point.y.toFixed(2)} %`));
+    svg.append(dot);});
+  draw(before,false);draw(after,true);
+  if(clipped)svg.append(node('text',{x:frame.right-3,y:frame.top+10,fill:'#a0a8af','text-anchor':'end','font-size':9},
+    `${clipped} off scale (▲▼, value in tooltip)`));
+}
+
 export class BCWorkbench {
   constructor(root,{request,onFlight,isFlightActive,getHandoff,setHandoff}) {
     this.root=root;this.request=request;this.onFlight=onFlight;this.isFlightActive=isFlightActive;
@@ -144,7 +403,11 @@ export class BCWorkbench {
     this.data={tasks:[],artifacts:[],can_launch:false};this.selections={};this.settings={};this.charts={};
     this.episodePlans={};this.episodeSources={};this.episodeAdjustments={};
     this.drafts={initialization:{mode:'scratch',model:'',path:''},artifacts:{}};
-    this.recoveryChecks=new Map();this.recoveryChecking=new Set();this.historyFilters={};
+    this.recoveryChecks=new Map();this.recoveryChecking=new Set();this.historyFilters={};this.expandedTables=new Set();
+    // Live choices stay in memory: they are not workflow settings and never enter saved drafts.
+    this.live={policy:'bc',model:'',seed:'',custom:'',steps:'',region_history:false,
+      inspection_mode:'total_nbv',segment_regions:[...regionNames]};this.liveRunIds=new Set();
+    this.traces=new Map();this.traceSeed=0;this.traceKey=null;this.traceSignature='';this.validation={};
     try{this.selections=JSON.parse(localStorage.getItem(historyKey)||'{}');}catch{}
     try{const saved=JSON.parse(localStorage.getItem(draftKey)||'{}');
       this.drafts={initialization:{...this.drafts.initialization,...saved.initialization},artifacts:saved.artifacts||{}};}catch{}
@@ -159,8 +422,11 @@ export class BCWorkbench {
     this.extraNavigation=element('button','','Validation');this.extraNavigation.type='button';
     this.extraNavigation.hidden=true;this.navigation.at(-1).after(this.extraNavigation);
     this.navigation.push(this.extraNavigation);
+    this.liveNavigation=element('button','',liveTitle);this.liveNavigation.type='button';
+    this.liveNavigation.hidden=true;this.extraNavigation.after(this.liveNavigation);
+    this.navigation.push(this.liveNavigation);
     this.navigation.forEach((button,i)=>button.addEventListener('click',()=>{
-      if(this.enabled){this.selectStage(stages[i]);this.node.scrollIntoView({behavior:'smooth'});}
+      if(this.enabled){this.selectStage(views[i]);this.node.scrollIntoView({behavior:'smooth'});}
     }));
     this.build();
     this.lock();
@@ -175,7 +441,7 @@ export class BCWorkbench {
     this.node.innerHTML=`
       <header class="bc-heading"><div><div class="bc-eyebrow">BEHAVIOR CLONING / AUTOML WORKBENCH</div>
         <h2>Let experiments find the settings.</h2>
-        <p>Five independent steps. DAgger is optional. Reuse saved results or run the remaining pipeline.</p></div>
+        <p>Five independent steps and a live view. DAgger is optional. Reuse saved results or run the remaining pipeline.</p></div>
         <span class="bc-badge">AUTOML · GROUND TRUTH</span></header>
       <div class="bc-toolbar"><div class="bc-pipeline"><label>Start at <select id="bc-start-at" aria-label="Pipeline starting step"></select></label>
           <label class="bc-check"><input type="checkbox" data-setting="dagger_enabled"> Include DAgger</label>
@@ -239,6 +505,12 @@ export class BCWorkbench {
       monitor.innerHTML='<strong class="bc-monitor-state" role="status" aria-live="polite">Not started</strong><div class="bc-monitor-lines"></div><p class="bc-monitor-elapsed"></p><p class="bc-monitor-error" role="alert" hidden></p><details class="bc-monitor-details" hidden><summary>Details</summary><ul></ul></details><button class="bc-link" data-action="log" data-monitor-log disabled>View log</button>';
       cancel.after(monitor);
     });
+    const liveStep=element('button','bc-step');liveStep.type='button';liveStep.dataset.step='live';
+    liveStep.innerHTML=`<span class="bc-step-number">06</span><span><strong>${liveTitle}</strong><small>${liveDescription}</small></span><span class="bc-step-state">Ready</span>`;
+    nav.append(liveStep);
+    const livePanel=element('section','bc-panel');livePanel.dataset.stage='live';livePanel.hidden=true;
+    livePanel.innerHTML=`<div class="bc-stage-layout"><div class="bc-configuration"><div class="bc-card-head"><h3>${liveTitle}</h3></div><p class="bc-muted">${liveDescription}.</p><div class="bc-fields"></div><button class="bc-primary bc-launch" data-action="live">Start live flight →</button><p class="bc-job-note">Each live flight is saved as a flight run. Stage 5 results are unchanged.</p></div><div class="bc-results"><div class="bc-result-heading"><h3>Stage 5 reference</h3><span class="bc-result-state" id="bc-live-state">Ready</span></div><div class="bc-stat-grid"></div><p class="bc-muted" id="bc-live-note"></p><div class="bc-result-body"></div></div></div>`;
+    panels.append(livePanel);
     this.addSelect('optimize','scene','Run scene',[['jwst','JWST · Group 1'],['roman','Roman · Group 1'],['solar','Solar · Group 1'],['simple','Simple']]);
     const dynamics=element('label','bc-solar-dynamics');dynamics.hidden=true;
     dynamics.innerHTML='<input type="checkbox" data-setting="solar_dynamics"> <span id="bc-solar-dynamics-label">Solar orbital dynamics</span>';
@@ -246,8 +518,8 @@ export class BCWorkbench {
     const scenarioSection=element('div','bc-scenario-settings'),scenarioHeading=element('div','bc-scenario-heading');
     const scenarioTitle=element('span','','Mission scenarios');scenarioTitle.id='bc-scenarios-title';
     scenarioHeading.append(scenarioTitle);this.addScenarioHelp(scenarioHeading);
+    // The chips arrive with the overview's scenario_families (renderScenarioChoices).
     const scenarios=element('fieldset','bc-scenarios');scenarios.setAttribute('aria-labelledby',scenarioTitle.id);
-    Object.entries(labels).forEach(([value,label])=>{const n=element('label','bc-scenario');const c=document.createElement('input');c.type='checkbox';c.dataset.scenario=value;c.checked=true;n.append(c,document.createTextNode(label));scenarios.append(n);});
     scenarioSection.append(scenarioHeading,scenarios);this.fields('optimize').append(scenarioSection);
     this.fields('optimize').append(element('p','bc-muted','Each selected scenario is one independent flight per parameter set. All sets reuse the same initial states and schedule.'));
     const teacherValidation=element('p','bc-muted');teacherValidation.id='bc-teacher-validation-plan';
@@ -258,17 +530,16 @@ export class BCWorkbench {
     const searchAdvanced=element('details','bc-artifacts');searchAdvanced.append(element('summary','','Advanced search'),
       this.$('[data-setting="search_batch_size"]').closest('label'),searchNote);this.fields('optimize').append(searchAdvanced);
     this.fields('optimize').append(element('div','bc-inherit-card','One set contains every searched parameter and flies all selected scenarios. One set tests the starting values; larger totals compare AutoML proposals.'));
-    this.addSlider('optimize','steps','Steps per episode',6000,24000,1000,'steps');
+    this.addSlider('optimize','steps','Steps per episode',1000,24000,1000,'steps');
     this.fields('optimize').append(element('p','bc-muted','Base steps per episode. Actual maneuver steps are added automatically.'));
-    this.fields('optimize').append(element('p','bc-muted bc-schedule-note'));
     this.addNumber('optimize','seed','Experiment seed');
     this.addArtifact('collect','teacher','Teacher source');
-    this.fields('collect').append(element('div','bc-inherit-card','Inherits the teacher’s scene, validated scenarios and saved parameters. Episodes are balanced across those scenarios.'));
-    this.addSlider('collect','episodes','Demonstration episodes',3,100,1,'episodes');
+    this.fields('collect').append(element('div','bc-inherit-card','Inherits the teacher’s scene, validated scenarios and saved parameters. Episodes are split across those scenarios by the teacher’s plan.'));
+    this.addSlider('collect','episodes','Demonstration episodes',3,256,1,'episodes');
     const collectionTable=element('section','bc-scenario-plan');collectionTable.id='bc-collection-plan';
     collectionTable.innerHTML='<div class="bc-scenario-heading"><h4>Scenario allocation</h4></div><p class="bc-muted bc-plan-source"></p><div class="bc-table-wrap"><table class="bc-matrix"><thead><tr><th>Scenario</th><th>Episodes</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>';
     this.addHelp(collectionTable.querySelector('.bc-scenario-heading'),'Demonstration scenario details',
-      '<h4>Demonstration maneuvers</h4><p>Inspection: no maneuvers.</p><p>Hover: 1–3 cycles.</p><p>Abort / Return: 1–2 cycles.</p><p>Combined: 1–2 of each in varied order.</p>');
+      '<h4>Demonstration scenarios</h4><p>Inspection: whole-vehicle inspection with no commands.</p><p>Hover / Abort: 1–2 Hover and 1–2 Abort per case in random order and times, including an Abort during a Hover, an outer-orbit stay before Return and a Continue before the brake has settled.</p><p>Viewpoints: 3–6 viewpoint goals, at most one far, an optional final Hover, then Total inspection until the budget ends. Mixed cases insert 1–2 goals into a Total inspection that must still reach 95%.</p><p>The table shows the exact split from the teacher’s plan.</p>');
     this.fields('collect').append(collectionTable);
     this.addArtifact('train','dataset','Dataset source');
     this.addCheck('train','training_automl','Search training configurations with AutoML');
@@ -282,14 +553,14 @@ export class BCWorkbench {
     this.addArtifact('dagger','model','Starting BC model');
     this.addCheck('dagger','dagger_enabled','Include DAgger in remaining steps');
     this.addSlider('dagger','dagger_rounds','DAgger rounds',1,10,1,'rounds');
-    this.addSlider('dagger','dagger_episodes','Episodes per round',1,100,1,'episodes');
+    this.addSlider('dagger','dagger_episodes','Episodes per round',1,256,1,'episodes');
     this.addSlider('dagger','dagger_epochs','Maximum epochs per round',1,500,1,'epochs');
     this.fields('dagger').append(element('div','bc-inherit-card','Uses the selected model’s teacher and dataset. Each round collects teacher labels on states visited by BC and retrains on the combined examples. Start this step directly to run DAgger even when the pipeline switch is off.'));
     const daggerTable=element('section','bc-scenario-plan');daggerTable.id='bc-dagger-plan';
     daggerTable.innerHTML='<div class="bc-scenario-heading"><h4>Scenario allocation per round</h4></div><p class="bc-muted bc-plan-source"></p><div class="bc-table-wrap"><table class="bc-matrix"><thead><tr><th>Scenario</th><th>Episodes per round</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>';
     this.fields('dagger').append(daggerTable);
     this.addArtifact('validate','model','BC model source');
-    this.addSlider('validate','validation_episodes','Assessment episodes',1,100,1,'per policy / batch');
+    this.addSlider('validate','validation_episodes','Assessment episodes',1,256,1,'per policy / batch');
     const allocationTable=element('section','bc-scenario-plan');allocationTable.id='bc-assessment-plan';
     allocationTable.innerHTML='<div class="bc-scenario-heading"><h4>Scenario allocation</h4></div><p class="bc-muted bc-plan-source"></p><div class="bc-table-wrap"><table class="bc-matrix"><thead><tr><th>Scenario</th><th>Episodes per policy</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>';
     this.addHelp(allocationTable.querySelector('.bc-scenario-heading'),'Flight assessment details',
@@ -297,12 +568,15 @@ export class BCWorkbench {
     this.fields('validate').append(allocationTable);
     const pipelinePlan=element('p','bc-muted');pipelinePlan.id='bc-pipeline-plan';
     this.$('.bc-toolbar').after(pipelinePlan);
-    const live=element('button','bc-secondary');live.dataset.action='live';live.textContent='Open BC live flight ↗';this.fields('validate').append(live);
-    const handoff=element('label','bc-check');handoff.innerHTML='<input type="checkbox" id="bc-u2-handoff"> Export U2 during live flight';
-    this.fields('validate').append(handoff);
+    const watch=element('button','bc-secondary');watch.dataset.action='watch-live';watch.textContent='Watch a seed live →';
+    this.fields('validate').append(watch);
+    this.buildLiveFields();
     const compatibility=element('details','bc-artifacts');compatibility.id='bc-cpu-compatibility';
-    compatibility.innerHTML='<summary>Advanced CPU compatibility check</summary><p class="bc-muted">Check the selected saved model on CPU physics in a separate job.</p><button class="bc-secondary" data-action="compatibility">Check selected model on CPU</button><p class="bc-muted" id="bc-compatibility-status">Not checked</p><button class="bc-link" data-action="compatibility-result" hidden>View compatibility result</button>';
-    this.panel('validate').querySelector('.bc-result-body').append(compatibility);
+    compatibility.innerHTML='<summary>Advanced CPU compatibility check</summary><p class="bc-muted">Check the selected saved model on CPU physics in a separate job.</p><button class="bc-secondary" data-action="compatibility">Check selected model on CPU</button><p class="bc-muted" data-check-status="cpu_compatibility">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="cpu_compatibility" hidden>View compatibility result</button>';
+    // Region checks fly ordinary Live configurations on CPU physics: teacher first, then BC where the teacher passed.
+    const regionCheck=element('details','bc-artifacts');regionCheck.id='bc-region-check';
+    regionCheck.innerHTML='<summary>Region checks on CPU physics</summary><p class="bc-muted">Region check: teacher and model inspect each component region from takeoff. Region command check: four in-flight command flows. Starting BC in a region needs the region check; region commands during a BC flight also need the command check.</p><button class="bc-secondary" data-action="region-check" data-purpose="region_static">Check regions</button><p class="bc-muted" data-check-status="region_static">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_static" hidden>View region check</button><button class="bc-secondary" data-action="region-check" data-purpose="region_dynamic">Check region commands</button><p class="bc-muted" data-check-status="region_dynamic">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_dynamic" hidden>View region command check</button>';
+    this.panel('validate').querySelector('.bc-result-body').append(compatibility,regionCheck);
     const allocation=this.root.querySelector('#ja-gpu-resources').cloneNode(true);allocation.removeAttribute('id');
     allocation.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
     allocation.querySelector('.ja-gpu-default').textContent='Default: automatic';
@@ -311,7 +585,14 @@ export class BCWorkbench {
     this.stats('collect',[['Recorded episodes','0'],['Saved demonstrations','0'],['Training samples','0']]);
     this.stats('train',[['Epoch','—'],['Validation loss','—'],['Best epoch','—']]);
     this.stats('dagger',[['Round','—'],['Phase','—'],['Labelled samples','—']]);
-    this.stats('validate',[['Paired scenarios','—'],['BC qualified','—'],['Teacher qualified','—']]);
+    this.stats('validate',[['BC qualified seeds','—'],['Time ratio BC / teacher','—'],['Impulse vs teacher','—']]);
+    const verdict=element('span','bc-verdict');verdict.id='bc-validation-verdict';verdict.hidden=true;
+    this.panel('validate').querySelector('.bc-result-heading h3').after(verdict);
+    const scope=element('p','bc-muted bc-validation-scope');scope.id='bc-validation-scope';
+    this.panel('validate').querySelector('.bc-result-heading').after(scope);
+    const capabilities=element('div','bc-capabilities');capabilities.id='bc-capabilities';capabilities.hidden=true;
+    scope.after(capabilities);
+    this.stats('live',[['Stage 5 · teacher','—'],['Stage 5 · BC','—'],['Seed','—']]);
     this.addChart('optimize','search','Evaluation value','Qualified candidates only · lower is better · baseline = 1.00','set');
     this.addEvaluationHelp();
     this.addChart('train','loss','Action prediction error','Training / Validation · lower is better','epoch',1e-8);
@@ -320,7 +601,13 @@ export class BCWorkbench {
       this.panel(stage).querySelector('.bc-result-body').append(results);
     }
     const quotas=element('div','bc-quota');this.panel('collect').querySelector('.bc-results').append(quotas);
-    this.panel('dagger').querySelector('.bc-result-body').innerHTML='<div class="bc-dagger-status bc-inherit-card">DAgger results appear after a round starts.</div><p class="bc-dagger-model bc-path"></p><p class="bc-muted">A refined model still needs Stage 5 flight validation.</p>';
+    this.panel('dagger').querySelector('.bc-result-body').innerHTML='<div class="bc-dagger-status bc-inherit-card">DAgger results appear after a round starts.</div><p class="bc-dagger-model bc-path"></p><p class="bc-muted">A refined model still needs Stage 5 flight validation.</p>'+
+      '<section class="bc-dagger-effect" id="bc-dagger-effect"><h4>DAgger effect on the same seeds</h4><p class="bc-muted" id="bc-dagger-effect-note"></p>'+
+      '<div class="bc-table-wrap"><table class="bc-matrix bc-effect-matrix" id="bc-dagger-effect-table"><thead><tr><th>Metric</th><th>Before DAgger</th><th>After DAgger</th><th>Change</th></tr></thead><tbody></tbody></table></div>'+
+      '<div class="bc-effect-charts"><article class="bc-chart"><h4>Time gap to teacher</h4><p class="bc-muted">% per case · ○ before · ● after · dashed: teacher</p><svg id="bc-chart-dagger_time" role="img" aria-label="Time gap to teacher"></svg></article>'+
+      '<article class="bc-chart"><h4>Impulse gap to teacher</h4><p class="bc-muted">% per case · ○ before · ● after · dashed: teacher</p><svg id="bc-chart-dagger_impulse" role="img" aria-label="Impulse gap to teacher"></svg></article></div></section>'+
+      '<details class="bc-dagger-rounds" id="bc-dagger-rounds"><summary>Rounds</summary><div class="bc-table-wrap"><table class="bc-matrix"><thead><tr><th>Round</th><th>BC flights qualified</th><th>New samples</th><th>Training samples</th><th>Validation error</th></tr></thead><tbody></tbody></table></div>'+
+      '<p class="bc-muted">Round 1 is flown by the starting model, each later round by the previous round’s model, on new seeds: the rounds are not paired with each other or with the teacher.</p></details>';
     this.panel('collect').querySelector('.bc-result-body').innerHTML='<div class="bc-collection-status bc-inherit-card">Automatic budget and collection progress appear when a job starts.</div><div class="bc-empty"><span class="bc-empty-icon">▤</span><h4>Your flight examples will appear here</h4><p>One shard per episode, paired before each control action.<br>Unsafe or partial episodes remain saved and excluded from training.</p></div><div class="bc-flow"><span>State history</span><b>→</b><span>Teacher action</span><b>→</b><span>Demonstration dataset</span></div>';
     for(const stage of ['optimize','collect','train']){
       const summary=element('section','bc-parameter-summary');summary.id=`bc-parameters-${stage}`;
@@ -331,21 +618,49 @@ export class BCWorkbench {
     const provenance=element('details','bc-recorded-teacher');provenance.hidden=true;
     provenance.append(element('summary','','Teacher used by displayed dataset'),element('section','bc-parameter-summary'));
     this.$('#bc-parameters-collect').after(provenance);
-    const table=element('div','bc-table-wrap');table.innerHTML='<table class="bc-matrix bc-flight-matrix" id="bc-flight-metrics"><thead><tr><th>Flight metric</th><th>Teacher</th><th>BC</th><th>Criterion</th></tr></thead><tbody></tbody></table><p class="bc-muted">Lowest episode coverage; worst episode distance and pointing errors. Translation effort sums all assessment episodes and has no acceptance threshold.</p>';
-    this.panel('validate').querySelector('.bc-result-body').append(table);
+    // Stage 5 order: per-seed curves, BC-minus-teacher differences, then the recorded flight checks.
+    const traces=element('section','bc-validation-traces');traces.id='bc-validation-traces';traces.hidden=true;
+    traces.innerHTML='<div class="bc-seed-row"><span class="bc-muted">Seed</span><div class="bc-seed-picker" id="bc-seed-picker" role="group" aria-label="Paired seed"></div><button class="bc-secondary" type="button" data-action="watch-seed" id="bc-watch-seed">Watch seed live →</button></div><p class="bc-muted" id="bc-trace-status" role="status"></p>';
+    this.addChart('validate','validation_coverage','Coverage over time','Teacher / BC · %','s',1,traces,'coverage');
+    this.addChart('validate','validation_effort','Cumulative translation effort','Teacher / BC · N·s','s',1,traces);
+    // Viewpoint curves come from traces v2 and appear only for a seed whose case flew viewpoint goals.
+    const viewpoint=element('div','bc-validation-viewpoint');viewpoint.id='bc-validation-viewpoint';viewpoint.hidden=true;
+    traces.append(viewpoint);
+    this.addChart('validate','validation_viewpoint_arc','Arc to viewpoint goal','Teacher / BC · m','s',1,viewpoint);
+    this.addChart('validate','validation_viewpoint_attitude','Viewpoint attitude error','Teacher / BC · deg','s',1,viewpoint);
+    const checks=element('section','bc-validation-checks');checks.id='bc-flight-checks';checks.append(element('h4','','Flight checks'));
+    const table=element('div','bc-table-wrap');table.innerHTML='<table class="bc-matrix bc-flight-matrix" id="bc-flight-metrics"><thead><tr><th>Flight metric</th><th>Teacher</th><th>BC</th><th>Criterion</th></tr></thead><tbody></tbody></table><p class="bc-muted">Lowest episode coverage; worst episode distance and pointing errors. Translation impulse sums all assessment episodes and has no acceptance threshold.</p>';
+    checks.append(table);
     const details=element('details','bc-maneuver-details');details.id='bc-maneuver-details';
     details.innerHTML='<summary>Maneuver details</summary><p class="bc-muted">Recorded maneuver timing and stable hold; the same acceptance limits still apply.</p><div class="bc-table-wrap"><table class="bc-matrix bc-flight-matrix"><thead><tr><th>Maneuver metric</th><th>Teacher</th><th>BC</th><th>Criterion</th></tr></thead><tbody></tbody></table></div>';
-    this.panel('validate').querySelector('.bc-result-body').append(details);
-    const compare=element('div','bc-comparisons');this.panel('validate').append(compare);
-    for(const [key,title,unit] of [['standoff_error_m','Standoff error','m'],['speed_mps','Relative speed','m/s'],['camera_pointing_error_deg','Camera pointing error','deg']])this.addChart('validate',key,title,`Teacher / BC · ${unit} · first recorded episode`,'step',1,compare);
-    const slot=element('div','bc-live-slot');slot.id='bc-live-slot';this.panel('validate').append(slot);
+    checks.append(details);
+    const compare=element('div','bc-comparisons');compare.id='bc-comparisons';
+    for(const [key,title,unit] of [['standoff_error_m','Standoff error','m'],['speed_mps','Relative speed','m/s'],['camera_pointing_error_deg','Camera pointing error','deg']])this.addChart('validate',key,title,`BC − teacher · ${unit}`,'s',1e-9,compare);
+    const regionResults=element('section','bc-region-results');regionResults.id='bc-region-results';regionResults.hidden=true;
+    // Like stages 1-4, every result sits in the right column's result body, ahead of the CPU check and ranking.
+    this.panel('validate').querySelector('.bc-result-body').prepend(traces,compare,checks,regionResults);
+    const slot=element('div','bc-live-slot');slot.id='bc-live-slot';this.panel('live').append(slot);
     this.flightNotice=element('p','bc-muted');slot.append(this.flightNotice);
+    // Step 6 keeps six charts on screen; they fill from the selected or running flight's recorded telemetry.
+    const liveCharts=element('div','bc-live-charts');liveCharts.id='bc-live-charts';this.panel('live').append(liveCharts);
+    for(const [key,title,subtitle,kind] of [['live_coverage','Total coverage','Recorded unique coverage · %','coverage'],
+      ['live_regions','Eight-region coverage','Cumulative surface coverage · %','coverage'],
+      ['live_standoff','Standoff error','m','bc'],['live_pointing','Camera pointing error','deg','bc'],
+      ['live_effort','Cumulative translation effort','N·s · this flight','bc'],
+      ['live_speed','Relative speed','m/s · dashed line: speed limit','bc']]){
+      this.addChart('live',key,title,subtitle,'s',1,liveCharts,kind);this.charts[key].emptyLabel='Waiting for flight telemetry';
+    }
+    const regionCard=this.charts.live_regions.svg.closest('.bc-chart');
+    const regionLegend=element('div','ja-region-legend');regionLegend.id='bc-live-region-legend';regionLegend.hidden=true;
+    const regionNote=element('p','bc-muted');regionNote.id='bc-live-region-note';regionCard.append(regionLegend,regionNote);
     this.returnToFlight=element('button','bc-secondary');this.returnToFlight.type='button';slot.append(this.returnToFlight);
     this.returnToFlight.addEventListener('click',()=>this.root.querySelector(`[data-policy="${this.otherFlightPolicy}"]`)?.click());
     this.renderMatrix(null);
   }
 
-  $(selector){return this.node.querySelector(selector);}
+  // The Step 6 card lives in the sidebar (liveCard); both containers answer the workbench's queries.
+  $(selector){return this.node.querySelector(selector)||this.liveCard?.querySelector(selector)||null;}
+  $$(selector){return [...this.node.querySelectorAll(selector),...(this.liveCard?.querySelectorAll(selector)||[])];}
   panel(stage){return this.$(`[data-stage="${stage}"]`);}
   fields(stage){return this.panel(stage).querySelector('.bc-fields');}
   addNumber(stage,key,label){const n=element('label','bc-field',label);const input=document.createElement('input');input.type='number';input.dataset.setting=key;n.append(input);this.fields(stage).append(n);}
@@ -356,35 +671,70 @@ export class BCWorkbench {
     const n=element('label','bc-field bc-slider');n.innerHTML=`<span>${label}</span><span class="bc-number-wrap"><input type="number" aria-label="${label} value" data-setting="${key}" step="${log?'any':step}" min="${log?10**min:min}" max="${log?10**max:max}"><small>${unit}</small></span><input type="range" aria-label="${label}" data-range="${key}" min="${min}" max="${max}" step="${step}" data-log="${log}">`;
     this.fields(stage).append(n);
   }
-  stats(stage,items){const container=this.panel(stage).querySelector('.bc-stat-grid');items.forEach(([label,value])=>{const n=element('div','bc-stat');n.append(element('span','',label),element('strong','',value));container.append(n);});}
-  addChart(stage,key,title,subtitle,xUnit,minimumHigh=1,parent=null){const card=element('article','bc-chart');card.append(element('h4','',title),element('p','bc-muted',subtitle));const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='bc-chart-'+key;svg.setAttribute('role','img');svg.setAttribute('aria-label',title);card.append(svg);(parent||this.panel(stage).querySelector('.bc-result-body')).append(card);this.charts[key]=new TelemetryChart(svg,'bc',{xUnit,minimumHigh,emptyLabel:'No recorded results yet'});this.charts[key].render([]);}
+  stats(stage,items){const container=this.panel(stage).querySelector('.bc-stat-grid');items.forEach(([label,value])=>{const n=element('div','bc-stat');n.append(element('span','',label),element('strong','',value),element('small','',''));container.append(n);});}
+  statLabels(stage,names){this.panel(stage).querySelectorAll('.bc-stat>span').forEach((n,i)=>n.textContent=names[i]);}
+  addChart(stage,key,title,subtitle,xUnit,minimumHigh=1,parent=null,kind='bc'){const card=element('article','bc-chart');card.append(element('h4','',title),element('p','bc-muted',subtitle));const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='bc-chart-'+key;svg.setAttribute('role','img');svg.setAttribute('aria-label',title);card.append(svg);(parent||this.panel(stage).querySelector('.bc-result-body')).append(card);this.charts[key]=new TelemetryChart(svg,kind,{xUnit,minimumHigh,emptyLabel:'No recorded results yet'});this.charts[key].render([]);}
+  chartCaption(key,text){this.charts[key].svg.closest('.bc-chart').querySelector('p').textContent=text;}
 
   setPolicy(policy,flight=null) {
-    const enabled=policy==='bc',matches=flight?.config?.controller==='bc';
+    const enabled=policy==='bc',matches=this.ownsFlight(flight);
     this.mission.hidden=enabled&&!matches;
     for(const id of ['ja-imaging','ja-recording'])this.root.querySelector('#'+id).hidden=enabled&&!matches;
     this.flightNotice.hidden=matches;
     const other=flight&&!matches?flight.config.controller:null;
     this.otherFlightPolicy=other;this.returnToFlight.hidden=!other;
-    this.flightNotice.textContent=other?`The selected ${other.toUpperCase()} flight is shown in its own workspace. Its records are not BC results.`:'No saved BC flight selected. Choose a saved run or open a BC live flight.';
+    this.flightNotice.textContent=other?`The selected ${other.toUpperCase()} flight is shown in its own workspace. Its records are not BC results.`:'No saved BC flight selected. Choose a saved run or start a live flight.';
     this.returnToFlight.textContent=other?`Return to ${other.toUpperCase()} flight`:'';
     for(const id of ['ja-play','ja-abort','ja-hover'])this.root.querySelector('#'+id).closest('.ja-section-actions').hidden=enabled&&!matches;
+    // BC flights start from the Step 6 card; the shared Pause / Stop buttons appear only while one flies (the
+    // section's action status line stays visible for lifecycle and close-session messages).
+    for(const id of ['ja-play','ja-stop'])this.root.querySelector('#'+id).hidden=enabled&&!this.isFlightActive();
     this.root.querySelector('.ja-close-session').hidden=enabled&&!matches;
+    if(enabled)this.mission.querySelector('h2').textContent=matches?traceNames[this.flightPolicy(flight)]+' flight':'BC flight';
+    // The shared poll calls this every second, so the Step 6 region commands follow the selected flight's status.
+    this.liveFlight=flight;this.renderLiveCommands(flight);
+    // app.js has just locked or unlocked every sidebar field (refreshControls); the card's own rules apply again.
+    if(this.liveCard&&this.enabled)this.lock();
     if(enabled===this.enabled)return;this.enabled=enabled;this.node.hidden=!enabled;
     this.root.classList.toggle('ja-bc-mode',enabled);
-    this.extraNavigation.hidden=!enabled;
-    this.navigation.forEach((n,i)=>n.textContent=enabled?['Optimize','Demonstrations','Training','DAgger','Validation'][i]:(this.navigationLabels[i]||''));
+    this.extraNavigation.hidden=!enabled;if(this.liveNavigation)this.liveNavigation.hidden=!enabled;
+    this.navigation.forEach((n,i)=>n.textContent=enabled?['Optimize','Demonstrations','Training','DAgger','Validation',liveTitle][i]:(this.navigationLabels[i]||''));
     this.root.querySelector('.ja-sidebar-title').textContent=enabled?'Learning configuration':'Run configuration';
     this.mission.querySelector('h2').textContent=enabled?'BC flight':'Inspection workspace';
     if(enabled){this.$('#bc-live-slot').append(this.flightHistory,this.mission);this.selectStage(this.stage);this.refresh();}
     else {this.historyAnchor.after(this.flightHistory);this.missionAnchor.after(this.mission);delete this.root.dataset.bcStage;}
   }
-  selectStage(stage){if(!stages.includes(stage))return;this.stage=stage;this.root.dataset.bcStage=stage;this.node.querySelectorAll('[data-stage]').forEach(n=>n.hidden=n.dataset.stage!==stage);this.node.querySelectorAll('[data-step]').forEach(n=>{n.setAttribute('aria-current',n.dataset.step===stage?'step':'false');});this.navigation.forEach((n,i)=>n.dataset.bcActive=String(stages[i]===stage));this.$('#bc-start-at').value=stage;this.renderPipelinePlan();this.lock();this.renderMonitors();void this.verifyRecovery(stage);}
+  selectStage(stage){
+    if(!views.includes(stage))return;this.stage=stage;this.root.dataset.bcStage=stage;
+    this.node.querySelectorAll('[data-stage]').forEach(n=>n.hidden=n.dataset.stage!==stage);
+    this.node.querySelectorAll('[data-step]').forEach(n=>{n.setAttribute('aria-current',n.dataset.step===stage?'step':'false');});
+    this.navigation.forEach((n,i)=>n.dataset.bcActive=String(views[i]===stage));
+    if(stages.includes(stage))this.$('#bc-start-at').value=stage;   // the live view never changes the pipeline start
+    this.renderPipelinePlan();this.lock();this.renderMonitors();
+    if(stage==='live')this.renderLive();else void this.verifyRecovery(stage);
+    if(stage==='validate')void this.ensureTraces();
+  }
   persist(){try{localStorage.setItem(settingsKey,JSON.stringify(newLearningDraft({},this.settings)));
     localStorage.setItem(draftKey,JSON.stringify(this.drafts));}catch{} }
   formSettings(){return this.activeTask()?.settings||this.settings;}
+  // Families the scene can fly (server scene_scenarios): viewpoint goals need the scene's exported viewpoint table.
+  sceneScenarios(scene){return this.data.scene_scenarios?.[scene]||this.data.scenario_families||[];}
+  fitScenarios(){this.settings.scenarios=(this.settings.scenarios||[]).filter(f=>this.sceneScenarios(this.settings.scene).includes(f));}
+  renderScenarioChoices(){
+    // One chip per server scenario family, in Python's SCENARIO_FAMILIES order; the selection is the scenarios setting.
+    const families=this.data.scenario_families||[],node=this.$('.bc-scenarios');
+    if(!node||node.dataset.families===families.join(','))return;
+    node.dataset.families=families.join(',');
+    node.replaceChildren(...families.map(family=>{
+      const chip=element('label','bc-scenario'),box=document.createElement('input'),text=element('span');
+      box.type='checkbox';box.dataset.scenario=family;
+      text.append(element('strong','',labels[family]||family),element('small','',scenarioHints[family]||''));
+      chip.append(box,text);return chip;
+    }));
+  }
   renderSettings(){
     // Running requests are read-only; keep the user's next-run draft and history selections intact.
+    this.renderScenarioChoices();
     const settings=this.formSettings();
     const gpuDraft=settings.flight_backend==='gpu_batch';
     this.$('.bc-solar-dynamics').hidden=settings.scene!=='solar'||(gpuDraft&&!settings.solar_dynamics);
@@ -403,18 +753,39 @@ export class BCWorkbench {
     if(execution)execution.textContent=settings.flight_backend==='process'
       ?'CPU physics flights · recorded job settings':'GPU batch flights · CUDA training';
   }
-  applySettings(settings){
-    this.settings={training_automl:true,dagger_enabled:false,dagger_rounds:1,dagger_episodes:4,
-      dagger_epochs:100,...newLearningDraft({},structuredClone(settings))};
-    this.episodePlans={};this.episodeSources={};this.episodeAdjustments={};
-    this.settings.parameter_space={};this.settings.training_space={};this.settings.patience=15;
-    this.settings.collection_rounds=3;delete this.settings.startup_trials;
+  applyRanges(){
+    // The addSlider bounds only stand in until the first overview: each integer setting the server publishes
+    // (INTEGER_RANGES, overview integer_ranges) then takes its bounds, except the episode counts, which follow their
+    // plan (renderEpisodePlans).
+    for(const [key,[low,high]] of Object.entries(this.data.integer_ranges||{})){
+      if(Object.values(episodeSettings).includes(key))continue;
+      this.node.querySelectorAll(`[data-setting="${key}"],[data-range="${key}"]`).forEach(n=>{n.min=low;n.max=high;});
+    }
+  }
+  applySettings(settings,restored={}){
+    // Defaults come only from the server's SETTINGS; the page keeps no fallback copy. Its counts are set for every
+    // scenario family, so the first plan render rescales them per weight unit like a changed source (the server's
+    // rule for an omitted count). A restored draft's counts were already fitted to their source and only snap.
+    this.settings=newLearningDraft({},structuredClone(settings));
+    const full=this.data.scenario_previews?.[(this.data.scenario_families||[]).join(',')]||{};
+    this.episodePlans=Object.fromEntries(Object.entries(episodeSettings).filter(([,key])=>restored?.[key]===undefined)
+      .map(([stage])=>[stage,full[stage]]));this.episodeSources={};this.episodeAdjustments={};
+    // The server fixes patience, collection rounds and startup trials, so the form never sends them.
+    this.settings.parameter_space={};this.settings.training_space={};
+    for(const key of ['patience','collection_rounds','startup_trials'])delete this.settings[key];
+    this.fitScenarios();
     this.renderSettings();
-    this.renderOptimization();this.renderTraining();this.renderInitialization();this.renderSchedule();this.renderEpisodePlans();this.lock();
+    this.renderOptimization();this.renderTraining();this.renderInitialization();this.renderEpisodePlans();this.lock();
   }
   input(event){
     const n=event.target;
     if(n.id==='bc-u2-handoff'){this.setHandoff(n.checked);return;}
+    if(n.dataset.live){this.live[n.dataset.live]=n.type==='checkbox'?n.checked:n.value;
+      if(n.type!=='number')this.renderLive();this.lock();return;}
+    if(n.dataset.liveRegion){
+      this.live.segment_regions=this.$$('[data-live-region]:checked').map(box=>box.dataset.liveRegion);
+      this.renderLive();this.renderLiveCommands(this.liveFlight);this.lock();return;
+    }
     if(n.dataset.initialization){
       this.drafts.initialization[n.dataset.initialization]=n.value;
       this.persist();this.renderInitialization();this.lock();return;
@@ -435,22 +806,27 @@ export class BCWorkbench {
     }else return;
     if(n.dataset.setting==='scene'){
       if(this.settings.scene!=='solar')this.settings.solar_dynamics=false;
-      this.settings.parameter_space={};this.renderOptimization();
+      this.fitScenarios();this.settings.parameter_space={};this.renderOptimization();
     }
     if(['scene','solar_dynamics'].includes(n.dataset.setting))this.renderSettings();
     const key=n.dataset.setting||n.dataset.range;
-    if(n.dataset.scenario||Object.values(episodeSettings).includes(key)){
+    if(n.dataset.scenario||n.dataset.setting==='scene'||Object.values(episodeSettings).includes(key)){
       this.episodeAdjustments[key]='';
       this.renderEpisodePlans(n.type==='number'?key:null);this.lock();
     }
     this.persist();
     if(['wall_time_override','training_automl','dagger_enabled'].includes(n.dataset.setting)){this.renderTraining();this.renderInitialization();this.lock();}
     if(key==='trials')this.render();
-    if(n.dataset.setting==='steps'||n.dataset.range==='steps')this.renderSchedule();
     if(['dagger_rounds','dagger_enabled','dagger_epochs','epochs'].includes(key))this.renderPipelinePlan();
   }
   change(event){
     const n=event.target;
+    if(n.id==='bc-seed-select'){this.traceSeed=Number(n.value);this.renderValidationTraces();return;}
+    if(n.dataset.live){
+      this.live[n.dataset.live]=n.type==='checkbox'?n.checked:n.value;
+      if(n.dataset.live==='model')Object.assign(this.live,{seed:'',custom:'',steps:''});
+      this.renderLive();this.lock();return;
+    }
     if(n.dataset.history){this.selections[n.dataset.history]=n.value;this.persistHistory();this.$('#bc-worker-log').hidden=true;this.render();void this.verifyRecovery(n.dataset.history);}
     if(n.dataset.recoverableStage){
       const stage=n.dataset.recoverableStage;this.historyFilters[stage]=n.checked;
@@ -466,14 +842,20 @@ export class BCWorkbench {
     if(n.dataset.artifact||Object.values(episodeSettings).includes(n.dataset.setting)){
       if(n.dataset.artifact&&this.drafts)this.drafts.artifacts[n.dataset.artifactStage+':'+n.dataset.artifact]=n.value;
       this.renderEpisodePlans();this.persist();this.lock();
-      if(n.dataset.artifact==='model')this.renderCompatibility();
+      if(n.dataset.artifact==='model')this.renderChecks();
     }
   }
   async click(event){const n=event.target.closest('button');if(!n||n.disabled)return;if(n.dataset.step){this.selectStage(n.dataset.step);return;}const a=n.dataset.action;if(!a)return;
     if(a==='reset'){this.drafts={initialization:{mode:'scratch',model:'',path:''},artifacts:{}};this.applySettings(this.defaults);this.persist();this.message('Learning settings restored. Saved results are unchanged.');return;}
     if(a==='export'){const settings={...newLearningDraft({},this.settings),...this.continuationSettings(this.stage)};const blob=new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='bc_workflow_settings.json';link.click();URL.revokeObjectURL(url);return;}
-    if(a==='compatibility-result'){this.selections.validate=n.dataset.taskId;this.persistHistory();this.render();return;}
+    if(a==='check-result'){this.selections.validate=n.dataset.taskId;this.persistHistory();this.render();return;}
     if(a==='recovery-check'){void this.verifyRecovery(n.dataset.resumeStage,true);return;}
+    // Display-only actions and in-flight commands return here; anything falling through below submits a learning job.
+    if(a==='seed'){this.traceSeed=Number(n.dataset.seed);this.renderValidationTraces();return;}
+    if(a==='rows'){const open=this.expandedTables??=new Set();
+      if(!open.delete(n.dataset.rows))open.add(n.dataset.rows);this.render();return;}
+    if(a==='watch-seed'||a==='watch-live'){this.watchLive();return;}
+    if(a==='live-region'||a==='live-total'){void this.sendInspectionTask(a==='live-region'?'segment_total_nbv':'total_nbv');return;}
     const launching=stages.includes(a)||a==='all',cancelTask=a==='cancel'?this.activeTask():null;
     if(launching){const stage=a==='all'?this.$('#bc-start-at').value:a;
       const planned=a==='all'?stages.slice(stages.indexOf(stage)).filter(step=>step!=='dagger'||this.settings.dagger_enabled||stage==='dagger'):[stage];
@@ -488,16 +870,19 @@ export class BCWorkbench {
         for(const stage of value.stages)this.selections[stage]=taskKey(value);
         this.persistHistory();this.message('Resuming saved work with its original settings.');
       }
-      else if(a==='compatibility'){
+      else if(a==='compatibility'||a==='region-check'){
         const model=this.inputs('validate').model;if(!model)throw Error('Choose a saved model first.');
-        const settings=Object.fromEntries(['gpu_slices','wall_minutes','wall_time_override','validation_episodes']
+        // Region checks fly fixed seeds and steps, so only the job resources are sent with them.
+        const region=a==='region-check',purpose=region?n.dataset.purpose:'cpu_compatibility';
+        const settings=Object.fromEntries(['gpu_slices','wall_minutes','wall_time_override',...(region?[]:['validation_episodes'])]
           .filter(key=>this.settings[key]!==undefined).map(key=>[key,this.settings[key]]));
-        const value=await this.request('/api/learning/compatibility',{inputs:{model},settings});
+        const value=await this.request(region?'/api/learning/region-check':'/api/learning/compatibility',
+          region?{inputs:{model},purpose,settings}:{inputs:{model},settings});
         this.data.tasks=[value,...this.data.tasks.filter(t=>taskKey(t)!==taskKey(value))];
-        this.message('CPU compatibility check submitted. Its result is saved separately.');
+        this.message(`${checkPurposes[purpose]} submitted. Its result is saved separately.`);
       }
       else if(a==='log'){const id=n.dataset.taskId||taskKey(this.task());if(!id)throw Error('No job log is available.');const result=await this.request(`/api/learning/${id}/log`);this.$('#bc-worker-log').textContent=result.text;this.$('#bc-worker-log').hidden=false;this.$('#bc-worker-log').scrollIntoView({behavior:'smooth',block:'center'});}
-      else if(a==='live'){const path=this.inputs('validate').model;if(!path)throw Error('Choose a trained model or import its result directory.');this.onFlight(await this.request('/api/learning/playback',{path,u2_handoff:this.getHandoff()}));this.mission.scrollIntoView({behavior:'smooth'});}
+      else if(a==='live'){const value=await this.request('/api/learning/playback',this.liveRequest());(this.liveRunIds??=new Set()).add(value.id);this.onFlight(value);this.mission.scrollIntoView({behavior:'smooth'});}
       else{const stage=a==='all'?this.$('#bc-start-at').value:a;
         const pipeline=a==='all'||stage==='optimize'?this.pipelinePlan(stage,a==='all'):null;
         if(pipeline?.error)throw Error(pipeline.error);
@@ -512,17 +897,12 @@ export class BCWorkbench {
         this.pendingTask=null;this.message('Job submitted. Live status appears below the controls.');}
     }catch(error){if(cancelTask)this.cancelRequested.delete(cancelTask.id);if(launching)this.pendingTask={...this.pendingTask,state:'failed',error:error.message,elapsed_seconds:0};this.message(error.message,true);}finally{this.busy=false;await this.refresh();this.lock();this.renderMonitors();}}
   inputs(stage=this.stage){
-    if(stage==='optimize')return {};
-    const modelStage=stage==='dagger'?'dagger':'validate';
-    const inputs=Object.fromEntries([...this.node.querySelectorAll('[data-artifact]')]
-      .filter(n=>n.dataset.artifact!=='model'||n.dataset.artifactStage===modelStage)
+    // Only the kinds the server's stage_inputs names for this step; an unchosen picker sends the latest result.
+    const kinds=this.data.stage_inputs?.[stage]||[],modelStage=stage==='dagger'?'dagger':'validate';
+    return Object.fromEntries([...this.node.querySelectorAll('[data-artifact]')]
+      .filter(n=>kinds.includes(n.dataset.artifact)&&(n.dataset.artifact!=='model'||n.dataset.artifactStage===modelStage))
       .map(n=>[n.dataset.artifact,n.value||this.data.artifacts.find(a=>a.kind===n.dataset.artifact)?.path||''])
       .filter(([,path])=>path));
-    // A model's recorded teacher takes precedence over an unrelated collection picker.
-    if(stage==='dagger'||stage==='validate'&&this.data.assessment_plans?.[inputs.model]?.teacher_path)
-      return inputs.model?{model:inputs.model}:{};
-    if(stage==='validate')delete inputs.dataset;
-    return inputs;
   }
   continuationSettings(stage,required=false){
     const draft=this.drafts?.initialization||{},mode=draft.mode;
@@ -544,14 +924,26 @@ export class BCWorkbench {
       ?'AutoML starts a new search. To continue a saved search, select its History record and use Resume. Turn off AutoML to initialize a new single-model experiment.'
       :'Creates a new experiment with a fresh optimizer. Model compatibility is checked before submission. Use History → Resume to continue an existing task.';
   }
-  renderCompatibility(){
-    const model=this.inputs('validate').model,node=this.$('#bc-compatibility-status');
-    if(!node)return;
-    const task=this.data.tasks.find(task=>task.purpose==='cpu_compatibility'&&
-      (task.inputs?.model?.path||task.inputs?.model)===model);
-    node.textContent=!model?'Choose a saved model.':task
-      ?`${stageMonitor(task,'validate').title} · ${new Date(task.created_at*1000).toLocaleString('en-US')}`:'Not checked';
-    const button=this.$('[data-action="compatibility-result"]');button.hidden=!task;button.dataset.taskId=taskKey(task);
+  // The newest task of one check purpose for a model; recorded=true skips tasks whose region receipt is not written yet.
+  modelCheck(purpose,model,recorded=false){
+    return (this.data.tasks||[]).find(task=>task.purpose===purpose&&taskModel(task)===model&&(!recorded||task.region_check));
+  }
+  // A model's region-check receipt: the one its model record names, else its newest recorded task (an imported
+  // model records no validations).
+  modelReceipt(purpose,model){
+    return this.data.model_summaries?.[model]?.model_checks?.[purpose]?.receipt||this.modelCheck(purpose,model,true)?.region_check;
+  }
+  renderChecks(){
+    const model=this.inputs('validate').model;
+    for(const purpose of Object.keys(checkPurposes)){
+      const node=this.$(`[data-check-status="${purpose}"]`),button=this.$(`[data-check-result="${purpose}"]`);
+      if(!node)continue;
+      const task=this.modelCheck(purpose,model),receipt=task?.region_check;
+      const verdict=receipt?` · ${regionCheckTable(purpose,receipt).verdict}`:'';
+      node.textContent=!model?'Choose a saved model.':task
+        ?`${stageMonitor(task,'validate').title} · ${new Date(task.created_at*1000).toLocaleString('en-US')}${verdict}`:'Not checked';
+      button.hidden=!task;button.dataset.taskId=taskKey(task);
+    }
   }
   persistHistory(){try{localStorage.setItem(historyKey,JSON.stringify(this.selections));}catch{} }
   recovery(task){
@@ -574,17 +966,17 @@ export class BCWorkbench {
   task(stage=this.stage){
     const available=this.data.tasks.filter(t=>t.stages?.includes(stage));
     const selected=this.selections[stage];
-    return selected===undefined?available.find(t=>t.purpose!=='cpu_compatibility'):available.find(t=>taskKey(t)===selected);
+    return selected===undefined?available.find(t=>!checkPurposes[t.purpose]):available.find(t=>taskKey(t)===selected);
   }
   renderHistories(){
     for(const stage of stages){
       const available=this.data.tasks.filter(t=>t.stages?.includes(stage)&&
         (!this.historyFilters[stage]||this.recovery(t)?.available));
       if(this.selections[stage]===undefined&&available.length)this.selections[stage]=taskKey(
-        available.find(t=>t.purpose!=='cpu_compatibility'));
+        available.find(t=>!checkPurposes[t.purpose]));
       const select=this.$(`[data-history="${stage}"]`),selected=this.selections[stage]||'';
       select.replaceChildren(new Option('Configured settings', ''),...available.map(task=>new Option(
-        `${new Date(task.created_at*1000).toLocaleString('en-US')} · ${task.purpose==='cpu_compatibility'?'CPU compatibility':task.source||'Dashboard'} · ${stageMonitor(task,stage).title}${this.recovery(task)?.available?' · Recoverable':''}`,taskKey(task))));
+        `${new Date(task.created_at*1000).toLocaleString('en-US')} · ${checkPurposes[task.purpose]||task.source||'Dashboard'} · ${stageMonitor(task,stage).title}${this.recovery(task)?.available?' · Recoverable':''}`,taskKey(task))));
       if(selected&&!available.some(t=>taskKey(t)===selected))select.append(new Option(
         this.task(stage)?'Selected record · not recoverable':'Saved record unavailable',selected));
       select.value=selected;
@@ -620,12 +1012,13 @@ export class BCWorkbench {
     try{
       this.data=await this.request('/api/learning');
       for(const task of this.data.tasks)if(terminal.has(task.state))this.cancelRequested.delete(task.id);
+      if(!this.defaults)this.applyRanges();   // before the partition limit below narrows gpu_slices
       const gpuMax=this.data.gpu_limits?.partitions?.batch?.max_slices_per_job;
       if(gpuMax){this.$('[data-setting="gpu_slices"]').max=gpuMax;this.$('.ja-gpu-maximum').textContent=`/ ${gpuMax}`;}
       if(!this.defaults){
         this.defaults=this.data.settings;let saved={};
         try{saved=JSON.parse(localStorage.getItem(settingsKey)||'{}');}catch{}
-        this.applySettings(newLearningDraft(this.defaults,saved));
+        this.applySettings(newLearningDraft(this.defaults,saved),saved);
         this.message('Choose a step, or select a saved task in History to continue.');
       }
       this.render();void this.verifyRecovery(this.stage);
@@ -644,13 +1037,31 @@ export class BCWorkbench {
       !!active||!this.task(n.dataset.resumeStage)||this.recoveryChecking?.has(taskKey(this.task(n.dataset.resumeStage))));
     const current=active?.stage||active?.gpu_preparation?.stage||active?.stages?.[0];
     this.node.querySelectorAll('[data-setting],[data-range],[data-scenario],[data-artifact],#bc-start-at').forEach(n=>n.disabled=locked);
+    const flyable=this.sceneScenarios(settings.scene);
+    this.node.querySelectorAll('[data-scenario]').forEach(n=>n.disabled=n.disabled||!flyable.includes(n.dataset.scenario));
     this.node.querySelectorAll('[data-initialization]').forEach(n=>n.disabled=locked||settings.training_automl!==false);
     for(const key of ['training_trials','shortlist'])this.node.querySelectorAll(`[data-setting="${key}"],[data-range="${key}"]`).forEach(n=>n.disabled=locked||settings.training_automl===false);
     this.$('[data-setting="wall_minutes"]').disabled=locked||!settings.wall_time_override;
     this.$('.ja-gpu-default').hidden=!!settings.wall_time_override;
-    this.node.querySelectorAll('.bc-launch,[data-action="all"],[data-action="live"]').forEach(n=>n.disabled=locked||!this.data.can_launch||this.isFlightActive());
-    const compatibility=this.$('[data-action="compatibility"]');
-    if(compatibility)compatibility.disabled=locked||!this.data.can_launch||this.isFlightActive()||!this.inputs('validate').model;
+    this.$$('.bc-launch,[data-action="all"],[data-action="live"]').forEach(n=>n.disabled=locked||!this.data.can_launch||this.isFlightActive());
+    const liveStart=this.$('[data-action="live"]');if(liveStart&&this.live)liveStart.disabled=liveStart.disabled||!this.liveModel()||
+      this.live.inspection_mode==='segment_total_nbv'&&!this.live.segment_regions?.length;
+    // Region history is forced on for a regional start only, the same rule as the server's live_flight_config.
+    this.$$('[data-live]').forEach(n=>n.disabled=this.busy||this.isFlightActive()||
+      n.dataset.live==='region_history'&&!!this.liveHistoryRequired);
+    const model=this.inputs('validate').model,checkLocked=locked||!this.data.can_launch||this.isFlightActive()||!model;
+    const compatibility=this.$('[data-action="compatibility"]');if(compatibility)compatibility.disabled=checkLocked;
+    // Each check needs the passed capabilities the server lists in region_check_prerequisites (named by its
+    // capability_labels); without that list, none starts.
+    const capabilities=this.data.model_summaries?.[model]?.maneuver_support?.capabilities||{};
+    this.node.querySelectorAll('[data-action="region-check"]').forEach(n=>{
+      const needed=this.data.region_check_prerequisites?.[n.dataset.purpose],known=Array.isArray(needed);
+      const missing=known?needed.filter(name=>capabilities[name]!=='passed')
+        .map(name=>this.data.capability_labels?.[name]||name):[];
+      n.disabled=checkLocked||!known||missing.length>0;
+      n.title=!known?'Region check prerequisites are unavailable.':
+        missing.length?`Needs passed capabilities: ${missing.join(', ')}.`:'';
+    });
     for(const [stage,key] of Object.entries(episodeSettings)){
       const source=this.episodeSources?.[stage],plan=source?.plan;
       const available=!!plan?.allocations?.[String(this.settings[key])];
@@ -684,8 +1095,10 @@ export class BCWorkbench {
       const seconds=Math.floor(view.elapsed||0),elapsed=monitor.querySelector('.bc-monitor-elapsed');
       elapsed.textContent=view.elapsed==null?'':`Job elapsed: ${Math.floor(seconds/3600).toString().padStart(2,'0')}:${Math.floor(seconds/60)%60<10?'0':''}${Math.floor(seconds/60)%60}:${(seconds%60).toString().padStart(2,'0')}`;
       const error=monitor.querySelector('.bc-monitor-error');error.hidden=!view.error;error.textContent=view.error||'';
-      const details=monitor.querySelector('.bc-monitor-details');details.hidden=!view.details.length;
-      details.querySelector('ul').replaceChildren(...view.details.map(line=>element('li','',line)));
+      // A batch lists up to one line per environment in a bounded box; the 4 s redraw keeps its scroll position.
+      const details=monitor.querySelector('.bc-monitor-details'),list=details.querySelector('ul'),top=list.scrollTop;
+      details.hidden=!view.details.length;
+      list.replaceChildren(...view.details.map(line=>element('li','',line)));list.scrollTop=top;
       const log=monitor.querySelector('[data-monitor-log]');log.dataset.taskId=taskKey(stageTask);log.hidden=!stageTask?.id;
       const launch=panel.querySelector('.bc-launch');launch.textContent=current===stage&&view.state==='submitting'?'Submitting…':launch.dataset.label;
       this.$(`[data-step="${stage}"] .bc-step-state`).textContent=view.title;
@@ -695,7 +1108,7 @@ export class BCWorkbench {
   }
 
   render(){
-    this.renderSettings();this.renderSchedule();
+    this.renderSettings();this.renderHelpLimits();
     this.renderHistories();
     let task=this.task('optimize');
     this.node.querySelectorAll('[data-artifact]').forEach(n=>{
@@ -706,7 +1119,7 @@ export class BCWorkbench {
       if(old&&!available.some(a=>a.path===old))n.append(new Option('Saved '+kind+' unavailable · '+old,old));
       n.value=old;
     });
-    this.renderInitialization();this.renderCompatibility();
+    this.renderInitialization();this.renderChecks();
     this.renderEpisodePlans();
     const list=this.$('#bc-artifact-list');list.replaceChildren(...this.data.artifacts.map(a=>element('p','bc-path',a.kind.toUpperCase()+' · '+modelLabel(a)+' · '+a.path)));
     this.renderMonitors();
@@ -732,12 +1145,12 @@ export class BCWorkbench {
     const episodes=task?.collect_progress?.episodes||[],qualified=episodes.filter(e=>e.qualified&&e.completed);this.updateStats('collect',[episodes.length,qualified.length,qualified.reduce((n,e)=>n+e.samples,0).toLocaleString('en-US')]);this.progress('collect',episodes.length,task?.settings.episodes||this.settings.episodes,'episodes');
     const examples=this.panel('collect').querySelector('.bc-empty');
     examples.querySelector('h4').textContent=episodes.length?'Latest recorded episodes':'Your flight examples will appear here';
-    examples.querySelector('p').textContent=episodes.length?episodes.slice(-5).map(e=>`Episode ${e.episode} · ${labels[e.scenario_family]||'Flight'} · ${e.samples.toLocaleString('en-US')} samples${e.recovery_perturbation?.enabled?` · ${e.recovery_perturbation.burst_count} bursts / ${e.recovery_perturbation.perturbed_steps} perturbed steps`:''} · ${e.qualified?'saved':'excluded: '+(e.rejection_reasons||['flight qualification']).join(', ')}`).join('\n'):'One shard per episode, paired before each control action. Unsafe or partial episodes remain saved and excluded from training.';
+    examples.querySelector('p').textContent=episodes.length?episodes.slice(-5).map(e=>`Episode ${e.episode} · ${labels[e.scenario_family]||'Flight'}${e.scenario_variant==='mixed'?' · mixed':''} · ${e.samples.toLocaleString('en-US')} samples${e.recovery_perturbation?.enabled?` · ${e.recovery_perturbation.burst_count} bursts / ${e.recovery_perturbation.perturbed_steps} perturbed steps`:''} · ${e.qualified?'saved':'excluded: '+(e.rejection_reasons||['flight qualification']).join(', ')}`).join('\n'):'One shard per episode, paired before each control action. Unsafe or partial episodes remain saved and excluded from training.';
     const collection=task?.collection_progress;
-    this.panel('collect').querySelector('.bc-quota').textContent=collection?.quotas?Object.entries(collection.quotas).map(([name,total])=>`${labels[name]}: ${collection.qualified[name]} / ${total} saved`).join(' · '):'Episodes are balanced across the teacher’s validated mission types.';
+    this.panel('collect').querySelector('.bc-quota').textContent=collection?.quotas?Object.entries(collection.quotas).map(([name,total])=>`${labels[name]||name}: ${collection.qualified[name]} / ${total} saved`).join(' · '):'Episodes are split across the teacher’s validated mission types by its plan.';
     const status=this.panel('collect').querySelector('.bc-collection-status');
     status.textContent=collection?.state==='calibrating'?`Measuring complete teacher maneuvers: ${(collection.families||[]).map(s=>labels[s]).join(' / ')}. Calibration budget: ${collection.episode_steps.toLocaleString('en-US')} steps.`:
-      collection?.state==='running'?`Round ${collection.round} / 3 · ${collection.current_episode?'Episode '+collection.current_episode:'Preparing flights'} · Teacher base: ${collection.base_steps.toLocaleString('en-US')} steps · Actual maneuver steps are added automatically${collection.current_step!=null?' · Actual step '+collection.current_step+' · '+collection.current_phase:''}`:
+      collection?.state==='running'?`Round ${collection.round} / ${task.settings?.collection_rounds??'—'} · ${collection.current_episode?'Episode '+collection.current_episode:'Preparing flights'} · Teacher base: ${collection.base_steps.toLocaleString('en-US')} steps · Actual maneuver steps are added automatically${collection.current_step!=null?' · Actual step '+collection.current_step+' · '+collection.current_phase:''}`:
       collection?`${collection.state==='completed'?'Collection complete':'Collection needs attention'} · Teacher base: ${collection.base_steps?.toLocaleString('en-US')||'—'} steps · ${collection.round||0} rounds.`:'Automatic budget and collection progress appear when a job starts.';
     if(collection?.last_rejections?.length)status.textContent+=' · Last exclusions: '+collection.last_rejections.map(e=>`${labels[e.scenario_family]||'Flight'}: ${(e.rejection_reasons||[]).join(', ')}`).join('; ')+'.';
     this.progress('collect',qualified.length,task?.settings.episodes||this.settings.episodes,'saved demonstrations');
@@ -759,31 +1172,26 @@ export class BCWorkbench {
       `Round ${round} / ${total} · ${phase}${dagger.error?' · '+dagger.error:''}`:'DAgger results appear after a round starts.';
     const refined=task?.stage_artifacts?.dagger?.model||task?.dagger_result?.model||dagger?.model;
     this.panel('dagger').querySelector('.bc-dagger-model').textContent=refined?.path?`Saved model: ${refined.path}`:'';
+    this.renderDaggerEffect(task,refined);
     task=this.task('validate');
     const batches=this.$('#bc-validation-batch'),oldBatch=batches.value;
-    const compatibility=task?.purpose==='cpu_compatibility';
-    const comparisons=[...(task?.validate_progress?[{key:'final',label:compatibility?'CPU compatibility':'Final assessment',comparison:task.validate_progress}]:[]),
+    const check=checkPurposes[task?.purpose]||false;
+    const comparisons=[...(task?.validate_progress?[{key:'final',label:check||'Final assessment',comparison:task.validate_progress}]:[]),
       ...(task?.development_comparisons||[]).map(item=>({key:String(item.index),label:`Development · candidate ${item.index+1}`,comparison:item.comparison}))];
     batches.replaceChildren(...comparisons.map(item=>new Option(item.label,item.key)));
     if(comparisons.some(item=>item.key===oldBatch))batches.value=oldBatch;
     batches.hidden=comparisons.length<2;
-    const result=comparisons.find(item=>item.key===batches.value)?.comparison;this.updateStats('validate',[result?.scenarios.length||'—',result?`${result.reports.bc.episodes.filter(e=>e.feasible).length} / ${result.scenarios.length}`:'—',result?`${result.reports.teacher.episodes.filter(e=>e.feasible).length} / ${result.scenarios.length}`:'—']);this.progress('validate',result?result.scenarios.length:0,result?.scenarios.length||this.settings.validation_episodes,'paired scenarios');this.renderMatrix(result);
-    const resultTitle=compatibility?'CPU compatibility check':'Flight qualification';
-    this.panel('validate').querySelector('.bc-result-heading h3').textContent=result
-      ?`${resultTitle} · ${comparisons.find(item=>item.key===batches.value)?.label}`:resultTitle;
+    const shown=comparisons.find(item=>item.key===batches.value),result=shown?.comparison;
+    this.renderValidation(task,result,shown?.key,check,shown?.label);
     const selection=result?.candidate_selection||task?.selection_progress;
     this.renderRanking('validate',(selection?.candidates||[]).map(t=>({index:t.index,status:t.index===selection.selected?'Selected':t.qualified?'Qualified':'Rejected',score:t.flight_comparison?t.flight_comparison.evaluation_value:t.objective})),{},(selection?.candidates||[]).some(t=>t.flight_comparison));
-    this.$('#bc-ranking-validate').hidden=compatibility;
-    const policies=result?.reports?.original_bc?['teacher','bc','original_bc']:['teacher','bc'];
-    const names=result?.reports?.original_bc?['Teacher','Refined BC','Original BC']:['Teacher','BC'];
-    for(const key of ['standoff_error_m','speed_mps','camera_pointing_error_deg']){
-      this.plot(key,policies.map(p=>(result?.curves[p]||[]).filter(row=>Number.isFinite(row[key])).map(row=>({x:row.step,y:row[key]}))),names);
-      const unit={standoff_error_m:'m',speed_mps:'m/s',camera_pointing_error_deg:'deg'}[key];
-      this.charts[key].svg.closest('.bc-chart').querySelector('p').textContent=`${names.join(' / ')} · ${unit} · first recorded episode`;
-    }
+    this.$('#bc-ranking-validate').hidden=!!check;
+    this.renderLive();
     this.lock();
   }
-  updateStats(stage,values){this.panel(stage).querySelectorAll('.bc-stat strong').forEach((n,i)=>n.textContent=values[i]);}
+  updateStats(stage,values,notes=[]){const panel=this.panel(stage);
+    panel.querySelectorAll('.bc-stat strong').forEach((n,i)=>n.textContent=values[i]);
+    panel.querySelectorAll('.bc-stat small').forEach((n,i)=>n.textContent=notes[i]||'');}
   progress(stage,value,total,unit){const panel=this.panel(stage);panel.querySelector('.bc-progress span').style.width=`${Math.min(100,100*value/(total||1))}%`;panel.querySelector('.bc-progress-label').textContent=`${value} / ${total||'—'} ${unit}`;}
   plot(key,sets,names){this.charts[key].render(sets.map((data,i)=>({id:names[i],label:names[i],color:palette[i],data})));}
   renderOptimization(){
@@ -889,8 +1297,9 @@ export class BCWorkbench {
     scores.forEach(([label,value])=>{
       const cell=element('div');cell.append(element('span','bc-muted',label),element('strong','',number(value,2)));score.append(cell);
     });node.append(score);
-    this.renderTimeComparison(node,measured);this.renderTeacherCost(node,measured);
-    if(candidate?.time_comparison){node.append(element('h4','','Held-out time comparison'));this.renderTimeComparison(node,candidate);this.renderTeacherCost(node,candidate);}
+    this.renderTimeComparison(node,measured,'search');this.renderTeacherCost(node,measured,'search');
+    if(candidate?.time_comparison){node.append(element('h4','','Held-out time comparison'));
+      this.renderTimeComparison(node,candidate,'held-out');this.renderTeacherCost(node,candidate,'held-out');}
     if(measured||candidate){
       const checks=element('div','bc-table-wrap'),grid=element('table','bc-matrix'),head=element('thead'),r=element('tr');
       ['Flight constraint','Search','Held-out validation'].forEach(s=>r.append(element('th','',s)));head.append(r);grid.append(head);
@@ -920,21 +1329,28 @@ export class BCWorkbench {
     }
     table.append(body);wrap.append(table);node.append(wrap);
   }
+  // A read-only table that shows tableRows rows (the first, or with latest the last) until its Show all link is
+  // chosen; the choice is kept per key while the page stays open.
+  foldedTable(key,columns,rows,{latest=false,cellClass}={}){
+    const open=!!this.expandedTables?.has(key),from=latest?rows.length-tableRows:0;
+    const wrap=matrixTable(columns,rows,cellClass,index=>open||index>=from&&index<from+tableRows);
+    if(rows.length<=tableRows)return [wrap];
+    const toggle=element('button','bc-link bc-table-toggle',open?'Show fewer rows':`Show all ${rows.length} rows`);
+    toggle.type='button';toggle.dataset.action='rows';toggle.dataset.rows=key;
+    return [wrap,toggle];
+  }
   renderRanking(stage,entries,importance={},timed=false){
     const node=this.$(`#bc-ranking-${stage}`);node.replaceChildren();
     node.append(element('h4','',stage==='validate'?'Candidate flight comparison':'Candidate results'));
     if(!entries.length){node.append(element('p','bc-muted','Measured candidates will appear here after a run.'));return;}
-    const table=element('table','bc-matrix'),head=element('thead'),row=element('tr');
-    [stage==='optimize'?'Set':'Trial','Status',stage==='train'?'Validation loss':timed?'Evaluation ↓':'Historical reward'].forEach(s=>row.append(element('th','',s)));head.append(row);table.append(head);
-    const body=element('tbody');entries.slice(-12).forEach(item=>{const r=element('tr');[item.index+1,item.status,number(item.score,stage==='train'?6:2)].forEach(v=>r.append(element('td','',v)));body.append(r);});table.append(body);node.append(table);
+    // The latest results stay in view while a long search runs; Show all lists every measured candidate.
+    node.append(...this.foldedTable(`ranking-${stage}`,[stage==='optimize'?'Set':'Trial','Status',
+      stage==='train'?'Validation loss':timed?'Evaluation ↓':'Historical reward'],entries.map(item=>
+      [String(item.index+1),item.status,number(item.score,stage==='train'?6:2)]),{latest:true}));
     if(Object.keys(importance).length){node.append(element('h4','','Estimated parameter importance'));
       Object.entries(importance).slice(0,6).forEach(([name,value])=>{const bar=element('div','bc-importance');bar.append(element('span','',name),element('strong','',number(value*100,0)+'%'));const fill=element('i');fill.style.width=Math.max(0,Math.min(100,value*100))+'%';bar.append(fill);node.append(bar);});
       node.append(element('p','bc-muted','Search-based estimates, not proof that a parameter can be removed.'));
     }
-  }
-  renderSchedule(){
-    const n=Number(this.formSettings().steps)||12000;
-    this.$('.bc-schedule-note').textContent=`Hover / Abort: step ${Math.floor(n/2).toLocaleString('en-US')}. Combined: Hover at ${Math.floor(n*.3).toLocaleString('en-US')}, Abort at ${Math.floor(n*.7).toLocaleString('en-US')}.`;
   }
   addHelp(heading,title,content){
     // Reuse one accessible disclosure and viewport placement for static English explanations.
@@ -952,57 +1368,69 @@ export class BCWorkbench {
     heading.append(help);
   }
   addScenarioHelp(heading){
-    // Explain the existing scheduler; scenario generation and flight rules remain in Python.
+    // Explain the Python scenario generator; schedules, counts and flight rules remain in Python.
     this.addHelp(heading,'Mission scenario details',`<h4>Mission scenarios</h4>
-      <p>N is the base step budget, including Approach and inspection. The base clock pauses from an accepted Hover or Abort until inspection resumes. Triggers use this base clock; actual maneuver steps are added, with cycle timeouts and a total cap of 3 × N (up to 864,000 steps).</p>
-      <p><strong>Inspection:</strong> normal inspection with no scheduled Hover or Abort.</p>
-      <p><strong>Hover / Continue:</strong> request Hover once at 0.5N. Brake and return to the captured hover point; automatically Continue inspection after a continuous stable hold (default 5 seconds).</p>
-      <p><strong>Abort / Return:</strong> request Abort once at 0.5N. Retreat to the outer orbit, automatically request Return when retreat completes, then resume inspection after returning.</p>
-      <p><strong>Combined:</strong> request Hover once at 0.3N, Continue after the stable hold, then request Abort once at 0.7N after inspection has resumed. Return follows retreat completion.</p>
-      <p><strong>Example:</strong> at N = 10,000, separate Hover or Abort cases trigger at step 5,000; Combined uses Hover at 3,000 and Abort at 7,000. Requests wait for a legal phase and any required earlier maneuver to complete. Unexecuted or incomplete maneuvers fail qualification.</p>
-      <p>Each selected scenario runs as a separate episode for every parameter set. All sets use the same cases. Selecting all four runs four flights per set; Combined checks their sequence, while the separate cases check each maneuver on its own.</p>`);
+      <p>N is the base step budget, including Approach and inspection. The base clock pauses from an accepted Hover or Abort until inspection resumes; actual maneuver steps are added, with cycle timeouts and a total cap of 3 × N (up to 864,000 steps). Viewpoint goals run on the base clock.</p>
+      <p><strong>Inspection:</strong> whole-vehicle inspection with no commands.</p>
+      <p><strong>Hover / Abort:</strong> a Hover brakes to the captured point and continues after a stable hold
+        (default <span data-acceptance-limit="hover_hold_seconds">—</span>); an Abort retreats to the outer orbit and
+        returns. In Step 1 every case flies one fixed shape at random times: a Hover with an early Continue, then an
+        Abort from a settled Hover with a 100–300-step stay in the outer orbit before Return. Held-out and later cases
+        fly 1–2 Hover and 1–2 Abort requests in random order and at random times; one of them is varied: a Continue
+        before the brake has settled, an Abort during or after a Hover, or a stay in the outer orbit before Return. A
+        request replaced by such a planned command counts as user-interrupted, not as a failure.</p>
+      <p><strong>Viewpoints:</strong> consecutive viewpoint goals around the vehicle, mostly nearby with at most one far goal: 3–4 goals in Step 1 and 3–6 later. A goal counts as reached after 2 seconds within 1 m with the camera aligned; a final goal is followed by a Hover. A goal not reached within 120 seconds ends the case. Pure viewpoint cases need no 95% whole-vehicle coverage. In Step 1 the case ends when its goals are done; later steps return to Total inspection until the budget ends, and about one in four of their viewpoint cases instead inserts 1–2 goals into a Total inspection that must still reach 95%.</p>
+      <p>Schedules are drawn per seed and frozen, so every parameter set flies the same cases. Each selected scenario is one flight per set: three selections mean three flights per set. Unexecuted or incomplete maneuvers and goals fail qualification.</p>`);
   }
   addEvaluationHelp(){
     const help=element('details','bc-help');
     help.innerHTML=`<summary aria-label="How parameter selection works" title="How parameter selection works">?</summary>
       <div class="bc-help-body"><h4>How the teacher is selected</h4>
-      <p>Each set flies every selected scenario. Four selections mean four flights per set, not twelve. Initial states and planned trigger steps are frozen for all candidates.</p>
-      <p>Triggers count base steps: Hover and Abort at 50%; Combined Hover at 30% and Abort at 70%. At 10,000 base steps these are 5,000 / 3,000 / 7,000. Actual maneuver steps are added automatically. Late commands wait for a legal phase; unexecuted or incomplete maneuvers fail qualification.</p>
-      <p>Every case must pass: no safety violation, coverage above 95%, standoff error (MAE) ≤ 1 m, pointing error (95th percentile) ≤ 2.5° and maneuvers within their time limits. Searched speeds stay below the sampled speed limit: inspection at most 80%, approach and abort at most 90%; each teacher flight's measured peak speed and angular rate must also stay under 95% of their limits. Hover requires a continuous stable hold. A coverage failure means the task was not completed within the budget; it does not by itself mean unstable flight.</p>
+      <p>Each set flies every selected scenario. Three selections mean three flights per set. Initial states and planned commands are frozen for all candidates.</p>
+      <p>Hover and Abort requests use random base-step times drawn per seed; actual maneuver steps are added automatically. Late commands wait for a legal phase. Unexecuted or incomplete maneuvers fail qualification; a request replaced by a planned later command counts as user-interrupted and passes. Viewpoint goals follow one another; a goal not reached within 120 s ends the case.</p>
+      <p>Every case must pass: no safety violation, coverage above
+        <span data-acceptance-limit="minimum_coverage">—</span> (pure viewpoint cases have no coverage requirement),
+        standoff error (MAE) ≤ <span data-acceptance-limit="maximum_standoff_mae_m">—</span>, pointing error (95th
+        percentile) ≤ <span data-acceptance-limit="maximum_pointing_p95_deg">—</span> and maneuvers within their time
+        limits. Searched speeds stay below the sampled speed limit: inspection at most 80%, approach and abort at most
+        90%; each teacher flight's measured peak speed and angular rate must also stay under 95% of their limits.
+        Hover requires a continuous stable hold. A coverage failure means the task was not completed within the
+        budget; it does not by itself mean unstable flight.</p>
       <p>Coverage angle is a planning parameter. Every set is assessed with the same frozen coverage angle, so a wider setting cannot win simply by enlarging the counted viewing region.</p>
-      <p>The first set supplies the measured baseline. Time ratio T = candidate time / baseline time in the same case. Inspection uses first coverage-target time; Hover uses time to confirmed stable hold; Abort / Return uses command-to-return completion time. Combined averages those three ratios.</p>
-      <p>Impulse ratio I = candidate / baseline estimated impulse up to task completion: the later of reaching coverage and finishing the last scheduled maneuver. Impulse = translation impulse + attitude impulse ÷ lever arm (JWST/Roman/Solar 0.89 m, the mean of the published valves; Simple 0.1 m). It is an estimate for ranking, not measured propellant.</p>
+      <p>The first set supplies the measured baseline. Time ratio T = candidate time / baseline time in the same case. Inspection uses first coverage-target time. Hover / Abort averages three ratios: coverage-target time, time to confirmed stable hold and command-to-return completion time. Viewpoints use the summed time to complete their goals; mixed cases also include the coverage-target time. Interrupted requests are not timed.</p>
+      <p>Impulse ratio I = candidate / baseline estimated impulse up to task completion: the later of reaching coverage and finishing the last scheduled maneuver or viewpoint goal. Impulse = translation impulse + attitude impulse ÷ lever arm (JWST/Roman/Solar 0.89 m, the mean of the published valves; Simple 0.1 m). It is an estimate for ranking, not measured propellant.</p>
       <p><strong>Each category: S = 0.5 × T + 0.5 × I, averaged over its cases. Score = mean of the category scores. Lower is better; the baseline is 1.</strong> Only this mean ranks the sets; one category may be worse than the baseline when others gain more.</p>
-      <p>Search flights end once the task is complete; held-out validation flies the full budget. Values at 0.001 resolution are compared by error, then impulse ratio.</p>
+      <p>Search flights end once the task is complete (viewpoint cases: once all goals are done); held-out validation flies the full budget. Values at 0.001 resolution are compared by error, then impulse ratio.</p>
       <p>Policy reward is auxiliary and does not choose the teacher. Missing baseline times or impulses stop comparison. The top five search sets fly the held-out cases; the lowest validated qualifying score becomes the teacher.</p></div>`;
     this.panel('optimize').querySelector('.bc-result-heading h3').after(help);
   }
-  renderTimeComparison(node,result){
-    if(!result?.time_comparison)return;
-    const metrics={coverage_seconds:'Coverage target',hover_seconds:'Stable Hover',abort_return_seconds:'Abort / Return'};
-    const wrap=element('div','bc-table-wrap'),table=element('table','bc-matrix'),head=element('thead'),heading=element('tr');
-    ['Scenario / metric','Baseline · s','Candidate · s','Ratio','Quality','Coverage','Schedule'].forEach(text=>heading.append(element('th','',text)));
-    head.append(heading);table.append(head);const body=element('tbody');
-    for(const item of result.time_comparison){
-      const row=element('tr');row.append(element('td','',`${labels[item.family]||item.family} · ${metrics[item.metric]||item.metric}`));
-      [number(item.baseline_seconds),number(item.candidate_seconds),number(item.ratio,3),
-        item.quality_pass?'Pass':'Fail',Number.isFinite(item.coverage)?number(item.coverage*100,1)+'%':'—',
-        item.schedule_complete?'Complete':'Incomplete'].forEach(text=>row.append(element('td','',text)));body.append(row);
+  // Help-text acceptance limits are the server's defaults (overview acceptance_limits); — until they arrive.
+  renderHelpLimits(){
+    for(const n of this.node.querySelectorAll('[data-acceptance-limit]')){
+      const value=this.data.acceptance_limits?.[n.dataset.acceptanceLimit];
+      n.textContent=Number.isFinite(value)?limitHelpTexts[n.dataset.acceptanceLimit](value):'—';
     }
-    table.append(body);wrap.append(table);node.append(wrap);
+  }
+  // key names the table (search or held-out) for its Show all choice.
+  renderTimeComparison(node,result,key){
+    if(!result?.time_comparison)return;
+    const metrics={coverage_seconds:'Coverage target',hover_seconds:'Stable Hover',abort_return_seconds:'Abort / Return',
+      viewpoint_seconds:'Viewpoint goals'};
+    // A kind whose requests were all interrupted is recorded as skipped and has no time ratio.
+    node.append(...this.foldedTable(`time-${key}`,['Scenario / metric','Baseline · s','Candidate · s','Ratio','Quality',
+      'Coverage','Schedule'],result.time_comparison.map(item=>[`${labels[item.family]||item.family}${
+      item.seed!=null?` · seed ${item.seed}`:''} · ${metrics[item.metric]||item.metric}`,number(item.baseline_seconds),
+      number(item.candidate_seconds),item.skipped?`Not timed · ${item.skipped}`:number(item.ratio,3),
+      item.quality_pass?'Pass':'Fail',Number.isFinite(item.coverage)?number(item.coverage*100,1)+'%':'—',
+      item.schedule_complete?'Complete':'Incomplete'])));
     if(!result.feasible)node.append(element('p','bc-error','Rejected: check quality, coverage, schedule and the constraint results below. Missing times are not assigned a fabricated ratio.'));
   }
-  renderTeacherCost(node,result){
+  renderTeacherCost(node,result,key){
     if(!result?.impulse_comparison)return;
-    const table=(columns,rows)=>{
-      const wrap=element('div','bc-table-wrap'),grid=element('table','bc-matrix'),head=element('thead'),heading=element('tr');
-      columns.forEach(text=>heading.append(element('th','',text)));head.append(heading);grid.append(head);
-      const body=element('tbody');rows.forEach(cells=>{const row=element('tr');cells.forEach(text=>row.append(element('td','',text)));body.append(row);});
-      grid.append(body);wrap.append(grid);return wrap;
-    };
-    node.append(table(['Category','Time ratio T','Impulse ratio I','Score S'],Object.entries(result.family_scores||{})
+    node.append(matrixTable(['Category','Time ratio T','Impulse ratio I','Score S'],Object.entries(result.family_scores||{})
       .map(([family,item])=>[labels[family]||family,number(item.time_ratio,3),number(item.impulse_ratio,3),number(item.score,3)])));
-    node.append(table(['Scenario','Baseline completion · s','Candidate completion · s','Baseline impulse · N·s','Candidate impulse · N·s','Ratio'],
+    node.append(...this.foldedTable(`impulse-${key}`,['Scenario','Baseline completion · s','Candidate completion · s',
+      'Baseline impulse · N·s','Candidate impulse · N·s','Ratio'],
       result.impulse_comparison.map(item=>[`${labels[item.family]||item.family} · seed ${item.seed}`,number(item.baseline_completion_seconds),
         number(item.candidate_completion_seconds),number(item.baseline_impulse_ns),number(item.candidate_impulse_ns),number(item.ratio,3)])));
     node.append(element('p','bc-muted',`Estimated impulse up to task completion = translation + attitude ÷ ${number(result.attitude_lever_arm_m,2)} m; a ranking estimate, not measured propellant.`));
@@ -1013,16 +1441,18 @@ export class BCWorkbench {
     const inputs=active?Object.fromEntries(Object.entries(active.inputs||{}).map(([kind,ref])=>
       [kind,typeof ref==='string'?ref:ref.path])):this.inputs(start);
     if(start==='optimize'){
-      const families=Object.keys(labels).filter(family=>settings.scenarios?.includes(family));
+      // Preview keys join the selection in the server's SCENARIO_FAMILIES order.
+      const families=(this.data.scenario_families||[]).filter(family=>settings.scenarios?.includes(family));
       const plans=this.data.scenario_previews?.[families.join(',')];
-      return {plans,ready:!!plans,description:'Step 1 scenarios',
+      return {plans,families,ready:!!plans,description:'Step 1 scenarios',
         error:families.length&&!plans?'Scenario limits unavailable.':!families.length?'Select at least one mission scenario.':null};
     }
     if(start==='collect'){
+      // An older four-family teacher keeps its summary card; plans_error says why it has no new-request plans.
       const path=inputs.teacher,summary=this.data.teacher_summaries?.[path];
       return {plans:summary&&{collect:summary.collection_plan,dagger:summary.dagger_plan,validate:summary.assessment_plan},
-        ready:!!path,description:'Selected teacher scenarios',path,
-        error:!path?'Select a saved teacher to start collection.':summary?.error||(!summary?'Selected teacher unavailable.':null)};
+        ready:!!path,description:'Selected teacher scenarios',path,error:!path?'Select a saved teacher to start collection.':
+          summary?.error||summary?.plans_error||(!summary?'Selected teacher unavailable.':null)};
     }
     if(start==='train'){
       const path=inputs.dataset,plans=this.data.dataset_plans?.[path];
@@ -1062,13 +1492,17 @@ export class BCWorkbench {
         if(!active&&editingKey!==key){
           const value=episodeCountValue(old,plan,previous);
           this.settings[key]=value;field.value=value;range.value=value;
-          if(old!==value)this.episodeAdjustments[key]=`Adjusted ${old??'saved count'} → ${value} for ${plan.scenario_count} scenarios.`;
+          if(old!==value)this.episodeAdjustments[key]=`Adjusted ${old??'saved count'} → ${value} for ${plan.families.length} scenarios.`;
         }
         for(const input of [field,range]){
           input.min=plan.min;input.max=plan.max;input.step=plan.step;
         }
         field.value=settings[key];range.value=settings[key];
         if(!active)this.episodePlans[stage]=plan;
+      }else if(this.data.integer_ranges?.[key]){
+        // Without a plan lock() disables both inputs; they show the server's plain bounds, not a stale plan's.
+        const [low,high]=this.data.integer_ranges[key];
+        for(const input of [field,range]){input.min=low;input.max=high;input.step=1;}
       }
       this.renderEpisodePlan(stage,source);
       if(stage!=='dagger'&&!this.task(stage))
@@ -1089,12 +1523,16 @@ export class BCWorkbench {
     const range=`Range ${plan.min}–${plan.max} · step ${plan.step}.`;
     status.textContent+=' · '+range;
     if(!allocation)return;
-    status.textContent+=` ${plan.scenario_count} scenarios · ${allocation[plan.families[0]]} flights each · Total ${count}${suffix}.`;
+    status.textContent+=` ${allocationText(plan,count)} · Total ${count}${suffix}.`;
     if(stage==='collect')status.textContent+=' At least 3 flights are needed for the training, validation and test split.';
     if(!this.activeTask()&&this.episodeAdjustments[key])status.textContent+=' '+this.episodeAdjustments[key];
+    const mixed=plan.variants?.[String(count)]?.viewpoint_mixed;
     for(const family of plan.families){
       const row=element('tr');row.append(element('td','',labels[family]||family),
         element('td','',String(allocation[family])));body.append(row);
+      if(family!=='viewpoint'||!mixed)continue;
+      const variant=element('tr');variant.append(element('td','bc-muted','of which mixed · goals inside a Total inspection'),
+        element('td','bc-muted',String(mixed)));body.append(variant);
     }
     const total=element('tr');total.append(element('th','','Total'+suffix),element('th','',String(count)));foot.append(total);
   }
@@ -1111,8 +1549,7 @@ export class BCWorkbench {
       if(plan?.error||!plan)return {settings,error:plan?.error||'Scenario limits unavailable for '+titles[stages.indexOf(stage)]+'.',source,counts};
       const count=episodeCountValue(settings[key],plan,this.episodePlans?.[stage]);
       settings[key]=count;
-      const each=plan.allocations[String(count)][plan.families[0]];
-      counts.push({stage,count,each,scenarios:plan.scenario_count});
+      counts.push({stage,count,text:allocationText(plan,count)});
     }
     return {settings,source,counts,error:null};
   }
@@ -1134,39 +1571,63 @@ export class BCWorkbench {
       teacherNode.classList.toggle('bc-error',!!teacher.error);
       const count=teacher.counts[0];
       teacherNode.textContent=teacher.error?'Teacher validation: '+teacher.error:
-        `Teacher validation · ${count.scenarios} scenarios × ${count.each} flights = ${count.count} per policy · held-out seeds.`;
+        `Teacher validation · ${count.text} = ${count.count} per policy · held-out seeds.`;
     }
     const plan=this.pipelinePlan();node.classList.toggle('bc-error',!!plan.error);
+    // A pipeline from Step 1 also names its search: every parameter set flies each selected scenario once.
+    const families=plan.source?.families,trials=this.settings.trials;
+    const search=families&&Number.isFinite(trials)?[`Search: ${trials} sets × ${families.length} scenarios = ${trials*families.length} flights`]:[];
     node.textContent=plan.error?'Run remaining steps: '+plan.error:
-      'Run remaining steps · '+plan.source.description+' · '+plan.counts.map(({stage,count,each,scenarios})=>
-        `${stage==='collect'?'Collection':stage==='dagger'?'DAgger':'Assessment'}: ${scenarios} scenarios × ${each} flights = ${count}${stage==='dagger'?' per round':stage==='validate'?' per policy / batch':''}`).join(' · ');
+      'Run remaining steps · '+plan.source.description+' · '+[...search,...plan.counts.map(({stage,count,text})=>
+        `${stage==='collect'?'Collection':stage==='dagger'?'DAgger':'Assessment'}: ${text} = ${count}${stage==='dagger'?' per round':stage==='validate'?' per policy / batch':''}`)].join(' · ');
     if(!plan.error&&plan.counts.some(({stage})=>stage==='dagger'))node.textContent+=
       ` · ${this.settings.dagger_rounds} DAgger rounds · up to ${this.settings.dagger_epochs} epochs each.`;
   }
+  // A flight-check limit: the comparison's recorded value, else the server's default AcceptanceLimits (overview
+  // acceptance_limits); undefined when neither is known.
+  acceptanceLimit(result,key){return result?.limits?.[key]??this.data.acceptance_limits?.[key];}
   renderMatrix(result){
-    const limits=result?.limits||{};
+    const maneuvers=scheduledManeuvers(result);
+    // A limit known to neither the comparison nor the server shows —, never a stale copy.
+    const criterion=(key,text)=>{const value=this.acceptanceLimit(result,key);
+      return Number.isFinite(value)?text(value):'—';};
+    const atMost=unit=>value=>`≤ ${number(value,2)}${unit}`;
+    // Outcome groups of p5 maneuver_outcomes; an interrupted request passes and is counted in its own row.
+    const groups=['hover_continue','abort_return','viewpoint'];
+    const interrupted=episode=>groups.reduce((sum,group)=>sum+(Number(episode.maneuver_outcomes?.[group]?.interrupted)||0),0);
+    const shown={hover_continue:maneuvers,abort_return:maneuvers,viewpoint:scheduledManeuvers(result,['viewpoint']),
+      interrupted:tracePolicies.some(policy=>(result?.reports?.[policy]?.episodes||[]).some(episode=>interrupted(episode)>0))};
+    this.$('#bc-maneuver-details').hidden=!maneuvers;
     const rows=[['Safety violations','safety','0'],
-      ['Unique coverage','unique_coverage_fraction',`> ${(limits.minimum_coverage??.95)*100}%`],
-      ['Standoff MAE','standoff_mae_m',`≤ ${number(limits.maximum_standoff_mae_m??1,2)} m`],
-      ['Pointing error (95th percentile)','p95_pointing_error_deg',`≤ ${number(limits.maximum_pointing_p95_deg??2,2)}°`],
+      ['Coverage (qualification)','unique_coverage_fraction',criterion('minimum_coverage',value=>`> ${value*100}%`)],
+      ['Standoff MAE','standoff_mae_m',criterion('maximum_standoff_mae_m',atMost(' m'))],
+      ['Pointing error (95th percentile)','p95_pointing_error_deg',criterion('maximum_pointing_p95_deg',atMost('°'))],
       ['Hover / Continue','hover_continue','All requested cycles complete'],
       ['Abort / Return','abort_return','All requested cycles complete'],
-      ['Translation effort','translation_effort_ns','Compare · N·s']];
-    const details=[['Abort response','abort_response_time_s',`≤ ${number(limits.maximum_abort_seconds??180,2)} s`],
-      ['Hover settle time','hover_settle',`≤ ${number(limits.maximum_hover_settle_seconds??120,2)} s`],
-      ['Hover terminal hold','hover_hold',`≥ ${number(limits.hover_hold_seconds??5,2)} s`]];
+      ['Viewpoint goals','viewpoint','All planned goals reached or replaced as planned'],
+      ['User-interrupted requests','interrupted','Counted separately · not a failure'],
+      ['Translation impulse','translation_effort_ns','Compare · N·s']].filter(([,key])=>shown[key]??true);
+    const details=[['Abort response','abort_response_time_s',criterion('maximum_abort_seconds',atMost(' s'))],
+      ['Hover settle time','hover_settle',criterion('maximum_hover_settle_seconds',atMost(' s'))],
+      ['Hover terminal hold','hover_hold',criterion('hover_hold_seconds',value=>`≥ ${number(value,2)} s`)]];
     const valueFor=(episodes,key)=>{
       if(!episodes.length)return '—';
       const group=key.startsWith('hover_')?'hover_continue':key==='abort_response_time_s'?'abort_return':null;
-      if(['hover_continue','abort_return'].includes(key)){
+      if(groups.includes(key)){
         const states=episodes.map(episode=>episode.maneuver_outcomes?.[key]?.status||'unknown');
         if(states.includes('fail'))return 'Fail';
         if(states.includes('unknown'))return 'Not recorded';
-        return states.includes('pass')?'Pass':'N/A';
+        return states.some(state=>state==='pass'||state==='pass_interrupted')?'Pass':'N/A';
+      }
+      if(key==='interrupted'){
+        const count=episodes.reduce((sum,episode)=>sum+interrupted(episode),0);
+        return count?`${count} request${count===1?'':'s'}`:'None';
       }
       if(group&&episodes.every(episode=>episode.maneuver_outcomes?.[group]?.status==='not_applicable'))return 'N/A';
+      // Settle and hold limits apply only to Hover segments that were not interrupted by a planned command.
       const raw=key==='hover_settle'||key==='hover_hold'?
-        episodes.flatMap(episode=>(episode.hover_segments||[]).map(segment=>key==='hover_settle'?segment.settle_s:segment.stable_s)):
+        episodes.flatMap(episode=>(episode.hover_segments||[]).filter(segment=>!segment.interrupted)
+          .map(segment=>key==='hover_settle'?segment.settle_s:segment.stable_s)):
         episodes.map(episode=>key==='translation_effort_ns'?episode.translation_impulse_ns:
           key==='unique_coverage_fraction'?(episode.qualification_coverage??episode.summary?.[key]):
           key in (episode.constraints||{})?episode.constraints[key]:episode.summary?.[key]);
@@ -1178,8 +1639,7 @@ export class BCWorkbench {
       const suffix=key==='unique_coverage_fraction'?'%':key==='translation_effort_ns'?' N·s':group?' s':'';
       return number(key==='unique_coverage_fraction'?value*100:value,key==='safety'?0:2)+suffix;
     };
-    const policies=result?.reports?.original_bc?['teacher','bc','original_bc']:['teacher','bc'];
-    const names=result?.reports?.original_bc?['Teacher','Refined BC','Original BC']:['Teacher','BC'];
+    const policies=tracePolicies,names=tracePolicies.map(policy=>traceNames[policy]);
     for(const [selector,metrics] of [['#bc-flight-metrics tbody',rows],['#bc-maneuver-details tbody',details]]){
       const body=this.$(selector);body.replaceChildren();
       const header=this.$(selector.replace('tbody','thead tr'));
@@ -1197,5 +1657,452 @@ export class BCWorkbench {
         row.append(element('td','bc-muted',criterion));body.append(row);
       }
     }
+  }
+
+  // ---- Stage 5: verdict, per-seed traces and the live hand-off ----
+  // check is the model-check label of a check task, or false for a training task.
+  renderValidation(task,result,batch,check,label){
+    const view=validationView(result),region=regionChecks.includes(task?.purpose),receipt=region?task.region_check:null;
+    // A region-check task shows its own receipt; a training task's final batch shows the latest checks of its model.
+    const finalBatch=batch==='final'&&!check&&!!result?.model?.path;
+    const checks=region?{[task.purpose]:receipt}:finalBatch?Object.fromEntries(regionChecks.map(purpose=>
+      [purpose,this.modelReceipt(purpose,result.model.path)])):{};
+    this.updateStats('validate',view.tiles,view.notes);
+    // A receipt row is one teacher flight, plus a BC flight where the teacher passed.
+    const flights=(receipt?.cases||[]).reduce((sum,row)=>sum+tracePolicies.filter(policy=>row[policy]).length,0);
+    if(region)this.progress('validate',flights,flights,'region check flights');
+    else this.progress('validate',result?result.scenarios.length:0,result?.scenarios.length||this.settings.validation_episodes,'paired scenarios');
+    this.renderMatrix(result);
+    for(const id of ['#bc-flight-checks','#bc-comparisons'])this.$(id).hidden=region;
+    // A model check has a single recorded batch, so its title alone names it.
+    this.panel('validate').querySelector('.bc-result-heading h3').textContent=check||
+      (result?`Flight qualification · ${label}`:'Flight qualification');
+    const verdictText=view.verdict??(receipt?.qualified===true?'Qualified':receipt?.qualified===false?'Rejected':null);
+    const verdict=this.$('#bc-validation-verdict');verdict.hidden=!verdictText;verdict.textContent=verdictText||'';
+    verdict.dataset.verdict=(verdictText||'').toLowerCase();
+    this.$('#bc-validation-scope').textContent=[view.scope,...regionChecks.filter(purpose=>checks[purpose]).map(purpose=>
+      `${checkPurposes[purpose].toLowerCase()} ${regionCheckTable(purpose,checks[purpose]).scope}`)].filter(Boolean).join(' · ');
+    this.renderCapabilities(result,finalBatch);
+    this.renderRegionChecks(checks);
+    const key=task&&result?`${taskKey(task)}|${batch}`:null;
+    if(key!==this.traceKey){this.traceKey=key;this.traceSeed=0;}
+    this.validation={task,result};
+    if(this.stage==='validate')void this.ensureTraces();
+    this.renderValidationTraces();
+  }
+  renderCapabilities(result,show){
+    // Pipeline capabilities come from the model record, else from the comparison; region checks only from the record.
+    const node=this.$('#bc-capabilities');node.hidden=!show;
+    if(!show){node.replaceChildren();return;}
+    const support=this.data.model_summaries?.[result.model.path]?.maneuver_support;
+    const tags=capabilityTags(support?.capabilities||result.capabilities,this.data.capability_labels);
+    node.replaceChildren(element('span','bc-muted','Capabilities'),...tags.map(tag=>{
+      const item=element('span','bc-capability',`${tag.label} · ${capabilityStates[tag.state]}`);
+      item.dataset.state=tag.state;return item;}));
+  }
+  renderRegionChecks(checks){
+    const node=this.$('#bc-region-results'),shown=regionChecks.filter(purpose=>checks?.[purpose]);
+    node.hidden=!shown.length;node.replaceChildren(element('h4','','Region checks · CPU physics'));
+    const tone=text=>String(text).startsWith('Pass')?'bc-pass':String(text).startsWith('Fail')?'bc-error':'';
+    for(const purpose of shown){
+      const receipt=checks[purpose],table=regionCheckTable(purpose,receipt);
+      node.append(element('p',receipt.qualified===false?'bc-error':'bc-muted',
+        `${checkPurposes[purpose]} · ${table.scope} · ${table.verdict}${receipt.reason?' · '+receipt.reason:''}`),
+        matrixTable(table.columns,table.rows,tone));
+    }
+  }
+  async ensureTraces(){
+    // One request per recorded comparison; the 4 s poll only redraws what is already loaded. A failed request
+    // (for example while the API restarts) is retried after 15 s; the server's own "unavailable" answer is final.
+    const key=this.traceKey,known=key?this.traces.get(key):null;
+    if(!key||known&&!(known.state==='failed'&&Date.now()-known.at>15000))return;
+    this.traces.set(key,{state:'loading'});this.renderValidationTraces();
+    const [id,batch]=key.split('|');
+    try{
+      const value=await this.request(`/api/learning/${id}/validation-traces?batch=${batch}`);
+      this.traces.set(key,value.available?{state:'ready',value}:{state:'unavailable',reason:value.reason});
+    }catch(error){this.traces.set(key,{state:'failed',reason:error.message,at:Date.now()});}
+    while(this.traces.size>4)this.traces.delete(this.traces.keys().next().value);
+    this.renderValidationTraces();
+  }
+  renderValidationTraces(){
+    const result=this.validation?.result,cases=result?.scenarios||[];
+    this.$('#bc-validation-traces').hidden=!result;
+    const entry=this.traceKey?this.traces.get(this.traceKey):null,traces=entry?.state==='ready'?entry.value:null;
+    this.traceSeed=Math.max(0,Math.min(this.traceSeed||0,cases.length-1));
+    const picker=this.$('#bc-seed-picker'),pickerKey=`${this.traceKey}|${cases.length}`;
+    if(picker.dataset.key!==pickerKey){
+      picker.dataset.key=pickerKey;
+      // A few seeds are buttons; a larger assessment lists them by family in one select that names BC failures.
+      this.seedSelect=cases.length>seedButtons?element('select','bc-seed-select'):null;
+      if(this.seedSelect){
+        const list=this.seedSelect,failed=new Set((result.reports?.bc?.episodes||[]).filter(e=>e.feasible===false)
+          .map(e=>`${e.scenario}|${e.seed}`));
+        list.id='bc-seed-select';list.setAttribute('aria-label','Paired seed');
+        for(const family of new Set(cases.map(c=>caseFamily(c.name)))){
+          const group=element('optgroup');group.label=labels[family]||family;
+          cases.forEach((c,i)=>{if(caseFamily(c.name)===family)group.append(new Option(`#${i+1} · seed ${c.seed}${
+            failed.has(`${c.name}|${c.seed}`)?' · BC not qualified':''}`,String(i)));});
+          list.append(group);
+        }
+      }
+      picker.replaceChildren(...(this.seedSelect?[this.seedSelect]:cases.map((c,i)=>{
+        const button=element('button','bc-seed',String(i+1));button.type='button';
+        button.dataset.action='seed';button.dataset.seed=String(i);button.title=`${c.name} · seed ${c.seed}`;return button;})));
+    }
+    if(this.seedSelect)this.seedSelect.value=String(this.traceSeed);
+    else picker.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===this.traceSeed)));
+    const selected=cases[this.traceSeed],family=selected?caseFamily(selected.name):null;
+    // Thin coverage lines follow the selected seed's family: assessments interleave families of different shape.
+    const peers=cases.filter((c,i)=>i!==this.traceSeed&&caseFamily(c.name)===family).length;
+    const watch=this.$('#bc-watch-seed');watch.textContent=`Watch seed #${this.traceSeed+1} live →`;
+    watch.disabled=!result?.model?.path||!selected;
+    this.$('#bc-trace-status').textContent=!result?'':!entry||entry.state==='loading'?'Loading per-seed recorded telemetry…':
+      traces?`Seed ${selected?.seed} · ${selected?.name} · recorded every ${traces.stride_steps} steps. Thin lines: ${peers} other ${
+        labels[family]||family} seed${peers===1?'':'s'}; dotted lines: each policy's qualification time.`:
+      `Per-seed curves unavailable: ${entry.reason}. The three charts below show the stored first-episode curves of teacher and BC.`;
+    const signature=[this.traceKey,entry?.state,this.traceSeed].join('|');
+    if(signature===this.traceSignature)return;
+    this.traceSignature=signature;
+    const units={standoff_error_m:'m',speed_mps:'m/s',camera_pointing_error_deg:'deg'};
+    for(const key of ['validation_coverage','validation_effort'])
+      this.charts[key].emptyLabel=traces||!entry||entry.state==='loading'?'No recorded results yet':'Per-seed curves unavailable';
+    const viewpoint=this.$('#bc-validation-viewpoint');
+    if(!traces){
+      viewpoint.hidden=true;
+      for(const key of ['validation_coverage','validation_effort'])this.charts[key].render([]);
+      for(const key of Object.keys(units)){
+        this.charts[key].xUnit='step';
+        this.plot(key,tracePolicies.map(policy=>(result?.curves?.[policy]||[]).filter(row=>Number.isFinite(row[key]))
+          .map(row=>({x:row.step,y:row[key]}))),tracePolicies.map(policy=>traceNames[policy]));
+        this.chartCaption(key,`Teacher / BC · ${units[key]} · first recorded episode`);
+      }
+      return;
+    }
+    // A field that a v1 trace or a non-viewpoint episode does not carry yields no points.
+    const series=(policy,index,field,scale=1)=>{
+      const episode=traces.policies[policy].episodes[index],dt=traces.policies[policy].dt_s||.1;
+      if(!episode?.[field])return [];
+      return episode.step.map((step,k)=>({x:step*dt,y:episode[field][k]==null?null:episode[field][k]*scale,step}))
+        .filter(point=>point.y!==null);
+    };
+    // v2 traces list the selected seed's recorded events; each policy's letters sit on their own label row.
+    const events=(policy,row)=>{const dt=traces.policies[policy].dt_s||.1;
+      return (traces.policies[policy].episodes[this.traceSeed]?.events||[]).flatMap(event=>{
+        const label=eventMarks[event.name]||(String(event.name).endsWith('_failed_event')?'×':null);
+        return label?[{x:event.step*dt,label,color:policyColor(policy),row}]:[];});};
+    const marks=tracePolicies.flatMap((policy,i)=>events(policy,2+i));
+    const timing=policy=>(result.reports?.[policy]?.episodes||[]).find(e=>e.seed===selected.seed)?.timings?.coverage_seconds;
+    const coverage=[];
+    for(const policy of tracePolicies)cases.forEach((c,i)=>{if(i!==this.traceSeed&&caseFamily(c.name)===family)coverage.push({id:`${policy}-${i}`,
+      label:`${traceNames[policy]} · ${c.seed}`,color:policyColor(policy),width:1,opacity:.18,data:series(policy,i,'unique_coverage_fraction',100)});});
+    for(const policy of tracePolicies)coverage.push({id:policy,label:traceNames[policy],color:policyColor(policy),
+      width:policy==='teacher'?3.2:1.8,opacity:policy==='teacher'?.6:1,data:series(policy,this.traceSeed,'unique_coverage_fraction',100)});
+    // Pure viewpoint cases carry no whole-vehicle coverage requirement, so they draw no target line; nor does a
+    // coverage limit known to neither the comparison nor the server.
+    const coverageLimit=selected.coverage_required===false?null:this.acceptanceLimit(result,'minimum_coverage');
+    this.charts.validation_coverage.render(coverage,{threshold:Number.isFinite(coverageLimit)?coverageLimit*100:null,
+      markers:[...tracePolicies.map((policy,row)=>({x:timing(policy),label:`${traceNames[policy]} ${number(timing(policy),1)} s`,
+        color:policyColor(policy),row})),...marks]});
+    this.chartCaption('validation_coverage',`Teacher / BC · % · recorded unique coverage · seed ${selected.seed}${marks.length?
+      ' · H hold, C continue, A abort, R return, V goal done, V! goal timed out, → replaced, × failed':''}`);
+    this.charts.validation_effort.render(tracePolicies.map(policy=>({id:policy,label:traceNames[policy],color:policyColor(policy),
+      width:policy==='teacher'?3.2:1.6,opacity:policy==='teacher'?.55:1,data:series(policy,this.traceSeed,'cumulative_translation_effort_ns')})));
+    this.chartCaption('validation_effort',`Teacher / BC · N·s · recorded translation effort · seed ${selected.seed}`);
+    const goal=field=>tracePolicies.map(policy=>({id:policy,label:traceNames[policy],color:policyColor(policy),
+      width:policy==='teacher'?3.2:1.6,opacity:policy==='teacher'?.55:1,data:series(policy,this.traceSeed,field)}));
+    const arc=goal('viewpoint_arc_m'),goalMarks=tracePolicies.flatMap((policy,i)=>events(policy,i)).filter(mark=>mark.label.startsWith('V'));
+    viewpoint.hidden=!arc.some(set=>set.data.length);
+    if(!viewpoint.hidden){
+      this.charts.validation_viewpoint_arc.render(arc,{markers:goalMarks});
+      this.chartCaption('validation_viewpoint_arc',`Teacher / BC · m · arc length to the active viewpoint goal · seed ${selected.seed}`);
+      this.charts.validation_viewpoint_attitude.render(goal('viewpoint_attitude_error_deg'),{markers:goalMarks});
+      this.chartCaption('validation_viewpoint_attitude',`Teacher / BC · deg · attitude error to the goal view · seed ${selected.seed}`);
+    }
+    const difference=traces.bc_minus_teacher[this.traceSeed],dt=traces.policies.bc.dt_s||.1;
+    for(const key of Object.keys(units)){
+      this.charts[key].xUnit='s';
+      this.charts[key].render([{id:'bc',label:'BC − teacher',color:policyColor('bc'),width:1.4,
+        data:difference.step.map((step,k)=>({x:step*dt,y:difference[key][k],step})).filter(point=>point.y!=null)}],{baseline:0});
+      this.chartCaption(key,`BC − teacher · ${units[key]} · seed ${selected.seed}`);
+    }
+  }
+  watchLive(){
+    const result=this.validation?.result,selected=(result?.scenarios||[])[this.traceSeed];
+    if(result?.model?.path)this.live={...this.live,model:result.model.path,seed:selected?String(selected.seed):'',custom:'',
+      steps:result.episode_budget?.steps?String(result.episode_budget.steps):''};
+    this.selectStage('live');this.node.scrollIntoView({behavior:'smooth'});
+  }
+
+  // ---- DAgger effect ----
+  daggerComparison(task,refined){
+    // The same pipeline task's Stage 5, or a separate Stage 5 task that validated this DAgger task's refined model.
+    if(task?.validate_progress?.dagger_comparison)return task.validate_progress;
+    const sha=refined?.metadata_sha256?.['policy.pt'];
+    if(!refined?.path&&!sha)return null;
+    return (this.data.tasks||[]).filter(other=>!checkPurposes[other.purpose]&&other.validate_progress?.dagger_comparison)
+      .find(other=>taskModel(other)===refined?.path||sha&&other.inputs?.model?.metadata_sha256?.['policy.pt']===sha)
+      ?.validate_progress||null;
+  }
+  renderDaggerEffect(task,refined){
+    const section=this.$('#bc-dagger-effect');if(!section)return;
+    const comparison=this.daggerComparison(task,refined),effect=daggerEffect(comparison);
+    const rounds=task?.dagger_progress?.round_results||task?.dagger_result?.rounds||[];
+    const signature=[taskKey(task||{}),comparison?.model?.path,effect?.cases,rounds.length].join('|');
+    if(signature===this.daggerEffectSignature)return;
+    this.daggerEffectSignature=signature;
+    section.hidden=!task;
+    this.$('#bc-dagger-effect-note').textContent=effect?`Stage 5 flew the model DAgger started from (before) and the `+
+      `refined model (after) on the same ${effect.cases} paired seeds as the teacher. Gaps are % differences from the `+
+      'teacher; closer to 0 is better.':'Stage 5 compares the model before and after DAgger on the same seeds. '+
+      'Validate the refined model to see the effect.';
+    this.$('#bc-dagger-effect-table tbody').replaceChildren(...daggerEffectRows(effect).map(([label,before,after,change,better])=>{
+      const row=element('tr');row.append(element('td','',label),element('td','',before),element('td','',after),
+        element('td',better===true?'bc-better':better===false?'bc-worse':'',change));return row;}));
+    this.$('#bc-dagger-effect-table').closest('.bc-table-wrap').hidden=!effect;
+    this.$('.bc-effect-charts').hidden=!effect;
+    if(effect){
+      renderGapChart(this.$('#bc-chart-dagger_time'),effect.before.time,effect.after.time,policyColor('bc'),effect.groups);
+      renderGapChart(this.$('#bc-chart-dagger_impulse'),effect.before.impulse,effect.after.impulse,policyColor('bc'),
+        effect.groups);
+    }
+    // Per-round summary: open while Stage 5 has not compared the refined model, folded once it has.
+    const details=this.$('#bc-dagger-rounds');details.hidden=!rounds.length;details.open=!effect;
+    // The overview sends each round's BC rollout as its counts {episode_count, qualified} (overview_view); a full
+    // record (an API that predates them) has no qualified count and shows —.
+    details.querySelector('tbody').replaceChildren(...rounds.map(round=>{
+      const rollout=round.rollout,row=element('tr'),samples=value=>Number.isFinite(value)?
+        value.toLocaleString('en-US'):'—';
+      row.append(element('td','',String(round.round)),element('td','',rollout?.episode_count&&
+        Number.isFinite(rollout.qualified)?`${rollout.qualified} / ${rollout.episode_count}`:'—'),
+        element('td','',samples(round.new_samples)),element('td','',samples(round.training_samples)),
+        element('td','',number(round.validation_mse,6)));
+      return row;}));
+  }
+
+  // ---- Live flight view ----
+  buildLiveFields(){
+    const fields=this.fields('live');
+    for(const [key,label,options] of [['policy','Policy',[['bc','BC model'],['teacher','Teacher (Scripted)']]],['model','Model',[]],['seed','Seed',[]]]){
+      const n=element('label','bc-field',label),select=document.createElement('select');select.dataset.live=key;
+      options.forEach(([value,text])=>select.append(new Option(text,value)));n.append(select);fields.append(n);
+    }
+    for(const [key,label] of [['custom','Custom seed'],['steps','Steps']]){
+      const n=element('label','bc-field',label),input=document.createElement('input');
+      input.type='number';input.min=key==='custom'?'0':'1';input.step='1';input.dataset.live=key;n.append(input);fields.append(n);
+    }
+    fields.append(element('p','bc-muted','Steps default to the Stage 5 case budget. Scheduled maneuvers and viewpoint goals are not replayed.'));
+    const handoff=element('label','bc-check');handoff.innerHTML='<input type="checkbox" id="bc-u2-handoff"> Export U2 during live flight';
+    fields.append(handoff);
+    const history=element('label','bc-check');
+    history.innerHTML='<input type="checkbox" data-live="region_history"> Record 8-region coverage';fields.append(history);
+    // Step 6 owns its region controls: the sidebar's data-segment-region boxes belong to the Scripted page.
+    const regions=element('fieldset','bc-live-regions');
+    regions.innerHTML='<legend>Component inspection</legend><label class="bc-field">Inspection<select data-live="inspection_mode"><option value="total_nbv">Total NBV</option><option value="segment_total_nbv">Regional inspection</option></select></label><div class="bc-region-grid" aria-label="Component regions"></div><p class="bc-muted">Required coverage 95 % per region (the checked value). Each selected region starts at 0 % and ends with a Hover.</p><div class="bc-live-region-actions"><button class="bc-secondary" type="button" data-action="live-region" disabled>Start regional inspection</button><button class="bc-secondary" type="button" data-action="live-total" disabled>Switch to Total NBV</button></div><p class="bc-muted" id="bc-live-region-status" role="status" aria-live="polite"></p>';
+    const grid=regions.querySelector('.bc-region-grid');
+    for(const name of regionNames){
+      const label=element('label','bc-check'),box=document.createElement('input');box.type='checkbox';
+      box.dataset.liveRegion=name;box.checked=true;label.append(box,document.createTextNode(regionLabel(name)));grid.append(label);
+    }
+    fields.append(regions);
+    const maneuvers=element('p','bc-muted');maneuvers.id='bc-live-maneuvers';fields.append(maneuvers);
+    fields.append(element('div','bc-inherit-card','One live session at a time. Close the session before switching between teacher and BC or to another model. Live flights cannot start while a learning job runs.'));
+    // Step 6's card sits in the sidebar above Abort and Hover (shown only in BC mode at Step 6); the main view keeps
+    // the Stage 5 reference and the charts. Its controls report to the same handlers as the rest of the workbench.
+    const abort=this.root?.querySelector('#ja-abort-heading')?.closest('section');
+    if(abort){
+      this.liveCard=element('section','bc-live-sidebar');this.liveCard.setAttribute('aria-label',liveTitle);
+      this.liveCard.append(this.panel('live').querySelector('.bc-configuration'));abort.before(this.liveCard);
+      // app.js treats sidebar inputs as its own run form; the card's input and change events stop here.
+      this.liveCard.addEventListener('click',event=>this.click(event));
+      for(const type of ['input','change'])this.liveCard.addEventListener(type,event=>{event.stopPropagation();this[type](event);});
+    }
+  }
+  isLiveFlight(flight){return !!flight&&!!this.liveRunIds?.has(flight.id);}
+  adoptLiveFlight(flight){if(flight)(this.liveRunIds??=new Set()).add(flight.id);}
+  // The BC workspace shows BC flights and teachers flown from Step 6; a teacher there is a Scripted run.
+  ownsFlight(flight){return !!flight&&(flight.config?.controller==='bc'||this.isLiveFlight(flight));}
+  flightPolicy(flight){return flight?.config?.controller==='bc'?'bc':'teacher';}
+  liveModel(){return this.live?.model||this.data.artifacts?.find(artifact=>artifact.kind==='model')?.path||'';}
+  liveRequest(){
+    const path=this.liveModel();if(!path)throw Error('Choose a saved BC model first.');
+    const body={path,policy:this.live.policy||'bc',u2_handoff:this.getHandoff()};
+    // Region keys are sent only for a regional start; the server fixes its 95 % target and continuous mode.
+    const segment=this.live.inspection_mode==='segment_total_nbv';
+    if(segment){
+      if(!this.live.segment_regions?.length)throw Error('Choose at least one region.');
+      Object.assign(body,{inspection_mode:'segment_total_nbv',segment_regions:[...this.live.segment_regions]});
+    }
+    // A regional start always records 8-region history; a Total start sends the user's choice.
+    if(this.live.region_history||segment)body.region_history=true;
+    for(const [field,value] of [['seed',this.live.seed==='custom'?this.live.custom:this.live.seed],['steps',this.live.steps]]){
+      if(value===''||value==null)continue;
+      const parsed=Number(value);if(!Number.isInteger(parsed))throw Error(`Live flight ${field} must be a whole number.`);
+      body[field]=parsed;
+    }
+    return body;
+  }
+  renderLive(){
+    if(!this.panel('live')||!this.live)return;
+    const live=this.live,models=(this.data.artifacts||[]).filter(artifact=>artifact.kind==='model');
+    if(!live.model&&models.length)live.model=models[0].path;
+    const model=this.$('[data-live="model"]');
+    model.replaceChildren(...models.map(artifact=>new Option(modelLabel(artifact)+' · '+artifact.path,artifact.path)));
+    if(live.model&&!models.some(artifact=>artifact.path===live.model))model.append(new Option('Saved model · '+live.model,live.model));
+    if(!model.options.length)model.append(new Option('No saved model yet',''));
+    model.value=live.model;
+    this.$('[data-live="policy"]').value=live.policy;
+    const assessment=modelAssessment(this.data.tasks,live.model),cases=assessment?.scenarios||[];
+    const seed=this.$('[data-live="seed"]');
+    seed.replaceChildren(new Option('Model default seed',''),...cases.map((c,i)=>new Option(
+      `#${i+1} · ${labels[caseFamily(c.name)]||c.name} · ${c.seed}`,String(c.seed))),new Option('Custom seed…','custom'));
+    if(live.seed&&live.seed!=='custom'&&!cases.some(c=>String(c.seed)===live.seed))seed.append(new Option(`Seed ${live.seed}`,live.seed));
+    seed.value=live.seed;
+    const custom=this.$('[data-live="custom"]'),steps=this.$('[data-live="steps"]');
+    custom.closest('label').hidden=live.seed!=='custom';
+    if(document.activeElement!==custom)custom.value=live.custom;
+    steps.placeholder=assessment?.episode_budget?.steps?String(assessment.episode_budget.steps):'Saved budget';
+    if(document.activeElement!==steps)steps.value=live.steps;
+    const summary=this.data.model_summaries?.[live.model],support=summary?.maneuver_support,families=support?.families||{};
+    const teacher=live.policy==='teacher',regional=summary?.segment_available===true;
+    // A BC model's regional start and in-flight region commands follow the server's region_launch and region_switch
+    // families. The teacher is the Scripted controller: it inspects regions wherever the model's scene allows
+    // Segment NBV.
+    const launch=teacher?regional:families.region_launch===true,switching=teacher?regional:families.region_switch===true;
+    if(!launch&&live.inspection_mode==='segment_total_nbv')live.inspection_mode='total_nbv';
+    const segment=live.inspection_mode==='segment_total_nbv';
+    this.liveHistoryRequired=segment;
+    this.$('[data-live="inspection_mode"]').value=live.inspection_mode||'total_nbv';
+    this.$('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled=!launch;
+    // The region choices stay on screen; without a regional capability they are disabled and the region status says
+    // so. For a BC model the server's reason in the command note below says why.
+    this.liveRegionsAvailable=launch||switching;this.liveRegionsTeacher=teacher;
+    this.$('.bc-live-regions').hidden=false;
+    this.$('[data-live="region_history"]').checked=!!live.region_history||this.liveHistoryRequired;
+    this.$$('[data-live-region]').forEach(box=>box.checked=(live.segment_regions||[]).includes(box.dataset.liveRegion));
+    this.renderLiveCommands(this.liveFlight);
+    // Command families by the server's command_family_labels; the server's reason names the unavailable ones and the
+    // capability checks they still need.
+    const available=Object.entries(this.data.command_family_labels||{}).filter(([key])=>families[key]===true)
+      .map(([,label])=>label);
+    this.$('#bc-live-maneuvers').textContent=teacher
+      ?'The teacher is the Scripted controller: '+(regional?'Hover, Abort and regional inspection work as on the Scripted page.'
+        :'Hover and Abort work as on the Scripted page. This model’s scene has no regional inspection.')
+      :!support?'':[available.length?`Available: ${available.join(', ')}.`:'',support.reason?`${support.reason}.`:'']
+        .filter(Boolean).join(' ');
+    const chosen=live.seed==='custom'?live.custom:live.seed,index=cases.findIndex(c=>String(c.seed)===String(chosen));
+    const seedText=index<0?(chosen?String(chosen):'Default'):`#${index+1} · ${cases[index].seed}`;
+    this.panel('live').querySelector('.bc-result-heading h3').textContent=segment?'Region check reference':'Stage 5 reference';
+    if(segment){
+      // A regional start is referenced by the model's region check, not by the Stage 5 Total times.
+      const receipt=this.modelReceipt('region_static',live.model);
+      const flights=(receipt?.cases||[]).filter(row=>(live.segment_regions||[]).includes(row.regions?.[0]));
+      const tally=policy=>{const flown=flights.filter(row=>row[policy]);
+        return flown.length?`${flown.filter(row=>row[policy].passed===true).length} / ${flown.length}`:'—';};
+      this.statLabels('live',['Region check · teacher','Region check · BC','Seed']);
+      this.updateStats('live',[tally('teacher'),tally('bc'),seedText]);
+      this.$('#bc-live-note').textContent=receipt?`Passed region-check flights for the selected regions (CPU physics${
+        receipt.seeds?.length?`, seeds ${receipt.seeds.join(' / ')}`:''}). A live flight is a new flight; its result can differ.`
+        :'No region check is recorded for this model.';
+    }else{
+      const reference=policy=>index<0?null:(assessment.reports?.[policy]?.episodes||[]).find(e=>e.seed===cases[index].seed);
+      const seconds=episode=>Number.isFinite(episode?.timings?.coverage_seconds)?`${number(episode.timings.coverage_seconds,1)} s`:'—';
+      const impulse=episode=>Number.isFinite(episode?.task_completion?.translation_impulse_ns)
+        ?`${number(episode.task_completion.translation_impulse_ns,0)} N·s`:'—';
+      this.statLabels('live',['Stage 5 · teacher','Stage 5 · BC','Seed']);
+      this.updateStats('live',[seconds(reference('teacher')),seconds(reference('bc')),seedText]);
+      const recorded={gpu_batch:'the GPU batch',process:'CPU physics'}[assessment?.flight_backend];
+      this.$('#bc-live-note').textContent=index<0?'Stage 5 reference numbers appear for one of the model’s paired seeds.'
+        :`Times to the 95 % target; impulse to the target: teacher ${impulse(reference('teacher'))}, BC ${impulse(reference('bc'))}. `+
+         `A live flight runs single-environment CPU physics${recorded&&recorded!=='CPU physics'?`, while Stage 5 used ${recorded}`:''}, `+
+         'so its numbers are close to, but not the same as, the Stage 5 assessment.';
+    }
+    const state=this.isFlightActive()?'Flying':live.model?'Ready':'No model';
+    this.$('#bc-live-state').textContent=state;this.$('[data-step="live"] .bc-step-state').textContent=state;
+  }
+  renderLiveCommands(flight){
+    // In-flight region commands follow the server's available_flight_commands alone: it lists inspection_task only
+    // for a running flight in INSPECT or HOVER under automatic control with regions available, and never when the
+    // BC model's capability records do not open it. The acknowledgement and task label read like the Scripted page's.
+    if(!this.live)return;
+    const child=this.ownsFlight(flight)?flight.children?.find(c=>c.scene==='group1')||flight.children?.[0]:null;
+    const status=child?.status,latest=status?.latest,commands=status?.available_flight_commands||[];
+    const running=status?.state==='running',regional=latest?.inspection_mode==='segment_total_nbv';
+    this.liveCanApply=!this.liveCommandBusy&&commands.includes('inspection_task');
+    const start=this.$('[data-action="live-region"]'),total=this.$('[data-action="live-total"]');
+    if(start)start.disabled=!this.liveCanApply||!this.live.segment_regions?.length;
+    if(total)total.disabled=!this.liveCanApply||!regional;
+    this.$$('[data-live-region]').forEach(box=>box.disabled=this.isFlightActive()?!this.liveCanApply:!this.liveRegionsAvailable);
+    const node=this.$('#bc-live-region-status');if(!node)return;
+    const ack=status?.operator?.last_flight_command||child?.manifest?.runtime?.last_flight_command;
+    const reply=ack?.command==='inspection_task'?(ack.accepted?(ack.queued?' · Request queued':' · Request applied'):
+      ` · ${ack.reason||'Request rejected'}`):'';
+    const support=status?.maneuver_support;
+    node.textContent=!running&&this.liveRegionsAvailable===false?(this.liveRegionsTeacher
+      ?'This model’s scene has no component regions.':'Component inspection is unavailable for this model.')
+      :!running?(this.live.inspection_mode==='segment_total_nbv'?'The selected regions are inspected from takeoff.'
+      :'Choose regions, then start a regional inspection during the flight.')
+      :support?.families?.region_switch===false&&!commands.includes('inspection_task')?support.reason||'Component inspection in flight is unavailable.'
+      :(regional?`Regional · ${latest.active_region?regionLabel(latest.active_region):'Selecting region'} · ${
+        inspectionStatus(latest.region_visit_status||latest.inspection_task_status||'pending')}`
+        :latest?.inspection_mode==='total_nbv'?'Total NBV active':'Waiting for flight state')+reply+
+        (this.liveCommandNote&&this.liveCommandNote.flight===flight.id?this.liveCommandNote.text:'');
+  }
+  async sendInspectionTask(mode){
+    // Same control body as the Scripted page; the core SegmentTask default supplies the checked 95 % target.
+    const flight=this.liveFlight;if(!flight||!this.liveCanApply)return;
+    const regional=mode==='segment_total_nbv';
+    this.liveCommandBusy=true;this.liveCommandNote=null;this.renderLiveCommands(flight);
+    try{
+      await this.request(`/api/runs/${flight.id}/control`,{command:'inspection_task',mode,
+        ...(regional?{regions:[...this.live.segment_regions]}:{})});
+      this.message(`${regional?'New regional inspection':'Total NBV'} requested · awaiting worker confirmation`);
+    }catch(error){this.liveCommandNote={flight:flight.id,text:` · ${error.message}`};this.message(error.message,true);}
+    finally{this.liveCommandBusy=false;this.renderLiveCommands(this.liveFlight);}
+  }
+  renderLiveTelemetry(rows,flight){
+    // Rows are the shared poll's recorded telemetry for the selected flight; only BC and Step 6 teacher flights count.
+    if(!this.charts?.live_coverage)return;
+    const own=this.enabled&&this.ownsFlight(flight);
+    const shown=own?rows||[]:[],last=shown.at(-1);
+    const signature=[own&&flight.id,shown.length,last?.step,last?.episode_id].join('|');
+    if(signature===this.liveSignature)return;
+    this.liveSignature=signature;
+    const policy=this.flightPolicy(flight),xmax=last?simTime(last):undefined;
+    const series=data=>data.length?[{id:policy,label:traceNames[policy],color:policyColor(policy),data}]:[];
+    // A regional flight charts its current fresh inspection from 0 %, like the Scripted page's region view.
+    const regional=last?.inspection_mode==='segment_total_nbv'&&freshRegionVisit(last);
+    const visit=regional?selectedRegionVisit(shown,'latest'):null;
+    const coverage=regional?chartSeries(shown,'coverage','whole',{view:'region'}):envelope(shown,'unique_coverage_fraction')
+      .filter(row=>Number.isFinite(row.unique_coverage_fraction)&&Number.isFinite(simTime(row)))
+      .map(row=>({x:simTime(row),y:100*row.unique_coverage_fraction,step:row.step}));
+    const target=regional?last.segment_coverage_target:last?.coverage_target;
+    this.charts.live_coverage.render(series(coverage),{xmax,threshold:100*(Number.isFinite(target)?target:.95),
+      startTime:visit?visit.first.region_visit_start_step*visit.first.dt_s:null});
+    const card=this.charts.live_coverage.svg?.closest('.bc-chart');
+    if(card){card.querySelector('h4').textContent=regional?`${visit?regionLabel(visit.region):'Selecting region'} · current inspection`:'Total coverage';
+      card.querySelector('p').textContent=regional?'This inspection starts at 0 % · %':'Recorded unique coverage · %';}
+    const regions=regionHistorySeries(shown),recorded=regions.some(region=>region.data.length);
+    this.charts.live_regions.emptyLabel=shown.length?'Not recorded for this flight':'Waiting for flight telemetry';
+    this.charts.live_regions.render(recorded?regions:[],{xmax});
+    const legend=this.$('#bc-live-region-legend');legend.hidden=!recorded;
+    legend.replaceChildren(...(recorded?regions:[]).map(region=>{
+      const entry=element('span'),swatch=element('i');swatch.style.background=region.color;
+      entry.append(swatch,element('span','',`${region.label} · ${Number.isFinite(region.value)?number(region.value*100,1)+'%':'—'}`));
+      return entry;
+    }));
+    this.$('#bc-live-region-note').textContent=!shown.length?'Fills during a live flight started with Record 8-region coverage.':
+      recorded?'Eight components · cumulative surface coverage of this flight':
+      'Not recorded: start the flight with Record 8-region coverage (JWST or Solar scene).';
+    this.charts.live_standoff.render(series(chartSeries(shown,'error')),{xmax});
+    this.charts.live_pointing.render(series(chartSeries(shown,'pointing')),{xmax});
+    // The shared row store keeps each row's running translation effort, so thinned long flights stay exact.
+    this.charts.live_effort.render(series(shown.filter(row=>Number.isFinite(row.cumulative_translation_effort_ns)&&
+      Number.isFinite(simTime(row))).map(row=>({x:simTime(row),y:row.cumulative_translation_effort_ns,step:row.step}))),{xmax});
+    // Speed relative to the fixed target, against the flight's configured speed limit (dashed).
+    const limit=flight?.config?.mission?.velocity_limit_mps;
+    this.charts.live_speed.minimumHigh=Number.isFinite(limit)?limit*1.1:1;
+    this.charts.live_speed.render(series(chartSeries(shown,'speed')),{xmax,baseline:Number.isFinite(limit)?limit:null});
+    this.chartCaption('live_speed',Number.isFinite(limit)?`m/s · dashed line: speed limit ${number(limit,2)} m/s`:'m/s');
   }
 }

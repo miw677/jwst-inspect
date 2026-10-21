@@ -19,10 +19,10 @@ from interface.isaac.native_flight_runner import NativeFlightRunner, PROJECT_ROO
 
 
 # BC resource profiles (stage 1 search; stage 2, 4 and 5 flight batches) fly shortened copies of the real plans
-# without their scheduled maneuvers. The site measurement must finish one capacity batch within 30 minutes even on a
-# saturated shared card (0.7–1 control step/s per row was measured on 2026-10-16). Maneuvers add physical durations
-# independent of the base budget (over 500 steps for combined), so they are left out; 500 base steps still reach
-# INSPECT at about step 380.
+# without their scheduled commands. The site measurement must finish one capacity batch within 30 minutes even on a
+# saturated shared card (0.7–1 control step/s per row was measured on 2026-10-16). Maneuvers and viewpoint goals add
+# physical durations independent of the base budget, so they are left out; 500 base steps still reach INSPECT at
+# about step 380. Viewpoint-family copies keep their table, so the batch still carries the goal machinery.
 PROFILE_BASE_STEPS = 500
 
 
@@ -99,12 +99,16 @@ def measure_search_batch(workload, output):
 
 
 def _profile_scenario(scenario, base_steps):
-    """Shorten one base-budget plan to a fixed-length profile flight with no scheduled maneuvers."""
+    """Shorten one base-budget plan to a fixed-length profile flight with no scheduled commands.
+
+    Without its goals a pure viewpoint case would be complete at once, so it flies as a Total cruise instead.
+    """
     scenario = deepcopy(scenario)
     full = scenario.get('base_steps')
     if full is None or full <= base_steps:
         return scenario  # Historical fixed-budget plans are rejected by the runner with its own message.
     scenario.update(commands=[], base_steps=base_steps)
+    scenario.pop('coverage_required', None)
     return scenario
 
 
@@ -147,6 +151,10 @@ class BatchSearchRunner(NativeFlightRunner):
             teacher = Path(self.runtime_args[self.runtime_args.index('--bc-dagger-teacher-config') + 1])
             for path in (teacher, teacher.with_name('teacher_experiment.json')):
                 model_files[str(path)] = file_hash(path)
+        # Viewpoint cases need their scene's table: checked before Isaac starts, against the loaded scene once it has.
+        from interface.isaac.isaac_bc_search import batch_viewpoint_table
+
+        table = batch_viewpoint_table(config, [{'scenarios': scenarios}])
         cases, plans, directories, stores = [], [], [], []
         for directory, parameters in trials:
             directory = Path(directory).resolve()
@@ -156,12 +164,14 @@ class BatchSearchRunner(NativeFlightRunner):
             if any('base_steps' not in scenario for scenario in plan['scenarios']):
                 raise ValueError('GPU BC batches require base-budget cases; choose process for historical fixed budgets')
             plans.append(plan)
-            store = CaseCheckpoint(directory / 'workers', {'backend': 'gpu_tensor_batch_v2',
+            batch_identity = {'backend': 'gpu_tensor_batch_v2',
                 'config': config, 'runtime_args': self.runtime_args, 'limits': self.settings['limits'],
                 'native_runtime': self.native_runtime_identity(), 'model_files': model_files,
                 'cases': [{'parameters': parameters, 'scenario': scenario}
-                                                    for scenario in scenarios]},
-                resume=self.settings.get('resume', False))
+                                                    for scenario in scenarios]}
+            if table is not None:   # only viewpoint batches, so earlier identities are unchanged
+                batch_identity['viewpoint_table'] = table['table_sha256']
+            store = CaseCheckpoint(directory / 'workers', batch_identity, resume=self.settings.get('resume', False))
             stores.append(store)
             atomic_json(directory / 'experiment.json', plan)
             for index, scenario in enumerate(scenarios):
@@ -262,6 +272,10 @@ def validate_batch_capabilities(config, arguments=(), *, mission=None):
         raise ValueError('GPU BC batches require headless flights without capture or solar dynamics')
     if config.get('u2_handoff'):
         raise ValueError('GPU BC batches do not support U2 handoff; choose the process flight backend')
+    if config.get('region_history_enabled'):
+        raise ValueError('GPU BC batches do not record eight-region history; choose the process flight backend')
+    if config.get('inspection_mode') == 'segment_total_nbv':
+        raise ValueError('GPU BC batches use exported viewpoint goals; component checks use the process backend')
     for source in (config, config.get('mission', {}), mission):
         if source is None:
             continue

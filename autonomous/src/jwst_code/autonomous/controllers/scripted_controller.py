@@ -67,7 +67,8 @@ class ScriptedFlightController:
         self, observation: torch.Tensor, navigation_goal: torch.Tensor | None = None,
         pointing_direction: torch.Tensor | None = None, inspection_enabled: torch.Tensor | bool | None = None,
         flight_phase: torch.Tensor | None = None, orbit_normal: torch.Tensor | None = None,
-        hover_position_m: torch.Tensor | None = None,
+        hover_position_m: torch.Tensor | None = None, region_mode: torch.Tensor | None = None,
+        target_attitude_valid: torch.Tensor | None = None, target_attitude: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Return (N, 6) normalized world-frame force XYZ followed by torque XYZ.
 
@@ -76,6 +77,8 @@ class ScriptedFlightController:
         camera sightline. Both guidance vectors use world axes and accept (3,) or (N, 3).
         inspection_enabled comes from the environment's authoritative phase; None disables inspection motion.
         hover_position_m is a fixed target-relative position in metres, used only in the HOVER phase.
+        The viewpoint guidance keys (region_mode, target_attitude_valid, target_attitude) are read by
+        GuidedScriptedFlightController and BC; the Total Scripted law accepts and ignores them.
         """
         # Validate the policy input and turn a single observation into a batch.
         if not torch.is_tensor(observation):
@@ -491,16 +494,19 @@ class ScriptedFlightController:
     # ====================================================================================================
     @staticmethod
     def _inspection_mask(
-        observation: torch.Tensor, inspection_enabled: torch.Tensor | bool | None,
+        observation: torch.Tensor, inspection_enabled: torch.Tensor | bool | None, name: str = "inspection_enabled",
     ) -> torch.Tensor:
-        """Normalize the environment-owned inspection flag to (N,); None means no inspection motion."""
+        """Normalize an environment-owned row flag (inspection, region mode, valid attitude) to (N,).
+
+        None selects no row, which for the inspection flag means no inspection motion.
+        """
         if inspection_enabled is None:
             return torch.zeros(observation.shape[0], dtype=torch.bool, device=observation.device)
         result = torch.as_tensor(inspection_enabled, dtype=torch.bool, device=observation.device)
         if result.ndim == 0:
             result = result.expand(observation.shape[0])
         if tuple(result.shape) != (observation.shape[0],):
-            raise ValueError("inspection_enabled must be scalar or have shape (N,)")
+            raise ValueError(f"{name} must be scalar or have shape (N,)")
         return result
 
     @staticmethod

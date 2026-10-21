@@ -13,13 +13,14 @@ import math
 import torch
 
 from autonomous.environment.definitions import (
-    ACTION_SIZE, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, MAX_EPISODE_STEPS, OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY,
-    OBS_POSITION, PHASE_NAMES, FreeFlyerConfig, Maneuver, MissionEvaluation, MissionPhase, MissionProgress,
-    TargetRelativeState, TerminationCode, build_telemetry,
+    ACTION_SIZE, HOVER_SUPERSEDING_COMMANDS, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, MAX_EPISODE_STEPS,
+    OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY, OBS_POSITION, OBS_QUATERNION, PHASE_NAMES, FreeFlyerConfig, Maneuver,
+    MissionEvaluation, MissionPhase, MissionProgress, TargetRelativeState, TerminationCode, build_telemetry,
 )
 from autonomous.environment.flight_math import (
     applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
-    orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, sample_directions_in_cone,
+    orbit_plane_normal, relative_motion_geometry, rotate_vectors_xyzw, rotation_matrix_to_quaternion_xyzw,
+    sample_directions_in_cone,
 )
 from autonomous.environment.nbv_planner import NBVPlanner
 from autonomous.environment.segment_nbv_planner import (
@@ -27,6 +28,7 @@ from autonomous.environment.segment_nbv_planner import (
 )
 from autonomous.environment.regional_inspection import RegionalInspection, normalize_history_command
 from autonomous.environment.surface_survey import REGION_COLUMNS, SurfaceSurvey, TensorSurfaceSurvey
+from autonomous.environment.viewpoint_goals import ViewpointGoals, idle_viewpoint_telemetry
 from autonomous.environment.parameter_settings import parameter_rows
 from autonomous.environment.task_rules import (
     FLIGHT_COMMAND_PHASES, HOVER_POSITION_TOLERANCE_M,
@@ -52,8 +54,14 @@ class InspectionEnvironment:
         self, cfg: FreeFlyerConfig, num_envs: int = 1, device: str | torch.device = "cpu",
         *, visual_target_relative_m: tuple[float, float, float] = (0, 0, 0),
         survey_geometry=None, runtime_config=None, tensor_survey=False, regional_geometry_factory=None,
+        regional_commands=True, viewpoint_camera=None,
     ) -> None:
-        """Allocate task arrays; reset() selects the initial state and navigation goal."""
+        """Allocate task arrays; reset() selects the initial state and navigation goal.
+
+        ``regional_commands=False`` keeps optional eight-region history passive: no component task or toggle.
+        ``viewpoint_camera`` ({"camera_rotation": (3, 3) optical-to-body, "camera_offset_m": (3,)}) enables the
+        batched exported viewpoint goals of learning flights; live single flights use inspection_task instead.
+        """
         self.mission_cfg = cfg
         self._tensor_survey = tensor_survey
         self.step_dt = cfg.dt_s
@@ -105,7 +113,8 @@ class InspectionEnvironment:
                                    else SurfaceSurvey(survey_geometry, cfg, num_envs))
         if cfg.inspection_mode == "segment_total_nbv" and tensor_survey:
             raise ValueError("Segment NBV is not yet qualified for batched BC search")
-        self.regional = RegionalInspection(cfg, num_envs, None if tensor_survey else regional_geometry_factory)
+        self.regional = RegionalInspection(cfg, num_envs, None if tensor_survey else regional_geometry_factory,
+                                           commands=regional_commands)
 
         # Each accepted retreat gets an identity. The latest completion stays true until another retreat starts;
         # completed_count preserves all prior retreats. Event flags describe only one evaluated control step.
@@ -137,6 +146,15 @@ class InspectionEnvironment:
         self._close_up_refused_event = torch.zeros_like(self._close_up_active)
         self._close_up_fuel_refused_event = torch.zeros_like(self._close_up_active)
         self._close_up_fuel_needed_kg = torch.zeros(num_envs, dtype=torch.float64, device=self.device)
+        # A Continue/Abort that replaced a pending Hover on this step (user interrupt), and which command did.
+        self._hover_superseded_event = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
+        self._hover_superseded_command = torch.zeros(num_envs, dtype=torch.long, device=self.device)
+        # Exported viewpoint goals (batched learning flights only) and the pole-cap rows of the latest inputs.
+        if viewpoint_camera is not None and self.regional.available:
+            raise ValueError("Live single-vehicle flights use inspection_task; viewpoint goals are for batched flights")
+        self.viewpoint_goals = (None if viewpoint_camera is None
+                                else ViewpointGoals(viewpoint_camera, num_envs, self.device))
+        self._attitude_polar_cap = torch.zeros(num_envs, dtype=torch.bool, device=self.device)
 
         # Normalized commands and their delayed, actually applied values: (N, 6).
         self._commanded_actions = torch.zeros(self.num_envs, ACTION_SIZE, device=self.device)
@@ -246,6 +264,8 @@ class InspectionEnvironment:
         self._close_up_active[env_ids] = False
         self._close_up_hold_steps[env_ids] = 0
         self._close_up_fuel_needed_kg[env_ids] = 0
+        if self.viewpoint_goals is not None:
+            self.viewpoint_goals.reset(env_ids)
         self._episode_id[env_ids] += 1
         self._episode_seed[env_ids] = int(seed)
         self.step_count[env_ids] = 0
@@ -253,6 +273,7 @@ class InspectionEnvironment:
             self._abort_id, self._abort_completed_count, self._abort_succeeded, self._abort_event,
             self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
             self._had_violation, self._departure_tangent, self._orbit_normal, self._hover_position_m,
+            self._hover_superseded_event, self._hover_superseded_command, self._attitude_polar_cap,
         ):
             history[env_ids] = 0
         self._pending_maneuver[env_ids] = int(Maneuver.NONE)
@@ -353,6 +374,9 @@ class InspectionEnvironment:
             points = torch.as_tensor(points, dtype=state.position_m.dtype, device=self.device)
             points = points - rotate_vectors_xyzw(state.quaternion_xyzw, offset)
             target = torch.where(mask[:, None], points, target)
+        elif self.viewpoint_goals is not None:
+            target = self.viewpoint_goals.pointing_target(target, state.position_m.dtype, state.quaternion_xyzw,
+                                                          self._phase)
         return direction_to_target(state.position_m, target)
 
     def compute_camera_pointing(
@@ -368,6 +392,8 @@ class InspectionEnvironment:
         """Attach current maneuver, navigation and pointing inputs without changing the supplied observation.
 
         This is the control boundary, so ground commands whose uplink delay has elapsed are delivered first.
+        region_mode, target_attitude_valid and target_attitude (XYZW, observation dtype) describe the optional
+        regional or exported-viewpoint attitude; Total rows carry False, False and the identity quaternion.
         """
         if self._command_queue:
             self._deliver_due_commands(state, self._last_evaluated_step_id)
@@ -384,6 +410,10 @@ class InspectionEnvironment:
                 self._phase if self._tensor_survey else self._phase.detach().cpu().numpy())
             mask = torch.as_tensor(active, device=self.device)
             navigation[mask] = torch.as_tensor(directions, dtype=navigation.dtype, device=self.device)[mask]
+        elif self.viewpoint_goals is not None:
+            radial = state.position_m / state.position_m.norm(dim=1, keepdim=True).clamp_min(1e-9)
+            navigation = self.viewpoint_goals.navigation(navigation, radial, self._phase)
+        region_mode, target_valid, target_attitude = self._target_attitude_inputs(observation)
         return {
             "observation": observation,
             "navigation_goal": navigation,
@@ -392,7 +422,46 @@ class InspectionEnvironment:
             "flight_phase": self._phase.detach().clone(),
             "orbit_normal": self._orbit_normal.detach().clone(),
             "hover_position_m": self._hover_position_m.detach().clone(),
+            "region_mode": region_mode,
+            "target_attitude_valid": target_valid,
+            "target_attitude": target_attitude,
         }
+
+    def _target_attitude_inputs(self, observation: torch.Tensor):
+        """Return region mode, target-attitude validity (N,) and target body quaternions (N, 4) for controllers.
+
+        Position and attitude are read from the supplied observation exactly as the regional controller reads
+        them. Live regional rows reuse the planner's attitude guidance (the same call the Segment controller
+        makes); batched viewpoint goals use the tensor solver and also refresh attitude_polar_cap.
+        """
+        region_mode = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        valid = region_mode.clone()
+        target = observation.new_zeros((self.num_envs, 4))
+        target[:, 3] = 1
+        self._attitude_polar_cap = region_mode.clone()
+        planner = self.segment_planner
+        if planner is not None:
+            region_mode = torch.tensor(planner.active, dtype=torch.bool, device=self.device)
+            if planner.active.any():
+                position = observation[:, OBS_POSITION] * self.mission_cfg.max_range_m
+                raw = observation[:, OBS_QUATERNION]
+                current = raw / torch.linalg.norm(raw, dim=1, keepdim=True).clamp_min(1e-12)
+                active, rotations = planner.attitude_guidance(
+                    position.detach().cpu().numpy(), self._phase.detach().cpu().numpy(), current.detach().cpu().numpy())
+                valid = torch.tensor(active, dtype=torch.bool, device=self.device)
+                if active.any():
+                    rotation = torch.as_tensor(rotations[active], dtype=observation.dtype, device=self.device)
+                    target[valid] = rotation_matrix_to_quaternion_xyzw(rotation)
+        elif self.viewpoint_goals is not None:
+            region_mode = self.viewpoint_goals.active.clone()
+            valid, target, self._attitude_polar_cap = self.viewpoint_goals.target_attitude(
+                observation, self._phase, self.mission_cfg.max_range_m)
+        return region_mode, valid, target
+
+    @property
+    def attitude_polar_cap(self) -> torch.Tensor:
+        """(N,) rows whose latest viewpoint target attitude used the pole-cap roll correction (batch only)."""
+        return self._attitude_polar_cap.clone()
 
     # ====================================================================================================
     # USER MANEUVERS: VALIDATE AT THE CURRENT PHYSICAL CONTROL BOUNDARY
@@ -408,8 +477,9 @@ class InspectionEnvironment:
 
     def _apply_inspection_task(self, parameters, state, *, episode_id=None):
         """Apply one task atomically to the live single-vehicle flight, without resetting coverage or physics."""
-        if not self.regional.available:
-            return {"accepted": False, "reason": "Regional switching requires a supported single Scripted flight"}
+        if not self.regional.commands_available:
+            return {"accepted": False,
+                    "reason": "Regional switching requires a supported single flight whose controller follows tasks"}
         if (int(self._phase[0]) not in (MissionPhase.INSPECT, MissionPhase.HOVER)
                 or self._recovery_state in ("retreat", "return") or self._close_up_active[0]
                 or self._propellant_reserve[0] or self._manual_control
@@ -439,7 +509,8 @@ class InspectionEnvironment:
 
     def _apply_region_history(self, parameters, state, *, episode_id=None):
         """Toggle passive historical observation without changing the current task or physical state."""
-        if (not self.regional.available or int(self._phase[0]) not in (MissionPhase.INSPECT, MissionPhase.HOVER)
+        if (not self.regional.commands_available
+                or int(self._phase[0]) not in (MissionPhase.INSPECT, MissionPhase.HOVER)
                 or self._recovery_state in ("retreat", "return") or self._close_up_active[0]
                 or self._propellant_reserve[0] or self._manual_control
                 or episode_id is not None and int(self._episode_id[0]) != episode_id):
@@ -532,6 +603,7 @@ class InspectionEnvironment:
                         "reason": "Propellant reserve reached: the inspector is retreating to the holding orbit"}
         if env_mask is None and not eligible.any():
             return {"accepted": False, "command": command, "reason": "Flight state changed or command unavailable"}
+        hover_pending = self._pending_maneuver == int(Maneuver.HOVER)
         if command == "abort":
             self._begin_abort(eligible, state.position_m, state.linear_velocity_mps)
         elif command == "return_to_inspect":
@@ -551,6 +623,12 @@ class InspectionEnvironment:
                 if env_mask is None and not eligible.any():
                     return {"accepted": False, "command": command,
                             "reason": "Inspection task is complete; apply a new component task to continue"}
+            if self.viewpoint_goals is not None:
+                # Batch twin of the completed task: only resume_total or a new viewpoint leaves this Hover.
+                eligible &= ~self.viewpoint_goals.final_completed()
+                if env_mask is None and not eligible.any():
+                    return {"accepted": False, "command": command,
+                            "reason": "Viewpoint goal is complete; request a new goal or resume Total inspection"}
             self._pending_maneuver[eligible] = int(Maneuver.HOVER_INSPECT)
             self._hover_position_m[eligible] = 0
             self._phase[eligible] = int(MissionPhase.INSPECT)
@@ -564,7 +642,65 @@ class InspectionEnvironment:
                 return {"accepted": False, "command": command,
                         "reason": "The straight path to the close-up point would pass inside the keep-out margin"}
             eligible &= ~refused
+        if command in HOVER_SUPERSEDING_COMMANDS:
+            # A user Continue/Abort replacing an unsettled Hover; internal retreats are not interrupts.
+            superseded = eligible & hover_pending & (self._pending_maneuver != int(Maneuver.HOVER))
+            self._hover_superseded_event |= superseded
+            self._hover_superseded_command = torch.where(
+                superseded, HOVER_SUPERSEDING_COMMANDS.index(command) + 1, self._hover_superseded_command)
         return {"accepted": eligible if env_mask is not None else True, "command": command}
+
+    # ====================================================================================================
+    # EXPORTED VIEWPOINT GOALS (BATCHED LEARNING FLIGHTS)
+    # ====================================================================================================
+    def request_viewpoint_goal(
+        self, state: TargetRelativeState, direction, aim_point_m, optical_up=None, *, final, viewpoint_id=None,
+        env_mask,
+    ) -> dict[str, Any]:
+        """Give addressed automatic Inspect/Hover rows a new exported view goal; Hover rows continue toward it.
+
+        direction (N, 3) is the goal's shell direction (the goal sits at direction x standoff_m), aim_point_m (N, 3)
+        the target-local aim point and optical_up (N, 3) the calibrated camera up at that view; None derives it like
+        the planner's candidate rotation. final and viewpoint_id are scalars or (N,) tensors. The environment never
+        starts a Hover for a goal: the caller decides after viewpoint_completed_event. Returns {"accepted": (N,)}.
+        """
+        eligible = self._viewpoint_rows(env_mask)
+        eligible = self.viewpoint_goals.assign(eligible, direction, aim_point_m, optical_up, final, viewpoint_id,
+                                               self.mission_cfg.standoff_m)
+        hovering = eligible & (self._phase == MissionPhase.HOVER)
+        self._apply_flight_command("continue_inspection", state, env_mask=hovering)
+        return {"accepted": eligible}
+
+    def clear_viewpoint_goal(self, state: TargetRelativeState, *, env_mask) -> dict[str, Any]:
+        """Return addressed automatic Inspect/Hover rows to Total NBV; the batch twin of inspection_task total_nbv.
+
+        Active goals are released (an unfinished one records viewpoint_superseded_event) and their Total goal is
+        reselected from the current radial direction; Hover rows then continue. Returns {"accepted": (N,)}.
+        """
+        eligible = self._viewpoint_rows(env_mask)
+        released = self.viewpoint_goals.release(eligible)
+        radial = state.position_m / state.position_m.norm(dim=1, keepdim=True).clamp_min(1e-9)
+        # Reselect every row, then keep only released rows' goals: rows are independent, and no host sync is needed.
+        goal_index, goal_direction = self.planner.goal_index.clone(), self.planner.goal_direction.clone()
+        self.planner.select_and_lock_goal(torch.arange(self.num_envs, device=self.device), radial, self._covered)
+        self.planner.goal_index.copy_(torch.where(released, self.planner.goal_index, goal_index))
+        self.planner.goal_direction.copy_(torch.where(released[:, None], self.planner.goal_direction, goal_direction))
+        hovering = eligible & (self._phase == MissionPhase.HOVER)
+        self._apply_flight_command("continue_inspection", state, env_mask=hovering)
+        return {"accepted": eligible}
+
+    def _viewpoint_rows(self, env_mask) -> torch.Tensor:
+        """Rows that may change goals now: addressed, automatic Inspect/Hover, without close-up or reserve."""
+        if self.viewpoint_goals is None:
+            raise ValueError("Viewpoint goals require an environment built with viewpoint_camera")
+        if self.mission_cfg.command_delay_steps > 0:
+            raise ValueError("Viewpoint goals currently require zero command delay")
+        if (not torch.is_tensor(env_mask) or env_mask.dtype != torch.bool or env_mask.shape != (self.num_envs,)):
+            raise ValueError("Viewpoint goals require an (N,) boolean env_mask")
+        rows = env_mask.to(self.device) & ((self._phase == MissionPhase.INSPECT) | (self._phase == MissionPhase.HOVER))
+        if self._recovery_state in ("retreat", "return") or self._manual_control:
+            rows = torch.zeros_like(rows)
+        return rows & ~self._close_up_active & ~self._propellant_reserve
 
     # ====================================================================================================
     # CLOSE-UP INSPECTION (C.4)
@@ -687,7 +823,7 @@ class InspectionEnvironment:
                 and self.segment_planner.status[index] == "completed"
                 and "continue_inspection" in commands):
             commands.remove("continue_inspection")
-        if (self.regional.available and phase in {"inspect", "hover"}
+        if (self.regional.commands_available and phase in {"inspect", "hover"}
                 and self._recovery_state not in {"retreat", "return"} and not self._close_up_active[index]
                 and not self._propellant_reserve[index] and not self._manual_control):
             commands.extend(("inspection_task", "region_history"))
@@ -936,11 +1072,13 @@ class InspectionEnvironment:
             unique_coverage_fraction=unique_coverage_fraction, cycle_completed=cycle_completed,
         )
         self._update_surface_survey(state, unique_coverage_fraction, evaluation.terminated)
+        self._update_viewpoint_goals(state, metrics["camera_aligned"], evaluation.terminated)
         self._update_coverage_cycles(radial_direction, cycle_completed)
         for event in (
             self._abort_event, self._return_event, self._maneuver_completed_events, self._maneuver_failed_events,
             self._close_up_started_event, self._close_up_completed_event, self._close_up_aborted_event,
             self._close_up_refused_event, self._close_up_fuel_refused_event,
+            self._hover_superseded_event, self._hover_superseded_command,
         ):
             event.zero_()
 
@@ -968,8 +1106,11 @@ class InspectionEnvironment:
             "_propellant_reserve", "_propellant_reserve_event", "_propellant_reserve_stop",
             "_close_up_active", "_close_up_hold_steps", "_close_up_trigger_step",
             "_close_up_started_event", "_close_up_completed_event", "_close_up_aborted_event",
-            "_close_up_refused_event", "_close_up_fuel_refused_event", "_close_up_fuel_needed_kg")),
+            "_close_up_refused_event", "_close_up_fuel_refused_event", "_close_up_fuel_needed_kg",
+            "_hover_superseded_event", "_hover_superseded_command")),
             (self.planner, ("goal_direction", "goal_index", "goal_reached_event", "_patrol_active", "_patrol_covered"))]
+        if self.viewpoint_goals is not None:
+            groups.append((self.viewpoint_goals, ViewpointGoals.EPISODE_FIELDS))
         if self.surface_survey is not None:
             if not self._tensor_survey:
                 raise ValueError("Active-row stepping requires the explicit tensor survey backend")
@@ -1053,6 +1194,22 @@ class InspectionEnvironment:
         if not self._manual_control and bool(hover.any()):
             self._apply_flight_command("hover", state, env_mask=hover)
 
+    def _update_viewpoint_goals(self, state, aligned, terminated) -> None:
+        """Advance exported goals after scoring and record their jsonl fields on every row of every flight.
+
+        As for regional tasks, the completion step itself is still recorded in INSPECT. The 1 s cadence is the
+        survey's measurement step when a survey exists. No Hover starts here: batch callers schedule it.
+        """
+        goals = self.viewpoint_goals
+        if goals is None:
+            self._last_telemetry.update(idle_viewpoint_telemetry(self.num_envs, self.device))
+            return
+        measured = (torch.ones_like(aligned) if self.surface_survey is None
+                    else torch.as_tensor(self.surface_survey.last_measured, dtype=torch.bool, device=self.device))
+        self._last_telemetry.update(goals.update(
+            state.position_m, state.quaternion_xyzw, self._phase, aligned, measured, terminated,
+            self.mission_cfg.standoff_m, self.step_dt))
+
     def _advance_task_state(
         self, position_m: torch.Tensor, linear_velocity_mps: torch.Tensor,
     ) -> tuple[
@@ -1097,7 +1254,9 @@ class InspectionEnvironment:
             self._advance_maneuver(position_m, range_m, radial_direction, radial_velocity_mps, evaluation)
         evaluation.phase = self._phase
         if self.segment_planner is None or not self.segment_planner.active.any():
-            self.planner.update_locked_goal(radial_direction, self._covered, self._phase)
+            # Exported viewpoint rows keep their Total goal locked until the goal is released.
+            exclude = None if self.viewpoint_goals is None else self.viewpoint_goals.active
+            self.planner.update_locked_goal(radial_direction, self._covered, self._phase, exclude=exclude)
         return range_m, speed_mps, radial_direction, radial_velocity_mps, corridor_angle_deg, progress, evaluation
 
     def _apply_interactive_safety(self, evaluation: MissionEvaluation) -> None:
@@ -1181,7 +1340,8 @@ class InspectionEnvironment:
     ) -> torch.Tensor:
         """Settle each pending request once from physical outcomes, and return the measured hover error.
 
-        Accepted replacement commands overwrite the pending request without failure. Pause/Stop do not evaluate
+        Accepted replacement commands overwrite the pending request without failure; a Continue/Abort replacing a
+        pending Hover is marked by hover_superseded_event (telemetry.jsonl). Pause/Stop do not evaluate
         another step. At the step limit, success on this final safe step wins; otherwise the pending request fails.
         Collision/range termination always fails. Nonterminal violations prevent success and retain safety penalties.
         """
@@ -1424,6 +1584,8 @@ class InspectionEnvironment:
             "propellant_reserve_active": self._propellant_reserve.clone(),
             "propellant_reserve_event": self._propellant_reserve_event.clone(),
             **self._close_up_telemetry(),
+            "hover_superseded_event": self._hover_superseded_event.clone(),
+            "hover_superseded_command": self._hover_superseded_command.clone(),
         }
 
     def _update_coverage_cycles(

@@ -1,7 +1,9 @@
 """Save dense, pre-action expert examples separately from flight CSVs and load verified episode shards.
 
 A shard row stores the policy inputs of one control step (observation, phase and planner guidance) with the
-teacher's clean command; the feature frame is derived from those inputs at load and flight time.
+teacher's clean command; the feature frame is derived from those inputs at load and flight time. A per-row
+``polar_cap`` flag marks viewpoint rows whose target attitude depends on the current attitude (the planner's pole
+cap); only relabelling reads it. Shards and manifests recorded before inputs v2 load as Total rows.
 """
 from __future__ import annotations
 
@@ -18,7 +20,8 @@ import torch
 from autonomous.evaluation.artifact_io import atomic_json
 
 from autonomous.behavior_cloning.bc_model import (
-    INPUT_SCHEMA, INPUT_SIZE, FeatureEncoder, contract_hash, mission_contract,
+    INPUT_SCHEMA, INPUT_SIZE, TOTAL_GUIDANCE_INPUTS, V1_INPUT_SCHEMA, V1_INPUT_SIZE, FeatureEncoder, contract_hash,
+    mission_contract,
 )
 
 
@@ -28,6 +31,12 @@ DATASET_SCHEMA = "jwst-bc-demonstrations-v3"
 LEGACY_SCHEMAS = ("jwst-bc-demonstrations-v1", "jwst-bc-demonstrations-v2")
 LEGACY_FEATURE_SCHEMA, LEGACY_FRAME_SIZE, LEGACY_ACTION_COLUMNS = "jwst-bc-state-history-v1", 44, 6
 IDENTITY_KEYS = ("contract_hash", "teacher", "input_schema", "planning_parameters", "admission_policy")
+
+
+def upgrade_v1_inputs(rows):
+    """(N, 38) inputs recorded before viewpoint guidance -> (N, INPUT_SIZE) Total rows."""
+    guidance = np.asarray(TOTAL_GUIDANCE_INPUTS, dtype=rows.dtype)
+    return np.concatenate((rows, np.broadcast_to(guidance, (len(rows), len(guidance)))), axis=1)
 
 
 def merge_demonstration_batches(sources, output, *, resume=False):
@@ -105,10 +114,15 @@ class DemonstrationWriter:
         """Start a new contiguous shard."""
         if self.current is not None:
             raise RuntimeError("Finish the current BC episode first")
-        self.current = {"episode": episode, "seed": seed, "inputs": [], "actions": [], "phases": [], "steps": []}
+        self.current = {"episode": episode, "seed": seed, "inputs": [], "actions": [], "phases": [], "steps": [],
+                        "polar_cap": []}
 
-    def before_action(self, episode: int, seed: int, step: int, inputs: dict, action: torch.Tensor) -> None:
-        """Copy the policy inputs and the teacher's command before physics; commit after that step succeeds."""
+    def before_action(self, episode: int, seed: int, step: int, inputs: dict, action: torch.Tensor, *,
+                      polar_cap=False) -> None:
+        """Copy the policy inputs and the teacher's command before physics; commit after that step succeeds.
+
+        ``polar_cap`` is the environment's pole-cap flag of this row (``attitude_polar_cap``); False when absent.
+        """
         if self.current is None or self.pending is not None:
             raise RuntimeError("BC sample lifecycle mismatch")
         if (episode, seed) != (self.current["episode"], self.current["seed"]) or step != len(self.current["steps"]):
@@ -120,21 +134,23 @@ class DemonstrationWriter:
             raise ValueError("Teacher actions must be finite normalized six-axis commands")
         self.pending = (packed[0].cpu().numpy().astype(np.float32, copy=True),
                         action[0].detach().cpu().numpy().astype(np.float32, copy=True),
-                        int(torch.as_tensor(inputs["flight_phase"]).reshape(-1)[0]), step)
+                        int(torch.as_tensor(inputs["flight_phase"]).reshape(-1)[0]), step,
+                        bool(torch.as_tensor(polar_cap).reshape(-1)[0]))
 
     def after_step(self, step: int) -> None:
         """Commit the pre-action pair after the corresponding physical step completes."""
         if self.pending is None or self.pending[3] + 1 != step:
             raise ValueError("BC sample does not match completed physics step")
-        for key, value in zip(("inputs", "actions", "phases", "steps"), self.pending, strict=True):
+        for key, value in zip(("inputs", "actions", "phases", "steps", "polar_cap"), self.pending, strict=True):
             self.current[key].append(value)
         self.pending = None
 
-    def append_encoded_block(self, *, inputs, actions, phases, steps) -> None:
+    def append_encoded_block(self, *, inputs, actions, phases, steps, polar_cap=None) -> None:
         """Commit an owned CPU block packed on device, after every represented physics step succeeded.
 
         The batch loop owns device batching; this writer still owns shard shape, step continuity and admission.
-        Mixing scalar pending samples with the block interface within an episode is rejected.
+        Mixing scalar pending samples with the block interface within an episode is rejected. ``polar_cap`` holds
+        one bool per row (the environment's ``attitude_polar_cap``); None means no row is in the pole cap.
         """
         if self.current is None or self.pending is not None:
             raise RuntimeError("BC encoded block lifecycle mismatch")
@@ -142,10 +158,12 @@ class DemonstrationWriter:
                   "actions": np.asarray(actions, dtype=np.float32),
                   "phases": np.asarray(phases), "steps": np.asarray(steps)}
         count = len(arrays["steps"])
+        arrays["polar_cap"] = np.zeros(count, dtype=bool) if polar_cap is None else np.asarray(polar_cap)
         expected_start = len(self.current["steps"])
         if (arrays["inputs"].shape != (count, INPUT_SIZE)
                 or arrays["actions"].shape != (count, 6)
                 or arrays["phases"].shape != (count,)
+                or arrays["polar_cap"].shape != (count,) or arrays["polar_cap"].dtype != bool
                 or not np.array_equal(arrays["steps"], np.arange(expected_start, expected_start + count))):
             raise ValueError("Invalid encoded demonstration block shape or step sequence")
         if (not all(np.isfinite(value).all() for value in arrays.values())
@@ -169,7 +187,8 @@ class DemonstrationWriter:
         with temporary.open("wb") as handle:
             np.savez_compressed(handle, inputs=inputs, actions=actions,
                                 phases=np.asarray(current["phases"], dtype=np.int64),
-                                steps=np.asarray(current["steps"], dtype=np.int64))
+                                steps=np.asarray(current["steps"], dtype=np.int64),
+                                polar_cap=np.asarray(current["polar_cap"], dtype=bool).reshape(-1))
         temporary.replace(target)
         admission = assessment.get("demonstration", {})
         dagger = self.manifest["admission_policy"] == "dagger_samples"
@@ -201,30 +220,36 @@ class DemonstrationWriter:
         atomic_json(self.directory / "manifest.json", self.manifest, nonfinite="error", sort_keys=True)
 
 
-def stored_input_layout(manifest) -> tuple[str, int, slice]:
-    """Return the shard array name, its row width and the columns holding the policy inputs for this manifest."""
+def stored_input_layout(manifest) -> tuple[str, int, slice, bool]:
+    """Return the shard array name, its row width, the columns holding the policy inputs for this manifest and
+    whether those are v1 inputs to upgrade. Dispatch is by the manifest's schemas, never by width: v2 inputs and
+    the earlier causal-window frames are both 44 values wide."""
     schema = manifest.get("schema")
     if schema == DATASET_SCHEMA:
-        if manifest.get("input_schema") != INPUT_SCHEMA or manifest.get("input_size") != INPUT_SIZE:
-            raise ValueError("Invalid dataset input dimensions")
-        return "inputs", INPUT_SIZE, slice(None)
+        layout = (manifest.get("input_schema"), manifest.get("input_size"))
+        if layout == (INPUT_SCHEMA, INPUT_SIZE):
+            return "inputs", INPUT_SIZE, slice(None), False
+        if layout == (V1_INPUT_SCHEMA, V1_INPUT_SIZE):
+            return "inputs", V1_INPUT_SIZE, slice(None), True
+        raise ValueError("Invalid dataset input dimensions")
     if schema in LEGACY_SCHEMAS:
         history = manifest.get("history_steps")
         if (manifest.get("feature_schema") != LEGACY_FEATURE_SCHEMA or manifest.get("frame_size") != LEGACY_FRAME_SIZE
                 or type(history) is not int or not 1 <= history <= 32):
             raise ValueError("Invalid dataset feature dimensions")
-        return "features", LEGACY_FRAME_SIZE * history, slice(-LEGACY_FRAME_SIZE, -LEGACY_ACTION_COLUMNS)
+        return "features", LEGACY_FRAME_SIZE * history, slice(-LEGACY_FRAME_SIZE, -LEGACY_ACTION_COLUMNS), True
     raise ValueError("Unsupported demonstration schema")
 
 
 def load_demonstrations(directory) -> tuple[dict, list[dict]]:
     """Load only completed qualified shards; verify hashes, shapes, finite values and contiguous control steps.
 
-    Every returned episode carries ``inputs`` (count, INPUT_SIZE) beside its actions, phases and steps.
+    Every returned episode carries ``inputs`` (count, INPUT_SIZE) and ``polar_cap`` (count,) bool beside its
+    actions, phases and steps; rows recorded before inputs v2 come back as Total rows without pole-cap flags.
     """
     root = Path(directory).expanduser().resolve(strict=True)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    array_name, width, columns = stored_input_layout(manifest)
+    array_name, width, columns, upgrade = stored_input_layout(manifest)
     if (manifest.get("schema") != "jwst-bc-demonstrations-v1"
             and manifest.get("admission_policy") not in (
                 "flight_qualification", "safe_demonstrations", "dagger_samples", "dagger_aggregate")):
@@ -256,9 +281,10 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
             raise ValueError("Episode shard must be a direct child of the dataset directory")
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
             raise ValueError(f"Episode shard hash mismatch: {path.name}")
+        count = entry["samples"]
         with np.load(path, allow_pickle=False) as data:
             arrays = {key: data[key].copy() for key in (array_name, "actions", "phases", "steps")}
-        count = entry["samples"]
+            polar = data["polar_cap"].copy() if "polar_cap" in data.files else np.zeros(max(count, 0), dtype=bool)
         if (count < 1 or arrays[array_name].shape != (count, width)
                 or arrays["actions"].shape != (count, 6)):
             raise ValueError("Invalid BC input/action shapes")
@@ -271,7 +297,11 @@ def load_demonstrations(directory) -> tuple[dict, list[dict]]:
             raise ValueError("Nonfinite/out-of-range BC data")
         if ((arrays["phases"] < 0) | (arrays["phases"] > 7)).any():
             raise ValueError("Invalid demonstration phase")
-        arrays["inputs"] = np.ascontiguousarray(arrays.pop(array_name)[:, columns])
+        if polar.shape != (count,) or polar.dtype != bool:
+            raise ValueError("Invalid demonstration pole-cap flags")
+        inputs = arrays.pop(array_name)[:, columns]
+        arrays["inputs"] = np.ascontiguousarray(upgrade_v1_inputs(inputs) if upgrade else inputs)
+        arrays["polar_cap"] = polar
         episodes.append({**entry, **arrays})
     if not episodes:
         raise ValueError("No qualified completed teacher episodes; inspect the flight assessments first")

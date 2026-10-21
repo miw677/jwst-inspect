@@ -17,6 +17,7 @@ import re
 from autonomous.behavior_cloning.flight_evaluation import candidate_rank, compare_teacher_cost, AcceptanceLimits
 from autonomous.behavior_cloning.flight_cases import (
     EXPERIMENT_SCHEMA,
+    SCENARIO_FAMILIES,
     scenario_suite,
     selected_scenarios,
     validate_episode_count,
@@ -35,7 +36,8 @@ from interface.group1.group1_inspector import PHYSICS_PROFILE, VALVE_MOMENT_ARM_
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # v9: search cases end on task completion and trials are scored by time and estimated impulse (compare_teacher_cost).
-SETTINGS_SCHEMA = "jwst-scripted-tuning-v9"
+# v10: nominal / maneuvers / viewpoint families; viewpoint cases pin the scene's exported viewpoint table.
+SETTINGS_SCHEMA = "jwst-scripted-tuning-v10"
 # Held-out validation flies the best few search candidates, not only the first. Each search trial sees one case per
 # family, so the single search winner is optimistic (2026-10-16 study: 0.754 in search, 0.880 when validated).
 VALIDATION_CANDIDATES = 5
@@ -43,7 +45,7 @@ VALIDATION_SCHEMA = "jwst-teacher-validation-v2"
 SETTINGS_FIELDS = frozenset({
     "schema", "base_config", "actuator_assumption", "physical_profile", "bounds", "limits",
     "budget", "startup_trials", "seed", "initial_parameters", "scenarios", "validation_scenarios",
-    "timeout_seconds", "search_batch_size",
+    "timeout_seconds", "search_batch_size", "viewpoint_table",
 })
 SIMPLE_PHYSICS_PROFILE = "simple-isotropic-v1"
 
@@ -75,6 +77,17 @@ def attitude_lever_arm_m(scene):
         return VALVE_MOMENT_ARM_M
     defaults = FreeFlyerConfig()
     return defaults.max_torque_nm / defaults.max_thrust_n
+
+
+def viewpoint_table_identity(config):
+    """The scene's exported viewpoint table as studies record it, {"scene_mode", "sha256"}; None without one.
+
+    Simple and Roman export no table; a JWST or Solar scene has one once its file was generated
+    (interface.group1.viewpoint_table owns the files). Every viewpoint case of the study carries its table_sha256.
+    """
+    from interface.group1.viewpoint_table import viewpoint_table_identity as scene_table_identity
+
+    return scene_table_identity(config.get("group1_scene_mode")) if config.get("scene") == "group1" else None
 
 
 def search_cases(scenarios):
@@ -136,11 +149,17 @@ def teacher_control_space(config, overrides=None):
 
 
 def example_settings(*, scene="group1", seed=20260904) -> dict:
-    """Build a teacher search with scene-specific speed, ideal force and torque ranges."""
+    """Build a teacher search with scene-specific speed, ideal force and torque ranges.
+
+    Every family is searched once (Stage 1 search shapes) and validated twice; scenes without an exported
+    viewpoint table fly the nominal and maneuvers families only.
+    """
     config = validate_config({"scene": scene, "controller": "scripted", "stream": False,
                               "capture": {"enabled": False}, "seed": seed, "episodes": 4,
                               "episode_length_steps": 12000})
     space = teacher_control_space(config)
+    table = viewpoint_table_identity(config)
+    families = [name for name in SCENARIO_FAMILIES if table or name != "viewpoint"]
     return {
         "schema": SETTINGS_SCHEMA, "base_config": config,
         "actuator_assumption": "Ideal independent world-axis force and torque; no nozzle or fuel constraints",
@@ -149,9 +168,11 @@ def example_settings(*, scene="group1", seed=20260904) -> dict:
         "limits": asdict(AcceptanceLimits.for_mission(mission_config(FreeFlyerConfig(), config))),
         "budget": 24, "startup_trials": initial_exploration_sets(24), "seed": seed,
         "initial_parameters": {},
-        "scenarios": search_cases(scenario_suite(seed, episode_steps=12000)),
-        "validation_scenarios": scenario_suite(seed + 100000, repetitions=2, episode_steps=12000),
-        "timeout_seconds": 7200, "search_batch_size": 1,
+        "scenarios": search_cases(scenario_suite(seed, episode_steps=12000, families=families,
+                                                 viewpoint_table=table, search=True)),
+        "validation_scenarios": scenario_suite(seed + 100000, repetitions=2, episode_steps=12000, families=families,
+                                               viewpoint_table=table),
+        "timeout_seconds": 7200, "search_batch_size": 1, "viewpoint_table": table,
     }
 
 
@@ -218,7 +239,27 @@ def validate_settings(raw: dict) -> dict:
     training_seeds = {scenario["seed"] for scenario in settings["scenarios"]}
     if training_seeds & {scenario["seed"] for scenario in settings["validation_scenarios"]}:
         raise ValueError("Validation initial-state seeds must be disjoint from tuning seeds")
+    _validate_viewpoint_table(settings, config)
     return settings
+
+
+def _validate_viewpoint_table(settings, config):
+    """Viewpoint cases fly the study's pinned table, which must still be the scene's current exported table."""
+    table = settings["viewpoint_table"]
+    cases = [scenario for key in ("scenarios", "validation_scenarios") for scenario in settings[key]
+             if "viewpoint_table" in scenario]
+    if table is None:
+        if cases:
+            raise ValueError("Viewpoint cases need the study's viewpoint_table")
+        return
+    if (not isinstance(table, dict) or set(table) != {"scene_mode", "sha256"}
+            or table["scene_mode"] != config.get("group1_scene_mode")):
+        raise ValueError("viewpoint_table must name this scene mode and its table sha256")
+    if viewpoint_table_identity(config) != table:
+        raise ValueError(f"The {table['scene_mode']} viewpoint table is missing or was regenerated; "
+                         "optimize a new teacher")
+    if any(scenario["viewpoint_table"] != table["sha256"] for scenario in cases):
+        raise ValueError("Every viewpoint case must carry the study's viewpoint table sha256")
 
 
 def optimization_settings(options):
@@ -238,10 +279,16 @@ def optimization_settings(options):
     settings["bounds"] = {name: [item["low"], item["high"]] for name, item in space.items()}
     # Starting values may differ from the scene defaults; the native plan always overrides linked UI fields.
     settings["initial_parameters"] = {name: item["value"] for name, item in space.items()}
+    table = viewpoint_table_identity(settings["base_config"]) if "viewpoint" in options["scenarios"] else None
+    if "viewpoint" in options["scenarios"] and table is None:
+        raise ValueError(f"The viewpoint family needs the scene's exported viewpoint table and the {options['scene']} "
+                         "scene has none; generate it with python -m interface.group1.viewpoint_table (JWST and "
+                         "Solar only) or leave viewpoint out")
+    settings["viewpoint_table"] = table
     settings["scenarios"] = search_cases(selected_scenarios(options["seed"], options["scenarios"],
-                                                            len(options["scenarios"]), episode_steps=options["steps"]))
-    settings["validation_scenarios"] = selected_scenarios(
-        options["seed"] + 100000, options["scenarios"], options["validation_episodes"], episode_steps=options["steps"])
+        len(options["scenarios"]), episode_steps=options["steps"], viewpoint_table=table, search=True))
+    settings["validation_scenarios"] = selected_scenarios(options["seed"] + 100000, options["scenarios"],
+        options["validation_episodes"], episode_steps=options["steps"], viewpoint_table=table)
     return settings
 
 
@@ -359,12 +406,10 @@ def _run_study(settings, output, *, runner):
               "claim": "Best validated feasible search candidate; not a global optimum or hardware certification"}
     if qualified:
         atomic_json(output / "teacher_run_config.json", settings["base_config"])
-        for name, seed_offset, repetitions in (("teacher_experiment.json", 200000, 3),
-                                               ("evaluation_experiment.json", 300000, 2)):
-            atomic_json(output / name, validate_experiment({
-                "schema": EXPERIMENT_SCHEMA, "parameters": best["parameters"],
-                "scenarios": scenario_suite(settings["seed"] + seed_offset, repetitions=repetitions),
-            }))
+        # Later stages read only the exported parameters; the plan keeps the held-out cases they were validated on.
+        atomic_json(output / "teacher_experiment.json", validate_experiment({
+            "schema": EXPERIMENT_SCHEMA, "parameters": best["parameters"], "scenarios": settings["validation_scenarios"],
+        }))
         atomic_json(output / "acceptance_limits.json", settings["limits"])
     atomic_json(output / "result.json", result)
     return result

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict
 from itertools import combinations
 import hashlib
 import os
@@ -12,28 +13,28 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.workflow import (
-    ARTIFACT_FILES, FINISHED, STAGES, artifact_reference, verify_reference,
+    ARTIFACT_FILES, FINISHED, MODEL_CHECK_PURPOSES, STAGES, artifact_reference, verify_reference,
 )
-from autonomous.behavior_cloning.flight_cases import episode_count_plan
 from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
 from autonomous.behavior_cloning.automl_settings import training_space
+from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+from autonomous.behavior_cloning.p5_validate_flight import (
+    BC_FAMILIES, CAPABILITY_LABELS, REGION_CHECK_PREREQUISITES, REGION_CHECKS,
+)
 from interface import learning_results
 from interface.learning_requests import (
-    INTEGER_RANGES, SCENARIOS, SETTINGS, learning_base_config, prepare_learning_request,
+    INTEGER_RANGES, SCENARIOS, SETTINGS, STAGE_INPUTS, available_scenarios,
+    learning_base_config, learning_episode_plan, live_flight_config, prepare_learning_request,
+    segment_flight_available,
 )
 from interface.task_storage import TaskStorage, default_output_root
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from gpu.slurm_jobs import TERMINAL, clean_job_environment
 
 
-def assessment_allocations(names):
-    """Expose balanced per-policy counts from the worker's shared scenario-count contract."""
-    return episode_count_plan(names, "validate")
-
-
 def scenario_episode_previews():
     """Publish every selectable scenario set so browser ranges use the same rules as submissions."""
-    return {",".join(names): {stage: episode_count_plan(names, stage)
+    return {",".join(names): {stage: learning_episode_plan(names, stage)
                              for stage in ("collect", "dagger", "validate")}
             for count in range(1, len(SCENARIOS) + 1) for names in combinations(SCENARIOS, count)}
 
@@ -45,6 +46,134 @@ def learning_history_roots():
     return roots
 
 
+def learning_storages(root, *, layout="dashboard", history_roots=None):
+    """Registered result roots by key: the given output root first, then this account's history roots.
+
+    LearningTasks reads its history here, and the CLI reads the same roots before creating anything.
+    """
+    if history_roots is None:
+        history_roots = learning_history_roots()
+    current = TaskStorage(root, layout=layout, include_history=False)
+    storages = {_root_key(current): current}
+    for path in history_roots:
+        storage = TaskStorage(path, include_history=False)
+        storages.setdefault(_root_key(storage), storage)
+    return storages
+
+
+def _root_key(storage):
+    """Namespace result IDs by registered root, including rare cross-root ID collisions."""
+    return hashlib.sha256(str(storage.root).encode()).hexdigest()[:16]
+
+
+def owned_learning_records(storages):
+    """Yield (root key, storage, request path) of managed records this account owns in the registered roots."""
+    for key, storage in storages.items():
+        for path in storage.records("learning"):
+            if hasattr(os, "getuid") and path.stat().st_uid != os.getuid():
+                continue
+            yield key, storage, path
+
+
+def learning_records(storages, *, errors=None):
+    """Read every owned task's request and progress receipts, newest first, without Slurm or result readers.
+
+    Dashboard and CLI pass these to the time estimator as timing history, and the CLI's "latest" orders the
+    reusable results from them (the overview passes its tasks, which carry the same fields). An unreadable record
+    raises unless ``errors`` collects it for display.
+    """
+    records, problems = [], []
+    try:
+        for _key, _storage, path in owned_learning_records(storages):
+            try:
+                records.append({**read_json(path), **read_json(path.parent / "progress.json", {})})
+            except (OSError, ValueError, TypeError) as exc:
+                problems.append(f"{path.parent}: {exc}")
+    except (OSError, ValueError) as exc:
+        problems.append(str(exc))
+    if problems and errors is None:
+        raise ValueError("Cannot read learning history: " + "; ".join(problems))
+    if errors is not None:
+        errors.extend(problems)
+    return sorted(records, key=lambda record: record.get("created_at", 0), reverse=True)
+
+
+def learning_artifacts(storages, records, *, reference=artifact_reference, errors=None):
+    """Yield reusable artifacts in the Dashboard's order, whose "Use latest" takes the first one of a kind.
+
+    Results of the newest tasks come first (a model check's frozen model is skipped, so checking an older model
+    never makes it the next task's latest), then registered imports, then published model bundles.
+    """
+    errors = [] if errors is None else errors
+    seen = []
+    for record in records:
+        if record.get("purpose") in MODEL_CHECK_PURPOSES:
+            continue
+        for ref in [*record.get("artifacts", {}).values(),
+                    *(ref for stage in record.get("stage_artifacts", {}).values() for ref in stage.values())]:
+            if ref not in seen:
+                seen.append(ref)
+                yield deepcopy(ref)
+    for storage in storages.values():
+        for registry in storage.artifact_registries():
+            if registry.exists() and hasattr(os, "getuid") and registry.stat().st_uid != os.getuid():
+                continue
+            try:
+                registered = read_json(registry, [])
+            except (OSError, ValueError, TypeError) as exc:
+                errors.append(f"{registry}: {exc}")
+                continue
+            for ref in registered:
+                if ref not in seen:
+                    seen.append(ref)
+                    yield ref
+        for directory in storage.models():
+            try:
+                ref = reference("model", directory)
+                fresh = not any(item["kind"] == "model" and item["path"] == ref["path"] for item in seen)
+            except (OSError, ValueError, TypeError) as exc:
+                errors.append(f"{directory}: {exc}")
+                continue
+            if fresh:
+                seen.append(ref)
+                yield ref
+
+
+def latest_artifact(storages, kind, *, records=None):
+    """The newest reusable artifact of one kind, exactly as the Dashboard's "Use latest" picks it, or None.
+
+    ``records`` are learning_records(storages) when the caller already read them.
+    """
+    records = learning_records(storages) if records is None else records
+    return next((ref for ref in learning_artifacts(storages, records) if ref["kind"] == kind), None)
+
+
+def check_learning_resources(backend, prepared):
+    """Check a prepared request's time estimate against this account's GPU slices and Slurm limits; submit nothing.
+
+    LearningTasks.start and the CLI dry-run share this estimate-based pre-check. With automatic GPU preparation
+    each stage is its own batch job and its estimate must fit the batch partition, although the job is later sized
+    from that stage's measured GPU plan; otherwise (a manual limit or an existing allocation) one allocation spends
+    the task's whole time. Returns the partition fields recorded in the time budget.
+    """
+    budget, slices = prepared["time_budget"], prepared["settings"]["gpu_slices"]
+    backend.validate_allocation(slices, budget["wall_minutes"])
+    maximum = None if backend.allocation else backend.partition_time_limit("batch")
+    staged = budget["source"] == "automatic" and backend.needs_plan() and not backend.allocation
+    jobs = ({f"Stage {stage}": item["wall_minutes"] for stage, item in budget["stages"].items()} if staged
+            else {"Job": budget["wall_minutes"]})
+    policy = backend.limits()["partitions"].get("batch", {}).get("max_wall_minutes")
+    limit = min((value for value in (maximum, policy) if value), default=None)    # MaxTime 0 is unlimited
+    for label, minutes in jobs.items():
+        if limit and minutes > limit:
+            size = f"is estimated at {minutes}" if staged else f"requests {minutes}"
+            raise ValueError(f"{label} {size} minutes, but batch allows {limit}. "
+                             + ("Reduce this stage's trial, episode or epoch count." if staged else
+                                "Run stages separately or reduce the trial/episode/epoch count."))
+        backend.validate_request("batch", slices, minutes)
+    return {"partition_max_minutes": maximum, "partition_limit_checked": maximum is not None}
+
+
 class LearningTasks:
     """Persist independent stages or a sequential pipeline, using the flight backend's Slurm transport."""
 
@@ -54,27 +183,9 @@ class LearningTasks:
         self.backend = flights.backend
         self.root = flights.storage.learning_root
         flights.learning = self
-        if history_roots is None:
-            history_roots = learning_history_roots()
-        current = TaskStorage(flights.storage.root, layout=flights.storage.layout, include_history=False)
-        self.storages = {self._root_key(current): current}
+        self.storages = learning_storages(flights.storage.root, layout=flights.storage.layout,
+                                          history_roots=history_roots)
         self._display_references = {}
-        for root in history_roots:
-            storage = TaskStorage(root, include_history=False)
-            self.storages.setdefault(self._root_key(storage), storage)
-
-    @staticmethod
-    def _root_key(storage):
-        """Namespace result IDs by registered root, including rare cross-root ID collisions."""
-        return hashlib.sha256(str(storage.root).encode()).hexdigest()[:16]
-
-    def _history_records(self):
-        """Read managed records only from registered roots and this account's owned request files."""
-        for key, storage in self.storages.items():
-            for path in storage.records("learning"):
-                if hasattr(os, "getuid") and path.stat().st_uid != os.getuid():
-                    continue
-                yield key, storage, path
 
     def _display_reference(self, kind, directory, expected=None):
         """Cache display-only artifact hashes by file metadata; submission always verifies afresh."""
@@ -97,10 +208,13 @@ class LearningTasks:
         return deepcopy(cached[1])
 
     def overview(self):
-        """Return actual job history and registered results; no synthetic progress or metrics."""
+        """Return actual job history and registered results, trimmed to the workbench's fields; no synthetic values.
+
+        get() keeps each task's full records; learning_results.overview_view decides what the 4 s poll carries.
+        """
         tasks, errors = [], []
         try:
-            for key, storage, path in self._history_records():
+            for key, storage, path in owned_learning_records(self.storages):
                 try:
                     tasks.append(self.get(f"{key}:{path.parent.name}"))
                 except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -108,51 +222,32 @@ class LearningTasks:
         except (OSError, ValueError) as exc:
             errors.append(str(exc))
         tasks.sort(key=lambda task: task["created_at"], reverse=True)
-        artifacts = []
-        for task in tasks:
-            # Checking an older frozen model must not make it the next training task's "latest" model.
-            if task.get("purpose") == "cpu_compatibility":
-                continue
-            saved = [*task.get("artifacts", {}).values(),
-                     *(ref for stage in task.get("stage_artifacts", {}).values() for ref in stage.values())]
-            for ref in saved:
-                if ref not in artifacts:
-                    artifacts.append(deepcopy(ref))
-        for storage in self.storages.values():
-            for registry in storage.artifact_registries():
-                if registry.exists() and hasattr(os, "getuid") and registry.stat().st_uid != os.getuid():
-                    continue
-                try:
-                    for ref in read_json(registry, []):
-                        if ref not in artifacts:
-                            artifacts.append(ref)
-                except (OSError, ValueError, TypeError) as exc:
-                    errors.append(f"{registry}: {exc}")
-            for directory in storage.models():
-                try:
-                    ref = self._display_reference("model", directory)
-                    if not any(item["kind"] == "model" and item["path"] == ref["path"] for item in artifacts):
-                        artifacts.append(ref)
-                except (OSError, ValueError, TypeError) as exc:
-                    errors.append(f"{directory}: {exc}")
+        # The tasks just read carry each record's purpose and artifacts, newest first, the order the CLI resolves
+        # "latest" in; an unreadable record is already reported above.
+        artifacts = list(learning_artifacts(self.storages, tasks, reference=self._display_reference, errors=errors))
         teachers, models, plans, dagger_plans, dataset_plans = {}, {}, {}, {}, {}
         for ref in artifacts:
             if ref["kind"] == "teacher":
                 try:
                     directory = self._display_reference("teacher", ref["path"], ref)["path"]
-                    teachers[ref["path"]] = learning_results.optimization_summary(directory, teacher=True)
-                    teachers[ref["path"]]["assessment_plan"] = assessment_allocations(
-                        teachers[ref["path"]]["scenarios"])
-                    teachers[ref["path"]]["collection_plan"] = episode_count_plan(
-                        teachers[ref["path"]]["collection_families"], "collect")
-                    teachers[ref["path"]]["dagger_plan"] = episode_count_plan(
-                        teachers[ref["path"]]["scenarios"], "dagger")
+                    summary = teachers[ref["path"]] = learning_results.optimization_summary(directory, teacher=True)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     teachers[ref["path"]] = {"error": str(exc)}
+                    continue
+                try:
+                    # An older four-family teacher keeps its summary card; only its new-request plans fail.
+                    summary.update(assessment_plan=learning_episode_plan(summary["scenarios"], "validate"),
+                                   collection_plan=learning_episode_plan(summary["collection_families"], "collect"),
+                                   dagger_plan=learning_episode_plan(summary["scenarios"], "dagger"))
+                except (ValueError, KeyError, TypeError) as exc:
+                    summary["plans_error"] = str(exc)
             elif ref["kind"] == "model":
                 try:
                     directory = Path(self._display_reference("model", ref["path"], ref)["path"])
                     models[ref["path"]] = learning_results.training_summary(directory)
+                    if models[ref["path"]] is not None:
+                        # Step 6 offers a component flight (teacher or BC) only where its scene can fly one.
+                        models[ref["path"]]["segment_available"] = segment_flight_available(directory)
                     info = read_json(directory / "model_info.json", {})
                     report = read_json(directory / "training_report.json", {})
                     source = info.get("stage") or ("dagger" if report.get("dagger") else
@@ -180,21 +275,28 @@ class LearningTasks:
                     dataset_plans[ref["path"]] = learning_results.artifact_episode_plans(directory)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     dataset_plans[ref["path"]] = {"error": str(exc)}
-        return {"settings": deepcopy(SETTINGS), "can_launch": self.backend.capabilities()["slurm"],
-                "gpu_limits": self.backend.limits(),
-                "tasks": tasks, "history_errors": errors, "artifacts": artifacts, "teacher_summaries": teachers, "model_summaries": models,
-                "assessment_plans": plans, "assessment_preview": assessment_allocations(SCENARIOS),
-                "dagger_plans": dagger_plans, "dataset_plans": dataset_plans,
-                "scenario_previews": scenario_episode_previews(), "setting_ranges": deepcopy(INTEGER_RANGES),
-                "search_catalog": {"control": {scene: teacher_control_space(learning_base_config(scene))
-                                                for scene in ("simple", *GROUP1_SCENE_MODES)},
-                                   "training": training_space()}}
+        return learning_results.overview_view({
+            "settings": deepcopy(SETTINGS), "can_launch": self.backend.capabilities()["slurm"],
+            "gpu_limits": self.backend.limits(), "scenario_families": list(SCENARIOS),
+            "scene_scenarios": {scene: available_scenarios(scene) for scene in ("simple", *GROUP1_SCENE_MODES)},
+            "tasks": tasks, "history_errors": errors, "artifacts": artifacts, "teacher_summaries": teachers,
+            "model_summaries": models, "assessment_plans": plans, "dagger_plans": dagger_plans,
+            "dataset_plans": dataset_plans, "scenario_previews": scenario_episode_previews(),
+            "integer_ranges": {name: list(bounds) for name, bounds in INTEGER_RANGES.items()},
+            "stage_inputs": {stage: list(kinds) for stage, kinds in STAGE_INPUTS.items()},
+            "region_check_prerequisites": {name: list(needs) for name, needs in REGION_CHECK_PREREQUISITES.items()},
+            # Read-only rule values the workbench shows: default flight-check limits and the capability names.
+            "acceptance_limits": asdict(AcceptanceLimits()), "capability_labels": dict(CAPABILITY_LABELS),
+            "command_family_labels": {name: family["label"] for name, family in BC_FAMILIES.items()},
+            "search_catalog": {"control": {scene: teacher_control_space(learning_base_config(scene))
+                                           for scene in ("simple", *GROUP1_SCENE_MODES)},
+                               "training": training_space()}})
 
     def status_history(self):
-        """Read owned task states and timing receipts; malformed records block unsafe new submissions."""
+        """Read owned task lifecycle states with Slurm reconciliation; malformed records block new submissions."""
         tasks, errors = [], []
         try:
-            for key, _storage, path in self._history_records():
+            for key, _storage, path in owned_learning_records(self.storages):
                 try:
                     tasks.append(self.status(f"{key}:{path.parent.name}"))
                 except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -220,10 +322,14 @@ class LearningTasks:
 
     def start(self, body, *, prepared=None):
         """Freeze inputs and submit one managed task; prepare each GPU workload before execution."""
-        prepared = prepared or prepare_learning_request(body, history=self.status_history())
+        prepared = prepared or prepare_learning_request(body, history=learning_records(self.storages))
         settings, refs, stages = (prepared[key] for key in ("settings", "inputs", "stages"))
         if not self.backend.capabilities()["slurm"]:
             raise ValueError("Local preview: GPU jobs can only start on the workstation through Slurm")
+        if (prepared.get("purpose") in REGION_CHECKS
+                and Path(refs["model"]["path"]).resolve().parent != self.flights.storage.model_root.resolve()):
+            # Only a model published under this output root can record the capability a region check measures.
+            raise ValueError("Region checks need a model published in this output's model library")
         with self.flights.lock, self.backend.submission_guard():
             if self.has_active_job():
                 raise ValueError("Finish or cancel the current learning job first")
@@ -232,13 +338,7 @@ class LearningTasks:
                    for run in self.flights.list()):
                 raise ValueError("Stop the active flight before starting learning")
             time_budget = prepared["time_budget"]
-            self.backend.validate_allocation(settings["gpu_slices"], time_budget["wall_minutes"])
-            maximum = None if self.backend.allocation else self.backend.partition_time_limit("batch")
-            automatic_preparation = self.backend.needs_plan() and not self.backend.allocation
-            time_budget.update(partition_max_minutes=maximum, partition_limit_checked=maximum is not None)
-            if maximum and time_budget["wall_minutes"] > maximum and not automatic_preparation:
-                raise ValueError(f"Job requests {time_budget['wall_minutes']} minutes, but batch allows "
-                                 f"{maximum}. Run stages separately or reduce the trial/episode/epoch count.")
+            time_budget.update(check_learning_resources(self.backend, prepared))
             label = stages[0] if len(stages) == 1 else "pipeline"
             task_id, folder = self.flights.storage.create("learning", f"bc_{label}")
             request = {"id": task_id, "created_at": time.time(), "settings": settings, "inputs": refs,
@@ -302,7 +402,7 @@ class LearningTasks:
         item["purpose"] = request.get("purpose", "training")
         item["directory"] = str(folder)
         storage = self.storages[task_id.split(":", 1)[0]] if ":" in task_id else self.flights.storage
-        item["history_id"] = f"{self._root_key(storage)}:{request['id']}"
+        item["history_id"] = f"{_root_key(storage)}:{request['id']}"
         entrypoint = request.get("entrypoint", request.get("storage_layout"))
         item["source"] = ("CLI" if entrypoint == "cli" or
                           entrypoint is None and folder.parent == storage.root / "headless/bc" else "Dashboard")
@@ -487,15 +587,19 @@ class LearningTasks:
                     chunks.append(str(path.relative_to(folder)) + '\n' + handle.read(30000).decode('utf-8', errors='replace'))
         return {'text': '\n\n'.join(chunks) or 'The GPU worker has not written a log yet.'}
 
-    def playback(self, path, *, u2_handoff=False):
-        """Start the chosen BC model in the existing live flight lifecycle, separate from paired assessment."""
-        ref = artifact_reference("model", path)
-        config = read_json(Path(ref["path"]) / "bc_run_config.json")
-        if type(u2_handoff) is not bool:
-            raise ValueError("u2_handoff must be boolean")
-        config.update(checkpoint=str(Path(ref["path"]) / "policy.pt"), stream=True, episodes=1,
-                      u2_handoff=u2_handoff)
-        config["capture"]["enabled"] = False
+    def validation_traces(self, task_id, *, batch="final"):
+        """Read one recorded stage 5 comparison's per-seed traces on request; status polling never calls this."""
+        folder = self._folder(task_id)
+        if not (folder / "request.json").is_file():
+            raise FileNotFoundError("Learning job not found")
+        return learning_results.validation_traces(folder, batch)
+
+    def playback(self, path, *, policy="bc", seed=None, steps=None, u2_handoff=False, region_history=None,
+                 inspection_mode="total_nbv", segment_regions=None):
+        """Start a saved BC model or its teacher on one seed in the live flight lifecycle, apart from assessment."""
+        config = live_flight_config(path, policy=policy, seed=seed, steps=steps, u2_handoff=u2_handoff,
+                                    region_history=region_history, inspection_mode=inspection_mode,
+                                    segment_regions=segment_regions)
         if self.has_active_job():
             raise ValueError("Finish the learning job before opening a live flight")
         return self.flights.start(config)
@@ -508,7 +612,7 @@ class LearningTasks:
                 raise ValueError("Unknown learning history root")
             storage = self.storages[key]
         else:
-            storage = self.storages[self._root_key(self.flights.storage)]
+            storage = self.storages[_root_key(self.flights.storage)]
         folder = storage.directory(task_id, "learning")
         request = folder / "request.json"
         if request.exists() and hasattr(os, "getuid") and request.stat().st_uid != os.getuid():
