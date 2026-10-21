@@ -93,7 +93,7 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 2. **Group 2 trains a recogniser on our frames.** When the scene itself defeats recognition (lighting, materials), Group 2 take the finding to Group 1, who own the scene.
 3. **Group 2's model comes back and we plug it in.** Its output replaces the simulator's perfect answers in the robot's observation. This joint is missing today (Stage 2).
 4. **We fly the same missions under both renderers.** The cheap rasterized render and the slow path-traced one, same seeds, same settings.
-5. **The difference in behaviour is the R2P result.** Coverage, safety and abort rates per renderer, and the gap between them.
+5. **The difference is the R2P result.** Today, with the robot flying on the simulator's true state, the only gap we can measure is in recognition: Group 2's score along the flight path, fast render against path-traced (card 2.4). Once something from the picture reaches the robot (Stage 2), the gap becomes behaviour: coverage, safety and abort rate per renderer, with the true-state flight as the reference.
 6. **Failures go back to Group 2.** The frames where Group 2's model was wrong, by component, renderer and view; they retrain; we go round again.
 
 
