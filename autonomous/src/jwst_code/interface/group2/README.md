@@ -388,8 +388,10 @@ plus a collection manifest; no concurrent writers merge their CSVs. Missing/fail
 stay visible in that manifest.
 
 The recorder copies existing inputs; it never calls the controller again or rebuilds a noisy observation.
+Each `controller_inputs.jsonl` row's `controller_context` therefore also carries the viewpoint guidance inputs
+`region_mode`, `target_attitude_valid` and `target_attitude` (xyzw; the identity where it is not valid).
 BC's optional inference snapshot comes from the same encoding and forward pass that generated the action.
-The feature vector is the derived 53-value frame before the model's internal normalization, with the
+The feature vector is the derived frame (53 values for a v2 model, 61 for v3) before the model's internal normalization, with the
 feature schema, frame size and feature groups recorded. A DAgger label is copied from its existing teacher query, not executed as
 the command. Manual/recovery rows retain their control mode and must not be mistaken for demonstrations.
 

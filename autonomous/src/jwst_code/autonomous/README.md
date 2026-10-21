@@ -6,7 +6,9 @@ Group 3 owns state, flight mathematics, task rules, NBV, controllers, evaluation
 - `behavior_cloning/automl_settings.py`: BC training choices, validation and TPE sampling helpers.
 - `environment/`: physical configuration, task state, maneuver rules and inspection planning.
 - `environment/flight_loop.py`: shared episode execution, operator-command boundaries and callback order.
+- `environment/viewpoint_goals.py`: batched exported viewpoint goals for GPU BC batches (arrival, dwell, timeout).
 - `controllers/`: Scripted, saved PPO and learned BC inference.
+- `controllers/guided_scripted_controller.py`: the BC learning teacher, Scripted plus per-row viewpoint guidance.
 - `behavior_cloning/workflow.py`: five-stage dispatch and artifact identity; the launcher injects its flight runner.
 - `behavior_cloning/p1_automl_search.py`: measured Scripted teacher search and baseline-relative selection.
 - `behavior_cloning/p2_collect_demonstrations.py`: varied plans, measured cycle budgets, collection and admission.
@@ -16,7 +18,9 @@ Group 3 owns state, flight mathematics, task rules, NBV, controllers, evaluation
 - `behavior_cloning/expert_relabel.py`: perturbation primitives, memoryless teacher labels and relabelled training copies.
 - `behavior_cloning/feedback_probes.py`: fixed feedback-sensitivity probes against the memoryless teacher; publication gate.
 - `behavior_cloning/p4_dagger.py`: BC rollout labels, frozen held-out splits and sequential corrective retraining.
-- `behavior_cloning/p5_validate_flight.py`: paired candidate flights and final untouched assessment.
+- `behavior_cloning/p5_validate_flight.py`: paired candidate flights, final untouched assessment and the capability
+  rule (which flight commands a saved model may receive).
+- `behavior_cloning/p5_region_checks.py`: post-publication region checks of a model on the real component planner.
 - `behavior_cloning/bc_model.py`: input contract, derived feature frame, two-head MLP and checkpoint loading.
 - `behavior_cloning/flight_cases.py`: shared experiment validation, cases and legal command timing.
 - `behavior_cloning/flight_evaluation.py`: shared fixed requirements and measured flight indicators.

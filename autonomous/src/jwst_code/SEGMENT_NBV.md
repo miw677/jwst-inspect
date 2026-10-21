@@ -15,8 +15,11 @@ Only these two flight modes remain. The internal regional mode token is still `s
 Sequential/per-region is the only regional planning/completion behavior. Old global/aggregate results
 remain readable, but those settings are rejected for new flights rather than silently reinterpreted.
 
-Segment mode currently supports single-Inspector Scripted flights in JWST and Solar. Roman, Simple,
-PPO, BC teacher optimization/collection/playback and tensor batch flights reject this mode explicitly.
+Segment mode supports single-Inspector Scripted flights in JWST and Solar, including a BC model's teacher in
+the Step 6 Live flight, and BC models that passed Viewpoint goals and the region check (`region_static`, at the
+checked 95 % target) in Step 6 Live flights; the region checks themselves fly Segment NBV as ordinary Live
+flights. Roman, Simple, PPO, BC teacher optimization and GPU batch flights (demonstration collection, DAgger and
+Stage 5 assessment) reject this mode explicitly.
 Roman has its own semantic label registry (15 declared classes, 14 present on the pinned visible target
 meshes); its combined solar-array/sunshield class differs from the JWST taxonomy. It retains original
 Total NBV, with no new eight-family regional history, regional tasks or Option B component GT.
