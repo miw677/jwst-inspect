@@ -8,12 +8,16 @@ from autonomous.behavior_cloning import workflow, p1_automl_search, p2_collect_d
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.run_config import validate_config
 from interface.learning_tasks import LearningTasks
-from interface.learning_requests import estimate_learning_time, validate_learning_settings
+from interface.learning_requests import (
+    GPU_BATCH_STEP_SECONDS, STARTUP_SECONDS_PER_LAUNCH, estimate_learning_time, planned_case_steps,
+    validate_learning_settings,
+)
 from tests.helpers import start
 
 
 def test_work_size_and_stages_drive_time_without_old_eight_hour_clamp():
-    settings = validate_learning_settings({'scene': 'simple', 'wall_minutes': 1})
+    settings = validate_learning_settings({'scene': 'simple', 'wall_minutes': 1, 'trials': 1})
+    settings['validation_episodes'] = 9
     assert settings['wall_time_override'] is False and settings['wall_minutes'] == 240
     small = estimate_learning_time(settings, ['optimize'], {})
     large = estimate_learning_time({**settings, 'trials': 500}, ['optimize'], {})
@@ -21,8 +25,17 @@ def test_work_size_and_stages_drive_time_without_old_eight_hour_clamp():
     assert large['wall_minutes'] > 480 and large['wall_minutes'] > small['wall_minutes']
     assert whole['wall_minutes'] > small['wall_minutes']
     assert all(plan['wall_minutes'] % 15 == 0 for plan in [small, large, whole])
-    # Allocation covers the frozen maneuver hard limit (3 x base steps), not just inspection time.
-    assert small['stages']['optimize']['work_units'] == 36000 * (4 + 2 * 8)
+    # Simple exports no viewpoint table, so its default study flies the two other families. The baseline set
+    # flies its two search cases in one GPU batch; the baseline and the best set each fly the nine validation
+    # cases in one more. A batch lasts as long as its longest case: a maneuvers case's planned maneuver time.
+    assert settings['scenarios'] == ['nominal', 'maneuvers']
+    optimize = small['stages']['optimize']
+    longest = planned_case_steps(12000, 'maneuvers')
+    assert (optimize['launches'], optimize['work_units']) == (3, 3 * longest)
+    assert optimize['planned_seconds'] == round(3 * STARTUP_SECONDS_PER_LAUNCH
+                                                + 3 * longest * GPU_BATCH_STEP_SECONDS['optimize'])
+    # The search proposes up to eight sets per batch after the baseline: 1 + ceil(499 / 8) search batches.
+    assert large['stages']['optimize']['launches'] == 1 + 63 + 6
 
 
 def test_budget_reads_actual_samples_and_model_flight_length(tmp_path, monkeypatch):
@@ -34,28 +47,39 @@ def test_budget_reads_actual_samples_and_model_flight_length(tmp_path, monkeypat
         {'samples': 9000, 'qualified': False, 'completed': True},
     ]})
     budget = estimate_learning_time(options, ['train'], {'dataset': {}})
-    assert budget['stages']['train']['work_units'] == 200 * 100 * 12
+    assert budget['stages']['train']['work_units'] == 200 * 100 * options['training_trials']
+    assert budget['stages']['train']['launches'] == 0                    # training starts no Isaac launch
     config = validate_config({'scene': 'simple', 'controller': 'bc', 'checkpoint': str(tmp_path / 'policy.pt'),
                               'episode_length_steps': 24000})
     atomic_json(tmp_path / 'bc_run_config.json', config)
-    budget = estimate_learning_time(options, ['validate'], {'model': {}})
-    assert budget['stages']['validate']['work_units'] == 72000 * 8 * 2
+    # 48 cases per policy fly in two GPU batches, each as long as a maneuvers case of the model's 24000 steps.
+    single = estimate_learning_time(options, ['validate'], {'model': {}})['stages']['validate']
+    assert (single['launches'], single['work_units']) == (2 * 2, 2 * 2 * planned_case_steps(24000, 'maneuvers'))
     atomic_json(tmp_path / 'automl_search.json', {'shortlist': [{}, {}]})
-    budget = estimate_learning_time(options, ['validate'], {'model': {}})
-    assert budget['stages']['validate']['work_units'] == 72000 * 8 * 2 * 3
+    shortlist = estimate_learning_time(options, ['validate'], {'model': {}})['stages']['validate']
+    assert (shortlist['launches'], shortlist['work_units']) == (3 * single['launches'], 3 * single['work_units'])
 
 
 def test_only_matching_completed_timings_calibrate_estimates():
     settings = validate_learning_settings({'scene': 'simple'})
-    prior = {'settings': settings, 'completed_stages': ['optimize'],
-             'stage_timings': {'optimize': {'elapsed_seconds': 1000}},
-             'time_budget': {'scene': 'simple', 'stages': {'optimize': {'work_units': 10000}}}}
-    plan = estimate_learning_time(settings, ['optimize'], {}, [prior])['stages']['optimize']
-    assert plan['seconds_per_unit'] == .1 and plan['rate_source'] == 'completed_stage_timings'
-    for changes in [{'completed_stages': []}, {'settings': {**settings, 'gpu_slices': 8}},
-                    {'time_budget': {**prior['time_budget'], 'scene': 'solar'}}]:
-        plan = estimate_learning_time(settings, ['optimize'], {}, [{**prior, **changes}])
-        assert plan['stages']['optimize']['rate_source'] == 'initial_planning_assumption'
+    planned = estimate_learning_time(settings, ['optimize'], {})['stages']['optimize']['planned_seconds']
+
+    def prior(elapsed, **changes):
+        return {'settings': settings, 'completed_stages': ['optimize'],
+                'stage_timings': {'optimize': {'elapsed_seconds': elapsed}},
+                'time_budget': {'scene': 'simple', 'stages': {'optimize': {'planned_seconds': planned}}}, **changes}
+    plan = estimate_learning_time(settings, ['optimize'], {}, [prior(2 * planned)])['stages']['optimize']
+    assert plan['history_factor'] == 2 and plan['rate_source'] == 'completed_stage_timings'
+    assert plan['estimated_seconds'] == pytest.approx(2 * planned, abs=2) and plan['planned_seconds'] == planned
+    # The median, not the slowest record: one preempted run moves the estimate only a little.
+    runs = [prior(planned), prior(1.2 * planned), prior(5 * planned)]
+    assert estimate_learning_time(settings, ['optimize'], {}, runs)['stages']['optimize']['history_factor'] == 1.2
+    earlier_units = prior(1000, time_budget={'scene': 'simple', 'stages': {'optimize': {'work_units': 10000}}})
+    for record in [prior(1000, completed_stages=[]), prior(1000, settings={**settings, 'gpu_slices': 8}),
+                   prior(1000, time_budget={'scene': 'solar', 'stages': {'optimize': {'planned_seconds': planned}}}),
+                   earlier_units]:
+        plan = estimate_learning_time(settings, ['optimize'], {}, [record])['stages']['optimize']
+        assert plan['rate_source'] == 'planning_rates' and plan['estimated_seconds'] == planned
 
 
 def test_recorded_budget_matches_slurm_request_and_checks_platform_limit(manager, monkeypatch):
@@ -132,7 +156,7 @@ def test_automatic_budget_reaches_workers_and_records_elapsed_stage_time(tmp_pat
                         lambda teacher, options, folder, **kwargs: captured.append(options) or {'kind': 'dataset'})
     request = tmp_path / 'request.json'
     atomic_json(request, {'settings': {'wall_minutes': 1}, 'inputs': {'teacher': {}}, 'stages': ['collect'],
-                         'time_budget': {'schema': 'jwst-learning-time-budget-v1', 'wall_minutes': 990}})
+                         'time_budget': {'schema': workflow.TIME_BUDGET_SCHEMA, 'wall_minutes': 990}})
     services = workflow.WorkflowServices(runner_factory=lambda *args, **kwargs: pytest.fail("Native runner unused"))
     result = workflow.run_workflow(request, validate_settings=validate_learning_settings, services=services)
     assert captured[0]['wall_minutes'] == 990 and result['completed_stages'] == ['collect']

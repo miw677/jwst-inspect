@@ -295,6 +295,13 @@ def test_validator_rejects_hash_path_escape_and_missing_inventory(tmp_path):
     assert "Package path" in report.text()
 
 
+def test_bundled_validator_knows_every_served_bc_frame_layout():
+    from autonomous.behavior_cloning.bc_model import FRAME_LAYOUTS, frame_layout
+    from interface.group2.u2_native_validation import BC_FRAME_SIZES
+
+    assert BC_FRAME_SIZES == {schema: frame_layout(schema)[1] for schema in FRAME_LAYOUTS}
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_receiver_runs_without_site_packages_or_repository(tmp_path, legacy):
     root = _flight(tmp_path, steps=3)

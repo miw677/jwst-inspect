@@ -557,3 +557,47 @@ def test_worker_completion_is_reconciled_even_if_display_metadata_is_incomplete(
     saved = json.loads((directory / "comparison.json").read_text())
     assert saved["children"][0]["state"] == "stopped"
     assert saved["children"][0]["slurm_state"] == "COMPLETED"
+
+
+def bc_model(directory, *, region_checked):
+    """A saved BC model; region_checked records passed viewpoint goals and a passed region_static check."""
+    atomic_json(directory / "training_report.json", {"capabilities": {
+        "nominal": True, "hover": True, "abort_return": True, "viewpoint": region_checked}})
+    atomic_json(directory / "model_info.json", {"validations": {"region_static": {"process": {
+        "status": "qualified" if region_checked else "failed"}}}})
+    (directory / "policy.pt").write_bytes(b"not loaded by submission fixture")
+    return str(directory / "policy.pt")
+
+
+@pytest.mark.parametrize("region_checked", [False, True])
+def test_bc_component_launch_is_gated_before_submission_and_at_session_start(manager, tmp_path, region_checked):
+    """FlightTasks.start and the native panel's session Start share one capability gate for BC launches."""
+    from interface import learning_results
+    from interface.flight_session import FlightSession, request_session
+
+    learning_results._maneuver_support.cache_clear()
+    checkpoint = bc_model(tmp_path / "model", region_checked=region_checked)
+    segment = {"controller": "bc", "checkpoint": checkpoint, "inspection_mode": "segment_total_nbv",
+               "segment_regions": ["mirror"], "region_history_enabled": True}
+    if region_checked:
+        assert start(manager, **segment)["config"]["inspection_mode"] == "segment_total_nbv"
+    else:
+        with pytest.raises(ValueError, match="Component inspection is not available"):
+            start(manager, **segment)
+        assert not [call for call in manager.calls if call[0][0] == "sbatch"]
+        start(manager, controller="bc", checkpoint=checkpoint)       # Total inspection stays open to every model
+    store = manager.storage
+    run_id, directory = store.create("flight", "bc_webrtc")
+    config = {**defaults(), "controller": "bc", "checkpoint": checkpoint, "capture": {"enabled": False}}
+    atomic_json(directory / "comparison.json", {"id": run_id, "created_at": 1, "config": config, "children": []})
+    args = SimpleNamespace(run_id=run_id + "_group1", out_dir=str(directory / "metrics"))
+    session = FlightSession(args, config)
+    session.publish("idle")
+    requested = {**config, **segment}
+    if region_checked:
+        request_session(args.out_dir, "start", config=requested)
+        assert (directory / "start_request.json").is_file()
+    else:
+        with pytest.raises(ValueError, match="Component inspection is not available"):
+            request_session(args.out_dir, "start", config=requested)
+        assert not (directory / "start_request.json").exists()

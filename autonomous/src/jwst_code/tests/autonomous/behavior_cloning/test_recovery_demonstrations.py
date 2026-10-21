@@ -64,7 +64,7 @@ def test_dataset_stores_the_clean_label_with_the_policy_inputs_only(tmp_path):
     writer.after_step(1)
     writer.end_episode(completed=True, assessment={"feasible": True})
     with np.load(tmp_path / "data/episode_00001.npz") as shard:
-        assert set(shard.files) == {"inputs", "actions", "phases", "steps"}
-        assert np.count_nonzero(shard["actions"]) == 0
+        assert set(shard.files) == {"inputs", "actions", "phases", "steps", "polar_cap"}
+        assert np.count_nonzero(shard["actions"]) == 0 and not shard["polar_cap"].any()
         np.testing.assert_allclose(shard["inputs"], FeatureEncoder(mission).pack(policy_inputs(25)).numpy())
 

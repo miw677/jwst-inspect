@@ -196,13 +196,15 @@ def test_component_target_requires_labelled_geometry():
 
 
 
-def test_bc_contract_and_assessment_reject_unqualified_regional_missions():
+def test_bc_contract_omits_inspection_mode_while_assessment_keeps_whole_target_rules():
     from autonomous.behavior_cloning.bc_model import mission_contract
     from autonomous.behavior_cloning.flight_evaluation import FlightAssessment
     from autonomous.behavior_cloning.p1_automl_search import example_settings, validate_settings
     cfg = FreeFlyerConfig(inspection_mode='segment_total_nbv', segment_regions=('mirror',))
+    # Regional guidance reaches BC as controller inputs, so a component task shares the Total contract.
+    assert mission_contract(cfg) == mission_contract(FreeFlyerConfig())
     with pytest.raises(ValueError, match='whole-target'):
-        mission_contract(cfg)
+        mission_contract(FreeFlyerConfig(inspection_target='mirror', survey_mode='regions'))
     with pytest.raises(ValueError, match='whole-target'):
         FlightAssessment(mission=cfg)
     study = example_settings()

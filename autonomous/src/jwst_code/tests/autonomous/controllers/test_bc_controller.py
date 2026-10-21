@@ -8,15 +8,19 @@ import torch
 from autonomous.behavior_cloning.bc_model import FRAME_SIZE, FeatureEncoder, load_checkpoint
 from autonomous.controllers.bc_controller import BCFlightController
 from autonomous.environment.definitions import FreeFlyerConfig
-from tests.autonomous.behavior_cloning.fixtures import policy_inputs
+from tests.autonomous.behavior_cloning.data_bc_v3.viewpoint_states import (
+    GOLDEN_MISSIONS, assert_golden, golden, golden_inputs, golden_weights, total_keys, viewpoint_states,
+)
+from tests.autonomous.behavior_cloning.fixtures import cruise_teacher_config, policy_inputs, tensor_body_mission
 
 
 def checkpoint_payload(mission, network):
+    """A tensor-only payload in the network's own frame layout (v3 by default, v2 for a frame-v2 model)."""
     from autonomous.behavior_cloning import bc_model
 
     contract = bc_model.mission_contract(mission)
-    return {'schema': bc_model.CHECKPOINT_SCHEMA, 'feature_schema': bc_model.FEATURE_SCHEMA,
-            'frame_size': FRAME_SIZE,
+    return {'schema': bc_model.CHECKPOINT_SCHEMA, 'feature_schema': network.feature_schema,
+            'frame_size': network.frame_size,
             'hidden_sizes': [layer.out_features for layer in network.force if isinstance(layer, torch.nn.Linear)][:-1],
             'mission_contract': contract, 'contract_hash': bc_model.contract_hash(contract),
             'state_dict': network.state_dict()}
@@ -104,7 +108,8 @@ def test_optional_inference_capture_preserves_actions_and_forward_count():
         assert plain.last_inference is None
         snapshot = captured.last_inference
         assert snapshot['feature_schema'] == bc_model.FEATURE_SCHEMA and snapshot['frame_size'] == FRAME_SIZE
-        assert snapshot['feature_groups'][0] == 'phase_one_hot[8]' and len(snapshot['feature_groups']) == len(bc_model.FEATURE_GROUPS)
+        assert snapshot['feature_groups'][0] == 'phase_one_hot[8]'
+        assert len(snapshot['feature_groups']) == len(bc_model.FEATURE_GROUPS)
         assert snapshot['encoded_features'].dtype == torch.float32
         assert torch.equal(snapshot['encoded_features'], calls[-1])
         with torch.inference_mode():
@@ -116,3 +121,48 @@ def test_optional_inference_capture_preserves_actions_and_forward_count():
     captured.act(**policy_inputs())
     assert captured.last_inference is None and len(calls) == 4
     hook.remove()
+
+
+def test_v2_checkpoint_flies_total_rows_exactly_as_before_and_refuses_viewpoint_rows():
+    """A frame-v2 (jwst-bc-state-error-v2) checkpoint reads the first 53 columns of the v3 frame: the frozen actions
+    (float tolerance across torch builds; with and without explicit Total keys the actions are identical)."""
+    from autonomous.behavior_cloning import bc_model
+
+    data = golden()
+    for name, mission in GOLDEN_MISSIONS.items():
+        network = bc_model.BCNetwork((16,), bc_model.FEATURE_SCHEMA_V2)
+        network.load_state_dict(golden_weights(data, name), strict=True)
+        controller = BCFlightController(mission, 'golden', checkpoint_payload=checkpoint_payload(mission, network),
+                                        capture_inference=True)
+        inputs = golden_inputs(data, name)
+        expected = torch.from_numpy(data[f'{name}__actions'])
+        actions = controller.act(**inputs)
+        assert_golden(actions, expected)
+        assert torch.equal(controller.act(**total_keys(inputs)), actions)
+        assert controller.metadata['bc_feature_schema'] == bc_model.FEATURE_SCHEMA_V2
+        assert controller.metadata['bc_frame_size'] == 53
+        snapshot = controller.last_inference
+        assert snapshot['frame_size'] == 53 and snapshot['encoded_features'].shape == (len(expected), 53)
+        assert len(snapshot['feature_groups']) == len(bc_model.FEATURE_GROUPS_V2)
+        assert_golden(snapshot['encoded_features'], data[f'{name}__frame'])
+    mission, policy = tensor_body_mission(), cruise_teacher_config()
+    network = bc_model.BCNetwork((16,), bc_model.FEATURE_SCHEMA_V2)
+    controller = BCFlightController(mission, 'golden', checkpoint_payload=checkpoint_payload(mission, network))
+    guided, _ = viewpoint_states(mission, policy, 4, seed=1)
+    with pytest.raises(ValueError, match='v3 BC policy'):
+        controller.act(**guided)
+
+
+def test_v3_checkpoint_follows_viewpoint_guidance():
+    from autonomous.behavior_cloning import bc_model
+
+    mission, policy = tensor_body_mission(), cruise_teacher_config()
+    network = bc_model.BCNetwork((16,))
+    controller = BCFlightController(mission, 'fixture', checkpoint_payload=checkpoint_payload(mission, network),
+                                    capture_inference=True)
+    guided, _ = viewpoint_states(mission, policy, 8, seed=1)
+    action = controller.act(**guided)
+    torch.testing.assert_close(action, network(FeatureEncoder(mission).encode(guided)))
+    assert not torch.equal(action, controller.act(**total_keys(guided)))
+    assert controller.metadata['bc_frame_size'] == FRAME_SIZE == controller.last_inference['frame_size']
+    assert controller.last_inference['feature_groups'][-1] == 'target_attitude_valid[1]'

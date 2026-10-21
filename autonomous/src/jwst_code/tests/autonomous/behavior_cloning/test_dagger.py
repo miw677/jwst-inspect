@@ -13,7 +13,7 @@ from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControll
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.learning_requests import prepare_learning_request, validate_learning_settings
 from autonomous.behavior_cloning.bc_model import INPUT_SIZE
-from tests.autonomous.behavior_cloning.fixtures import fixture_dataset, policy_inputs
+from tests.autonomous.behavior_cloning.fixtures import exported_teacher, fixture_dataset, policy_inputs
 
 
 def make_dagger_samples(path, seed=900):
@@ -75,11 +75,11 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
     monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args, **kwargs: {})
     default = prepare_learning_request({'stage': 'optimize', 'run_all': True})
     assert default['settings']['training_automl'] is True
-    assert default['settings']['dagger_enabled'] is False
-    assert default['stages'] == ['optimize', 'collect', 'train', 'validate']
-    enabled = prepare_learning_request({'stage': 'optimize', 'run_all': True,
-                                        'settings': {'dagger_enabled': True, 'training_automl': False}})
-    assert enabled['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
+    assert default['settings']['dagger_enabled'] is True
+    assert default['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
+    disabled = prepare_learning_request({'stage': 'optimize', 'run_all': True,
+                                         'settings': {'dagger_enabled': False, 'training_automl': False}})
+    assert disabled['stages'] == ['optimize', 'collect', 'train', 'validate']
     monkeypatch.setattr(learning_requests, 'plan_learning_episodes', lambda *args: {})
     monkeypatch.setattr(learning_requests, 'verify_reference', lambda reference: tmp_path)
     atomic_json(tmp_path / 'bc_run_config.json', learning_requests.learning_base_config('simple'))
@@ -101,11 +101,7 @@ def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(
     manifest = read_json(original / 'manifest.json')
     manifest['provenance']['run_config'] = config
     atomic_json(original / 'manifest.json', manifest)
-    teacher.mkdir()
-    for name, value in {'settings.json': settings, 'teacher_run_config.json': config,
-                        'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
-                        'result.json': {'teacher_exported': True}}.items():
-        atomic_json(teacher / name, value)
+    exported_teacher(teacher, settings)
     teacher_ref, dataset_ref = artifact_reference('teacher', teacher), artifact_reference('dataset', original)
     original_report = train_candidate(original, first_model, epochs=1, hidden_sizes=(8,), seed=7,
                                       device='cpu', evaluate_test=False)
@@ -226,7 +222,7 @@ def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_ac
     from dataclasses import asdict
     from types import SimpleNamespace
     from interface.isaac import isaac_learning
-    from autonomous.controllers.scripted_controller import ScriptedFlightController
+    from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
     from autonomous.environment.parameter_settings import build_scripted_config
     from interface.isaac import isaac_simulation_adapter as adapter
     from interface.isaac.isaac_policy import isaac_bc
@@ -240,7 +236,7 @@ def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_ac
             'scenarios': [{'name': 'nominal_1', 'seed': 20, 'commands': []}]}
     atomic_json(tmp_path / 'teacher_experiment.json', plan)
     mission = FreeFlyerConfig()
-    expected_teacher = ScriptedFlightController(mission,
+    expected_teacher = GuidedScriptedFlightController(mission,
         build_scripted_config(mission, ScriptedControllerConfig(**config['scripted']), plan))
     expected = expected_teacher.act(**policy_inputs())
     args = run_autonomous.build_parser().parse_args(['--controller', 'bc', '--checkpoint', 'fixture',
@@ -289,13 +285,7 @@ def test_dagger_validation_compares_original_and_corrected_models_and_preserves_
     from tests.autonomous.behavior_cloning.fixtures import measured_times
 
     settings = example_settings(scene='simple')
-    teacher = tmp_path / 'teacher'
-    teacher.mkdir()
-    for name, value in {'settings.json': settings, 'teacher_run_config.json': settings['base_config'],
-                        'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
-                        'result.json': {'teacher_exported': True}}.items():
-        atomic_json(teacher / name, value)
-    teacher_ref = artifact_reference('teacher', teacher)
+    teacher_ref = artifact_reference('teacher', exported_teacher(tmp_path / 'teacher', settings))
     original, corrected = tmp_path / 'original', tmp_path / 'corrected'
     for model in (original, corrected):
         model.mkdir()
@@ -335,6 +325,12 @@ def test_dagger_validation_compares_original_and_corrected_models_and_preserves_
     assert result['dagger_comparison']['before']['feasible'] is True
     assert result['dagger_comparison']['after'] == result['flight_comparison']
     assert set(result['curves']) == {'teacher', 'bc', 'original_bc'}
+    # Capability verdicts reach the published report before its hash is pinned; Simple flies no viewpoint goals.
+    final_report = read_json(verify_reference(result['model']) / 'training_report.json')
+    assert final_report['capabilities'] == result['capabilities']
+    assert set(result['capabilities']) == {'nominal', 'hover', 'abort_return', 'viewpoint'}
+    assert result['capabilities']['nominal'] is True and result['capabilities']['viewpoint'] is None
+    assert result['families_skipped'] == []
     used = {case['seed'] for case in result['scenarios']}
     context = read_json(verify_reference(result['model']) / 'learning_context.json')
     assert used <= set(context['excluded_seeds'])

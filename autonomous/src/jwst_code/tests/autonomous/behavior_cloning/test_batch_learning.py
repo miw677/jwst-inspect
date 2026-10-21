@@ -6,8 +6,10 @@ import pytest
 import torch
 
 from autonomous.behavior_cloning.batch_hooks import BatchLearningHooks, BatchRecoveryPerturbation
+from autonomous.behavior_cloning.bc_model import INPUT_SIZE
 from autonomous.behavior_cloning.p2_collect_demonstrations import RecoveryPerturbation
 from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter, merge_demonstration_batches
+from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
 from autonomous.controllers.scripted_controller import ScriptedFlightController
 from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase, ScriptedControllerConfig
 from tests.autonomous.behavior_cloning.fixtures import policy_inputs, fixture_dataset
@@ -38,6 +40,39 @@ def test_batched_recovery_matches_scalar_rng_actions_and_interrupted_bursts():
         assert batch.summary(index) == recovery.summary()
 
 
+def test_recovery_never_pushes_rows_dwelling_at_a_viewpoint_goal():
+    """Scalar and batch bursts skip region rows within the arrival radius of their goal; other rows are unchanged."""
+    mission = FreeFlyerConfig()
+    scenarios = [{"seed": seed, "recovery_perturbation": {"enabled": True, "seed": seed}} for seed in (41, 42, 43)]
+    scalar = [RecoveryPerturbation(mission, case) for case in scenarios]
+    batch = BatchRecoveryPerturbation([mission] * 3, scenarios, "cpu")
+    labels = torch.tensor([[1., -.8, .6, .4, -.2, .1]]).expand(3, -1).clone()
+    active = torch.ones(3, dtype=torch.bool)
+    pushed = {0: 0, 1: 0}
+    for step in range(2000):
+        dwelling = 500 <= step < 1500
+        # Row 0 dwells at its goal (the goal direction is its own position) during the window; row 1 flies to a
+        # goal elsewhere on the shell; row 2 is a Total row.
+        separate = [policy_inputs(25., region_mode=True), policy_inputs(25., region_mode=True),
+                    policy_inputs(25., region_mode=False)]
+        if dwelling:
+            separate[0]["navigation_goal"] = torch.tensor([[1., 0., 0.]])
+        inputs = {key: torch.cat([row[key] for row in separate]) for key in separate[0]}
+        expected = torch.cat([recovery.apply(1, case["seed"], step, row, labels[index:index+1])
+                              for index, (recovery, case, row) in enumerate(zip(scalar, scenarios, separate))])
+        actual = batch.apply(inputs, labels, active, torch.full((3,), step))
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        if dwelling:
+            for row in pushed:
+                pushed[row] += int(not torch.equal(actual[row], labels[row]))
+        batch.after_step()
+        for recovery in scalar:
+            recovery.after_step()
+    assert pushed[0] == 0 and pushed[1] > 0
+    for index, recovery in enumerate(scalar):
+        assert batch.summary(index) == recovery.summary()
+
+
 @pytest.mark.parametrize("dagger", [False, True])
 def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_step(tmp_path, dagger):
     mission, policy = FreeFlyerConfig(), ScriptedControllerConfig()
@@ -54,6 +89,8 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
             plan={"scenarios": [case]}))
     labels = [ScriptedFlightController(mission, policy) for _ in scenarios]
     batch = BatchLearningHooks(hooks, [mission] * 2, [policy] * 2, "cpu")
+    # DAgger labels come from the guided teacher, which equals Scripted on these Total rows.
+    assert (type(batch.teacher) is GuidedScriptedFlightController) == dagger
     for step in range(9):
         rows = [policy_inputs(25 + index + step * .01, list(MissionPhase)[step % len(MissionPhase)])
                 for index in range(2)]
@@ -64,9 +101,11 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
         teacher = torch.cat([controller.act(**row) for controller, row in zip(labels, rows)])
         action = torch.full((2, 6), .17) if dagger else teacher
         active = torch.tensor([step < 5, True])
-        batch.before_action(inputs, action, active, torch.tensor([min(step, 5), step]))
+        polar_cap = torch.tensor([step % 2 == 0, step == 3])
+        batch.before_action(inputs, action, active, torch.tensor([min(step, 5), step]), polar_cap=polar_cap)
         for index in active.nonzero().flatten().tolist():
-            scalar[index].before_action(1, scenarios[index]["seed"], step, rows[index], teacher[index:index+1])
+            scalar[index].before_action(1, scenarios[index]["seed"], step, rows[index], teacher[index:index+1],
+                                        polar_cap=polar_cap[index])
         if step == 8:  # Inject a physical failure after pre-action capture: this pair must never be committed.
             break
         batch.after_physics()
@@ -80,8 +119,9 @@ def test_batch_encoded_blocks_match_scalar_causal_samples_and_exclude_failed_ste
             writer.close(status="failed")
         with np.load(expected.directory / "episode_00001.npz") as reference, \
                 np.load(hooks[index].demonstrations.directory / "episode_00001.npz") as actual:
-            for name in ("inputs", "actions", "phases", "steps"):
+            for name in ("inputs", "actions", "phases", "steps", "polar_cap"):
                 np.testing.assert_allclose(actual[name], reference[name], rtol=0, atol=1e-7)
+            assert actual["polar_cap"].any()
         assert len(np.load(expected.directory / "episode_00001.npz")["steps"]) == (5 if index == 0 else 8)
 
 
@@ -104,15 +144,15 @@ def test_dataset_merge_resume_validates_both_source_and_published_shards(tmp_pat
 def test_encoded_writer_rejects_duplicate_step_and_owns_block(tmp_path):
     writer = DemonstrationWriter(tmp_path / "writer", FreeFlyerConfig(), ScriptedControllerConfig())
     writer.begin_episode(1, 5)
-    block = {"inputs": np.zeros((2, 38)), "actions": np.zeros((2, 6)),
-             "phases": np.array([0, 1]), "steps": np.array([0, 1])}
+    block = {"inputs": np.zeros((2, INPUT_SIZE)), "actions": np.zeros((2, 6)),
+             "phases": np.array([0, 1]), "steps": np.array([0, 1]), "polar_cap": np.array([True, False])}
     writer.append_encoded_block(**block)
     block["inputs"][:] = 99
     with pytest.raises(ValueError, match="step sequence"):
         writer.append_encoded_block(**block)
     writer.close(status="failed")
     with np.load(writer.directory / "episode_00001.npz") as data:
-        assert not data["inputs"].any()
+        assert not data["inputs"].any() and data["polar_cap"].tolist() == [True, False]
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA numerical encoder check requires a local CUDA device")

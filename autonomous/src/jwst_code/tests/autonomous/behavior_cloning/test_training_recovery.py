@@ -306,6 +306,34 @@ def test_continuation_preflight_strictly_checks_parent_weights(tmp_path, parent_
     assert torch.equal(torch.get_rng_state(), random_state)
 
 
+@pytest.mark.parametrize("parent_format", ["policy", "recovery"])
+def test_continuation_from_a_frame_v2_parent_is_refused_before_loading_weights(tmp_path, parent_format):
+    """A frame-v2 (jwst-bc-state-error-v2) policy flies on, but its narrower normalization cannot warm-start a
+    frame v3 network."""
+    from autonomous.behavior_cloning import bc_model
+    from autonomous.behavior_cloning.p3_train import validate_continuation
+    from autonomous.behavior_cloning.training_checkpoint import save_training_checkpoint
+
+    fixture_dataset(tmp_path / "data", episodes=6)
+    parent = tmp_path / "parent"
+    train_candidate(tmp_path / "data", parent, epochs=1, patience=5, seed=31, hidden_sizes=(8,), evaluate_test=False)
+    data = PreparedTrainingData(tmp_path / "data", 31)
+    older = bc_model.BCNetwork((8,), bc_model.FEATURE_SCHEMA_V2).state_dict()
+    if parent_format == "policy":
+        source = parent / "policy.pt"
+        payload = torch.load(source, map_location="cpu", weights_only=True)
+        payload.update(feature_schema=bc_model.FEATURE_SCHEMA_V2, frame_size=53, state_dict=older)
+        torch.save(payload, source)
+        assert bc_model.read_checkpoint(source)["frame_size"] == 53
+    else:
+        source = parent
+        payload = load_training_checkpoint(parent)
+        payload["best_model"] = older
+        save_training_checkpoint(parent, payload)
+    with pytest.raises(ValueError, match="feature frame"):
+        validate_continuation(source, (8,), data.manifest["contract_hash"])
+
+
 def test_committed_continuation_resume_does_not_require_live_parent_files(tmp_path):
     fixture_dataset(tmp_path / "data", episodes=6)
     options = dict(epochs=1, patience=5, seed=31, hidden_sizes=(8,), evaluate_test=False)

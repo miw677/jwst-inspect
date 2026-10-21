@@ -276,3 +276,38 @@ def test_contact_lifecycle_resets_after_native_reset_and_closes_before_scene():
     assert not bridge._explicit_reset and bridge._contact_step_id is None and bridge._pending_episode_seed == 9
     bridge.close()
     assert events == ['native reset', 'contact reset', 'contact close', 'lighting close', 'native close']
+
+
+@pytest.mark.parametrize("controller,scene,mode,history,segment,checked,geometry,commands", [
+    ("scripted", "group1", "jwst", False, False, False, True, True),
+    ("scripted", "group1", "roman", False, False, False, False, False),
+    ("scripted", "simple", "jwst", False, False, False, False, False),
+    ("bc", "group1", "jwst", False, False, False, False, False),
+    # Outside the component scenes a checked model with region history still gets no geometry and no commands.
+    ("bc", "group1", "roman", True, False, True, False, False),
+    # A configured Segment NBV flight (a region_static check flight) loads its geometry before any check passed.
+    ("bc", "group1", "jwst", False, True, False, True, False),
+    # A model that passed viewpoint goals and region_static receives the environment's component commands.
+    ("bc", "group1", "jwst", False, False, True, True, True),
+])
+def test_bc_region_geometry_and_commands_follow_its_capability_records(monkeypatch, tmp_path, controller, scene, mode,
+                                                                       history, segment, checked, geometry, commands):
+    from autonomous.evaluation.artifact_io import atomic_json
+    from interface import policy_registry
+    from tests.helpers import native_environment_config_builder
+
+    model = tmp_path / "model"
+    atomic_json(model / "training_report.json", {"capabilities": {
+        "nominal": True, "hover": False, "abort_return": False, "viewpoint": checked}})
+    if checked:
+        atomic_json(model / "model_info.json", {"validations": {"region_static": {"process": {"status": "qualified"}}}})
+    monkeypatch.setattr(policy_registry, "load_policy_module", lambda name, kind: SimpleNamespace())
+    build = native_environment_config_builder(lambda: SimpleNamespace(
+        scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
+        mission=FreeFlyerConfig(region_history_enabled=history,
+                                inspection_mode="segment_total_nbv" if segment else "total_nbv")))
+    args = SimpleNamespace(controller=controller, scene_source=scene, group1_scene_mode=mode, device="cpu",
+                           display_speed=1, seed=1, max_steps=100, scene_usd="scene.usda", group1_scene_usd="",
+                           target_usd="", experiment_plan=None, checkpoint=str(model / "policy.pt"))
+    cfg = build(args, None)
+    assert (cfg.enable_region_inspection, cfg.enable_region_commands) == (geometry, commands)

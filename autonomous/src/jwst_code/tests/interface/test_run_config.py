@@ -134,9 +134,17 @@ def test_history_is_an_independent_boolean_with_supported_scene_validation(mode)
     for invalid in (None, 0, 1, "false"):
         with pytest.raises(ValueError, match="region_history_enabled"):
             validate_config({"region_history_enabled": invalid})
-    for scene in ({"scene": "simple"}, {"group1_scene_mode": "roman"}, {"controller": "bc"}):
+    for scene in ({"scene": "simple"}, {"group1_scene_mode": "roman"}, {"controller": "ppo"}):
         with pytest.raises(ValueError, match="Regional history requires"):
             validate_config({**scene, "region_history_enabled": True})
+    # Segment NBV is structural here for Scripted and BC; a BC model's capability is checked at launch.
+    bc = {"controller": "bc", "checkpoint": "/model/policy.pt", "region_history_enabled": True}
+    assert validate_config(bc)["region_history_enabled"] is True
+    assert validate_config({**bc, "inspection_mode": "segment_total_nbv"})["inspection_mode"] == "segment_total_nbv"
+    for invalid in ({"controller": "ppo", "checkpoint": "/run/model.pt", "region_history_enabled": False},
+                    {**bc, "group1_scene_mode": "roman", "region_history_enabled": False}):
+        with pytest.raises(ValueError, match="Segment NBV requires Scripted or BC"):
+            validate_config({**invalid, "inspection_mode": "segment_total_nbv"})
     assert validate_config({"continuous": False, "region_history_enabled": True})["continuous"] is False
 
 

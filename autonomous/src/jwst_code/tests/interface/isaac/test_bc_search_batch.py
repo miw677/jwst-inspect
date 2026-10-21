@@ -8,6 +8,13 @@ from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControll
 from autonomous.environment.inspection_environment import InspectionEnvironment
 from autonomous.environment.parameter_settings import BatchedFlightConfig, MISSION_PARAMETER_NAMES, CONTROLLER_NAMES
 
+TABLE_SHA = "ef" * 32
+# A small synthetic viewpoint table: six shell directions with aim points and optical ups (no scene geometry).
+TABLE = {"table_sha256": TABLE_SHA, "standoff_m": 25.0, "candidates": {
+    "direction": [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [.8, .6, 0.], [0., .6, .8], [-1., 0., 0.]],
+    "aim_point_m": [[.1 * i, 0., 0.] for i in range(6)],
+    "optical_up": [[0., 0., 1.], [0., 0., 1.], [1., 0., 0.], [0., 0., 1.], [1., 0., 0.], [0., 0., 1.]]}}
+
 
 def batch_configs(device="cpu"):
     missions = [replace(FreeFlyerConfig(), max_thrust_n=.5 + .1*i, max_torque_nm=.05 + .01*i,
@@ -95,55 +102,82 @@ def test_batch_core_matches_scalar_limits_and_freezes_completed_history():
     assert torch.all(batch._thruster_impulse_ns[1:] > final_ledger[1:])
 
 
+class ScheduledTask:
+    """Task double over per-row CycleFixtures: phases, flight commands and viewpoint goals (as the environment)."""
+
+    def __init__(self, envs):
+        from autonomous.environment.definitions import PHASE_NAMES
+
+        self.envs, self.goals = envs, []
+        self.phase_ids = {name: int(code) for code, name in PHASE_NAMES.items()}
+
+    @property
+    def _phase(self):
+        return torch.tensor([self.phase_ids[env.phase] for env in self.envs])
+
+    def request_flight_command(self, command, state, env_mask):
+        for i in env_mask.nonzero().flatten().tolist():
+            self.envs[i].request_flight_command(command)
+        return {"accepted": env_mask}
+
+    def request_viewpoint_goal(self, state, direction, aim_point_m, optical_up=None, *, final, viewpoint_id,
+                               env_mask):
+        for i in env_mask.nonzero().flatten().tolist():
+            self.goals.append({"row": i, "direction": direction[i].tolist(), "aim": aim_point_m[i].tolist(),
+                               "up": optical_up[i].tolist(), "id": int(viewpoint_id[i]), "final": bool(final[i])})
+            self.envs[i].request_viewpoint_goal(int(viewpoint_id[i]), bool(final[i]))
+        return {"accepted": env_mask}
+
+    def clear_viewpoint_goal(self, state, *, env_mask):
+        for i in env_mask.nonzero().flatten().tolist():
+            self.envs[i].release_goal()
+        return {"accepted": env_mask}
+
+    def telemetry(self, rows):
+        """The batch fields the scheduler reads, from one recorded row per flight."""
+        from autonomous.behavior_cloning.flight_cases import SCHEDULE_EVENT_FIELDS, STABILITY_VIOLATIONS
+
+        telemetry = {key: torch.tensor([bool(row.get(key, False)) for row in rows])
+                     for key in (*SCHEDULE_EVENT_FIELDS, *STABILITY_VIOLATIONS)}
+        for key in ("hover_position_error_m", "speed_mps", "dt_s"):
+            telemetry[key] = torch.tensor([row[key] for row in rows])
+        telemetry["phase_id"] = torch.tensor([self.phase_ids[row["phase"]] for row in rows])
+        return telemetry
+
+
 @pytest.mark.parametrize("collection", [False, True])
 def test_batch_scheduler_matches_individual_schedules_and_actual_budgets(collection):
     from autonomous.behavior_cloning.flight_cases import (
         BatchScenarioScheduler, ScenarioScheduler, scenario_suite, EXPERIMENT_SCHEMA,
     )
     from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
-    from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS, PHASE_NAMES
     from tests.autonomous.behavior_cloning.test_maneuver_budget import CycleFixture
 
-    cases = scenario_suite(episode_steps=1000)
+    # Every planned maneuver special: early Continue and interrupting Abort supersede the slow-settling Hovers.
+    cases = scenario_suite(episode_steps=1000, repetitions=4, families=["nominal", "maneuvers"])
     if collection:
         from autonomous.behavior_cloning.p2_collect_demonstrations import demonstration_scenarios
-        cases = [demonstration_scenarios(13, family, 1, base_steps=1000)[0]
-                 for family in ("nominal", "hover", "abort_return", "combined")]
+        cases = (demonstration_scenarios(13, "nominal", 4, base_steps=1000)
+                 + demonstration_scenarios(13, "maneuvers", 4, base_steps=1000))
     plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [case]} for case in cases]
     limits = AcceptanceLimits()
     scalar = [ScenarioScheduler(plan, limits) for plan in plans]
-    envs = [CycleFixture(1000, hover=80+20*i, abort=20+10*i) for i in range(4)]
-    batched_envs = [CycleFixture(1000, hover=80+20*i, abort=20+10*i) for i in range(4)]
+    count = len(cases)
+    shapes = [dict(hover=120 + 20 * i, abort=20 + 10 * i, settle=20 + 5 * i) for i in range(count)]
+    envs = [CycleFixture(1000, **shape) for shape in shapes]
+    task = ScheduledTask([CycleFixture(1000, **shape) for shape in shapes])
     for scheduler in scalar:
         scheduler.begin_episode(1)
     batch = BatchScenarioScheduler(plans, limits, "cpu", .1)
-    phase_ids = {name: int(code) for code, name in PHASE_NAMES.items()}
-
-    class Task:
-        @property
-        def _phase(self):
-            return torch.tensor([phase_ids[env.phase] for env in batched_envs])
-
-        def request_flight_command(self, command, state, env_mask):
-            for i in env_mask.nonzero().flatten().tolist():
-                batched_envs[i].request_flight_command(command)
-            return {"accepted": env_mask}
-
-    active = torch.ones(4, dtype=torch.bool)
+    active = torch.ones(count, dtype=torch.bool)
     results = {}
     for step in range(3000):
-        deadlines = batch.before_step(Task(), None, active)
+        deadlines = batch.before_step(task, None, active)
         for i in active.nonzero().flatten().tolist():
             scalar[i].before_step(envs[i], step)
             assert deadlines[i] == envs[i].limit
-        rows = [env.advance(step+1) for env in batched_envs]
-        telemetry = {key: torch.tensor([row.get(key, False if "event" in key else 0) for row in rows]) for key in (
-            *MANEUVER_EVENT_FIELDS, "hover_position_error_m", "speed_mps", "dt_s", "keepout_violation",
-            "corridor_violation", "velocity_violation", "angular_velocity_violation", "outside_range")}
-        for key in MANEUVER_EVENT_FIELDS:
-            telemetry[key] = telemetry[key].bool()
-        telemetry["phase_id"] = torch.tensor([phase_ids[row["phase"]] for row in rows])
-        batch.after_step(telemetry, active)
+        batch.after_step(task.telemetry([env.advance(step + 1) for env in task.envs]), active)
+        assert not batch.invalid_command.any()
         for i in active.nonzero().flatten().tolist():
             scalar[i].after_step(envs[i].advance(step+1))
             if step+1 >= envs[i].limit or scalar[i].failure_reason:
@@ -152,7 +186,93 @@ def test_batch_scheduler_matches_individual_schedules_and_actual_budgets(collect
                 active[i] = False
         if not active.any():
             break
-    assert len(results) == 4
+    assert len(results) == count and all(result["schedule_complete"] for result in results.values())
+    assert any(result["budget"]["maneuver_steps"] for result in results.values())
+
+
+def test_batch_viewpoint_goals_resolve_on_device_and_sequence_by_their_events():
+    """Bands, neighbour cones and table entries resolve from each flight's current shell position at issue time."""
+    import math
+    import numpy as np
+    from types import SimpleNamespace
+    from autonomous.behavior_cloning.flight_cases import BatchScenarioScheduler, EXPERIMENT_SCHEMA
+    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+    from autonomous.environment.segment_nbv_planner import SegmentNBVPlanner
+    from tests.autonomous.behavior_cloning.test_maneuver_budget import CycleFixture
+
+    def goal(parameters, **command):
+        return {"command": "viewpoint", "phase": "inspect", "delay_steps": 0, "parameters": parameters, **command}
+
+    after = {"after_event": "viewpoint_completed_event"}
+    band = {"kind": "band", "min_arc_m": 2.0, "max_arc_m": 40.0, "draw": .5, "final": False}
+    neighbour = {"kind": "neighbour", "neighbour_deg": 25, "azimuth_deg": 120.0, "final": True}
+    commands = [
+        [goal(band), goal(neighbour, **after),
+         {"command": "hover", "phase": "inspect", "delay_steps": 0, **after},
+         {"command": "resume_total", "phase": "hover", "delay_steps": 0, "after_event": "hover_completed_event",
+          "stable_hover": True}],
+        [goal({"kind": "table", "target": 4, "final": False}),
+         goal({"kind": "band", "min_arc_m": 0.0, "max_arc_m": 1.0, "draw": .99, "final": False},
+              after_event="viewpoint_reached_event", delay_steps=3),
+         {"command": "resume_total", "phase": "inspect", "delay_steps": 0, **after}],
+        [goal({"kind": "table", "target": 2, "final": False})],
+        [],
+    ]
+    cases = [{"name": f"viewpoint_{i + 1}", "seed": i, "commands": items, "base_steps": 1500,
+              "coverage_required": False, "viewpoint_table": TABLE_SHA} for i, items in enumerate(commands[:3])]
+    cases.append({"name": "nominal_1", "seed": 3, "commands": [], "base_steps": 1500})
+    plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [case]} for case in cases]
+    with pytest.raises(ValueError, match="viewpoint table"):
+        BatchScenarioScheduler(plans, AcceptanceLimits(), "cpu", .1)
+    with pytest.raises(ValueError, match="viewpoint table"):
+        BatchScenarioScheduler(plans, AcceptanceLimits(), "cpu", .1,
+                               viewpoint_table={**TABLE, "table_sha256": "0" * 64})
+    batch = BatchScenarioScheduler(plans, AcceptanceLimits(), "cpu", .1, viewpoint_table=TABLE)
+    # Row 2's goal never completes, so it times out after 120 s of Inspect and ends its case.
+    task = ScheduledTask([CycleFixture(1500, viewpoint=100000 if i == 2 else 30) for i in range(4)])
+    position = torch.tensor([[25., 0., 0.], [0., 15., 20.], [0., 0., 25.], [0., 25., 0.]])
+    state = SimpleNamespace(position_m=position)
+    active, results = torch.ones(4, dtype=torch.bool), {}
+    for step in range(2000):
+        deadlines = batch.before_step(task, state, active)
+        rows = [env.advance(step + 1) for env in task.envs]
+        batch.after_step(task.telemetry(rows), active)
+        assert not batch.invalid_command.any()
+        done = (batch.total_steps >= deadlines) | (batch.failure != 0)
+        for i in (active & done).nonzero().flatten().tolist():
+            results[i] = batch.finish(i, True)
+            active[i] = False
+        if not active.any():
+            break
+    directions = np.asarray(TABLE["candidates"]["direction"], dtype=float)
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    issued = {row: [item for item in task.goals if item["row"] == row] for row in range(4)}
+    # Row 0, band [2, 40] m from +X: entries 1, 2, 3 and 4 qualify (table order); draw .5 picks the third, 3.
+    arcs = 25.0 * np.arccos(np.clip(directions @ np.array([1., 0., 0.]), -1, 1))
+    inside = [index for index in range(6) if 2.0 <= arcs[index] <= 40.0]
+    assert issued[0][0]["id"] == inside[math.floor(.5 * len(inside))] == 3
+    # The neighbour cone uses the planner's basis and azimuths and borrows the nearest entry's aim and up.
+    cone = SegmentNBVPlanner._oblique_directions(np.array([1., 0., 0.]), False, angles=(25,), azimuth_count=6,
+                                                 include_normal=False)[2]
+    np.testing.assert_allclose(issued[0][1]["direction"], cone, atol=1e-12)
+    nearest = int(np.argmax(directions @ cone))
+    assert issued[0][1]["id"] == nearest and issued[0][1]["final"]
+    assert issued[0][1]["aim"] == TABLE["candidates"]["aim_point_m"][nearest]
+    assert issued[0][1]["up"] == TABLE["candidates"]["optical_up"][nearest]
+    assert [item["command"] for item in results[0]["executed"]] == ["viewpoint", "viewpoint", "hover", "resume_total"]
+    assert [item.get("target") for item in results[0]["executed"]] == [3, nearest, None, None]
+    assert results[0]["schedule_complete"] and results[0]["budget"]["maneuver_steps"] == 80
+    # Row 1: a table entry, then an empty band (the entry nearest it, the previous goal excluded), switched early.
+    np.testing.assert_allclose(issued[1][0]["direction"], directions[4], atol=1e-12)
+    arcs = 25.0 * np.arccos(np.clip(directions @ (position[1].numpy() / 25.0), -1, 1))
+    gaps = np.maximum(0., 0. - arcs) + np.maximum(0., arcs - 1.0)
+    gaps[4] = math.inf
+    assert issued[1][1]["id"] == int(np.argmin(gaps)) == 2
+    assert results[1]["schedule_complete"]
+    # Row 2 timed out; the nominal row never touched the viewpoint interface.
+    assert results[2]["budget"]["failure_reason"] == "viewpoint_timeout" and not results[2]["schedule_complete"]
+    assert results[2]["budget"]["actual_steps"] == 1200 and not issued[3]
+    assert results[3]["schedule_complete"]
 
 
 @pytest.mark.parametrize("fail_physics", [False, True])
@@ -248,6 +368,57 @@ def test_search_cases_end_on_the_step_their_task_completes():
     assert "ended_on_completion" not in receipts[0] and receipts[0]["schedule_complete"]
 
 
+def test_batch_loop_flies_viewpoint_goals_with_the_guided_teacher_and_records_their_fields():
+    """A real environment with an optical mount receives the resolved goal; other rows stay Total."""
+    from types import SimpleNamespace
+    from dataclasses import asdict
+    from autonomous.behavior_cloning.batch_flight import run_batch_flights
+    from autonomous.behavior_cloning.flight_cases import EXPERIMENT_SCHEMA
+    from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
+    from tests.autonomous.environment.test_viewpoint_goals import CAMERA
+
+    mission, policy = FreeFlyerConfig(), ScriptedControllerConfig()
+    task = InspectionEnvironment(mission, 2, viewpoint_camera=CAMERA)
+    task.reset(seed=5)
+    task._phase[:] = int(MissionPhase.INSPECT)
+    task._hold_steps[:] = mission.hold_min_steps
+    initial = TargetRelativeState(torch.tensor([[25., 0., 0.], [0., 25., 0.]]), torch.tensor([[0., 0., 0., 1.]] * 2),
+                                  torch.zeros(2, 3), torch.zeros(2, 3))
+    goal = {"command": "viewpoint", "phase": "inspect", "delay_steps": 0,
+            "parameters": {"kind": "table", "target": 1, "final": False}}
+    plans = [{"schema": EXPERIMENT_SCHEMA, "scenarios": [
+        {"name": "viewpoint_1", "seed": 7, "commands": [goal], "base_steps": 5, "coverage_required": False,
+         "viewpoint_table": TABLE_SHA}]},
+        {"schema": EXPERIMENT_SCHEMA, "scenarios": [{"name": "nominal_1", "seed": 8, "commands": [], "base_steps": 5}]}]
+    rows, receipts = [[], []], {}
+
+    class Hook:
+        def __init__(self, index):
+            self.index = index
+            self.assessment = SimpleNamespace(task_complete=False)
+
+        def after_step(self, step, row):
+            pass
+
+        def end_episode(self, completed):
+            receipts[self.index] = self.scenario_scheduler.results[-1]
+
+        def write_assessment(self, *args):
+            pass
+
+    writers = [SimpleNamespace(flight_budgets={}, append=lambda row, flight_budget, i=i: rows[i].append(row),
+                               end_episode=lambda **kw: None, finish=lambda **kw: {}) for i in range(2)]
+    controls = [SimpleNamespace(stop_requested=False, checkpoint=lambda writer: True) for _ in range(2)]
+    run_batch_flights(task, initial, [mission] * 2, [policy] * 2, plans, asdict(AcceptanceLimits()), writers,
+                      [Hook(0), Hook(1)], controls, lambda forces, torques: (initial, torch.zeros(2, dtype=bool)),
+                      viewpoint_table=TABLE)
+    assert receipts[0]["executed"] == [{"command": "viewpoint", "step": 0, "target": 1}]
+    assert receipts[0]["schedule_complete"] and receipts[1]["schedule_complete"]
+    assert [row["viewpoint_id"] for row in rows[0]] == [1] * 5 and all(row["viewpoint_active"] for row in rows[0])
+    assert not any(row["viewpoint_active"] for row in rows[1]) and {row["viewpoint_id"] for row in rows[1]} == {-1}
+    assert rows[0][0]["viewpoint_request_id"] == 1 and rows[1][0]["viewpoint_request_id"] == 0
+
+
 def test_only_explicit_gpu_backend_selects_batch_runner():
     from launchers.run_bc_workflow import create_flight_runner
     from interface.isaac.bc_search_runner import BatchSearchRunner
@@ -263,17 +434,19 @@ def test_only_explicit_gpu_backend_selects_batch_runner():
 def test_gpu_workload_measures_scene_capacity_in_one_process():
     from autonomous.behavior_cloning.workflow import describe_learning_workload
     from interface.learning_requests import validate_learning_settings
-    options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 3, "trials": 8})
+    options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 3, "trials": 8,
+                                          "validation_episodes": 24})
     workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
     assert workload["max_workers"] == workload["independent_units"] == 1
-    assert workload["batch_environments"] == 12
+    # The 24 validation cases exceed three proposals x three families, so they size the batch.
+    assert workload["batch_environments"] == 24
     # Baseline + three proposal batches + held-out batches for the baseline and the top five candidates.
     assert workload["unit_factor"] == 10
     assert "cpu_assessment" not in workload
     ordinary = describe_learning_workload({"settings": validate_learning_settings({'flight_backend': 'process'}),
                                            "inputs": {}}, stage="optimize")
     assert "bc_search_settings" not in ordinary
-    assert ordinary["max_workers"] == 4
+    assert ordinary["max_workers"] == 3     # one search case per family
 
 
 def test_search_profile_measures_validation_capacity_when_it_exceeds_search_capacity():
@@ -281,20 +454,22 @@ def test_search_profile_measures_validation_capacity_when_it_exceeds_search_capa
     from interface.learning_requests import validate_learning_settings
 
     options = validate_learning_settings({'flight_backend': 'gpu_batch', 'search_batch_size': 1,
-                                          'validation_episodes': 32, 'batch_environments': 32})
+                                          'validation_episodes': 30, 'batch_environments': 32})
     workload = describe_learning_workload({'settings': options, 'inputs': {}}, stage='optimize')
-    assert workload['batch_environments'] == 32
+    assert workload['batch_environments'] == 30
 
 
-@pytest.mark.parametrize("steps", [12000, 400])
+@pytest.mark.parametrize("steps", [12000, 1000])
 def test_search_profile_flies_shortened_plans_and_scales_to_the_full_budget(tmp_path, monkeypatch, steps):
     import json
     from autonomous.behavior_cloning.workflow import describe_learning_workload
     from interface.learning_requests import validate_learning_settings
     from interface.isaac import bc_search_runner
 
+    # A longer profile than the shortest valid study (1000 steps) exercises both the shortened and the complete plan.
+    monkeypatch.setattr(bc_search_runner, "PROFILE_BASE_STEPS", 2000)
     options = validate_learning_settings({"flight_backend": "gpu_batch", "search_batch_size": 2, "trials": 5,
-                                          "steps": steps, "batch_environments": 8, "validation_episodes": 8})
+                                          "steps": steps, "batch_environments": 8, "validation_episodes": 9})
     workload = describe_learning_workload({"settings": options, "inputs": {}}, stage="optimize")
     flown = []
     extra = 150  # Maneuver steps are physical durations; they are not scaled with the base budget.
@@ -334,7 +509,7 @@ def test_flight_profile_flies_shortened_plans_and_scales_to_the_full_budget(tmp_
 
     settings = example_settings(scene="simple")
     workload = {"config": settings["base_config"], "limits": settings["limits"], "parameters": {},
-                "scenarios": scenario_suite(20260904, repetitions=2, episode_steps=12000),
+                "scenarios": scenario_suite(20260904, repetitions=2, episode_steps=12000, viewpoint_table=TABLE_SHA),
                 "batch_environments": 4, "full_steps": 12000, "unit_factor": 3, "recording": False}
     flown = []
 
@@ -351,8 +526,7 @@ def test_flight_profile_flies_shortened_plans_and_scales_to_the_full_budget(tmp_
     profile = bc_search_runner.PROFILE_BASE_STEPS
     assert len(flown) == len(samples) == 4
     assert all(scenario["base_steps"] == profile and scenario["commands"] == [] for scenario in flown)
-    assert {scenario["name"].rsplit("_", 1)[0] for scenario in flown} == {"nominal", "hover", "abort_return",
-                                                                           "combined"}
+    assert {scenario["name"].rsplit("_", 1)[0] for scenario in flown} == {"nominal", "maneuvers", "viewpoint"}
     assert all(sample["requested_steps"] == profile and sample["full_steps"] == 12000 for sample in samples)
     assert scale == pytest.approx(3 * 12000 / profile)
 
@@ -442,7 +616,7 @@ def test_gpu_runner_resumes_only_missing_cases_and_keeps_dataset_order(tmp_path,
 
 @pytest.mark.parametrize("changes", [
     {"stream": True}, {"capture": {"enabled": True}}, {"solar_dynamics": True},
-    {"controller": "bc", "u2_handoff": True}, {"controller": "ppo"},
+    {"controller": "bc", "u2_handoff": True}, {"controller": "ppo"}, {"controller": "bc", "region_history_enabled": True},
 ])
 def test_gpu_batch_capability_failures_are_explicit(changes):
     from interface.isaac.bc_search_runner import validate_batch_capabilities

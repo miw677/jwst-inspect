@@ -23,8 +23,10 @@ from tests.autonomous.behavior_cloning.fixtures import good_row, policy_inputs
 def test_native_adapter_pairs_pre_action_data_and_preserves_partial_runs(
         tmp_path, monkeypatch, outcome, collection, compensated):
     """Synthetic states test callback order and IO, not the physical quality of any teacher."""
+    # The family name selects only the demonstration admission rule (nominal requires no maneuver kind); the
+    # Hover cycle still exercises scheduling, compensation and pre-action pairing.
     plan = {"schema": EXPERIMENT_SCHEMA, "parameters": {}, "scenarios": [
-        {"name": "hover_fixture", "seed": 51, "commands": [
+        {"name": "nominal_1", "seed": 51, "commands": [
             {"command": "hover", "phase": "inspect", "delay_steps": 1},
             {"command": "continue_inspection", "phase": "hover", "delay_steps": 55,
              "after_event": "hover_completed_event"},

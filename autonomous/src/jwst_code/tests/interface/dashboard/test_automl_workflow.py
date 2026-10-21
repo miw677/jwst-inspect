@@ -49,10 +49,13 @@ def test_speed_search_bounds_follow_custom_study_ceilings():
         validate_settings(settings)
 
 
-def teacher_fixture(folder):
-    """Export a deliberately qualified metadata fixture; no actual flight is claimed."""
+def teacher_fixture(folder, scene='simple'):
+    """Export a deliberately qualified metadata fixture; no actual flight is claimed.
+
+    Simple flies nominal and maneuvers; the JWST scene (group1) also flies viewpoint goals from its table.
+    """
     folder.mkdir()
-    settings = example_settings(scene='simple')
+    settings = example_settings(scene=scene)
     files = {'settings.json': settings, 'teacher_run_config.json': settings['base_config'],
              'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
              'result.json': {'teacher_exported': True, 'validation': {
@@ -94,7 +97,7 @@ def test_search_starting_values_reach_controller_and_cruise_contract():
 @pytest.mark.parametrize('workers', [1, 2])
 def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monkeypatch, workers):
     monkeypatch.setenv('JWST_GPU_WORKERS', str(workers))
-    teacher = teacher_fixture(tmp_path / 'teacher')
+    teacher = teacher_fixture(tmp_path / 'teacher', scene='group1')
     calls = []
     rejected = []
 
@@ -117,7 +120,7 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
                 writer.begin_episode(index, scenario['seed'])
                 writer.before_action(index, scenario['seed'], 0, policy_inputs(), torch.zeros(1, 6))
                 writer.after_step(1)
-                accepted = not scenario['name'].startswith('combined') or bool(rejected)
+                accepted = not scenario['name'].startswith('viewpoint') or bool(rejected)
                 if not accepted:
                     rejected.append(scenario)
                 writer.end_episode(completed=True, assessment={'feasible': False, 'demonstration': {
@@ -127,7 +130,7 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
     monkeypatch.setattr(native_flight_runner, 'NativeFlightRunner', Runner)
     ref = p2.collect_demonstrations(teacher, validate_learning_settings({'episodes': 4}), tmp_path / 'collect', services=services())
     manifest, qualified = load_demonstrations(ref['path'])
-    assert calls[-1][0]['name'].startswith('combined') and len(calls[-1]) == 1
+    assert calls[-1][0]['name'].startswith('viewpoint') and len(calls[-1]) == 1
     assert {call[0]['base_steps'] for call in calls} == {12000}
     assert len(manifest['episodes']) == 5 and len(qualified) == 4
     assert len({e['seed'] for e in manifest['episodes']}) == 5
@@ -135,9 +138,10 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
                for entry in manifest['episodes'])
     if workers > 1:
         assert len(calls[0]) == 4 and len(calls) == 2
-    assert {e['scenario_family'] for e in qualified} == {'nominal', 'hover', 'abort_return', 'combined'}
+    assert {e['scenario_family'] for e in qualified} == {'nominal', 'maneuvers', 'viewpoint'}
     progress = read_json(tmp_path / 'collect/collection_progress.json')
-    assert progress['state'] == 'completed' and all(n == 1 for n in progress['qualified'].values())
+    # Four flights follow the 1:1:2 collection weights; viewpoint needed one replacement.
+    assert progress['state'] == 'completed' and progress['qualified'] == {'nominal': 1, 'maneuvers': 1, 'viewpoint': 2}
 
 
 def test_collection_without_historical_timings_does_not_launch_calibration(tmp_path, monkeypatch):
@@ -231,7 +235,8 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
         return {'qualified': True, 'flight_backend': flight_backend, 'aggregate': {'bc': {'objective': 1000 - index}},
                 'flight_comparison': {'evaluation_value': 1 - index * .1, 'objective': -1 + index * .1,
                                       'quality_tiebreak': 0, 'effort_tiebreak': 0},
-                'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {}}
+                'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {},
+                'capabilities': {'nominal': True, 'hover': None, 'abort_return': None, 'viewpoint': None}}
 
     interrupted = False
     def final_test(data, checkpoint, **kwargs):
@@ -246,7 +251,9 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
 
     monkeypatch.setattr(p4, 'assess_model', assess)
     monkeypatch.setattr('autonomous.behavior_cloning.p3_train.evaluate_final_test', final_test)
-    options = validate_learning_settings({'flight_backend': flight_backend})
+    # Parameter batches need the GPU batch backend; a process check searches one set at a time.
+    options = validate_learning_settings({'flight_backend': flight_backend,
+                                          'search_batch_size': 1 if flight_backend == 'process' else 8})
     if interrupt_final_test:
         with pytest.raises(InterruptedError, match='winner frozen'):
             p4.validate_model(artifact_reference('model', root), teacher,
@@ -280,7 +287,7 @@ def test_extended_demonstrations_train_and_validate_with_paired_teacher_budget(t
     teacher = Path(teacher_ref['path'])
     settings = read_json(teacher / 'settings.json')
     for key in ('scenarios', 'validation_scenarios'):
-        settings[key] = [case for case in settings[key] if case['name'].startswith('hover_')]
+        settings[key] = [case for case in settings[key] if case['name'].startswith('maneuvers_')]
     atomic_json(teacher / 'settings.json', settings)
     teacher_ref = artifact_reference('teacher', teacher)
     config = settings['base_config']

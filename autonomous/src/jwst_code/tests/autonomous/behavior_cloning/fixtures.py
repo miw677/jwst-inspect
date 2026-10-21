@@ -1,11 +1,11 @@
-"""Small deterministic BC data and assessment builders; none represents native flight evidence."""
-import json
+"""Small deterministic BC data, assessment and saved-artifact builders; none represents native flight evidence."""
 import math
 
 import numpy as np
 import torch
 
 from autonomous.behavior_cloning.bc_model import FeatureEncoder
+from autonomous.behavior_cloning.expert_relabel import quaternion_product
 from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter
 from autonomous.behavior_cloning.flight_evaluation import aggregate_assessments
 from autonomous.controllers.scripted_controller import ScriptedFlightController
@@ -13,15 +13,30 @@ from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase, Sc
 from autonomous.evaluation.artifact_io import atomic_json
 from tests.helpers import row
 
+# Stage 5 capability records of a saved BC model. True passed; False failed; None was not checked because the
+# family was never flown. False and None both deny the commands a capability opens.
+NOMINAL_CAPABILITIES = {"nominal": True, "hover": False, "abort_return": False, "viewpoint": None}
+EVERY_CAPABILITY = {"nominal": True, "hover": True, "abort_return": True, "viewpoint": True}
 
-def policy_inputs(position=35.0, phase=MissionPhase.INSPECT):
-    """Build one explicit true-state/controller-context frame for deterministic CPU tests."""
+
+def policy_inputs(position=35.0, phase=MissionPhase.INSPECT, *, region_mode=None, target_attitude=None):
+    """Build one explicit true-state/controller-context frame for deterministic CPU tests.
+
+    Without region_mode or target_attitude the three viewpoint keys stay absent (a Total row); with either, all
+    three are given: region_mode, target_attitude_valid (a target was given) and the target (identity otherwise).
+    """
     obs = torch.zeros((1, 18), dtype=torch.float32)
     obs[:, 0], obs[:, 6] = position / 50, 1.0
-    return {"observation": obs, "navigation_goal": torch.tensor([[0., 1., 0.]]),
-            "pointing_direction": torch.tensor([[-1., 0., 0.]]), "inspection_enabled": torch.tensor([True]),
-            "flight_phase": torch.tensor([int(phase)]), "orbit_normal": torch.tensor([[0., 0., 1.]]),
-            "hover_position_m": torch.tensor([[25., 0., 0.]])}
+    inputs = {"observation": obs, "navigation_goal": torch.tensor([[0., 1., 0.]]),
+              "pointing_direction": torch.tensor([[-1., 0., 0.]]), "inspection_enabled": torch.tensor([True]),
+              "flight_phase": torch.tensor([int(phase)]), "orbit_normal": torch.tensor([[0., 0., 1.]]),
+              "hover_position_m": torch.tensor([[25., 0., 0.]])}
+    if region_mode is not None or target_attitude is not None:
+        inputs.update(region_mode=torch.tensor([bool(region_mode)]),
+                      target_attitude_valid=torch.tensor([target_attitude is not None]),
+                      target_attitude=torch.tensor([target_attitude if target_attitude is not None
+                                                    else (0., 0., 0., 1.)], dtype=torch.float32))
+    return inputs
 
 
 def tensor_body_mission():
@@ -54,7 +69,7 @@ def cruise_states(mission, policy, count, *, seed=0, tilt_deg=0.25, position_jit
     axis = axis / axis.norm(dim=1, keepdim=True)
     angle = torch.rand(count, 1, generator=generator) * math.radians(tilt_deg)
     tilt = torch.cat((axis * torch.sin(angle / 2), torch.cos(angle / 2)), dim=1)
-    quaternion = _quaternion_product(tilt, base)
+    quaternion = quaternion_product(tilt, base)
     quaternion = quaternion * torch.where(quaternion[:, 3:4] < 0, -1.0, 1.0)
     goal = torch.randn(count, 3, generator=generator)
     goal = goal / goal.norm(dim=1, keepdim=True)
@@ -78,11 +93,18 @@ def cruise_states(mission, policy, count, *, seed=0, tilt_deg=0.25, position_jit
     return inputs, teacher.act(**inputs)
 
 
-def _quaternion_product(a, b):
-    ax, ay, az, aw = a.unbind(1)
-    bx, by, bz, bw = b.unbind(1)
-    return torch.stack((aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
-                        aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz), dim=1)
+def angle_deg(a, b):
+    """Angle between row vectors via atan2: acos loses the near-zero angles the roll probes must leave at zero."""
+    return torch.rad2deg(torch.atan2(torch.linalg.cross(a, b, dim=1).norm(dim=1), (a * b).sum(dim=1)))
+
+
+def linear_fit(frame, actions):
+    """Least-squares affine fit of actions on frame columns in float64: (coefficients, design matrix).
+
+    The design matrix is the frame with a bias column appended, so ``design @ coefficients`` is the fitted command.
+    """
+    design = torch.cat((frame.double(), torch.ones((len(frame), 1), dtype=torch.float64)), dim=1)
+    return torch.linalg.pinv(design, rtol=1e-10) @ actions.double(), design
 
 
 def fixture_dataset(directory, *, episodes=6):
@@ -120,29 +142,6 @@ def cruise_dataset(directory, *, episodes=8, rows=60):
     return mission
 
 
-def legacy_dataset(source, target, *, schema="jwst-bc-demonstrations-v2", history_steps=2):
-    """Rewrite a current dataset in the earlier 44-value causal-window layout (policy inputs + 6 command columns)."""
-    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    target.mkdir()
-    for key in ("input_schema", "input_size"):
-        manifest.pop(key)
-    manifest.update(schema=schema, feature_schema="jwst-bc-state-history-v1", frame_size=44,
-                    history_steps=history_steps, history_action_source="command_sent_to_actuator")
-    if schema == "jwst-bc-demonstrations-v1":
-        manifest.pop("admission_policy")
-    import hashlib
-    for entry in manifest["episodes"]:
-        with np.load(source / entry["file"]) as shard:
-            frames = np.concatenate((shard["inputs"], np.zeros((len(shard["inputs"]), 6), np.float32)), axis=1)
-            padded = np.pad(frames, ((history_steps - 1, 0), (0, 0)))
-            windows = np.lib.stride_tricks.sliding_window_view(padded, history_steps, axis=0)
-            features = windows.transpose(0, 2, 1).reshape(len(frames), history_steps * 44).astype(np.float32)
-            np.savez_compressed(target / entry["file"], features=features, actions=shard["actions"],
-                                phases=shard["phases"], steps=shard["steps"])
-        entry["sha256"] = hashlib.sha256((target / entry["file"]).read_bytes()).hexdigest()
-    atomic_json(target / "manifest.json", manifest, nonfinite="error", sort_keys=True)
-
-
 def good_row(step, **changes):
     """Build a synthetic safe assessment row and allow each test to declare its changed condition."""
     values = dict(unique_coverage_fraction=1.0, coverage_fraction=1.0, coverage_target=.95,
@@ -159,9 +158,10 @@ def measured_times(scenarios, *, scale=1.0, reward=0.0, qualified=True, impulse_
     impulse_scale = scale if impulse_scale is None else impulse_scale
     episodes = [{"scenario": scenario["name"], "seed": scenario["seed"], "objective": reward,
                  "constraints": {"safety": 0.0 if qualified else 1.0, "complete": -1.0, "coverage": -.05},
-                 "feasible": qualified,
+                 "feasible": qualified, "coverage_required": scenario.get("coverage_required", True),
                  "timings": {"coverage_seconds": 500 * scale, "hover_seconds": 50 * scale,
-                             "abort_return_seconds": 200 * scale},
+                             "abort_return_seconds": 200 * scale,
+                             "viewpoint_seconds": 300 * scale if scenario["name"].startswith("viewpoint") else None},
                  "task_completion": {"seconds": 900 * scale, "translation_impulse_ns": 400 * impulse_scale,
                                      "attitude_impulse_nms": 2 * impulse_scale},
                  "peak_limit_fractions": {"speed": .7, "angular_rate": .3},
@@ -170,3 +170,41 @@ def measured_times(scenarios, *, scale=1.0, reward=0.0, qualified=True, impulse_
                              "unique_coverage_fraction": 1.0}}
                 for scenario in scenarios]
     return {**aggregate_assessments(episodes), "episodes": episodes}
+
+
+def full_budget_cases(scenarios):
+    """Teacher-search cases without their end-on-completion mark: search cases run only in GPU batches, while the
+    process runner flies ordinary full-budget cases."""
+    return [{key: value for key, value in case.items() if key != "end_on_completion"} for case in scenarios]
+
+
+def exported_teacher(directory, settings, parameters=None, *, run_config=None, limits=None):
+    """An exported Stage 1 teacher's result files, without running Stage 1; no flight is claimed.
+
+    The run config and acceptance limits default to the settings' own ``base_config`` and ``limits``.
+    Returns the directory.
+    """
+    for name, value in {"settings.json": settings, "result.json": {"teacher_exported": True},
+                        "teacher_run_config.json": settings["base_config"] if run_config is None else run_config,
+                        "teacher_experiment.json": {"parameters": parameters or {}},
+                        "acceptance_limits.json": settings["limits"] if limits is None else limits}.items():
+        atomic_json(directory / name, value)
+    return directory
+
+
+def saved_bc_model(directory, capabilities=EVERY_CAPABILITY, checks=(), *, report=None):
+    """The records of a saved BC model that decide which commands it may receive; its weights are a placeholder.
+
+    ``capabilities`` become the training report's Stage 5 records (None writes none, as for an older model) and
+    ``report`` adds other training-report fields. ``checks`` lists the region checks the model passed, or maps
+    each check to its receipt status or full process receipt. Returns the directory.
+    """
+    atomic_json(directory / "training_report.json",
+                {**(report or {}), **({} if capabilities is None else {"capabilities": dict(capabilities)})})
+    receipts = checks if isinstance(checks, dict) else dict.fromkeys(checks, "qualified")
+    if receipts:
+        atomic_json(directory / "model_info.json", {"validations": {
+            name: {"process": receipt if isinstance(receipt, dict) else {"status": receipt}}
+            for name, receipt in receipts.items()}})
+    (directory / "policy.pt").write_bytes(b"placeholder: no test loads these weights")
+    return directory

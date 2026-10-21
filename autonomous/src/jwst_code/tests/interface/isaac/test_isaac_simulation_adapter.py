@@ -566,3 +566,45 @@ def test_comms_delays_survive_every_mission_transform(scene_source, with_run_con
     apply_to_args(args)
     mission = build(args, run_config).mission
     assert mission.observation_delay_steps == mission.command_delay_steps == 0
+
+
+def test_region_flow_hook_is_off_by_default_and_owns_exactly_one_ordinary_episode(tmp_path, monkeypatch):
+    from interface.isaac import region_flow_driver
+
+    flight = runner._IsaacFlightRun(SimpleNamespace(episodes=1), None, None, None)
+    flight.learning = SimpleNamespace(enabled=False)
+    monkeypatch.delenv("JWST_REGION_FLOW", raising=False)
+    flight._start_region_flow()
+    assert flight.region_flow is None
+    monkeypatch.setenv("JWST_REGION_FLOW", str(tmp_path / "flow.json"))
+    for episodes, assessed in ((2, False), (1, True)):
+        flight.args, flight.learning = SimpleNamespace(episodes=episodes), SimpleNamespace(enabled=assessed)
+        with pytest.raises(ValueError, match="exactly one ordinary flight episode"):
+            flight._start_region_flow()
+    created = []
+    monkeypatch.setattr(region_flow_driver, "RegionFlowDriver",
+                        lambda *values: created.append(values) or SimpleNamespace(name="driver"))
+    flight.args, flight.learning = SimpleNamespace(episodes=1), SimpleNamespace(enabled=False)
+    flight.environment, flight.control, flight.recorder = "environment", "control", "recorder"
+    flight._start_region_flow()
+    assert created == [(str(tmp_path / "flow.json"), "environment", "control", "recorder")]
+    assert flight.region_flow.name == "driver"
+
+
+def test_region_flow_sees_each_boundary_after_capture_and_closes_on_episode_end_or_failure():
+    calls = []
+    flight = runner._IsaacFlightRun(SimpleNamespace(episodes=1, capture_frame=""), None, None, None)
+    flight.learning = SimpleNamespace(before_action=lambda: calls.append("learning before"),
+                                      after_step=lambda step, row: calls.append("learning after"),
+                                      end_episode=lambda completed: calls.append("learning end"))
+    flight.control = SimpleNamespace(publish_capture=lambda **state: calls.append("capture"), capture_status={})
+    flight.region_flow = SimpleNamespace(
+        before_step=lambda episode, step: calls.append(("flow before", episode, step)),
+        after_step=lambda row: calls.append(("flow after", row["step"])),
+        finish=lambda completed, error=None: calls.append(("flow finish", completed, error)))
+    flight.on_step_start(1, 50, 7)
+    flight.on_step_end(8, None, {"step": 8})
+    flight.on_episode_end(True)
+    flight.record_failure(RuntimeError("native failure"))
+    assert calls == ["learning before", "capture", ("flow before", 1, 7), "learning after", ("flow after", 8),
+                     "learning end", ("flow finish", True, None), ("flow finish", False, "native failure")]

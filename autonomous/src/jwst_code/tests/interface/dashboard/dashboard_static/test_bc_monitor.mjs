@@ -16,6 +16,13 @@ const compensated=stageMonitor({...task,stage:'optimize',state:'running',flight_
   cases:[{scenario:'hover',state:'running',step:6500,steps:6000,budget:{base_steps:6000,
     base_steps_used:5900,maneuver_steps:600}}]}},'optimize');
 assert.ok(compensated.lines.includes('Hover / Continue · Base steps 5,900 / 6,000 · Maneuver steps +600'));
+const families=stageMonitor({...task,stage:'optimize',state:'running',flight_activity:{completed:1,total:3,cases:[
+  {scenario:'maneuvers',state:'running',step:10,steps:6000},{scenario:'viewpoint',state:'running',step:20,steps:6000}]}},'optimize');
+assert.deepEqual(families.details,['Hover / Abort · Step 10 / 6,000','Viewpoints · Step 20 / 6,000']);
+const regionCheck=stageMonitor({id:'check',state:'running',stage:'validate',stages:['validate'],purpose:'region_static',
+  settings:{},elapsed_seconds:5,flight_activity:{completed:3,total:32,cases:[]}},'validate');
+assert.ok(regionCheck.lines.includes('Region flights completed: 3 / 32'));
+assert.ok(regionCheck.lines.includes('Preparing region check flights'));
 const train={...task,stage:'train',state:'running',automl_progress:{trials:[],running_trials:[
   {index:0,progress:{epoch:7,epochs:10,best_validation_mse:.0123}},{index:1,progress:null}]}};
 assert.ok(stageMonitor(train,'train').lines.includes('Active trials: 2'));
@@ -54,20 +61,30 @@ assert.ok(dagger.lines.includes('DAgger round: 2 / 3'));
 assert.ok(dagger.lines.includes('Retraining on aggregated examples'));
 assert.ok(dagger.lines.includes('Teacher-labelled samples: 1,200'));
 
-// Distinct model selectors cannot replace each other's explicit selection.
+// Distinct model selectors cannot replace each other's explicit selection. Each step sends only the artifact
+// kinds the server's stage_inputs names; an unchosen picker sends the latest saved result of its kind.
 const sources=Object.create(BCWorkbench.prototype);
-sources.data={artifacts:[{kind:'model',path:'/models/latest'}]};
-sources.node={querySelectorAll:()=>[
-  {dataset:{artifact:'teacher',artifactStage:'collect'},value:'/teachers/unrelated'},
+sources.data={artifacts:[{kind:'model',path:'/models/latest'},{kind:'dataset',path:'/datasets/latest'}],
+  stage_inputs:{optimize:[],collect:['teacher'],train:['dataset'],dagger:['model'],validate:['model']}};
+const pickers=[{dataset:{artifact:'teacher',artifactStage:'collect'},value:'/teachers/unrelated'},
   {dataset:{artifact:'dataset',artifactStage:'train'},value:'/datasets/unrelated'},
   {dataset:{artifact:'model',artifactStage:'dagger'},value:'/models/start'},
-  {dataset:{artifact:'model',artifactStage:'validate'},value:'/models/final'}]};
+  {dataset:{artifact:'model',artifactStage:'validate'},value:'/models/final'}];
+sources.node={querySelectorAll:()=>pickers};
+assert.deepEqual(sources.inputs('optimize'),{});
+assert.deepEqual(sources.inputs('collect'),{teacher:'/teachers/unrelated'},'no dataset or model rides along');
+assert.deepEqual(sources.inputs('train'),{dataset:'/datasets/unrelated'});
 assert.deepEqual(sources.inputs('dagger'),{model:'/models/start'});
-assert.equal(sources.inputs('validate').model,'/models/final');
-assert.equal(sources.inputs('validate').teacher,'/teachers/unrelated');
-assert.equal(sources.inputs('validate').dataset,undefined);
-sources.data.assessment_plans={'/models/final':{teacher_path:'/teachers/pinned'}};
-assert.deepEqual(sources.inputs('validate'),{model:'/models/final'});
+assert.deepEqual(sources.inputs('validate'),{model:'/models/final'},'a model step never sends the collection teacher');
+pickers[1].value='';pickers[2].value='';
+assert.deepEqual(sources.inputs('train'),{dataset:'/datasets/latest'},'Use latest');
+assert.deepEqual(sources.inputs('dagger'),{model:'/models/latest'});
+pickers[1].value='/datasets/unrelated';pickers[2].value='/models/start';
+sources.data.stage_inputs.validate=['model','teacher'];
+assert.deepEqual(sources.inputs('validate'),{model:'/models/final',teacher:'/teachers/unrelated'},
+  'the server list alone decides the kinds');
+delete sources.data.stage_inputs;
+assert.deepEqual(sources.inputs('collect'),{},'without the server list nothing is sent, so the server names the missing input');
 
 // The pipeline and stage-four checkboxes share one saved setting in both directions.
 const switches=[{dataset:{setting:'dagger_enabled'},type:'checkbox',checked:true},
@@ -141,7 +158,8 @@ Object.assign(actions,{stage:'train',settings:{training_automl:false,gpu_slices:
   request:async(url,body)=>{requests.push({url,body});return {id:'submitted',stages:[body.stage||'validate'],state:'completed'};}});
 const clickAction=(action,extra={})=>actions.click({target:{closest:()=>({dataset:{action,...extra},disabled:false})}});
 actions.persist();
-assert.equal(JSON.parse(stored.get('jwst-bc-workbench-v14')).continue_from,'');
+assert.equal(JSON.parse(stored.get('jwst-bc-workbench-v15')).continue_from,'');
+assert.equal(stored.has('jwst-bc-workbench-v14'),false,'four-family drafts are left behind, not migrated');
 assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).initialization.model,'/models/parent');
 assert.equal(JSON.parse(stored.get('jwst-bc-sources-v1')).artifacts['train:dataset'],'/datasets/selected');
 actions.settings.training_automl=true;
@@ -172,10 +190,19 @@ await clickAction('compatibility');
 assert.deepEqual(requests.at(-1),{url:'/api/learning/compatibility',body:{inputs:{model:'/models/frozen'},
   settings:{gpu_slices:2,wall_minutes:30,wall_time_override:true,validation_episodes:4}}});
 assert.equal(actions.selections.validate,'gpu-result');
+// Region checks use their own route with a purpose and only the job resources; seeds and steps are fixed.
+for(const purpose of ['region_static','region_dynamic']){
+  await clickAction('region-check',{purpose});
+  assert.deepEqual(requests.at(-1),{url:'/api/learning/region-check',body:{inputs:{model:'/models/frozen'},purpose,
+    settings:{gpu_slices:2,wall_minutes:30,wall_time_override:true}}});
+}
+assert.match(messages.at(-1).message,/Region command check submitted/);
+assert.equal(actions.selections.validate,'gpu-result');
 const gpuTask={id:'gpu-result',state:'completed',stages:['validate']};
 const cpuTask={id:'cpu-result',state:'completed',stages:['validate'],purpose:'cpu_compatibility'};
-actions.data.tasks=[cpuTask,gpuTask];delete actions.selections.validate;
-assert.equal(actions.task('validate').id,'gpu-result','CPU checks never become the automatic main result');
+const regionTask={id:'region-result',state:'completed',stages:['validate'],purpose:'region_static'};
+actions.data.tasks=[cpuTask,regionTask,gpuTask];delete actions.selections.validate;
+assert.equal(actions.task('validate').id,'gpu-result','model checks never become the automatic main result');
 
 // Checking a selected checkpoint is explicit and cached; the Resume request still contains only task ID.
 const stopped={id:'stopped',state:'interrupted',stages:['train'],recovery};

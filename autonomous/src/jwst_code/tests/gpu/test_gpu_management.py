@@ -377,6 +377,13 @@ def test_profile_fingerprint_ignores_presentation_but_tracks_stage_execution(tmp
     search_before = workload_source_fingerprint(tmp_path, optimize)
     write('autonomous/environment/inspection_environment.py', 'physics changed')
     assert workload_source_fingerprint(tmp_path, optimize) != search_before
+    # Region checks and the Live flights they compose: their rules, request composition and BC command gate.
+    validate = {'identity': {'stage': 'validate'}}
+    for name in ('autonomous/behavior_cloning/p5_region_checks.py', 'interface/learning_requests.py',
+                 'interface/learning_results.py'):
+        validate_before = workload_source_fingerprint(tmp_path, validate)
+        write(name, 'region check execution changed')
+        assert workload_source_fingerprint(tmp_path, validate) != validate_before
 
 
 def test_profile_reuses_measurements_after_independent_checks_and_native_ui_edits(tmp_path):
@@ -770,10 +777,10 @@ def test_native_parallel_cases_preserve_order_and_use_bounded_cache_slots(tmp_pa
     from threading import Lock
     from interface.isaac.native_flight_runner import NativeFlightRunner
     from autonomous.behavior_cloning.p1_automl_search import example_settings
+    from tests.autonomous.behavior_cloning.fixtures import full_budget_cases
     from tests.helpers import recorder, row
     settings = example_settings(scene='simple')
-    # Search cases end on task completion; the process runner flies only full-budget cases.
-    cases = [{key: value for key, value in case.items() if key != 'end_on_completion'} for case in settings['scenarios']]
+    cases = full_budget_cases(settings['scenarios'])
     if variable_budget:
         cases = [{**case, 'collection': True, 'episode_steps': 12000 + index * 1000}
                  for index, case in enumerate(cases)]

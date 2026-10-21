@@ -25,6 +25,20 @@ def flight(*argv, saved=None):
     return cli.flight_config(vars(cli.build_parser().parse_args(argv)), {} if saved is None else saved)
 
 
+def same_request(preview, expected):
+    """A CLI preview holds the shared prepared request; its dry-run adds only the partition check fields."""
+    checked = {key: value for key, value in preview["time_budget"].items() if not key.startswith("partition_")}
+    return checked == expected["time_budget"] and all(
+        preview[key] == value for key, value in expected.items() if key != "time_budget")
+
+
+@pytest.fixture(autouse=True)
+def isolated_learning_history(monkeypatch):
+    """CLI requests read only the test's output root, never the account's real history or GPU allocation."""
+    monkeypatch.setattr("interface.learning_tasks.learning_history_roots", lambda: [])
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+
+
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
 @pytest.mark.parametrize('option,expected', [('A', 'optionA'), ('B', 'optionB'), ('both', 'both')])
 def test_cli_capture_option_matches_dashboard_and_overrides_saved_selection(mode, option, expected):
@@ -215,6 +229,54 @@ def test_waited_streamed_flights_close_their_session_unless_kept(monkeypatch, tm
     assert ('"session": "closed"' in out) is closes
 
 
+def test_waiting_on_a_reused_live_session_watches_and_closes_the_flight_it_started(monkeypatch, tmp_path, capsys):
+    """A reused session flies the request as a new run; its previous run is already finished and must not be closed."""
+    calls = []
+
+    class Manager:
+        backend = SimpleNamespace(enable_existing_allocation=lambda: None)
+        # The worker takes the pending start, then the new run becomes the session's current run.
+        sessions = iter([{'state': 'starting', 'start_pending': True, 'current_run_id': 'run-1'},
+                         {'state': 'running', 'current_run_id': 'run-2'}])
+
+        def poll(self):
+            pass
+
+        def start(self, config):
+            return {'id': 'run-1', 'session': {'state': 'starting', 'start_pending': True, 'current_run_id': 'run-1'},
+                    'children': [{'state': 'completed', 'status': {'state': 'completed'}}]}
+
+        def get(self, run_id):
+            if run_id == 'run-1':
+                return {'session': next(self.sessions)}
+            closed = (run_id, 'close_session') in calls
+            return {'session': {'state': 'closed' if closed else 'running'},
+                    'children': [{'state': 'completed', 'status': {'state': 'completed'}, 'stream_host': None,
+                                  'signal_port': None}]}
+
+        def control(self, run_id, command, **parameters):
+            calls.append((run_id, command))
+            return {'request_id': 'close-1'}
+
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: Manager())
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace())
+    monkeypatch.setattr(cli.time, 'sleep', lambda _: None)
+    assert cli.execute_cli(['--output', str(tmp_path), '--controller', 'scripted', '--mode', 'webrtc', '--wait']) == 0
+    assert calls == [('run-2', 'close_session')]
+
+
+def test_ctrl_c_while_waiting_leaves_the_flight_and_its_session_alone(monkeypatch, tmp_path, capsys):
+    calls = []
+    manager = SimpleNamespace(backend=SimpleNamespace(enable_existing_allocation=lambda: None), poll=lambda: None,
+                              start=lambda config: {'id': 'run-1', 'children': [{'state': 'queued'}]},
+                              control=lambda run_id, command, **parameters: calls.append((run_id, command)))
+    monkeypatch.setattr(cli, 'FlightTasks', lambda *args, **kwargs: manager)
+    monkeypatch.setattr(cli, 'LearningTasks', lambda manager: SimpleNamespace())
+    monkeypatch.setattr(cli, '_watch', lambda *args, **kwargs: None)        # Ctrl+C stopped watching
+    assert cli.execute_cli(['--output', str(tmp_path), '--controller', 'scripted', '--mode', 'webrtc', '--wait']) == 0
+    assert calls == []
+
+
 @pytest.mark.parametrize('mode', ['headless', 'webrtc'])
 def test_u2_flags_and_generic_edits_share_saved_configuration(mode):
     assert flight('--mode', mode)['u2_handoff'] is False
@@ -278,9 +340,9 @@ def test_live_lighting_cli_preserves_group_and_direction_arguments(monkeypatch, 
     assert calls == [((task_id, "lighting"), expected)]
 
 
-def teacher(directory, *, continuous=False, scenarios=None):
-    """Qualified metadata fixture, with no claim of measured native physics."""
-    options = {"scene": "simple", "continuous": continuous}
+def teacher(directory, *, continuous=False, scenarios=None, scene="simple"):
+    """Qualified metadata fixture, with no claim of measured native physics (viewpoint needs the JWST scene)."""
+    options = {"scene": scene, "continuous": continuous}
     if scenarios is not None:
         options["scenarios"] = scenarios
         options["validation_episodes"] = 2 * len(scenarios)
@@ -339,11 +401,14 @@ def test_inspection_target_is_identical_in_cli_dashboard_and_worker(target, scen
 
 def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target():
     for extra, message in [(['--scene', 'simple'], 'JWST or Solar'),
-                           (['--controller', 'bc'], 'Scripted'),
+                           (['--controller', 'ppo'], 'Scripted or BC'),
                            (['--require-green'], 'require_green')]:
         with pytest.raises(ValueError, match=message):
-            saved = {'controller': 'bc', 'checkpoint': '/fixture/policy.pt'} if 'bc' in extra else None
+            saved = {'controller': 'ppo', 'checkpoint': '/fixture/model.pt'} if 'ppo' in extra else None
             flight('--inspection-target', 'mirror', *extra, saved=saved)
+    # BC is structurally allowed; the model's component capability is checked when the flight launches.
+    bc = flight('--inspection-target', 'mirror', saved={'controller': 'bc', 'checkpoint': '/fixture/policy.pt'})
+    assert bc['controller'] == 'bc' and bc['inspection_mode'] == 'segment_total_nbv'
     args = vars(cli.build_parser().parse_args(['--stage', 'all', '--inspection-target', 'mirror']))
     with pytest.raises(ValueError, match='inspection_target'):
         cli.learning_body(args, {})
@@ -459,24 +524,31 @@ def test_bc_defaults_dry_run_creates_nothing(tmp_path, capsys):
     root = tmp_path / "not-created"
     assert cli.execute_cli(["--stage", "all", "--output", str(root), "--dry-run"]) == 0
     item = json.loads(capsys.readouterr().out)
-    assert item["stages"] == ["optimize", "collect", "train", "validate"]
+    assert item["stages"] == ["optimize", "collect", "train", "dagger", "validate"]     # DAgger is on by default
     assert item["settings"] == validate_learning_settings({})
     assert item["settings"]["flight_backend"] == "gpu_batch" and item["purpose"] == "training"
     assert item["time_budget"]["source"] == "automatic"
     assert item["effective_flight_config"]["continuous"] is True and not root.exists()
+    # The CLI's default pipeline is the request the shared preparation builds, with the same per-stage times.
+    shared = cli.prepare_learning_request({"stage": "optimize", "run_all": True})
+    assert item["settings"] == shared["settings"] and item["episode_plans"] == shared["episode_plans"]
+    assert item["time_budget"]["stages"] == shared["time_budget"]["stages"]
+    assert item["resources"]["stage_minutes"] == {stage: plan["wall_minutes"]
+                                                  for stage, plan in shared["time_budget"]["stages"].items()}
+    assert "partition_limit_checked" in item["time_budget"] and item["latest_inputs"] == {}
 
 
 def test_bc_optional_stages_and_plain_training_match_shared_requests(tmp_path, capsys):
     """CLI switches select the same five-stage request that the dashboard sends."""
     output = tmp_path / "not-created"
     assert cli.execute_cli(["--stage", "all", "--output", str(output), "--dry-run", "--dagger",
-                            "--dagger-rounds", "2", "--dagger-episodes", "8", "--dagger-epochs", "77",
+                            "--dagger-rounds", "2", "--dagger-episodes", "9", "--dagger-epochs", "77",
                             "--epochs", "31", "--no-training-automl"]) == 0
     item = json.loads(capsys.readouterr().out)
     assert item["stages"] == ["optimize", "collect", "train", "dagger", "validate"]
     settings = item["settings"]
     assert settings["training_automl"] is False and settings["dagger_enabled"] is True
-    assert (settings["dagger_rounds"], settings["dagger_episodes"]) == (2, 8)
+    assert (settings["dagger_rounds"], settings["dagger_episodes"]) == (2, 9)
     assert (settings["epochs"], settings["dagger_epochs"]) == (31, 77)
     assert not output.exists()
     assert cli.execute_cli(["--stage", "all", "--output", str(output), "--dry-run", "--no-dagger",
@@ -491,11 +563,12 @@ def test_bc_optional_stages_and_plain_training_match_shared_requests(tmp_path, c
 
 
 @pytest.mark.parametrize("families", [
-    ["nominal"], ["nominal", "hover"], ["nominal", "hover", "abort_return"],
-    ["nominal", "hover", "abort_return", "combined"],
+    ["nominal"], ["nominal", "maneuvers"], ["maneuvers", "viewpoint"], ["nominal", "maneuvers", "viewpoint"],
 ])
 def test_cli_omitted_counts_adapt_to_effective_scenarios(families, tmp_path, capsys):
     """An omitted value remains absent until the common request planner knows the selected families."""
+    from interface.learning_requests import learning_episode_plan
+
     args = ["--stage", "all", "--dagger", "--output", str(tmp_path / "unused"), "--dry-run",
             "--scenarios", *families]
     raw = cli.learning_body(vars(cli.build_parser().parse_args(args)), {})
@@ -503,31 +576,44 @@ def test_cli_omitted_counts_adapt_to_effective_scenarios(families, tmp_path, cap
     assert cli.execute_cli(args) == 0
     captured = capsys.readouterr()
     preview = json.loads(captured.out)
-    count = len(families)
-    assert preview["settings"]["episodes"] == 10 * count
-    assert preview["settings"]["dagger_episodes"] == count
-    assert preview["settings"]["validation_episodes"] == 2 * count
-    for stage, expected in (("collect", 10 * count), ("dagger", count), ("validate", 2 * count)):
+    for stage, field in (("collect", "episodes"), ("dagger", "dagger_episodes"), ("validate", "validation_episodes")):
+        expected = learning_episode_plan(families, stage)
         plan = preview["episode_plans"][stage]
-        assert plan["families"] == families and plan["count"] == expected
-        assert plan["step"] == count and plan["max"] == 100 // count * count
-        assert plan["per_scene_count"] == expected // count
-    assert f"DAgger per round: {count} flights" in captured.err
+        assert preview["settings"][field] == plan["count"] == expected["default"]
+        assert plan["families"] == families and plan["step"] == expected["step"]
+        assert plan["allocation"] == expected["allocations"][str(plan["count"])]
+        assert "per_scene_count" not in plan
+    count = preview["settings"]["dagger_episodes"]
+    assert f"DAgger per round: {count} flights = " in captured.err
     assert "Stage 3 --epochs is independent" in captured.err
     assert not (tmp_path / "unused").exists()
+
+
+def test_cli_default_counts_follow_the_weighted_family_plan(tmp_path, capsys):
+    assert cli.execute_cli(["--stage", "collect", "--teacher", str(teacher(tmp_path / "teacher",
+                            scenarios=["nominal", "maneuvers", "viewpoint"], scene="jwst")), "--output", str(tmp_path / "unused"),
+                            "--dry-run"]) == 0
+    captured = capsys.readouterr()
+    preview = json.loads(captured.out)
+    assert preview["settings"]["episodes"] == 192
+    assert preview["episode_plans"]["collect"]["allocation"] == {"nominal": 48, "maneuvers": 48, "viewpoint": 96}
+    assert "Collection: 192 flights = 48 nominal / 48 maneuvers / 96 viewpoint (viewpoint: 24 mixed)" in captured.err
+    assert f"Estimated GPU time (minutes, planned x1.5): collect {preview['resources']['stage_minutes']['collect']}" \
+        in captured.err
 
 
 def test_cli_later_stage_defaults_use_saved_teacher_and_model_scenarios(tmp_path, capsys):
     """Unrelated Stage 1 flags never change collection/refinement/evaluation artifact lineage."""
     from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.learning_requests import learning_episode_plan
 
-    families = ["nominal", "hover", "combined"]
+    families = ["nominal", "maneuvers"]
     path = teacher(tmp_path / "teacher", scenarios=families)
     root = tmp_path / "unused"
     assert cli.execute_cli(["--stage", "collect", "--teacher", str(path), "--scenarios", "nominal",
                             "--output", str(root), "--dry-run"]) == 0
     preview = json.loads(capsys.readouterr().out)
-    assert preview["settings"]["episodes"] == 30
+    assert preview["settings"]["episodes"] == learning_episode_plan(families, "collect")["default"]
     assert preview["episode_plans"]["collect"]["families"] == families
     model = tmp_path / "model"
     atomic_json(model / "bc_run_config.json", validate_config({"controller": "bc", "checkpoint": "policy.pt",
@@ -538,27 +624,27 @@ def test_cli_later_stage_defaults_use_saved_teacher_and_model_scenarios(tmp_path
     assert cli.execute_cli(["--stage", "dagger", "--model", str(model), "--run-remaining",
                             "--scenarios", "nominal", "--output", str(root), "--dry-run"]) == 0
     preview = json.loads(capsys.readouterr().out)
-    assert preview["settings"]["dagger_episodes"] == 3
-    assert preview["settings"]["validation_episodes"] == 6
+    assert preview["settings"]["dagger_episodes"] == learning_episode_plan(families, "dagger")["default"]
+    assert preview["settings"]["validation_episodes"] == learning_episode_plan(families, "validate")["default"]
     assert preview["episode_plans"]["dagger"]["families"] == families
     assert preview["episode_plans"]["validate"]["families"] == families
     assert not root.exists()
 
 
-@pytest.mark.parametrize("flag", ["--episodes", "--dagger-episodes", "--validation-episodes"])
-def test_cli_explicit_nonmultiple_is_actionable_and_never_rounded(flag, tmp_path, capsys):
-    assert run_cli.main(["--local", "--stage", "all", "--dagger", "--scenarios", "nominal", "hover", "combined",
-                         flag, "40", "--output", str(tmp_path / "unused"), "--dry-run"]) == 2
+@pytest.mark.parametrize("flag,step", [("--episodes", 4), ("--dagger-episodes", 3), ("--validation-episodes", 3)])
+def test_cli_explicit_nonmultiple_is_actionable_and_never_rounded(flag, step, tmp_path, capsys):
+    assert run_cli.main(["--local", "--stage", "all", "--dagger", "--scenarios", "nominal", "maneuvers", "viewpoint",
+                         flag, "130", "--output", str(tmp_path / "unused"), "--dry-run"]) == 2
     captured = capsys.readouterr()
     assert not captured.out
-    assert "in steps of 3" in captured.err and "99" in captured.err and "received 40" in captured.err
+    assert f"in steps of {step}" in captured.err and "received 130" in captured.err
     assert not (tmp_path / "unused").exists()
 
 
 @pytest.mark.parametrize("flag", ["--epochs", "--dagger-epochs"])
 def test_cli_training_epoch_limits_are_independent_of_scenario_count(flag, tmp_path, capsys):
     args = ["--stage", "all", "--dagger", "--output", str(tmp_path / "unused"), "--dry-run",
-            "--scenarios", "nominal", "hover", "combined"]
+            "--scenarios", "nominal", "maneuvers", "viewpoint"]
     assert cli.execute_cli([*args, flag, "500"]) == 0
     preview = json.loads(capsys.readouterr().out)
     assert preview["settings"][flag[2:].replace("-", "_")] == 500
@@ -569,10 +655,37 @@ def test_cli_training_epoch_limits_are_independent_of_scenario_count(flag, tmp_p
 
 def test_cli_count_and_dagger_help_explains_defaults_lineage_and_ranges():
     help_text = " ".join(cli.build_parser().format_help().split())
-    for phrase in ("default 10 per scenario", "at least 3 flights", "1..500", "--dagger-epochs",
-                   "nominal (Inspection) is always included", "3, 6, 9, ... 99", "saved teacher/model scenarios",
-                   "default 1 per scenario", "default 2 per scenario"):
+    for phrase in ("default 192 = 48 nominal / 48 maneuvers / 96 viewpoint", "--dagger-epochs", "1..500",
+                   "families (nominal, maneuvers, viewpoint); default: the families the scene can fly",
+                   "with all three families, scaled to the families the scene (or saved teacher) flies",
+                   "saved teacher/model scenarios", "once the model passed viewpoint, hover, abort_return, "
+                   "region_static",
+                   "default 96 = 32 nominal / 32 maneuvers / 32 viewpoint",
+                   "default 48 = 16 nominal / 16 maneuvers / 16 viewpoint", "--dry-run prints the allowed counts",
+                   "4..256 in steps of 4 with all three families", "3..255 in steps of 3 with all three families",
+                   "at least 3 and at most 256", "Stage 1 parameter sets: 1..500, default 200",
+                   "1..8, default 8", "1000..24000, default 12000", "Stage 3 AutoML training configurations: 1..100",
+                   "seed 0..2000000000", "Requested Slurm slices, 1..32; flight default 4, BC default 6",
+                   "only for --cpu-compatibility", "the newest saved teacher", "The server fixes startup_trials",
+                   "--region-check", "--region-dynamic-check", "--inspection-mode, --segment-regions"):
         assert phrase in help_text
+    for retired in ("default 10 per scenario", "3, 6, 9, ... 99", "nominal (Inspection) is always included",
+                    "; Dashboard default"):
+        assert retired not in help_text
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["--stage", "all", "--scenarios", "hover"])
+
+
+def test_cli_help_defaults_follow_the_shared_settings(monkeypatch):
+    """Changing a SETTINGS default changes the help; nothing in the help is a second copy of it."""
+    from interface import learning_requests
+
+    for key, value in (("epochs", 77), ("dagger_epochs", 66), ("training_automl", False), ("gpu_slices", 5)):
+        monkeypatch.setitem(learning_requests.SETTINGS, key, value)
+    help_text = " ".join(cli.build_parser().format_help().split())
+    assert "configuration: 1..500, default 77" in help_text and "per round: 1..500, default 66" in help_text
+    assert "Search training configurations (default off)" in help_text and "BC default 5" in help_text
+    assert "Training AutoML is off" in help_text
 
 
 def test_cli_submission_preserves_dagger_settings_and_resolved_allocation(monkeypatch, tmp_path, capsys):
@@ -584,15 +697,15 @@ def test_cli_submission_preserves_dagger_settings_and_resolved_allocation(monkey
         return {"id": "fixture", "state": "queued"}
     monkeypatch.setattr(cli, "FlightTasks", lambda *args, **kwargs: manager)
     monkeypatch.setattr(cli, "LearningTasks", lambda _: SimpleNamespace(start=start))
-    assert cli.execute_cli(["--stage", "all", "--dagger", "--scenarios", "nominal", "hover", "combined",
+    assert cli.execute_cli(["--stage", "all", "--dagger", "--scenarios", "nominal", "maneuvers", "viewpoint",
                             "--dagger-rounds", "3", "--dagger-episodes", "6", "--dagger-epochs", "49",
                             "--epochs", "17", "--output", str(tmp_path / "unused")]) == 0
     body, request = submissions[0]
     assert "episodes" not in body["settings"]
-    assert request["settings"]["episodes"] == 30
+    assert request["settings"]["episodes"] == 192
     assert (request["settings"]["dagger_rounds"], request["settings"]["dagger_episodes"],
             request["settings"]["dagger_epochs"], request["settings"]["epochs"]) == (3, 6, 49, 17)
-    assert "DAgger per round: 6 flights = 3 scenarios x 2 each" in capsys.readouterr().err
+    assert "DAgger per round: 6 flights = 2 nominal / 2 maneuvers / 2 viewpoint" in capsys.readouterr().err
 
 
 def test_bc_overrides_and_teacher_lineage(tmp_path, capsys):
@@ -602,7 +715,7 @@ def test_bc_overrides_and_teacher_lineage(tmp_path, capsys):
             "--output", str(tmp_path / "results"), "--dry-run", "--run-remaining"]
     assert cli.execute_cli(args) == 0
     item = json.loads(capsys.readouterr().out)
-    assert item["stages"] == ["collect", "train", "validate"] and item["settings"]["episodes"] == 8
+    assert item["stages"] == ["collect", "train", "dagger", "validate"] and item["settings"]["episodes"] == 8
     assert item["time_budget"]["wall_minutes"] == 60 and item["time_budget"]["source"] == "manual"
     assert item["effective_flight_config"]["continuous"] is False
     assert item["effective_flight_config"]["scripted"]["radial_gain_per_s"] == .45
@@ -628,8 +741,11 @@ def test_authored_study_init_resume_and_estimate(tmp_path, capsys):
     preview = json.loads(capsys.readouterr().out)
     assert preview["study_output"] == str(path) and preview["time_budget"]["scene"] == "simple"
     assert preview["resume"] is True
-    # Two search sets x four cases, plus held-out validation of the baseline and both candidates (8 cases each).
-    assert preview["time_budget"]["stages"]["optimize"]["work_units"] == 3 * 1000 * (2 * 4 + 3 * 8)
+    # Two search sets fly alone (the baseline, then the one proposal); the baseline and both candidates each fly
+    # the held-out cases. Every batch is as long as its maneuvers case: 3x the 1000 base steps at most.
+    assert len(created["validation_scenarios"]) <= 32
+    optimize = preview["time_budget"]["stages"]["optimize"]
+    assert (optimize["launches"], optimize["work_units"]) == (2 + 3, (2 + 3) * 3 * 1000)
     assert preview["effective_flight_config"]["continuous"] is False
     with pytest.raises(ValueError, match="authored study"):
         cli.execute_cli(["--resume-study", str(path), "--trials", "10", "--dry-run"])
@@ -640,7 +756,7 @@ def test_authored_study_init_resume_and_estimate(tmp_path, capsys):
 def test_frozen_unequal_study_resume_reports_actual_cases_without_repartitioning(tmp_path, capsys):
     """Reading a historical authored study preserves its frozen cases and reports their true counts."""
     settings = optimization_settings(validate_learning_settings({
-        "scene": "simple", "scenarios": ["nominal", "hover", "combined"], "validation_episodes": 6}))
+        "scene": "simple", "scenarios": ["nominal", "maneuvers"], "validation_episodes": 6}))
     settings["validation_scenarios"].pop()
     path = tmp_path / "saved-study"
     atomic_json(path / "settings.json", settings)
@@ -649,8 +765,8 @@ def test_frozen_unequal_study_resume_reports_actual_cases_without_repartitioning
     captured = capsys.readouterr()
     preview = json.loads(captured.out)
     assert preview["study_settings"] == settings and preview["episode_plans"] == {}
-    assert preview["authored_validation_allocations"] == {"nominal": 2, "hover": 2, "combined": 1}
-    assert "Teacher validation (saved study): 5 flights; nominal: 2, hover: 2, combined: 1." in captured.err
+    assert preview["authored_validation_allocations"] == {"nominal": 3, "maneuvers": 2}
+    assert "Teacher validation (saved study): 5 flights; nominal: 3, maneuvers: 2." in captured.err
     assert (path / "settings.json").read_bytes() == original
     assert not (tmp_path / "unused").exists()
 
@@ -903,13 +1019,48 @@ def test_cpu_compatibility_cli_is_separate_and_uses_the_same_prepared_request(tm
     preview = json.loads(capsys.readouterr().out)
     expected = prepare_learning_request({'stage': 'validate', 'purpose': 'cpu_compatibility',
                                          'inputs': {'model': str(model)}})
-    assert all(preview[key] == value for key, value in expected.items())
+    assert same_request(preview, expected)
     assert preview['settings']['flight_backend'] == 'process'
     assert preview['stages'] == ['validate'] and not root.exists()
     with pytest.raises(ValueError, match='separate CPU compatibility'):
         cli.execute_cli(['--stage', 'all', '--flight-backend', 'process', '--dry-run'])
     with pytest.raises(ValueError, match='one frozen model'):
         cli.execute_cli(['--cpu-compatibility', str(model), '--stage', 'train', '--dry-run'])
+
+
+@pytest.mark.parametrize("flag,purpose", [("--region-check", "region_static"),
+                                          ("--region-dynamic-check", "region_dynamic")])
+def test_region_check_cli_uses_the_same_prepared_request(tmp_path, capsys, flag, purpose):
+    """A region check flies one frozen model on CPU physics after the capabilities it builds on passed."""
+    from interface import learning_results
+    from interface.learning_requests import prepare_learning_request
+
+    learning_results._maneuver_support.cache_clear()
+    model = tmp_path / 'model'
+    atomic_json(model / 'bc_run_config.json', validate_config({'controller': 'bc', 'checkpoint': 'policy.pt',
+                                                              'capture': {'enabled': False}, 'stream': False}))
+    atomic_json(model / 'training_report.json', {'capabilities': {'nominal': True, 'hover': True,
+                                                                  'abort_return': True, 'viewpoint': True}})
+    atomic_json(model / 'model_info.json', {'validations': {'region_static': {'process': {'status': 'qualified'}}}})
+    (model / 'policy.pt').write_bytes(b'metadata-only region check fixture')
+    root = tmp_path / 'not-created'
+    assert cli.execute_cli([flag, str(model), '--output', str(root), '--dry-run']) == 0
+    captured = capsys.readouterr()
+    preview = json.loads(captured.out)
+    expected = prepare_learning_request({'stage': 'validate', 'purpose': purpose, 'inputs': {'model': str(model)}})
+    assert same_request(preview, expected)
+    assert preview['purpose'] == purpose and preview['stages'] == ['validate'] and preview['episode_plans'] == {}
+    assert preview['settings']['flight_backend'] == 'process' and not root.exists()
+    assert f'BC task: {purpose}' in captured.err
+    # The preview shows a check flight as the model flies it, not the teacher's Total configuration.
+    flown = preview['effective_flight_config']
+    assert (flown['controller'], flown['inspection_mode'], flown['episode_length_steps']) == (
+        'bc', 'segment_total_nbv', 8000)
+    assert flown['continuous'] is True and flown['region_history_enabled'] is True
+    assert flown['segment_coverage_target'] == .95 and flown['close_up']['trigger_step'] == -1
+    assert flown['stream'] is False and flown['capture']['enabled'] is False
+    with pytest.raises(ValueError, match='one frozen model'):
+        cli.execute_cli([flag, str(model), '--stage', 'train', '--dry-run'])
 
 
 def test_cli_recovery_check_delegates_without_submitting(monkeypatch, tmp_path, capsys):
@@ -952,3 +1103,80 @@ def test_capture_selector_overrides_apply_before_final_u2_validation(overrides, 
         assert config['capture']['option'] == option
         assert config['capture']['semantic_gt'] is (option == 'optionB')
         assert config['u2_handoff'] is u2
+
+
+def saved_task(root, created, artifacts):
+    """A finished CLI learning task whose progress records its output artifacts."""
+    from interface.task_storage import TaskStorage
+
+    task_id, folder = TaskStorage(root, layout="cli").create("learning", "bc_optimize")
+    atomic_json(folder / "request.json", {"id": task_id, "created_at": created, "settings": {},
+                                          "stages": ["optimize"], "state": "completed", "job_id": None})
+    atomic_json(folder / "progress.json", {"state": "completed", "completed_stages": ["optimize"],
+                                           "artifacts": artifacts})
+
+
+def test_cli_omitted_input_uses_the_newest_saved_result_as_the_dashboard_does(tmp_path, capsys):
+    from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.flight_tasks import FlightTasks
+
+    root = tmp_path / "out"
+    for stage, kind in (("collect", "teacher"), ("train", "dataset"), ("dagger", "model"), ("validate", "model")):
+        with pytest.raises(ValueError, match=f"No saved {kind} yet for --stage {stage}: pass --{kind}"):
+            cli.execute_cli(["--stage", stage, "--output", str(root), "--dry-run"])
+    assert not root.exists()
+    older, newer = teacher(tmp_path / "older"), teacher(tmp_path / "newer")
+    saved_task(root, 1, {"teacher": artifact_reference("teacher", older)})
+    saved_task(root, 2, {"teacher": artifact_reference("teacher", newer)})
+    assert cli.execute_cli(["--stage", "collect", "--output", str(root), "--dry-run"]) == 0
+    captured = capsys.readouterr()
+    preview = json.loads(captured.out)
+    assert preview["latest_inputs"] == {"teacher": str(newer.resolve())}
+    assert preview["inputs"]["teacher"]["path"] == str(newer.resolve())
+    assert f"Using the newest saved teacher: {newer.resolve()} (pass --teacher to choose another)." in captured.err
+    # The Dashboard's "Use latest" picks the first teacher of the same overview order.
+    shown = LearningTasks(FlightTasks(root, layout="cli")).overview()["artifacts"]
+    assert next(ref for ref in shown if ref["kind"] == "teacher")["path"] == str(newer.resolve())
+    # An explicit directory wins and nothing is chosen for it.
+    assert cli.execute_cli(["--stage", "collect", "--teacher", str(older), "--output", str(root), "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["latest_inputs"] == {} and preview["inputs"]["teacher"]["path"] == str(older.resolve())
+
+
+@pytest.mark.parametrize("edit", ["patience=50", "startup_trials=5", "collection_rounds=4"])
+def test_cli_rejects_learning_settings_the_server_would_replace(edit):
+    args = vars(cli.build_parser().parse_args(["--stage", "optimize", "--learning-set", edit]))
+    with pytest.raises(ValueError, match="would be replaced: the server fixes"):
+        cli.learning_body(args, {})
+    for same in (["--learning-set", "patience=15", "--learning-set", "collection_rounds=3"],
+                 ["--trials", "24", "--learning-set", "startup_trials=8"]):
+        body = cli.learning_body(vars(cli.build_parser().parse_args(["--stage", "optimize", *same])), {})
+        assert cli.prepare_learning_request(body)["settings"]["startup_trials"] == (8 if "--trials" in same else 16)
+
+
+def test_cli_accepts_only_the_directional_survey_and_bounds_unscheduled_counts(tmp_path):
+    with pytest.raises(ValueError, match="survey_mode must be directional"):
+        cli.execute_cli(["--stage", "all", "--learning-set", 'survey_mode="regions"', "--dry-run"])
+    path = teacher(tmp_path / "teacher")
+    with pytest.raises(ValueError, match="validation_episodes must be an integer between 1 and 256"):
+        cli.execute_cli(["--stage", "collect", "--teacher", str(path), "--validation-episodes", "999", "--dry-run",
+                         "--output", str(tmp_path / "unused")])
+
+
+def test_cli_dry_run_runs_the_submission_resource_check(tmp_path, monkeypatch, capsys):
+    from interface.workstation_backend import WorkstationBackend
+
+    root = tmp_path / "not-created"
+    monkeypatch.setattr(WorkstationBackend, "partition_time_limit", lambda self, partition: 30)
+    # With a GPU plan tool every stage is its own batch job and is checked by its estimate; without one the whole
+    # task is one job.
+    for needs_plan, message in ((True, "Stage optimize is estimated at [0-9]+ minutes"),
+                                (False, "Job requests [0-9]+ minutes")):
+        monkeypatch.setattr(WorkstationBackend, "needs_plan", lambda self, value=needs_plan: value)
+        with pytest.raises(ValueError, match=message + ", but batch allows 30"):
+            cli.execute_cli(["--stage", "all", "--output", str(root), "--dry-run"])
+    monkeypatch.setattr(WorkstationBackend, "partition_time_limit", lambda self, partition: 4320)
+    assert cli.execute_cli(["--stage", "all", "--output", str(root), "--dry-run"]) == 0
+    budget = json.loads(capsys.readouterr().out)["time_budget"]
+    assert (budget["partition_max_minutes"], budget["partition_limit_checked"]) == (4320, True)
+    assert not root.exists()

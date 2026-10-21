@@ -131,6 +131,12 @@ def test_manual_maneuvers_override_only_selected_ppo_rows(policy_container_doubl
     torch.testing.assert_close(actions[0], torch.full((6,), 0.25))
     assert actions[1, 0 if manual_phase == "ABORT" else 1] > 0.25
     assert torch.isfinite(actions).all() and actions.abs().max() <= 1
+    # The environment always adds the viewpoint guidance keys; PPO and its Total Scripted maneuvers ignore them.
+    guidance = {"region_mode": torch.tensor([True, True]), "target_attitude_valid": torch.tensor([True, True]),
+                "target_attitude": torch.tensor([[0., 1., 0., 0.]]).repeat(2, 1)}
+    controller.maneuver_controller.reset()
+    torch.testing.assert_close(controller.act(observation, flight_phase=phases, orbit_normal=torch.zeros(2, 3),
+                                              hover_position_m=targets, **guidance), actions, rtol=0, atol=0)
     phases[:] = MissionPhase.INSPECT
     torch.testing.assert_close(controller.act(observation, flight_phase=phases), torch.full((2, 6), .25))
 
