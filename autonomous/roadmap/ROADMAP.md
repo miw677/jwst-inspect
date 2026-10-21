@@ -25,9 +25,9 @@
 
 *What we need:* One team decision.
 
-- Do we build the closed loop on a model that reads the camera picture and estimates where the robot is and which way it points, plugged into the shared adapter (`interface/group2/group2_adapter.py`)? The simulator would keep supplying the speeds until that model can.
-- Do we also build the cheaper closed loop, where the robot keeps the simulator's true position but judges what it has inspected from Group 2's predicted masks instead of the simulator's own labels?
-- Which one do we commit to deliver by November 13?
+- **Should the robot find its own position from the camera picture?** Today the simulator hands the robot its exact position. The alternative is a model that looks at the camera picture and estimates where the robot is and which way it points. If yes, who builds that model? Group 2 could train it on our frames, which come with position labels. Or it could be the next step of our own PPO work (card 1.2), whose report of 2026-10-20 announced exactly this.
+- **Should the robot use Group 2's masks to decide what it has already inspected?** The robot keeps the simulator's exact position, but instead of the simulator's own labels it uses Group 2's predicted masks to judge which parts it has seen. Cheaper than the camera-position model, and the renderer can then change where the robot flies next.
+- **What do we promise for November 13?** Three choices: the camera-position model (question 1); masks in the loop (question 2); or measure only, which leaves the robot as it is and measures how well Group 2's model recognises components along the flight path. A written proposal of 2026-10-20 recommends measure only, unless Group 2 commits to anomaly detection.
 
 ## Scoreboard
 

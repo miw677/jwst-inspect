@@ -519,3 +519,7 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 .take p{margin:0;font-size:.98rem;line-height:1.55}
 @media (max-width:760px){.gaphead{grid-template-columns:1fr}.carslide figure{overflow-x:auto}}
 @media (prefers-reduced-motion:reduce){.cartrack,.carwin{transition:none}}
+
+/* ---- every answer group sits on its own line under its question, sized to its buttons ---- */
+.callout.decide ol.cq li{flex-direction:column;align-items:flex-start;gap:.4rem}
+.yn{width:max-content;max-width:100%;flex-wrap:wrap}

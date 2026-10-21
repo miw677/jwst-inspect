@@ -12,11 +12,14 @@ import type { Block } from "../types";
 export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; notes: Block[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const [exact, setExact] = useState(false);
-  type Ans = "yes" | "no" | "none";
+  type Ans = "yes" | "no" | "a" | "masks" | "b" | "g2" | "ppo";
   const [answers, setAnswers] = useState<Record<number, Ans>>(() => load("g3-roadmap-answers", {}));
   const [copied, setCopied] = useState(false);
   const answer = (k: number, v: Ans) => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
-  const choices = (q: string): [Ans, string][] => /commit to deliver/i.test(q) ? [["yes", "Image-to-pose"], ["no", "Masks"], ["none", "Neither"]] : [["yes", "Yes"], ["no", "No"]];
+  const choices = (q: string): [Ans, string][] =>
+    /November 13/i.test(q) ? [["a", "Position from the camera"], ["masks", "Masks in the loop"], ["b", "Measure only"]]
+    : /who builds/i.test(q) ? [["g2", "Yes, Group 2 trains it"], ["ppo", "Yes, our PPO work"], ["no", "No"]]
+    : [["yes", "Yes"], ["no", "No"]];
   const step = problem.steps.find((s) => s.n === open);
   const body = (s: NonNullable<typeof step>) => (
     <div className="stepbody"><div><strong><Inline tokens={s.headFull} /></strong> <Inline tokens={s.body} />
@@ -49,7 +52,7 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
           return (<div className="callout decide" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
             {qs && <ol className="cq">{qs.map((q, k) => (
               <li key={k}><div className="qtext"><Inline tokens={q.tokens} /></div>
-                <div className="yn" role="group" aria-label={`Your answer to question ${k + 1}`}>
+                <div className={`yn${choices(plainQ(k)).length > 2 ? " wide" : ""}`} role="group" aria-label={`Your answer to question ${k + 1}`}>
                   {choices(plainQ(k)).map(([v, label]) => (
                     <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v)}>{label}</button>))}
                 </div></li>))}</ol>}
