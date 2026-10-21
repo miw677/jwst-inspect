@@ -2143,7 +2143,7 @@ The same units appear in BC results. New teacher settings use tuning-v10 and bro
 
 ### `autonomous/behavior_cloning/p5_region_checks.py`
 
-**Source:** [autonomous/behavior_cloning/p5_region_checks.py](../autonomous/behavior_cloning/p5_region_checks.py) · 483 lines · 34 functions
+**Source:** [autonomous/behavior_cloning/p5_region_checks.py](../autonomous/behavior_cloning/p5_region_checks.py) · 485 lines · 34 functions
 
 **Responsibility:** Post-publication checks of a BC model on the real component planner: `region_static` (launch every component region) and `region_dynamic` (four in-flight command flows). Owns the cases, the flow state machine that `interface/isaac/region_flow_driver.py` steps inside the flight, the case judgements and the receipt; it imports no interface or platform module (the native runner is injected).
 
@@ -2154,7 +2154,7 @@ The same units appear in BC results. New teacher settings use tuning-v10 and bro
 **Functional flow**
 
 1. `workflow.run_workflow()` dispatches the purposes `region_static` / `region_dynamic` (stage `validate`, process backend) to `assess_region_static()` / `assess_region_dynamic()`. The teacher comes from `p5_validate_flight.model_lineage()`; `check_seeds()` shifts `REGION_CHECK_SEEDS` (50, 51) by 1000 until none is in `p5_validate_flight.seen_seeds()` (earlier exclusions, the model's training splits and its teacher's search).
-2. `region_check_plan()` gives 16 static cases (8 regions × 2 seeds) or 8 dynamic cases (`total_then_region`, `region_hover_continue`, `region_abort_return`, `completion_to_neighbour` × 2 seeds). `check_flight(case, policy, model=None, *, teacher=None)` composes each ordinary Live flight of exactly one model or one exported teacher: Segment NBV on the case's regions (Total for `total_then_region`), `REGION_CHECK_STEPS` (8000) and region history on. `region_check_workload()` (cases, flights, steps) sizes the request estimate in `learning_requests` and the workload description in `workflow`; `component_flight_fields()` gives the Live inspection fields of a component flight to both and to `learning_requests.live_inspection_fields()`. `_fly()` calls `runner.run_live_flights()` for the teacher on every case, then for the model only where its teacher passed, and commits each judgement in a `StageCheckpoint`.
+2. `region_check_plan()` gives 16 static cases (8 regions × 2 seeds) or 8 dynamic cases (`total_then_region`, `region_hover_continue`, `region_abort_return`, `completion_to_neighbour` × 2 seeds). `check_flight(case, policy, model=None, *, teacher=None)` composes each ordinary Live flight of exactly one model or one exported teacher: Segment NBV on the case's regions (Total for `total_then_region`), `REGION_CHECK_STEPS` (16000) and region history on. `region_check_workload()` (cases, flights, steps) sizes the request estimate in `learning_requests` and the workload description in `workflow`; `component_flight_fields()` gives the Live inspection fields of a component flight to both and to `learning_requests.live_inspection_fields()`. `_fly()` calls `runner.run_live_flights()` for the teacher on every case, then for the model only where its teacher passed, and commits each judgement in a `StageCheckpoint`.
 3. `RegionFlow` is pure: `observe(row)` records events, `next_command(step, state)` returns the next stage's command once its conditions hold (`FLOW_CONDITIONS`), `acknowledge()` advances on the worker's answer (within `ACKNOWLEDGEMENT_STEPS`, 200), `fail()` / `finish()` close the flow and `receipt()` is the JSON the driver writes as `region_flow_receipt.json`.
 4. `static_case_result()` passes a case when the flight completed with zero safety events, the common and regional gate sections passed and exactly one task visited only the region. `dynamic_case_result()` requires a completed, safe flight, the flow done with every command accepted, each expected task passed with a settled completion Hover, and the flow's own check (Total before the task, the same visit after Hover, the visit frozen during retreat and kept after Return, or a switch from a completed Hover). `judge_flight()` reads the `JUDGED_RECORDS` of a finished flight (status, gate, inspection tasks, flow receipt; a missing one is `{}`) and applies the case's judgement; `_commit_flight()` and the Stage S entry `region_flow_driver.main()` both use it.
 5. `_assess_region_check()` writes `region_static_check.json` / `region_dynamic_check.json` (`jwst-bc-region-check-v1`) with per-case teacher and BC results; `qualified` needs every case passed, teacher failures included. `workflow` records it in the model's `model_info.json` through `task_storage.record_model_validation()`.
@@ -2163,40 +2163,40 @@ The same units appear in BC results. New teacher settings use tuning-v10 and bro
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `_task` | Function | 49 | An in-flight component task at the checked coverage target (the client gate refuses others for BC). |
-| `region_flow` | Function | 84 | The flow file one dynamic case hands to its native flight (JWST_REGION_FLOW). |
-| `validate_region_flow` | Function | 91 | Return an owned flow definition; reject unknown commands, conditions, regions or duplicate stages. |
-| `RegionFlow.__init__` | Method | 128 | Start at the first stage of a validated flow definition (region_flow output or its JSON copy). |
-| `RegionFlow.active` | Method | 138 | Whether stages remain and nothing failed. |
-| `RegionFlow.done` | Method | 143 | Whether the last stage held without a failure. |
-| `RegionFlow.observe` | Method | 147 | Record one completed control step's true events (a recorded telemetry row). |
-| `RegionFlow.next_command` | Method | 151 | Return (command, parameters) to send at boundary step, or None; command-free stages advance at once. |
-| `RegionFlow.acknowledge` | Method | 176 | Record the worker's answer to the pending command; acceptance starts the next stage at this step. |
-| `RegionFlow.fail` | Method | 188 | End the flow with a reason (client gate refusal, missing acknowledgement); a pending command is kept. |
-| `RegionFlow.finish` | Method | 196 | Record how the episode ended; a flow still waiting for a stage fails there. |
-| `RegionFlow.receipt` | Method | 202 | The JSON flow evidence dynamic_case_result judges. |
-| `RegionFlow._holds` | Method | 211 | Whether every condition of a stage holds at this boundary. |
-| `RegionFlow._advance` | Method | 229 | Begin the next stage at this boundary; only later rows' events count for it. |
-| `static_case_result` | Function | 235 | Judge one component launch from its status.json, gate.json and inspection_tasks.json. |
-| `dynamic_case_result` | Function | 254 | Judge one command flow: completed flight, zero safety events, every command accepted, the flow done, each |
-| `judge_flight` | Function | 294 | Judge one check case's finished flight from the JUDGED_RECORDS in its metrics directory (missing ones are {}). |
-| `assess_region_static` | Function | 303 | Launch every component region at the check seeds; the model qualifies when every case passes. |
-| `assess_region_dynamic` | Function | 308 | Fly every command flow at the check seeds; the model qualifies when every case passes. |
-| `region_check_plan` | Function | 313 | The fixed cases of one check: every region (static) or every flow (dynamic), each at every seed. |
-| `region_check_workload` | Function | 324 | Flights of one check: every core case, flown by each check policy (the teacher, then the model). |
-| `component_flight_fields` | Function | 330 | The Live inspection fields of a component (Segment NBV) flight on the given regions. |
-| `check_flight` | Function | 339 | The ordinary Live flight one check case asks the native runner for, apart from its directory. |
-| `check_seeds` | Function | 353 | Shift the check seeds together until none trained, validated or searched the model (as Stage 5 does). |
-| `_assess_region_check` | Function | 363 | Fly the teacher on every case, then the model where its teacher passed; commit each flight, then the receipt. |
-| `_fly` | Function | 415 | Fly one policy's uncommitted cases as ordinary Live flights; commit each flight's judgement when it ends. |
-| `_fly.finished` | Function | 425 | Judge and commit one finished flight (the runner may call this from its worker threads). |
-| `_commit_flight` | Function | 439 | Judge one flight from its metrics directory and pin the records the judgement read. |
-| `_attempt_directory` | Function | 448 | A fresh attempt directory name for an uncommitted flight; earlier attempts stay as evidence. |
-| `_result` | Function | 455 | A case verdict: passed only when every check is exactly True, with the names of the checks that were not. |
-| `_safe` | Function | 461 | Zero recorded safety failures and contact steps. |
-| `_visit` | Function | 466 | The (task, visit) identity a snapshot recorded, or None. |
-| `_completion_view` | Function | 473 | The recorded completion view of a gate task row's first visit (inspection_tasks.json), or {}. |
-| `_finite` | Function | 481 | A finite real number (not bool). |
+| `_task` | Function | 51 | An in-flight component task at the checked coverage target (the client gate refuses others for BC). |
+| `region_flow` | Function | 86 | The flow file one dynamic case hands to its native flight (JWST_REGION_FLOW). |
+| `validate_region_flow` | Function | 93 | Return an owned flow definition; reject unknown commands, conditions, regions or duplicate stages. |
+| `RegionFlow.__init__` | Method | 130 | Start at the first stage of a validated flow definition (region_flow output or its JSON copy). |
+| `RegionFlow.active` | Method | 140 | Whether stages remain and nothing failed. |
+| `RegionFlow.done` | Method | 145 | Whether the last stage held without a failure. |
+| `RegionFlow.observe` | Method | 149 | Record one completed control step's true events (a recorded telemetry row). |
+| `RegionFlow.next_command` | Method | 153 | Return (command, parameters) to send at boundary step, or None; command-free stages advance at once. |
+| `RegionFlow.acknowledge` | Method | 178 | Record the worker's answer to the pending command; acceptance starts the next stage at this step. |
+| `RegionFlow.fail` | Method | 190 | End the flow with a reason (client gate refusal, missing acknowledgement); a pending command is kept. |
+| `RegionFlow.finish` | Method | 198 | Record how the episode ended; a flow still waiting for a stage fails there. |
+| `RegionFlow.receipt` | Method | 204 | The JSON flow evidence dynamic_case_result judges. |
+| `RegionFlow._holds` | Method | 213 | Whether every condition of a stage holds at this boundary. |
+| `RegionFlow._advance` | Method | 231 | Begin the next stage at this boundary; only later rows' events count for it. |
+| `static_case_result` | Function | 237 | Judge one component launch from its status.json, gate.json and inspection_tasks.json. |
+| `dynamic_case_result` | Function | 256 | Judge one command flow: completed flight, zero safety events, every command accepted, the flow done, each |
+| `judge_flight` | Function | 296 | Judge one check case's finished flight from the JUDGED_RECORDS in its metrics directory (missing ones are {}). |
+| `assess_region_static` | Function | 305 | Launch every component region at the check seeds; the model qualifies when every case passes. |
+| `assess_region_dynamic` | Function | 310 | Fly every command flow at the check seeds; the model qualifies when every case passes. |
+| `region_check_plan` | Function | 315 | The fixed cases of one check: every region (static) or every flow (dynamic), each at every seed. |
+| `region_check_workload` | Function | 326 | Flights of one check: every core case, flown by each check policy (the teacher, then the model). |
+| `component_flight_fields` | Function | 332 | The Live inspection fields of a component (Segment NBV) flight on the given regions. |
+| `check_flight` | Function | 341 | The ordinary Live flight one check case asks the native runner for, apart from its directory. |
+| `check_seeds` | Function | 355 | Shift the check seeds together until none trained, validated or searched the model (as Stage 5 does). |
+| `_assess_region_check` | Function | 365 | Fly the teacher on every case, then the model where its teacher passed; commit each flight, then the receipt. |
+| `_fly` | Function | 417 | Fly one policy's uncommitted cases as ordinary Live flights; commit each flight's judgement when it ends. |
+| `_fly.finished` | Function | 427 | Judge and commit one finished flight (the runner may call this from its worker threads). |
+| `_commit_flight` | Function | 441 | Judge one flight from its metrics directory and pin the records the judgement read. |
+| `_attempt_directory` | Function | 450 | A fresh attempt directory name for an uncommitted flight; earlier attempts stay as evidence. |
+| `_result` | Function | 457 | A case verdict: passed only when every check is exactly True, with the names of the checks that were not. |
+| `_safe` | Function | 463 | Zero recorded safety failures and contact steps. |
+| `_visit` | Function | 468 | The (task, visit) identity a snapshot recorded, or None. |
+| `_completion_view` | Function | 475 | The recorded completion view of a gate task row's first visit (inspection_tasks.json), or {}. |
+| `_finite` | Function | 483 | A finite real number (not bool). |
 
 
 ### 3.49. `autonomous/behavior_cloning/workflow.py`

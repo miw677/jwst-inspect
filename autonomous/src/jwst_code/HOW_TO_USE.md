@@ -358,7 +358,7 @@ flight accepts.
 
 **Region checks.** **Region checks on CPU physics**, under the Step 5 result, checks a published model (under
 `bc/model/`) on the real component planner. **Check regions** (`region_static`) and **Check region commands**
-(`region_dynamic`) each start a separate task that flies ordinary Live configurations on CPU physics, 8,000
+(`region_dynamic`) each start a separate task that flies ordinary Live configurations on CPU physics, 16,000
 steps per flight at seeds 50 and 51 (shifted together until neither the model nor its teacher used them): the
 teacher first, BC only where its teacher passed. Check regions starts Segment NBV on each of the eight
 component regions (16 cases); a case passes when the flight completes with no safety event, the Common and

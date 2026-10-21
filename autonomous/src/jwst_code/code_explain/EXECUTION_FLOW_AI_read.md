@@ -1391,7 +1391,7 @@ stage `validate`, process backend) of one published JWST model: Dashboard `POST 
 `--region-check` / `--region-dynamic-check MODEL_DIRECTORY`. `p5_validate_flight.REGION_CHECK_PREREQUISITES`
 requires a passed viewpoint capability for the static check, and viewpoint, Hover, Abort / Return and the static
 check for the dynamic one. `p5_region_checks` flies 8 regions × 2 seeds or 4 command flows × 2 seeds as ordinary
-Live flights of 8,000 steps (`NativeFlightRunner.run_live_flights` → `live_check_flight_config()` →
+Live flights of 16,000 steps (`NativeFlightRunner.run_live_flights` → `live_check_flight_config()` →
 `live_flight_config()`: continuous Segment NBV at 95 %, or Total for `total_then_region`, with region history;
 headless, without capture, U2 or a timed close-up, so a region-check request with `u2_handoff` is refused): the
 teacher first, the model only where its teacher passed; `region_check_workload()` supplies the cases, flights

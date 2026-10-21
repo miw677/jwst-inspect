@@ -13,6 +13,7 @@ import pytest
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS, control_space
 from autonomous.behavior_cloning.p1_automl_search import optimization_settings, validate_settings
+from autonomous.behavior_cloning.p5_region_checks import REGION_CHECK_STEPS
 from interface import cli_runtime as cli
 from interface.run_config import REWARD_RANGES, defaults, validate_config
 from interface.learning_tasks import LearningTasks
@@ -1055,7 +1056,7 @@ def test_region_check_cli_uses_the_same_prepared_request(tmp_path, capsys, flag,
     # The preview shows a check flight as the model flies it, not the teacher's Total configuration.
     flown = preview['effective_flight_config']
     assert (flown['controller'], flown['inspection_mode'], flown['episode_length_steps']) == (
-        'bc', 'segment_total_nbv', 8000)
+        'bc', 'segment_total_nbv', REGION_CHECK_STEPS)
     assert flown['continuous'] is True and flown['region_history_enabled'] is True
     assert flown['segment_coverage_target'] == .95 and flown['close_up']['trigger_step'] == -1
     assert flown['stream'] is False and flown['capture']['enabled'] is False

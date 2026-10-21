@@ -964,7 +964,7 @@ def fresh_support():
 
 
 def test_region_check_requests_need_their_prerequisite_capabilities(tmp_path, fresh_support):
-    from autonomous.behavior_cloning.p5_region_checks import region_check_workload
+    from autonomous.behavior_cloning.p5_region_checks import REGION_CHECK_STEPS, region_check_workload
 
     def request(purpose, model, **settings):
         return prepare_learning_request({"stage": "validate", "purpose": purpose, "inputs": {"model": str(model)},
@@ -980,10 +980,10 @@ def test_region_check_requests_need_their_prerequisite_capabilities(tmp_path, fr
     assert (static["stages"], static["purpose"], static["episode_plans"]) == (["validate"], "region_static", {})
     assert static["settings"]["flight_backend"] == "process" and static["settings"]["search_batch_size"] == 1
     cases = region_check_workload("region_static")
-    assert cases["flights"] == 2 * cases["cases"] == 32 and cases["steps"] == 8000
-    assert region_check_workload("region_dynamic") == {"cases": 8, "flights": 16, "steps": 8000}
+    assert cases["flights"] == 2 * cases["cases"] == 32 and cases["steps"] == REGION_CHECK_STEPS
+    assert region_check_workload("region_dynamic") == {"cases": 8, "flights": 16, "steps": REGION_CHECK_STEPS}
     stage = static["time_budget"]["stages"]["validate"]
-    assert (stage["work_units"], stage["launches"]) == (8000 * 32, 32)    # fixed cases, no maneuver allowance
+    assert (stage["work_units"], stage["launches"]) == (REGION_CHECK_STEPS * 32, 32)    # fixed cases, no maneuver allowance
     with pytest.raises(ValueError, match="passed: region_static"):
         request("region_dynamic", viewpoint)
     dynamic = request("region_dynamic", region_checked_model(tmp_path / "static", checks=("region_static",)))

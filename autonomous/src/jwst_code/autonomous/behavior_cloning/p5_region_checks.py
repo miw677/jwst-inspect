@@ -20,7 +20,9 @@ from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS, model_
 from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, raise_if_stopping, scientific_options
 
 
-REGION_CHECK_STEPS = 8000          # control steps (800 s) per flight; the 2026-10-15 teacher's slowest region: 787 s
+# Control steps (1600 s) per check flight. The slowest region (MLI) took the 2026-10-15 Scripted teacher 787 s, a
+# tuned teacher inspects up to ~16 % slower than the defaults, and the abort and two-region flows add their legs.
+REGION_CHECK_STEPS = 16000
 REGION_CHECK_SEEDS = (50, 51)      # shifted together by SEED_SHIFT until none trained or evaluated the model
 REGION_COVERAGE_TARGET = .95       # the only component target a BC model is checked (and later commanded) at
 SEED_SHIFT = 1000

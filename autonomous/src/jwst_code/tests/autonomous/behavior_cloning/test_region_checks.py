@@ -284,7 +284,7 @@ def test_static_check_flies_the_teacher_first_and_the_model_only_where_its_teach
     first = runner.calls[0]
     assert {key: first[key] for key in ("policy", "seed", "steps", "region_history", "inspection_mode",
                                         "segment_regions", "flow", "model")} == {
-        "policy": "teacher", "seed": 50, "steps": 8000, "region_history": True, "inspection_mode": "segment_total_nbv",
+        "policy": "teacher", "seed": 50, "steps": checks.REGION_CHECK_STEPS, "region_history": True, "inspection_mode": "segment_total_nbv",
         "segment_regions": ["mirror"], "flow": None, "model": model["path"]}
     assert first["directory"] == str(tmp_path / "validate/teacher/mirror_50/attempt_001")
     assert "mli_51" not in {Path(flight["directory"]).parent.name for flight in runner.calls[16:]}
@@ -345,12 +345,12 @@ def test_workflow_dispatches_region_checks_and_records_their_receipts(tmp_path, 
         flights = 32 if purpose == "region_static" else 16
         assert (workload["kind"], workload["independent_units"], workload["max_workers"]) == (
             "simulation", flights, flights)
-        assert (workload["full_steps"], workload["unit_factor"], workload["recording"]) == (8000, 1, False)
+        assert (workload["full_steps"], workload["unit_factor"], workload["recording"]) == (checks.REGION_CHECK_STEPS, 1, False)
         assert {key: workload["config"][key] for key in ("inspection_mode", "segment_regions", "continuous",
                                                          "segment_coverage_target", "region_history_enabled",
                                                          "episode_length_steps")} == {
             "inspection_mode": "segment_total_nbv", "segment_regions": ["mirror"], "continuous": True,
-            "segment_coverage_target": .95, "region_history_enabled": True, "episode_length_steps": 8000}
+            "segment_coverage_target": .95, "region_history_enabled": True, "episode_length_steps": checks.REGION_CHECK_STEPS}
         progress = workflow.run_workflow(task / "request.json", validate_settings=validate_learning_settings,
                                          services=services)
         assert progress["state"] == "completed" and progress["artifacts"]["model"] == model
