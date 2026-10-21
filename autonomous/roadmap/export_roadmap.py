@@ -295,6 +295,7 @@ def export_roadmap(md, md_path=None):
             "gap": blocks(by.get("Seeing the gap", {"intro": []})["intro"]),
             "notes": blocks(by.get("Notes behind the numbers", {"intro": []})["intro"]),
             "exchange": blocks(by.get("Give and receive, on one table", {"intro": []})["intro"]),
+            "questions": blocks(by.get("Questions to ask, word for word", {"intro": []})["intro"]),
             "board": blocks(by.get("Board hygiene", {"intro": []})["intro"]),
             "stages": stages}
 

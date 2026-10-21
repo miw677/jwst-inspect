@@ -16,6 +16,8 @@ import { LiveStrip } from "./components/LiveStrip";
 import { Blocks } from "./components/Blocks";
 import { Fold } from "./components/Fold";
 import { ExchangeLanes } from "./components/ExchangeLanes";
+import { Questions } from "./components/Questions";
+import { StageSummary } from "./components/StageSummary";
 import { LoopSteps } from "./components/LoopSteps";
 import { SectionHead } from "./components/SectionHead";
 import { Brains } from "./components/Brains";
@@ -77,15 +79,16 @@ export default function App() {
           <Brains blocks={rm.brains} />
         </section>
         <section id="stages">
-        <SectionHead n="04">The stages and their cards</SectionHead>
-        <p className="small flowhint">Five stages, the lit one is where we are. Tap a stage to open its cards; "Show every stage" lists them all.</p>
+        <SectionHead n="04">What is done, what is left, what you can pick up</SectionHead>
+        <p className="flowhint">Five stages from solid ground to closing; the lit one is where we are. Each stage opens with what we have and what is missing, then its cards. A card marked <span className="badge go">pickable today</span> is work nobody owns yet: open it, read the evidence, and claim it by assigning yourself to its issue on the board. Use the chips to see only what is pickable, blocked, done, or involves another group.</p>
+        <StageSummary stages={rm.stages} />
         <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />
         {rm.stages.filter((s) => stageVisible(s.num) && !(searching && (s.cards.length === 0 || !s.cards.some(matches)))).map((s) => (
           <StagePanel key={s.num} stage={s} visible={matches} litCard={lit} readIds={readIds} />))}
         </section>
         {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
-        <section id="exchange"><SectionHead n="06">What we exchange with the other groups</SectionHead><ExchangeLanes blocks={rm.exchange} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
+        <section id="exchange"><SectionHead n="06">What we exchange with the other groups</SectionHead><ExchangeLanes blocks={rm.exchange} /><Questions blocks={rm.questions} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
         <section id="board"><SectionHead n="07">Keeping the board honest</SectionHead><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
         <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
         <FocusDialog card={focusCard} list={visibleList} onClose={closeCard} />
