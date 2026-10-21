@@ -21,6 +21,7 @@ import { StageSummary } from "./components/StageSummary";
 import { LoopSteps } from "./components/LoopSteps";
 import { SectionHead } from "./components/SectionHead";
 import { Brains } from "./components/Brains";
+import { Cast } from "./components/Cast";
 
 const MIN = 60 * 1000;
 
@@ -74,6 +75,7 @@ export default function App() {
         <ProblemRail problem={rm.problem} notes={rm.notes} />
         <section id="loop" className="band">
           <SectionHead n="03" kicker="The big picture">The loop, and where we are in it</SectionHead>
+          <Cast notes={rm.notes} />
           <LoopSteps blocks={rm.loop} />
           <Blocks blocks={rm.loop.filter((b) => b.kind !== "list")} />
           <Brains blocks={rm.brains} />

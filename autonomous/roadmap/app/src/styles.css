@@ -540,3 +540,21 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 .flowhint .badge{vertical-align:.08em}
 .stagesum{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:0 0 .9rem;font-size:.9rem}
 .stagesum .k{color:var(--muted);margin-right:.2rem}
+
+/* ---- the cast: track, car and drivers, eyes ---- */
+.castrow{margin:.2rem 0 1rem}
+.cast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
+.castcard{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:.75rem .9rem;min-width:0}
+.castcard .who{font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);font-weight:800;margin-bottom:.25rem}
+.castcard .lead{font-weight:700;margin-bottom:.2rem}
+.castcard .detail{font-size:.9rem;color:var(--muted);line-height:1.45}
+.castline{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;font-size:.95rem;margin:.6rem 0 0}
+@media (max-width:760px){.cast{grid-template-columns:1fr}}
+
+/* ---- the loop ring: hatched and dashed, no colour that a rarity tier or a lane owns ---- */
+.loopstep{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--fg) 5%,var(--card)) 0 5px,var(--card) 5px 13px);border:1px dashed color-mix(in srgb,var(--fg) 55%,var(--line2))}
+.loopstep .ln{background:var(--fg);color:var(--bg)}
+.loopstep .larrow,.loopstep.s6 .larrow,.loopstep:last-child .larrow,.loopstep.gap .larrow{color:var(--fg);font-size:1.5rem}
+.loopstep.gap{border:1px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.loopstep.gap .ln{background:var(--accent);color:#0d0d0d}
+@media (max-width:860px){.loopstep.s6::after{color:var(--fg)}}

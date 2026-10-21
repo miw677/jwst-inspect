@@ -17,7 +17,7 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
   const [copied, setCopied] = useState(false);
   const answer = (k: number, v: Ans) => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
   const choices = (q: string): [Ans, string][] =>
-    /commit to deliver/i.test(q) ? [["a", "Position from the camera"], ["masks", "Masks in the loop"], ["b", "Measure only"]]
+    /brain flies first/i.test(q) ? [["ppo", "Our PPO on the picture"], ["masks", "Masks in the loop"], ["a", "Position from the camera"]]
     : /who builds/i.test(q) ? [["g2", "Yes, Group 2 trains it"], ["ppo", "Yes, our PPO work"], ["no", "No"]]
     : [["yes", "Yes"], ["no", "No"]];
   const step = problem.steps.find((s) => s.n === open);
