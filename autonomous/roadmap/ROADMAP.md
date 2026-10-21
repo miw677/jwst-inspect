@@ -27,7 +27,7 @@
 
 - **Should the robot find its own position from the camera picture?** Today the simulator hands the robot its exact position. The alternative is a model that looks at the camera picture and estimates where the robot is and which way it points. If yes, who builds that model? Group 2 could train it on our frames, which come with position labels. Or it could be the next step of our own PPO work (card 1.2), whose report of 2026-10-20 announced exactly this.
 - **Should the robot use Group 2's masks to decide what it has already inspected?** The robot keeps the simulator's exact position, but instead of the simulator's own labels it uses Group 2's predicted masks to judge which parts it has seen. Cheaper than the camera-position model, and the renderer can then change where the robot flies next.
-- **What do we promise for November 13?** Three choices: the camera-position model (question 1); masks in the loop (question 2); or measure only, which leaves the robot as it is and measures how well Group 2's model recognises components along the flight path. A written proposal of 2026-10-20 recommends measure only, unless Group 2 commits to anomaly detection.
+- **What do we promise for November 13?** Three choices: the camera-position model (question 1); masks in the loop (question 2); or measure only, which leaves the robot as it is and measures how well Group 2's model recognises components along the flight path.
 
 ## Scoreboard
 
@@ -181,8 +181,8 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Iterate:* decision recorded in `/data/groups/autonomous/decisions.md` and in the U1 contract (#70) → card 2.3 can start (options 2–4) or the loop runs as cards 2.4 and 3.2 alone (option 1).
 
 ### Card 2.2 — Get the loading code from Group 2 · pickable today
-- *Have:* the package, its weights and manifests, all readable. Its loading example imports `observation_adapter.PerceptionAdapter` from a folder named benchmark/src/perception that exists only in Group 2's own repository.
-- *Missing:* that module. It is not in the package, not in the team repository on either GitLab copy (the repo's `benchmark/src/` holds only `benchmark/src/perception_baseline.py` and `benchmark/src/replicator_generate.py`), and not readable anywhere under `/data/groups/benchmark` or `/data/shared`. Since 2026-10-16 Group 2 has had an open request for a written list of what the package lacks; the loading module is the first item on that list, and sending it is ours to do.
+- *Have:* the package, its weights and manifests, all readable. Its loading example imports `observation_adapter.PerceptionAdapter` from a folder named benchmark/src/perception. The first version of that module is readable on the box: one identical copy, dated 2026-10-08, in ten Group 2 run folders (`/data/groups/benchmark/runs/csiu-pr144-component-recognition-jpskrzsn/source/benchmark/src/perception/observation_adapter.py`, the same file in the nine other `csiu-pr144-*` folders beside it): one RGB frame in; a status, per-component hypotheses and a mask out; it never reads simulator truth. That is the interface our estimator can be built against today, with this copy as a stand-in.
+- *Missing:* the version of that module that loads this package. The readable copy builds the scene-v1 U-Net and loads its `unet_best.pt`, and says in its own header that it must not be used on scene-v2 renders; the model card's example calls a newer version that reads the model name and checkpoint pin from the package's `release.json`, and that version is not in the package, not in the team repository on either GitLab copy (the repo's `benchmark/src/` holds only `benchmark/src/perception_baseline.py` and `benchmark/src/replicator_generate.py`), and not readable anywhere under `/data/groups/benchmark` or `/data/shared`. Since 2026-10-16 Group 2 has had an open request for a written list of what the package lacks; the loading module is the first item on that list, and sending it is ours to do.
 - *Iterate:* module arrives → a five-line load-and-predict check on one of their own Option B frames (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/step_<n>/rgb_rt.png` against `semantic_segmentation.png`) → done.
 
 ### Card 2.3 — Wire the chosen model behind the observation socket · blocked by 2.1 and 2.2
@@ -259,7 +259,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 | Group 3 → Group 2 | Paired fast-render and path-traced images at pilot scale | card 1.3 | one pair published |
 | Group 3 → Group 2 | Failure frames by component, renderer, view | card 3.2 | not built |
 | Group 2 → Group 3 | Segmentation model package | `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/` | delivered 2026-10-16 |
-| Group 2 → Group 3 | Loading module `observation_adapter.py` | nowhere we can read | missing |
+| Group 2 → Group 3 | Loading module `observation_adapter.py` for the v2 package | first version in Group 2's run folders of 2026-10-08; the v2 version nowhere | missing |
 | Group 2 → Group 3 | Fast-render-versus-path-traced scores on our flight views | `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` | delivered 2026-10-19 |
 | Group 2 → Group 3 | Temporal-fault fixture (U2) | #71 | sign-off pending |
 | Group 1 → Group 2, 3 | Lighting change for the hot-side components | Group 2 model card, "Known limitations" | investigating |
