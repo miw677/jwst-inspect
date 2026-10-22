@@ -16,7 +16,9 @@ from pathlib import Path
 from autonomous.environment.definitions import MANEUVER_EVENT_FIELDS
 from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
 from autonomous.evaluation.artifact_io import atomic_json, read_json
-from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS, model_lineage, seen_seeds
+from autonomous.behavior_cloning.p5_validate_flight import (
+    REGION_CHECK_PREREQUISITES, REGION_CHECKS, model_command_support, model_lineage, seen_seeds,
+)
 from autonomous.behavior_cloning.workflow_checkpoint import StageCheckpoint, raise_if_stopping, scientific_options
 
 
@@ -363,7 +365,11 @@ def check_seeds(forbidden, seeds=REGION_CHECK_SEEDS):
 
 
 def _assess_region_check(purpose, reference, teacher_reference, options, folder, *, services):
-    """Fly the teacher on every case, then the model where its teacher passed; commit each flight, then the receipt."""
+    """Fly the teacher on every case, then the model where its teacher passed; commit each flight, then the receipt.
+
+    The receipt also records the model's capability states when the check began and the REGION_CHECK_PREREQUISITES
+    that had not passed then; they describe the check's background and never change its judgement.
+    """
     model, context, teacher_reference, teacher = model_lineage(reference, teacher_reference, services=services,
                                                                before="a region check")
     seeds = check_seeds(seen_seeds(context, read_json(model / "training_report.json"),
@@ -376,6 +382,13 @@ def _assess_region_check(purpose, reference, teacher_reference, options, folder,
     completed = checkpoint.load("completed")
     if completed is not None:
         return completed
+    background = checkpoint.load("background")
+    if background is None:
+        # Committed once, so a resumed check keeps the states it started from.
+        states = model_command_support(model)["capabilities"]
+        background = {"capabilities_at_check": states, "prerequisites_not_passed": [
+            name for name in REGION_CHECK_PREREQUISITES[purpose] if states[name] != "passed"]}
+        checkpoint.commit("background", background)
     runner = services.runner_factory({"flight_backend": "process", "resume": options.get("resume", False),
                                       "timeout_seconds": options.get("wall_minutes", 240) * 60}, runtime_args=())
     results = {}
@@ -407,7 +420,8 @@ def _assess_region_check(purpose, reference, teacher_reference, options, folder,
                "model": reference, "teacher": teacher_reference, "scene_mode": config.get("group1_scene_mode"),
                "seeds": list(seeds), "steps": REGION_CHECK_STEPS, "coverage_target": REGION_COVERAGE_TARGET,
                "cases": rows, group: passed, "teacher_passed": len(rows) - teacher_failed,
-               "bc_passed": sum(row["status"] == "passed" for row in rows), "qualified": qualified, "reason": reason}
+               "bc_passed": sum(row["status"] == "passed" for row in rows), "qualified": qualified, "reason": reason,
+               **background}
     path = folder / REGION_CHECK_RECEIPTS[purpose]
     atomic_json(path, receipt)
     checkpoint.commit("completed", receipt, artifact_paths=[path])

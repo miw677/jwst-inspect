@@ -4,9 +4,9 @@ The flow (RegionFlow in autonomous.behavior_cloning.p5_region_checks, data in RE
 state and recorded rows which command comes next, matches acknowledgements to stages and owns the receipt content.
 This driver only delivers. JWST_REGION_FLOW names the flow file, and the native adapter attaches the driver to its
 single ordinary flight episode (never a scheduled assessment). Each command goes through FlightControl.request, the
-client gate of the CLI, Dashboard and Isaac panel (BC capability records and region_dynamic check mode included),
-at the loop's pre-action boundary. The loop applies it at the next control boundary, so its acknowledgement is read
-one step later. The receipt is rewritten atomically whenever it changes, because Kit may exit quickly afterwards.
+client gate of the CLI, Dashboard and Isaac panel, at the loop's pre-action boundary. The loop applies it at the
+next control boundary, so its acknowledgement is read one step later. The receipt is rewritten atomically whenever
+it changes, because Kit may exit quickly afterwards.
 
 Stage S (Scripted teacher only, before any model exists; writes no model records):
 

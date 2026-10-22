@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {BCWorkbench,validationView,scheduledManeuvers,modelAssessment,capabilityTags,regionCheckTable,daggerEffect,
+import {BCWorkbench,liveDefaults,validationView,scheduledManeuvers,modelAssessment,capabilityTags,regionCheckTable,daggerEffect,
   daggerEffectRows}
   from '../../../../interface/dashboard/dashboard_static/bc_workbench.js';
 import {TelemetryChart} from '../../../../interface/dashboard/dashboard_static/charts.js';
@@ -161,48 +161,46 @@ await wb.click({target:{closest:()=>({dataset:{action:'watch-seed'},disabled:fal
 assert.equal(stage,'live');
 assert.deepEqual(wb.live,{policy:'bc',model:'/models/m',seed:'2',custom:'',steps:'12000'});
 
-// ---- Live view: paired seeds, references, capability note and the request body ----
+// ---- Live view: paired seeds, references, verification status and the request body ----
 wb.data.model_summaries={'/models/m':{maneuver_support:{source:'capability_record',
   capabilities:{nominal:'passed',hover:'failed',abort_return:'passed',viewpoint:'not_checked',region_static:'not_checked',
     region_dynamic:'not_checked'},
-  families:{hover:false,abort_return:true,region_launch:false,region_switch:false},
-  reason:'Hover and Component inspection unavailable for this BC model (failed: Hover; not checked: Viewpoint goals, '+
-    'Region check, Region command check)'}}};
+  families:{hover:'failed',abort_return:'passed',region_launch:'not_checked',region_switch:'not_checked'},
+  reason:null}}};
 wb.renderLive();
 assert.deepEqual($('[data-live="seed"]').children.map(option=>option.value),['','1','2','custom']);
 assert.equal($('[data-live="seed"]').value,'2');assert.equal($('[data-live="steps"]').placeholder,'12000');
 assert.deepEqual(strongs('live').map(n=>n.textContent),['656.0 s','655.9 s','#2 · 2']);
-// Families by the server's labels; the unavailable part is the server's reason as it is.
-assert.equal($('#bc-live-maneuvers').textContent,'Available: Abort / Return. Hover and Component inspection '+
-  'unavailable for this BC model (failed: Hover; not checked: Viewpoint goals, Region check, Region command check).');
-assert.equal($('.bc-live-regions').hidden,false,'the region choices stay on screen without region capabilities');
-// Missing or unreadable records: the server's reason names the actual cause.
+// Step 6 shows no verification status; no family disables a control.
+assert.equal($('#bc-live-maneuvers').textContent,'');
+assert.equal($('.bc-live-regions').hidden,false,'the region choices stay on screen');
+// Missing or unreadable records: every family is not checked and the server's reason names the cause.
 const recordedSupport=wb.data.model_summaries['/models/m'].maneuver_support;
 wb.data.model_summaries['/models/m'].maneuver_support={source:'missing',capabilities:{},
-  families:{hover:false,abort_return:false,region_launch:false,region_switch:false},
-  reason:'Hover, Abort / Return and Component inspection unavailable for this BC model '+
-    '(it records no capability checks)'};
+  families:{hover:'not_checked',abort_return:'not_checked',region_launch:'not_checked',region_switch:'not_checked'},
+  reason:'The model records no capability checks'};
 wb.renderLive();
-assert.equal($('#bc-live-maneuvers').textContent,'Hover, Abort / Return and Component inspection unavailable for '+
-  'this BC model (it records no capability checks).');
+assert.equal($('#bc-live-maneuvers').textContent,'','unreadable records add no text either');
 wb.data.model_summaries['/models/m'].maneuver_support=recordedSupport;wb.renderLive();
-assert.equal($('#bc-live-region-status').textContent,'Component inspection is unavailable for this model.');
+// Without segment_available (a scene with no component regions) BC starts in Total, as the teacher does.
+assert.equal($('#bc-live-region-status').textContent,'This model’s scene has no component regions.');
 assert.equal($('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled,true);
 assert.equal($('live .bc-result-heading h3').textContent,'Stage 5 reference');
 assert.match($('#bc-live-note').textContent,/teacher 1300 N·s, BC 1300 N·s/);
 assert.equal($('#bc-live-state').textContent,'Ready');
-assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'bc',u2_handoff:false,seed:2,steps:12000});
+assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'bc',u2_handoff:false,region_history:false,seed:2,steps:12000});
+assert.equal($('[data-live="region_history"]').checked,false,'no 8-region recording without component regions');
+assert.equal($('[data-live="region_history"]').disabled,true);
 wb.live={policy:'teacher',model:'/models/m',seed:'custom',custom:'20760964',steps:'',region_history:true};
-assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'teacher',u2_handoff:false,region_history:true,seed:20760964});
+assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'teacher',u2_handoff:false,region_history:false,
+  seed:20760964},'the box decides: without component regions it is off whatever the choice');
 wb.live.policy='bc';
-assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'bc',u2_handoff:false,region_history:true,seed:20760964},
-  'a BC live flight records region history too');
-wb.live.region_history=false;assert.equal('region_history' in wb.liveRequest(),false,'an unchecked box sends nothing');
+assert.deepEqual(wb.liveRequest(),{path:'/models/m',policy:'bc',u2_handoff:false,region_history:false,seed:20760964});
 wb.live.policy='teacher';
 wb.renderLive();assert.equal($('[data-live="custom"] label').hidden,false);
 wb.live={...wb.live,seed:'2.5'};assert.throws(()=>wb.liveRequest(),/whole number/);
 wb.live={policy:'bc',model:'',seed:'',custom:'',steps:''};
-assert.deepEqual(wb.liveRequest(),{path:'/models/latest',policy:'bc',u2_handoff:false});
+assert.deepEqual(wb.liveRequest(),{path:'/models/latest',policy:'bc',u2_handoff:false,region_history:false});
 assert.equal(modelAssessment(wb.data.tasks,'/models/m'),comparison);
 for(const purpose of ['cpu_compatibility','region_static','region_dynamic'])
   assert.equal(modelAssessment([{purpose,validate_progress:comparison}],'/models/m'),null,`${purpose} is a model check`);
@@ -210,24 +208,44 @@ assert.equal(wb.isLiveFlight({id:'x'}),false);wb.adoptLiveFlight({id:'x'});asser
 
 // ---- Step 6 charts: always present; they draw only BC or Step 6 teacher flights ----
 const liveCalls={};
-for(const key of ['live_coverage','live_regions','live_standoff','live_pointing','live_effort','live_speed'])
+for(const key of ['live_coverage','live_inspection','live_standoff','live_pointing','live_effort','live_speed'])
   wb.charts[key]={emptyLabel:'',minimumHigh:1,render(sets,options={}){(liveCalls[key]??=[]).push({sets,options,empty:this.emptyLabel});}};
-// The speed chart's caption names the flight's speed limit.
+// The speed chart's caption names the flight's speed limit; the total-coverage card has a Total / 8 regions switch.
 wb.charts.live_speed.svg={closest:()=>({querySelector:selector=>$(`live_speed card ${selector}`)})};
+wb.charts.live_coverage.svg={closest:()=>({querySelector:selector=>$(`live_coverage card ${selector}`)})};
+const viewButtons=['total','regions'].map(view=>({dataset:{action:'live-coverage-view',liveView:view},attributes:{},
+  disabled:false,setAttribute(name,value){this.attributes[name]=value;}}));
+const baseAll=wb.$$.bind(wb);wb.$$=selector=>selector==='[data-action="live-coverage-view"]'?viewButtons:baseAll(selector);
+const pressed=()=>viewButtons.filter(button=>button.attributes['aria-pressed']==='true').map(button=>button.dataset.liveView);
 const rows=[1,2,3].map(step=>({step,dt_s:.1,episode_id:1,unique_coverage_fraction:step/3,coverage_target:.95,
-  standoff_error_m:.1*step,camera_pointing_error_deg:step,region_history_enabled:true,speed_mps:.2*step,
+  standoff_error_m:.1*step,camera_pointing_error_deg:step,speed_mps:.2*step,
   cumulative_translation_effort_ns:[1,3,6][step-1],
   ...Object.fromEntries(['mirror','structure','sunshield','bus','solar_array','antenna','sensor','mli']
     .map((name,i)=>[name+'_sample_coverage',step===1?null:.1*i]))}));
 wb.enabled=true;wb.liveSignature='';
 wb.renderLiveTelemetry(rows,{id:'scripted-run',config:{controller:'scripted'}});
 assert.deepEqual(liveCalls.live_coverage.at(-1).sets,[],'a Scripted run outside Step 6 is not drawn');
-assert.match($('#bc-live-region-note').textContent,/Fills during a live flight started with Record 8-region coverage/);
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets,[]);
+assert.equal(liveCalls.live_inspection.at(-1).empty,'Waiting for flight telemetry');
 wb.renderLiveTelemetry(rows,{id:'bc-run',config:{controller:'bc'}});
+// The left card opens on total coverage; recorded region values unlock its 8 regions view.
 const liveCoverage=liveCalls.live_coverage.at(-1);
 assert.deepEqual(liveCoverage.sets[0].data.map(point=>Math.round(point.y)),[33,67,100]);
-assert.equal(liveCoverage.options.threshold,95);
-assert.equal(liveCalls.live_regions.at(-1).sets.length,8);assert.equal($('#bc-live-region-legend').hidden,false);
+assert.equal(liveCoverage.options.threshold,95);assert.equal(liveCoverage.options.startTime,undefined);
+assert.equal($('live_coverage card h4').textContent,'Total coverage');
+assert.deepEqual(pressed(),['total']);assert.equal(viewButtons[1].disabled,false);
+assert.equal($('#bc-live-history-legend').hidden,true);assert.equal($('#bc-live-history-note').textContent,'');
+// A Total flight without a regional inspection leaves the right card empty.
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets,[]);
+assert.equal(liveCalls.live_inspection.at(-1).empty,'Start a regional inspection to chart its regions');
+assert.equal($('#bc-live-inspection-legend').hidden,true);
+const showRegions=()=>wb.click({target:{closest:()=>({dataset:{action:'live-coverage-view',liveView:'regions'},disabled:false})}});
+await showRegions();
+assert.equal(liveCalls.live_coverage.at(-1).sets.length,8,'the 8 regions view draws the recorded coverage');
+assert.equal($('live_coverage card h4').textContent,'Eight-region coverage');assert.deepEqual(pressed(),['regions']);
+assert.equal(liveCalls.live_coverage.at(-1).options.threshold,undefined,'cumulative coverage has no target line');
+assert.equal($('#bc-live-history-legend').hidden,false);assert.equal($('#bc-live-history-legend').children.length,8);
+assert.equal($('#bc-live-history-note').textContent,'Eight components · cumulative surface coverage of this flight');
 assert.equal(liveCalls.live_standoff.at(-1).sets[0].data.length,3);assert.equal(liveCalls.live_pointing.at(-1).sets[0].data.length,3);
 assert.deepEqual(liveCalls.live_effort.at(-1).sets[0].data.map(point=>point.y),[1,3,6],'the store keeps the running effort');
 assert.deepEqual(liveCalls.live_speed.at(-1).sets[0].data.map(point=>Number(point.y.toFixed(1))),[.2,.4,.6]);
@@ -237,21 +255,101 @@ assert.equal(liveCalls.live_speed.at(-1).options.baseline,.8);assert.ok(Math.abs
 assert.equal($('live_speed card p').textContent,'m/s · dashed line: speed limit 0.80 m/s');
 const drawn=liveCalls.live_coverage.length;wb.renderLiveTelemetry(rows,{id:'bc-run',config:{controller:'bc'}});
 assert.equal(liveCalls.live_coverage.length,drawn,'unchanged rows are not redrawn by the 1 s poll');
+// Each flight opens on Total. Recorded rows carry no recording flag: a newest row without region values means
+// recording is off now.
+wb.renderLiveTelemetry(rows.map(row=>row.step<3?row:Object.fromEntries(Object.entries(row)
+  .filter(([key])=>!key.endsWith('_sample_coverage')))),{id:'bc-run-3',config:{controller:'bc'}});
+assert.deepEqual(pressed(),['total'],'a new flight opens on total coverage');
+await showRegions();assert.equal(liveCalls.live_coverage.at(-1).sets.length,8);
+assert.match($('#bc-live-history-note').textContent,/cumulative surface coverage of this flight · recording off$/);
+// A flight that records no region coverage keeps the 8 regions view locked and shows total coverage.
 const noHistory=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>!key.endsWith('_sample_coverage'))));
-wb.renderLiveTelemetry(noHistory,{id:'bc-run-2',config:{controller:'bc'}});
-assert.deepEqual(liveCalls.live_regions.at(-1).sets,[]);assert.equal(liveCalls.live_regions.at(-1).empty,'Not recorded for this flight');
-assert.match($('#bc-live-region-note').textContent,/Not recorded: start the flight with Record 8-region coverage/);
-assert.equal(liveCoverage.options.startTime,null,'a Total flight has no inspection start marker');
+wb.renderLiveTelemetry(noHistory,{id:'bc-run-2',config:{controller:'bc',region_history_enabled:false}});
+assert.deepEqual(pressed(),['total']);assert.equal(viewButtons[1].disabled,true);
+assert.deepEqual(liveCalls.live_coverage.at(-1).sets[0].data.map(point=>Math.round(point.y)),[33,67,100]);
+assert.equal($('#bc-live-history-note').textContent,
+  '8 regions: Record 8-region coverage is off for this flight (JWST or Solar scene).');
+// A flight started with recording on opens the view before its first measurement.
+wb.renderLiveTelemetry(noHistory,{id:'bc-run-4',config:{controller:'bc',region_history_enabled:true}});
+assert.equal(viewButtons[1].disabled,false);await showRegions();assert.deepEqual(liveCalls.live_coverage.at(-1).sets,[]);
+assert.equal(liveCalls.live_coverage.at(-1).empty,'Waiting for the first component measurement');
+// A flight this workspace does not draw never opens the 8 regions view, whatever its configuration.
+wb.liveCoverageView='regions';wb.liveRowsFlight={id:'scripted-x'};
+wb.renderLiveTelemetry(rows,{id:'scripted-x',config:{controller:'scripted',region_history_enabled:true}});
+assert.deepEqual(pressed(),['total']);assert.equal(viewButtons[1].disabled,true);
+assert.equal($('#bc-live-history-legend').hidden,true);assert.equal($('live_coverage card h4').textContent,'Total coverage');
+wb.liveCoverageView='total';
 
-// ---- A regional flight charts its current fresh inspection from 0 % against the recorded segment target ----
-const regionalRows=[1,2,3].map(step=>({step,dt_s:.1,episode_id:1,inspection_mode:'segment_total_nbv',
-  inspection_task_semantics:'fresh_region_visit_v1',region_visit_id:7,active_region:'mirror',region_visit_start_step:1,
-  region_visit_coverage:[0,.5,.96][step-1],segment_coverage_target:.95,unique_coverage_fraction:.4,coverage_target:.95}));
-wb.renderLiveTelemetry(regionalRows,{id:'bc-region-run',config:{controller:'bc'}});
-const regionCoverage=liveCalls.live_coverage.at(-1);
-assert.deepEqual(regionCoverage.sets[0].data.map(point=>Math.round(point.y)),[0,50,96]);
-assert.equal(regionCoverage.options.threshold,95);
-assert.ok(Math.abs(regionCoverage.options.startTime-.1)<1e-9,'the chart marks where this inspection started');
+// ---- The right card charts the latest regional inspection: each selected region from 0 % on the task clock ----
+const taskRow=(step,region,visit,coverage,extra={})=>({step,dt_s:.1,episode_id:1,unique_coverage_fraction:.4,coverage_target:.95,
+  inspection_mode:'segment_total_nbv',inspection_task_semantics:'fresh_region_visit_v1',inspection_task_id:1,
+  selected_regions:'mirror|sunshield|bus',active_region:region,region_visit_id:visit,region_visit_start_step:10,
+  region_visit_coverage:coverage,region_visit_status:'inspecting',inspection_task_status:'inspecting',
+  segment_coverage_target:.95,...extra});
+const totalRow=step=>({step,dt_s:.1,episode_id:1,unique_coverage_fraction:.3,coverage_target:.95,inspection_mode:'total_nbv',
+  inspection_task_semantics:'fresh_region_visit_v1',inspection_task_id:0,region_visit_id:0});
+const switchedRow=step=>({...taskRow(step,'sunshield',3,.5,{region_visit_status:'interrupted',
+  inspection_task_status:'interrupted'}),inspection_mode:'total_nbv',unique_coverage_fraction:.3});
+const regional=[totalRow(5),totalRow(10),taskRow(11,'mirror',1,0),taskRow(20,'mirror',1,.6),
+  taskRow(30,'mirror',1,.97,{region_visit_completed_event:true,region_visit_status:'completed'}),
+  taskRow(31,'sunshield',3,0,{region_visit_status:'travelling'}),taskRow(40,'sunshield',3,.5)];
+wb.renderLiveTelemetry(regional,{id:'bc-region-run',config:{controller:'bc'}});
+const inspection=liveCalls.live_inspection.at(-1);
+assert.deepEqual(inspection.sets.map(set=>set.id),['mirror','sunshield'],'a waiting region has no line yet');
+assert.deepEqual(inspection.sets[0].data.map(point=>[Number(point.x.toFixed(1)),Math.round(point.y)]),[[.1,0],[1,60],[2,97]],
+  'the clock starts with the task');
+assert.deepEqual(inspection.sets[1].data.map(point=>Math.round(point.y)),[0,50]);
+assert.equal(inspection.sets[0].color,'#65a9ff');assert.equal(inspection.sets[1].color,'#e8b960');
+assert.equal(inspection.options.threshold,95);assert.ok(Math.abs(inspection.options.xmax-3)<1e-9);
+assert.deepEqual(inspection.options.markers.map(marker=>[Number(marker.x.toFixed(1)),marker.label]),[[2,'Mirror done']]);
+assert.deepEqual($('#bc-live-inspection-legend').children.map(entry=>entry.children[1].textContent),
+  ['Mirror · 97.0% · Completed','Sunshield · 50.0% · Inspecting','Bus · — · Waiting']);
+assert.equal($('#bc-live-inspection-note').textContent,'Each region from 0 % when its turn comes · dashed line: 95 % target');
+// The left card stays on total coverage during the inspection.
+assert.deepEqual(liveCalls.live_coverage.at(-1).sets[0].data.map(point=>Math.round(point.y)),[30,30,40,40,40,40,40]);
+assert.equal($('live_coverage card h4').textContent,'Total coverage');
+const legendTexts=()=>$('#bc-live-inspection-legend').children.map(entry=>entry.children[1].textContent);
+// Switching back to Total NBV keeps the last inspection on screen; every unfinished region reads Interrupted.
+wb.renderLiveTelemetry([...regional,switchedRow(41),switchedRow(50)],{id:'bc-region-run',config:{controller:'bc'}});
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets.map(set=>set.id),['mirror','sunshield']);
+assert.ok(Math.abs(liveCalls.live_inspection.at(-1).options.xmax-3)<1e-9,'the frozen inspection ends at its last row');
+assert.deepEqual(legendTexts(),['Mirror · 97.0% · Completed','Sunshield · 50.0% · Interrupted','Bus · — · Interrupted']);
+assert.match($('#bc-live-inspection-note').textContent,/^Last regional inspection · /);
+// A timeout row ends the task in place: the region in progress and the waiting one read Timed out.
+wb.renderLiveTelemetry([...regional,taskRow(50,'sunshield',3,.55,{region_visit_status:'timeout',inspection_task_status:'timeout'})],
+  {id:'bc-region-run',config:{controller:'bc'}});
+assert.deepEqual(legendTexts(),['Mirror · 97.0% · Completed','Sunshield · 55.0% · Timed out','Bus · — · Timed out']);
+assert.match($('#bc-live-inspection-note').textContent,/^Last regional inspection · /);
+// A Stop writes no final row: the flight's stopped state ends the legend.
+const stoppedRun={id:'bc-region-run',config:{controller:'bc'},children:[{scene:'group1',status:{state:'stopped'}}]};
+wb.renderLiveTelemetry(regional,stoppedRun);
+assert.deepEqual(legendTexts(),['Mirror · 97.0% · Completed','Sunshield · 50.0% · Stopped','Bus · — · Stopped']);
+wb.renderLiveTelemetry(regional,{...stoppedRun,children:[{scene:'group1',status:{state:'failed'}}]});
+assert.deepEqual(legendTexts().slice(1),['Sunshield · 50.0% · Failed','Bus · — · Failed'],'a failed flight is not a Stop');
+// A safety termination ends the task in place with its recorded label.
+wb.renderLiveTelemetry([...regional,taskRow(50,'sunshield',3,.55,{region_visit_status:'terminated',
+  inspection_task_status:'terminated'})],{id:'bc-region-run',config:{controller:'bc'}});
+assert.deepEqual(legendTexts().slice(1),['Sunshield · 55.0% · Terminated','Bus · — · Terminated']);
+// While running, the region in progress shows its recorded state, and the recorded target draws the line.
+wb.renderLiveTelemetry([...regional,taskRow(45,'sunshield',3,.91,{region_visit_status:'finishing',segment_coverage_target:.9})],
+  {id:'bc-region-run',config:{controller:'bc'}});
+assert.equal(legendTexts()[1],'Sunshield · 91.0% · Moving to final component view');
+assert.equal(liveCalls.live_inspection.at(-1).options.threshold,90);
+assert.match($('#bc-live-inspection-note').textContent,/^Each region from 0 % when its turn comes · dashed line: 90 % target$/);
+// A new Start is a new inspection: only its regions, from 0 % on its own clock.
+const second=[...regional,switchedRow(41),taskRow(60,'bus',1,0,{inspection_task_id:2,selected_regions:'bus',region_visit_start_step:60}),
+  taskRow(70,'bus',1,.3,{inspection_task_id:2,selected_regions:'bus',region_visit_start_step:60,inspection_task_status:'timeout',
+    region_visit_status:'timeout'})];
+wb.renderLiveTelemetry(second,{id:'bc-region-run',config:{controller:'bc'}});
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets.map(set=>set.id),['bus']);
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets[0].data.map(point=>Number(point.x.toFixed(1))),[0,1]);
+assert.deepEqual(legendTexts(),['Bus · 30.0% · Timed out']);
+// A regional start from takeoff lists every selected region as Waiting until the first goal is chosen.
+wb.renderLiveTelemetry([1,2].map(step=>taskRow(step,'',0,null,{episode_id:2,region_visit_start_step:0,
+  region_visit_status:'',inspection_task_status:'pending'})),{id:'bc-takeoff-run',config:{controller:'bc'}});
+assert.deepEqual(liveCalls.live_inspection.at(-1).sets,[]);
+assert.equal(liveCalls.live_inspection.at(-1).empty,'Waiting for the first region measurement');
+assert.deepEqual(legendTexts(),['Mirror · — · Waiting','Sunshield · — · Waiting','Bus · — · Waiting']);
 
 // ---- Three families: per-family notes, viewpoint and user-interrupted rows, interrupted Hover segments ----
 const none={status:'not_applicable',interrupted:0};
@@ -429,12 +527,12 @@ assert.deepEqual(strongs('validate').map(n=>n.textContent),['—','—','—']);
 assert.equal($('validate .bc-progress-label').textContent,'31 / 31 region check flights',
   '16 teacher flights and 15 BC flights: BC is not flown where the teacher failed');
 
-// ---- Step 6 regional start: Route A needs Viewpoints and the region check, which is then the reference ----
+// ---- Step 6 regional start: any BC model whose scene has regions; its region check is then the reference ----
 wb.lock=()=>{};
-wb.data.model_summaries['/models/m']={maneuver_support:{source:'capability_record',
-  capabilities:{nominal:'passed',hover:'passed',abort_return:'passed',viewpoint:'passed',region_static:'passed',
-    region_dynamic:'not_checked'},families:{hover:true,abort_return:true,region_launch:true,region_switch:false},
-  reason:'Component inspection in flight unavailable for this BC model (not checked: Region command check)'}};
+wb.data.model_summaries['/models/m']={segment_available:true,maneuver_support:{source:'capability_record',
+  capabilities:{nominal:'passed',hover:'passed',abort_return:'passed',viewpoint:'failed',region_static:'passed',
+    region_dynamic:'not_checked'},families:{hover:'passed',abort_return:'passed',region_launch:'failed',
+    region_switch:'failed'},reason:null}};
 wb.data.tasks.push(regionTask('region_static',staticReceipt,1760000300,'/models/m'));
 liveBoxes.push(...regions.map(name=>({dataset:{liveRegion:name},checked:false,disabled:false})));
 wb.live={policy:'bc',model:'/models/m',seed:'',custom:'',steps:'',region_history:false,
@@ -457,26 +555,31 @@ assert.deepEqual(wb.live.segment_regions,['antenna','mli']);
 assert.deepEqual(strongs('live').map(n=>n.textContent),['3 / 4','2 / 3','Default'],'BC counts only its flown cases');
 wb.live.segment_regions=[];assert.throws(()=>wb.liveRequest(),/Choose at least one region/);
 wb.live.segment_regions=['mirror'];
-wb.data.model_summaries['/models/m'].maneuver_support.families.region_launch=false;wb.renderLive();
-assert.equal(wb.live.inspection_mode,'total_nbv','without the region check a BC flight starts in Total');
+// A scene without component regions starts BC in Total, as it does the teacher.
+wb.data.model_summaries['/models/m'].segment_available=false;wb.renderLive();
+assert.equal(wb.live.inspection_mode,'total_nbv','BC without segment_available (Roman, Simple) starts in Total');
 assert.equal($('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled,true);
 assert.equal($('.bc-live-regions').hidden,false);
-assert.ok(liveBoxes.every(box=>box.disabled),'region choices are shown but disabled without a regional capability');
+assert.ok(liveBoxes.every(box=>box.disabled),'region choices are shown but disabled in a scene without regions');
+assert.equal($('[data-live="region_history"]').disabled,true);assert.equal($('[data-live="region_history"]').checked,false);
 assert.deepEqual(spans('live').map(n=>n.textContent),['Stage 5 · teacher','Stage 5 · BC','Seed']);
-// Route B: region commands in flight need the command check; a Total start keeps 8-region history the user's choice,
-// as the CLI's --region-history does.
-Object.assign(wb.data.model_summaries['/models/m'].maneuver_support.families,{region_launch:true,region_switch:true});
-wb.data.model_summaries['/models/m'].maneuver_support.reason=null;    // the server gives no reason when all are open
-wb.renderLive();
-assert.equal(wb.liveHistoryRequired,false,'only a regional start forces 8-region history');
-assert.equal($('[data-live="region_history"]').checked,false);
-assert.equal($('#bc-live-maneuvers').textContent,
-  'Available: Hover, Abort / Return, Component inspection, Component inspection in flight.');
-assert.equal('region_history' in wb.liveRequest(),false,'an unchecked box sends no history in Total');
-wb.live.region_history=true;assert.equal(wb.liveRequest().region_history,true);wb.live.region_history=false;
+// Failed component checks are shown and open every control; the box (on by default) decides a Total start's 8-region
+// history, as the CLI's --region-history / --no-region-history does.
+wb.data.model_summaries['/models/m'].segment_available=true;wb.renderLive();
+assert.equal($('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled,false);
+assert.ok(liveBoxes.every(box=>!box.disabled),'a failed region check leaves the region choices open');
+assert.equal($('#bc-live-maneuvers').textContent,'');
+assert.equal($('[data-live="region_history"]').checked,false);assert.equal($('[data-live="region_history"]').disabled,false);
+assert.equal(wb.liveRequest().region_history,false,'an unchecked box turns 8-region recording off in Total');
+const chosen=wb.live;wb.live={...liveDefaults(),model:'/models/m'};wb.renderLive();
+assert.equal($('[data-live="region_history"]').checked,true,'Step 6 starts with 8-region recording on');
+assert.equal(wb.liveRequest().region_history,true);assert.equal(wb.liveRequest().inspection_mode,undefined);
+wb.live=chosen;wb.renderLive();
+wb.live.region_history=true;wb.renderLive();assert.equal($('[data-live="region_history"]').checked,true);
+assert.equal(wb.liveRequest().region_history,true);wb.live.region_history=false;
 assert.equal('inspection_mode' in wb.liveRequest(),false,'a Total start sends no region keys');
 // The teacher is the Scripted controller: it starts in a region only where the model's scene allows Segment NBV.
-Object.assign(wb.data.model_summaries['/models/m'].maneuver_support.families,{region_launch:false,region_switch:false});
+wb.data.model_summaries['/models/m'].segment_available=false;
 Object.assign(wb.live,{policy:'teacher',inspection_mode:'segment_total_nbv'});wb.renderLive();
 assert.equal(wb.live.inspection_mode,'total_nbv','a model without segment_available (Roman, Simple) starts in Total');
 assert.equal($('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled,true);
@@ -520,21 +623,48 @@ wb.request=async()=>{throw Error('inspection_task is not available for this flig
 await wb.sendInspectionTask('segment_total_nbv');
 assert.match($('#bc-live-region-status').textContent,/Request applied · inspection_task is not available for this flight\.$/);
 assert.equal(messages.at(-1).error,true);
+// The 8-region box shows the flight's recording and toggles it with the Scripted page's region_history body.
+const historyBox=$('[data-live="region_history"]');
+wb.request=async(path,body)=>{controls.push({path,body});return {};};
+wb.liveFlight=liveRun({...totalState,region_history_enabled:true});wb.renderLiveCommands(wb.liveFlight);
+assert.equal(historyBox.checked,true);assert.equal(historyBox.disabled,false);
+wb.live.region_history=true;
+const click={target:{dataset:{live:'region_history'},type:'checkbox',checked:false}};
+wb.input(click);wb.change(click);
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.deepEqual(controls.at(-1).body,{command:'region_history',enabled:false});
+assert.match(messages.at(-1).text,/^8-region recording off requested/);
+assert.equal(wb.live.region_history,true,'a command in flight is not the choice for the next flight');
+assert.equal(historyBox.checked,true,'the box follows the flight until the worker applies the request');
+wb.liveFlight=liveRun({...totalState,region_history_enabled:false},{ack:{command:'region_history',accepted:true}});
+wb.renderLiveCommands(wb.liveFlight);
+assert.equal(historyBox.checked,false);
+assert.equal($('#bc-live-region-status').textContent,'Total NBV active · 8-region recording · Request applied');
+wb.liveFlight=liveRun(totalState,{commands:['hover','abort','inspection_task']});wb.renderLiveCommands(wb.liveFlight);
+assert.equal(historyBox.disabled,true,'the box locks while the server lists no region_history');
+const sent=controls.length;await wb.sendRegionHistory(true);assert.equal(controls.length,sent,'nothing is sent then');
+wb.live.region_history=true;
 // Under manual control the server lists no inspection_task (it does the same outside INSPECT / HOVER).
 wb.liveFlight=liveRun({...totalState,control_mode:'manual'},{commands:['hover','abort']});
 wb.renderLiveCommands(wb.liveFlight);
 assert.equal(wb.liveCanApply,false);assert.equal($('[data-action="live-region"]').disabled,true);
 assert.ok(liveBoxes.every(box=>box.disabled),'region choices lock while commands are unavailable in flight');
-const switchReason='Component inspection in flight unavailable for this BC model (not checked: Region command check)';
-wb.liveFlight=liveRun(totalState,{commands:['hover','abort'],
-  support:{families:{region_switch:false},reason:switchReason}});
+// A failed command check is shown in the card, never applied here: the server's command list alone opens commands.
+wb.liveFlight=liveRun(totalState,{support:{families:{region_launch:'failed',region_switch:'failed'},reason:null}});
 wb.renderLiveCommands(wb.liveFlight);
-assert.equal($('#bc-live-region-status').textContent,switchReason);
-wb.renderLiveCommands({...liveRun(totalState),id:'scripted-run',config:{controller:'scripted'}});
+assert.equal(wb.liveCanApply,true);assert.equal($('[data-action="live-region"]').disabled,false);
+assert.ok(liveBoxes.every(box=>!box.disabled));
+assert.match($('#bc-live-region-status').textContent,/^Total NBV active/);
+wb.renderLiveCommands({...liveRun({...totalState,region_history_enabled:false}),id:'scripted-run',
+  config:{controller:'scripted',region_history_enabled:false}});
 assert.equal(wb.liveCanApply,false,'only flights of the BC workspace take its commands');
+assert.equal(historyBox.checked,true,'another workspace flight leaves the next-flight choice shown');
+assert.equal(historyBox.disabled,true);
 // A finished flight has no command list.
 flying=false;wb.liveFlight=liveRun(totalState,{state:'completed',commands:[]});wb.renderLiveCommands(wb.liveFlight);
 assert.equal(wb.liveCanApply,false);assert.ok(liveBoxes.every(box=>!box.disabled));
+assert.equal(historyBox.checked,true,'after the flight the box is the choice for the next flight again');
+assert.equal(historyBox.disabled,false);
 assert.equal($('#bc-live-region-status').textContent,'Choose regions, then start a regional inspection during the flight.');
 
 // ---- Chart options are additive; a chart without them renders exactly as before ----

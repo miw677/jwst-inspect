@@ -377,7 +377,7 @@ def test_profile_fingerprint_ignores_presentation_but_tracks_stage_execution(tmp
     search_before = workload_source_fingerprint(tmp_path, optimize)
     write('autonomous/environment/inspection_environment.py', 'physics changed')
     assert workload_source_fingerprint(tmp_path, optimize) != search_before
-    # Region checks and the Live flights they compose: their rules, request composition and BC command gate.
+    # Region checks and the Live flights they compose: their rules, request composition and recorded checks.
     validate = {'identity': {'stage': 'validate'}}
     for name in ('autonomous/behavior_cloning/p5_region_checks.py', 'interface/learning_requests.py',
                  'interface/learning_results.py'):

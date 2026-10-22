@@ -170,12 +170,11 @@ class NativeFlightRunner:
         policy 'bc'|'teacher', seed, steps, region_history (default True), inspection_mode, segment_regions,
         flow (a region flow definition or None)}.
         live_check_flight_config composes each configuration, so these are the same flights as a Step 6 Live
-        flight, headless and without image delivery. A flow flight runs region_flow_driver (JWST_REGION_FLOW); a BC
-        flow flight also opens region_dynamic check mode for exactly its model. JWST_GPU_WORKERS flights fly at once.
+        flight, headless and without image delivery. A flow flight runs region_flow_driver (JWST_REGION_FLOW), and
+        JWST_GPU_WORKERS flights fly at once.
         Resume belongs to the caller: on_finished(index) runs, one at a time, after each flight completed.
         Returns {"directory", "metrics"} per flight, in input order; a failed native process raises.
         """
-        from autonomous.behavior_cloning.p5_validate_flight import REGION_DYNAMIC_CHECK_ENV
         from interface.isaac.region_flow_driver import FLOW_ENV, FLOW_FILE
 
         configs = [live_check_flight_config(flight) for flight in flights]   # refuse every bad flight before any starts
@@ -192,13 +191,11 @@ class NativeFlightRunner:
             directory.mkdir(parents=True, exist_ok=False)
             atomic_json(directory / 'run_config.json', config)
             environment = {**os.environ, 'JWST_GPU_WORKERS': '1'}
-            for name in ('JWST_BC_CASE_REQUEST', FLOW_ENV, REGION_DYNAMIC_CHECK_ENV):
+            for name in ('JWST_BC_CASE_REQUEST', FLOW_ENV):
                 environment.pop(name, None)
             if flight.get('flow') is not None:
                 atomic_json(directory / FLOW_FILE, flight['flow'])
                 environment[FLOW_ENV] = str(directory / FLOW_FILE)
-                if config['controller'] == 'bc':
-                    environment[REGION_DYNAMIC_CHECK_ENV] = str(Path(config['checkpoint']).parent)
             metrics = directory / 'metrics'
             command = [self.python, '-m', 'launchers.run_autonomous', *self.runtime_args,
                        '--run-config', str(directory / 'run_config.json'), '--run-id', directory.name,

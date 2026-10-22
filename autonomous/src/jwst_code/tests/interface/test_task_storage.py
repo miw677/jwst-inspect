@@ -268,7 +268,7 @@ def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_pa
     assert info['validation_status'] == 'failed' and info['validation_comparison'] == str(comparison)
     assert info['validations']['cpu_compatibility']['process']['status'] == 'qualified'
     assert (published / 'training_report.json').read_bytes() == before
-    # Region checks record their own purpose slots that capability gates read; qualification stays unchanged.
+    # Region checks record their own purpose slots that the verification status reads; qualification stays unchanged.
     for purpose, qualified in (('region_static', True), ('region_dynamic', False)):
         receipt = task / f'validate/{purpose}_check.json'
         atomic_json(receipt, {'purpose': purpose, 'flight_backend': 'process', 'qualified': qualified})

@@ -407,7 +407,7 @@ def test_regional_cli_rejects_unsupported_tasks_instead_of_ignoring_the_target()
         with pytest.raises(ValueError, match=message):
             saved = {'controller': 'ppo', 'checkpoint': '/fixture/model.pt'} if 'ppo' in extra else None
             flight('--inspection-target', 'mirror', *extra, saved=saved)
-    # BC is structurally allowed; the model's component capability is checked when the flight launches.
+    # BC is structurally allowed, whatever its model's capability records say.
     bc = flight('--inspection-target', 'mirror', saved={'controller': 'bc', 'checkpoint': '/fixture/policy.pt'})
     assert bc['controller'] == 'bc' and bc['inspection_mode'] == 'segment_total_nbv'
     args = vars(cli.build_parser().parse_args(['--stage', 'all', '--inspection-target', 'mirror']))
@@ -659,8 +659,7 @@ def test_cli_count_and_dagger_help_explains_defaults_lineage_and_ranges():
     for phrase in ("default 192 = 48 nominal / 48 maneuvers / 96 viewpoint", "--dagger-epochs", "1..500",
                    "families (nominal, maneuvers, viewpoint); default: the families the scene can fly",
                    "with all three families, scaled to the families the scene (or saved teacher) flies",
-                   "saved teacher/model scenarios", "once the model passed viewpoint, hover, abort_return, "
-                   "region_static",
+                   "saved teacher/model scenarios", "(region_dynamic) on CPU physics",
                    "default 96 = 32 nominal / 32 maneuvers / 32 viewpoint",
                    "default 48 = 16 nominal / 16 maneuvers / 16 viewpoint", "--dry-run prints the allowed counts",
                    "4..256 in steps of 4 with all three families", "3..255 in steps of 3 with all three families",
@@ -671,7 +670,7 @@ def test_cli_count_and_dagger_help_explains_defaults_lineage_and_ranges():
                    "--region-check", "--region-dynamic-check", "--inspection-mode, --segment-regions"):
         assert phrase in help_text
     for retired in ("default 10 per scenario", "3, 6, 9, ... 99", "nominal (Inspection) is always included",
-                    "; Dashboard default"):
+                    "; Dashboard default", "once the model passed"):
         assert retired not in help_text
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["--stage", "all", "--scenarios", "hover"])
@@ -1032,17 +1031,14 @@ def test_cpu_compatibility_cli_is_separate_and_uses_the_same_prepared_request(tm
 @pytest.mark.parametrize("flag,purpose", [("--region-check", "region_static"),
                                           ("--region-dynamic-check", "region_dynamic")])
 def test_region_check_cli_uses_the_same_prepared_request(tmp_path, capsys, flag, purpose):
-    """A region check flies one frozen model on CPU physics after the capabilities it builds on passed."""
-    from interface import learning_results
+    """A region check flies one frozen model on CPU physics, whether or not the capabilities it builds on passed."""
     from interface.learning_requests import prepare_learning_request
 
-    learning_results._maneuver_support.cache_clear()
     model = tmp_path / 'model'
     atomic_json(model / 'bc_run_config.json', validate_config({'controller': 'bc', 'checkpoint': 'policy.pt',
                                                               'capture': {'enabled': False}, 'stream': False}))
-    atomic_json(model / 'training_report.json', {'capabilities': {'nominal': True, 'hover': True,
-                                                                  'abort_return': True, 'viewpoint': True}})
-    atomic_json(model / 'model_info.json', {'validations': {'region_static': {'process': {'status': 'qualified'}}}})
+    atomic_json(model / 'training_report.json', {'capabilities': {'nominal': True, 'hover': False,
+                                                                  'abort_return': None, 'viewpoint': None}})
     (model / 'policy.pt').write_bytes(b'metadata-only region check fixture')
     root = tmp_path / 'not-created'
     assert cli.execute_cli([flag, str(model), '--output', str(root), '--dry-run']) == 0

@@ -943,11 +943,11 @@ def test_active_job_check_keeps_unreadable_lifecycle_blocking(manager):
         learning.has_active_job()
 
 
-def region_checked_model(directory, *, capabilities=EVERY_CAPABILITY, checks=(), scene="jwst"):
-    """A saved model with Stage 5 capability records, the model checks it already passed and its scene."""
+def region_checked_model(directory, *, capabilities=EVERY_CAPABILITY, scene="jwst"):
+    """A saved model to region-check, with Stage 5 capability records and its scene."""
     from interface.run_config import validate_config
 
-    saved_bc_model(directory, capabilities, checks)
+    saved_bc_model(directory, capabilities)
     atomic_json(directory / "bc_run_config.json", validate_config({
         "controller": "bc", "checkpoint": str(directory / "policy.pt"), "stream": False, "capture": {"enabled": False},
         **({"scene": "simple"} if scene == "simple" else {"group1_scene_mode": scene})}))
@@ -963,16 +963,17 @@ def fresh_support():
     learning_results._maneuver_support.cache_clear()
 
 
-def test_region_check_requests_need_their_prerequisite_capabilities(tmp_path, fresh_support):
+def test_region_check_requests_need_a_component_scene_but_no_passed_prerequisite(tmp_path, fresh_support):
     from autonomous.behavior_cloning.p5_region_checks import REGION_CHECK_STEPS, region_check_workload
 
     def request(purpose, model, **settings):
         return prepare_learning_request({"stage": "validate", "purpose": purpose, "inputs": {"model": str(model)},
                                          "settings": settings})
 
+    # Neither viewpoint goals nor any earlier check passed: both checks are accepted as they are.
     unchecked = region_checked_model(tmp_path / "unchecked", capabilities={"nominal": True, "viewpoint": None})
-    with pytest.raises(ValueError, match="passed: viewpoint"):
-        request("region_static", unchecked)
+    for purpose in ("region_static", "region_dynamic"):
+        assert request(purpose, unchecked)["purpose"] == purpose
     with pytest.raises(ValueError, match="JWST or Solar"):
         request("region_static", region_checked_model(tmp_path / "simple", scene="simple"))
     viewpoint = region_checked_model(tmp_path / "viewpoint")
@@ -984,9 +985,7 @@ def test_region_check_requests_need_their_prerequisite_capabilities(tmp_path, fr
     assert region_check_workload("region_dynamic") == {"cases": 8, "flights": 16, "steps": REGION_CHECK_STEPS}
     stage = static["time_budget"]["stages"]["validate"]
     assert (stage["work_units"], stage["launches"]) == (REGION_CHECK_STEPS * 32, 32)    # fixed cases, no maneuver allowance
-    with pytest.raises(ValueError, match="passed: region_static"):
-        request("region_dynamic", viewpoint)
-    dynamic = request("region_dynamic", region_checked_model(tmp_path / "static", checks=("region_static",)))
+    dynamic = request("region_dynamic", viewpoint)
     assert (dynamic["time_budget"]["stages"]["validate"]["launches"]
             == 2 * region_check_workload("region_dynamic")["cases"])
     for mistake in ({"flight_backend": "gpu_batch"}, {"search_batch_size": 4}, {"continue_from": "x.pt"}):
@@ -1016,17 +1015,12 @@ def test_region_checks_run_only_for_models_published_in_this_output(manager, tmp
     assert learning.get(task["id"])["region_check"]["qualified"] is True
 
 
-def test_overview_publishes_region_check_prerequisites_and_component_scenes(manager, tmp_path, fresh_support):
-    from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECK_PREREQUISITES
-
+def test_overview_publishes_component_scenes_without_region_check_prerequisites(manager, tmp_path, fresh_support):
     learning = LearningTasks(manager)
     paths = {scene: learning.register("model", region_checked_model(tmp_path / scene, scene=scene))["path"]
              for scene in ("jwst", "solar", "roman", "simple")}
     shown = learning.overview()
-    assert shown["region_check_prerequisites"] == {
-        "region_static": ["viewpoint"], "region_dynamic": ["viewpoint", "hover", "abort_return", "region_static"]}
-    assert shown["region_check_prerequisites"] == {name: list(needs)
-                                                   for name, needs in REGION_CHECK_PREREQUISITES.items()}
+    assert "region_check_prerequisites" not in shown          # region checks never wait for other capabilities
     # run_config decides which scenes fly Segment NBV; Step 6 reads it for the teacher and the model alike.
     assert {scene: shown["model_summaries"][path]["segment_available"] for scene, path in paths.items()} == {
         "jwst": True, "solar": True, "roman": False, "simple": False}

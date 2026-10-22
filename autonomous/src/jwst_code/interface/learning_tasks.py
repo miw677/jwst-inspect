@@ -18,9 +18,7 @@ from autonomous.behavior_cloning.workflow import (
 from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
 from autonomous.behavior_cloning.automl_settings import training_space
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
-from autonomous.behavior_cloning.p5_validate_flight import (
-    BC_FAMILIES, CAPABILITY_LABELS, REGION_CHECK_PREREQUISITES, REGION_CHECKS,
-)
+from autonomous.behavior_cloning.p5_validate_flight import BC_FAMILIES, CAPABILITY_LABELS, REGION_CHECKS
 from interface import learning_results
 from interface.learning_requests import (
     INTEGER_RANGES, SCENARIOS, SETTINGS, STAGE_INPUTS, available_scenarios,
@@ -284,7 +282,6 @@ class LearningTasks:
             "dataset_plans": dataset_plans, "scenario_previews": scenario_episode_previews(),
             "integer_ranges": {name: list(bounds) for name, bounds in INTEGER_RANGES.items()},
             "stage_inputs": {stage: list(kinds) for stage, kinds in STAGE_INPUTS.items()},
-            "region_check_prerequisites": {name: list(needs) for name, needs in REGION_CHECK_PREREQUISITES.items()},
             # Read-only rule values the workbench shows: default flight-check limits and the capability names.
             "acceptance_limits": asdict(AcceptanceLimits()), "capability_labels": dict(CAPABILITY_LABELS),
             "command_family_labels": {name: family["label"] for name, family in BC_FAMILIES.items()},

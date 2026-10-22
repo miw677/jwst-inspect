@@ -249,7 +249,7 @@ class TaskStorage:
 
     def record_model_validation(self, model_dir, comparison_path, qualified):
         """Register backend-specific receipts; model checks (CPU compatibility, region checks) never replace
-        main qualification, and each records its own purpose slot that capability gates read."""
+        main qualification, and each records its own purpose slot that the capability status reads."""
         from autonomous.behavior_cloning.workflow import MODEL_CHECK_PURPOSES
 
         comparison = self._checked(Path(comparison_path).absolute())

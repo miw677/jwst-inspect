@@ -15,7 +15,7 @@ import time
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.evaluation.metrics import load_inspection_history
 from interface.flight_control import (
-    CONTROL_COMMANDS, FlightControl, available_flight_commands, bc_maneuver_support, require_bc_flight_capabilities,
+    CONTROL_COMMANDS, FlightControl, available_flight_commands, bc_maneuver_support, require_bc_flight_settings,
 )
 from interface.flight_session import SESSION_OPEN, read_session
 from interface.run_config import validate_config
@@ -93,7 +93,7 @@ class FlightTasks:
     def start(self, raw):
         """Validate settings, persist a task and submit its GPU Slurm worker exactly once."""
         config = validate_config(raw, check_files=True)
-        require_bc_flight_capabilities(config)
+        require_bc_flight_settings(config)
         available = self.capabilities()
         if not available["can_launch"]:
             raise ValueError(available["launch_reason"])
@@ -254,7 +254,7 @@ class FlightTasks:
             )
             support = bc_maneuver_support(item.get("config"))
             if support:
-                status["maneuver_support"] = support      # the page explains disabled Hover / Abort with its reason
+                status["maneuver_support"] = support      # each BC control shows its verification status
             child["manifest"] = read_json(folder / "manifest.json")
             child["available_artifacts"] = []
             for name in sorted(DOWNLOAD_ARTIFACTS):

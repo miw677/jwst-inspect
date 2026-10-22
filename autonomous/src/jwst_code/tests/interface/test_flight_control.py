@@ -39,7 +39,7 @@ EVERY = {"nominal": True, "hover": True, "abort_return": True, "viewpoint": True
 
 
 def bc_config(directory, capabilities, checks=()):
-    """A saved BC model whose capability records and passed model checks decide which commands it may receive."""
+    """A saved BC model whose capability records and passed model checks give its verification status."""
     atomic_json(directory / "training_report.json", {"capabilities": capabilities})
     atomic_json(directory / "model_info.json", {"validations": {
         name: {"process": {"status": "qualified"}} for name in checks}})
@@ -52,38 +52,23 @@ REGIONAL_INSPECT = {"episode_id": 1, "phase": "inspect", "region_inspection_avai
 
 
 @pytest.fixture(autouse=True)
-def fresh_support(monkeypatch):
-    from autonomous.behavior_cloning.p5_validate_flight import REGION_DYNAMIC_CHECK_ENV
+def fresh_support():
     from interface import learning_results
 
-    monkeypatch.delenv(REGION_DYNAMIC_CHECK_ENV, raising=False)
     learning_results._maneuver_support.cache_clear()
 
 
-@pytest.mark.parametrize("capabilities,checks,expected", [
-    (NOMINAL, (), set()),
-    (EVERY, (), {"hover", "abort"}),
-    (EVERY, ("region_static",), {"hover", "abort"}),                    # component launch only, no in-flight change
-    (EVERY, ("region_static", "region_dynamic"), {"hover", "abort", "inspection_task", "region_history"}),
-    ({**EVERY, "viewpoint": False}, ("region_static", "region_dynamic"), {"hover", "abort"}),
+@pytest.mark.parametrize("capabilities,checks", [
+    (NOMINAL, ()), (EVERY, ()), (EVERY, ("region_static",)), (EVERY, ("region_static", "region_dynamic")),
+    ({**EVERY, "viewpoint": False}, ("region_static", "region_dynamic")),
 ])
-def test_bc_flights_get_only_the_commands_their_capabilities_open(tmp_path, capabilities, checks, expected):
+def test_bc_flights_get_every_flight_command_but_close_up_whatever_their_capabilities(tmp_path, capabilities, checks):
     from interface.flight_control import available_flight_commands
 
     config = bc_config(tmp_path / "model", capabilities, checks)
     commands = available_flight_commands({"state": "running", "latest": REGIONAL_INSPECT}, config=config)
-    gated = {"inspection_task", "region_history", "hover", "close_up", "abort"}
-    assert gated & set(commands) == expected
-
-
-def test_the_region_dynamic_check_opens_component_commands_for_its_own_model(tmp_path, monkeypatch):
-    from autonomous.behavior_cloning.p5_validate_flight import REGION_DYNAMIC_CHECK_ENV
-    from interface.flight_control import available_flight_commands
-
-    config = bc_config(tmp_path / "model", EVERY, ("region_static",))
-    monkeypatch.setenv(REGION_DYNAMIC_CHECK_ENV, str(tmp_path / "model"))
-    commands = available_flight_commands({"state": "running", "latest": REGIONAL_INSPECT}, config=config)
-    assert {"inspection_task", "region_history"} <= set(commands)
+    assert {"inspection_task", "region_history", "hover", "close_up", "abort"} & set(commands) == {
+        "inspection_task", "region_history", "hover", "abort"}
 
 
 def test_a_direct_flight_without_config_json_is_gated_by_its_recorded_configuration(tmp_path):
@@ -92,21 +77,19 @@ def test_a_direct_flight_without_config_json_is_gated_by_its_recorded_configurat
     worker_list = ["hover", "abort", "close_up", "inspection_task", "region_history"]
     atomic_json(folder / "status.json", {"state": "running", "latest": {**REGIONAL_INSPECT,
                                                                         "available_commands": worker_list}})
-    with pytest.raises(ValueError, match="not available for this flight. Hover, Abort / Return"):
-        FlightControl.request(folder, "hover")
-    with pytest.raises(ValueError, match="not available for this flight"):
-        FlightControl.request(folder, "region_history", enabled=False)
+    # An unverified model receives Hover and component commands like any other; close_up keeps its own reason.
+    with pytest.raises(ValueError, match="close_up is not available for this flight: a timed close-up") as refused:
+        FlightControl.request(folder, "close_up")
+    assert "None" not in str(refused.value)
     assert not (folder / "control.json").exists()       # a refused request leaves no command for the worker
-    # The config keeps the checkpoint as typed; the worker's resolved path under arguments decides support.
+    FlightControl.request(folder, "region_history", enabled=False)
+    assert json.loads((folder / "control.json").read_text())["flight_request"]["command"] == "region_history"
+    # The config keeps the checkpoint as typed; the worker's resolved path under arguments names the model.
     trained = bc_config(tmp_path / "trained", EVERY, ("region_static", "region_dynamic"))
     atomic_json(folder / "manifest.json", {"config": {**trained, "checkpoint": "relative/policy.pt"},
                                            "arguments": {"checkpoint": trained["checkpoint"]}})
     FlightControl.request(folder, "hover")
     assert json.loads((folder / "control.json").read_text())["flight_request"]["command"] == "hover"
-    # Every family is open here (no family reason), yet close_up keeps its own reason.
-    with pytest.raises(ValueError, match="close_up is not available for this flight: a timed close-up") as refused:
-        FlightControl.request(folder, "close_up")
-    assert "None" not in str(refused.value)
     # A component task keeps the checked 95% target for BC from every entrance.
     with pytest.raises(ValueError, match="95%"):
         FlightControl.request(folder, "inspection_task", regions=["mirror"], coverage_target=.9)
@@ -114,23 +97,19 @@ def test_a_direct_flight_without_config_json_is_gated_by_its_recorded_configurat
     assert json.loads((folder / "control.json").read_text())["flight_request"]["parameters"]["coverage_target"] == .95
 
 
-def test_bc_launch_gate_keeps_total_open_and_checks_component_launches(tmp_path):
-    from interface.flight_control import require_bc_flight_capabilities
+def test_bc_launch_settings_open_total_and_component_launches_to_every_model(tmp_path):
+    from interface.flight_control import require_bc_flight_settings
     from interface.run_config import validate_config
 
     nominal = validate_config({**bc_config(tmp_path / "nominal", NOMINAL), "stream": False})
-    require_bc_flight_capabilities(nominal)                               # Total inspection: every saved model
-    require_bc_flight_capabilities({**nominal, "controller": "scripted", "close_up": {"trigger_step": 10}})
+    require_bc_flight_settings(nominal)                               # Total inspection: every saved model
+    require_bc_flight_settings({**nominal, "controller": "scripted", "close_up": {"trigger_step": 10}})
     with pytest.raises(ValueError, match="timed close-up"):
-        require_bc_flight_capabilities({**nominal, "close_up": {**nominal["close_up"], "trigger_step": 10}})
-    segment = {"inspection_mode": "segment_total_nbv", "segment_regions": ["mirror"]}
-    with pytest.raises(ValueError, match="Component inspection is not available for this BC model"):
-        require_bc_flight_capabilities(validate_config({**nominal, **segment}))
-    capable = validate_config({**bc_config(tmp_path / "capable", EVERY, ("region_static",)), **segment,
-                               "stream": False})
-    require_bc_flight_capabilities(capable)
+        require_bc_flight_settings({**nominal, "close_up": {**nominal["close_up"], "trigger_step": 10}})
+    segment = validate_config({**nominal, "inspection_mode": "segment_total_nbv", "segment_regions": ["mirror"]})
+    require_bc_flight_settings(segment)                               # viewpoint and region checks never ran
     with pytest.raises(ValueError, match="95%"):
-        require_bc_flight_capabilities({**capable, "segment_coverage_target": 1.0})
+        require_bc_flight_settings({**segment, "segment_coverage_target": 1.0})
 
 
 @pytest.fixture

@@ -76,8 +76,8 @@ def workload_source_fingerprint(project, workload):
     learning = [] if stage == 'ppo' else ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
     if stage and stage != 'ppo':
         # Every BC worker validates its settings in learning_requests (which also composes Live check flights);
-        # BC flights read their command gate through learning_results. workflow imports p5_region_checks, which imports
-        # p5_validate_flight (the capability rule).
+        # learning_results reads the recorded checks. workflow imports p5_region_checks, which imports
+        # p5_validate_flight (the capability records).
         files += ['launchers/run_bc_workflow.py', 'interface/learning_requests.py', 'interface/learning_results.py']
         learning += ['workflow.py', 'p5_region_checks.py', 'p5_validate_flight.py', 'runtime_dependencies.py',
                      'workflow_checkpoint.py']

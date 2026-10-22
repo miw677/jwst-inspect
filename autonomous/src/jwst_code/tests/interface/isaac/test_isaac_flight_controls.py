@@ -71,7 +71,7 @@ def capability_model(directory, *, maneuvers, region_checks=()):
 
 
 @pytest.mark.parametrize("trained", [False, True])
-def test_bc_panel_disables_untrained_maneuvers_and_shows_launch_history(monkeypatch, tmp_path, trained):
+def test_bc_panel_keeps_maneuvers_of_any_model_and_shows_launch_history(monkeypatch, tmp_path, trained):
     from interface.run_config import defaults
 
     install_kit(monkeypatch)
@@ -83,7 +83,7 @@ def test_bc_panel_disables_untrained_maneuvers_and_shows_launch_history(monkeypa
     panel = IsaacFlightControls(control, config=config, session=session)
     try:
         panel._on_frame(None)
-        assert panel._hover.enabled is trained and panel._abort.enabled is trained
+        assert panel._hover.enabled and panel._abort.enabled        # whether or not the model passed them
         assert panel._region_history_field.model.as_bool and not panel._region_history_field.enabled
         # BC component tasks always send the checked 95% target; its field never opens for editing.
         assert panel.config["segment_coverage_target"] == .95 and not panel._coverage_field.enabled
@@ -115,7 +115,7 @@ def test_native_region_controls_follow_worker_permissions_without_loading_geomet
     if scenario == "unsupported":
         panel.config["scene"] = "simple"
     if scenario.startswith("bc_"):
-        # In-flight component commands need viewpoint goals and both region checks (route B).
+        # A BC model's capability records never close the in-flight component commands.
         checks = {"bc_unchecked": (), "bc_launch_only": ("region_static",),
                   "bc_region_checked": ("region_static", "region_dynamic")}[scenario]
         panel.config.update(controller="bc", checkpoint=str(capability_model(
@@ -125,7 +125,7 @@ def test_native_region_controls_follow_worker_permissions_without_loading_geomet
     panel._pause, panel._stop, panel._close = Widget(), Widget(), Widget()
     panel._apply_task, panel._resume_total, panel._region_history_field = Widget(), Widget(), Widget()
     panel._refresh_session_controls(state, lifecycle="running", recovery="idle")
-    opened = scenario in {"normal", "bc_region_checked"}
+    opened = scenario in {"normal", "bc_unchecked", "bc_launch_only", "bc_region_checked"}
     assert panel._apply_task.enabled is opened
     assert panel._region_history_field.enabled is (opened or scenario == "history_only")
     assert not panel._region_history_field.model.as_bool

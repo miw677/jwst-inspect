@@ -16,10 +16,10 @@ Sequential/per-region is the only regional planning/completion behavior. Old glo
 remain readable, but those settings are rejected for new flights rather than silently reinterpreted.
 
 Segment mode supports single-Inspector Scripted flights in JWST and Solar, including a BC model's teacher in
-the Step 6 Live flight, and BC models that passed Viewpoint goals and the region check (`region_static`, at the
-checked 95 % target) in Step 6 Live flights; the region checks themselves fly Segment NBV as ordinary Live
-flights. Roman, Simple, PPO, BC teacher optimization and GPU batch flights (demonstration collection, DAgger and
-Stage 5 assessment) reject this mode explicitly.
+the Step 6 Live flight, and any BC model in Step 6 Live flights at the checked 95 % target (its Viewpoint goals
+and region-check states are shown as verification status only); the region checks themselves fly Segment NBV as
+ordinary Live flights. Roman, Simple, PPO, BC teacher optimization and GPU batch flights (demonstration
+collection, DAgger and Stage 5 assessment) reject this mode explicitly.
 Roman has its own semantic label registry (15 declared classes, 14 present on the pinned visible target
 meshes); its combined solar-array/sunshield class differs from the JWST taxonomy. It retains original
 Total NBV, with no new eight-family regional history, regional tasks or Option B component GT.
@@ -136,7 +136,8 @@ and defect detection are not established by these geometric tests.
    `unique_coverage_fraction` is episode-wide unique direction coverage. Actual regional flight continues
    updating both under the original rules. The current cycle can restart under the original full-cycle rule;
    starting a regional task does not clear either record or add regional percentages to it.
-2. **Historical surface coverage (separate opt-in):** `region_history_enabled` defaults to false.
+2. **Historical surface coverage (separate opt-in):** `region_history_enabled` defaults to false (BC Live flights,
+   Step 6 and CLI `--playback`, default it on in JWST/Solar).
    When enabled, each sample has one episode-wide observed bit and all eight families can accumulate
    incidental observations. While disabled, historical CSV cells are blank and charts show gaps; the bitmap
    is frozen. Re-enabling resumes future measurements without crediting images from the disabled period. Per-family fraction is distinct historical samples / 512;

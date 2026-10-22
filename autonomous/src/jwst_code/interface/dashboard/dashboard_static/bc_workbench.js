@@ -2,7 +2,7 @@
 import {TelemetryChart} from './charts.js';
 import {inspectionStatus} from './gate_view.js';
 import {deliveryDetails} from './handoff_view.js';
-import {chartSeries,envelope,freshRegionVisit,regionHistorySeries,regionLabel,regionNames,selectedRegionVisit,simTime}
+import {chartSeries,envelope,freshRegionVisit,regionColors,regionHistorySeries,regionLabel,regionNames,simTime}
   from './telemetry.js';
 
 const stages=['optimize','collect','train','dagger','validate'];
@@ -70,6 +70,13 @@ const daggerSamples=progress=>(progress?.round_results||[]).reduce((total,round)
 const episodeSettings={collect:'episodes',dagger:'dagger_episodes',validate:'validation_episodes'};
 const episodePlanIds={collect:'bc-collection-plan',dagger:'bc-dagger-plan',validate:'bc-assessment-plan'};
 
+// Step 6's next-flight choices. 8-region recording starts on, as live_flight_config's default does wherever the
+// model's scene has component regions.
+export function liveDefaults(){
+  return {policy:'bc',model:'',seed:'',custom:'',steps:'',region_history:true,inspection_mode:'total_nbv',
+    segment_regions:[...regionNames]};
+}
+
 // Migrate only the next-run form. Saved task requests always retain their original backend and identity.
 export function newLearningDraft(defaults,saved={}){
   return {...defaults,...saved,flight_backend:'gpu_batch',u2_handoff:false,continue_from:'',continue_from_sha256:''};
@@ -116,7 +123,8 @@ export function allocationText(plan,count){
 }
 
 // Model records say passed/failed/not_checked; a comparison records true/false/null for the families it flew.
-// labels is the server's capability_labels, in its capability order.
+// labels is the server's capability_labels in its capability order, or its command_family_labels for the states of
+// the BC command families (maneuver_support.families).
 export function capabilityTags(capabilities,labels){
   const state=value=>value===true||value==='passed'?'passed':value===false||value==='failed'?'failed':'not_checked';
   return Object.entries(labels||{}).map(([key,label])=>({key,label,state:state(capabilities?.[key])}));
@@ -405,8 +413,7 @@ export class BCWorkbench {
     this.drafts={initialization:{mode:'scratch',model:'',path:''},artifacts:{}};
     this.recoveryChecks=new Map();this.recoveryChecking=new Set();this.historyFilters={};this.expandedTables=new Set();
     // Live choices stay in memory: they are not workflow settings and never enter saved drafts.
-    this.live={policy:'bc',model:'',seed:'',custom:'',steps:'',region_history:false,
-      inspection_mode:'total_nbv',segment_regions:[...regionNames]};this.liveRunIds=new Set();
+    this.live=liveDefaults();this.liveRunIds=new Set();
     this.traces=new Map();this.traceSeed=0;this.traceKey=null;this.traceSignature='';this.validation={};
     try{this.selections=JSON.parse(localStorage.getItem(historyKey)||'{}');}catch{}
     try{const saved=JSON.parse(localStorage.getItem(draftKey)||'{}');
@@ -575,7 +582,7 @@ export class BCWorkbench {
     compatibility.innerHTML='<summary>Advanced CPU compatibility check</summary><p class="bc-muted">Check the selected saved model on CPU physics in a separate job.</p><button class="bc-secondary" data-action="compatibility">Check selected model on CPU</button><p class="bc-muted" data-check-status="cpu_compatibility">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="cpu_compatibility" hidden>View compatibility result</button>';
     // Region checks fly ordinary Live configurations on CPU physics: teacher first, then BC where the teacher passed.
     const regionCheck=element('details','bc-artifacts');regionCheck.id='bc-region-check';
-    regionCheck.innerHTML='<summary>Region checks on CPU physics</summary><p class="bc-muted">Region check: teacher and model inspect each component region from takeoff. Region command check: four in-flight command flows. Starting BC in a region needs the region check; region commands during a BC flight also need the command check.</p><button class="bc-secondary" data-action="region-check" data-purpose="region_static">Check regions</button><p class="bc-muted" data-check-status="region_static">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_static" hidden>View region check</button><button class="bc-secondary" data-action="region-check" data-purpose="region_dynamic">Check region commands</button><p class="bc-muted" data-check-status="region_dynamic">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_dynamic" hidden>View region command check</button>';
+    regionCheck.innerHTML='<summary>Region checks on CPU physics</summary><p class="bc-muted">Region check: teacher and model inspect each component region from takeoff. Region command check: four in-flight command flows.</p><button class="bc-secondary" data-action="region-check" data-purpose="region_static">Check regions</button><p class="bc-muted" data-check-status="region_static">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_static" hidden>View region check</button><button class="bc-secondary" data-action="region-check" data-purpose="region_dynamic">Check region commands</button><p class="bc-muted" data-check-status="region_dynamic">Not checked</p><button class="bc-link" data-action="check-result" data-check-result="region_dynamic" hidden>View region command check</button>';
     this.panel('validate').querySelector('.bc-result-body').append(compatibility,regionCheck);
     const allocation=this.root.querySelector('#ja-gpu-resources').cloneNode(true);allocation.removeAttribute('id');
     allocation.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
@@ -644,15 +651,25 @@ export class BCWorkbench {
     // Step 6 keeps six charts on screen; they fill from the selected or running flight's recorded telemetry.
     const liveCharts=element('div','bc-live-charts');liveCharts.id='bc-live-charts';this.panel('live').append(liveCharts);
     for(const [key,title,subtitle,kind] of [['live_coverage','Total coverage','Recorded unique coverage · %','coverage'],
-      ['live_regions','Eight-region coverage','Cumulative surface coverage · %','coverage'],
+      ['live_inspection','Regional inspection','Since Start · each selected region from 0 % · %','coverage'],
       ['live_standoff','Standoff error','m','bc'],['live_pointing','Camera pointing error','deg','bc'],
       ['live_effort','Cumulative translation effort','N·s · this flight','bc'],
       ['live_speed','Relative speed','m/s · dashed line: speed limit','bc']]){
       this.addChart('live',key,title,subtitle,'s',1,liveCharts,kind);this.charts[key].emptyLabel='Waiting for flight telemetry';
     }
-    const regionCard=this.charts.live_regions.svg.closest('.bc-chart');
-    const regionLegend=element('div','ja-region-legend');regionLegend.id='bc-live-region-legend';regionLegend.hidden=true;
-    const regionNote=element('p','bc-muted');regionNote.id='bc-live-region-note';regionCard.append(regionLegend,regionNote);
+    // The left card switches between total coverage and the eight-region coverage a flight records with Record
+    // 8-region coverage; the right card charts the latest regional inspection.
+    const coverageCard=this.charts.live_coverage.svg.closest('.bc-chart');
+    const views=element('div','ja-segment bc-live-coverage-views');views.setAttribute('aria-label','Coverage view');
+    for(const [view,label] of [['total','Total'],['regions','8 regions']]){
+      const button=element('button','',label);button.type='button';button.dataset.action='live-coverage-view';
+      button.dataset.liveView=view;button.setAttribute('aria-pressed',String(view==='total'));views.append(button);
+    }
+    coverageCard.insertBefore(views,this.charts.live_coverage.svg);
+    for(const [card,name] of [[coverageCard,'history'],[this.charts.live_inspection.svg.closest('.bc-chart'),'inspection']]){
+      const legend=element('div','ja-region-legend');legend.id=`bc-live-${name}-legend`;legend.hidden=true;
+      const note=element('p','bc-muted');note.id=`bc-live-${name}-note`;card.append(legend,note);
+    }
     this.returnToFlight=element('button','bc-secondary');this.returnToFlight.type='button';slot.append(this.returnToFlight);
     this.returnToFlight.addEventListener('click',()=>this.root.querySelector(`[data-policy="${this.otherFlightPolicy}"]`)?.click());
     this.renderMatrix(null);
@@ -780,6 +797,7 @@ export class BCWorkbench {
   input(event){
     const n=event.target;
     if(n.id==='bc-u2-handoff'){this.setHandoff(n.checked);return;}
+    if(n.dataset.live==='region_history'&&this.isFlightActive()){void this.sendRegionHistory(n.checked);return;}
     if(n.dataset.live){this.live[n.dataset.live]=n.type==='checkbox'?n.checked:n.value;
       if(n.type!=='number')this.renderLive();this.lock();return;}
     if(n.dataset.liveRegion){
@@ -822,6 +840,7 @@ export class BCWorkbench {
   change(event){
     const n=event.target;
     if(n.id==='bc-seed-select'){this.traceSeed=Number(n.value);this.renderValidationTraces();return;}
+    if(n.dataset.live==='region_history'&&this.isFlightActive())return;     // input() sent the flight command
     if(n.dataset.live){
       this.live[n.dataset.live]=n.type==='checkbox'?n.checked:n.value;
       if(n.dataset.live==='model')Object.assign(this.live,{seed:'',custom:'',steps:''});
@@ -856,6 +875,7 @@ export class BCWorkbench {
       if(!open.delete(n.dataset.rows))open.add(n.dataset.rows);this.render();return;}
     if(a==='watch-seed'||a==='watch-live'){this.watchLive();return;}
     if(a==='live-region'||a==='live-total'){void this.sendInspectionTask(a==='live-region'?'segment_total_nbv':'total_nbv');return;}
+    if(a==='live-coverage-view'){this.liveCoverageView=n.dataset.liveView;this.renderLiveTelemetry(this.liveRows,this.liveRowsFlight);return;}
     const launching=stages.includes(a)||a==='all',cancelTask=a==='cancel'?this.activeTask():null;
     if(launching){const stage=a==='all'?this.$('#bc-start-at').value:a;
       const planned=a==='all'?stages.slice(stages.indexOf(stage)).filter(step=>step!=='dagger'||this.settings.dagger_enabled||stage==='dagger'):[stage];
@@ -1046,22 +1066,12 @@ export class BCWorkbench {
     this.$$('.bc-launch,[data-action="all"],[data-action="live"]').forEach(n=>n.disabled=locked||!this.data.can_launch||this.isFlightActive());
     const liveStart=this.$('[data-action="live"]');if(liveStart&&this.live)liveStart.disabled=liveStart.disabled||!this.liveModel()||
       this.live.inspection_mode==='segment_total_nbv'&&!this.live.segment_regions?.length;
-    // Region history is forced on for a regional start only, the same rule as the server's live_flight_config.
-    this.$$('[data-live]').forEach(n=>n.disabled=this.busy||this.isFlightActive()||
-      n.dataset.live==='region_history'&&!!this.liveHistoryRequired);
+    this.$$('[data-live]').forEach(n=>n.disabled=this.busy||this.isFlightActive());
+    this.renderLiveHistory();
     const model=this.inputs('validate').model,checkLocked=locked||!this.data.can_launch||this.isFlightActive()||!model;
     const compatibility=this.$('[data-action="compatibility"]');if(compatibility)compatibility.disabled=checkLocked;
-    // Each check needs the passed capabilities the server lists in region_check_prerequisites (named by its
-    // capability_labels); without that list, none starts.
-    const capabilities=this.data.model_summaries?.[model]?.maneuver_support?.capabilities||{};
-    this.node.querySelectorAll('[data-action="region-check"]').forEach(n=>{
-      const needed=this.data.region_check_prerequisites?.[n.dataset.purpose],known=Array.isArray(needed);
-      const missing=known?needed.filter(name=>capabilities[name]!=='passed')
-        .map(name=>this.data.capability_labels?.[name]||name):[];
-      n.disabled=checkLocked||!known||missing.length>0;
-      n.title=!known?'Region check prerequisites are unavailable.':
-        missing.length?`Needs passed capabilities: ${missing.join(', ')}.`:'';
-    });
+    // A region check starts for any saved model whatever its capability states; its receipt records them.
+    this.node.querySelectorAll('[data-action="region-check"]').forEach(n=>n.disabled=checkLocked);
     for(const [stage,key] of Object.entries(episodeSettings)){
       const source=this.episodeSources?.[stage],plan=source?.plan;
       const available=!!plan?.allocations?.[String(this.settings[key])];
@@ -1933,8 +1943,9 @@ export class BCWorkbench {
       if(!this.live.segment_regions?.length)throw Error('Choose at least one region.');
       Object.assign(body,{inspection_mode:'segment_total_nbv',segment_regions:[...this.live.segment_regions]});
     }
-    // A regional start always records 8-region history; a Total start sends the user's choice.
-    if(this.live.region_history||segment)body.region_history=true;
+    // The box decides 8-region recording: always on for a regional start, the user's choice for a Total start where
+    // the model's scene has component regions, and off elsewhere.
+    body.region_history=segment||this.liveRegionsAvailable===true&&!!this.live.region_history;
     for(const [field,value] of [['seed',this.live.seed==='custom'?this.live.custom:this.live.seed],['steps',this.live.steps]]){
       if(value===''||value==null)continue;
       const parsed=Number(value);if(!Number.isInteger(parsed))throw Error(`Live flight ${field} must be a whole number.`);
@@ -1963,33 +1974,24 @@ export class BCWorkbench {
     if(document.activeElement!==custom)custom.value=live.custom;
     steps.placeholder=assessment?.episode_budget?.steps?String(assessment.episode_budget.steps):'Saved budget';
     if(document.activeElement!==steps)steps.value=live.steps;
-    const summary=this.data.model_summaries?.[live.model],support=summary?.maneuver_support,families=support?.families||{};
+    const summary=this.data.model_summaries?.[live.model],support=summary?.maneuver_support;
     const teacher=live.policy==='teacher',regional=summary?.segment_available===true;
-    // A BC model's regional start and in-flight region commands follow the server's region_launch and region_switch
-    // families. The teacher is the Scripted controller: it inspects regions wherever the model's scene allows
-    // Segment NBV.
-    const launch=teacher?regional:families.region_launch===true,switching=teacher?regional:families.region_switch===true;
-    if(!launch&&live.inspection_mode==='segment_total_nbv')live.inspection_mode='total_nbv';
+    // Teacher and BC model alike start in a region and take region commands wherever the model's scene allows
+    // Segment NBV; a BC model's check states below are information only.
+    if(!regional&&live.inspection_mode==='segment_total_nbv')live.inspection_mode='total_nbv';
     const segment=live.inspection_mode==='segment_total_nbv';
-    this.liveHistoryRequired=segment;
     this.$('[data-live="inspection_mode"]').value=live.inspection_mode||'total_nbv';
-    this.$('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled=!launch;
-    // The region choices stay on screen; without a regional capability they are disabled and the region status says
-    // so. For a BC model the server's reason in the command note below says why.
-    this.liveRegionsAvailable=launch||switching;this.liveRegionsTeacher=teacher;
+    this.$('[data-live="inspection_mode"] option[value="segment_total_nbv"]').disabled=!regional;
+    // The region choices stay on screen; in a scene without regions they are disabled and the region status says so.
+    this.liveRegionsAvailable=regional;
     this.$('.bc-live-regions').hidden=false;
-    this.$('[data-live="region_history"]').checked=!!live.region_history||this.liveHistoryRequired;
     this.$$('[data-live-region]').forEach(box=>box.checked=(live.segment_regions||[]).includes(box.dataset.liveRegion));
     this.renderLiveCommands(this.liveFlight);
-    // Command families by the server's command_family_labels; the server's reason names the unavailable ones and the
-    // capability checks they still need.
-    const available=Object.entries(this.data.command_family_labels||{}).filter(([key])=>families[key]===true)
-      .map(([,label])=>label);
+    // Step 6 shows no verification status: Stage 5 reports each family's checks, and every control stays usable.
     this.$('#bc-live-maneuvers').textContent=teacher
       ?'The teacher is the Scripted controller: '+(regional?'Hover, Abort and regional inspection work as on the Scripted page.'
         :'Hover and Abort work as on the Scripted page. This model’s scene has no regional inspection.')
-      :!support?'':[available.length?`Available: ${available.join(', ')}.`:'',support.reason?`${support.reason}.`:'']
-        .filter(Boolean).join(' ');
+      :'';
     const chosen=live.seed==='custom'?live.custom:live.seed,index=cases.findIndex(c=>String(c.seed)===String(chosen));
     const seedText=index<0?(chosen?String(chosen):'Default'):`#${index+1} · ${cases[index].seed}`;
     this.panel('live').querySelector('.bc-result-heading h3').textContent=segment?'Region check reference':'Stage 5 reference';
@@ -2022,8 +2024,8 @@ export class BCWorkbench {
   }
   renderLiveCommands(flight){
     // In-flight region commands follow the server's available_flight_commands alone: it lists inspection_task only
-    // for a running flight in INSPECT or HOVER under automatic control with regions available, and never when the
-    // BC model's capability records do not open it. The acknowledgement and task label read like the Scripted page's.
+    // for a running flight in INSPECT or HOVER under automatic control with regions available. The acknowledgement
+    // and task label read like the Scripted page's.
     if(!this.live)return;
     const child=this.ownsFlight(flight)?flight.children?.find(c=>c.scene==='group1')||flight.children?.[0]:null;
     const status=child?.status,latest=status?.latest,commands=status?.available_flight_commands||[];
@@ -2033,67 +2035,72 @@ export class BCWorkbench {
     if(start)start.disabled=!this.liveCanApply||!this.live.segment_regions?.length;
     if(total)total.disabled=!this.liveCanApply||!regional;
     this.$$('[data-live-region]').forEach(box=>box.disabled=this.isFlightActive()?!this.liveCanApply:!this.liveRegionsAvailable);
+    // In flight the history box shows whether this flight records 8-region coverage and toggles it while the server
+    // lists region_history, as the Scripted page's box does.
+    this.liveCanRecord=!this.liveCommandBusy&&commands.includes('region_history');
+    this.liveRecording=!child?null:latest?latest.region_history_enabled===true:flight.config?.region_history_enabled===true;
+    this.renderLiveHistory();
     const node=this.$('#bc-live-region-status');if(!node)return;
     const ack=status?.operator?.last_flight_command||child?.manifest?.runtime?.last_flight_command;
-    const reply=ack?.command==='inspection_task'?(ack.accepted?(ack.queued?' · Request queued':' · Request applied'):
-      ` · ${ack.reason||'Request rejected'}`):'';
-    const support=status?.maneuver_support;
-    node.textContent=!running&&this.liveRegionsAvailable===false?(this.liveRegionsTeacher
-      ?'This model’s scene has no component regions.':'Component inspection is unavailable for this model.')
+    const reply=['inspection_task','region_history'].includes(ack?.command)?
+      (ack.command==='region_history'?' · 8-region recording':'')+(ack.accepted?(ack.queued?' · Request queued':
+        ' · Request applied'):` · ${ack.reason||'Request rejected'}`):'';
+    node.textContent=!running&&this.liveRegionsAvailable===false?'This model’s scene has no component regions.'
       :!running?(this.live.inspection_mode==='segment_total_nbv'?'The selected regions are inspected from takeoff.'
       :'Choose regions, then start a regional inspection during the flight.')
-      :support?.families?.region_switch===false&&!commands.includes('inspection_task')?support.reason||'Component inspection in flight is unavailable.'
       :(regional?`Regional · ${latest.active_region?regionLabel(latest.active_region):'Selecting region'} · ${
         inspectionStatus(latest.region_visit_status||latest.inspection_task_status||'pending')}`
         :latest?.inspection_mode==='total_nbv'?'Total NBV active':'Waiting for flight state')+reply+
         (this.liveCommandNote&&this.liveCommandNote.flight===flight.id?this.liveCommandNote.text:'');
   }
-  async sendInspectionTask(mode){
+  renderLiveHistory(){
+    // Record 8-region coverage: before a flight the box is the choice (on by default, forced for a regional start,
+    // off where the model's scene has no regions); during this workspace's flight it is that flight's recorded state.
+    // Any other active flight leaves the choice shown, locked.
+    const box=this.$('[data-live="region_history"]');if(!box||!this.live)return;
+    const flying=this.isFlightActive();
+    if(flying&&this.liveRecording!==null){box.checked=!!this.liveRecording;box.disabled=!!this.busy||!this.liveCanRecord;return;}
+    const segment=this.live.inspection_mode==='segment_total_nbv';
+    box.checked=this.liveRegionsAvailable===true&&(!!this.live.region_history||segment);
+    box.disabled=flying||!!this.busy||this.liveRegionsAvailable!==true||segment;
+  }
+  sendInspectionTask(mode){
     // Same control body as the Scripted page; the core SegmentTask default supplies the checked 95 % target.
-    const flight=this.liveFlight;if(!flight||!this.liveCanApply)return;
     const regional=mode==='segment_total_nbv';
+    return this.sendLiveCommand(this.liveCanApply,{command:'inspection_task',mode,
+      ...(regional?{regions:[...this.live.segment_regions]}:{})},regional?'New regional inspection':'Total NBV');
+  }
+  sendRegionHistory(enabled){
+    // Same control body as the Scripted page's history box; the worker applies it at a control boundary.
+    return this.sendLiveCommand(this.liveCanRecord,{command:'region_history',enabled},
+      `8-region recording ${enabled?'on':'off'}`);
+  }
+  async sendLiveCommand(allowed,body,label){
+    // A refused click leaves the controls as the flight reports them (the history box snaps back).
+    const flight=this.liveFlight;if(!flight||!allowed){this.renderLiveCommands(flight);return;}
     this.liveCommandBusy=true;this.liveCommandNote=null;this.renderLiveCommands(flight);
     try{
-      await this.request(`/api/runs/${flight.id}/control`,{command:'inspection_task',mode,
-        ...(regional?{regions:[...this.live.segment_regions]}:{})});
-      this.message(`${regional?'New regional inspection':'Total NBV'} requested · awaiting worker confirmation`);
+      await this.request(`/api/runs/${flight.id}/control`,body);
+      this.message(`${label} requested · awaiting worker confirmation`);
     }catch(error){this.liveCommandNote={flight:flight.id,text:` · ${error.message}`};this.message(error.message,true);}
     finally{this.liveCommandBusy=false;this.renderLiveCommands(this.liveFlight);}
   }
   renderLiveTelemetry(rows,flight){
     // Rows are the shared poll's recorded telemetry for the selected flight; only BC and Step 6 teacher flights count.
     if(!this.charts?.live_coverage)return;
+    if(flight?.id!==this.liveRowsFlight?.id)this.liveCoverageView='total';    // each flight opens on total coverage
+    this.liveRows=rows;this.liveRowsFlight=flight;                           // the coverage view switch redraws them
     const own=this.enabled&&this.ownsFlight(flight);
     const shown=own?rows||[]:[],last=shown.at(-1);
-    const signature=[own&&flight.id,shown.length,last?.step,last?.episode_id].join('|');
+    // A stopped flight writes no final row, so its state joins the signature and ends the regional legend.
+    const state=own?(flight.children?.find(child=>child.scene==='group1')||flight.children?.[0])?.status?.state:null;
+    const signature=[own&&flight.id,shown.length,last?.step,last?.episode_id,this.liveCoverageView,state].join('|');
     if(signature===this.liveSignature)return;
     this.liveSignature=signature;
     const policy=this.flightPolicy(flight),xmax=last?simTime(last):undefined;
     const series=data=>data.length?[{id:policy,label:traceNames[policy],color:policyColor(policy),data}]:[];
-    // A regional flight charts its current fresh inspection from 0 %, like the Scripted page's region view.
-    const regional=last?.inspection_mode==='segment_total_nbv'&&freshRegionVisit(last);
-    const visit=regional?selectedRegionVisit(shown,'latest'):null;
-    const coverage=regional?chartSeries(shown,'coverage','whole',{view:'region'}):envelope(shown,'unique_coverage_fraction')
-      .filter(row=>Number.isFinite(row.unique_coverage_fraction)&&Number.isFinite(simTime(row)))
-      .map(row=>({x:simTime(row),y:100*row.unique_coverage_fraction,step:row.step}));
-    const target=regional?last.segment_coverage_target:last?.coverage_target;
-    this.charts.live_coverage.render(series(coverage),{xmax,threshold:100*(Number.isFinite(target)?target:.95),
-      startTime:visit?visit.first.region_visit_start_step*visit.first.dt_s:null});
-    const card=this.charts.live_coverage.svg?.closest('.bc-chart');
-    if(card){card.querySelector('h4').textContent=regional?`${visit?regionLabel(visit.region):'Selecting region'} · current inspection`:'Total coverage';
-      card.querySelector('p').textContent=regional?'This inspection starts at 0 % · %':'Recorded unique coverage · %';}
-    const regions=regionHistorySeries(shown),recorded=regions.some(region=>region.data.length);
-    this.charts.live_regions.emptyLabel=shown.length?'Not recorded for this flight':'Waiting for flight telemetry';
-    this.charts.live_regions.render(recorded?regions:[],{xmax});
-    const legend=this.$('#bc-live-region-legend');legend.hidden=!recorded;
-    legend.replaceChildren(...(recorded?regions:[]).map(region=>{
-      const entry=element('span'),swatch=element('i');swatch.style.background=region.color;
-      entry.append(swatch,element('span','',`${region.label} · ${Number.isFinite(region.value)?number(region.value*100,1)+'%':'—'}`));
-      return entry;
-    }));
-    this.$('#bc-live-region-note').textContent=!shown.length?'Fills during a live flight started with Record 8-region coverage.':
-      recorded?'Eight components · cumulative surface coverage of this flight':
-      'Not recorded: start the flight with Record 8-region coverage (JWST or Solar scene).';
+    this.renderLiveCoverage(shown,own?flight:null,xmax,series);
+    this.renderLiveInspection(shown,state);
     this.charts.live_standoff.render(series(chartSeries(shown,'error')),{xmax});
     this.charts.live_pointing.render(series(chartSeries(shown,'pointing')),{xmax});
     // The shared row store keeps each row's running translation effort, so thinned long flights stay exact.
@@ -2105,4 +2112,96 @@ export class BCWorkbench {
     this.charts.live_speed.render(series(chartSeries(shown,'speed')),{xmax,baseline:Number.isFinite(limit)?limit:null});
     this.chartCaption('live_speed',Number.isFinite(limit)?`m/s · dashed line: speed limit ${number(limit,2)} m/s`:'m/s');
   }
+  renderLiveCoverage(shown,flight,xmax,series){
+    // Left card: the flight's total coverage, or the eight-region coverage it records while Record 8-region coverage
+    // is on (from takeoff or switched on in flight). A flight that records none keeps the 8 regions view locked.
+    const last=shown.at(-1),regions=regionHistorySeries(shown),recorded=regions.some(region=>region.data.length);
+    const available=recorded||flight?.config?.region_history_enabled===true;
+    const view=available&&this.liveCoverageView==='regions'?'regions':'total';
+    this.$$('[data-action="live-coverage-view"]').forEach(button=>{
+      button.setAttribute('aria-pressed',String(button.dataset.liveView===view));
+      button.disabled=button.dataset.liveView==='regions'&&!available;
+    });
+    const card=this.charts.live_coverage.svg?.closest('.bc-chart');
+    if(card){card.querySelector('h4').textContent=view==='regions'?'Eight-region coverage':'Total coverage';
+      card.querySelector('p').textContent=view==='regions'?'Cumulative surface coverage · %':'Recorded unique coverage · %';}
+    const legend=this.$('#bc-live-history-legend');
+    if(view==='regions'){
+      this.charts.live_coverage.emptyLabel='Waiting for the first component measurement';
+      this.charts.live_coverage.render(recorded?regions:[],{xmax});
+      legend.replaceChildren(...regions.map(region=>legendEntry(region.color,
+        `${region.label} · ${Number.isFinite(region.value)?number(region.value*100,1)+'%':'—'}`)));
+    }else{
+      this.charts.live_coverage.emptyLabel='Waiting for flight telemetry';
+      const coverage=envelope(shown,'unique_coverage_fraction')
+        .filter(row=>Number.isFinite(row.unique_coverage_fraction)&&Number.isFinite(simTime(row)))
+        .map(row=>({x:simTime(row),y:100*row.unique_coverage_fraction,step:row.step}));
+      this.charts.live_coverage.render(series(coverage),{xmax,
+        threshold:100*(Number.isFinite(last?.coverage_target)?last.coverage_target:.95)});
+      legend.replaceChildren();
+    }
+    legend.hidden=view!=='regions';
+    // Recorded rows carry no recording flag: recording is off now when the newest row has no region value at all.
+    const off=recorded&&regionNames.every(name=>!Number.isFinite(last?.[name+'_sample_coverage']));
+    this.$('#bc-live-history-note').textContent=!shown.length?'':
+      !available?'8 regions: Record 8-region coverage is off for this flight (JWST or Solar scene).':
+      view==='regions'?`Eight components · cumulative surface coverage of this flight${off?' · recording off':''}`:'';
+  }
+  renderLiveInspection(shown,state){
+    // Right card: the latest regional inspection (one inspection task), each selected region's fresh coverage from 0 %
+    // on a clock that starts with the task. A region's line begins when its turn comes; a later Start draws a new
+    // inspection and Total NBV keeps the last one on screen. Rows after Total NBV keep the task id but leave
+    // segment_total_nbv, so the task's own rows are its Segment NBV rows.
+    const chart=this.charts.live_inspection,legend=this.$('#bc-live-inspection-legend'),note=this.$('#bc-live-inspection-note');
+    const task=shown.findLast(row=>row.inspection_mode==='segment_total_nbv'&&freshRegionVisit(row)&&row.inspection_task_id>0);
+    if(!task){
+      chart.emptyLabel=shown.length?'Start a regional inspection to chart its regions':'Waiting for flight telemetry';
+      chart.render([]);legend.hidden=true;legend.replaceChildren();note.textContent='';
+      return;
+    }
+    const rows=shown.filter(row=>row.episode_id===task.episode_id&&row.inspection_task_id===task.inspection_task_id&&
+      row.inspection_mode==='segment_total_nbv'&&freshRegionVisit(row));
+    const first=rows[0],start=Number.isFinite(first.region_visit_start_step)?first.region_visit_start_step*first.dt_s:simTime(first);
+    // The task is over at its own terminal status, after Total NBV, or when the flight stopped before a final row;
+    // like the planner's deactivate(), every unfinished selected region then takes that end reason.
+    const terminal=['timeout','terminated','stopped','interrupted','superseded'].includes(task.inspection_task_status)?
+      task.inspection_task_status:null;
+    const over=terminal||(shown.at(-1)!==task?'interrupted':flightEnded.has(state)?(state==='failed'?'failed':'stopped'):null);
+    const markers=[],sets=[],entries=[];
+    String(task.selected_regions||'').split('|').filter(Boolean).forEach(name=>{
+      const color=regionColors[regionNames.indexOf(name)]||'#a0a8af';
+      const visits=rows.filter(row=>row.active_region===name&&Number.isFinite(row.region_visit_coverage));
+      let previous=null;
+      const data=envelope(visits,'region_visit_coverage').map(row=>{
+        const point={x:simTime(row)-start,y:100*row.region_visit_coverage,step:row.step,cycle:1,
+          breakBefore:!!previous&&previous.region_visit_id!==row.region_visit_id};
+        previous=row;return point;
+      });
+      const done=visits.find(row=>row.region_visit_completed_event);
+      if(done)markers.push({x:simTime(done)-start,label:`${regionLabel(name)} done`,color,row:markers.length%3});
+      if(data.length)sets.push({id:name,label:regionLabel(name),color,data});
+      // The region in progress reads the newest task row; an earlier region keeps the state its own last row recorded.
+      const status=done?'completed':!visits.length?over||'waiting':
+        name!==task.active_region?visits.at(-1).region_visit_status||over||'interrupted':
+        terminal?task.region_visit_status||terminal:over||task.region_visit_status||task.inspection_task_status||'pending';
+      const value=visits.at(-1)?.region_visit_coverage;
+      entries.push(legendEntry(color,`${regionLabel(name)} · ${Number.isFinite(value)?number(value*100,1)+'%':'—'} · ${
+        status==='waiting'?'Waiting':inspectionStatus(status)}`));
+    });
+    const target=Number.isFinite(task.segment_coverage_target)?task.segment_coverage_target:.95;
+    chart.emptyLabel='Waiting for the first region measurement';
+    chart.render(sets,{xmax:simTime(rows.at(-1))-start,threshold:100*target,markers});
+    legend.replaceChildren(...entries);legend.hidden=false;
+    note.textContent=`${over?'Last regional inspection · ':''}Each region from 0 % when its turn comes · dashed line: ${
+      number(target*100,0)} % target`;
+  }
+}
+
+// Flight states after which no telemetry row follows (flight_tasks.TERMINAL).
+const flightEnded=new Set(['completed','stopped','failed','cancelled','interrupted']);
+
+// One legend row: a colour swatch and its text, as the Scripted page's region legend draws them.
+function legendEntry(color,text){
+  const entry=element('span'),swatch=element('i');swatch.style.background=color;entry.append(swatch,element('span','',text));
+  return entry;
 }

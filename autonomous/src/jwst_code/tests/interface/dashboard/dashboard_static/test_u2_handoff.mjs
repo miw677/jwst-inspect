@@ -137,7 +137,8 @@ for(const enabled of [true,false]){
     assert.equal(request.body.run_all,stage==='all');
   }
   await click('live');
-  assert.deepEqual(requests.at(-1),{path:'/api/learning/playback',body:{path:'/saved/model',policy:'bc',u2_handoff:enabled}});
+  assert.deepEqual(requests.at(-1),{path:'/api/learning/playback',body:{path:'/saved/model',policy:'bc',u2_handoff:enabled,
+    region_history:false}});   // a model without component regions records no 8-region coverage
 }
 wb.data.tasks=[{state:'running'}];wb.refreshHandoffControl();assert.equal($('#bc-u2-handoff').disabled,true);
 wb.data.tasks=[];wb.busy=true;wb.refreshHandoffControl();assert.equal($('#bc-u2-handoff').disabled,true);

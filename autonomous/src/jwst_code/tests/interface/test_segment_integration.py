@@ -36,7 +36,7 @@ def test_cli_and_shared_config_resolve_identical_component_tasks():
     assert "segment_planning_mode" not in fields and "segment_completion_rule" not in fields
 
 
-# BC may fly Segment NBV structurally; whether a model may is its capability gate (test_flight_control.py).
+# BC may fly Segment NBV structurally, whatever its model's capability records (test_flight_control.py).
 @pytest.mark.parametrize("extra", [{"scene": "simple"}, {"group1_scene_mode": "roman"},
                                   {"controller": "ppo"}, {"continuous": False}])
 def test_unsupported_component_context_fails_before_native_start(extra):

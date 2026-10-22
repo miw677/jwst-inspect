@@ -12,6 +12,7 @@ from autonomous.behavior_cloning.p5_region_checks import (
     REGION_CHECK_RECEIPTS, REGION_FLOW_RECEIPT, REGION_FLOWS, RegionFlow, check_seeds, dynamic_case_result,
     region_check_plan, region_flow, static_case_result, validate_region_flow,
 )
+from autonomous.behavior_cloning.p5_validate_flight import CAPABILITIES
 from autonomous.behavior_cloning.workflow import WorkflowServices, artifact_reference
 from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
 from autonomous.evaluation.artifact_io import atomic_json, read_json
@@ -297,6 +298,9 @@ def test_static_check_flies_the_teacher_first_and_the_model_only_where_its_teach
     assert statuses["mli_51"] == "teacher_failed" and statuses["antenna_50"] == "failed"
     assert receipt["regions_passed"] == {region: region not in ("mli", "antenna") for region in SEGMENT_REGIONS}
     assert "Teacher failed 1 of 16" in receipt["reason"] and "Model failed 1 of 15" in receipt["reason"]
+    # The receipt records the model's capability states when the check began; they judge nothing.
+    assert receipt["capabilities_at_check"] == {**dict.fromkeys(CAPABILITIES, "not_checked"), "viewpoint": "passed"}
+    assert receipt["prerequisites_not_passed"] == []
     again = checks.assess_region_static(model, None, {**options, "resume": True}, tmp_path / "validate",
                                         services=WorkflowServices(runner_factory=runner))
     assert again == receipt and len(runner.calls) == 31
@@ -308,6 +312,8 @@ def test_dynamic_check_flies_every_flow_and_qualifies_when_every_case_passes(tmp
                                            services=WorkflowServices(runner_factory=runner))
     assert receipt["qualified"] is True and receipt["reason"] == "" and receipt["seeds"] == [1050, 1051]
     assert receipt["flows_passed"] == dict.fromkeys(REGION_FLOWS, True)
+    # Hover, Abort / Return and region_static never passed: the check still ran and qualified, and says so.
+    assert receipt["prerequisites_not_passed"] == ["hover", "abort_return", "region_static"]
     total, *_ = runner.calls
     assert (total["inspection_mode"], total["segment_regions"], total["seed"]) == ("total_nbv", None, 1050)
     assert total["flow"] == region_flow("total_then_region")
@@ -322,9 +328,13 @@ def test_an_interrupted_check_resumes_only_uncommitted_flights_in_fresh_attempts
     with pytest.raises(RuntimeError, match="allocation ended"):
         checks.assess_region_static(model, None, {"seed": 7}, tmp_path / "validate", services=services)
     runner.crash_after = None
+    # A record written meanwhile does not change the background the check began with.
+    atomic_json(Path(model["path"]) / "model_info.json", {"validations": {"region_static": {"process": {
+        "status": "qualified"}}}})
     receipt = checks.assess_region_static(model, None, {"seed": 7, "resume": True}, tmp_path / "validate",
                                           services=services)
     assert receipt["qualified"] is True and len(runner.calls) == 3 + 13 + 16
+    assert receipt["capabilities_at_check"]["region_static"] == "not_checked"
     resumed = runner.calls[3]
     assert resumed["directory"] == str(tmp_path / "validate/teacher/structure_51/attempt_002")
 

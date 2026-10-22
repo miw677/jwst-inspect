@@ -16,7 +16,8 @@ Explicit producer paths still win. Normal Dashboard/CLI task storage and history
 applying a new Start draft. `cli_runtime.flight_config` passes explicit scene overrides separately to
 `run_config.apply_to_args`: migrate the saved configuration first, apply scene/default and explicit
 overrides, then user `--set` edits and final compatibility checks. Saved explicit physics is not reset.
-Roman remains original Total NBV with its own labels; a regional BC flight needs a model that passed its viewpoint capability and region check (`flight_control.require_bc_flight_capabilities`).
+Roman remains original Total NBV with its own labels; a regional BC flight (any saved model, JWST/Solar) flies
+the checked 95 % target and never a timed close-up (`flight_control.require_bc_flight_settings`).
 
 ## Group 2 option delivery update — 2026-10-15
 
@@ -139,7 +140,7 @@ commands reuse task records and `FlightControl`. Result operations dispatch thro
 | `--archives`, `--images` | `FlightTasks.archives()` / `latest_pair()`; retain matched RT/PT identity, with optional base64 bytes. |
 | `--artifact` | `_result_scene()` → `FlightTasks.artifact_path()` → `_print_artifact()`; the Dashboard's result-file whitelist and path validation apply. |
 | `--import-artifact`, `--learning-log` | `LearningTasks.register()` / `log_tail()`; import references or inspect logs without starting a flight. |
-| `--playback` | `LearningTasks.playback()` → `learning_requests.live_flight_config()` → the existing flight submission path; `--playback-policy teacher`, `--seed`, `--max-steps`, `--u2-handoff`, `--region-history`, `--inspection-mode` and `--segment-regions` match the Live flight view; with `--wait` the session closes unless `--keep-session`. |
+| `--playback` | `LearningTasks.playback()` → `learning_requests.live_flight_config()` → the existing flight submission path; `--playback-policy teacher`, `--seed`, `--max-steps`, `--u2-handoff`, `--region-history` (on by default in JWST/Solar; `--no-region-history`), `--inspection-mode` and `--segment-regions` match the Live flight view; with `--wait` the session closes unless `--keep-session`. |
 | `--validation-traces` | `LearningTasks.validation_traces()` → `learning_results.validation_traces()`; the Dashboard's Stage 5 per-seed curves, v2 with the viewpoint arc, attitude error and events from `telemetry.jsonl` (`--validation-batch` selects a development candidate). |
 
 `_result_scene()` infers a single recorded scene and requires an explicit selection for multi-scene
@@ -1048,7 +1049,8 @@ CLI controller flags, so do not try to select BC by combining a Scripted run-con
 `isaac_bc.configure_mission()` restores trained force/torque, linear/angular speed limits and maneuver cruise before body construction.
 `BCFlightController` checks the complete recorded contract after native scene geometry is known. BC drives
 all phases; it does not automatically substitute Scripted for Hover/Abort/Return. This differs from the
-existing PPO manual-maneuver path. Which commands a model receives follows its capability records (§5.9).
+existing PPO manual-maneuver path. Every BC model receives the phase-legal commands except the timed close-up;
+its capability records are verification status only (§5.9).
 No flight competence is inferred from loading a checkpoint.
 
 ### 5.4 New artifacts and unchanged interfaces
@@ -1292,10 +1294,11 @@ it never changes the imported source model. The API does not import or deseriali
 `validate_model()` sends each shortlisted candidate through `assess_model()` with the same development
 seeds. Both policies use the same teacher base budget and independently credit their actual maneuver steps.
 Thus their recorded lengths may differ without reducing either policy's ordinary inspection allowance.
-The winner must pass fixed qualification. Stage 5 ranks matched-scenario time ratios against the teacher:
-50% worst-family + 50% mean-family, lower is better (stage 1 instead ranks teachers by the mean of the
-per-family time-and-impulse scores). Within the 0.001 comparison resolution, lower pointing/standoff error and
-lower effort break ties; stage 5 uses validation loss last.
+A candidate qualifies when its Total inspection capability (`nominal`) passed; the other capabilities never
+block it. Among qualified candidates Stage 5 prefers more passed capabilities, then ranks matched-scenario time
+ratios against the teacher: 50% worst-family + 50% mean-family, lower is better (stage 1 instead ranks teachers
+by the mean of the per-family time-and-impulse scores). Within the 0.001 comparison resolution, lower
+pointing/standoff error and lower effort break ties; stage 5 uses validation loss last.
 Policy reward is retained for display and never ranks new candidates. Only after selection is frozen does `evaluate_final_test()` read the reserved action test;
 another `assess_model()` call flies untouched final seeds. No qualified candidate means no final test.
 Original model receipts and test data are not used as feedback during that search. Successful final model
@@ -1378,41 +1381,47 @@ its family's cases alone to be feasible and every BC case of that family to pass
 `pass_interrupted`; not requested is allowed) with at least one passed request. Hover and Abort / Return share
 the maneuvers comparison, and viewpoint also needs the final Hover. `p5_validate_flight.model_command_support()`
 (cached per record state by `learning_results.maneuver_support()`) turns the record and the region checks in
-`model_info.json` into command families: `hover`, `abort_return`,
-`region_launch` (viewpoint and region_static) and `region_switch` (also region_dynamic). An older model without a
-record has only its `nominal` state (from `training_final_qualified`), and `close_up` never reaches BC.
-`flight_control.require_bc_flight_capabilities()` gates every BC launch (Dashboard, CLI, native session): Total
-for every saved model, Segment NBV only with `region_launch` at the checked 95 % target, never a timed close-up.
-`isaac_physx_bridge` lets the environment accept component commands from a BC flight only with `region_launch`
-(`bc_region_commands_enabled`).
+`model_info.json` into verification states (`passed`, `failed`, `not_checked`) per capability and per command
+family: `hover`, `abort_return`, `region_launch` (viewpoint and region_static) and `region_switch` (also
+region_dynamic); a family is passed when all its capabilities passed and failed when one failed. An older model
+without a record has only its `nominal` state (from `training_final_qualified`). `assess_model()` sets
+`qualified` from `nominal` alone, so the other capabilities and the region checks are labels that lock no
+command or launch. `flight_control.available_flight_commands()` removes only `BC_ALWAYS_UNSUPPORTED`
+(`close_up`) from a BC flight; `flight_control.require_bc_flight_settings()` refuses at every BC launch
+(Dashboard, CLI, native session) only a timed close-up or a component target other than the checked 95 %;
+`isaac_physx_bridge` enables component commands and the eight-family geometry for Scripted and BC flights in
+JWST/Solar.
 
 **Region checks.** `region_static` and `region_dynamic` are model-check purposes (`workflow.MODEL_CHECK_PURPOSES`,
 stage `validate`, process backend) of one published JWST model: Dashboard `POST /api/learning/region-check`, CLI
-`--region-check` / `--region-dynamic-check MODEL_DIRECTORY`. `p5_validate_flight.REGION_CHECK_PREREQUISITES`
-requires a passed viewpoint capability for the static check, and viewpoint, Hover, Abort / Return and the static
-check for the dynamic one. `p5_region_checks` flies 8 regions × 2 seeds or 4 command flows × 2 seeds as ordinary
+`--region-check` / `--region-dynamic-check MODEL_DIRECTORY`; `learning_requests._require_region_check_scene()`
+accepts any model trained in JWST or Solar. `p5_validate_flight.REGION_CHECK_PREREQUISITES` names what each
+check builds on (viewpoint for the static check; viewpoint, Hover, Abort / Return and the static check for the
+dynamic one): `_assess_region_check()` commits the model's capability states once as `background` and the
+receipt records them as `capabilities_at_check` with `prerequisites_not_passed`, without changing the
+judgement. `p5_region_checks` flies 8 regions × 2 seeds or 4 command flows × 2 seeds as ordinary
 Live flights of 16,000 steps (`NativeFlightRunner.run_live_flights` → `live_check_flight_config()` →
 `live_flight_config()`: continuous Segment NBV at 95 %, or Total for `total_then_region`, with region history;
 headless, without capture, U2 or a timed close-up, so a region-check request with `u2_handoff` is refused): the
 teacher first, the model only where its teacher passed; `region_check_workload()` supplies the cases, flights
 and steps of the time estimate. For a flow,
 `isaac_simulation_adapter` attaches `region_flow_driver.RegionFlowDriver` (`JWST_REGION_FLOW`), which sends each
-stage's command through `FlightControl.request` when the flight state calls for it; `JWST_BC_REGION_DYNAMIC_CHECK`
-opens the in-flight component commands for exactly the checked model. The receipt
-`validate/region_static_check.json` or `region_dynamic_check.json` qualifies only when every case passed, and
-`task_storage.record_model_validation()` writes it to `model_info.json`, where `model_command_support()` reads
-it. `python -m interface.isaac.region_flow_driver --teacher TEACHER_DIRECTORY --output NEW_DIRECTORY` flies the
+stage's command through `FlightControl.request` when the flight state calls for it, the same client gate as
+every BC flight. The receipt `validate/region_static_check.json` or `region_dynamic_check.json` qualifies only
+when every case passed, and `task_storage.record_model_validation()` writes it to `model_info.json`, where
+`model_command_support()` reads it as a verification state.
+`python -m interface.isaac.region_flow_driver --teacher TEACHER_DIRECTORY --output NEW_DIRECTORY` flies the
 teacher alone through the flows (Stage S) with the same `check_flight()` cases and `judge_flight()` judgement
 and writes no model records.
 
 **Step 6.** `learning_requests.live_flight_config()` takes `inspection_mode` and `segment_regions` through
 `live_inspection_fields()`: Segment NBV sets continuous flight, the 95 % target and region history, and a BC
-flight never schedules a timed close-up. The Dashboard's Regional inspection start is offered to the teacher when
-the model's scene allows Segment NBV (`segment_available`) and to a BC model with `region_launch`; in-flight
-component commands reach a BC model only with `region_switch`. The CLI equivalent is
-`--playback MODEL_DIRECTORY --inspection-mode segment_total_nbv --segment-regions REGION ...`. A BC flight loads
-the eight-family geometry when its model passed `region_launch`, or when it flies Segment NBV or records region
-history. Stage 5 traces v2 add the
+flight never schedules a timed close-up. The Dashboard's Regional inspection start and the in-flight component
+commands are offered to the teacher and the BC model alike when the model's scene allows Segment NBV
+(`segment_available`); for a BC model the Step 6 note shows each family's verification state from
+`maneuver_support` and the CLI prints it in the flight status. The CLI equivalent is
+`--playback MODEL_DIRECTORY --inspection-mode segment_total_nbv --segment-regions REGION ...`. A BC flight in
+JWST/Solar can take component tasks and record eight-family history, as a Scripted flight does. Stage 5 traces v2 add the
 viewpoint arc, attitude error and event marks from `telemetry.jsonl`.
 
 ### Shared Scripted and BC controls (2026-10-02)
@@ -1663,7 +1672,8 @@ a collapsed disclosure; five fixed rows plus the scheduled maneuver rows, curves
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
 - Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
   per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
-  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`: stage 1 after the fixed safety/quality/maneuver
+  gates, stage 5 among candidates whose Total inspection passed, after the count of passed capabilities.
   Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on

@@ -45,8 +45,9 @@ AutoML disables single-model initialization but does not disable recovery of an 
 The advanced CPU compatibility action uses `/api/learning/compatibility` to compare a frozen model in
 its own task. Its results do not overwrite GPU qualification or change the default latest model.
 **Region checks on CPU physics** posts `/api/learning/region-check` with `{inputs: {model}, purpose:
-region_static | region_dynamic, settings}`; its two buttons follow the overview's `region_check_prerequisites`
-against the model's `maneuver_support.capabilities`, and `regionCheckTable()` draws the receipt from
+region_static | region_dynamic, settings}`; its two buttons lock like the CPU compatibility action (no Slurm, a
+running flight or no selected model), whatever the model's capability states, which the receipt records
+(`capabilities_at_check`, `prerequisites_not_passed`). `regionCheckTable()` draws the receipt from
 `model_summaries[path].model_checks[purpose].receipt` or the check task's `region_check`. The final batch of a
 training task also shows the model's capability tags (`capabilityTags()`, named by the overview's
 `capability_labels`).
@@ -96,30 +97,39 @@ inside DAgger use new seeds each round and only feed the folded per-round summar
 saved BC model or its teacher on a chosen seed through the existing FlightTasks streamed path and does not
 certify the model by itself. Its card sits in the sidebar above Abort and Hover (`.bc-live-sidebar`, moved there by
 `buildLiveFields`; app.js still owns the sidebar's run form, so the card stops its input events and re-applies its own
-lock after `refreshControls`). Its six charts read the shared telemetry poll (`BCWorkbench.renderLiveTelemetry`):
-cumulative translation effort comes from the row store's `cumulative_translation_effort_ns` (summed in
-`Series.ingest` before thinning), and relative speed draws the flight's `mission.velocity_limit_mps` as a dashed line;
+lock after `refreshControls`). Its six charts read the shared telemetry poll (`BCWorkbench.renderLiveTelemetry`).
+- `renderLiveCoverage`: total coverage, with a Total / 8 regions switch. Each flight opens on Total. The 8 regions
+  view opens once the flight records `*_sample_coverage`, or from takeoff when its config has
+  `region_history_enabled` (it then waits for the first measurement); the rows carry no recording flag.
+- `renderLiveInspection`: the latest inspection task. Each selected region's fresh `region_visit_coverage` runs
+  from 0 % on the task clock; completion is marked and the legend gives each region's state. After Total NBV, a
+  timeout or a Stop, every unfinished region takes that end reason, as the planner's `deactivate()` records it.
+- The other charts: cumulative translation effort comes from the row store's `cumulative_translation_effort_ns`
+  (summed in `Series.ingest` before thinning), and relative speed draws the flight's
+  `mission.velocity_limit_mps` as a dashed line.
+
 `region_history` records eight-region coverage for either policy through the existing `region_history_enabled`
-setting. Step 6 owns its region controls (`data-live-region` boxes, never the sidebar's `data-segment-region`):
+setting: the box starts on (`bc_workbench.liveDefaults`) where the model's scene has component regions, as the CLI
+default does (`learning_requests.live_flight_config`), and in flight the same box sends the `region_history` command while the server lists it, as the Scripted page's box does. Step 6 owns its region controls (`data-live-region` boxes, never the sidebar's `data-segment-region`):
 the playback body carries `inspection_mode` and `segment_regions` only for a regional start, which
 `learning_requests.live_flight_config` turns into a continuous Segment NBV flight at 95 % with region history.
 In flight, **Start regional inspection** / **Switch to Total NBV** post `inspection_task` to
-`/api/runs/<id>/control` and `#bc-live-region-status` shows the acknowledgement. A BC model's commands follow
-its capability records (Stage 5 `capabilities` in `training_report.json`, region checks in `model_info.json`
-`validations`) through `p5_validate_flight.model_command_support`, cached by `learning_results.maneuver_support`
-and applied in `flight_control.available_flight_commands` for the
-Dashboard, the CLI, the Isaac panel and `run_autonomous --command` alike and at launch by
-`flight_control.require_bc_flight_capabilities`: Hover needs Hover, Abort / Return needs Abort / Return, a
-regional start (`region_launch`) needs Viewpoint goals and the region check, in-flight component commands
-(`region_switch`) also the region command check; a timed close-up is never offered. The Step 6 note lists the
-available `command_family_labels` and the server's reason for the rest. The teacher's regional
-controls appear when the model's scene allows Segment NBV (`segment_available`). Stage 5 shows Teacher and BC
-only; its per-seed curves come from `GET /api/learning/<id>/validation-traces` (v2 adds viewpoint-goal curves
-and event marks from `telemetry.jsonl`), read on request and cached in memory. Above 24 paired seeds the seed
-buttons become one family-grouped `#bc-seed-select`; the thin coverage lines show the selected seed's family
-only. `foldedTable()` shows 12 rows of a longer table (candidate rankings, Step 1 time and impulse comparisons)
-behind a Show all link (`data-action="rows"`); the active-flight list of the monitor scrolls in a 220 px box.
-Local Windows previews disable GPU submission.
+`/api/runs/<id>/control` and `#bc-live-region-status` shows the acknowledgement. A BC flight receives every
+command its phase and scene allow, as the teacher does: `flight_control.available_flight_commands` (Dashboard,
+CLI, Isaac panel and `run_autonomous --command` alike) removes only `p5_validate_flight.BC_ALWAYS_UNSUPPORTED`
+(the timed close-up), and at launch `flight_control.require_bc_flight_settings` refuses only a timed close-up or
+a component target other than 95 %. The Step 6 note shows the verification status of each
+`command_family_labels` family (`maneuver_support.families`: passed, failed or not_checked) from the model's
+capability records (Stage 5 `capabilities` in `training_report.json`, region checks in `model_info.json`
+`validations`) through `p5_validate_flight.model_command_support`, cached by `learning_results.maneuver_support`,
+and the server's `reason` only when those records could not be used; the status never disables a control.
+Teacher and BC regional controls appear when the model's scene allows Segment NBV (`segment_available`).
+Stage 5 shows Teacher and BC only; its per-seed curves come from `GET /api/learning/<id>/validation-traces`
+(v2 adds viewpoint-goal curves and event marks from `telemetry.jsonl`), read on request and cached in memory.
+Above 24 paired seeds the seed buttons become one family-grouped `#bc-seed-select`; the thin coverage lines show
+the selected seed's family only. `foldedTable()` shows 12 rows of a longer table (candidate rankings, Step 1
+time and impulse comparisons) behind a Show all link (`data-action="rows"`); the active-flight list of the monitor
+scrolls in a 220 px box. Local Windows previews disable GPU submission.
 
 Step 3 uses a read-only selected configuration table and fixed automatic candidates.
 `training_summary()` reads saved search/model/flight receipts, including imported models,
@@ -898,7 +908,8 @@ units remain s^-1 / s^-2, as confirmed against the existing controller equations
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
 - Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
   per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
-  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`: stage 1 after the fixed safety/quality/maneuver
+  gates, stage 5 among candidates whose Total inspection passed, after the count of passed capabilities.
   Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on

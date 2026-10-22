@@ -30,8 +30,8 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
     A command list from the current episode/step is authoritative, including an empty list. Older operator
     snapshots cannot hide newer headless telemetry. Legacy maneuvers keep their phase rules; optional regional
     commands require explicit capability, automatic ownership and clear close-up/fuel guards when no list exists.
-    The controller/scene rule is structural only: a BC flight also loses every command its model's capability
-    records do not open (p5_validate_flight owns that rule), for all entrances alike.
+    The controller/scene rule is structural only. A BC flight loses only the commands no BC model flies
+    (p5_validate_flight.BC_ALWAYS_UNSUPPORTED); its model's capability records never remove one.
     """
     if status.get("state") != "running" or lifecycle_command in {"pause", "stop"}:
         return []
@@ -65,39 +65,36 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
             allowed.append("inspection_task")
     if state.get("inspection_mode") == "segment_total_nbv" and state.get("inspection_task_status") == "completed":
         allowed = [command for command in allowed if command != "continue_inspection"]
-    support = bc_maneuver_support(config)
-    if support:
-        allowed = [command for command in allowed if command not in support["unsupported_commands"]]
+    if _bc_flight(config):
+        from autonomous.behavior_cloning.p5_validate_flight import BC_ALWAYS_UNSUPPORTED
+
+        allowed = [command for command in allowed if command not in BC_ALWAYS_UNSUPPORTED]
     return allowed
 
 
 def bc_maneuver_support(config):
-    """Maneuvers the flight's BC model learned (learning_results caches the rule); None for other controllers.
+    """Command verification status of the flight's BC model, for display; None for other controllers.
 
     The controller check comes first so Scripted and PPO flights never import the BC modules.
     """
-    if not isinstance(config, dict) or config.get("controller") != "bc":
+    if not _bc_flight(config):
         return None
     from interface.learning_results import flight_maneuver_support
 
     return flight_maneuver_support(config)
 
 
-def require_bc_flight_capabilities(config):
-    """Refuse a BC launch its model was not checked for: one gate for Dashboard, CLI and the native session.
+def require_bc_flight_settings(config):
+    """Refuse BC launch settings no BC model flies: one rule for Dashboard, CLI and the native session.
 
-    Total inspection stays open to every saved model, as before capability records. A component (Segment NBV)
-    launch needs the viewpoint and region_static checks and their 95% coverage target; a timed close-up is never
-    part of BC training. Region check flights start through run_autonomous, before those records exist.
+    Any saved model may launch Total or component (Segment NBV) inspection; a component launch uses the 95%
+    coverage target the region checks fly, and a timed close-up is never part of BC training.
     """
-    support = bc_maneuver_support(config)
-    if support is None:
+    if not _bc_flight(config):
         return
     if config["close_up"]["trigger_step"] >= 0:
         raise ValueError("BC flights never run a timed close-up; set close_up.trigger_step to -1")
     if config["inspection_mode"] == "segment_total_nbv":
-        if not support["families"]["region_launch"]:
-            raise ValueError("Component inspection is not available for this BC model. " + (support["reason"] or ""))
         _require_checked_region_target(config["segment_coverage_target"])
 
 
@@ -170,17 +167,15 @@ class FlightControl:
                 status, operator=read_json(Path(root) / "operator_status.json", {}),
                 lifecycle_command=control.get("command"), config=config, restore_total=can_restore_total,
             )
-            support = bc_maneuver_support(config)
             if command not in allowed:
-                if support and command in support["unsupported_commands"]:
+                if _bc_flight(config):
                     from autonomous.behavior_cloning.p5_validate_flight import BC_ALWAYS_UNSUPPORTED
 
-                    # A command no BC model flies has its own reason; otherwise a capability family is missing.
-                    reason = (": " + BC_ALWAYS_UNSUPPORTED[command] if command in BC_ALWAYS_UNSUPPORTED
-                              else ". " + support["reason"])
-                    raise ValueError(f"{command} is not available for this flight{reason}")
+                    if command in BC_ALWAYS_UNSUPPORTED:
+                        raise ValueError(f"{command} is not available for this flight: "
+                                         + BC_ALWAYS_UNSUPPORTED[command])
                 raise ValueError(f"{command} is unavailable in the current flight state")
-            if support and command == "inspection_task" and parameters["mode"] == "segment_total_nbv":
+            if _bc_flight(config) and command == "inspection_task" and parameters["mode"] == "segment_total_nbv":
                 _require_checked_region_target(parameters["coverage_target"])
             control["flight_request"] = {
                 "id": uuid.uuid4().hex, "command": command,
@@ -439,6 +434,11 @@ def validate_operator_parameters(command, parameters, state):
         parameters.setdefault("turn", [0, 0, 0])
         parameters.setdefault("duration_s", 0.4)
     return parameters
+
+
+def _bc_flight(config):
+    """Whether a flight configuration runs the BC controller."""
+    return isinstance(config, dict) and config.get("controller") == "bc"
 
 
 def _require_checked_region_target(coverage_target):

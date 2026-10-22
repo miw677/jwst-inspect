@@ -282,16 +282,17 @@ def test_contact_lifecycle_resets_after_native_reset_and_closes_before_scene():
     ("scripted", "group1", "jwst", False, False, False, True, True),
     ("scripted", "group1", "roman", False, False, False, False, False),
     ("scripted", "simple", "jwst", False, False, False, False, False),
-    ("bc", "group1", "jwst", False, False, False, False, False),
+    ("ppo", "group1", "jwst", True, False, False, False, False),
+    # In the component scenes every BC model receives the geometry and the component commands, checked or not.
+    ("bc", "group1", "jwst", False, False, False, True, True),
+    ("bc", "group1", "solar", False, True, False, True, True),
+    ("bc", "group1", "jwst", False, False, True, True, True),
     # Outside the component scenes a checked model with region history still gets no geometry and no commands.
     ("bc", "group1", "roman", True, False, True, False, False),
-    # A configured Segment NBV flight (a region_static check flight) loads its geometry before any check passed.
-    ("bc", "group1", "jwst", False, True, False, True, False),
-    # A model that passed viewpoint goals and region_static receives the environment's component commands.
-    ("bc", "group1", "jwst", False, False, True, True, True),
+    ("bc", "simple", "jwst", True, False, True, False, False),
 ])
-def test_bc_region_geometry_and_commands_follow_its_capability_records(monkeypatch, tmp_path, controller, scene, mode,
-                                                                       history, segment, checked, geometry, commands):
+def test_region_geometry_and_commands_follow_the_controller_and_scene(monkeypatch, tmp_path, controller, scene, mode,
+                                                                      history, segment, checked, geometry, commands):
     from autonomous.evaluation.artifact_io import atomic_json
     from interface import policy_registry
     from tests.helpers import native_environment_config_builder

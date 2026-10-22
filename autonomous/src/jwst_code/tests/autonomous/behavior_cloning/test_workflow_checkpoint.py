@@ -387,3 +387,43 @@ def test_cpu_compatibility_skips_batch_only_viewpoint_goals_and_keeps_each_famil
     assert comparison['families_skipped'] == ['viewpoint']
     assert calls[0] == calls[1] and sorted({scenario_family(name) for name in calls[0]}) == ['maneuvers', 'nominal']
     assert len(calls[0]) == 8 and comparison['capabilities']['viewpoint'] is None
+
+
+@pytest.mark.parametrize('failed_family', ['viewpoint', 'maneuvers', 'nominal'])
+def test_assessment_qualifies_on_total_inspection_and_records_other_families_as_labels(tmp_path, failed_family):
+    """A model whose viewpoint or maneuver cases fail still qualifies; failed Total inspection never does."""
+    from autonomous.behavior_cloning.flight_evaluation import aggregate_assessments
+
+    teacher, settings = teacher_fixture(tmp_path / 'teacher', viewpoint=True)
+    model = tmp_path / 'model'
+    model.mkdir()
+    config = {**settings['base_config'], 'controller': 'bc', 'checkpoint': str(model / 'policy.pt')}
+    atomic_json(model / 'bc_run_config.json', config)
+    atomic_json(model / 'training_report.json', {'teacher': {'parameters': config['scripted']},
+        'mission_contract': config['mission'], 'splits': {'train': {'seeds': [1]}, 'validation': {'seeds': [2]},
+                                                          'test': {'seeds': [3]}}})
+    atomic_json(model / 'learning_context.json', {'teacher': teacher})
+    (model / 'policy.pt').write_bytes(b'fixture')
+
+    class Runner:
+        def __init__(self, settings, **kwargs):
+            self.bc = settings['base_config']['controller'] == 'bc'
+
+        def run(self, folder, parameters, scenarios):
+            # The model fails every case of one family; the teacher passes them all.
+            episodes = [measured_times([case], qualified=not (self.bc and scenario_family(case['name'])
+                                                              == failed_family))['episodes'][0] for case in scenarios]
+            atomic_json(folder / 'metrics/flight_assessment.json', {'episodes': episodes})
+            (folder / 'metrics/telemetry.csv').write_text(
+                'episode_id,step,speed_mps,standoff_error_m,camera_pointing_error_deg\n1,1,.1,.2,.3\n')
+            return {**aggregate_assessments(episodes), 'episodes': episodes}
+
+    options = {**validate_learning_settings({'scene': 'simple', 'validation_episodes': 12}),
+               'flight_backend': 'gpu_batch'}
+    comparison = assess_model(artifact_reference('model', model), teacher, options, tmp_path / 'assessment',
+                              services=WorkflowServices(runner_factory=Runner))
+    capabilities = comparison['capabilities']
+    assert comparison['flight_comparison']['feasible'] is False and comparison['families_skipped'] == []
+    assert comparison['qualified'] is (failed_family != 'nominal') is capabilities['nominal']
+    failed = {'viewpoint': ('viewpoint',), 'maneuvers': ('hover', 'abort_return'), 'nominal': ('nominal',)}
+    assert all(capabilities[name] is False for name in failed[failed_family])

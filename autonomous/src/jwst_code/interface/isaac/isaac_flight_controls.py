@@ -5,7 +5,7 @@ from copy import deepcopy
 import math
 import time
 
-from interface.flight_control import FlightControl, OPERATOR_COMMANDS, available_flight_commands, bc_maneuver_support
+from interface.flight_control import FlightControl, OPERATOR_COMMANDS, available_flight_commands
 
 
 class IsaacFlightControls:
@@ -25,8 +25,6 @@ class IsaacFlightControls:
             target = self.config.get("segment_coverage_target")
             if type(target) not in (int, float) or not math.isfinite(target) or not 0 < target <= 1:
                 self.config["segment_coverage_target"] = .95
-        # A BC model's untrained maneuvers stay disabled here too; the model does not change within a session.
-        self._unsupported = set((bc_maneuver_support(self.config) or {}).get("unsupported_commands", ()))
         if self.config.get("controller") == "bc":
             from autonomous.behavior_cloning.p5_region_checks import REGION_COVERAGE_TARGET
 
@@ -499,14 +497,12 @@ class IsaacFlightControls:
                                                 and not recovering and not self._pending_mode and phase in {"approach", "hold", "inspect"})
         self._mode_buttons["automatic"].enabled = active and not self._pending_mode
         self._hover.text = "Continue inspection" if phase == "hover" else "Hover"
-        self._hover.enabled = (running and not recovering and phase in {"inspect", "hover"}
-                               and ("continue_inspection" if phase == "hover" else "hover") not in self._unsupported)
+        self._hover.enabled = running and not recovering and phase in {"inspect", "hover"}
         if (state.get("inspection_mode") == "segment_total_nbv"
                 and state.get("inspection_task_status") == "completed" and phase == "hover"):
             self._hover.enabled = False
         self._abort.text = "Return to inspect" if phase == "outer_orbit" else "Abort"
-        self._abort.enabled = (running and not recovering and phase in {"inspect", "hover", "outer_orbit"}
-                               and ("return_to_inspect" if phase == "outer_orbit" else "abort") not in self._unsupported)
+        self._abort.enabled = running and not recovering and phase in {"inspect", "hover", "outer_orbit"}
 
     def _refresh_session_controls(self, state, *, lifecycle, recovery):
         """Reflect the shared session reservation and lock next-flight settings until the current flight ends."""

@@ -570,8 +570,9 @@ def bc_model(directory, *, region_checked):
 
 
 @pytest.mark.parametrize("region_checked", [False, True])
-def test_bc_component_launch_is_gated_before_submission_and_at_session_start(manager, tmp_path, region_checked):
-    """FlightTasks.start and the native panel's session Start share one capability gate for BC launches."""
+def test_bc_component_launch_is_open_to_every_model_before_submission_and_at_session_start(manager, tmp_path,
+                                                                                          region_checked):
+    """FlightTasks.start and the native panel's session Start share one rule for BC launch settings."""
     from interface import learning_results
     from interface.flight_session import FlightSession, request_session
 
@@ -579,13 +580,7 @@ def test_bc_component_launch_is_gated_before_submission_and_at_session_start(man
     checkpoint = bc_model(tmp_path / "model", region_checked=region_checked)
     segment = {"controller": "bc", "checkpoint": checkpoint, "inspection_mode": "segment_total_nbv",
                "segment_regions": ["mirror"], "region_history_enabled": True}
-    if region_checked:
-        assert start(manager, **segment)["config"]["inspection_mode"] == "segment_total_nbv"
-    else:
-        with pytest.raises(ValueError, match="Component inspection is not available"):
-            start(manager, **segment)
-        assert not [call for call in manager.calls if call[0][0] == "sbatch"]
-        start(manager, controller="bc", checkpoint=checkpoint)       # Total inspection stays open to every model
+    assert start(manager, **segment)["config"]["inspection_mode"] == "segment_total_nbv"
     store = manager.storage
     run_id, directory = store.create("flight", "bc_webrtc")
     config = {**defaults(), "controller": "bc", "checkpoint": checkpoint, "capture": {"enabled": False}}
@@ -594,10 +589,9 @@ def test_bc_component_launch_is_gated_before_submission_and_at_session_start(man
     session = FlightSession(args, config)
     session.publish("idle")
     requested = {**config, **segment}
-    if region_checked:
-        request_session(args.out_dir, "start", config=requested)
-        assert (directory / "start_request.json").is_file()
-    else:
-        with pytest.raises(ValueError, match="Component inspection is not available"):
-            request_session(args.out_dir, "start", config=requested)
-        assert not (directory / "start_request.json").exists()
+    with pytest.raises(ValueError, match="timed close-up"):
+        request_session(args.out_dir, "start", config={**requested, "close_up": {**config["close_up"],
+                                                                                 "trigger_step": 10}})
+    assert not (directory / "start_request.json").exists()
+    request_session(args.out_dir, "start", config=requested)
+    assert (directory / "start_request.json").is_file()

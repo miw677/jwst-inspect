@@ -26,7 +26,7 @@ class RegionalInspection:
 
     def __init__(self, cfg, num_envs, geometry_factory=None, *, commands=True):
         self.cfg, self.num_envs, self.geometry_factory = cfg, num_envs, geometry_factory
-        # A history-only flight (BC) measures the eight families but never takes a component task or toggle.
+        # A history-only flight measures the eight families but never takes a component task or toggle.
         self.commands = commands
         self.observer = self.planner = None
         self.history_enabled = False

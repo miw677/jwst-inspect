@@ -29,7 +29,7 @@ manual view selection survives polling. Historical eight-family coverage is list
 global/aggregate task results retain their historical interpretation; those options cannot start a new run.
 Total-only direction angle/tolerance controls remain initial-flight settings. Unsupported scene/policy
 combinations are rejected: runtime regional inspection is for single-Inspector Scripted JWST/Solar flights and
-for BC models with the matching region checks (BC workbench Step 6).
+for any BC model in those scenes, whose region checks are shown as verification status (BC workbench Step 6).
 
 **Save semantic GT** in Camera & capture adds labels to same-frame RT/PT output on JWST/Solar. New task/visit
 metadata accompanies images without changing the Group 2 taxonomy or mask meanings. Normal flight and image
@@ -450,8 +450,8 @@ Remaining-step runs skip DAgger while it is off. Starting Step 4 directly still 
 | Collect demonstrations | Teacher source, target qualified episode count | Read-only teacher summary: saved scene, scenarios and all 14 effective parameter values. Quotas use the teacher's tested scenarios, weighted 1:1:2 (default 192 = 48 Inspection / 48 Hover / Abort / 96 Viewpoints, 24 of them mixed); collection history and retry limits remain shared internal settings. |
 | Train model | Dataset, AutoML switch (on by default), model trials, shortlist size, maximum epochs | AutoML searches five parameters (learning rate, hidden layer width, hidden layers, batch size, weight decay). Turning it off trains one configuration using the displayed initial values and disables trial/shortlist controls. **Selected training configuration** shows recorded values; early stopping is fixed at 15 epochs. |
 | Improve with DAgger | Starting model, pipeline inclusion switch, rounds (1-10, default 3), episodes per round (multiples of its scenario count N, default 96), maximum epochs per round (1-500, default 100) | Inherits the model's teacher and dataset, collects teacher-labelled BC states, then retrains on accumulated examples. Flights are balanced across inherited scenarios. DAgger epochs are independent of Step 3. Shows round, collection/training phase, sample count, saved model, cancel and independent history. |
-| Validate flight | Model and assessment episodes per policy/batch (default 48, 16 per family) | An AutoML shortlist first flies development seeds, then the chosen model and teacher fly separate final seeds. Single/refined models use final validation directly. A DAgger result additionally flies its original BC model on the same final cases; its records are kept, while the page shows Teacher and BC only. Qualification applies to the refined BC result. The result shows the verdict, the model's capability tags, per-seed coverage and translation-effort curves (plus viewpoint-goal curves), BC − teacher differences and the flight checks; **Region checks on CPU physics** starts the two region checks. |
-| Live flight | Policy (BC or teacher), model, seed, steps, U2 export, 8-region coverage, Total NBV or regional inspection | Flies one seed through WebRTC, draws six charts (total coverage, eight-region coverage, standoff error, camera pointing error, cumulative translation effort and relative speed with its speed limit), and shows that seed's Stage 5 numbers (for a regional start, the region-check results) as references. Regional inspection follows the model's capabilities. Not part of the pipeline. |
+| Validate flight | Model and assessment episodes per policy/batch (default 48, 16 per family) | An AutoML shortlist first flies development seeds, then the chosen model and teacher fly separate final seeds. Single/refined models use final validation directly. A DAgger result additionally flies its original BC model on the same final cases; its records are kept, while the page shows Teacher and BC only. Qualification applies to the refined BC result and rests on Total inspection alone; the other capabilities are labels. The result shows the verdict, the model's capability tags, per-seed coverage and translation-effort curves (plus viewpoint-goal curves), BC − teacher differences and the flight checks; **Region checks on CPU physics** starts the two region checks. |
+| Live flight | Policy (BC or teacher), model, seed, steps, U2 export, 8-region coverage, Total NBV or regional inspection | Flies one seed through WebRTC, draws six charts (total coverage with an 8-region view, the latest regional inspection, standoff error, camera pointing error, cumulative translation effort and relative speed with its speed limit), and shows that seed's Stage 5 numbers (for a regional start, the region-check results) as references. Regional inspection is available wherever the model's scene allows it; for a BC model a note shows each control's verification status. Not part of the pipeline. |
 
 All fourteen teacher controls, including inspection speed, participate in teacher search. When training
 AutoML is enabled, all five BC hyperparameters participate; there are no per-parameter Search/Fixed switches.
@@ -485,8 +485,9 @@ magnitudes, separately for Total and viewpoint rows in Inspect and Hover, so it 
 flight. The network's force head reads only the translation blocks (with regional braking) and its torque head
 only the rotation blocks (with the target-attitude flag). Models with the 53-value frame still fly Total rows.
 The shortlist is ranked by validation loss (component-scaled action MSE); final selection additionally requires native flight
-qualification. If no candidate qualifies, final tests are not evaluated. Final results cannot be reused
-as tuning data while continuing to claim that the same seeds are held out.
+qualification (Total inspection passed) and prefers more passed capabilities. If no candidate qualifies,
+final tests are not evaluated. Final results cannot be reused as tuning data while continuing to claim that
+the same seeds are held out.
 
 The normal training path requires CUDA and never silently falls back to CPU. Optuna proposal logic runs
 on CPU; native flights and neural-network training use GPU jobs. **Requested GPU slices** is a Slurm
@@ -531,19 +532,25 @@ successful flights. The final flight receipt remains separate from the original 
 An independent single-model validation uses the paired final flight path without candidate search.
 
 **Live flight** (Step 6) flies the selected model, or its teacher, on a chosen seed with the shared WebRTC
-viewer and Pause/Stop controls. Six charts fill from the recorded telemetry with or without video: total and
-eight-region coverage, standoff and pointing error, cumulative translation effort and relative speed with its
-dashed speed limit. Eight-region coverage is recorded for a teacher or BC flight started with Record 8-region
-coverage.
+viewer and Pause/Stop controls. Six charts fill from the recorded telemetry with or without video:
+- total coverage, with a Total / 8 regions switch;
+- the latest regional inspection, each selected region from 0 % against the 95 % target;
+- standoff error and pointing error;
+- cumulative translation effort;
+- relative speed, with its dashed speed limit.
+
+The 8 regions view needs Record 8-region coverage. The box is on by default in a JWST or Solar model's scene;
+it can be turned off before takeoff and toggled during a legal automatic Inspect/Hover.
 **Component inspection** (Inspection: Total NBV or Regional inspection, with eight region boxes) starts a
-regional flight: each selected region from 0 % to the checked 95 %, ending with a Hover, always with 8-region
-recording; the reference tiles then show the region-check pass counts for those regions. During a flight,
+regional flight: each selected region from 0 % to the checked 95 %, ending with a Hover, starting with 8-region
+recording on; the reference tiles then show the region-check pass counts for those regions. During a flight,
 **Start regional inspection** and **Switch to Total NBV** send the component task and the status line shows the
-worker's answer. A BC model gets Hover when Hover passed, Abort / Return when Abort / Return passed, a regional
-start (Component inspection) when Viewpoint goals and the region check passed, and in-flight component commands
-(Component inspection in flight) when the region command check passed as well; it never gets a timed close-up.
-The teacher gets them wherever the model's scene allows Segment NBV. This exploratory flight is separate from
-reproducible qualification.
+worker's answer. Teacher and BC model alike get Hover, Abort / Return, a regional start and the in-flight component
+commands wherever the flight phase and the model's scene allow Segment NBV; a BC model never gets a timed close-up.
+For a BC model a note lists each command's verification status (Passed, Not passed or Not checked): Hover from
+Hover, Abort / Return from Abort / Return, Component inspection from Viewpoint goals and the region check, and
+Component inspection in flight also from the region command check. The status never disables a command. This
+exploratory flight is separate from reproducible qualification.
 Windows supports configuration and layout preview; GPU launch buttons require the workstation. Local
 tests validate orchestration, actual small numerical training and UI behavior, not native PhysX/WebRTC performance.
 
@@ -819,10 +826,11 @@ Hover, Abort / Return and Viewpoint goals from Stage 5 (`capabilities` in `train
 and Region command check from the model's region checks, each Passed, Not passed or Not checked.
 
 **Region checks on CPU physics** (below the result) has **Check regions** and **Check region commands** for the
-selected published model. A button is enabled only when the model passed what the server lists for it:
-Viewpoint goals for the region check; Viewpoint goals, Hover, Abort / Return and the region check for the command check
-(the tooltip names what is missing). Each starts a separate CPU-physics task of 8,000-step teacher and BC
-flights, described in [How to use](../HOW_TO_USE.md#bc-dashboard-workbench). The result shows one table per
+selected published model, whatever its capability states. Each starts a separate CPU-physics task of 16,000-step
+teacher and BC flights, described in [How to use](../HOW_TO_USE.md#bc-dashboard-workbench); its receipt also
+records the model's capability states when the check began and which capabilities the check builds on had not
+passed (Viewpoint goals for the region check; also Hover, Abort / Return and the region check for the command
+check), without changing the judgement. The result shows one table per
 check (rows: regions or flows; columns: Teacher and BC per seed; cells: Pass with coverage, Fail with the failed
 checks, Not flown · teacher failed) and its verdict; a selected check task shows only its own receipt.
 
@@ -896,7 +904,8 @@ DAgger rounds and epochs are independent training controls; their increments rem
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
 - Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
   per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
-  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`: stage 1 after the fixed safety/quality/maneuver
+  gates, stage 5 among candidates whose Total inspection passed, after the count of passed capabilities.
   Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on
@@ -921,8 +930,8 @@ This cleanup changes no Dashboard controls, CLI arguments, output schemas or sel
 ### Scripted inspection and coverage views — 2026-10-15
 
 Choose original **Total NBV**, or regional inspection with one or more of the eight component families.
-Regional inspection supports single-Inspector Scripted JWST/Solar flights and BC models with the matching
-region checks (BC workbench Step 6). During legal
+Regional inspection supports single-Inspector Scripted JWST/Solar flights and any BC model in those scenes,
+whose region checks are verification status only (BC workbench Step 6). During legal
 Inspect/Hover, Start regional inspection creates fresh visits from zero; Switch to Total NBV resumes the
 original planner. CLI and native Isaac controls submit the same acknowledged commands.
 

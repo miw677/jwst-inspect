@@ -18,8 +18,8 @@ Group 3 owns state, flight mathematics, task rules, NBV, controllers, evaluation
 - `behavior_cloning/expert_relabel.py`: perturbation primitives, memoryless teacher labels and relabelled training copies.
 - `behavior_cloning/feedback_probes.py`: fixed feedback-sensitivity probes against the memoryless teacher; publication gate.
 - `behavior_cloning/p4_dagger.py`: BC rollout labels, frozen held-out splits and sequential corrective retraining.
-- `behavior_cloning/p5_validate_flight.py`: paired candidate flights, final untouched assessment and the capability
-  rule (which flight commands a saved model may receive).
+- `behavior_cloning/p5_validate_flight.py`: paired candidate flights, final untouched assessment (qualified when
+  Total inspection passed) and the capability verification status shown beside each BC command.
 - `behavior_cloning/p5_region_checks.py`: post-publication region checks of a model on the real component planner.
 - `behavior_cloning/bc_model.py`: input contract, derived feature frame, two-head MLP and checkpoint loading.
 - `behavior_cloning/flight_cases.py`: shared experiment validation, cases and legal command timing.

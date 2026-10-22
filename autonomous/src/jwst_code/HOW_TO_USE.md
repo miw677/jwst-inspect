@@ -140,8 +140,8 @@ predecessor produces a usable result. Opening the page starts no experiments.
 | 2. Collect demonstrations | Qualified teacher, Demonstration episodes | Flies the selected teacher on varied cases. Shows the teacher parameters, scenario allocation, collection progress and exclusions. |
 | 3. Train model | Dataset, AutoML (on by default), trials, epochs | Search training configurations, or turn AutoML off to train one configuration. |
 | 4. DAgger (optional) | Model, rounds, episodes per round, maximum epochs per round | Let BC fly, label its visited states with the memoryless teacher, aggregate training data and retrain. On by default. Once Stage 5 has validated the refined model, the page shows DAgger's effect on the same paired seeds: a before / after table (qualified seeds, time and impulse gaps to the teacher, margins, peaks) and per-case time and impulse gap charts, with the cases of each family in a labelled band. A per-round summary (BC flights qualified, samples, validation error) is shown below it. |
-| 5. Validate flight | Model, Assessment episodes | Compares Teacher/BC on paired cases, selects a qualified candidate and runs a separate final assessment. Shows the verdict, the model's capability tags, per-seed coverage and effort curves (plus viewpoint-goal curves), BC − teacher differences and the flight checks for Teacher and BC. **Region checks on CPU physics** checks the published model on the component planner. |
-| 6. Live flight | Policy (BC or teacher), model, seed, steps, U2 export, 8-region coverage, Total NBV or regional inspection | Its controls sit in the sidebar above Abort and Hover. Flies one seed live through WebRTC and draws six charts from the recorded telemetry: Total coverage, eight-region coverage, standoff error, camera pointing error, cumulative translation effort and relative speed (dashed line: the flight's speed limit). Shows the Stage 5 numbers for that seed (for a regional start, the region-check results) as references. The eight region choices are always shown and are disabled when the model lacks the regional capabilities. A view, not a pipeline step. |
+| 5. Validate flight | Model, Assessment episodes | Compares Teacher/BC on paired cases, selects a qualified candidate (Total inspection passed) and runs a separate final assessment. Shows the verdict, the model's capability tags, per-seed coverage and effort curves (plus viewpoint-goal curves), BC − teacher differences and the flight checks for Teacher and BC. **Region checks on CPU physics** checks the published model on the component planner. |
+| 6. Live flight | Policy (BC or teacher), model, seed, steps, U2 export, 8-region coverage, Total NBV or regional inspection | Its controls sit in the sidebar above Abort and Hover. Flies one seed live through WebRTC and draws six charts from the recorded telemetry: Total coverage (with a Total / 8 regions view), the latest regional inspection (each selected region from 0 % against the 95 % target), standoff error, camera pointing error, cumulative translation effort and relative speed (dashed line: the flight's speed limit). Shows the Stage 5 numbers for that seed (for a regional start, the region-check results) as references. The eight region choices are always shown and are disabled only in a scene without regions; for a BC model a note lists each control's verification status. A view, not a pipeline step. |
 
 All 14 teacher controls participate in search. Inspection speed starts at **0.5 m/s** and can be optimized:
 Inspector uses 0.1 m/s increments from 0.4 m/s to the selected safety ceiling. Each proposal selects the
@@ -340,11 +340,14 @@ is not a flight qualification: Stage 5 must still pass. The original model is ke
 **Step 5: assess flight.** Assessment episodes defaults to 48 with all three families (16 per family) and means
 the case count **per policy, per assessment batch**. Counts increase by the family count N, from N up to 256
 (255 for three families); fewer families keep 16 cases per family by default. Each candidate
-flies a paired Teacher/BC development batch. A qualified winner is selected using matched flight-time
-ratios, then tested on separate final cases. Both policies use the same teacher study budget, even if
-collection extended some episodes. Models without AutoML search metadata skip candidate selection and
-go directly to final assessment. A complete AutoML bundle still compares its saved shortlist, even when
-loaded independently; incomplete search metadata is rejected rather than silently skipped.
+flies a paired Teacher/BC development batch. A candidate qualifies when its Total inspection (Inspection
+capability) passed; the other capabilities never block it. Among qualified candidates the winner has the most
+passed capabilities, then the best matched flight-time ratios, then the lower validation error; it is then
+tested on separate final cases, where the same Total inspection rule decides the final qualification. Both
+policies use the same teacher study budget, even if collection extended some episodes. Models without AutoML
+search metadata skip candidate selection and go directly to final assessment. A complete AutoML bundle still
+compares its saved shortlist, even when loaded independently; incomplete search metadata is rejected rather than
+silently skipped.
 After DAgger, the original BC model still flies those final cases and its records are saved (the running job's
 monitor counts its cases), but the results show Teacher and refined BC only; finishing refinement alone does not
 mean that flight improved.
@@ -354,9 +357,10 @@ mean that flight improved.
 passes when BC is feasible on that family's cases alone and every BC case of the family passes its requests (a
 request replaced by a planned interrupt counts as passed); Hover and Abort / Return share the Hover / Abort
 cases, and a family that was not flown is not checked. A model saved before these records counts as Inspection
-passed when its final assessment qualified. The final result shows them as tags, with the two region checks:
-Passed, Not passed or Not checked. Step 6, the CLI and the Isaac panel read them to decide which commands a BC
-flight accepts.
+passed when its final assessment qualified. Only Inspection decides qualification (the model's `qualified`
+validation status); Hover, Abort / Return, Viewpoints and the two region checks are labels. The final result
+shows them as tags, with the two region checks: Passed, Not passed or Not checked. Step 6 and the CLI show them
+as each BC control's verification status; they never lock a command.
 
 **Region checks.** **Region checks on CPU physics**, under the Step 5 result, checks a published model (under
 `bc/model/`) on the real component planner. **Check regions** (`region_static`) and **Check region commands**
@@ -366,14 +370,16 @@ teacher first, BC only where its teacher passed. Check regions starts Segment NB
 component regions (16 cases); a case passes when the flight completes with no safety event, the Common and
 Regional gate sections pass and its one task visits only that region. Check region commands flies four flows
 on Mirror (Total → Mirror; Hover → Continue; Abort → Return; completion Hover → Solar Array), 8 cases; every
-command must be accepted and every task must pass with a settled completion Hover. Check regions needs
-Viewpoint goals passed; Check region commands also needs Hover, Abort / Return and the region check (a disabled
-button's tooltip names what is missing). A check passes only when every case passes, so a teacher failure also
-leaves it not passed. The tables list each region or flow by Teacher/BC and seed: Pass with coverage, Fail with
-the failed checks, or Not flown · teacher failed. The receipt is `validate/region_static_check.json` or
-`validate/region_dynamic_check.json` in the check task, each flight is under `validate/<teacher|bc>/<case>/`,
-and the model's `model_info.json` records the result under `validations`. A region check never changes the
-Stage 5 result.
+command must be accepted and every task must pass with a settled completion Hover. Either check runs on any
+published JWST or Solar model. Its receipt records the model's capability states when the check began
+(`capabilities_at_check`) and which of the capabilities the check builds on had not passed then
+(`prerequisites_not_passed`; Check regions builds on Viewpoint goals, Check region commands also on Hover,
+Abort / Return and the region check); this background never changes the judgement. A check passes only when
+every case passes, so a teacher failure also leaves it not passed. The tables list each region or flow by
+Teacher/BC and seed: Pass with coverage, Fail with the failed checks, or Not flown · teacher failed. The
+receipt is `validate/region_static_check.json` or `validate/region_dynamic_check.json` in the check task, each
+flight is under `validate/<teacher|bc>/<case>/`, and the model's `model_info.json` records the result under
+`validations`. A region check never changes the Stage 5 result.
 
 The Dashboard updates these number fields and sliders together. Their bounds come from the server (the same
 limits the CLI checks); the three episode counts follow their family plan and are disabled while no plan is
@@ -410,28 +416,42 @@ case budget. Choose BC or its teacher (the Scripted controller with the teacher'
 paired or custom seed and the steps, then **Start live flight**; scheduled maneuvers and viewpoint goals are not
 replayed. The shared WebRTC viewer and Pause/Stop
 controls apply. Six charts stay on the page and fill from the flight's recorded telemetry, with or without the
-video: total coverage, eight-region coverage, standoff error, camera pointing error, cumulative translation
-effort and relative speed with the flight's speed limit as a dashed line. Eight-region coverage is
-recorded for a teacher or BC flight started with **Record 8-region coverage**: the whole-vehicle flight is
-unchanged and the coverage of each component is only measured. A BC model's inputs and actions are the same
-with or without it.
+video:
+- **Total coverage**, with a **Total / 8 regions** switch. The 8 regions view shows each component's cumulative
+  coverage while **Record 8-region coverage** is on. The box is on by default for a model whose scene has the
+  component regions (JWST or Solar); it can be turned off before takeoff or toggled during a legal automatic
+  Inspect/Hover. A flight that records none keeps the view locked.
+- **Regional inspection**: the latest regional inspection, each selected region from 0 % on a clock that starts
+  with that inspection, against the 95 % target. A region's line begins when its turn comes; its completion is
+  marked and the legend gives each region's state. A new Start draws a new inspection; Switch to Total NBV
+  leaves the last one on screen.
+- **Standoff error**, **camera pointing error**, **cumulative translation effort**, and **relative speed** with
+  the flight's speed limit as a dashed line.
+
+Recording the eight-region coverage only measures. In a flight without a regional inspection the BC model's
+inputs and actions are the same with or without it. During a regional inspection, the measurement timing
+depends on it.
 
 **Component inspection** sets Inspection to Total NBV or **Regional inspection** with the eight region boxes. A
 regional start inspects the selected regions from takeoff, each from 0 % to the checked 95 % and ending with a
-Hover, and always records 8-region coverage; the reference tiles then show the model's passed region-check
+Hover, and starts with 8-region recording on; the reference tiles then show the model's passed region-check
 flights for those regions. During a flight, **Start regional inspection** and **Switch to Total NBV** change the
-task in automatic Inspect or Hover, and the status line shows the worker's answer. A BC model receives each
-command only when it passed what the command needs, on the Dashboard, the CLI and the Isaac panel alike:
+task in automatic Inspect or Hover, and the status line shows the worker's answer. Teacher and BC model alike
+receive these commands wherever the flight phase and the model's scene allow (Segment NBV only in JWST and
+Solar), on the Dashboard, the CLI and the Isaac panel. For a BC model the note under the controls lists each
+command's verification status, Passed, Not passed or Not checked, combined from these capabilities (Passed when
+all passed, Not passed when one failed):
 
-| BC command | Needs passed |
+| BC command | Status combines |
 | --- | --- |
 | Hover | Hover |
 | Abort / Return | Abort / Return |
 | Component inspection (regional start) | Viewpoint goals and Region check |
 | Component inspection in flight (component task or 8-region recording toggle) | Viewpoint goals, Region check and Region command check |
 
-The note under the controls lists what is available and why the rest is not. A timed close-up is never offered
-to BC. The teacher receives all of them where the model's scene allows Segment NBV.
+The status is information only: it never disables a command and the flight carries no extra mark. The CLI
+prints the same states under `maneuver_support` in the flight status (`--playback`, `--status`). A timed
+close-up is never offered to BC.
 One live session runs at a time: close it before switching between teacher
 and BC or to another model. A live flight uses single-environment CPU physics, so its numbers are close to,
 but not the same as, the Stage 5 assessment; it does not replace the reproducible assessment.
@@ -575,10 +595,10 @@ exported [viewpoint table](#viewpoint-table) (only JWST has one) trains Inspecti
 & $python -m launchers.run_cli --host $ws --project $project --region-dynamic-check "/path/to/model"
 ```
 
-`--region-check` flies the eight regions (`region_static`, needs Viewpoint goals passed); `--region-dynamic-check`
-flies the four command flows (`region_dynamic`, also needs Hover, Abort / Return and the region check). One
-check per command, on a model published under `bc/model/`. `--dry-run` prints the effective configuration of
-the first component check flight.
+`--region-check` flies the eight regions (`region_static`); `--region-dynamic-check` flies the four command flows
+(`region_dynamic`). Neither needs a passed capability; the receipt records the model's capability states and the
+prerequisites that had not passed. One check per command, on a model published under `bc/model/`. `--dry-run`
+prints the effective configuration of the first component check flight.
 
 **Start at collection and run the remaining stages.**
 
@@ -610,8 +630,8 @@ parameters does not retrain a model.
 | `--trials` | Teacher configurations, 1–500; default 200. |
 | `--search-batch-size` | Stage 1 parameter proposals per batch, 1–8; default 8. All new BC tasks already use GPU case batching. |
 | `--cpu-compatibility MODEL_DIRECTORY` | Run a separate CPU physics comparison of one frozen model. Does not retrain or replace its GPU result. |
-| `--region-check MODEL_DIRECTORY` | Fly the eight component regions on CPU physics (`region_static`); needs Viewpoint goals passed. |
-| `--region-dynamic-check MODEL_DIRECTORY` | Fly the four in-flight command flows (`region_dynamic`); also needs Hover, Abort / Return and the region check. |
+| `--region-check MODEL_DIRECTORY` | Fly the eight component regions on CPU physics (`region_static`). |
+| `--region-dynamic-check MODEL_DIRECTORY` | Fly the four in-flight command flows (`region_dynamic`) on CPU physics. |
 | `--batch-environments` | Physical GPU environment capacity, 1–256; default 32, subject to measurement. |
 | `--training-data-device auto\|cpu\|cuda` | Training data placement; auto uses available awarded GPU memory or bounded transfers. |
 | `--checkpoint-every` | Commit every N complete epochs, 1–100; default 1. A partial epoch is replayed. |
@@ -750,7 +770,7 @@ Replace the final operation in either command with one of these argument groups:
 | BC history, teachers, datasets and models | `--task-type learning --list` |
 | Import a saved BC artifact | `--import-artifact teacher /absolute/teacher/directory` (also `dataset` or `model`) |
 | Learning worker log | `--learning-log LEARNING_RUN_ID` |
-| Live flight (Step 6) | `--playback /absolute/model/directory` (optional `--playback-policy teacher`, `--seed N`, `--max-steps N`, `--u2-handoff`, `--region-history`, `--inspection-mode segment_total_nbv --segment-regions mirror bus`, `--wait` and `--keep-session`) |
+| Live flight (Step 6) | `--playback /absolute/model/directory` (optional `--playback-policy teacher`, `--seed N`, `--max-steps N`, `--u2-handoff`, `--no-region-history` (8-region recording is on by default in JWST/Solar), `--inspection-mode segment_total_nbv --segment-regions mirror bus`, `--wait` and `--keep-session`) |
 | Stage 5 per-seed traces | `--task-type learning --validation-traces LEARNING_RUN_ID` (optional `--validation-batch INDEX` for a development candidate) |
 | Flight chart/telemetry records | `--telemetry FLIGHT_RUN_ID --cursor 0` (optional `--episode N`) |
 | Retained photo archive | `--archives FLIGHT_RUN_ID` |
@@ -759,11 +779,13 @@ Replace the final operation in either command with one of these argument groups:
 
 Playback submits the same one-episode Live flight as the Dashboard, with capture disabled: the BC model, or with
 `--playback-policy teacher` the model's teacher, on the saved seed unless `--seed` is given and with the Stage 5
-case budget unless `--max-steps` is given. `--region-history` records eight-region coverage for either policy, as the
-Dashboard option does. `--inspection-mode segment_total_nbv --segment-regions mirror bus` starts a regional
-inspection at the checked 95 % with region history on, for the teacher or for a BC model that passed the region
-check; `--segment-coverage-target` is not accepted. With `--wait` the session is closed when the flight ends, as for a streamed flight, unless
-`--keep-session` is given.
+case budget unless `--max-steps` is given. Eight-region coverage is recorded by default for either policy where the
+model's scene has the component regions, as the Dashboard box is; `--no-region-history` turns it off, and
+`--command region_history --command-arg enabled=true|false` toggles it in flight. `--inspection-mode segment_total_nbv --segment-regions mirror bus` starts a regional
+inspection at the checked 95 % with region history on, for the teacher or the BC model in a JWST or Solar
+scene; `--segment-coverage-target` is not accepted. A BC flight's status lists the model's verification states
+under `maneuver_support`; they lock no command. With `--wait` the session is closed when the flight ends, as for
+a streamed flight, unless `--keep-session` is given.
 Queries and imports do not launch a flight. For multi-scene historical results, add `--result-scene SCENE`
 to telemetry or artifact requests; it can be omitted when the selected task has one scene.
 Artifact names include `telemetry.csv`, `telemetry.jsonl`, `episodes.csv`, `gate.json`, `manifest.json`,
@@ -1617,7 +1639,8 @@ limited useful retries. It keeps the same 512 points and 95% threshold. A failed
 these changes do not guarantee every part can reach 95%. A completed task returning from Abort must
 rejoin its visible component view before Hover resumes.
 
-**Record regional history** is a separate option, off by default. Total with this option off loads no
+**Record regional history** is a separate option, off by default for Scripted flights (Step 6 Live flights,
+teacher or BC, and `--playback` record it by default in JWST/Solar). Total with this option off loads no
 eight-family observer or planner. Enable it with `--region-history` to collect historical component
 coverage during either mode. A fresh regional inspection works with history off. Disabling history
 freezes its bitmap and leaves historical output cells blank; re-enabling measures future views only.
@@ -1652,7 +1675,8 @@ is separate from formal batch qualification; missing evidence and interrupted ta
 
 Add `--capture-semantic-gt` to a camera-enabled `--mode webrtc` flight for same-frame label output.
 The original two-region selector is retired; saved named selections migrate explicitly. Segment PPO,
-Roman and Simple are not supported; BC flies Segment NBV only after its region check (BC workbench Step 6). The optional eight-family policy
+Roman and Simple are not supported; any BC model flies Segment NBV, its region checks shown as verification
+status (BC workbench Step 6). The optional eight-family policy
 The optional policy `jwst-component-clear-exterior-v3` defines the region as its clear, externally
 inspectable surface population. It keeps raw points with a qualifying camera witness and replaces the
 others using deterministic area-distributed proposals on original triangles of the same eight-family

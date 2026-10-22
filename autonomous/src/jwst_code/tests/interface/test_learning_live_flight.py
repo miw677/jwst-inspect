@@ -12,7 +12,7 @@ from interface import cli_runtime
 from interface.learning_requests import live_flight_config, teacher_flight_config, validate_learning_settings
 from interface.learning_tasks import LearningTasks
 from interface.run_config import defaults
-from tests.autonomous.behavior_cloning.fixtures import EVERY_CAPABILITY, exported_teacher, saved_bc_model
+from tests.autonomous.behavior_cloning.fixtures import exported_teacher, saved_bc_model
 
 EXPORTED = {"radial_gain_per_s": .45, "orbit_speed_mps": .35, "velocity_gain_per_s": .9, "nbv_travel_weight": .03}
 
@@ -21,15 +21,12 @@ def teacher(directory, parameters=EXPORTED, scene="simple"):
     return exported_teacher(directory, optimization_settings(validate_learning_settings({"scene": scene})), parameters)
 
 
-def model(directory, teacher_directory=None, *, region_checked=False):
-    """A saved BC model whose own budget is longer than the teacher's, as after a longer collection.
-
-    ``region_checked`` records passed viewpoint goals and region check, which open component (Segment NBV) flights.
-    """
+def model(directory, teacher_directory=None):
+    """A saved BC model with no capability records whose own budget is longer than the teacher's, as after a longer
+    collection; every Live flight is open to it."""
     budget = json.loads((teacher_directory / "teacher_run_config.json").read_text())["episode_length_steps"] \
         if teacher_directory else 8000
-    checks = ("region_static",) if region_checked else ()
-    saved_bc_model(directory, EVERY_CAPABILITY if region_checked else None, checks)
+    saved_bc_model(directory, None)
     atomic_json(directory / "bc_run_config.json", {**defaults(), "controller": "bc", "u2_handoff": True,
                                                     "episode_length_steps": budget + 2000, "seed": 77})
     if teacher_directory:
@@ -176,43 +173,49 @@ def test_bc_live_flight_uses_the_recorded_case_budget_and_needs_no_readable_teac
         live_flight_config(saved, policy="teacher")
 
 
-def test_live_flights_record_region_history_only_when_chosen_for_bc_and_teacher(manager, tmp_path, monkeypatch):
+def test_live_flights_record_region_history_by_default_where_the_scene_has_regions(manager, tmp_path, monkeypatch):
     # The scene rule stays with run_config, which FlightTasks applies before anything is submitted.
+    simple = model(tmp_path / "simple", teacher(tmp_path / "simple_teacher"))
     with pytest.raises(ValueError, match="JWST or Solar"):
-        LearningTasks(manager).playback(model(tmp_path / "simple", teacher(tmp_path / "simple_teacher")),
-                                        policy="teacher", region_history=True)
+        LearningTasks(manager).playback(simple, policy="teacher", region_history=True)
     assert submitted(manager) == []
+    # The default follows the flown scene: a Simple teacher or BC model records nothing, a JWST flight records.
+    assert live_flight_config(simple, policy="teacher")["region_history_enabled"] is False
+    simple_bc = json.loads((simple / "bc_run_config.json").read_text())
+    atomic_json(simple / "bc_run_config.json", {**simple_bc, "scene": "simple"})
+    assert live_flight_config(simple)["region_history_enabled"] is False
     saved = model(tmp_path / "model", teacher(tmp_path / "teacher", parameters={}, scene="jwst"))
     for policy in ("bc", "teacher"):
-        assert live_flight_config(saved, policy=policy, region_history=True)["region_history_enabled"] is True
-        assert live_flight_config(saved, policy=policy)["region_history_enabled"] is False
-    # A value saved with the model never decides a live flight; the live choice does.
+        assert live_flight_config(saved, policy=policy)["region_history_enabled"] is True
+        assert live_flight_config(saved, policy=policy, region_history=False)["region_history_enabled"] is False
+    # A value saved with the model never decides a live flight; the live choice or the scene default does.
     config = json.loads((saved / "bc_run_config.json").read_text())
-    atomic_json(saved / "bc_run_config.json", {**config, "region_history_enabled": True})
-    assert live_flight_config(saved)["region_history_enabled"] is False
+    atomic_json(saved / "bc_run_config.json", {**config, "region_history_enabled": False})
+    assert live_flight_config(saved)["region_history_enabled"] is True
     with pytest.raises(ValueError, match="boolean"):
         live_flight_config(saved, region_history="yes")
+    # The CLI --playback has the same default; --no-region-history turns it off.
     monkeypatch.setattr(cli_runtime, "FlightTasks", lambda root, layout: manager)
     monkeypatch.setattr(manager.backend, "enable_existing_allocation", lambda: None, raising=False)
-    assert cli_runtime.execute_cli(["--playback", str(saved), "--region-history",
+    assert cli_runtime.execute_cli(["--playback", str(saved), "--output", str(tmp_path / "out")]) == 0
+    assert submitted(manager) == [live_flight_config(saved)]
+    run, calls = manager.list()[0], []
+    monkeypatch.setattr(LearningTasks, "playback", lambda self, path, **options: calls.append(options) or run)
+    assert cli_runtime.execute_cli(["--playback", str(saved), "--no-region-history",
                                     "--output", str(tmp_path / "out")]) == 0
-    assert submitted(manager) == [live_flight_config(saved, region_history=True)]
+    assert calls[-1]["region_history"] is False
 
 
-def test_component_live_flight_needs_the_checked_capabilities_and_fixes_its_settings(manager, tmp_path, monkeypatch,
-                                                                                     fresh_support):
+def test_component_live_flight_opens_to_every_model_and_fixes_its_settings(manager, tmp_path, monkeypatch,
+                                                                           fresh_support):
     folder = teacher(tmp_path / "teacher", parameters={}, scene="jwst")
     segment = {"inspection_mode": "segment_total_nbv", "segment_regions": ["mirror", "bus"]}
-    unchecked = model(tmp_path / "unchecked", folder)
-    with pytest.raises(ValueError, match="Component inspection is not available for this BC model"):
-        LearningTasks(manager).playback(unchecked, **segment)
-    assert submitted(manager) == []
-    saved = model(tmp_path / "model", folder, region_checked=True)
+    saved = model(tmp_path / "unchecked", folder)          # no viewpoint goals or region check passed
     config = live_flight_config(saved, **segment)
     assert config["inspection_mode"] == "segment_total_nbv" and config["segment_regions"] == ["mirror", "bus"]
     assert config["region_history_enabled"] is True and config["continuous"] is True
     assert config["segment_coverage_target"] == .95 and config["close_up"]["trigger_step"] == -1
-    # The teacher's component flight needs no BC capability; the same rule composes it.
+    # The teacher's component flight is composed by the same rule.
     assert live_flight_config(saved, policy="teacher", **segment)["controller"] == "scripted"
     monkeypatch.setattr(cli_runtime, "FlightTasks", lambda root, layout: manager)
     monkeypatch.setattr(manager.backend, "enable_existing_allocation", lambda: None, raising=False)

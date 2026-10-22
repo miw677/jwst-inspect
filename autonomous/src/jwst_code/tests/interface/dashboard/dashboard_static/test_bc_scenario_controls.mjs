@@ -119,20 +119,20 @@ assert.deepEqual(contract('dagger_episodes'),[3,255,3]);
 assert.deepEqual(contract('validation_episodes'),[1,256,1]);
 assert.equal(get('[data-action="dagger"]').disabled,false);
 assert.equal(get('[data-action="validate"]').disabled,false);
-// Region-check buttons follow the server's region_check_prerequisites and name every missing capability by the
-// server's capability_labels.
+// Region-check buttons start for any chosen model whatever its capability states, with no hint; only a missing
+// model or a running job or flight holds them.
 wb.data.model_summaries={'/model/one':{maneuver_support:{capabilities:{nominal:'passed',hover:'failed',
-  abort_return:'not_checked',viewpoint:'passed',region_static:'passed',region_dynamic:'not_checked'}}}};
-wb.lock();
-assert.deepEqual(regionButtons.map(n=>[n.disabled,n.title]),[[true,'Region check prerequisites are unavailable.'],
-  [true,'Region check prerequisites are unavailable.']],'without the server lists no check starts');
-wb.data.region_check_prerequisites={region_static:['viewpoint'],
-  region_dynamic:['viewpoint','hover','abort_return','region_static']};
+  abort_return:'not_checked',viewpoint:'failed',region_static:'not_checked',region_dynamic:'not_checked'}}}};
 wb.data.capability_labels={nominal:'Total inspection',hover:'Hover',abort_return:'Abort / Return',
   viewpoint:'Viewpoint goals',region_static:'Region check',region_dynamic:'Region command check'};
 wb.lock();
-assert.deepEqual(regionButtons.map(n=>[n.disabled,n.title]),[[false,''],
-  [true,'Needs passed capabilities: Hover, Abort / Return.']]);
+assert.deepEqual(regionButtons.map(n=>[n.disabled,n.title]),[[false,''],[false,'']]);
+pickers[3].value='';wb.lock();
+assert.ok(regionButtons.every(n=>n.disabled),'no saved model, no check');
+pickers[3].value='/model/one';wb.isFlightActive=()=>true;wb.lock();
+assert.ok(regionButtons.every(n=>n.disabled),'no check while a flight runs');
+wb.isFlightActive=()=>false;wb.lock();
+assert.ok(regionButtons.every(n=>!n.disabled));
 delete wb.data.model_summaries;
 
 // Typing can finish before normalization; commit snaps to an exported permissible count.

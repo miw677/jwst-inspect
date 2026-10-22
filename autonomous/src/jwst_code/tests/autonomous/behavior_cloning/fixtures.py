@@ -14,7 +14,7 @@ from autonomous.evaluation.artifact_io import atomic_json
 from tests.helpers import row
 
 # Stage 5 capability records of a saved BC model. True passed; False failed; None was not checked because the
-# family was never flown. False and None both deny the commands a capability opens.
+# family was never flown. They label the model's commands and lock none of them.
 NOMINAL_CAPABILITIES = {"nominal": True, "hover": False, "abort_return": False, "viewpoint": None}
 EVERY_CAPABILITY = {"nominal": True, "hover": True, "abort_return": True, "viewpoint": True}
 
@@ -193,7 +193,7 @@ def exported_teacher(directory, settings, parameters=None, *, run_config=None, l
 
 
 def saved_bc_model(directory, capabilities=EVERY_CAPABILITY, checks=(), *, report=None):
-    """The records of a saved BC model that decide which commands it may receive; its weights are a placeholder.
+    """The records of a saved BC model that give its command verification status; its weights are a placeholder.
 
     ``capabilities`` become the training report's Stage 5 records (None writes none, as for an older model) and
     ``report`` adds other training-report fields. ``checks`` lists the region checks the model passed, or maps

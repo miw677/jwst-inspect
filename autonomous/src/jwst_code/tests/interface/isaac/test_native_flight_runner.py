@@ -301,13 +301,12 @@ def check_model(directory, teacher):
 
 
 @pytest.mark.parametrize('workers', [1, 2])
-def test_live_check_flights_fly_ordinary_live_configs_with_their_flow_and_check_mode(tmp_path, monkeypatch, workers):
+def test_live_check_flights_fly_ordinary_live_configs_with_their_flow(tmp_path, monkeypatch, workers):
     from interface.run_config import apply_to_args
     from launchers.run_autonomous import build_parser
 
     model = check_model(tmp_path / 'model', check_teacher(tmp_path / 'teacher'))
-    for name, stale in (('JWST_BC_REGION_DYNAMIC_CHECK', '/stale/model'), ('JWST_REGION_FLOW', '/stale/flow.json'),
-                        ('JWST_BC_CASE_REQUEST', '/stale/request.json')):
+    for name, stale in (('JWST_REGION_FLOW', '/stale/flow.json'), ('JWST_BC_CASE_REQUEST', '/stale/request.json')):
         monkeypatch.setenv(name, stale)
     monkeypatch.setenv('JWST_GPU_WORKERS', str(workers))
     monkeypatch.setenv('KIT_PORTABLE_ROOT', str(tmp_path / 'kit'))
@@ -348,10 +347,9 @@ def test_live_check_flights_fly_ordinary_live_configs_with_their_flow_and_check_
         assert 'JWST_BC_CASE_REQUEST' not in env and env['JWST_GPU_WORKERS'] == '1'
         assert (env.get('KIT_PORTABLE_ROOT') == str(tmp_path / 'kit')) is (workers == 1)
     static, flow = launched['static_teacher'][1], launched['flow_bc'][1]
-    assert 'JWST_REGION_FLOW' not in static and 'JWST_BC_REGION_DYNAMIC_CHECK' not in static
+    assert 'JWST_REGION_FLOW' not in static
     assert flow['JWST_REGION_FLOW'] == str(tmp_path.resolve() / 'flow_bc' / 'flow.json')
     assert read_json(flow['JWST_REGION_FLOW']) == {'name': 'total_then_region'}
-    assert flow['JWST_BC_REGION_DYNAMIC_CHECK'] == str(model), 'check mode opens for exactly the model under check'
     assert read_json(launched['flow_bc'][0][launched['flow_bc'][0].index('--run-config') + 1])['seed'] == 51
 
 

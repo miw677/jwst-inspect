@@ -114,18 +114,11 @@ def build_environment_config(args: argparse.Namespace, run_config):
     policy = load_policy_module(args.controller, "isaac")
     if hasattr(policy, "configure_mission"):
         cfg.mission = policy.configure_mission(cfg.mission, args)
-    # Component tasks: always for Scripted, for BC only once its model passed the component launch checks
-    # (p5_validate_flight owns that rule; learning_results caches it). A BC flight also loads the eight-region geometry for its passive history
-    # or a configured Segment NBV flight, whose planner exists whatever the command setting.
+    # Component tasks and their eight-region geometry: Scripted and BC flights in the component scenes, whatever a
+    # BC model's capability records say (they are verification labels); PPO never receives them.
     regional_scene = args.scene_source == "group1" and args.group1_scene_mode in {"jwst", "solar"}
-    if args.controller == "bc":
-        from interface.learning_results import bc_region_commands_enabled
-
-        cfg.enable_region_commands = regional_scene and bc_region_commands_enabled(getattr(args, "checkpoint", ""))
-    else:
-        cfg.enable_region_commands = regional_scene and args.controller == "scripted"
-    cfg.enable_region_inspection = cfg.enable_region_commands or (regional_scene and args.controller == "bc" and (
-        cfg.mission.region_history_enabled or cfg.mission.inspection_mode == "segment_total_nbv"))
+    cfg.enable_region_commands = regional_scene and args.controller in {"scripted", "bc"}
+    cfg.enable_region_inspection = cfg.enable_region_commands
     cfg.episode_length_s = args.max_steps * cfg.mission.dt_s
     cfg.scene_usd_path = str(Path(args.scene_usd).expanduser().resolve())
     cfg.group1_scene_usd_path = str(Path(args.group1_scene_usd).expanduser().resolve()) if args.group1_scene_usd else ""

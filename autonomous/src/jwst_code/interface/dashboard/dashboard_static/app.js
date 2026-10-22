@@ -335,13 +335,10 @@ function refreshControls() {
     latest?.inspection_mode==='segment_total_nbv'&&latest?.inspection_task_status==='completed';
   $('#ja-hover').dataset.command=hoverCommand;
   text('#ja-hover',phase==='hover'?'Continue inspection':'Hover');
-  // A BC model trained without a maneuver never receives it; the server says why.
-  const support=child?.status.maneuver_support;
-  text('#ja-hover-status',support?.families?.hover===false?support.reason:
+  text('#ja-hover-status',
     phase==='hover'?'Position hold active · time and capture continue':'Hold position while time and capture continue.');
   const phaseText={approach:'Approaching',hold:'Settling at inspection distance',inspect:'Inspecting',hover:'Holding inspection position',abort:'Retreating',outer_orbit:'Retreat complete · outer orbit',return:'Returning to inspection'};
-  text('#ja-abort-status',support?.families?.abort_return===false?support.reason:
-    active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
+  text('#ja-abort-status',active()?(phaseText[phase]||'Waiting for flight state'):'Available during inspection.');
 }
 function selectedChildren(){return (run?.children||[]).filter(c=>c.scene===view);}
 function chosen(){const cs=selectedChildren();return cs.find(c=>c.scene==='group1')||cs[0];}

@@ -17,9 +17,7 @@ from autonomous.behavior_cloning.flight_cases import (
     MAX_STAGE_EPISODES, SCENARIO_FAMILIES, episode_count_plan, max_case_steps, validate_episode_count,
 )
 from autonomous.behavior_cloning.p5_region_checks import FLOW_REGION, component_flight_fields, region_check_workload
-from autonomous.behavior_cloning.p5_validate_flight import (
-    REGION_CHECK_PREREQUISITES, REGION_CHECKS, model_command_support,
-)
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS
 from autonomous.evaluation.artifact_io import read_json
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
@@ -436,7 +434,7 @@ def prepare_learning_request(body, *, history=()):
     if any(kind not in refs for kind in STAGE_INPUTS[stage]):
         raise ValueError("Select the preceding result or import an existing artifact first")
     if purpose in REGION_CHECKS:
-        _require_region_check_model(purpose, refs["model"])
+        _require_region_check_scene(refs["model"])
     stages = list(STAGES[STAGES.index(stage):]) if body.get("run_all") else [stage]
     if not settings["dagger_enabled"] and stage != "dagger":
         stages = [name for name in stages if name != "dagger"]
@@ -484,12 +482,13 @@ def live_flight_config(path, *, policy="bc", seed=None, steps=None, u2_handoff=F
                        inspection_mode="total_nbv", segment_regions=None):
     """Resolve one Live flight: a saved BC model or its teacher on one seed and the stage 5 case budget.
 
-    Seed, step and scene rules stay with the run configuration; FlightTasks validates them and the BC model's
-    capabilities before submission. The inspection task fields come from live_inspection_fields.
+    Seed, step and scene rules stay with the run configuration; FlightTasks validates them and the BC launch
+    settings (flight_control.require_bc_flight_settings) before submission. The inspection task fields come from
+    live_inspection_fields. ``region_history`` None (a CLI --playback or API request that omits it; Step 6 always
+    sends its box) records the eight-region coverage wherever the flown scene has the component regions.
     """
     if policy not in LIVE_POLICIES:
         raise ValueError("Live flight policy must be bc or teacher")
-    task = live_inspection_fields(inspection_mode, segment_regions, region_history)
     if type(u2_handoff) is not bool:
         raise ValueError("u2_handoff must be boolean")
     for name, value in (("seed", seed), ("steps", steps)):
@@ -504,6 +503,9 @@ def live_flight_config(path, *, policy="bc", seed=None, steps=None, u2_handoff=F
     else:
         config = read_json(model / "bc_run_config.json")
         config["checkpoint"] = str(model / "policy.pt")
+    if region_history is None:
+        region_history = inspection_mode == "segment_total_nbv" or _regional_scene(config)
+    task = live_inspection_fields(inspection_mode, segment_regions, region_history)
     if steps is None:
         # Stage 5 gives both policies the recorded case budget; a model's own saved budget can be longer.
         steps = _case_budget(model) or config.get("episode_length_steps")
@@ -521,8 +523,8 @@ def live_inspection_fields(inspection_mode, segment_regions, region_history):
 
     Every Live flight takes them from here: Step 6, the region check flights and Stage S teacher flights.
     ``region_history`` records the eight-region coverage alongside the flight (display only); the live choice
-    decides it, never a value saved with the model or teacher, and None records it only for Segment NBV. A
-    component (Segment NBV) flight always records it, continues to its completion Hover and uses the checked
+    decides it, never a value saved with the model or teacher (live_flight_config supplies the default). A
+    component (Segment NBV) flight starts with it on, continues to its completion Hover and uses the checked
     coverage target (p5_region_checks.component_flight_fields).
     """
     if inspection_mode not in LIVE_INSPECTION_MODES:
@@ -533,8 +535,6 @@ def live_inspection_fields(inspection_mode, segment_regions, region_history):
     if segment and (not isinstance(segment_regions, (list, tuple))
                     or any(not isinstance(name, str) for name in segment_regions)):
         raise ValueError("segment_regions must be a list of component names")
-    if region_history is None:
-        region_history = segment
     if type(region_history) is not bool:
         raise ValueError("region_history must be boolean")
     if segment and not region_history:
@@ -558,16 +558,15 @@ def segment_flight_available(model):
     return True
 
 
-def _require_region_check_model(purpose, model):
-    """A region check needs a JWST/Solar model that passed its REGION_CHECK_PREREQUISITES."""
-    directory = verify_reference(model)
-    config = read_json(directory / "bc_run_config.json", {})
-    if config.get("scene") != "group1" or config.get("group1_scene_mode") not in ("jwst", "solar"):
+def _regional_scene(config):
+    """Whether a flight configuration's scene has the eight component regions: JWST or Solar."""
+    return config.get("scene") == "group1" and config.get("group1_scene_mode") in ("jwst", "solar")
+
+
+def _require_region_check_scene(model):
+    """A region check flies a model trained in the JWST or Solar scene, whatever its capability states."""
+    if not _regional_scene(read_json(verify_reference(model) / "bc_run_config.json", {})):
         raise ValueError("Region checks fly the JWST or Solar scene the model was trained in")
-    capabilities = model_command_support(directory)["capabilities"]
-    missing = [name for name in REGION_CHECK_PREREQUISITES[purpose] if capabilities[name] != "passed"]
-    if missing:
-        raise ValueError(f"The {purpose} check needs a model that passed: " + ", ".join(missing))
 
 
 def teacher_flight_config(directory, *, exact=True):

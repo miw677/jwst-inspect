@@ -12,7 +12,7 @@ import sys
 import time
 
 from autonomous.behavior_cloning.flight_cases import MAX_STAGE_EPISODES
-from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECK_PREREQUISITES, REGION_CHECKS
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.run_config import apply_to_args, defaults as flight_defaults
 from interface.flight_session import SESSION_OPEN
@@ -186,13 +186,9 @@ def build_parser():
                         help="Check a frozen model with CPU physics in a separate task; leave GPU qualification unchanged.")
     parser.add_argument("--region-check", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
                         help=("Fly a published model and its teacher through every component region on CPU physics "
-                              "(region_static) once the model passed "
-                              f"{', '.join(REGION_CHECK_PREREQUISITES['region_static'])}; it opens component "
-                              "inspection at launch."))
+                              "(region_static)."))
     parser.add_argument("--region-dynamic-check", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
-                        help=("Fly the in-flight component, Hover and Abort flows (region_dynamic) once the model "
-                              f"passed {', '.join(REGION_CHECK_PREREQUISITES['region_dynamic'])}; it opens "
-                              "component commands during a flight."))
+                        help="Fly the in-flight component, Hover and Abort flows (region_dynamic) on CPU physics.")
     parser.add_argument("--keep-capture", action="append", default=argparse.SUPPRESS, metavar="CADENCE=COUNT",
                         help="Image retention per cadence, e.g. 100=5. Repeat for 1, 10, 50 and 100.")
     parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS,
@@ -222,7 +218,9 @@ def build_parser():
     parser.add_argument("--playback", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
                         help="Fly a saved BC model or its teacher live, as the Dashboard's Live flight step does; "
                              "accepts --playback-policy, --seed, --max-steps, --u2-handoff, --region-history, "
-                             "--inspection-mode, --segment-regions, --wait and --keep-session.")
+                             "--inspection-mode, --segment-regions, --wait and --keep-session. Eight-region "
+                             "coverage is recorded by default where the model's scene has component regions; "
+                             "--no-region-history turns it off.")
     parser.add_argument("--playback-policy", choices=LIVE_POLICIES, default=argparse.SUPPRESS,
                         help="Policy for --playback: the BC model (default) or the Scripted teacher it learned from.")
     parser.add_argument("--validation-traces", default=argparse.SUPPRESS, metavar="RUN_ID",

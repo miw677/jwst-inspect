@@ -1,7 +1,7 @@
 """Read saved BC artifacts and recorded progress for shared Dashboard and CLI presentation.
 
-It also caches each saved model's command support for the flight gates by its records' file state; the rule itself
-is p5_validate_flight.model_command_support.
+It also caches each saved model's command verification status by its records' file state for the Live and model
+views; p5_validate_flight.model_command_support derives it.
 """
 from __future__ import annotations
 
@@ -18,9 +18,7 @@ from autonomous.behavior_cloning.automl_settings import TRAINING_PARAMETERS
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, candidate_rank
 from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_FAMILIES
 from autonomous.behavior_cloning.p5_region_checks import REGION_CHECK_RECEIPTS
-from autonomous.behavior_cloning.p5_validate_flight import (
-    REGION_CHECKS, REGION_DYNAMIC_CHECK_ENV, maneuver_outcomes, model_command_support,
-)
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS, maneuver_outcomes, model_command_support
 from autonomous.behavior_cloning.workflow import FINISHED, verify_reference
 from autonomous.behavior_cloning.workflow_checkpoint import case_identifier
 from autonomous.environment.definitions import (
@@ -364,30 +362,17 @@ def training_summary(directory, *, selection=None, comparison=None):
 
 
 def maneuver_support(directory):
-    """Which commands a saved BC model may receive (p5_validate_flight.model_command_support), cached per file state.
-
-    The model named by JWST_BC_REGION_DYNAMIC_CHECK runs in check mode, because its own region_dynamic check has to
-    send the in-flight component commands.
-    """
+    """A saved BC model's command verification status (model_command_support), cached per file state; display only."""
     directory = Path(directory)
     stamps = tuple(_file_stamp(directory / name) for name in ("training_report.json", "model_info.json"))
-    return deepcopy(_maneuver_support(str(directory), stamps, _region_dynamic_check(directory)))
+    return deepcopy(_maneuver_support(str(directory), stamps))
 
 
 def flight_maneuver_support(config):
-    """Maneuver support of the BC model a flight runs; None for Scripted (including teachers) and PPO flights."""
+    """Verification status of the BC model a flight runs; None for Scripted (including teachers) and PPO flights."""
     if not isinstance(config, dict) or config.get("controller") != "bc" or not config.get("checkpoint"):
         return None
     return maneuver_support(_model_directory(config["checkpoint"]))
-
-
-def bc_region_commands_enabled(checkpoint):
-    """Environment gate for a BC flight's component commands: its model passed the component launch checks.
-
-    The client gate (unsupported_commands) still keeps in-flight task changes for models that also passed
-    region_dynamic, or for the one model under that check; this gate only lets the environment accept them.
-    """
-    return bool(checkpoint) and maneuver_support(_model_directory(checkpoint))["families"]["region_launch"]
 
 
 def model_checks(directory):
@@ -415,18 +400,9 @@ def model_checks(directory):
 
 
 def _model_directory(checkpoint):
-    """A checkpoint's model directory; os.path.isdir is False on any OSError, so an unreadable model is denied."""
+    """A checkpoint's model directory; os.path.isdir is False on any OSError, so an unreadable path reads its parent."""
     checkpoint = Path(checkpoint).expanduser()
     return checkpoint if os.path.isdir(checkpoint) else checkpoint.parent
-
-
-def _region_dynamic_check(directory):
-    """True only inside the region_dynamic check of exactly this model directory."""
-    value = os.environ.get(REGION_DYNAMIC_CHECK_ENV)
-    try:
-        return bool(value) and Path(value).resolve() == Path(directory).resolve()
-    except (OSError, ValueError):
-        return False
 
 
 def _file_stamp(path):
@@ -439,9 +415,9 @@ def _file_stamp(path):
 
 
 @lru_cache(maxsize=64)
-def _maneuver_support(directory, _stamps, check_mode):
+def _maneuver_support(directory, _stamps):
     """model_command_support once per state of the two records; the stamps only key the cache."""
-    return model_command_support(directory, check_mode)
+    return model_command_support(directory)
 
 
 def recovery_summary(item, *, verify=False):

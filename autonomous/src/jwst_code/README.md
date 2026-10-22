@@ -392,7 +392,7 @@ jwst_code/
 │  │  ├─ feedback_probes.py               # Feedback-sensitivity probes against the memoryless teacher (publication gate)
 │  │  ├─ expert_relabel.py                # Perturb stored inputs off the teacher's trajectory; memoryless teacher labels
 │  │  ├─ p4_dagger.py                     # Optional BC rollout, teacher labels and aggregate retraining
-│  │  ├─ p5_validate_flight.py             # Candidate selection, final paired assessment and the capability rule
+│  │  ├─ p5_validate_flight.py             # Candidate selection, final paired assessment and capability status
 │  │  ├─ p5_region_checks.py               # Post-publication component launch and command-flow checks
 │  │  ├─ bc_model.py                      # Input contract, feature frame, two-head MLP and checkpoint loading
 │  │  ├─ flight_cases.py                  # Shared experiment validation and maneuver scheduling
@@ -781,8 +781,9 @@ BC AutoML searches five training choices with Optuna TPE, fixed seed splits and 
 Learning rate searches **0.0001-0.001** in **0.0001** increments, starting at **0.0003**. It reserves
 the action test split, then exports a candidate shortlist. The five training choices are automatic;
 the page shows a read-only configuration/result table and keeps early stopping at 15 epochs. Validation selects among qualified candidates
-on paired development flights before evaluating the winner on separate final scenarios. Saved reports
-and checkpoints keep the shared 18-D state, 6-D action and existing flight/capture CSV interfaces.
+(Total inspection passed) on paired development flights before evaluating the winner on separate final
+scenarios. Saved reports and checkpoints keep the shared 18-D state, 6-D action and existing flight/capture CSV
+interfaces.
 
 The worker needs `requirements-learning.txt` in its approved environment. The CPU API imports neither
 Torch nor Optuna. Teacher trials remain sequential; their independent cases can use measured concurrency.
@@ -1112,7 +1113,8 @@ Fresh continuous inspection is enabled; old explicit choices and teacher/model l
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
 - Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
   per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
-  ratios). Both use `candidate_rank()` in `flight_evaluation.py`, after the fixed safety/quality/maneuver gates.
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`: stage 1 after the fixed safety/quality/maneuver
+  gates, stage 5 among candidates whose Total inspection passed, after the count of passed capabilities.
   Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on
@@ -1153,8 +1155,8 @@ New runs default to `inspection_mode=total_nbv`, `survey_mode=directional`.
 The original 256-direction planner remains unchanged. Segment mode uses a separate component planner
 and 4096 stable samples, with thresholds, task history and automatic completion Hover.
 The old hybrid regional navigation is retired; specific legacy mirror/sunshield selections migrate to
-Segment tasks. A BC model flies Segment mode only after its region checks passed (HOW_TO_USE, BC workbench
-Step 6). See [Segment NBV](SEGMENT_NBV.md).
+Segment tasks. Any BC model may fly Segment mode in JWST/Solar; its region checks are shown as verification
+status only (HOW_TO_USE, BC workbench Step 6). See [Segment NBV](SEGMENT_NBV.md).
 
 Solar now reads the snapshot's hash-verified `solar/attempt/outputs/reference_paths.json` and
 referenced NPZ, copied from `solar_system_observatory/versions/v3`. Positions are SSB ECLIPJ2000 metres, sampled at epoch TDB plus simulation seconds without

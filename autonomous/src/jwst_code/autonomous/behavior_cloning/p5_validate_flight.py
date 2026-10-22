@@ -2,8 +2,8 @@
 
 The shared evaluator computes physical metrics; this stage owns model selection, final-test order
 and Teacher/BC comparison. Model weights are loaded only inside training/test workers.
-It also owns the capability rule: which flight commands a saved model may receive from its Stage 5 verdicts and
-its later region checks (model_command_support; interface/learning_results caches it for the flight gates).
+Publication rests on the Total inspection capability alone; the other Stage 5 verdicts and the later region checks
+are verification labels that no command waits for (model_command_support; interface/learning_results caches it).
 """
 from __future__ import annotations
 
@@ -38,11 +38,11 @@ CAPABILITY_FAMILIES = {"nominal": ("nominal", ()), "hover": ("maneuvers", ("hove
                        "viewpoint": ("viewpoint", ("viewpoint", "hover_continue"))}
 
 # Six capabilities: four measured by Stage 5 (training_report.json) and two post-publication region checks
-# (model_info.json validations; p5_region_checks). A command family opens only when every capability it requires
-# passed; continue_inspection only returns to INSPECT, which every model learned, so it is never gated.
+# (model_info.json validations; p5_region_checks). Only nominal (Total inspection) decides publication; each state
+# is shown beside its controls and never locks a command.
 PIPELINE_CAPABILITIES = tuple(CAPABILITY_FAMILIES)
-# Capabilities a model must have passed before each region check; region_dynamic's flows also send Hover and
-# Abort / Return to the model mid-task.
+# Capabilities each region check builds on; region_dynamic's flows also send Hover and Abort / Return mid-task.
+# A check runs without them, and its receipt names those that had not passed (prerequisites_not_passed).
 REGION_CHECK_PREREQUISITES = {"region_static": ("viewpoint",),
                               "region_dynamic": ("viewpoint", "hover", "abort_return", "region_static")}
 REGION_CHECKS = tuple(REGION_CHECK_PREREQUISITES)       # region_static, region_dynamic: the check purposes
@@ -50,19 +50,16 @@ CAPABILITIES = (*PIPELINE_CAPABILITIES, *REGION_CHECKS)
 CAPABILITY_LABELS = {"nominal": "Total inspection", "hover": "Hover", "abort_return": "Abort / Return",
                      "viewpoint": "Viewpoint goals", "region_static": "Region check",
                      "region_dynamic": "Region command check"}
+# BC controls whose verification status Live flights show, with the capabilities that status combines:
+# Hover (and its Continue), Abort / Return, a component (Segment NBV) launch and in-flight component commands.
 BC_FAMILIES = {
-    "hover": {"label": "Hover", "commands": ("hover",), "requires": ("hover",)},
-    "abort_return": {"label": "Abort / Return", "commands": ("abort", "return_to_inspect"),
-                     "requires": ("abort_return",)},
-    # Launch-only: a Segment NBV Live flight; FlightTasks.start applies it, so it removes no command.
-    "region_launch": {"label": "Component inspection", "commands": (), "requires": ("viewpoint", "region_static")},
-    "region_switch": {"label": "Component inspection in flight", "commands": ("inspection_task", "region_history"),
+    "hover": {"label": "Hover", "requires": ("hover",)},
+    "abort_return": {"label": "Abort / Return", "requires": ("abort_return",)},
+    "region_launch": {"label": "Component inspection", "requires": ("viewpoint", "region_static")},
+    "region_switch": {"label": "Component inspection in flight",
                       "requires": ("viewpoint", "region_static", "region_dynamic")},
 }
 BC_ALWAYS_UNSUPPORTED = {"close_up": "a timed close-up is never part of BC training"}   # command: why BC never flies it
-# Exact model directory under its region_dynamic check: that check sends in-flight component commands before
-# the capability exists, so only this process environment (never an HTTP or CLI parameter) opens them.
-REGION_DYNAMIC_CHECK_ENV = "JWST_BC_REGION_DYNAMIC_CHECK"
 
 
 def validate_model(reference, teacher_reference, options, folder, *, services):
@@ -109,18 +106,21 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
                     assessment_options, candidate / "flight", seed_offset=400000, services=services)
                 result = {"index": entry["index"], "validation_mse": entry["validation_mse"],
                     "parameters": entry.get("parameters", {}), "best_epoch": entry.get("best_epoch"),
-                    "qualified": comparison["qualified"], "directory": str(candidate),
-                    "flight_comparison": comparison["flight_comparison"], "scenarios": comparison["scenarios"]}
+                    "qualified": comparison["qualified"], "capabilities": comparison["capabilities"],
+                    "directory": str(candidate), "flight_comparison": comparison["flight_comparison"],
+                    "scenarios": comparison["scenarios"]}
                 checkpoint.commit(receipt_name, result, artifact_paths=[candidate / "policy.pt",
                     candidate / "training_report.json", candidate / "bc_run_config.json"])
             candidates.append(result)
             atomic_json(folder / "candidate_selection.json", {"state": "running", "candidates": candidates})
-        feasible = [item for item in candidates if item["qualified"]]
-        if not feasible:
+        qualified = [item for item in candidates if item["qualified"]]
+        if not qualified:
             atomic_json(folder / "candidate_selection.json", {"state": "rejected", "candidates": candidates})
-            raise ValueError("No BC candidate passed development flight qualification; final test was not used")
-        selected = max(feasible, key=lambda item: (*candidate_rank(item["flight_comparison"]),
-                                                   -item["validation_mse"]))
+            raise ValueError("No BC candidate passed the development Total inspection check; final test was not used")
+        # Among models that passed Total inspection, prefer more passed capabilities, then the flight ranking.
+        selected = max(qualified, key=lambda item: (sum(value is True for value in item["capabilities"].values()),
+                                                    *candidate_rank(item["flight_comparison"]),
+                                                    -item["validation_mse"]))
         selection = {"state": "selected", "selected": selected["index"], "candidates": candidates}
         # Commit the winner before copying it or reading either final-test result. A final-test failure
         # must never cause candidate reselection during recovery.
@@ -158,7 +158,7 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
         checkpoint.commit("final_comparison", comparison)
     report["training_final_qualified"] = comparison["qualified"]
     report["training_final_backend"] = comparison["flight_backend"]
-    # Command gates read these per-family verdicts; they are written before the published model is pinned.
+    # Live flights show these per-family verdicts; they are written before the published model is pinned.
     report["capabilities"] = comparison["capabilities"]
     atomic_json(final / "training_report.json", report)
     context["excluded_seeds"] = sorted(set(context.get("excluded_seeds", []))
@@ -175,7 +175,11 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
 
 
 def assess_model(reference, teacher_reference, options, folder, *, services, seed_offset=500000):
-    """Compare one BC policy and its teacher on identical initial states and maneuver schedules."""
+    """Compare one BC policy and its teacher on identical initial states and maneuver schedules.
+
+    The model qualifies when its Total inspection capability (nominal) passed; the comparison records every
+    capability verdict, and a failed or unflown other family never decides the outcome.
+    """
     backend = options.get("flight_backend", "process")
     purpose = options.get("purpose", "training")
     model, context, teacher_reference, teacher = model_lineage(reference, teacher_reference, services=services,
@@ -294,9 +298,9 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
                   "model": reference, "teacher": teacher_reference,
                   "episode_budget": budget, "flight_comparison": flight_comparison,
                   "aggregate": pairs, "reports": reports,
-                  "curves": curves, "flight_directories": directories,
-                  "qualified": flight_comparison["feasible"]}
+                  "curves": curves, "flight_directories": directories}
     comparison["capabilities"] = model_capabilities(comparison)
+    comparison["qualified"] = comparison["capabilities"]["nominal"] is True
     if original is not None:
         comparison["dagger_comparison"] = {"original_model": original_reference,
             "before": compare_flight_times(pairs["original_bc"], pairs["teacher"]),
@@ -354,19 +358,20 @@ def model_capabilities(comparison: dict) -> dict:
     return verdicts
 
 
-def model_command_support(directory, check_mode=False) -> dict:
-    """Decide which commands a saved BC model may receive from its capability records; missing evidence denies them.
+def model_command_support(directory) -> dict:
+    """Verification status of a saved BC model's commands for display; no state locks a command.
 
-    Stage 5 capability records decide, else an older model's final qualification (Total only); then the region
-    checks. ``check_mode`` (the model named by REGION_DYNAMIC_CHECK_ENV) also opens the in-flight component commands
-    once the component launch checks passed, because its own region_dynamic check has to send them.
+    Stage 5 capability records give the states, else an older model's final qualification (Total only); then the
+    region checks. Returns source, capabilities (passed / failed / not_checked per capability), families (the same
+    states per BC_FAMILIES control: passed when every capability it combines passed, failed when one failed),
+    reason (why the records could not be used, else None) and unsupported_commands (BC_ALWAYS_UNSUPPORTED).
     """
     directory = Path(directory)
     try:
         report = read_json(directory / "training_report.json", {})
         info = read_json(directory / "model_info.json", {})
     except (OSError, ValueError) as exc:
-        report, info, problem = {}, {}, f"its model records could not be read ({exc})"
+        report, info, problem = {}, {}, f"The model records could not be read ({exc})"
     else:
         problem = None
     states = dict.fromkeys(CAPABILITIES, "not_checked")
@@ -377,38 +382,24 @@ def model_command_support(directory, check_mode=False) -> dict:
         states.update({name: {True: "passed", False: "failed"}.get(recorded.get(name), "not_checked")
                        for name in PIPELINE_CAPABILITIES})
     elif type(qualified) is bool:
-        source = "legacy_qualification"            # a model from before capability records flies Total only
+        source = "legacy_qualification"            # a model from before capability records verified Total only
         states["nominal"] = "passed" if qualified else "failed"
     else:
         source = "missing"
-        problem = problem or "it records no capability checks"
+        problem = problem or "The model records no capability checks"
     validations = info.get("validations") if isinstance(info, dict) else None
     for name in REGION_CHECKS:
         receipts = validations.get(name) if isinstance(validations, dict) else None
         if isinstance(receipts, dict) and receipts:
             states[name] = "passed" if any(isinstance(receipt, dict) and receipt.get("status") == "qualified"
                                            for receipt in receipts.values()) else "failed"
-    families = {name: all(states[need] == "passed" for need in rule["requires"]) for name, rule in BC_FAMILIES.items()}
-    if check_mode and families["region_launch"]:
-        families["region_switch"] = True
-    unavailable = [name for name, available in families.items() if not available]
-    reason = None
-    if unavailable:
-        # Without a regional start the in-flight family is implied: name component inspection once.
-        named = [name for name in unavailable if not (name == "region_switch" and "region_launch" in unavailable)]
-        labels = [BC_FAMILIES[name]["label"] for name in named]
-        labels = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
-        needed = dict.fromkeys(need for name in unavailable for need in BC_FAMILIES[name]["requires"]
-                               if states[need] != "passed")
-        details = problem or "; ".join(
-            f"{state.replace('_', ' ')}: "
-            + ", ".join(CAPABILITY_LABELS[need] for need in needed if states[need] == state)
-            for state in ("failed", "not_checked") if any(states[need] == state for need in needed))
-        reason = f"{labels} unavailable for this BC model ({details})"
-    commands = sorted({*BC_ALWAYS_UNSUPPORTED,
-                       *(command for name in unavailable for command in BC_FAMILIES[name]["commands"])})
-    return {"source": source, "capabilities": states, "families": families, "reason": reason,
-            "unsupported_commands": commands}
+    families = {}
+    for name, rule in BC_FAMILIES.items():
+        combined = [states[need] for need in rule["requires"]]
+        families[name] = ("passed" if all(state == "passed" for state in combined)
+                          else "failed" if "failed" in combined else "not_checked")
+    return {"source": source, "capabilities": states, "families": families, "reason": problem,
+            "unsupported_commands": sorted(BC_ALWAYS_UNSUPPORTED)}
 
 
 def maneuver_outcomes(assessment: dict, scenario: dict | None, limits: AcceptanceLimits) -> dict:

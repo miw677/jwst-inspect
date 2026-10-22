@@ -112,6 +112,8 @@
 #jwst-autonomous-preview-v5 .bc-comparisons>.bc-chart,
 #jwst-autonomous-preview-v5 .bc-live-charts>.bc-chart,
 #jwst-autonomous-preview-v5 .bc-effect-charts>.bc-chart{padding:16px;background:var(--ja-panel);border:1px solid var(--ja-line);border-radius:7px}
+/* Step 6 total-coverage card: Total / 8 regions view switch (the shared .ja-segment buttons). */
+#jwst-autonomous-preview-v5 .bc-live-coverage-views{grid-template-columns:repeat(2,minmax(0,1fr));max-width:220px;margin:0 0 10px}
 #jwst-autonomous-preview-v5 .bc-comparisons svg{min-height:110px}
 #jwst-autonomous-preview-v5 .bc-live-slot{margin-top:23px}
 #jwst-autonomous-preview-v5 .bc-ranking,
