@@ -1,10 +1,10 @@
 {
  "schema": "g3-qualification-baseline-v1",
  "baseline": {
-  "tag": "baseline-2026-10-16",
-  "main": "3ad89ae",
-  "evidence": "/data/groups/autonomous/runs/qualify/3ad89ae",
-  "note": "Re-baseline after merge request !20 (3ad89ae): telemetry schema jwst-telemetry-v13 and episode metrics v14 append 32/36 columns, so the 2026-10-06 hashes could not hold; the original columns of every one of these 200 flights were verified identical to baseline-2026-10-06 by the additive-schema comparison (GREEN, driver 18401, 2026-10-16). Byte identity is the rule again from this pointer."
+  "tag": "baseline-2026-10-20",
+  "main": "8f0e083",
+  "evidence": "/data/groups/autonomous/runs/qualify/8f0e083",
+  "note": "Re-baseline after Phase 4 (2026-10-19/20): the full 100-seed gate on both scenes on main 8f0e083 was byte-identical to baseline-2026-10-16 for all 200 flights, with every smoke green including the capture smoke (driver 22129); the eight capability campaigns, the nine regional campaigns and the three trajectory datasets on 8f0e083 matched their earlier measurements. Decided 2026-10-21 (decisions.md). Byte identity remains the rule; the evidence folder is also the campaigns reference-run folder."
  },
  "runs": {
   "jwst-050": {
@@ -1408,5 +1408,5 @@
    "telemetry_bytes": 8184115
   }
  },
- "reference_runs": "/data/groups/autonomous/runs/qualify/3ad89ae"
+ "reference_runs": "/data/groups/autonomous/runs/qualify/8f0e083"
 }

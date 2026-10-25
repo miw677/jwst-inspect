@@ -54,7 +54,7 @@ def test_baseline_pointer_is_well_formed_and_covers_the_recipe():
     for flight in recipe.level(3).flights:
         expected = expected_hashes(baseline, flight.name)
         assert expected and set(expected) == set(HASHED_FILES), flight.name
-    assert baseline["baseline"]["tag"] == "baseline-2026-10-16" and baseline["baseline"]["main"] == "3ad89ae"
+    assert baseline["baseline"]["tag"] == "baseline-2026-10-20" and baseline["baseline"]["main"] == "8f0e083"
 
 
 def test_load_baseline_rejects_a_malformed_pointer(tmp_path):

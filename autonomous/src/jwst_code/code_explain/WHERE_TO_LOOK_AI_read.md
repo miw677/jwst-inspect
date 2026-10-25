@@ -9,7 +9,8 @@ Normal task/history storage remains in `interface/task_storage.py`. Usage and ov
 ## Qualification and the Group 2 path — 2026-10-19
 
 Merged between 2026-10-16 and 2026-10-19 (`3ad89ae` to `8f0e083`). The baseline the tool compares against is
-`baseline-2026-10-16` on `3ad89ae` (`qualify/baseline.json`, evidence `/data/groups/autonomous/runs/qualify/3ad89ae/`);
+`baseline-2026-10-20` on `8f0e083` (`qualify/baseline.json`, evidence `/data/groups/autonomous/runs/qualify/8f0e083/`,
+byte-identical to `baseline-2026-10-16` on every one of the 200 flights; decided 2026-10-21);
 full-file byte identity is the rule again after the additive-schema interim (`qualify/baseline.py`,
 `compare_additive_schema`). Level 3 ends with the **capture smoke** (`qualify/capture.py`, `recipe.CaptureSmoke`): one
 streamed 400-step flight through the team's CLI with both delivery options and the U2 handoff, the exporter for
@@ -212,7 +213,7 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 
 - Team record: `/data/groups/autonomous/decisions.md` (date first, authority last). Evidence folders: `/data/groups/autonomous/runs/<name>/` with `runs/<scene>-<seed>/{gate.json,episodes.csv,manifest.json,status.json}`, `lane_logs/`, summaries and a README.
 - The baseline pointer the tool compares against: `qualify/baseline.json` (tag, `main` commit, evidence folder, per-run SHA-256 of `telemetry.csv` and `episodes.csv`); the convention is to replace it through a merge request.
-- Current baseline and its evidence: tag `baseline-2026-10-16` on `3ad89ae`, `/data/groups/autonomous/runs/qualify/3ad89ae/` (200 flights, both scenes). Earlier: `baseline-2026-10-06` on `9f2cc35` with `g3-02_gate95_main_9f2cc35/`; `g3-02_integrate_29caacd/`, `g3-02_gate95_30019d1/`, `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
+- Current baseline and its evidence: tag `baseline-2026-10-20` on `8f0e083`, `/data/groups/autonomous/runs/qualify/8f0e083/` (200 flights, both scenes, byte-identical to the 2026-10-16 set; decided 2026-10-21). Earlier: `baseline-2026-10-16` on `3ad89ae` with `runs/qualify/3ad89ae/`; `baseline-2026-10-06` on `9f2cc35` with `g3-02_gate95_main_9f2cc35/`; `g3-02_integrate_29caacd/`, `g3-02_gate95_30019d1/`, `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
 - Published qualification layout: `/data/groups/autonomous/runs/qualify/<head>/` for a qualification, `<head>_campaign-<name>/` for a campaign, `<head>_u2-export-<scene>/` for a trajectory export (each with `latest.json`, `summary.md` and the small files of every run; `runs/smoke-capture/capture.json` for the capture smoke). Ready-made trajectory datasets for Group 2: `/data/groups/autonomous/runs/datasets/flight_trajectories_<scene>/v1/` with a README.
 - First regression check between two heads: `cmp` of `telemetry.csv` and `episodes.csv` for the same seed; they are byte-identical when the flight code is unchanged. Second: `manifest.json` `source_sha256` tables and `mission` fields.
 - Weekly reports and the issue board live on Gwen's GitLab project; the task glossary with owners is in `AGENTS.md` §7.

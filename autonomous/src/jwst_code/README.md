@@ -220,6 +220,12 @@ session close on a running worker is latched and stopped cooperatively instead o
 returning when the worker has left. `default_output_root` falls back to `output/` on a Linux machine without
 `/data/scratch`. `interface/group2/GROUP2_DELIVERIES.md` gained "Run it yourself from the shared clone".
 
+**Baseline of record, 2026-10-21.** Phase 4 re-flew everything merged since 2026-10-06 on the final head `8f0e083`: the full
+100-seed gate on both scenes byte-identical to `baseline-2026-10-16` for all 200 flights with every smoke green (driver 22129),
+the eight capability campaigns, the nine regional campaigns and the three trajectory datasets matching their earlier
+measurements. The baseline moved to `baseline-2026-10-20` on `8f0e083` (`decisions.md`, 2026-10-21); `qualify/baseline.json`
+points at `/data/groups/autonomous/runs/qualify/8f0e083/`, which is also the campaigns' reference-run folder.
+
 ## New version contributions
 
 This version adapts the following teammates' work to the current package. These are their original
