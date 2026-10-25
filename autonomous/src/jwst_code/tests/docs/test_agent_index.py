@@ -31,7 +31,7 @@ KNOWN_FIRST_SEGMENTS = {
     "autonomous", "interface", "launchers", "gpu", "sbatch", "tests", "code_explain", "docs", "digital_twin",
     "benchmark", "data", "bin", "assets", "src", "r2p_harness", "group1", "group2", "isaac", "dashboard",
     "group1_scene", "dashboard_static", "dashboard_policy", "isaac_policy", "environment", "evaluation",
-    "controllers", "behavior_cloning", "ppo", "scenes",
+    "controllers", "behavior_cloning", "ppo", "scenes", "G2_benchmark",
 }
 # Files that flights, training or campaigns produce; they are described, not shipped.
 PRODUCED_FILES = {

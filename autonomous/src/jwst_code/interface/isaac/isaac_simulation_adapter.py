@@ -94,7 +94,7 @@ class _IsaacFlightRun:
         self.group2_capture = self.manual_controller = self.lighting = self.flight_panel = None
         self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
         self.handoff = self.captured_frame = None
-        self.case_publisher = self.region_flow = None
+        self.case_publisher = self.region_flow = self.source_export = None
         self.episode_id = None
         self.automatic_capture = self.photo_available = self.diagnostic_saved = False
         self.dataset_status, self.dataset_error = "failed", ""
@@ -152,6 +152,12 @@ class _IsaacFlightRun:
         )
         self.group2_capture = _create_group2_capture(self.environment, self.args, self.run_config)
         self.automatic_capture = self.group2_capture is not None
+        if getattr(self.args, "group2_source_export", ""):
+            # Segmentation collection only; G2_benchmark is never imported otherwise.
+            from G2_benchmark.capture.flight_export import FlightSourceExport
+
+            self.source_export = FlightSourceExport(self.args.group2_source_export, self.group2_capture, self.args)
+            self.args.runtime_metadata["group2_source_export"] = str(self.source_export.root)
         self.photo_available = bool(
             self.viewport is not None and not self.learning.enabled and self.args.controller != "bc"
             and self.run_config and self.run_config["scene"] == "group1"
@@ -337,6 +343,9 @@ class _IsaacFlightRun:
                 )
             finally:
                 self.control.publish_capture(force=True, busy=False)
+            if self.source_export is not None:
+                # Still frame k: no physics step has run since the frozen capture, so lamps sit at pose k.
+                self.source_export.add_frame(self.captured_frame)
         if self.region_flow is not None:
             self.region_flow.before_step(episode, step)
 
@@ -519,8 +528,9 @@ def run_interactive_session(args, config, application, run_flight):
 # OPTIONAL OPERATOR CONTROLS AND OUTPUT LOCATIONS
 # ========================================================================================================
 def _create_manual_controls(args, environment, controller, control, viewport, *, automated):
-    """Attach manual controls to ordinary Scripted flights; automated assessments and gate jobs stay automatic."""
-    if args.controller != "scripted" or automated or getattr(args, "require_green", False):
+    """Attach manual controls to ordinary Scripted flights; assessments, gate and collection jobs stay automatic."""
+    if (args.controller != "scripted" or automated or getattr(args, "require_green", False)
+            or getattr(args, "exit_after_flight", False)):
         return None, None, None
     from autonomous.controllers.manual_controller import ManualFlightController
 

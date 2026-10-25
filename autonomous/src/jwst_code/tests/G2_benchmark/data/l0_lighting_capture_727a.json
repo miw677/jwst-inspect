@@ -1,0 +1,833 @@
+{
+ "description": "L0 lighting state of capture source capture_727a937b187b (Scripted seed 1001, 2026-10-22): manifest lights, tone_settings, camera_exposure and camera_calibration, copied unchanged; lighting_state_sha256 of these values is the golden L0 hash.",
+ "source": {
+  "capture_run_id": "capture_727a937b187b",
+  "manifest_sha256": "17a223877eacee5780279b94e49a9baad82973ce6c9f0944a7d328625f9a7470",
+  "lighting_state_sha256": "44653563b606da1418d0716291a2434d0269d1f7275d27c57b617e5a5c8d9657"
+ },
+ "inspector_prim": "/World/envs/env_0/Inspector",
+ "lights": [
+  {
+   "path": "/World/envs/env_0/Environment/Sun",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     0.8514525551013922,
+     -0.06926880968871753,
+     -0.5198368767369423,
+     0.0
+    ],
+    [
+     -0.06926880968871753,
+     0.9676994242548783,
+     -0.24240391148058069,
+     0.0
+    ],
+    [
+     0.5198368767369423,
+     0.24240391148058069,
+     0.8191519793562705,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 0.5299999713897705,
+    "inputs:color": [
+     1.124889850616455,
+     0.9657109379768372,
+     0.971910834312439
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 66050.0,
+    "inputs:normalize": true,
+    "inputs:specular": 1.0,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "sun:bandIrradianceWattsPerSquareMetre": 535.9795532226562,
+    "sun:colourDerivation": "spectrum integrated against the CIE 1931 matching functions to luma-normalised linear Rec.709",
+    "sun:derivedFrom": "TSIS-1 spectrum integrated against the CIE 1931 ybar over 400-700 nm at 683.002 lm/W",
+    "sun:epochUtc": "2026-07-27 00:00:00+00:00",
+    "sun:illuminanceLux": 132100.046875,
+    "sun:solidAngleSteradians": 6.72040696372278e-05,
+    "visibility": "inherited"
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/StarDome",
+   "type": "DomeLight",
+   "world_transform": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "environment:domeRationale": "the star map has no established absolute radiometric scale, so it stays camera-visible but contributes no illumination",
+    "environment:domeRole": "background_only",
+    "environment:starmapSource": "/data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr",
+    "guideRadius": 100000.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 0.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 2000.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.0,
+    "inputs:texture:file": {
+     "path": "../../../../../../raw/env_lighting/starmaps/starmap_2020_16k.exr",
+     "resolved_path": "/data/groups/autonomous/runs/g3_runtime_20261003/group1/raw/env_lighting/starmaps/starmap_2020_16k.exr"
+    },
+    "inputs:texture:format": "automatic",
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DomeLight",
+    "purpose": "default",
+    "visibility": "inherited"
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillPositiveZ",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 52500.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillNegativeZ",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     1.2246467991473532e-16,
+     0.0
+    ],
+    [
+     0.0,
+     -1.2246467991473532e-16,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 60000.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillPositiveY",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     2.220446049250313e-16,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 60000.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillNegativeY",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     2.220446049250313e-16,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 52500.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillPositiveX",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     2.220446049250313e-16,
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 52500.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Environment/InspectionFillNegativeX",
+   "type": "DistantLight",
+   "world_transform": [
+    [
+     2.220446049250313e-16,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -1.0,
+     0.0,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "inputs:angle": 10.0,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 6500.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": false,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 30000.0,
+    "inputs:normalize": false,
+    "inputs:specular": 0.15000000596046448,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "DistantLight",
+    "purpose": "default",
+    "visibility": "inherited",
+    "visibleInPrimaryRay": false
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Inspector/Visual/LeftArmPivot/Arm/Floodlights/Top/Pan/Tilt/Light",
+   "type": "SphereLight",
+   "world_transform": [
+    [
+     -2.220446049250313e-16,
+     -1.0,
+     1.2246467991473532e-16,
+     0.0
+    ],
+    [
+     2.2204460492503126e-16,
+     -1.2246467991473537e-16,
+     -1.0,
+     0.0
+    ],
+    [
+     1.0,
+     -2.220446049250313e-16,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     38.80052886352539,
+     -3.4746364555358884,
+     -3.1650004177093507,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "extent": null,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 4000.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": true,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 1.0,
+    "inputs:normalize": true,
+    "inputs:radius": 0.11879999935626984,
+    "inputs:shaping:cone:angle": 22.0,
+    "inputs:shaping:cone:softness": 0.30000001192092896,
+    "inputs:shaping:focus": 0.0,
+    "inputs:shaping:focusTint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "inputs:shaping:ies:angleScale": 0.0,
+    "inputs:shaping:ies:file": null,
+    "inputs:shaping:ies:normalize": false,
+    "inputs:specular": 1.0,
+    "inspector:electricalPowerW": 248.26666666666665,
+    "inspector:lamp": "LeftTop",
+    "inspector:luminousFluxLm": 21987.847349206106,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "SphereLight",
+    "omni:rtx:usdluxVersion": 2505,
+    "photometric:illuminance": 0.0,
+    "photometric:illuminance:distance": 0.0,
+    "photometric:power": 87951.390625,
+    "physical:customIlluminant": [],
+    "physical:illuminant": "white",
+    "purpose": "default",
+    "treatAsPoint": true,
+    "visibility": "inherited"
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Inspector/Visual/LeftArmPivot/Arm/Floodlights/Bottom/Pan/Tilt/Light",
+   "type": "SphereLight",
+   "world_transform": [
+    [
+     -2.220446049250313e-16,
+     -1.0,
+     1.2246467991473532e-16,
+     0.0
+    ],
+    [
+     2.2204460492503126e-16,
+     -1.2246467991473537e-16,
+     -1.0,
+     0.0
+    ],
+    [
+     1.0,
+     -2.220446049250313e-16,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     38.80052886352539,
+     -3.4746364555358884,
+     -5.514000436782837,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "extent": null,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 4000.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": true,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 1.0,
+    "inputs:normalize": true,
+    "inputs:radius": 0.11879999935626984,
+    "inputs:shaping:cone:angle": 22.0,
+    "inputs:shaping:cone:softness": 0.30000001192092896,
+    "inputs:shaping:focus": 0.0,
+    "inputs:shaping:focusTint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "inputs:shaping:ies:angleScale": 0.0,
+    "inputs:shaping:ies:file": null,
+    "inputs:shaping:ies:normalize": false,
+    "inputs:specular": 1.0,
+    "inspector:electricalPowerW": 248.26666666666665,
+    "inspector:lamp": "LeftBottom",
+    "inspector:luminousFluxLm": 21987.847349206106,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "SphereLight",
+    "omni:rtx:usdluxVersion": 2505,
+    "photometric:illuminance": 0.0,
+    "photometric:illuminance:distance": 0.0,
+    "photometric:power": 87951.390625,
+    "physical:customIlluminant": [],
+    "physical:illuminant": "white",
+    "purpose": "default",
+    "treatAsPoint": true,
+    "visibility": "inherited"
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Inspector/Visual/RightArmPivot/Arm/Floodlights/Top/Pan/Tilt/Light",
+   "type": "SphereLight",
+   "world_transform": [
+    [
+     2.220446049250313e-16,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -2.220446049250313e-16,
+     4.930380657631324e-32,
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     -2.220446049250313e-16,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     38.80052886352539,
+     -2.082636455535889,
+     -3.1650004177093507,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "extent": null,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 4000.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": true,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 1.0,
+    "inputs:normalize": true,
+    "inputs:radius": 0.11879999935626984,
+    "inputs:shaping:cone:angle": 22.0,
+    "inputs:shaping:cone:softness": 0.30000001192092896,
+    "inputs:shaping:focus": 0.0,
+    "inputs:shaping:focusTint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "inputs:shaping:ies:angleScale": 0.0,
+    "inputs:shaping:ies:file": null,
+    "inputs:shaping:ies:normalize": false,
+    "inputs:specular": 1.0,
+    "inspector:electricalPowerW": 248.26666666666665,
+    "inspector:lamp": "RightTop",
+    "inspector:luminousFluxLm": 21987.847349206106,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "SphereLight",
+    "omni:rtx:usdluxVersion": 2505,
+    "photometric:illuminance": 0.0,
+    "photometric:illuminance:distance": 0.0,
+    "photometric:power": 87951.390625,
+    "physical:customIlluminant": [],
+    "physical:illuminant": "white",
+    "purpose": "default",
+    "treatAsPoint": true,
+    "visibility": "inherited"
+   }
+  },
+  {
+   "path": "/World/envs/env_0/Inspector/Visual/RightArmPivot/Arm/Floodlights/Bottom/Pan/Tilt/Light",
+   "type": "SphereLight",
+   "world_transform": [
+    [
+     2.220446049250313e-16,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -2.220446049250313e-16,
+     4.930380657631324e-32,
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     -2.220446049250313e-16,
+     2.220446049250313e-16,
+     0.0
+    ],
+    [
+     38.80052886352539,
+     -2.082636455535889,
+     -5.514000436782837,
+     1.0
+    ]
+   ],
+   "attributes": {
+    "collection:lightLink": null,
+    "collection:lightLink:expansionRule": "expandPrims",
+    "collection:lightLink:includeRoot": true,
+    "collection:lightLink:membershipExpression": null,
+    "collection:shadowLink": null,
+    "collection:shadowLink:expansionRule": "expandPrims",
+    "collection:shadowLink:includeRoot": true,
+    "collection:shadowLink:membershipExpression": null,
+    "extent": null,
+    "inputs:color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "inputs:colorTemperature": 4000.0,
+    "inputs:diffuse": 1.0,
+    "inputs:enableColorTemperature": true,
+    "inputs:exposure": 0.0,
+    "inputs:intensity": 1.0,
+    "inputs:normalize": true,
+    "inputs:radius": 0.11879999935626984,
+    "inputs:shaping:cone:angle": 22.0,
+    "inputs:shaping:cone:softness": 0.30000001192092896,
+    "inputs:shaping:focus": 0.0,
+    "inputs:shaping:focusTint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "inputs:shaping:ies:angleScale": 0.0,
+    "inputs:shaping:ies:file": null,
+    "inputs:shaping:ies:normalize": false,
+    "inputs:specular": 1.0,
+    "inspector:electricalPowerW": 248.26666666666665,
+    "inspector:lamp": "RightBottom",
+    "inspector:luminousFluxLm": 21987.847349206106,
+    "light:materialSyncMode": "noMaterialResponse",
+    "light:shaderId": "SphereLight",
+    "omni:rtx:usdluxVersion": 2505,
+    "photometric:illuminance": 0.0,
+    "photometric:illuminance:distance": 0.0,
+    "photometric:power": 87951.390625,
+    "physical:customIlluminant": [],
+    "physical:illuminant": "white",
+    "purpose": "default",
+    "treatAsPoint": true,
+    "visibility": "inherited"
+   }
+  }
+ ],
+ "tone_settings": {
+  "/rtx/post/tonemap/op": 6,
+  "/rtx/post/tonemap/exposureTime": 0.019999999552965164,
+  "/rtx/post/tonemap/filmIso": 100.0,
+  "/rtx/post/tonemap/fNumber": 5.0,
+  "/rtx/post/tonemap/whitepoint": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "/rtx/post/histogram/enabled": false
+ },
+ "camera_exposure": {
+  "exposure": -1.0,
+  "exposure:time": 0.004999999888241291,
+  "exposure:iso": 100.0,
+  "exposure:fStop": 8.0,
+  "exposure:responsivity": 1.0
+ },
+ "camera_calibration": {
+  "projection": "perspective",
+  "focal_length": 0.1599999964237213,
+  "horizontal_aperture": 0.08500800281763077,
+  "vertical_aperture": 0.07093200087547302,
+  "clipping_range": [
+   0.009999999776482582,
+   1000000.0
+  ],
+  "usd_camera_convention": "-Z forward, +Y up"
+ }
+}

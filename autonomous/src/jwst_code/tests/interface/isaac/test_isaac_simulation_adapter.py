@@ -608,3 +608,90 @@ def test_region_flow_sees_each_boundary_after_capture_and_closes_on_episode_end_
     flight.record_failure(RuntimeError("native failure"))
     assert calls == ["learning before", "capture", ("flow before", 1, 7), "learning after", ("flow after", 8),
                      "learning end", ("flow finish", True, None), ("flow finish", False, "native failure")]
+
+
+# Segmentation collection hooks (G2_benchmark/capture): off by default, never imported without the flag.
+def test_exit_after_flight_keeps_scripted_collection_free_of_operator_controls():
+    """No manual controller, recovery mode or panel is acquired for an explicit automatic capture batch."""
+    args = SimpleNamespace(controller="scripted", exit_after_flight=True)
+    assert runner._create_manual_controls(args, object(), object(), object(), object(), automated=False) == (
+        None, None, None)
+
+
+@pytest.mark.parametrize("export", [False, True])
+def test_source_export_exists_only_with_its_flag_and_reaches_the_manifest(tmp_path, monkeypatch, export):
+    """Without the flag the exporter module is never imported; with it, prepare() attaches it before recording."""
+    created, recorded = [], []
+    module = ModuleType("G2_benchmark.capture.flight_export")      # no attribute: any import of it fails
+    if export:
+        class FlightSourceExport:
+            def __init__(self, root, capture, args):
+                created.append((root, capture, args.run_id))
+                self.root = tmp_path / "export" / "capture_abc"
+        module.FlightSourceExport = FlightSourceExport
+    monkeypatch.setitem(sys.modules, "G2_benchmark.capture.flight_export", module)
+    capture = SimpleNamespace(close=lambda: None)
+    environment = SimpleNamespace(mission_cfg=FreeFlyerConfig(), device="cpu", get_scene_metadata=lambda: {},
+                                  close=lambda: None)
+    cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
+                                         mission=FreeFlyerConfig())
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(
+        IsaacInspectionEnv=lambda **kwargs: environment,
+        build_environment_config=native_environment_config_builder(cfg_factory)))
+    monkeypatch.setattr(runner, "FlightControl", lambda root, **options: SimpleNamespace(
+        close=lambda: None, publish_capture=lambda **kwargs: None, operator_status={}))
+    monkeypatch.setattr(isaac_scripted, "create_controller", lambda *args: (object(), {}))
+    monkeypatch.setattr(runner, "select_overview_camera", lambda metadata: None)
+    monkeypatch.setattr(runner, "_create_group2_capture", lambda *args, **kwargs: capture)
+    monkeypatch.setattr(runner, "_create_manual_controls", lambda *args, **kwargs: (None, None, None))
+
+    class Recorder:
+        closed = False
+
+        def __init__(self, args, cfg):
+            recorded.append(dict(args.runtime_metadata))
+
+        def finish(self, **kwargs):
+            self.closed = True
+            return {"state": kwargs["state"]}
+
+    def flight(args, environment, controller, recorder, **callbacks):
+        attached = callbacks["on_step_start"].__self__.source_export
+        assert (attached is None) is (not export)
+        return recorder.finish(state="completed")
+
+    monkeypatch.setattr(runner, "FlightRunRecorder", Recorder)
+    monkeypatch.setattr(runner, "run_inspection", flight)
+    options = ["--exit-after-flight", "--group2-source-export", str(tmp_path / "export")] if export else []
+    args = launcher.build_parser().parse_args(["--out-dir", str(tmp_path / "metrics"), "--run-id", "seed1013_L0",
+                                               "--no-u2-handoff", *options])
+    args.device = "cpu"
+    runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
+    assert created == ([(str(tmp_path / "export"), capture, "seed1013_L0")] if export else [])
+    assert ("group2_source_export" in recorded[0]) is export
+    if export:
+        assert recorded[0]["group2_source_export"] == str(tmp_path / "export" / "capture_abc")
+
+
+def test_export_sees_each_automatic_frame_after_capture_and_before_the_region_flow():
+    """Hook order at step k: automatic capture, export of that committed frame, then the flow's command."""
+    calls = []
+    flight = runner._IsaacFlightRun(SimpleNamespace(episodes=1, capture_frame="", group2_capture_every=50,
+                                                    run_id="seed1013_L0", controller="scripted", out_dir="m"),
+                                    None, None, None)
+    flight.learning = SimpleNamespace(before_action=lambda: None)
+    flight.environment = SimpleNamespace(step_dt=0.1, get_true_state=lambda: "state",
+                                         flight_state=lambda: {"phase": "inspect"})
+    flight._capture_inspection_context = lambda: {}
+    flight.control = SimpleNamespace(publish_capture=lambda **state: None, capture_status={},
+                                     consume_photo_request=lambda episode: {"id": "photo"} if calls == [] else None,
+                                     finish_photo=lambda **result: calls.append("photo finished"))
+    flight.group2_capture = SimpleNamespace(capture=lambda **frame: calls.append(
+        ("capture", "manual" if frame.get("manual") else "automatic", frame["step"])) or {"step": frame["step"]})
+    flight.source_export = SimpleNamespace(add_frame=lambda record: calls.append(("export", record["step"])))
+    flight.region_flow = SimpleNamespace(before_step=lambda episode, step: calls.append(("flow", step)))
+    flight.automatic_capture = flight.photo_available = True
+    flight.on_step_start(1, 1013, 49)                  # a manual photo between cadence frames
+    flight.on_step_start(1, 1013, 50)
+    assert calls == [("capture", "manual", 49), "photo finished", ("flow", 49),
+                     ("capture", "automatic", 50), ("export", 50), ("flow", 50)]

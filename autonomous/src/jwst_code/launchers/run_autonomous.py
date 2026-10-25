@@ -237,10 +237,17 @@ def main() -> int:
 
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
+    if args.group2_source_export and not args.exit_after_flight:
+        parser.error("--group2-source-export requires --exit-after-flight")
     # Resolve dashboard overrides and validate the selected policy before creating the application.
     try:
         run_config = prepare_run_arguments(args)
         _resolve_flight_device(args)
+        if args.group2_source_export:
+            # Segmentation collection refuses in seconds what the exporter would refuse only after Kit started.
+            from G2_benchmark.capture.flight_export import require_export_settings
+
+            require_export_settings(args, run_config)
         _prepare_isaac_runtime(args)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -256,7 +263,7 @@ def main() -> int:
     exit_code, failure = 0, None
     try:
         interactive = bool(run_config and run_config["stream"] and not args.require_green and not args.experiment_plan
-                           and not args.bc_dataset_dir)
+                           and not args.bc_dataset_dir and not args.exit_after_flight)
         if interactive:
             from interface.isaac.isaac_simulation_adapter import run_interactive_session
             from interface.isaac.isaac_simulation_adapter import _configure_output_paths
@@ -499,6 +506,13 @@ def build_parser() -> argparse.ArgumentParser:
             "without this option keeps the legacy layout."
         ),
     )
+    # Segmentation collection jobs (G2_benchmark/capture/collect_flight.py); off by default, no run-config field.
+    parser.add_argument("--exit-after-flight", action="store_true",
+                        help="Run the configured episodes once and close Isaac, also in a visualized run "
+                             "(no reusable session, no manual controls).")
+    parser.add_argument("--group2-source-export", default="", metavar="DIR",
+                        help="Write the scene, lights and per-frame rows of automatic Option B frames to "
+                             "DIR/<capture run>; requires --exit-after-flight.")
     return parser
 
 
