@@ -565,3 +565,12 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 /* ---- the fine-tuned series: an outlined bar, no new colour ---- */
 svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
 .legend i.ft,.readbox i.ft{background:none;border:1.5px solid var(--fg)}
+
+/* ---- "What we need" rests folded: label, one-liner, planned lead and one toggle ---- */
+.callout.decide .commit.lead{margin-bottom:.2rem}
+.callout.decide .needtoggle{margin-top:.55rem;font-weight:400}
+.callout.decide .needtoggle .clicky{border-color:color-mix(in srgb,var(--decide) 55%,var(--line))}
+.callout.decide .needtoggle .clicky:hover{border-color:var(--decide);color:var(--decide)}
+.callout.decide .needtoggle .clicky::before{content:"+ ";font-weight:700}
+.callout.decide .needtoggle .clicky[aria-expanded=true]::before{content:"− "}
+.callout.decide ol.cq{margin-top:.6rem}

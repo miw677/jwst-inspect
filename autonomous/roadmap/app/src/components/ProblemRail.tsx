@@ -15,6 +15,7 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
   type Ans = "yes" | "no" | "a" | "masks" | "b" | "g2" | "ppo" | "none";
   const [answers, setAnswers] = useState<Record<number, Ans>>(() => load("g3-roadmap-answers", {}));
   const [copied, setCopied] = useState(false);
+  const [needOpen, setNeedOpen] = useState(false); // the "What we need" box rests folded: label, one-liner and the planned lead
   const answer = (k: number, v: Ans) => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
   const choices = (q: string): [Ans, string][] =>
     /next closed-loop step/i.test(q) ? [["masks", "Masks in the loop"], ["a", "Straight to Option A"], ["none", "Neither yet"]]
@@ -56,15 +57,21 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
           const next = problem.rest[j]; const qs = next && next.kind === "list" ? next.items : null;
           const plainQ = (k: number) => qs ? qs[k].tokens.map((x) => ("v" in x ? x.v : "")).join("") : "";
           const answered = qs ? qs.filter((_, k) => answers[k]).length : 0;
-          return (<div className="callout decide" key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
-            {between.map((tk, k) => <p className="commit" key={k}><Inline tokens={tk} /></p>)}
-            {qs && <ol className="cq">{qs.map((q, k) => (
+          // Folded by default. The first bold sentence of the first commitment paragraph is the lead and stays visible.
+          const first = between[0] ?? []; const lead = first[0] && first[0].t === "strong" ? first[0] : null;
+          const paras: Token[][] = lead ? [first.slice(1), ...between.slice(1)] : between;
+          const toggle = needOpen ? "Hide the reasons and the questions" : `Show the reasons${qs ? ` and the ${qs.length} questions` : ""}${answered > 0 ? ` (${answered} of ${qs!.length} answered)` : ""}`;
+          return (<div className={`callout decide${needOpen ? "" : " folded"}`} key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
+            {lead && <p className="commit lead"><Inline tokens={[lead]} />{needOpen && <Inline tokens={paras[0]} />}</p>}
+            {needOpen && paras.map((tk, k) => (lead && k === 0) || tk.length === 0 ? null : <p className="commit" key={k}><Inline tokens={tk} /></p>)}
+            <div className="needtoggle"><button type="button" className="clicky" aria-expanded={needOpen} onClick={() => setNeedOpen(!needOpen)}>{toggle}</button></div>
+            {needOpen && qs && <ol className="cq">{qs.map((q, k) => (
               <li key={k}><div className="qtext"><Inline tokens={q.tokens} /></div>
                 <div className={`yn${choices(plainQ(k)).length > 2 ? " wide" : ""}`} role="group" aria-label={`Your answer to question ${k + 1}`}>
                   {choices(plainQ(k)).map(([v, label]) => (
                     <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v)}>{label}</button>))}
                 </div></li>))}</ol>}
-            {qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
+            {needOpen && qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
               <button type="button" className="clicky" onClick={() => copyText(qs.map((_, k) => { const a = answers[k]; const label = choices(plainQ(k)).find(([v]) => v === a)?.[1]; return `Q${k + 1} (${plainQ(k).slice(0, 60).trim()}…): ${label ? label.toLowerCase() : "no answer"}`; }).join("\n")).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy my answers for the group chat"}</button></div>)}
           </div></div>);
         }
