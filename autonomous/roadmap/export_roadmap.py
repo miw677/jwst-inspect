@@ -318,7 +318,36 @@ def export_scores(data_dir):
     readings.sort(key=lambda r: (r["date"], r["record"]))
     return {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "release": release["release_id"], "checkpoint": RECOMMENDED,
             "classes": list(CLASSES), "core": list(CORE), "testCore": round(test["mIoU_core"], 4), "testPerClass": {c: test["per_class_IoU"].get(c) for c in CLASSES},
-            "latest": readings[-1] if readings else None, "previous": readings[-2] if len(readings) > 1 else None, "readings": readings}
+            "latest": readings[-1] if readings else None, "previous": readings[-2] if len(readings) > 1 else None, "readings": readings,
+            "finetuned": export_finetuned(data_dir)}
+
+FINETUNE_CSV = "g3_finetune_comparison_20261024.csv"   # copy of /data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv (G2_benchmark, 2026-10-24)
+FINETUNE_MODEL = "deeplabv3plus"
+
+def export_finetuned(data_dir):
+    """The team's fine-tuned model scored on Group 2's 1,100 Option B pairs: core and 8-class mIoU per renderer, the unseen-view subset, and per-class IoU."""
+    import csv
+    path = Path(data_dir) / FINETUNE_CSV
+    if not path.exists(): return None
+    rows = list(csv.DictReader(path.open()))
+    def pick(model, variant, mode, eval_set, renderer, subset):
+        for r in rows:
+            if (r["model"], r["variant"], r["input_mode"], r["eval_set"], r["renderer"], r["subset"], r["mask_scope"]) == (model, variant, mode, eval_set, renderer, subset, "own"):
+                return r
+        return None
+    ft = {k: pick(FINETUNE_MODEL, "best", "native", "optionb", k, "all") for k in ("rt", "pt")}
+    un = {k: pick(FINETUNE_MODEL, "best", "native", "optionb", k, "unseen") for k in ("rt", "pt")}
+    orig = {k: pick("a0_original", "deeplabv3_r50_s1", "g2_squash", "optionb", k, "all") for k in ("rt", "pt")}
+    test = pick(FINETUNE_MODEL, "best", "native", "test", "all", "all")
+    if not all(ft.values()): return None
+    f = lambda r, k: round(float(r[k]), 4) if r and r.get(k) else None
+    return {"model": "DeepLabV3+", "package": "G2_benchmark", "date": "2026-10-24",
+            "source": "/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv",
+            "captures": int(ft["rt"]["n_frames"]), "unseenCaptures": int(un["rt"]["n_frames"]) if un["rt"] else None,
+            "rt": f(ft["rt"], "mIoU_core"), "pt": f(ft["pt"], "mIoU_core"), "eightRt": f(ft["rt"], "mIoU_8class"), "eightPt": f(ft["pt"], "mIoU_8class"),
+            "unseenRt": f(un["rt"], "mIoU_core"), "unseenPt": f(un["pt"], "mIoU_core"), "test": f(test, "mIoU_core"),
+            "originalRt": f(orig["rt"], "mIoU_core"), "originalPt": f(orig["pt"], "mIoU_core"),
+            "perClass": {c: {"rt": f(ft["rt"], f"IoU_{c}"), "pt": f(ft["pt"], f"IoU_{c}")} for c in CLASSES}}
 
 def export_live():
     return {"generated": None, "note": "Written by the publisher job on the workstation; until then the page shows nothing live.",

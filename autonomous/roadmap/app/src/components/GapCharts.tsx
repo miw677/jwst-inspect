@@ -82,21 +82,22 @@ const labelled = (blocks: Block[], label: string): Token[] | null => { const b =
 export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
   const [termsOpen, setTermsOpen] = useState(false);
   const latest = scores.latest; if (!latest) return null;
-  const perClass: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.perClass[c]?.rt ?? 0, cls: "rt" }, { v: latest.perClass[c]?.pt ?? 0, cls: "pt" }], marker: scores.testPerClass[c] ?? null }));
+  const ft = scores.finetuned ?? null;
+  const perClass: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.perClass[c]?.rt ?? 0, cls: "rt" }, { v: latest.perClass[c]?.pt ?? 0, cls: "pt" }, ...(ft ? [{ v: ft.perClass[c]?.rt ?? 0, cls: "ft" }] : [])], marker: scores.testPerClass[c] ?? null }));
   const dark: Row[] = scores.classes.map((c) => ({ label: c, vals: [{ v: latest.dark[c]?.rt ?? 0, cls: "rt" }, { v: latest.dark[c]?.pt ?? 0, cls: "pt" }], marker: null }));
   const gaps: Row[] = latest.models.map((m) => ({ label: m.name.replace("_", " "), vals: [{ v: m.pt - m.rt, cls: "pt" }], marker: null }));
   const ptMinusRt = latest.models.map((m) => m.pt - m.rt); const lo = Math.min(...ptMinusRt), hi = Math.max(...ptMinusRt);
   const notes: Note[] = [
     { rows: ["mirror", "sunshield"], lines: ["about half of their", "own test score"] },
-    { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ["never recognised:", "the bus side"] },
+    { rows: ["bus", "solar_array", "antenna", "sensor"], lines: ft ? ["bus side: never by Group 2's,", `${(ft.perClass.bus?.rt ?? 0).toFixed(2)} fine-tuned`] : ["never recognised:", "the bus side"] },
     { rows: ["mli"], lines: [`path-traced +${fmt(lo)} to +${fmt(hi)}`, "on every checkpoint"] },
   ];
   const headline = labelled(text, "Headline"), meaning = labelled(text, "What it means"), why = labelled(text, "Why the fast render scores lower"), ppo = labelled(text, "The PPO report saw the same thing");
   const termsTitle = "Terms: the two renders and the R2P question";
   const slides: Slide[] = [
     { key: "recognition", title: "How often each component is recognised in our views",
-      caption: "Score per component, 0 to 1, for the recommended checkpoint on our 1,100 flight views. The dashed marker is the same recogniser on Group 2's own test images; the distance from bar to marker is the transfer gap.",
-      chart: <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "rasterized (fast render, real-time RTX), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, { label: "same recogniser on their own test images", cls: "marker" }]} /> },
+      caption: ft ? `Score per component, 0 to 1, on our 1,100 flight views: Group 2's recommended checkpoint (filled bars) and the team's ${ft.model} fine-tuned on our views (outlined bar, fast render). The dashed marker is Group 2's recogniser on its own test images; bar to marker is the transfer gap, filled to outlined is what training on our views recovers.` : "Score per component, 0 to 1, for the recommended checkpoint on our 1,100 flight views. The dashed marker is the same recogniser on Group 2's own test images; the distance from bar to marker is the transfer gap.",
+      chart: <Bars rows={perClass} bold={scores.core} notes={notes} legend={[{ label: "rasterized (fast render, real-time RTX), our views", cls: "rt" }, { label: "path-traced render (128 spp), our views", cls: "pt" }, ...(ft ? [{ label: `${ft.model} fine-tuned on our views (fast render)`, cls: "ft" }] : []), { label: "same recogniser on their own test images", cls: "marker" }]} /> },
     { key: "dark", title: "Why the fast render scores lower: nearly-black pixels",
       caption: "Share of labelled pixels that are nearly black (max RGB below 12 of 255) in our captures, per component and renderer. A black pixel carries no information for the recogniser.",
       chart: <Bars rows={dark} maxv={0.5} pct bold={scores.core} legend={[{ label: "rasterized (fast render)", cls: "rt" }, { label: "path-traced", cls: "pt" }]} />,
@@ -116,6 +117,7 @@ export function GapCharts({ scores, text }: { scores: Scores; text: Block[] }) {
             <li><i className="rt" />Orange: our flight views in the rasterized (fast) render.</li>
             <li><i className="pt" />Blue: the same views in the path-traced render.</li>
             <li><i className="marker" />Dashed: the same recogniser on Group 2's own test images.</li>
+            {ft && <li><i className="ft" />Outlined: the team's {ft.model} fine-tuned on our own views, from the benchmark package on main; "unseen" views are at least 2 m or 10 degrees from any view it trained on.</li>}
             <li>A 0.00 bar is a real reading, not missing data: that component was never recognised in any of our 1,100 views.</li>
             <li>Use the arrows, the dots or the ← → keys to move between the three charts.</li>
           </ul>

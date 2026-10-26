@@ -39,6 +39,9 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
     { key: "test", label: "Their own test images", val: scores.testCore, sub: `release ${scores.release}`, tail: <span className="delta ref">the bar to reach</span> },
     { key: "rt", label: "Our flight views · rasterized (fast render)", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
     { key: "pt", label: "Our flight views · path-traced render", val: latest.pt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.pt, "pt") },
+    ...(scores.finetuned ? [{ key: "ft", label: "Our flight views · fine-tuned on our views", val: scores.finetuned.rt,
+      sub: `${scores.finetuned.model} (${scores.finetuned.package}) · ${scores.finetuned.captures.toLocaleString()} captures · fast ${scores.finetuned.rt.toFixed(2)} · path-traced ${scores.finetuned.pt.toFixed(2)} · ${scores.finetuned.date}`,
+      tail: <span className="delta ref">{scores.finetuned.unseenRt != null ? `unseen views ${Math.min(scores.finetuned.unseenRt, scores.finetuned.unseenPt ?? 1).toFixed(2)}` : "trained on our views"}</span> }] : []),
   ];
   return (
     <section id="score">

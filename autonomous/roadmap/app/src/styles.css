@@ -561,3 +561,7 @@ ol.loopring{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:aut
 
 /* ---- the commitment line inside the decision box ---- */
 .callout.decide .commit{font-size:1rem;font-weight:400;line-height:1.5;margin:.6rem 0 .3rem;padding:.55rem .8rem;border-left:3px solid var(--decide);background:color-mix(in srgb,var(--decide) 9%,transparent);border-radius:0 8px 8px 0}
+
+/* ---- the fine-tuned series: an outlined bar, no new colour ---- */
+svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
+.legend i.ft,.readbox i.ft{background:none;border:1.5px solid var(--fg)}

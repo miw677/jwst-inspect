@@ -36,6 +36,12 @@ export interface Reading {
 export interface Scores {
   generated: string; release: string; checkpoint: string; classes: string[]; core: string[]; testCore: number;
   testPerClass: Record<string, number | null>; latest: Reading | null; previous: Reading | null; readings: Reading[];
+  finetuned?: FineTuned | null;
+}
+export interface FineTuned {
+  model: string; package: string; date: string; source: string; captures: number; unseenCaptures: number | null;
+  rt: number; pt: number; eightRt: number | null; eightPt: number | null; unseenRt: number | null; unseenPt: number | null; test: number | null;
+  originalRt: number | null; originalPt: number | null; perClass: Record<string, { rt: number | null; pt: number | null }>;
 }
 export interface Live {
   generated: string | null; note?: string; phase4?: unknown; queue: { id: string; name: string; state: string; time?: string }[];
