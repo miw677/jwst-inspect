@@ -202,9 +202,26 @@ def card_model(card, stage_num):
     unblocks = sorted(set(re.findall(r"\b(\d\.\d)\b", " ".join(s for s in states if s.lower().startswith("blocks")))))
     unblocks_stage = [int(n) for n in re.findall(r"blocks every Stage (\d)", " ".join(states))]
     groups = [g for g, pat in (("g1", "Group 1"), ("g2", "Group 2")) if pat in raw or pat in title]
+    # "done <date>" at the start of a state clears the card; "next up" is the priority mark; the evidence is the card's first path.
+    done = next((m.group(1) for s in states for m in [re.match(r"^done\s+(\d{4}-\d{2}-\d{2})", s, re.I)] if m), None)
+    nxt = any(s.strip().lower() == "next up" for s in states)
+    body = blocks(card["lines"])
     return {"id": cid, "title": tokens(title), "titleText": plain(title), "states": [tokens(s) for s in states], "state": state_class(states),
             "gist": gist, "deps": deps, "unblocks": unblocks, "unblocksStage": unblocks_stage, "groups": groups, "stage": stage_num,
-            "body": blocks(card["lines"]), "searchText": plain(title + " " + raw).lower()}
+            "body": body, "searchText": plain(title + " " + raw).lower(), "done": done, "next": nxt, "evidence": first_path(body)}
+
+def first_path(node):
+    """The first path token inside a block tree, or None."""
+    if isinstance(node, dict):
+        if node.get("t") == "path": return node
+        for v in node.values():
+            hit = first_path(v)
+            if hit: return hit
+    elif isinstance(node, list):
+        for v in node:
+            hit = first_path(v)
+            if hit: return hit
+    return None
 
 def blame_dates(md_path):
     """Per line: the author date of the commit that last touched it, from git blame. None when not in a repository."""

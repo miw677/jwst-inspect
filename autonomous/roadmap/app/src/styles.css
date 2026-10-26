@@ -580,3 +580,23 @@ svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
 .slabel .spics{letter-spacing:.06em}
 .smean{font-size:.88rem;color:var(--fg);margin-top:.5rem;line-height:1.35}
 .smean + .ssub{margin-top:.3rem}
+
+/* ---- cleared cards: stamp in the stage's tier colour, struck title, one line, at the end of the stage ---- */
+.card.cleared{opacity:.82}
+.card.cleared>.crow{padding:.55rem 1rem;grid-template-areas:"id title open" "id gist open"}
+.card.cleared .ctitle{font-weight:500;text-decoration:line-through;text-decoration-color:var(--tc,var(--accent));text-decoration-thickness:2px}
+.card.cleared .gist.cleared{white-space:normal;overflow:visible;text-overflow:clip;color:var(--muted)}
+.stamp{display:inline-block;margin-left:.55rem;padding:.02rem .45rem;border:2px solid var(--tc,var(--accent));color:var(--tc,var(--accent));border-radius:4px;font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;vertical-align:.12em;transform:rotate(-4deg);opacity:.95}
+@keyframes stampin{0%{transform:rotate(-16deg) scale(2.2);opacity:0}55%{transform:rotate(-3deg) scale(.94);opacity:1}100%{transform:rotate(-4deg) scale(1);opacity:.95}}
+.card.fresh .stamp{animation:stampin .7s cubic-bezier(.2,.9,.3,1.25) both}
+.card.fresh{animation:clearglow 1.6s ease-out both}
+@keyframes clearglow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--tc,var(--accent)) 60%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+@media (prefers-reduced-motion:reduce){.card.fresh .stamp,.card.fresh{animation:none}}
+/* stage progress from cleared cards */
+.stageprog{display:flex;align-items:center;gap:.6rem;margin:.1rem 0 .7rem}
+.stageprog .bar{flex:0 1 18rem;height:5px;background:var(--grid);border-radius:3px;overflow:hidden}
+.stageprog .bar span{display:block;height:100%;background:var(--tc,var(--accent));transition:width 1s ease}
+.stageprog .small{color:var(--muted)}
+/* the priority mark */
+.badge.next{color:var(--fg);background:transparent;border:1px solid var(--fg)}
+.badge.next::before{content:"→ "}

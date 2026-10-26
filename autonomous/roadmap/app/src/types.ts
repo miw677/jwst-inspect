@@ -19,6 +19,7 @@ export interface Card {
   id: string; title: Token[]; titleText: string; states: Token[][]; state: CardState; gist: string;
   deps: string[]; unblocks: string[]; unblocksStage: number[]; groups: string[]; stage: number; body: Block[]; searchText: string;
   changed: string | null; added: string | null;
+  done: string | null; next: boolean; evidence: Token | null;
 }
 export type Tier = "gray" | "white" | "green" | "blue" | "purple" | "orange";
 export interface Stage { num: number; title: Token[]; short: string; hue: number; tier: Tier; qas: { q: string; tokens: Token[]; blocks?: Block[] }[]; solid: Block[]; cards: Card[] }
