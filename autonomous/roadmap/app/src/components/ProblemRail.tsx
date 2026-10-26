@@ -17,8 +17,8 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
   const [copied, setCopied] = useState(false);
   const answer = (k: number, v: Ans) => { const next = { ...answers }; if (next[k] === v) delete next[k]; else next[k] = v; setAnswers(next); store("g3-roadmap-answers", next); };
   const choices = (q: string): [Ans, string][] =>
-    /route do we wire first/i.test(q) ? [["masks", "Masks in the loop"], ["a", "Position from the camera"], ["none", "Neither yet"]]
-    : /who builds/i.test(q) ? [["g2", "Yes, Group 2 trains it"], ["ppo", "Yes, our PPO work"], ["no", "No"]]
+    /next closed-loop step/i.test(q) ? [["masks", "Masks in the loop"], ["a", "Straight to Option A"], ["none", "Neither yet"]]
+    : /who builds/i.test(q) ? [["g2", "Group 2 trains it"], ["ppo", "Our PPO work"], ["none", "Decide later"]]
     : [["yes", "Yes"], ["no", "No"]];
   const step = problem.steps.find((s) => s.n === open);
   // Blocks that a labelled paragraph swallows: the unlabelled paragraphs after it and the first list.
