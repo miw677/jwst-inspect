@@ -328,7 +328,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
 
 
 def effective_conditions(arm_root, outputs: dict) -> dict:
-    """We normalize one arm's manifest.json with base.normalize_manifest under its arm root, its status.json run id and its capture-stream folder, and return it with the sha256 of its canonical JSON, the value a pair_manifest effective_conditions_sha256 cell carries."""
+    """We normalize one arm's manifest.json with base.normalize_manifest under its arm root, its status.json run id, its capture-stream folder and the Kit cache slot its launcher.argv.json records, and return it with the sha256 of its canonical JSON, the value a pair_manifest effective_conditions_sha256 cell carries."""
     manifest_path = outputs.get("manifest")
     if manifest_path is None:
         raise FileNotFoundError(f"effective_conditions: no {base.MANIFEST_FILE} for arm root {arm_root}; output map found {outputs.get('found', {}).get('manifest')} under {outputs.get('metrics')}; notes {outputs.get('notes')}")
@@ -339,9 +339,10 @@ def effective_conditions(arm_root, outputs: dict) -> dict:
     if not isinstance(manifest, dict):
         raise ValueError(f"effective_conditions: {manifest_path} holds {type(manifest).__name__}, expected an object")
     stream = outputs["capture_stream"].name if outputs.get("capture_stream") is not None else ""
-    normalized = base.normalize_manifest(manifest, Path(arm_root), run_id, stream)
+    slot = arms.recorded_kit_cache_slot(Path(arm_root))
+    normalized = base.normalize_manifest(manifest, Path(arm_root), run_id, stream, slot)
     digest = hashlib.sha256(streams.canonical_json(normalized).encode("utf-8")).hexdigest()
-    return {"manifest_path": Path(manifest_path), "run_id": run_id, "capture_stream": stream, "normalized": normalized, "sha256": digest}
+    return {"manifest_path": Path(manifest_path), "run_id": run_id, "capture_stream": stream, "kit_cache_slot": slot, "normalized": normalized, "sha256": digest}
 
 
 def manifest_differences(left, right, prefix: str = "") -> list[tuple]:

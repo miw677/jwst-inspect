@@ -456,6 +456,30 @@ def test_effective_conditions_of_the_v1_arms_agree(v1_arm_roots):
     assert found[arm_a]["sha256"] == found[arm_b]["sha256"]
 
 
+def test_effective_conditions_of_isolated_kit_cache_workers_agree(v13_isolated_attempt):
+    # job 26469 flew its two arms on two workers with their own Kit cache slots, which the base writes into kit_args and kit_portable_root; with the slot a token the manifests agree
+    plan = cli.load_attempt(v13_isolated_attempt)
+    pair = plan["pairs"][0]
+    found, raw = {}, {}
+    for arm in pair["arms"]:
+        arm_root = Path(arm["arm_root"])
+        outputs = base.output_map(_source_metrics(arm_root))
+        found[arm["arm"]] = validate.effective_conditions(arm_root, outputs)
+        raw[arm["arm"]] = json.loads(found[arm["arm"]]["manifest_path"].read_text(encoding="utf-8"))
+        assert Path(found[arm["arm"]]["kit_cache_slot"]).name.startswith(base.KIT_CACHE_SLOT_PREFIX)
+    arm_a, arm_b = pairs.ARMS
+    assert found[arm_a]["kit_cache_slot"] != found[arm_b]["kit_cache_slot"]
+    assert validate.manifest_differences(found[arm_a]["normalized"], found[arm_b]["normalized"]) == []
+    assert found[arm_a]["sha256"] == found[arm_b]["sha256"]
+    # without the slot token the same two manifests differ in exactly the slot-bearing keys
+    untokenized = {}
+    for arm in pair["arms"]:
+        outputs = base.output_map(_source_metrics(Path(arm["arm_root"])))
+        untokenized[arm["arm"]] = base.normalize_manifest(raw[arm["arm"]], Path(arm["arm_root"]), outputs["run_id"], found[arm["arm"]]["capture_stream"])
+    differing = [key for key, _, _ in validate.manifest_differences(untokenized[arm_a], untokenized[arm_b])]
+    assert differing == ["arguments.kit_args", "runtime.kit_portable_root"], differing
+
+
 def test_matching_start_names_every_route_difference_of_real_v11_manifests(probe_arm_roots, tmp_path):
     # the livestream and headless_cameras arms of one v1.1 pair differ in stream, capture and launch arguments, and every such key is named with both values
     inputs = validate.AttemptInputs(tmp_path)

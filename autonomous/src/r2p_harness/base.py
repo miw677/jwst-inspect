@@ -247,7 +247,7 @@ CAPTURE_RENDER_PATTERNS = {
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
 VOLATILE_TELEMETRY_COLUMNS = ()
-NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>"}
+NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_slot": "<kit_cache_slot>"}
 # O autonomous/evaluation/recorder.py:527 / N autonomous/evaluation/recorder.py:583: the manifest key holding the resolved run config that apply_to_args returns
 MANIFEST_CONFIG_KEY = "config"
 # manifest fields the harness reads by name, each a key path; absent on a base that does not write it
@@ -958,8 +958,8 @@ def close_session(base_root, metrics_dir, env: dict, log_path) -> dict:
     return record
 
 
-def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) -> dict:
-    """We replace the arm root, run id and capture-stream folder name with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
+def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str, kit_cache_slot=None) -> dict:
+    """We replace the arm root, run id, capture-stream folder name and the worker's Kit cache slot with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"normalize_manifest for arm root {arm_root}: run_id detected {run_id!r}, expected the non-empty run id from the arm's status.json")
     root = Path(arm_root)
@@ -969,6 +969,10 @@ def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) 
         # the harness arm layout is <arm_root>/run/<run_id>/metrics, so the third ancestor of out_dir is the arm root the launcher recorded before any move
         roots.add(str(Path(out_dir).parent.parent.parent))
     replacements = [(value, NORMALIZE_TOKENS["arm_root"]) for value in sorted(roots, key=len, reverse=True) if value]
+    if kit_cache_slot:
+        # concurrent workers each hold their own Kit cache slot, which the base records as kit_portable_root and in kit_args; the slot is where Kit caches shaders, not a flight condition
+        slots = {str(Path(kit_cache_slot)), str(Path(kit_cache_slot).resolve())}
+        replacements.extend((value, NORMALIZE_TOKENS["kit_cache_slot"]) for value in sorted(slots, key=len, reverse=True))
     replacements.append((run_id, NORMALIZE_TOKENS["run_id"]))
     if stream_name:
         replacements.append((stream_name, NORMALIZE_TOKENS["capture_stream"]))

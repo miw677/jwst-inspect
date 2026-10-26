@@ -253,16 +253,21 @@ def test_ecc_remap_flags_rule_the_card_out_before_launch_and_after_the_run():
 
 
 def test_ecc_snapshot_records_a_failed_read_without_raising(driver_table):
-    # outside a grant the card is closed to this session, so the snapshot names the failure instead of raising; inside a grant it reads every field of the pinned card
+    # a session without a GPU grant (a login shell, or a job on the cpu partition, which has a job id but no device) cannot open any card, so the snapshot names the failure instead of raising; inside a grant it reads every field of the granted card
     if shutil.which("nvidia-smi") is None:
         pytest.skip("nvidia-smi not on PATH")
-    uuid = driver_table[sorted(driver_table)[0]]["uuid"]
+    grant = {name: os.environ.get(name) for name in slurm.BUDGET_ENV if os.environ.get(name)}
+    if grant:
+        uuid = slurm.granted_gpu(slurm.query_gpus(), os.environ.get("CUDA_VISIBLE_DEVICES"))[0]["uuid"]
+    else:
+        uuid = driver_table[sorted(driver_table)[0]]["uuid"]
     snapshot = slurm.ecc_snapshot(uuid)
     assert snapshot["requested_uuid"] == uuid and snapshot["read_utc"]
-    if snapshot["error"] is None:
+    if grant:
+        assert snapshot["error"] is None, (grant, snapshot["error"])
         assert snapshot["uuid"] == uuid and all(isinstance(snapshot[key], int) for key in slurm.ECC_COUNT_KEYS)
     else:
-        assert os.environ.get("SLURM_JOB_ID") is None and all(snapshot[key] is None for key in slurm.ECC_COUNT_KEYS)
+        assert snapshot["error"] is not None and all(snapshot[key] is None for key in slurm.ECC_COUNT_KEYS), (os.environ.get("SLURM_JOB_ID"), snapshot)
         assert slurm.ecc_problems(snapshot, snapshot, "login")[0].startswith("login: the ECC snapshot at start is unreadable: ")
 
 

@@ -294,6 +294,20 @@ def recorded_base_root(arm_root: Path):
     return root
 
 
+def recorded_kit_cache_slot(arm_root: Path):
+    """We return the Kit cache slot a concurrent worker gave the arm, read from its launcher.argv.json, and None for an arm flown on the base's own cache."""
+    path = Path(arm_root) / ARGV_NAME
+    if not path.is_file():
+        return None
+    doc = _read_json(path)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path} is not a readable JSON object, detected {type(doc).__name__}; expected the argv record write_argv leaves before a launch")
+    env_subset = doc.get("env_subset")
+    worker_env = env_subset.get("worker_env") if isinstance(env_subset, dict) else None
+    slot = worker_env.get(base.KIT_CACHE_ENV) if isinstance(worker_env, dict) else None
+    return slot if isinstance(slot, str) and slot else None
+
+
 def probed_save_intervals(base_root=None) -> dict:
     """We ask a base, the configured one when BASE_ROOT is None, for its storage save intervals through the profile probe, once per base root, for callers that hold no plan."""
     root = base.resolve_base_root() if base_root is None else (base_root if isinstance(base_root, base.BaseRoot) else base.base_root_from(base_root, base.SOURCE_KNOB))
