@@ -38,6 +38,8 @@ NATIVE_DIAGNOSTICS = {
     "bc_dataset_dir", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
     "group2_save_mode", "group2_storage_root", "group2_retention_root", "u2_handoff_root", "u2_context",
     "require_green", "control_dir",
+    # Segmentation collection jobs only (G2_benchmark/capture/collect_flight.py).
+    "exit_after_flight", "group2_source_export",
 }
 RESULT_OPERATIONS = {
     "list", "capabilities", "import_artifact", "learning_log", "playback", "telemetry", "archives", "images", "artifact",

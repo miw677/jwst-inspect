@@ -1728,6 +1728,21 @@ The folder layout, the dataset roles, the two pose conventions and the conversio
 [Group 2 deliveries](interface/group2/GROUP2_DELIVERIES.md), which also tells Group 2's own accounts how to run the export and the capture
 from the shared clone ("Run it yourself").
 
+## Segmentation capture flights
+
+`G2_benchmark/sbatch/capture_flight.sbatch` flies one Scripted JWST collection flight per Slurm job and publishes its
+capture source; usage, the step budget, the A/B check and the per-source QA are in `G2_benchmark/README.md`
+("Collection flights"). It starts `launchers/run_autonomous.py` with two launcher-only flags, which the Dashboard and
+`run_cli` do not offer (no run-config field; both off by default):
+
+- `--exit-after-flight`: a visualized run (`--livestream 2 --viz kit`) flies its configured episodes once and closes
+  Isaac, with no reusable session and no manual controls, as a gate run (`--require-green`) does.
+- `--group2-source-export DIR` (requires `--exit-after-flight`): after each automatic Option B frame, append the
+  capture source rows to `DIR/<capture run>/`; the first frame also writes the flattened scene and the lights, tone and
+  exposure manifest. Refused in seconds, before Kit starts, unless capture is on and archived, Option B, JWST,
+  Scripted, one episode, `--run-id` set and `--group2-storage-root <captures>/raw/<run id>/captures` with no retention
+  root.
+
 ## One-shot photos and automatic image folders
 
 In a running camera-enabled flight, click **Take photo · RT / PT** in the Dashboard imaging section or

@@ -6,6 +6,36 @@ Qualification uses the same reports/runs/logs/tmp folders and preserves team pub
 Normal task/history storage remains in `interface/task_storage.py`. Usage and overrides: HOW_TO_USE.
 
 
+## Segmentation capture flights (G2_benchmark, Temu branch) — 2026-10-23
+
+One Slurm job per collection flight: `G2_benchmark/sbatch/capture_flight.sbatch` runs
+`G2_benchmark/capture/collect_flight.py` (request and step-budget checks, the region flow handed over through
+`interface/isaac/region_flow_driver.py`, Kit cache slot reservation, port lease, stop on flow completion or a Slurm
+signal, startup, frame and close watchdogs, per-flight checks, publication into captures/sources by one rename, the
+collection record). The flight itself is ordinary
+`launchers/run_autonomous.py` with two launcher-only flags, `--exit-after-flight` and `--group2-source-export`; the
+hook is in `interface/isaac/isaac_simulation_adapter.py` (`_IsaacFlightRun.prepare`, `on_step_start`) and writes
+through `G2_benchmark/capture/flight_export.py`, which also owns the tone keys, camera exposure attributes, USD JSON
+values, render-product records and the L0 lighting hash that `G2_benchmark/raster/rtx_calibration.py` and
+`G2_benchmark/capture/check_source.py` (CPU QA of one source) import. `G2_benchmark/capture/source_index.py`
+(`index_source`) is the index contract both the wrapper and the full index use. Usage: `G2_benchmark/README.md`
+("Collection flights"); the Temu-only lines in shared files and the Factory note: `G2_benchmark/VENDORED.md`. Tests:
+`tests/G2_benchmark/test_flight_export.py`, `tests/G2_benchmark/test_collect_flight.py`,
+`tests/G2_benchmark/test_check_source.py` with `tests/G2_benchmark/capture_fixtures.py` and the golden L0 fixture
+`tests/G2_benchmark/data/l0_lighting_capture_727a.json`.
+
+## Segmentation training and scoring (G2_benchmark, Temu branch) — 2026-10-23
+
+- Train or score the segmentation models: `G2_benchmark/training/train.py`, `G2_benchmark/eval/score.py`.
+- Build a dataset or split spec: `G2_benchmark/dataset/build.py`. Read the rows.csv format in
+  `G2_benchmark/dataset/tables.py`.
+- Class policy and the ignore rules: `G2_benchmark/models/taxonomy.py`. Preprocessing: `G2_benchmark/models/infer.py`.
+- Group 2 checkpoints and our checkpoint format: `G2_benchmark/models/checkpoints.py`.
+- The before/after table: `G2_benchmark/eval/compare.py`. The check against job 22900:
+  `G2_benchmark/eval/check_22900.py`.
+- Fixtures for these tests: `tests/G2_benchmark/dataset_fixtures.py`.
+
+
 ## Qualification and the Group 2 path — 2026-10-19
 
 Merged between 2026-10-16 and 2026-10-19 (`3ad89ae` to `8f0e083`). The baseline the tool compares against is
