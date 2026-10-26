@@ -234,7 +234,7 @@ PYTHONDONTWRITEBYTECODE=1 $PY -m pytest -q -p no:cacheprovider r2p_harness/tests
 R2P_TEST_OLD_BASE_ROOT=<GitLab clone>/autonomous/src/jwst_code PYTHONDONTWRITEBYTECODE=1 $PY -m pytest -q -p no:cacheprovider r2p_harness/tests
 ```
 
-Both runs pass with no failure and no skip for a missing base before any GPU run on a changed harness; with `R2P_TEST_OLD_BASE_ROOT` naming a checkout of `e62cbf7` whose Git LFS files are materialized, the suite on the `cpu` partition gave 553 passed and three named skips (no runtime inventory on the GitLab base twice, and the drift case that needs a GitLab plan) in Slurm job 26521 on 2026-10-26; a checkout made with `GIT_LFS_SKIP_SMUDGE` fails the GitLab lane on its LFS pointers by design.
+Both runs pass with no failure and no skip for a missing base before any GPU run on a changed harness; with `R2P_TEST_OLD_BASE_ROOT` naming a checkout of `e62cbf7` whose Git LFS files are materialized, the suite on the `cpu` partition gave 557 passed and three named skips (no runtime inventory on the GitLab base twice, and the drift case that needs a GitLab plan) on 2026-10-26 under both interpreters this README names, Slurm job 26609 with the Isaac Lab Python 3.12.3 and job 26610 with `jwst-dt` Python 3.11.15; a checkout made with `GIT_LFS_SKIP_SMUDGE` fails the GitLab lane on its LFS pointers by design.
 
 ## 11. Coding Rules For This Package
 
