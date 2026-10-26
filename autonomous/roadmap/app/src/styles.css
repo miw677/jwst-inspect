@@ -574,3 +574,9 @@ svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
 .callout.decide .needtoggle .clicky::before{content:"+ ";font-weight:700}
 .callout.decide .needtoggle .clicky[aria-expanded=true]::before{content:"− "}
 .callout.decide ol.cq{margin-top:.6rem}
+
+/* ---- scoreboard headers: model first, then pictures; one plain meaning line under the number ---- */
+.slabel .smodel{display:block;color:var(--fg);font-weight:800;margin-bottom:.15rem}
+.slabel .spics{letter-spacing:.06em}
+.smean{font-size:.88rem;color:var(--fg);margin-top:.5rem;line-height:1.35}
+.smean + .ssub{margin-top:.3rem}

@@ -33,9 +33,9 @@
 
 ## Scoreboard
 
-How well Group 2's recommended checkpoint recognises the three core components (mirror, sunshield, bus), as a mean intersection-over-union from 0 to 1. The first column is their own test images; the other two are our flight views under each renderer. The page below draws these from Group 2's `summary.json` files, so the numbers move when they publish a new scoring record. The fourth tile is the team's own DeepLabV3+ fine-tuned on our views, scored on the same 1,100 pairs by the benchmark package (`/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv`, 2026-10-24); the tile shows its fast-render score; path-traced is 0.85.
+How well Group 2's recommended checkpoint recognises the three core components (mirror, sunshield, bus), as a mean intersection-over-union from 0 to 1. Every tile names the model first, then whose pictures and which render: the first is Group 2's DeepLabV3 at home on its own test pictures (the bar to reach); the second and third are the same checkpoint away from home, on our flight pictures under each renderer. The page below draws these from Group 2's `summary.json` files, so the numbers move when they publish a new scoring record. The fourth tile is the team's own DeepLabV3+ fine-tuned on our views, scored on the same 1,100 pairs by the benchmark package (`/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv`, 2026-10-24); the tile shows its fast-render score; path-traced is 0.85.
 
-| | Group 2's own test images | Our flight views, rasterized (fast render) | Our flight views, path-traced | Our fine-tuned DeepLabV3+, our flight views, rasterized (path-traced 0.85) |
+| | Group 2's DeepLabV3, their own test pictures | Group 2's DeepLabV3, our flight pictures, fast render | Group 2's DeepLabV3, our flight pictures, path-traced render | Our fine-tuned DeepLabV3+, our flight pictures, fast render (path-traced 0.85) |
 | --- | --- | --- | --- | --- |
 | Core components, recommended checkpoint (Tier 2, seed 1) | 0.84 | 0.35 | 0.38 | 0.86 |
 

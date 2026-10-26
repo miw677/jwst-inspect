@@ -35,11 +35,12 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
     const cls = dv > 0.0005 ? "up" : dv < -0.0005 ? "down" : "flat"; const arrow = cls === "up" ? "▲" : cls === "down" ? "▼" : "=";
     return <span className={`delta ${cls}`}>{arrow} {Math.abs(dv).toFixed(2)} since {prev.date}</span>;
   };
-  const cards: { key: string; label: string; val: number; sub: string; tail: JSX.Element | null }[] = [
-    { key: "test", label: "Their own test images", val: scores.testCore, sub: `release ${scores.release}`, tail: <span className="delta ref">the bar to reach</span> },
-    { key: "rt", label: "Our flight views · rasterized (fast render)", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
-    { key: "pt", label: "Our flight views · path-traced render", val: latest.pt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.pt, "pt") },
-    ...(scores.finetuned ? [{ key: "ft", label: "Our flight views · fine-tuned on our views", val: scores.finetuned.rt,
+  // Every header follows one pattern: which model, then whose pictures and which render. The meaning line says it in plain words.
+  const cards: { key: string; model: string; pictures: string; meaning: string; val: number; sub: string; tail: JSX.Element | null }[] = [
+    { key: "test", model: "Group 2's DeepLabV3", pictures: "their own test pictures", meaning: "At home, on the pictures it learned from. The bar to reach.", val: scores.testCore, sub: `release ${scores.release}`, tail: null },
+    { key: "rt", model: "Group 2's DeepLabV3", pictures: "our flight pictures, fast render", meaning: "Away from home: our route, the cheap render.", val: latest.rt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.rt, "rt") },
+    { key: "pt", model: "Group 2's DeepLabV3", pictures: "our flight pictures, path-traced render", meaning: "Away from home: our route, the realistic render.", val: latest.pt, sub: `${latest.captures.toLocaleString()} captures · ${latest.resize} · ${latest.date}`, tail: delta(latest.pt, "pt") },
+    ...(scores.finetuned ? [{ key: "ft", model: `Our fine-tuned ${scores.finetuned.model}`, pictures: "our flight pictures, fast render", meaning: "Retrained on our route, then scored on it.", val: scores.finetuned.rt,
       sub: `${scores.finetuned.model} (${scores.finetuned.package}) · ${scores.finetuned.captures.toLocaleString()} captures · fast ${scores.finetuned.rt.toFixed(2)} · path-traced ${scores.finetuned.pt.toFixed(2)} · ${scores.finetuned.date}`,
       tail: <span className="delta ref">{scores.finetuned.unseenRt != null ? `unseen views ${Math.min(scores.finetuned.unseenRt, scores.finetuned.unseenPt ?? 1).toFixed(2)}` : "trained on our views"}</span> }] : []),
   ];
@@ -49,9 +50,10 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
       <div className="board">
         {cards.map((c) => (
           <div className={`scard ${c.key} tier-${tierFor(c.val)}`} key={c.key}>
-            <div className="slabel">{c.label} <span className="tiername">{TIER_LABEL[tierFor(c.val)]}</span> <InfoButton label={`About: ${noteTitle[c.key]}`} onClick={() => setNote(c.key)} /></div>
+            <div className="slabel"><span className="smodel">{c.model}</span><span className="spics">{c.pictures}</span> <span className="tiername">{TIER_LABEL[tierFor(c.val)]}</span> <InfoButton label={`About: ${noteTitle[c.key]}`} onClick={() => setNote(c.key)} /></div>
             <div className="snum"><CountUp value={c.val} /></div>
             <div className="smeter"><span style={{ width: `${Math.round(c.val * 100)}%` }} /></div>
+            <div className="smean">{c.meaning}</div>
             <div className="ssub">{c.sub}</div>{c.tail}
           </div>
         ))}
@@ -59,8 +61,8 @@ export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; r
       <Fold summary={`About the score, its tiers, and every reading so far (${scores.readings.length})`}>
         <div className="qas about">
           <div className="qa"><div className="q">What it measures</div><div className="a">How well Group 2's recommended checkpoint recognises mirror, sunshield and bus, as mean intersection-over-union from 0 to 1. Checkpoint <code>{scores.checkpoint}</code>, release <code>{scores.release}</code>.</div></div>
-          <div className="qa"><div className="q">Where the numbers come from</div><div className="a">Left: their own 1,480-frame test split. Right two: the same checkpoint on {latest.captures.toLocaleString()} pairs of fast-render and path-traced frames flown with our CLI. 95 % intervals {fmt(latest.rtCi[0])}–{fmt(latest.rtCi[1])} and {fmt(latest.ptCi[0])}–{fmt(latest.ptCi[1])}.</div></div>
-          <div className="qa"><div className="q">What we want</div><div className="a">The two right-hand numbers climbing toward the left one as Group 2 trains on our frames.</div></div>
+          <div className="qa"><div className="q">Where the numbers come from</div><div className="a">First tile: Group 2's own 1,480-frame test split. Second and third: the same checkpoint on {latest.captures.toLocaleString()} pairs of fast-render and path-traced frames flown with our CLI. 95 % intervals {fmt(latest.rtCi[0])}–{fmt(latest.rtCi[1])} and {fmt(latest.ptCi[0])}–{fmt(latest.ptCi[1])}.</div></div>
+          <div className="qa"><div className="q">What we want</div><div className="a">The second and third numbers climbing toward the first as Group 2 trains on our frames. The fourth tile shows what retraining on our route already gives.</div></div>
           <div className="qa"><div className="q">How it updates</div><div className="a">The page re-reads <code>data/scores.json</code> every five minutes. Drop Group 2's newest <code>summary.json</code> into <code>data/</code> and push.</div></div>
         </div>
         <div className="tierlegend">{TIER_BOUNDS.map((b) => <span key={b.tier} className={`tier-${b.tier}`}><i />{TIER_NAME[b.tier]} from {b.from.toFixed(2)}</span>)}</div>
