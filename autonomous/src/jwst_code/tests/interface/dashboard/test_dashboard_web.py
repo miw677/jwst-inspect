@@ -112,6 +112,59 @@ def test_bc_playback_http_forwards_current_u2_choice(http_server, monkeypatch, e
     assert calls == [('/fixture/model', {'u2_handoff': enabled is True})]
 
 
+def test_live_flight_http_forwards_policy_seed_and_steps_and_rejects_other_fields(http_server, monkeypatch):
+    calls = []
+    monkeypatch.setattr(api.LearningTasks, 'playback',
+                        lambda self, path, **options: calls.append((path, options)) or {'id': 'fixture'})
+    url = f'http://127.0.0.1:{http_server.server_port}'
+    with urllib.request.urlopen(url + '/api/config', timeout=3) as response:
+        token = json.load(response)['token']
+
+    def post(body):
+        request = urllib.request.Request(url + '/api/learning/playback', data=json.dumps(body).encode(),
+                                         headers={'X-JWST-Token': token})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            return response.status
+
+    assert post({'path': '/m', 'policy': 'teacher', 'seed': 20760964, 'steps': 12000, 'u2_handoff': True,
+                 'region_history': True}) == 201
+    assert calls == [('/m', {'u2_handoff': True, 'policy': 'teacher', 'seed': 20760964, 'steps': 12000,
+                             'region_history': True})]
+    # A component flight names its mode and regions; the 95% target is fixed by the shared Live config.
+    assert post({'path': '/m', 'inspection_mode': 'segment_total_nbv', 'segment_regions': ['mirror']}) == 201
+    assert calls[-1] == ('/m', {'u2_handoff': False, 'inspection_mode': 'segment_total_nbv',
+                                'segment_regions': ['mirror']})
+    for body in ({'path': '/m', 'episodes': 2}, {'policy': 'bc'}, {'path': '/m', 'segment_coverage_target': .9}):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            post(body)
+        assert error.value.code == 400
+    assert len(calls) == 2
+
+
+def test_validation_traces_route_reads_on_request_and_maps_errors(http_server, monkeypatch):
+    calls = []
+
+    def traces(self, task_id, *, batch='final'):
+        calls.append((task_id, batch))
+        if task_id == 'missing':
+            raise FileNotFoundError('Learning job not found')
+        if batch == 'bad':
+            raise ValueError('Validation batch must be final or a development candidate index')
+        return {'available': False, 'reason': 'fixture'}
+
+    monkeypatch.setattr(api.LearningTasks, 'validation_traces', traces)
+    url = f'http://127.0.0.1:{http_server.server_port}/api/learning'
+    with urllib.request.urlopen(url + '/k:20261019_1056_bc_validate_7794/validation-traces', timeout=3) as response:
+        assert json.load(response) == {'available': False, 'reason': 'fixture'}
+    with urllib.request.urlopen(url + '/k:20261019_1056_bc_validate_7794/validation-traces?batch=2', timeout=3):
+        pass
+    assert calls == [('k:20261019_1056_bc_validate_7794', 'final'), ('k:20261019_1056_bc_validate_7794', '2')]
+    for path, code in (('/missing/validation-traces', 404), ('/k:x/validation-traces?batch=bad', 400)):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(url + path, timeout=3)
+        assert error.value.code == code
+
+
 def test_learning_recovery_and_compatibility_routes_keep_shared_ownership_checks(http_server, monkeypatch):
     """New UI actions use the same authenticated manager, without accepting stage/backend overrides."""
     calls = []
@@ -135,6 +188,17 @@ def test_learning_recovery_and_compatibility_routes_keep_shared_ownership_checks
     result = http_request(http_server, 'POST', '/api/learning/compatibility',
                           payload=json.dumps({**body, 'stage': 'train'}).encode(), headers=headers)
     assert result.status == 400 and len(calls) == 2
+    for purpose in ('region_static', 'region_dynamic'):
+        result = http_request(http_server, 'POST', '/api/learning/region-check',
+                              payload=json.dumps({**body, 'purpose': purpose}).encode(), headers=headers)
+        assert result.status == 201
+        assert calls[-1] == ('start', {**body, 'purpose': purpose, 'stage': 'validate', 'run_all': False})
+    for invalid in ({**body}, {**body, 'purpose': 'training'}, {**body, 'purpose': 'cpu_compatibility'},
+                    {**body, 'purpose': 'region_static', 'stage': 'optimize'}):
+        result = http_request(http_server, 'POST', '/api/learning/region-check',
+                              payload=json.dumps(invalid).encode(), headers=headers)
+        assert result.status == 400
+    assert len(calls) == 4
 
 
 @pytest.mark.parametrize('source', ['legacy', 'custom'])

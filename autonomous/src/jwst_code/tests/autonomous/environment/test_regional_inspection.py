@@ -32,6 +32,24 @@ def test_default_total_does_not_read_optional_geometry_even_during_inspection():
     assert core._phase[0] == MissionPhase.INSPECT
 
 
+def test_history_only_flight_measures_regions_but_never_offers_or_accepts_regional_commands():
+    core = InspectionEnvironment(FreeFlyerConfig(region_history_enabled=True), survey_geometry=component_geometry(),
+                                 regional_commands=False)
+    torch.manual_seed(73)
+    core.reset(seed=73)
+    core._phase[:] = MissionPhase.INSPECT
+    core._hold_steps[:] = core.mission_cfg.hold_min_steps
+    _, state = ready_environment(geometry=False)
+    core.step(state, torch.tensor([10]), step_id=10)
+    status = core.flight_state()
+    assert status["region_inspection_available"] and status["region_history_enabled"]
+    assert status["antenna_sample_coverage"] is not None
+    assert not {"inspection_task", "region_history"} & set(status["available_commands"])
+    assert not core.request_inspection_task({"regions": ["antenna"]}, state)["accepted"]
+    assert not core.request_flight_command("region_history", state, parameters={"enabled": False})["accepted"]
+    assert core.segment_planner is None and core.regional.history_enabled
+
+
 def test_passive_history_loads_observer_once_without_a_planner_and_freezes_while_disabled():
     calls = []
     geometry = component_geometry()

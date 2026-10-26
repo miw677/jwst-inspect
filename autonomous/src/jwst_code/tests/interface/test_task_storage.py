@@ -9,7 +9,7 @@ import pytest
 from autonomous.evaluation.artifact_io import atomic_json
 from interface import cli_runtime as cli, task_storage
 from interface.flight_tasks import FlightTasks
-from interface.learning_tasks import LearningTasks
+from interface.learning_tasks import LearningTasks, learning_records, learning_storages
 from interface.task_storage import TaskStorage
 
 
@@ -95,7 +95,8 @@ def test_legacy_records_and_artifact_registries_remain_readable(tmp_path):
     assert store.directory(flight_id, "flight") == tmp_path / flight_id
     assert store.directory(learning_id, "learning") == tmp_path / "learning" / learning_id
     assert len(list(store.records("learning"))) == 2
-    assert [item["id"] for item in cli._learning_history(tmp_path)] == [learning_id, new_id]
+    storages = learning_storages(tmp_path, layout="cli", history_roots=[])
+    assert [item["id"] for item in learning_records(storages)] == [learning_id, new_id]
     assert store.artifact_registries() == [tmp_path / 'bc/learning/artifacts.json',
                                          tmp_path / 'learning/artifacts.json', tmp_path / 'headless/bc/artifacts.json']
 
@@ -174,7 +175,9 @@ def test_learning_submit_and_registry_use_shared_bc_learning(manager, monkeypatc
     assert (folder / "request.json").is_file() and not (manager.root / "learning").exists()
     assert not any((folder / stage).exists() for stage in ("collect", "train", "validate"))
     assert learning.overview()["tasks"][0]["id"] == item["id"]
-    assert cli._learning_history(manager.root)[0]["id"] == item["id"]
+    # The CLI reads the same timing history as the manager that submitted the task.
+    assert learning_records(learning_storages(manager.root, layout="cli"))[0]["id"] == item["id"]
+    assert learning_records(learning.storages)[0]["id"] == item["id"]
     argv, options = next(call for call in manager.calls if call[0][0] == "sbatch")
     assert Path(options["env"]["BC_WORKFLOW_REQUEST"]) == folder / "request.json"
     monkeypatch.setattr(cli, "FlightTasks", lambda _, **kwargs: manager)
@@ -265,6 +268,23 @@ def test_model_publication_preserves_bundle_lineage_and_status_separation(tmp_pa
     assert info['validation_status'] == 'failed' and info['validation_comparison'] == str(comparison)
     assert info['validations']['cpu_compatibility']['process']['status'] == 'qualified'
     assert (published / 'training_report.json').read_bytes() == before
+    # Region checks record their own purpose slots that the verification status reads; qualification stays unchanged.
+    for purpose, qualified in (('region_static', True), ('region_dynamic', False)):
+        receipt = task / f'validate/{purpose}_check.json'
+        atomic_json(receipt, {'purpose': purpose, 'flight_backend': 'process', 'qualified': qualified})
+        store.record_model_validation(published, receipt, qualified)
+        store.record_model_validation(source, receipt, qualified)          # an imported model stays immutable
+    info = json.loads((published / 'model_info.json').read_text())
+    assert info['validations']['region_static']['process']['status'] == 'qualified'
+    assert info['validations']['region_dynamic']['process'] == {
+        'status': 'failed', 'comparison': str(task / 'validate/region_dynamic_check.json'),
+        'validated_at': info['validations']['region_dynamic']['process']['validated_at']}
+    assert info['validation_status'] == 'failed' and info['validation_comparison'] == str(comparison)
+    assert (published / 'training_report.json').read_bytes() == before
+    unknown = task / 'validate/other_check.json'
+    atomic_json(unknown, {'purpose': 'region_other', 'flight_backend': 'process'})
+    with pytest.raises(ValueError, match='unsupported purpose'):
+        store.record_model_validation(published, unknown, True)
     store.record_model_validation(source, compatibility, True)
     assert not (source / 'model_info.json').exists()
     (source / 'policy.pt').write_bytes(b'changed')

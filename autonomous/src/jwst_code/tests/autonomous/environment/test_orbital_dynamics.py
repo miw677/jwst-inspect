@@ -89,9 +89,9 @@ def test_bc_search_preserves_solar_choice_and_checkpoint_loads_it(tmp_path):
     mission = replace(FreeFlyerConfig(), external_dynamics={"model": "test", "epoch": 100})
     contract = mission_contract(mission)
     payload = {"schema": bc_model.CHECKPOINT_SCHEMA, "feature_schema": bc_model.FEATURE_SCHEMA,
-        "frame_size": bc_model.FRAME_SIZE, "history_steps": 1, "hidden_sizes": [32],
+        "frame_size": bc_model.FRAME_SIZE, "hidden_sizes": [32],
         "mission_contract": contract, "contract_hash": bc_model.contract_hash(contract),
-        "state_dict": bc_model.BCNetwork(bc_model.FRAME_SIZE, (32,)).state_dict()}
+        "state_dict": bc_model.BCNetwork((32,)).state_dict()}
     path = tmp_path / "solar.pt"
     torch.save(payload, path)
     assert bc_model.read_checkpoint(path)["mission_contract"] == contract

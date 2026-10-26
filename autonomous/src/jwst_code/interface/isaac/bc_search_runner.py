@@ -18,8 +18,16 @@ from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.isaac.native_flight_runner import NativeFlightRunner, PROJECT_ROOT
 
 
+# BC resource profiles (stage 1 search; stage 2, 4 and 5 flight batches) fly shortened copies of the real plans
+# without their scheduled commands. The site measurement must finish one capacity batch within 30 minutes even on a
+# saturated shared card (0.7–1 control step/s per row was measured on 2026-10-16). Maneuvers and viewpoint goals add
+# physical durations independent of the base budget, so they are left out; 500 base steps still reach INSPECT at
+# about step 380. Viewpoint-family copies keep their table, so the batch still carries the goal machinery.
+PROFILE_BASE_STEPS = 500
+
+
 def measure_flight_batch(workload, output):
-    """Measure the requested batch with real maneuver plans and optional encoded demonstration writes."""
+    """Measure the requested batch with shortened real plans and optional encoded demonstration writes."""
     output = Path(output)
     config = deepcopy(workload['config'])
     families = {}
@@ -31,7 +39,8 @@ def measure_flight_batch(workload, output):
     for group in groups:
         group.sort(key=lambda case: bool(case.get('recovery_perturbation', {}).get('enabled')), reverse=True)
     representative = [group[index] for index in range(max(map(len, groups))) for group in groups if index < len(group)]
-    scenarios = deepcopy(representative[:workload['batch_environments']])
+    profile_steps = min(PROFILE_BASE_STEPS, workload['full_steps'])
+    scenarios = [_profile_scenario(case, profile_steps) for case in representative[:workload['batch_environments']]]
     if not scenarios:
         raise ValueError('GPU BC resource sampling requires representative flight cases')
     settings = {'base_config': config, 'limits': workload['limits'], 'flight_backend': 'gpu_batch',
@@ -39,8 +48,7 @@ def measure_flight_batch(workload, output):
                 'startup_timeout_seconds': workload.get('startup_timeout_seconds', 240)}
     arguments = []
     if workload.get('recording'):
-        arguments = ['--bc-dataset-dir', str(output / 'dataset'),
-                     '--bc-history-steps', str(workload.get('history_steps', 4))]
+        arguments = ['--bc-dataset-dir', str(output / 'dataset')]
         if workload.get('dagger_teacher_config'):
             arguments += ['--bc-dagger-teacher-config', workload['dagger_teacher_config']]
     BatchSearchRunner(settings, runtime_args=arguments).run(output / 'flights', workload['parameters'], scenarios)
@@ -50,10 +58,10 @@ def measure_flight_batch(workload, output):
         if status.get('state') != 'completed' or status.get('error') or status.get('saved_rows', 0) <= 0:
             raise ValueError('GPU BC sample did not complete a recorded case')
         samples.append({'status_path': str(path), 'actual_steps': status['saved_rows'],
-                        'requested_steps': workload['full_steps']})
+                        'requested_steps': profile_steps, 'full_steps': workload['full_steps']})
     if len(samples) != len(scenarios):
         raise ValueError('GPU BC sample did not exercise every planned environment')
-    return workload['unit_factor'], samples
+    return workload['unit_factor'] * _profile_scale(samples, profile_steps, workload['full_steps']), samples
 
 
 def measure_search_batch(workload, output):
@@ -65,10 +73,12 @@ def measure_search_batch(workload, output):
     steps = workload['full_steps']
     capacity = workload['batch_environments']
     original = settings['scenarios']
-    # The profile has no Optuna proposals. Measure the exact native capacity with real complete scenario
-    # plans; proposal count only changes production chunk scheduling, not a row's physical allocation.
-    settings['scenarios'] = [{**deepcopy(original[index % len(original)]), 'name': f'profile_{index:05d}',
-        'seed': (settings['seed'] + index) % 2147483648} for index in range(capacity)]
+    profile_steps = min(PROFILE_BASE_STEPS, steps)
+    # The profile has no Optuna proposals. Measure the exact native capacity with the real scenario seeds and
+    # configuration, shortened to the profile budget; proposal count only changes production chunk scheduling.
+    settings['scenarios'] = [{**_profile_scenario(original[index % len(original)], profile_steps),
+        'name': f'profile_{index:05d}', 'seed': (settings['seed'] + index) % 2147483648}
+        for index in range(capacity)]
     settings['search_batch_size'] = 1
     settings['batch_environments'] = capacity
     parameters = {name: item['value'] for name, item in teacher_control_space(settings['base_config']).items()}
@@ -81,10 +91,35 @@ def measure_search_batch(workload, output):
             status = read_json(path)
             if status.get('state') != 'completed' or status.get('error') or status.get('saved_rows', 0) <= 0:
                 raise ValueError('GPU batch resource sample did not complete a recorded episode')
-            samples.append({'status_path': str(path), 'actual_steps': status['saved_rows'], 'requested_steps': steps})
+            samples.append({'status_path': str(path), 'actual_steps': status['saved_rows'],
+                            'requested_steps': profile_steps, 'full_steps': steps})
     if len(samples) != workload['batch_environments']:
         raise ValueError('GPU sample did not measure the requested environment capacity')
-    return workload['unit_factor'], samples
+    return workload['unit_factor'] * _profile_scale(samples, profile_steps, steps), samples
+
+
+def _profile_scenario(scenario, base_steps):
+    """Shorten one base-budget plan to a fixed-length profile flight with no scheduled commands.
+
+    Without its goals a pure viewpoint case would be complete at once, so it flies as a Total cruise instead.
+    """
+    scenario = deepcopy(scenario)
+    full = scenario.get('base_steps')
+    if full is None or full <= base_steps:
+        return scenario  # Historical fixed-budget plans are rejected by the runner with its own message.
+    scenario.update(commands=[], base_steps=base_steps)
+    scenario.pop('coverage_required', None)
+    return scenario
+
+
+def _profile_scale(samples, profile_steps, full_steps):
+    """Scale a measured batch to the full base budget; a batch lasts as long as its longest row.
+
+    Shortened profiles have no maneuvers, so they scale by the base budgets. An unshortened plan's maneuver steps are
+    physical durations and are not scaled, so a complete-plan profile keeps a factor of one.
+    """
+    longest = max(sample['actual_steps'] for sample in samples)
+    return (full_steps + max(0, longest - profile_steps)) / longest
 
 
 class BatchSearchRunner(NativeFlightRunner):
@@ -116,6 +151,10 @@ class BatchSearchRunner(NativeFlightRunner):
             teacher = Path(self.runtime_args[self.runtime_args.index('--bc-dagger-teacher-config') + 1])
             for path in (teacher, teacher.with_name('teacher_experiment.json')):
                 model_files[str(path)] = file_hash(path)
+        # Viewpoint cases need their scene's table: checked before Isaac starts, against the loaded scene once it has.
+        from interface.isaac.isaac_bc_search import batch_viewpoint_table
+
+        table = batch_viewpoint_table(config, [{'scenarios': scenarios}])
         cases, plans, directories, stores = [], [], [], []
         for directory, parameters in trials:
             directory = Path(directory).resolve()
@@ -125,12 +164,14 @@ class BatchSearchRunner(NativeFlightRunner):
             if any('base_steps' not in scenario for scenario in plan['scenarios']):
                 raise ValueError('GPU BC batches require base-budget cases; choose process for historical fixed budgets')
             plans.append(plan)
-            store = CaseCheckpoint(directory / 'workers', {'backend': 'gpu_tensor_batch_v2',
+            batch_identity = {'backend': 'gpu_tensor_batch_v2',
                 'config': config, 'runtime_args': self.runtime_args, 'limits': self.settings['limits'],
                 'native_runtime': self.native_runtime_identity(), 'model_files': model_files,
                 'cases': [{'parameters': parameters, 'scenario': scenario}
-                                                    for scenario in scenarios]},
-                resume=self.settings.get('resume', False))
+                                                    for scenario in scenarios]}
+            if table is not None:   # only viewpoint batches, so earlier identities are unchanged
+                batch_identity['viewpoint_table'] = table['table_sha256']
+            store = CaseCheckpoint(directory / 'workers', batch_identity, resume=self.settings.get('resume', False))
             stores.append(store)
             atomic_json(directory / 'experiment.json', plan)
             for index, scenario in enumerate(scenarios):
@@ -231,6 +272,10 @@ def validate_batch_capabilities(config, arguments=(), *, mission=None):
         raise ValueError('GPU BC batches require headless flights without capture or solar dynamics')
     if config.get('u2_handoff'):
         raise ValueError('GPU BC batches do not support U2 handoff; choose the process flight backend')
+    if config.get('region_history_enabled'):
+        raise ValueError('GPU BC batches do not record eight-region history; choose the process flight backend')
+    if config.get('inspection_mode') == 'segment_total_nbv':
+        raise ValueError('GPU BC batches use exported viewpoint goals; component checks use the process backend')
     for source in (config, config.get('mission', {}), mission):
         if source is None:
             continue
@@ -240,6 +285,6 @@ def validate_batch_capabilities(config, arguments=(), *, mission=None):
                 or value('command_delay_steps', 0) or value('observation_delay_steps', 0)
                 or value('external_dynamics')):
             raise ValueError('GPU BC batches require ideal actuation without orbital dynamics, noise or delays')
-    allowed = {'--bc-dataset-dir', '--bc-history-steps', '--bc-dagger-teacher-config'}
+    allowed = {'--bc-dataset-dir', '--bc-dagger-teacher-config'}
     if len(arguments) % 2 or any(arguments[index] not in allowed for index in range(0, len(arguments), 2)):
         raise ValueError('Unsupported GPU batch runtime arguments')

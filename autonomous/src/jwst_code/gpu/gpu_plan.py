@@ -75,14 +75,20 @@ def workload_source_fingerprint(project, workload):
         files += ['launchers/run_ppo_training.py']
     learning = [] if stage == 'ppo' else ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
     if stage and stage != 'ppo':
-        files += ['launchers/run_bc_workflow.py']
-        learning += ['workflow.py', 'runtime_dependencies.py', 'workflow_checkpoint.py']
+        # Every BC worker validates its settings in learning_requests (which also composes Live check flights);
+        # learning_results reads the recorded checks. workflow imports p5_region_checks, which imports
+        # p5_validate_flight (the capability records).
+        files += ['launchers/run_bc_workflow.py', 'interface/learning_requests.py', 'interface/learning_results.py']
+        learning += ['workflow.py', 'p5_region_checks.py', 'p5_validate_flight.py', 'runtime_dependencies.py',
+                     'workflow_checkpoint.py']
         learning += {
             'optimize': ['p1_automl_search.py', 'batch_flight.py', 'automl_settings.py'],
             'collect': ['p2_collect_demonstrations.py'],
-            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
-            'dagger': ['p4_dagger.py', 'p3_train.py'],
-            'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
+            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py', 'feedback_probes.py',
+                      'expert_relabel.py'],
+            'dagger': ['p4_dagger.py', 'p3_train.py', 'feedback_probes.py', 'expert_relabel.py'],
+            'validate': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py',
+                         'feedback_probes.py', 'expert_relabel.py'],
         }.get(stage, [])
         if stage in ('optimize', 'collect', 'dagger', 'validate'):
             learning += ['batch_flight.py', 'batch_hooks.py']

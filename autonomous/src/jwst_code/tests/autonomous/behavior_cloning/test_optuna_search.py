@@ -7,7 +7,19 @@ from autonomous.behavior_cloning.p1_automl_search import ParameterSearch
 from autonomous.behavior_cloning.automl_settings import require_optuna
 from interface.isaac.native_flight_runner import NativeFlightRunner
 from autonomous.behavior_cloning.p1_automl_search import example_settings, run_study, validate_settings
+from interface.learning_requests import SETTINGS
 from tests.autonomous.behavior_cloning.fixtures import measured_times
+
+
+@pytest.fixture
+def jwst_viewpoint_table(monkeypatch):
+    """A stand-in identity of the exported JWST viewpoint table (the real file is generated on the workstation)."""
+    from autonomous.behavior_cloning import p1_automl_search as search
+
+    table = {"scene_mode": "jwst", "sha256": "ab" * 32}
+    monkeypatch.setattr(search, "viewpoint_table_identity", lambda config: table if (
+        config.get("scene") == "group1" and config.get("group1_scene_mode") == "jwst") else None)
+    return table
 
 
 def test_default_actuator_ranges_and_quantized_tpe_proposals_survive_resume(tmp_path):
@@ -92,7 +104,7 @@ def test_real_training_sampler_stays_on_approved_grids_and_numeric_choices():
         parameters = suggest_parameters(trial, space)
         index = parameters['learning_rate'] / .0001
         assert index == pytest.approx(round(index)) and 1 <= round(index) <= 10
-        for name in ('hidden_width', 'hidden_layers', 'batch_size', 'history_steps', 'weight_decay'):
+        for name in ('hidden_width', 'hidden_layers', 'batch_size', 'weight_decay'):
             assert parameters[name] in space[name]['choices']
         study.tell(trial, abs(parameters['learning_rate'] - .0003))
     with pytest.raises(ValueError, match='weight_decay'):
@@ -101,12 +113,12 @@ def test_real_training_sampler_stays_on_approved_grids_and_numeric_choices():
         training_space({'weight_decay': {'choices': [0, .0001, .00010]}})
 
 
-def test_one_set_runs_the_starting_teacher_and_independent_validation(tmp_path):
+def test_one_set_runs_the_starting_teacher_and_independent_validation(tmp_path, jwst_viewpoint_table):
     """A one-set budget is a measured baseline check, with a separate qualification run."""
     from interface.learning_requests import validate_learning_settings
     from autonomous.behavior_cloning.p1_automl_search import optimization_settings
 
-    settings = validate_settings(optimization_settings(validate_learning_settings({})))
+    settings = validate_settings(optimization_settings(validate_learning_settings({"trials": 1})))
     assert settings['budget'] == settings['startup_trials'] == 1
     assert settings['base_config']['group1_scene_mode'] == 'jwst'
     calls = []
@@ -117,7 +129,8 @@ def test_one_set_runs_the_starting_teacher_and_independent_validation(tmp_path):
             return measured_times(scenarios)
     result = run_study(settings, tmp_path / 'single', runner=Measurements())
     assert result['teacher_exported'] and result['best_trial'] == 0
-    assert len(calls) == 2 and len(calls[0][1]) == 4
+    # One search case per family, then the held-out validation cases (SETTINGS' 48 = 16 per family).
+    assert len(calls) == 2 and len(calls[0][1]) == 3 and len(calls[1][1]) == SETTINGS["validation_episodes"]
     assert calls[0][0] == calls[1][0] == settings['initial_parameters']
     assert calls[0][0]['orbit_speed_mps'] == .5
     assert {s['seed'] for s in calls[0][1]}.isdisjoint(s['seed'] for s in calls[1][1])
@@ -214,6 +227,26 @@ def test_settings_keep_safety_out_of_search_and_validation_seeds_disjoint():
         validate_settings(settings)
 
 
+def test_search_cases_end_on_completion_while_held_out_cases_fly_their_budget(jwst_viewpoint_table):
+    from interface.learning_requests import validate_learning_settings
+    from autonomous.behavior_cloning.p1_automl_search import attitude_lever_arm_m, optimization_settings
+
+    for settings in (example_settings(scene="simple"), optimization_settings(validate_learning_settings({}))):
+        assert all(case["end_on_completion"] for case in settings["scenarios"])
+        assert not any("end_on_completion" in case for case in settings["validation_scenarios"])
+        validate_settings(settings)
+    full_search = example_settings(scene="simple")
+    del full_search["scenarios"][0]["end_on_completion"]
+    shortened_validation = example_settings(scene="simple")
+    shortened_validation["validation_scenarios"][0]["end_on_completion"] = True
+    for settings in (full_search, shortened_validation):
+        with pytest.raises(ValueError, match="full budget"):
+            validate_settings(settings)
+    # Scoring-only lever arms: the mean published valve arm, and Simple's default torque/thrust ratio.
+    assert attitude_lever_arm_m("group1") == pytest.approx(.8925, abs=1e-4)
+    assert attitude_lever_arm_m("simple") == pytest.approx(.1)
+
+
 def test_study_exports_only_a_validated_teacher_and_resumes_without_more_flights(tmp_path):
     settings = example_settings(scene="simple")
     settings.update(budget=3, startup_trials=3)
@@ -230,6 +263,10 @@ def test_study_exports_only_a_validated_teacher_and_resumes_without_more_flights
     previous = len(calls)
     assert run_study(settings, tmp_path / "study", runner=MeasuredFixture()) == result
     assert len(calls) == previous
+    # Only the parameters are read later; the plan is the held-out validation it passed (no second export).
+    exported = json.loads((tmp_path / "study/teacher_experiment.json").read_text(encoding="utf-8"))
+    assert exported["scenarios"] == settings["validation_scenarios"]
+    assert not (tmp_path / "study/evaluation_experiment.json").exists()
     assert {case["seed"] for case in calls[-1][1]}.isdisjoint({case["seed"] for case in calls[0][1]})
 
 
@@ -248,10 +285,14 @@ def test_native_runner_uses_existing_launcher_and_verifies_experiment_receipt(tm
                   "episodes": [{"objective": 1., "constraints": {"safety": 0.}} for _ in plan["scenarios"]]}
         (directory / "flight_assessment.json").write_text(json.dumps(report))
     runner = NativeFlightRunner(settings, python="native-python", execute=execute)
-    result = runner.run(tmp_path / "trial", {"max_thrust_n": .6, "velocity_gain_per_s": .9}, settings["scenarios"])
+    cases = settings["validation_scenarios"][:4]
+    result = runner.run(tmp_path / "trial", {"max_thrust_n": .6, "velocity_gain_per_s": .9}, cases)
     assert result["feasible"] and result["episode_count"] == 4
     with pytest.raises(ValueError, match="velocity_gain_per_s"):
-        runner.run(tmp_path / "bad_gain", {"velocity_gain_per_s": 1.2}, settings["scenarios"])
+        runner.run(tmp_path / "bad_gain", {"velocity_gain_per_s": 1.2}, cases)
+    # Search cases end on task completion, which only the GPU batch loop implements.
+    with pytest.raises(ValueError, match="GPU BC batches"):
+        runner.run(tmp_path / "search", {"velocity_gain_per_s": .9}, settings["scenarios"])
 
 
 def test_unqualified_baseline_stops_search_and_recovers_missing_final_receipt(tmp_path):
@@ -283,7 +324,58 @@ def test_unqualified_baseline_stops_search_and_recovers_missing_final_receipt(tm
     assert len(calls) == 1 and (directory / "result.json").is_file()
 
 
-def test_teacher_selection_uses_time_ratios_even_when_reward_prefers_baseline(tmp_path):
+def test_top_candidates_are_validated_and_the_best_validated_one_is_exported(tmp_path):
+    """The search leader may fail on held-out cases; each top candidate is validated once, also across a restart."""
+    from autonomous.behavior_cloning.p1_automl_search import VALIDATION_CANDIDATES
+
+    settings = example_settings(scene="simple")
+    settings.update(budget=7, startup_trials=7)
+    settings["bounds"]["velocity_gain_per_s"] = [.4, 1.2]
+    held_out_seeds = {case["seed"] for case in settings["validation_scenarios"]}
+    search_gains, held_out = [], []
+    crash = {"after": 2}
+
+    class Measured:
+        settings = {"flight_backend": "process"}
+
+        def run(self, directory, parameters, scenarios):
+            gain = parameters["velocity_gain_per_s"]
+            if {case["seed"] for case in scenarios} <= held_out_seeds:
+                if crash["after"] == 0:
+                    crash["after"] = -1
+                    raise RuntimeError("allocation ended during validation")
+                crash["after"] -= 1
+                held_out.append(gain)
+                # The search leader is fast on the search cases but fails the held-out cases.
+                leader = min(search_gains, key=lambda value: abs(value - .7))
+                return measured_times(scenarios, scale=1 + abs(gain - .7), qualified=gain != leader)
+            search_gains.append(gain)
+            return measured_times(scenarios, scale=1 + abs(gain - .7))
+
+    with pytest.raises(RuntimeError, match="during validation"):
+        run_study(settings, tmp_path / "study", runner=Measured())
+    flown_before_restart = list(held_out)
+    result = run_study(settings, tmp_path / "study", runner=Measured())
+    validated = result["validated_candidates"]
+    assert len(validated) == VALIDATION_CANDIDATES and [item["search_rank"] for item in validated] == [1, 2, 3, 4, 5]
+    assert not validated[0]["feasible"] and result["teacher_exported"]
+    assert result["best_trial"] == max((item for item in validated if item["feasible"]),
+                                       key=lambda item: -item["validation_evaluation"])["trial"]
+    assert result["best_trial"] != validated[0]["trial"]
+    assert result["validation"]["candidate"]["evaluation_value"] == pytest.approx(
+        min(item["validation_evaluation"] for item in validated if item["feasible"]))
+    # The baseline flies once; trial 0 reuses it; a restart never repeats a measured policy.
+    expected = 1 + sum(item["trial"] != 0 for item in validated)
+    assert len(held_out) == expected and held_out[:len(flown_before_restart)] == flown_before_restart
+    receipt = json.loads((tmp_path / "study/validation.json").read_text(encoding="utf-8"))
+    assert receipt["schema"] == "jwst-teacher-validation-v2"
+    assert [item["trial"] for item in receipt["candidates"]] == [item["trial"] for item in validated]
+    calls = len(held_out) + len(search_gains)
+    assert run_study(settings, tmp_path / "study", runner=Measured()) == result
+    assert len(held_out) + len(search_gains) == calls
+
+
+def test_teacher_selection_uses_time_and_impulse_even_when_reward_prefers_baseline(tmp_path):
     """Both optimization and held-out qualification retain reward only as auxiliary evidence."""
     settings = example_settings(scene="simple")
     settings["budget"] = 2
@@ -309,7 +401,7 @@ def test_teacher_selection_uses_time_ratios_even_when_reward_prefers_baseline(tm
 def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_resume(tmp_path, scene):
     """Actual TPE proposals search all three speeds and preserve conditional limits across restarts."""
     from autonomous.behavior_cloning.p1_automl_search import (
-        TEACHER_SPEED_DEPENDENCIES, teacher_control_space,
+        TEACHER_SPEED_DEPENDENCIES, TEACHER_SPEED_FRACTIONS, speed_ceiling, teacher_control_space,
     )
     from autonomous.environment.parameter_settings import control_grid
 
@@ -317,11 +409,11 @@ def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_re
     space = teacher_control_space(settings["base_config"])
     baseline = {name: item["value"] for name, item in space.items()}
     assert baseline["orbit_speed_mps"] == .5
-    assert settings["schema"] == "jwst-scripted-tuning-v8"
+    assert settings["schema"] == "jwst-scripted-tuning-v10"
     assert settings["base_config"]["schema"] == "jwst-run-config-v11"
     assert "fixed_parameters" not in settings
     options = dict(bounds=settings["bounds"], baseline=baseline, budget=16, seed=19,
-                   dependencies=TEACHER_SPEED_DEPENDENCIES, scene=scene)
+                   dependencies=TEACHER_SPEED_DEPENDENCIES, dependency_fractions=TEACHER_SPEED_FRACTIONS, scene=scene)
     path = tmp_path / "conditional.json"
     search = ParameterSearch(path, **options)
     ceilings, orbit_speeds = set(), set()
@@ -335,7 +427,8 @@ def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_re
         assert frozen.params["orbit_speed_mps"] == pytest.approx(parameters["orbit_speed_mps"])
         for name in ("approach_speed_mps", "orbit_speed_mps", "abort_speed_mps"):
             grid = control_grid(name, scene=scene)
-            assert parameters[name] <= parameters["velocity_limit_mps"]
+            assert parameters[name] <= speed_ceiling(name, parameters["velocity_limit_mps"],
+                                                     TEACHER_SPEED_FRACTIONS[name], scene)
             assert parameters[name] / grid["step"] == pytest.approx(round(parameters[name] / grid["step"]))
             if scene == "group1":
                 assert grid["step"] == .1
@@ -344,23 +437,46 @@ def test_variable_teacher_speeds_respect_sampled_ceiling_and_scene_grid_after_re
     assert len(ceilings) > 1 and .5 in orbit_speeds and len(orbit_speeds) > 1
     assert "fixed_parameters" not in search.state["settings"]
     assert search.state["settings"]["dependencies"]["orbit_speed_mps"] == "velocity_limit_mps"
+    assert search.state["settings"]["dependency_fractions"] == TEACHER_SPEED_FRACTIONS
     changed = {**options, "dependencies": {name: parent for name, parent in TEACHER_SPEED_DEPENDENCIES.items()
-                                           if name != "orbit_speed_mps"}}
+                                           if name != "orbit_speed_mps"},
+               "dependency_fractions": {name: value for name, value in TEACHER_SPEED_FRACTIONS.items()
+                                        if name != "orbit_speed_mps"}}
     with pytest.raises(ValueError, match="configuration changed"):
         ParameterSearch(path, **changed)
+    # The stored fractions are part of the study identity too.
+    with pytest.raises(ValueError, match="configuration changed"):
+        ParameterSearch(path, **{**options, "dependency_fractions": {**TEACHER_SPEED_FRACTIONS, "orbit_speed_mps": .9}})
+
+
+def test_teacher_speeds_keep_their_margin_below_the_searched_speed_limit():
+    """Inspection may use 80% of the sampled limit and approach/abort 90%; defaults narrow, inputs must fit."""
+    from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
+    from interface.learning_requests import learning_base_config, validate_learning_settings
+
+    space = teacher_control_space(learning_base_config("jwst"))
+    summary = {name: (space[name]["value"], space[name]["minimum"], space[name]["maximum"])
+               for name in ("velocity_limit_mps", "approach_speed_mps", "orbit_speed_mps", "abort_speed_mps")}
+    assert summary == {"velocity_limit_mps": (.8, .5, .8), "approach_speed_mps": (.6, .1, .7),
+                       "orbit_speed_mps": (.5, .4, .6), "abort_speed_mps": (.7, .1, .7)}
+    for override, message in (({"abort_speed_mps": {"value": .8}}, "starting value"),
+                              ({"orbit_speed_mps": {"high": .7}}, "upper search bound"),
+                              ({"velocity_limit_mps": {"low": .4}}, "at least 0.5")):
+        with pytest.raises(ValueError, match=message):
+            validate_learning_settings({"parameter_space": override})
 
 
 @pytest.mark.parametrize("speed", [.4, .5, .6])
-def test_teacher_inspection_speed_is_an_editable_search_start(speed):
+def test_teacher_inspection_speed_is_an_editable_search_start(speed, jwst_viewpoint_table):
     from autonomous.behavior_cloning.p1_automl_search import optimization_settings
     from interface.learning_requests import validate_learning_settings
 
     options = validate_learning_settings({"parameter_space": {
-        "orbit_speed_mps": {"value": speed, "low": .4, "high": .7},
+        "orbit_speed_mps": {"value": speed, "low": .4, "high": .6},
     }})
     settings = validate_settings(optimization_settings(options))
     assert settings["initial_parameters"]["orbit_speed_mps"] == speed
-    assert settings["bounds"]["orbit_speed_mps"] == [.4, .7]
+    assert settings["bounds"]["orbit_speed_mps"] == [.4, .6]
     assert "fixed_parameters" not in settings
 
 
@@ -378,44 +494,71 @@ def test_teacher_rejects_off_grid_speed_and_inconsistent_search_bounds(override)
 
 
 def test_old_search_schema_requires_a_new_study_without_rewriting_settings():
-    settings = example_settings()
-    settings["schema"] = "jwst-scripted-tuning-v7"
-    before = json.dumps(settings, sort_keys=True)
-    with pytest.raises(ValueError, match="new study"):
-        validate_settings(settings)
-    assert json.dumps(settings, sort_keys=True) == before
+    for schema in ("jwst-scripted-tuning-v7", "jwst-scripted-tuning-v9"):
+        settings = example_settings()
+        settings["schema"] = schema
+        before = json.dumps(settings, sort_keys=True)
+        with pytest.raises(ValueError, match="new study"):
+            validate_settings(settings)
+        assert json.dumps(settings, sort_keys=True) == before
 
 
-def test_natural_minimum_ceiling_uses_real_singleton_optuna_distributions(tmp_path):
-    """A selected Group 1 ceiling of .4 naturally collapses the orbit and ceiling search intervals."""
+def test_viewpoint_cases_pin_the_current_scene_table_and_other_scenes_fly_two_families(jwst_viewpoint_table):
+    """Stage 1 v10 records the table identity; a regenerated table or a scene without one cannot fly goals."""
+    from copy import deepcopy
+    from interface.learning_requests import validate_learning_settings
+    from autonomous.behavior_cloning.p1_automl_search import optimization_settings
+
+    settings = validate_settings(optimization_settings(validate_learning_settings({})))
+    assert settings["viewpoint_table"] == jwst_viewpoint_table
+    assert [case["name"] for case in settings["scenarios"]] == ["nominal_1", "maneuvers_1", "viewpoint_1"]
+    viewpoint = [case for key in ("scenarios", "validation_scenarios") for case in settings[key]
+                 if case["name"].startswith("viewpoint")]
+    # One viewpoint search case plus a third of the held-out validation cases.
+    assert len(viewpoint) == 1 + SETTINGS["validation_episodes"] // 3
+    assert {case["viewpoint_table"] for case in viewpoint} == {"ab" * 32}
+    # Search cases fly the Stage 1 shapes: an interrupting Continue, then a settled Abort from Hover.
+    assert [command["command"] for command in settings["scenarios"][1]["commands"]] == [
+        "hover", "continue_inspection", "hover", "abort", "return_to_inspect"]
+    regenerated = deepcopy(settings)
+    regenerated["viewpoint_table"] = {"scene_mode": "jwst", "sha256": "cd" * 32}
+    with pytest.raises(ValueError, match="regenerated"):
+        validate_settings(regenerated)
+    untabled = deepcopy(settings)
+    untabled["viewpoint_table"] = None
+    with pytest.raises(ValueError, match="need the study's viewpoint_table"):
+        validate_settings(untabled)
+    mixed = deepcopy(settings)
+    mixed["validation_scenarios"][2]["viewpoint_table"] = "cd" * 32
+    with pytest.raises(ValueError, match="carry the study's viewpoint table"):
+        validate_settings(mixed)
+    total = validate_settings(optimization_settings(validate_learning_settings({"scenarios": ["nominal",
+                                                                                               "maneuvers"]})))
+    assert total["viewpoint_table"] is None
+    # Scenes without a table default to the other two families; asking for viewpoint there is refused.
+    for scene in ("simple", "roman"):
+        assert validate_learning_settings({"scene": scene})["scenarios"] == ["nominal", "maneuvers"]
+        with pytest.raises(ValueError, match="viewpoint family needs"):
+            validate_learning_settings({"scene": scene, "scenarios": ["nominal", "maneuvers", "viewpoint"]})
+    simple = validate_settings(example_settings(scene="simple"))
+    assert simple["viewpoint_table"] is None
+    assert [case["name"] for case in simple["scenarios"]] == ["nominal_1", "maneuvers_1"]
+
+
+def test_speed_limit_range_too_low_for_a_speed_range_is_rejected_with_the_needed_limit():
+    """Inspection .4-.4 under an 80% rule would not be searched at all; both entry points get a clear message."""
     from autonomous.behavior_cloning.p1_automl_search import teacher_control_space
+    from interface.learning_requests import validate_learning_settings
 
-    settings = example_settings(scene="group1")
-    config = settings["base_config"]
-    config["mission"]["velocity_limit_mps"] = .4
+    config = example_settings(scene="group1")["base_config"]
+    config["mission"]["velocity_limit_mps"] = .5
     config["scripted"].update(approach_speed_mps=.4, orbit_speed_mps=.4, abort_speed_mps=.4)
-    space = teacher_control_space(config)
-    settings["bounds"] = {name: [item["low"], item["high"]] for name, item in space.items()}
-    assert settings["bounds"]["orbit_speed_mps"] == settings["bounds"]["velocity_limit_mps"] == [.4, .4]
-    calls = []
-    class Measurements:
-        def run(self, directory, parameters, scenarios):
-            calls.append(parameters)
-            assert parameters["orbit_speed_mps"] == parameters["velocity_limit_mps"] == .4
-            assert parameters["approach_speed_mps"] <= .4 and parameters["abort_speed_mps"] <= .4
-            return measured_times(scenarios)
-    settings["budget"] = 2
-    directory = tmp_path / "minimum_ceiling"
-    result = run_study(settings, directory, runner=Measurements())
-    assert result["teacher_exported"] and len(calls) >= 3
-    recorded = json.loads((directory / "search.json").read_text())
-    assert recorded["settings"]["bounds"]["orbit_speed_mps"] == [.4, .4]
-    exported = json.loads((directory / "teacher_experiment.json").read_text())
-    assert exported["parameters"]["orbit_speed_mps"] == exported["parameters"]["velocity_limit_mps"] == .4
-    study = require_optuna().load_study(study_name="teacher", storage="sqlite:///" + (directory / "search.sqlite3").as_posix())
-    for trial in study.trials:
-        for name in ("orbit_speed_mps", "velocity_limit_mps"):
-            assert trial.params[name] == trial.distributions[name].low == trial.distributions[name].high == .4
+    with pytest.raises(ValueError, match="no search range left.*at least 0.63"):
+        teacher_control_space(config)
+    with pytest.raises(ValueError, match="orbit_speed_mps has no search range left"):
+        validate_learning_settings({"parameter_space": {
+            "velocity_limit_mps": {"value": .6, "high": .6}, "orbit_speed_mps": {"value": .4},
+            "approach_speed_mps": {"value": .4}, "abort_speed_mps": {"value": .4}}})
 
 
 def test_sampled_ceiling_between_scene_grid_points_floors_all_speed_distributions(tmp_path):
@@ -472,8 +615,9 @@ def test_batch_study_uses_measured_baseline_before_batched_candidates(tmp_path):
             return [measured_times(scenarios, scale=.9) for _ in trials]
     result = run_study(settings, tmp_path / "study", runner=Runner())
     assert result["teacher_exported"]
-    assert calls[:3] == [("single", 4), ("batch", 3), ("batch", 2)]
-    assert calls[3:] == [("single", 8), ("single", 8)]
+    assert calls[:3] == [("single", 2), ("batch", 3), ("batch", 2)]
+    # Held-out validation: the baseline once, then each of the top five candidates (trials 1-5) once.
+    assert calls[3:] == [("single", 4)] * 6
 
 
 def test_gpu_search_qualifies_teacher_on_independent_gpu_cases(tmp_path):
@@ -492,6 +636,6 @@ def test_gpu_search_qualifies_teacher_on_independent_gpu_cases(tmp_path):
     result = run_study(settings, tmp_path / 'study', runner=Runner('gpu_batch'))
     assert result['teacher_exported']
     assert [backend for backend, _ in calls] == ['gpu_batch', 'gpu_batch']
-    assert [len(seeds) for _, seeds in calls] == [4, 8]
+    assert [len(seeds) for _, seeds in calls] == [2, 4]
     assert calls[0][1].isdisjoint(calls[1][1])
     assert result['validation']['execution'] == {'search_backend': 'gpu_batch', 'validation_backend': 'gpu_batch'}

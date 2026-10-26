@@ -216,10 +216,11 @@ def test_submission_failure_wins_over_retained_progress(manager, monkeypatch, re
 
 def test_native_resume_skips_completed_case_and_rejects_changed_inputs(tmp_path, monkeypatch):
     from interface.isaac.native_flight_runner import NativeFlightRunner
+    from tests.autonomous.behavior_cloning.fixtures import full_budget_cases
 
     settings = example_settings(scene='simple')
     settings.update(case_checkpoints=True)
-    cases = settings['scenarios'][:2]
+    cases = full_budget_cases(settings['scenarios'][:2])
     output = tmp_path / 'flights'
     calls, groups = [], []
 

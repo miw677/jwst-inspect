@@ -173,6 +173,16 @@ def test_playback_uses_dashboard_single_live_episode_and_current_handoff(result_
     assert json.loads(Path(submissions[0]["env"]["RUN_CONFIG"]).read_text()) == config
 
 
+@pytest.mark.parametrize("keep", [False, True])
+def test_playback_wait_closes_the_live_session_like_a_flight_wait(result_manager, monkeypatch, capsys, keep):
+    watched = []
+    monkeypatch.setattr(cli, "_watch_flight", lambda manager, result, *, close: watched.append((result["id"], close)) or 0)
+    flags = ["--keep-session"] if keep else []
+    assert cli.execute_cli(["--playback", str(model_directory(result_manager.root)), "--wait", *flags]) == 0
+    task = json.loads(capsys.readouterr().out)
+    assert watched == [(task["id"], not keep)]
+
+
 def test_playback_reports_failed_submission_receipt_to_shell(result_manager, monkeypatch, capsys):
     """A failed or interrupted inline worker must not look successful to a shell script."""
     receipt = {"id": "failed-model-flight", "children": [{"state": "failed"}]}
@@ -187,6 +197,7 @@ def test_playback_reports_failed_submission_receipt_to_shell(result_manager, mon
     ["--telemetry", "old-flight", "--cursor", "42", "--episode", "1"], ["--archives", "old-flight"],
     ["--images", "old-flight", "--include-data"],
     ["--artifact", "old-flight", "--result-file", "telemetry.csv", "--include-data"],
+    ["--playback", "/not/read", "--inspection-mode", "segment_total_nbv", "--segment-regions", "mirror", "bus"],
 ])
 def test_result_dry_run_never_constructs_manager_or_creates_root(tmp_path, monkeypatch, capsys, arguments):
     root = tmp_path / "must-not-exist"
@@ -203,6 +214,9 @@ def test_result_dry_run_never_constructs_manager_or_creates_root(tmp_path, monke
     ["--result-file", "worker.log"], ["--artifact", "id"], ["--import-artifact", "wrong", "/path"],
     ["--telemetry", "id", "--cursor", "-1"], ["--telemetry", "id", "--episode", "-1"],
     ["--archives", "id", "--task-type", "learning"], ["--playback", "/model", "--mode", "headless"],
+    ["--playback", "/model", "--segment-coverage-target", "0.9"], ["--region-check", "/model", "--stage", "train"],
+    ["--region-check", "/model", "--region-dynamic-check", "/model"],
+    ["--cpu-compatibility", "/model", "--region-check", "/model"],
 ])
 def test_result_option_mistakes_fail_before_any_manager_or_submission(monkeypatch, arguments):
     monkeypatch.setattr(cli, "FlightTasks", lambda *a, **k: pytest.fail("Invalid operation constructed a manager"))

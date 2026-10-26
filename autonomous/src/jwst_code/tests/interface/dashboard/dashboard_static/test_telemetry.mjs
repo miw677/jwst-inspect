@@ -88,6 +88,16 @@ assert.equal(simTime(sample(500)),50);
 const coverage=chartSeries(series.rows,'coverage');assert.ok(coverage.every(p=>p.y>=0&&p.y<=100));
 assert.ok(coverage.some((p,i)=>i&&p.cycle!==coverage[i-1].cycle));
 const small=[sample(1),sample(2)];assert.equal(envelope(small,'reward'),small);
+// Each row keeps its episode's running translation effort, summed before thinning (finite steps only).
+const effort=new Series();
+effort.ingest({rows:[1,2,NaN,3].map((value,i)=>({step:i+1,dt_s:.1,episode_id:1,translation_effort_ns:value})),cursor:4,more:false});
+assert.deepEqual(effort.rows.map(row=>row.cumulative_translation_effort_ns),[1,3,3,6]);
+effort.ingest({rows:[{step:1,dt_s:.1,episode_id:2,translation_effort_ns:5}],cursor:5,more:false});
+assert.deepEqual(effort.rows.map(row=>row.cumulative_translation_effort_ns),[5],'a new episode starts from zero');
+const thinned=new Series();
+thinned.ingest({rows:Array.from({length:9000},(_,i)=>({step:i+1,dt_s:.1,episode_id:1,translation_effort_ns:1})),cursor:9000,more:false});
+assert.ok(thinned.rows.length<9000&&thinned.rows.at(-1).cumulative_translation_effort_ns===9000,
+  'thinning keeps exact running totals');
 for(const target of ['mirror','sunshield']) {
   const rows=[sample(99),sample(100)].map((r,i)=>({...r,inspection_target:target,
     mirror_coverage_fraction:.2+i*.1,sunshield_coverage_fraction:.5+i*.1}));

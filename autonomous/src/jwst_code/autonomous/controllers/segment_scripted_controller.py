@@ -20,8 +20,13 @@ class SegmentScriptedFlightController(ScriptedFlightController):
         self._pointing_phases = None
 
     def act(self, observation, navigation_goal=None, pointing_direction=None, inspection_enabled=None,
-            flight_phase=None, orbit_normal=None, hover_position_m=None):
-        """Scope the calibrated regional attitude to this control call's authoritative mission phase."""
+            flight_phase=None, orbit_normal=None, hover_position_m=None,
+            region_mode=None, target_attitude_valid=None, target_attitude=None):
+        """Scope the calibrated regional attitude to this control call's authoritative mission phase.
+
+        The viewpoint guidance keys are accepted for the shared controller interface; this live controller reads
+        the same guidance from the planner itself.
+        """
         self._pointing_phases = flight_phase
         try:
             return super().act(observation, navigation_goal, pointing_direction, inspection_enabled,
@@ -39,15 +44,7 @@ class SegmentScriptedFlightController(ScriptedFlightController):
         planner = self.regional_module.planner if self.regional_module is not None else self.region_planner
         if planner is None or not planner.active.any():
             return tangent
-        if navigation_goal is None:
-            return torch.zeros_like(tangent)
-        goal = self._prepare_navigation_goal(radial, navigation_goal, radial)
-        cosine = (goal * radial).sum(dim=1).clamp(-1, 1)
-        sine = torch.linalg.vector_norm(torch.linalg.cross(radial, goal, dim=1), dim=1)
-        distance = torch.atan2(sine, cosine) * self.mission_cfg.standoff_m
-        speed = self._maneuver_radial_speed(distance, self.policy_cfg.orbit_speed_mps).abs()
-        cruise = parameter_rows(self.policy_cfg.orbit_speed_mps, column=False)
-        return tangent * (speed / cruise).clamp(max=1)[:, None]
+        return arc_braked_tangent(self, tangent, radial, navigation_goal)
 
     def _compute_target_body_quaternion(self, observation, current_quaternion, pointing_direction):
         """Track the exact regional optical roll and offset; leave other rows on original attitude logic."""
@@ -68,3 +65,21 @@ class SegmentScriptedFlightController(ScriptedFlightController):
         # Returning to Total transports the last commanded camera up without changing its control formula.
         self._camera_up[selected] = (rotation @ mount)[:, :, 1]
         return desired
+
+
+def arc_braked_tangent(controller, tangent, radial, navigation_goal):
+    """Scale (N, 3) unit tangents by the controller's braking law over the remaining shell arc to the goal.
+
+    The arc uses the mission standoff, not the actual range; a zero goal falls back to the radial (zero arc) and a
+    missing goal requests zero tangential speed. The single owner of the regional braking law: the live Segment
+    controller applies it to the whole batch, GuidedScriptedFlightController to region_mode rows only.
+    """
+    if navigation_goal is None:
+        return torch.zeros_like(tangent)
+    goal = controller._prepare_navigation_goal(radial, navigation_goal, radial)
+    cosine = (goal * radial).sum(dim=1).clamp(-1, 1)
+    sine = torch.linalg.vector_norm(torch.linalg.cross(radial, goal, dim=1), dim=1)
+    distance = torch.atan2(sine, cosine) * controller.mission_cfg.standoff_m
+    speed = controller._maneuver_radial_speed(distance, controller.policy_cfg.orbit_speed_mps).abs()
+    cruise = parameter_rows(controller.policy_cfg.orbit_speed_mps, column=False)
+    return tangent * (speed / cruise).clamp(max=1)[:, None]

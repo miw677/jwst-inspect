@@ -40,17 +40,30 @@ def case_identifier(position, case):
 
 @lru_cache(maxsize=1)
 def source_fingerprint():
-    """Pin the BC implementation, shared flight rules and native bridge used by this worker."""
+    """Pin the BC implementation, shared flight rules, native bridge and exported viewpoint tables of this worker."""
     package = Path(__file__).resolve().parents[2]
+    return fingerprint({str(path.relative_to(package)).replace("\\", "/"): file_hash(path)
+                        for path in source_files(package)})
+
+
+def source_files(package):
+    """The files source_fingerprint hashes under one package root, in a stable order.
+
+    A regenerated viewpoint table therefore stops every resume; the plans and case identities of cases that fly
+    its goals also carry its table_sha256 (scenario key viewpoint_table). learning_requests (the composed live
+    flight configuration) and flight_control (the in-flight command gate) are pinned for the region checks.
+    """
+    package = Path(package)
     files = []
     for name in ("autonomous/behavior_cloning", "autonomous/environment", "autonomous/controllers",
                  "autonomous/evaluation", "interface/isaac", "interface/group1", "launchers"):
         files.extend((package / name).rglob("*.py"))
+    files.extend((package / "interface/group1").glob("viewpoint_table_*.json"))
     files.extend(path for path in package.rglob("*lock*.json") if "output" not in path.relative_to(package).parts)
     files.extend(path for path in (package / "interface/runtime_assets.json", package / "interface/run_config.py",
+        package / "interface/learning_requests.py", package / "interface/flight_control.py",
         package / "interface/group1/group1_scene/inspector_profile.json") if path.is_file())
-    return fingerprint({str(path.relative_to(package)).replace("\\", "/"): file_hash(path)
-                        for path in sorted(set(files))})
+    return sorted(set(files))
 
 
 def scientific_options(options):

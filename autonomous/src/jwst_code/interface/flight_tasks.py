@@ -14,7 +14,9 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.evaluation.metrics import load_inspection_history
-from interface.flight_control import CONTROL_COMMANDS, FlightControl, available_flight_commands
+from interface.flight_control import (
+    CONTROL_COMMANDS, FlightControl, available_flight_commands, bc_maneuver_support, require_bc_flight_settings,
+)
 from interface.flight_session import SESSION_OPEN, read_session
 from interface.run_config import validate_config
 from gpu.slurm_jobs import TERMINAL as SLURM_TERMINAL
@@ -91,6 +93,7 @@ class FlightTasks:
     def start(self, raw):
         """Validate settings, persist a task and submit its GPU Slurm worker exactly once."""
         config = validate_config(raw, check_files=True)
+        require_bc_flight_settings(config)
         available = self.capabilities()
         if not available["can_launch"]:
             raise ValueError(available["launch_reason"])
@@ -146,7 +149,6 @@ class FlightTasks:
             item = read_json(directory / "comparison.json")
             if item is None:
                 raise FileNotFoundError("Run not found")
-
             for child in item["children"]:
                 folder = self.backend.output_folder(directory, child)
                 if command == "start":
@@ -250,6 +252,9 @@ class FlightTasks:
                 status, operator=operator, config=item.get("config"),
                 lifecycle_command=read_json(folder / "control.json", {}).get("command"),
             )
+            support = bc_maneuver_support(item.get("config"))
+            if support:
+                status["maneuver_support"] = support      # each BC control shows its verification status
             child["manifest"] = read_json(folder / "manifest.json")
             child["available_artifacts"] = []
             for name in sorted(DOWNLOAD_ARTIFACTS):

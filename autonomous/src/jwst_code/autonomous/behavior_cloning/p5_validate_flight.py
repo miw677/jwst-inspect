@@ -2,6 +2,8 @@
 
 The shared evaluator computes physical metrics; this stage owns model selection, final-test order
 and Teacher/BC comparison. Model weights are loaded only inside training/test workers.
+Publication rests on the Total inspection capability alone; the other Stage 5 verdicts and the later region checks
+are verification labels that no command waits for (model_command_support; interface/learning_results caches it).
 """
 from __future__ import annotations
 
@@ -16,11 +18,48 @@ from autonomous.environment.parameter_settings import (
     MISSION_PARAMETER_NAMES,
 )
 from autonomous.behavior_cloning.flight_cases import selected_scenarios, validate_episode_count
-from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, candidate_rank, compare_flight_times
+from autonomous.behavior_cloning.flight_evaluation import (
+    AcceptanceLimits, abort_time_met, aggregate_assessments, candidate_rank, compare_flight_times, scenario_family,
+)
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.workflow_checkpoint import (
     StageCheckpoint, file_hash, fingerprint, raise_if_stopping, scientific_options,
 )
+
+
+# Display and capability groups of requested command kinds (FlightAssessment outcomes); a group passes as
+# pass_interrupted when a planned later command replaced some of its requests.
+OUTCOME_GROUPS = {"hover_continue": ("hover", "continue_inspection"), "abort_return": ("abort", "return_to_inspect"),
+                  "viewpoint": ("viewpoint",)}
+PASSED_OUTCOMES = ("pass", "pass_interrupted")
+# Stage 5 capability -> (scenario family, outcome groups every BC case of that family must pass or not request).
+CAPABILITY_FAMILIES = {"nominal": ("nominal", ()), "hover": ("maneuvers", ("hover_continue",)),
+                       "abort_return": ("maneuvers", ("abort_return",)),
+                       "viewpoint": ("viewpoint", ("viewpoint", "hover_continue"))}
+
+# Six capabilities: four measured by Stage 5 (training_report.json) and two post-publication region checks
+# (model_info.json validations; p5_region_checks). Only nominal (Total inspection) decides publication; each state
+# is shown beside its controls and never locks a command.
+PIPELINE_CAPABILITIES = tuple(CAPABILITY_FAMILIES)
+# Capabilities each region check builds on; region_dynamic's flows also send Hover and Abort / Return mid-task.
+# A check runs without them, and its receipt names those that had not passed (prerequisites_not_passed).
+REGION_CHECK_PREREQUISITES = {"region_static": ("viewpoint",),
+                              "region_dynamic": ("viewpoint", "hover", "abort_return", "region_static")}
+REGION_CHECKS = tuple(REGION_CHECK_PREREQUISITES)       # region_static, region_dynamic: the check purposes
+CAPABILITIES = (*PIPELINE_CAPABILITIES, *REGION_CHECKS)
+CAPABILITY_LABELS = {"nominal": "Total inspection", "hover": "Hover", "abort_return": "Abort / Return",
+                     "viewpoint": "Viewpoint goals", "region_static": "Region check",
+                     "region_dynamic": "Region command check"}
+# BC controls whose verification status Live flights show, with the capabilities that status combines:
+# Hover (and its Continue), Abort / Return, a component (Segment NBV) launch and in-flight component commands.
+BC_FAMILIES = {
+    "hover": {"label": "Hover", "requires": ("hover",)},
+    "abort_return": {"label": "Abort / Return", "requires": ("abort_return",)},
+    "region_launch": {"label": "Component inspection", "requires": ("viewpoint", "region_static")},
+    "region_switch": {"label": "Component inspection in flight",
+                      "requires": ("viewpoint", "region_static", "region_dynamic")},
+}
+BC_ALWAYS_UNSUPPORTED = {"close_up": "a timed close-up is never part of BC training"}   # command: why BC never flies it
 
 
 def validate_model(reference, teacher_reference, options, folder, *, services):
@@ -67,18 +106,21 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
                     assessment_options, candidate / "flight", seed_offset=400000, services=services)
                 result = {"index": entry["index"], "validation_mse": entry["validation_mse"],
                     "parameters": entry.get("parameters", {}), "best_epoch": entry.get("best_epoch"),
-                    "qualified": comparison["qualified"], "directory": str(candidate),
-                    "flight_comparison": comparison["flight_comparison"], "scenarios": comparison["scenarios"]}
+                    "qualified": comparison["qualified"], "capabilities": comparison["capabilities"],
+                    "directory": str(candidate), "flight_comparison": comparison["flight_comparison"],
+                    "scenarios": comparison["scenarios"]}
                 checkpoint.commit(receipt_name, result, artifact_paths=[candidate / "policy.pt",
                     candidate / "training_report.json", candidate / "bc_run_config.json"])
             candidates.append(result)
             atomic_json(folder / "candidate_selection.json", {"state": "running", "candidates": candidates})
-        feasible = [item for item in candidates if item["qualified"]]
-        if not feasible:
+        qualified = [item for item in candidates if item["qualified"]]
+        if not qualified:
             atomic_json(folder / "candidate_selection.json", {"state": "rejected", "candidates": candidates})
-            raise ValueError("No BC candidate passed development flight qualification; final test was not used")
-        selected = max(feasible, key=lambda item: (*candidate_rank(item["flight_comparison"]),
-                                                   -item["validation_mse"]))
+            raise ValueError("No BC candidate passed the development Total inspection check; final test was not used")
+        # Among models that passed Total inspection, prefer more passed capabilities, then the flight ranking.
+        selected = max(qualified, key=lambda item: (sum(value is True for value in item["capabilities"].values()),
+                                                    *candidate_rank(item["flight_comparison"]),
+                                                    -item["validation_mse"]))
         selection = {"state": "selected", "selected": selected["index"], "candidates": candidates}
         # Commit the winner before copying it or reading either final-test result. A final-test failure
         # must never cause candidate reselection during recovery.
@@ -116,6 +158,8 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
         checkpoint.commit("final_comparison", comparison)
     report["training_final_qualified"] = comparison["qualified"]
     report["training_final_backend"] = comparison["flight_backend"]
+    # Live flights show these per-family verdicts; they are written before the published model is pinned.
+    report["capabilities"] = comparison["capabilities"]
     atomic_json(final / "training_report.json", report)
     context["excluded_seeds"] = sorted(set(context.get("excluded_seeds", []))
                                         | {case["seed"] for case in comparison["scenarios"]})
@@ -131,21 +175,27 @@ def validate_model(reference, teacher_reference, options, folder, *, services):
 
 
 def assess_model(reference, teacher_reference, options, folder, *, services, seed_offset=500000):
-    """Compare one BC policy and its teacher on identical initial states and maneuver schedules."""
+    """Compare one BC policy and its teacher on identical initial states and maneuver schedules.
+
+    The model qualifies when its Total inspection capability (nominal) passed; the comparison records every
+    capability verdict, and a failed or unflown other family never decides the outcome.
+    """
     backend = options.get("flight_backend", "process")
     purpose = options.get("purpose", "training")
-    model = services.verify_reference(reference)
-    context = read_json(model / "learning_context.json", {})
-    teacher_reference = context.get("teacher") or teacher_reference
-    if teacher_reference is None:
-        raise ValueError("This model has no teacher lineage; select its matching teacher before validation")
-    teacher = services.verify_reference(teacher_reference)
+    model, context, teacher_reference, teacher = model_lineage(reference, teacher_reference, services=services,
+                                                               before="validation")
     report = read_json(model / "training_report.json")
     teacher_config = read_json(teacher / "teacher_run_config.json")
     teacher_settings = read_json(teacher / "settings.json")
     parameters = read_json(teacher / "teacher_experiment.json")["parameters"]
-    names = sorted({s["name"].rsplit("_", 1)[0] for s in teacher_settings["scenarios"]})
-    validate_episode_count(options["validation_episodes"], names, "validate")
+    families = sorted({scenario_family(s["name"]) for s in teacher_settings["scenarios"]})
+    validate_episode_count(options["validation_episodes"], families, "validate")
+    # Process flights cannot fly batch-only viewpoint goals; the CPU check keeps every other family's share.
+    skipped = ["viewpoint"] if backend == "process" and "viewpoint" in families else []
+    names = [name for name in families if name not in skipped]
+    if not names:
+        raise ValueError("Process flights cannot fly viewpoint goals, the only family this teacher flew")
+    count = options["validation_episodes"] // len(families) * len(names)
     for name in CONTROLLER_NAMES:
         expected = parameters.get(name, teacher_config["scripted"][name])
         actual = report["teacher"]["parameters"].get(name, teacher_config["scripted"][name])
@@ -155,9 +205,7 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
         expected = parameters.get(name, teacher_config["mission"][name])
         if not math.isclose(report["mission_contract"][name], expected, rel_tol=1e-9):
             raise ValueError("Selected teacher and BC model have different control limits")
-    forbidden = set(context.get("excluded_seeds", []))
-    forbidden.update(seed for split in report["splits"].values() for seed in split["seeds"])
-    forbidden.update(s["seed"] for key in ("scenarios", "validation_scenarios") for s in teacher_settings[key])
+    forbidden = seen_seeds(context, report, teacher_settings)
     # Compatibility evaluates only the selected policy and its teacher. The before/after DAgger
     # comparison belongs to the training evaluation and cannot expand this independent check.
     original_reference = context.get("dagger", {}).get("original_model") if purpose == "training" else None
@@ -169,8 +217,8 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
         forbidden.update(seed for split in original_report["splits"].values() for seed in split["seeds"])
     seed = options["seed"] + seed_offset
     while True:
-        scenarios = selected_scenarios(seed, names, options["validation_episodes"],
-                                       episode_steps=teacher_config["episode_length_steps"])
+        scenarios = selected_scenarios(seed, names, count, episode_steps=teacher_config["episode_length_steps"],
+                                       viewpoint_table=teacher_settings.get("viewpoint_table"))
         if max(case["seed"] for case in scenarios) > 2147483647:
             raise ValueError("No unused validation seed range remains; choose a smaller experiment seed")
         if not forbidden & {case["seed"] for case in scenarios}:
@@ -246,12 +294,13 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
         directories[policy] = result["directory"]
     flight_comparison = compare_flight_times(pairs["bc"], pairs["teacher"])
     comparison = {"schema": "jwst-bc-flight-comparison-v1", "scenarios": scenarios, "limits": limits,
-                  "flight_backend": backend, "purpose": purpose,
+                  "flight_backend": backend, "purpose": purpose, "families_skipped": skipped,
                   "model": reference, "teacher": teacher_reference,
                   "episode_budget": budget, "flight_comparison": flight_comparison,
                   "aggregate": pairs, "reports": reports,
-                  "curves": curves, "flight_directories": directories,
-                  "qualified": flight_comparison["feasible"]}
+                  "curves": curves, "flight_directories": directories}
+    comparison["capabilities"] = model_capabilities(comparison)
+    comparison["qualified"] = comparison["capabilities"]["nominal"] is True
     if original is not None:
         comparison["dagger_comparison"] = {"original_model": original_reference,
             "before": compare_flight_times(pairs["original_bc"], pairs["teacher"]),
@@ -261,24 +310,119 @@ def assess_model(reference, teacher_reference, options, folder, *, services, see
     return comparison
 
 
+def model_lineage(reference, teacher_reference, *, services, before):
+    """Verify a model and the teacher it learned from; the model's recorded lineage wins over a selected teacher.
+
+    Returns (model directory, its learning_context.json, teacher reference, teacher directory); ``before`` names
+    the assessment in the error raised for a model without a teacher.
+    """
+    model = services.verify_reference(reference)
+    context = read_json(model / "learning_context.json", {})
+    teacher_reference = context.get("teacher") or teacher_reference
+    if teacher_reference is None:
+        raise ValueError(f"This model has no teacher lineage; select its matching teacher before {before}")
+    return model, context, teacher_reference, services.verify_reference(teacher_reference)
+
+
+def seen_seeds(context, report, teacher_settings):
+    """Seeds an assessment of this model never reuses: excluded earlier, its training splits, its teacher's search."""
+    seeds = set(context.get("excluded_seeds", []))
+    seeds.update(seed for split in report["splits"].values() for seed in split["seeds"])
+    seeds.update(case["seed"] for key in ("scenarios", "validation_scenarios") for case in teacher_settings[key])
+    return seeds
+
+
+def model_capabilities(comparison: dict) -> dict:
+    """Per-capability Stage 5 verdicts of the BC policy: True/False for a flown family, None when it was not flown.
+
+    A capability needs compare_flight_times on its family's cases alone to be feasible (constraints, reference and
+    timing) and every BC case of the family to pass each of its outcome groups (pass, pass_interrupted, or not
+    requested there), with at least one passed request. Hover and Abort / Return share the maneuvers comparison.
+    """
+    limits = AcceptanceLimits(**comparison["limits"])
+    cases = {(case["name"], case["seed"]): case for case in comparison["scenarios"]}
+    verdicts = {}
+    for capability, (family, groups) in CAPABILITY_FAMILIES.items():
+        flown = {policy: [episode for episode in comparison["aggregate"][policy]["episodes"]
+                          if scenario_family(episode["scenario"]) == family] for policy in ("bc", "teacher")}
+        if not flown["bc"]:
+            verdicts[capability] = None
+            continue
+        feasible = compare_flight_times(*({**aggregate_assessments(flown[policy]), "episodes": flown[policy]}
+                                          for policy in ("bc", "teacher")))["feasible"]
+        statuses = [maneuver_outcomes(episode, cases.get((episode["scenario"], episode["seed"])), limits)[group]
+                    ["status"] for episode in flown["bc"] for group in groups]
+        verdicts[capability] = bool(
+            feasible and all(status in (*PASSED_OUTCOMES, "not_applicable") for status in statuses)
+            and (not groups or any(status in PASSED_OUTCOMES for status in statuses)))
+    return verdicts
+
+
+def model_command_support(directory) -> dict:
+    """Verification status of a saved BC model's commands for display; no state locks a command.
+
+    Stage 5 capability records give the states, else an older model's final qualification (Total only); then the
+    region checks. Returns source, capabilities (passed / failed / not_checked per capability), families (the same
+    states per BC_FAMILIES control: passed when every capability it combines passed, failed when one failed),
+    reason (why the records could not be used, else None) and unsupported_commands (BC_ALWAYS_UNSUPPORTED).
+    """
+    directory = Path(directory)
+    try:
+        report = read_json(directory / "training_report.json", {})
+        info = read_json(directory / "model_info.json", {})
+    except (OSError, ValueError) as exc:
+        report, info, problem = {}, {}, f"The model records could not be read ({exc})"
+    else:
+        problem = None
+    states = dict.fromkeys(CAPABILITIES, "not_checked")
+    recorded = report.get("capabilities") if isinstance(report, dict) else None
+    qualified = report.get("training_final_qualified") if isinstance(report, dict) else None
+    if isinstance(recorded, dict):
+        source = "capability_record"
+        states.update({name: {True: "passed", False: "failed"}.get(recorded.get(name), "not_checked")
+                       for name in PIPELINE_CAPABILITIES})
+    elif type(qualified) is bool:
+        source = "legacy_qualification"            # a model from before capability records verified Total only
+        states["nominal"] = "passed" if qualified else "failed"
+    else:
+        source = "missing"
+        problem = problem or "The model records no capability checks"
+    validations = info.get("validations") if isinstance(info, dict) else None
+    for name in REGION_CHECKS:
+        receipts = validations.get(name) if isinstance(validations, dict) else None
+        if isinstance(receipts, dict) and receipts:
+            states[name] = "passed" if any(isinstance(receipt, dict) and receipt.get("status") == "qualified"
+                                           for receipt in receipts.values()) else "failed"
+    families = {}
+    for name, rule in BC_FAMILIES.items():
+        combined = [states[need] for need in rule["requires"]]
+        families[name] = ("passed" if all(state == "passed" for state in combined)
+                          else "failed" if "failed" in combined else "not_checked")
+    return {"source": source, "capabilities": states, "families": families, "reason": problem,
+            "unsupported_commands": sorted(BC_ALWAYS_UNSUPPORTED)}
+
+
 def maneuver_outcomes(assessment: dict, scenario: dict | None, limits: AcceptanceLimits) -> dict:
     """Summarize complete requested cycles without changing recorded constraints or flight qualification.
 
     No requested cycle is N/A. Missing historical evidence stays unknown; requested but uncompleted
     commands fail even when they were never issued. Hover must retain the existing settle/hold checks.
+    Records with per-kind outcomes (FlightAssessment.finish) use them; older records keep the count rules below.
     """
-    groups = {"hover_continue": ("hover", "continue_inspection"),
-              "abort_return": ("abort", "return_to_inspect")}
     if scenario is None or "commands" not in scenario:
-        return {name: {"status": "unknown"} for name in groups}
+        return {name: {"status": "unknown"} for name in OUTCOME_GROUPS}
+    if "outcomes" in assessment:
+        return _recorded_outcomes(assessment, limits)
     expected = {command: sum(item["command"] == command for item in scenario["commands"])
-                for commands in groups.values() for command in commands}
+                for commands in OUTCOME_GROUPS.values() for command in commands}
     fields = {"hover": ("hover_completed_count", "hover_failed_count"),
               "continue_inspection": ("hover_inspect_completed_count", "hover_inspect_failed_count"),
               "abort": ("abort_completed_count", "abort_failed_count"),
               "return_to_inspect": ("return_to_inspect_count", "return_failed_count")}
     summary, outcomes = assessment.get("summary", {}), {}
-    for name, commands in groups.items():
+    for name, commands in OUTCOME_GROUPS.items():
+        if name == "viewpoint":
+            continue                # set below the loop
         requested = {command: expected[command] for command in commands}
         if not any(requested.values()):
             outcomes[name] = {"status": "not_applicable", "requested": requested}
@@ -296,18 +440,50 @@ def maneuver_outcomes(assessment: dict, scenario: dict | None, limits: Acceptanc
                 outcomes[name] = {"status": "unknown", "requested": requested}
                 continue
             passed &= len(segments or []) >= expected["hover"]
-            passed &= all(segment.get("settle_s") is not None
-                          and segment["settle_s"] <= limits.maximum_hover_settle_seconds
-                          and segment.get("stable_s", 0) + 1e-8 >= limits.hover_hold_seconds
-                          for segment in segments or [])
+            passed &= all(limits.hover_settled(segment) for segment in segments or [])
         else:
-            margin = assessment.get("constraints", {}).get("abort_time")
-            if margin is None and passed:
+            constraints = assessment.get("constraints", {})
+            if constraints.get("abort_time") is None and passed:
                 outcomes[name] = {"status": "unknown", "requested": requested}
                 continue
-            passed &= type(margin) in (int, float) and math.isfinite(margin) and margin <= 0
+            passed &= abort_time_met(constraints)
         outcomes[name] = {"status": "pass" if passed else "fail", "requested": requested,
                           "missing": missing, "failures": failures}
+    # Records without outcomes predate viewpoint goals and hold no evidence of them.
+    outcomes["viewpoint"] = {"status": "unknown" if expected["viewpoint"] else "not_applicable",
+                             "requested": {"viewpoint": expected["viewpoint"]}}
+    return outcomes
+
+
+def _recorded_outcomes(assessment, limits):
+    """Group statuses from recorded per-kind outcomes: interrupted requests count as handled, not missing.
+
+    Hover settle/hold checks apply to segments a planned command did not interrupt; Abort keeps its time limit.
+    """
+    recorded, outcomes = assessment["outcomes"], {}
+    for name, kinds in OUTCOME_GROUPS.items():
+        items = {kind: recorded.get(kind) for kind in kinds}
+        if any(not isinstance(item, dict) or any(type(item.get(key)) is not int for key in
+                                                 ("requested", "completed", "interrupted", "failed"))
+               for item in items.values()):
+            outcomes[name] = {"status": "unknown"}
+            continue
+        requested = {kind: item["requested"] for kind, item in items.items()}
+        if not any(requested.values()):
+            outcomes[name] = {"status": "not_applicable", "requested": requested}
+            continue
+        missing = sum(max(0, item["requested"] - item["completed"] - item["interrupted"]) for item in items.values())
+        failures = sum(item["failed"] for item in items.values())
+        interrupted = sum(item["interrupted"] for item in items.values())
+        passed = missing == 0 and failures == 0
+        if name == "hover_continue":
+            settled = [segment for segment in assessment.get("hover_segments") or [] if not segment.get("interrupted")]
+            passed &= len(settled) >= requested["hover"] - items["hover"]["interrupted"]
+            passed &= all(limits.hover_settled(segment) for segment in settled)
+        elif name == "abort_return":
+            passed &= abort_time_met(assessment.get("constraints", {}))
+        outcomes[name] = {"status": ("pass_interrupted" if interrupted else "pass") if passed else "fail",
+                          "requested": requested, "missing": missing, "failures": failures, "interrupted": interrupted}
     return outcomes
 
 

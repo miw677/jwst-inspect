@@ -12,8 +12,11 @@ from pathlib import Path
 
 import torch
 
+from autonomous.behavior_cloning.bc_model import INPUT_SCHEMA, INPUT_SIZE
+from autonomous.behavior_cloning.feedback_probes import require_feedback_gate
 from autonomous.behavior_cloning.flight_cases import selected_scenarios, validate_episode_count
-from autonomous.behavior_cloning.p2_dataset import load_demonstrations
+from autonomous.behavior_cloning.flight_evaluation import scenario_family
+from autonomous.behavior_cloning.p2_dataset import DATASET_SCHEMA, load_demonstrations
 from autonomous.behavior_cloning.p3_train import train_candidate
 from autonomous.environment.parameter_settings import MISSION_PARAMETER_NAMES
 from autonomous.evaluation.artifact_io import atomic_json, read_json
@@ -41,24 +44,24 @@ def aggregate_training_data(source, additions, output, splits, *, resume=False):
     frozen["train"] = sorted(set(frozen["train"]) | added)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=resume)
-    manifest = {**base, "admission_policy": "dagger_aggregate", "status": "completed", "episodes": [],
-                "frozen_splits": frozen, "aggregation": {"source": str(source), "additions": str(additions),
-                "teacher_intervention_steps": 0, "selection": "valid_pre_action_samples"}}
-    # Current frames preserve actual previous actions. Use one frame in the aggregate and rebuild history
-    # causally in training; a model may have selected a different history length than the original collection.
+    # The aggregate is always written in the current dataset layout: stored policy inputs and pole-cap flags per row.
     import numpy as np
-    from autonomous.behavior_cloning.bc_model import FRAME_SIZE
 
-    manifest["history_steps"] = 1
+    manifest = {key: value for key, value in base.items()
+                if key not in ("feature_schema", "frame_size", "history_steps", "history_action_source")}
+    manifest.update(schema=DATASET_SCHEMA, input_schema=INPUT_SCHEMA, input_size=INPUT_SIZE,
+                    admission_policy="dagger_aggregate", status="completed", episodes=[], frozen_splits=frozen,
+                    aggregation={"source": str(source), "additions": str(additions),
+                                 "teacher_intervention_steps": 0, "selection": "valid_pre_action_samples"})
     for directory, episodes in ((Path(source), original), (Path(additions), collected)):
         for entry in episodes:
             number = len(manifest["episodes"]) + 1
             name = f"episode_{number:05d}.npz"
             destination = output / name
-            np.savez_compressed(destination, features=entry["features"][:, -FRAME_SIZE:],
-                                actions=entry["actions"], phases=entry["phases"], steps=entry["steps"])
+            np.savez_compressed(destination, inputs=entry["inputs"], actions=entry["actions"],
+                                phases=entry["phases"], steps=entry["steps"], polar_cap=entry["polar_cap"])
             metadata = {key: value for key, value in entry.items()
-                        if key not in ("features", "actions", "phases", "steps")}
+                        if key not in ("inputs", "actions", "phases", "steps", "polar_cap")}
             manifest["episodes"].append({**metadata, "episode": number, "file": name,
                 "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
                 "source_episode": entry["episode"], "source_dataset": str(directory)})
@@ -86,7 +89,7 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
         if config[key] != teacher_config[key]:
             raise ValueError(f"DAgger teacher and model differ in {key}")
     settings = read_json(teacher / "settings.json")
-    names = sorted({case["name"].rsplit("_", 1)[0] for case in settings["scenarios"]})
+    names = sorted({scenario_family(case["name"]) for case in settings["scenarios"]})
     validate_episode_count(options["dagger_episodes"], names, "dagger")
     forbidden = set(context.get("excluded_seeds", []))
     forbidden.update(entry["seed"] for entry in read_json(dataset / "manifest.json")["episodes"])
@@ -126,7 +129,8 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             start = options["seed"] + 700000 + (number - 1) * 1000
             while True:
                 scenarios = selected_scenarios(start, names, options["dagger_episodes"],
-                                               episode_steps=teacher_config["episode_length_steps"])
+                                               episode_steps=teacher_config["episode_length_steps"],
+                                               viewpoint_table=settings.get("viewpoint_table"))
                 seeds = {case["seed"] for case in scenarios}
                 if max(seeds) > 2147483647:
                     raise ValueError("DAgger seed range exceeds supported simulator limits")
@@ -136,7 +140,7 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             plan_name = f"round_{number:02d}_plan"
             planned = checkpoint.load(plan_name)
             expected = {"scenarios": scenarios, "model": str(model), "dataset": str(dataset),
-                        "splits": report["splits"], "history_steps": report["history_steps"]}
+                        "splits": report["splits"]}
             if planned is None:
                 checkpoint.commit(plan_name, expected)
             elif planned != expected:
@@ -152,7 +156,6 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
                 "resume": options.get("resume", False),
                 "timeout_seconds": options.get("wall_minutes", 240) * 60}, runtime_args=(
                 "--bc-dataset-dir", str(additions),
-                "--bc-history-steps", str(report["history_steps"]),
                 "--bc-dagger-teacher-config", str(teacher / "teacher_run_config.json")))
             cases_name = f"round_{number:02d}_cases"
             flight = checkpoint.load(cases_name)
@@ -177,12 +180,13 @@ def run_dagger(reference, options, folder, *, services, teacher_reference=None):
             report = train_candidate(aggregate, round_model, epochs=options["dagger_epochs"],
                 patience=options["patience"], seed=options["seed"] + number, split_seed=report["split_seed"],
                 hidden_sizes=tuple(report["hidden_sizes"]), batch_size=report["batch_size"],
-                learning_rate=report["learning_rate"], history_steps=report["history_steps"],
+                learning_rate=report["learning_rate"],
                 weight_decay=report.get("weight_decay", 0), balance_phases=report.get("balance_phases", True),
                 device="cuda:0", evaluate_test=False, resume=options.get("resume", False),
                 training_data_device=options.get("training_data_device", "auto"),
                 checkpoint_every=options.get("checkpoint_every", 1),
                 memory_budget_bytes=getattr(services, "training_memory_budget_bytes", None))
+            require_feedback_gate(report)
             context = {**context, "teacher": teacher_reference,
                        "excluded_seeds": sorted(forbidden), "dagger": {"round": number,
                        "original_model": reference, "teacher_intervention_steps": 0}}

@@ -4,10 +4,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 
 from autonomous.environment.definitions import MissionPhase
 from autonomous.environment.segment_nbv_planner import SegmentNBVPlanner
-from autonomous.environment.surface_survey import aim_camera_rotation
+from autonomous.environment.surface_survey import (
+    aim_camera_rotation, aim_camera_rotation_batch, pole_guided_optical_up,
+)
 
 
 # Frozen native MLI seed-51 failure at step 4704, original candidate 295.
@@ -147,3 +150,80 @@ def test_nonfinite_actual_position_is_rejected_before_pole_guidance():
     with pytest.raises(ValueError, match="finite body position"):
         planner_fixture().attitude_guidance(np.full((1, 3), np.nan), [MissionPhase.INSPECT],
                                            CURRENT_QUATERNION[None])
+
+
+def batched_attitude(planner, positions, quaternions, up=None):
+    """The batched twin of attitude_guidance: candidate up, pole guidance, then the calibrated float64 solve."""
+    geometry = planner.geometry
+    up = (ROTATION @ geometry.camera_rotation)[:, 1] if up is None else up
+    optical_up, in_cap = pole_guided_optical_up(geometry.camera_rotation, up, positions, AIM, quaternions)
+    rotation, converged = aim_camera_rotation_batch(geometry.camera_rotation, geometry.camera_offset_m, positions,
+                                                    AIM, optical_up)
+    return rotation.numpy(), converged.numpy(), in_cap.numpy()
+
+
+def test_batched_torch_solver_matches_planner_attitude_guidance_value_by_value():
+    planner = planner_fixture()
+    fixed_up = (ROTATION @ planner.geometry.camera_rotation)[:, 1]
+    side = np.cross(fixed_up, [1., 0., 0.])
+    side /= np.linalg.norm(side)
+    positions = [POSITION, GOAL]
+    positions += [AIM + 25 * fixed_up + np.array([offset, 0., 0.]) for offset in np.linspace(-.1, .1, 101)]
+    positions += [AIM + 25 * (fixed_up * np.sqrt(1 - sine * sine) + side * sine)
+                  for sine in np.linspace(.09, .11, 41)]
+    positions = np.array(positions)
+    quaternions = np.repeat(CURRENT_QUATERNION[None], len(positions), axis=0)
+    expected = np.stack([planner.attitude_guidance(position[None], [MissionPhase.INSPECT], quaternion[None])[1][0]
+                         for position, quaternion in zip(positions, quaternions)])
+    rotations, converged, in_cap = batched_attitude(planner, positions, quaternions)
+    assert converged.all()
+    # Same operations in float64; only the last bit of a reduction may differ from NumPy's BLAS.
+    np.testing.assert_allclose(rotations, expected, rtol=0, atol=1e-14)
+    assert in_cap[0] and not in_cap[1] and in_cap[2:103].all()
+    np.testing.assert_allclose(rotations[1], ROTATION, rtol=0, atol=1e-12)  # exact witness endpoint
+    edge = np.linalg.norm(np.cross(fixed_up, (AIM - positions[103:]) / np.linalg.norm(
+        AIM - positions[103:], axis=1, keepdims=True)), axis=1)
+    np.testing.assert_array_equal(in_cap[103:], edge < .1)
+
+
+def test_batched_solver_reports_scalar_solver_failures_per_row_instead_of_raising():
+    planner = planner_fixture()
+    geometry = planner.geometry
+    fixed_up = (ROTATION @ geometry.camera_rotation)[:, 1]
+    # The frozen native pose: the fixed up does not converge (the scalar solver raises), the pole guidance does.
+    _, converged = aim_camera_rotation_batch(geometry.camera_rotation, geometry.camera_offset_m, POSITION[None],
+                                             AIM, fixed_up[None])
+    assert converged.tolist() == [False]
+    positions = np.stack([AIM, POSITION, POSITION, POSITION])
+    ups = np.stack([fixed_up, np.zeros(3), np.full(3, np.nan), fixed_up])
+    _, converged = aim_camera_rotation_batch(geometry.camera_rotation, geometry.camera_offset_m, positions, AIM, ups)
+    assert converged.tolist() == [False, False, False, False]
+    # A pole-cap row with an unusable attitude fails closed, as the planner raises for it.
+    _, converged, in_cap = batched_attitude(planner, POSITION[None], np.zeros((1, 4)))
+    assert in_cap.tolist() == [True] and converged.tolist() == [False]
+    with pytest.raises(ValueError, match="finite unit body quaternion"):
+        planner.attitude_guidance(POSITION[None], [MissionPhase.INSPECT], np.zeros((1, 4)))
+
+
+def test_batched_default_up_and_right_axis_fallback_match_the_scalar_solver():
+    geometry = planner_fixture().geometry
+    rng = np.random.default_rng(7)
+    positions = rng.normal(size=(64, 3))
+    positions *= 25 / np.linalg.norm(positions, axis=1, keepdims=True)
+    targets = rng.normal(size=(64, 3)) * 3
+    positions[0], targets[0] = [0., 0., 25.], [0., 0., 0.]       # |forward_z| >= .9 selects world Y
+    positions[1], targets[1] = [25., 0., 0.], [0., 0., 0.]       # world Z
+    rotations, converged = aim_camera_rotation_batch(geometry.camera_rotation, geometry.camera_offset_m,
+                                                     positions, targets)
+    assert converged.all()
+    expected = np.stack([aim_camera_rotation(geometry, p, t) for p, t in zip(positions, targets)])
+    np.testing.assert_allclose(rotations.numpy(), expected, rtol=0, atol=1e-14)
+    # An explicit up along the sightline takes the scalar solver's least-aligned-axis fallback.
+    no_offset = SimpleNamespace(camera_rotation=geometry.camera_rotation, camera_offset_m=np.zeros(3))
+    up = np.array([[0., 0., 1.]])
+    rotation, converged = aim_camera_rotation_batch(no_offset.camera_rotation, no_offset.camera_offset_m,
+                                                    positions[:1], targets[:1], up)
+    assert converged.all()
+    np.testing.assert_allclose(rotation[0].numpy(), aim_camera_rotation(no_offset, positions[0], targets[0], up[0]),
+                               rtol=0, atol=1e-14)
+    assert torch.is_tensor(rotation) and rotation.dtype == torch.float64

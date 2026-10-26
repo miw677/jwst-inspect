@@ -44,33 +44,92 @@ AutoML disables single-model initialization but does not disable recovery of an 
 
 The advanced CPU compatibility action uses `/api/learning/compatibility` to compare a frozen model in
 its own task. Its results do not overwrite GPU qualification or change the default latest model.
+**Region checks on CPU physics** posts `/api/learning/region-check` with `{inputs: {model}, purpose:
+region_static | region_dynamic, settings}`; its two buttons lock like the CPU compatibility action (no Slurm, a
+running flight or no selected model), whatever the model's capability states, which the receipt records
+(`capabilities_at_check`, `prerequisites_not_passed`). `regionCheckTable()` draws the receipt from
+`model_summaries[path].model_checks[purpose].receipt` or the check task's `region_check`. The final batch of a
+training task also shows the model's capability tags (`capabilityTags()`, named by the overview's
+`capability_labels`).
 
 Scripted and BC use a common top resource-row layout, with separate policy settings. GPU slices default
-to 4 and use the account/partition maximum; Live and headless submit the requested count using `--gres=shard:N` and nested
+to 4 (BC 6) and use the account/partition maximum; Live and headless submit the requested count using `--gres=shard:N` and nested
 workers inherit the awarded allocation. The optional **GPU time limit** checkbox enables a manual
 minute value. Unchecked Live WebRTC uses 60 minutes. New workstation batches first reuse matching fresh
 resource evidence or run a bounded real-workload measurement, then submit with a checked plan and
 measurement-derived time plus reserve. More slices do not imply linear speedup.
 
-`request.json/time_budget` records the initial estimate; `gpu/<stage>/worker_request.json` records the
+`request.json/time_budget` records the initial estimate (`learning_requests.estimate_learning_time()`: each
+stage's planned launches, case steps and samples at measured rates, scaled by the median measured/planned ratio
+of matching completed tasks, times `TIME_SAFETY_FACTOR` 1.5); `gpu/<stage>/worker_request.json` records the
 actual stage request. A CPU coordinator prepares and submits each BC stage after predecessor artifacts
 exist. Cases and candidates use real measured concurrency; variable-budget demonstrations retain their
 individual step limits. `progress.json/stage_timings` records completed stages. Effective account limits
-are checked before each submission and Slurm remains authoritative. Uncertain submissions are not retried.
+are checked before each submission and Slurm remains authoritative: `learning_tasks.check_learning_resources()`,
+shared with the CLI dry-run, refuses a stage (with a manual limit or an existing allocation, the whole job) whose
+estimated minutes exceed the batch partition's MaxTime (each automatic stage job is then sized from its measured
+GPU plan). Uncertain submissions are not retried.
 Standalone/historical requests retain their fallback budgets. Physics, model architecture and CSV columns stay unchanged.
 
-The BC policy opens five panels: Optimize parameters, Collect demonstrations, Train model, optional DAgger
-and Validate flight. `dashboard_static/bc_workbench.js` owns these forms and requests; its CSS is scoped
+The BC policy opens five step panels: Optimize parameters, Collect demonstrations, Train model, optional
+DAgger and Validate flight, plus a sixth Live flight view that is not a pipeline step. `dashboard_static/bc_workbench.js` owns these forms and requests; its CSS is scoped
 to BC. Shared flight forms, telemetry charts and WebRTC remain common to all policies.
 
 `../learning_requests.py` validates common BC settings, pins inputs and calculates time budgets for both
 Dashboard and CLI. `../learning_tasks.py` imports existing result directories, records owned Slurm
-jobs and exposes measured progress/history/logs. `launchers/run_bc_workflow.py` validates the allocation and calls the core workflow; the five numbered
+jobs and exposes measured progress/history/logs; its `learning_records()`, `learning_artifacts()` and
+`latest_artifact()` give the Dashboard and the CLI the same timing history and the same **Use latest** order.
+The overview publishes `settings`, `integer_ranges` (applied once to the sliders and fields by `applyRanges()`)
+and `stage_inputs` (`inputs(stage)` sends only those kinds), plus the read-only `acceptance_limits`,
+`capability_labels` and `command_family_labels` that the Stage 5 criteria, capability tags and Step 6 note
+show; the form never sends the server-fixed patience,
+collection rounds or startup trials. `launchers/run_bc_workflow.py` validates the allocation and calls the core workflow; the five numbered
 stage implementations handle teacher search, collection, CUDA training, optional DAgger and paired assessment.
 The learning routes use the same HTTP owner/origin/token protection as flight routes. Learning and live
 flights share a launch lock. Independent steps can reuse previous artifacts; sequential runs stop on
-failed qualification and retain earlier results. `Open BC live flight` uses the existing FlightTasks
-streamed path and does not certify the model by itself. Local Windows previews disable GPU submission.
+failed qualification and retain earlier results. The DAgger view reads DAgger's effect from the Stage 5 comparison
+that validated the refined model (the same pipeline task, or a Stage 5 task whose input model matches the refined
+model's path or `policy.pt` hash): `daggerEffect()` pairs `reports.original_bc` and `reports.bc` with the teacher
+case by case (time gaps from `dagger_comparison.before/after.time_comparison`, impulse gaps from
+`task_completion.translation_impulse_ns`), and `daggerEffectRows()` builds the before / after table; its `groups`
+lay out the gap charts' x axis in family bands. Round flights
+inside DAgger use new seeds each round and only feed the folded per-round summary. The Live flight view (`LearningTasks.playback`) flies a
+saved BC model or its teacher on a chosen seed through the existing FlightTasks streamed path and does not
+certify the model by itself. Its card sits in the sidebar above Abort and Hover (`.bc-live-sidebar`, moved there by
+`buildLiveFields`; app.js still owns the sidebar's run form, so the card stops its input events and re-applies its own
+lock after `refreshControls`). Its six charts read the shared telemetry poll (`BCWorkbench.renderLiveTelemetry`).
+- `renderLiveCoverage`: total coverage, with a Total / 8 regions switch. Each flight opens on Total. The 8 regions
+  view opens once the flight records `*_sample_coverage`, or from takeoff when its config has
+  `region_history_enabled` (it then waits for the first measurement); the rows carry no recording flag.
+- `renderLiveInspection`: the latest inspection task. Each selected region's fresh `region_visit_coverage` runs
+  from 0 % on the task clock; completion is marked and the legend gives each region's state. After Total NBV, a
+  timeout or a Stop, every unfinished region takes that end reason, as the planner's `deactivate()` records it.
+- The other charts: cumulative translation effort comes from the row store's `cumulative_translation_effort_ns`
+  (summed in `Series.ingest` before thinning), and relative speed draws the flight's
+  `mission.velocity_limit_mps` as a dashed line.
+
+`region_history` records eight-region coverage for either policy through the existing `region_history_enabled`
+setting: the box starts on (`bc_workbench.liveDefaults`) where the model's scene has component regions, as the CLI
+default does (`learning_requests.live_flight_config`), and in flight the same box sends the `region_history` command while the server lists it, as the Scripted page's box does. Step 6 owns its region controls (`data-live-region` boxes, never the sidebar's `data-segment-region`):
+the playback body carries `inspection_mode` and `segment_regions` only for a regional start, which
+`learning_requests.live_flight_config` turns into a continuous Segment NBV flight at 95 % with region history.
+In flight, **Start regional inspection** / **Switch to Total NBV** post `inspection_task` to
+`/api/runs/<id>/control` and `#bc-live-region-status` shows the acknowledgement. A BC flight receives every
+command its phase and scene allow, as the teacher does: `flight_control.available_flight_commands` (Dashboard,
+CLI, Isaac panel and `run_autonomous --command` alike) removes only `p5_validate_flight.BC_ALWAYS_UNSUPPORTED`
+(the timed close-up), and at launch `flight_control.require_bc_flight_settings` refuses only a timed close-up or
+a component target other than 95 %. The Step 6 note shows the verification status of each
+`command_family_labels` family (`maneuver_support.families`: passed, failed or not_checked) from the model's
+capability records (Stage 5 `capabilities` in `training_report.json`, region checks in `model_info.json`
+`validations`) through `p5_validate_flight.model_command_support`, cached by `learning_results.maneuver_support`,
+and the server's `reason` only when those records could not be used; the status never disables a control.
+Teacher and BC regional controls appear when the model's scene allows Segment NBV (`segment_available`).
+Stage 5 shows Teacher and BC only; its per-seed curves come from `GET /api/learning/<id>/validation-traces`
+(v2 adds viewpoint-goal curves and event marks from `telemetry.jsonl`), read on request and cached in memory.
+Above 24 paired seeds the seed buttons become one family-grouped `#bc-seed-select`; the thin coverage lines show
+the selected seed's family only. `foldedTable()` shows 12 rows of a longer table (candidate rankings, Step 1
+time and impulse comparisons) behind a Show all link (`data-action="rows"`); the active-flight list of the monitor
+scrolls in a 220 px box. Local Windows previews disable GPU submission.
 
 Step 3 uses a read-only selected configuration table and fixed automatic candidates.
 `training_summary()` reads saved search/model/flight receipts, including imported models,
@@ -345,7 +404,8 @@ replace the complete personal runtime with the older GitTemu skeleton.
   five-stage workbench and its selected teacher/model artifacts. Perception and strict R2P remain
   unavailable; the reserved R2P section displays no invented measurements.
 - **Steps per episode** is the input, default 8,000 for Scripted; at 0.1 s per control step
-  this is 13 minutes 20 seconds. BC teacher search defaults to 12,000 base steps. Integer counts from 1 to 864,000 are
+  this is 13 minutes 20 seconds. BC teacher search defaults to 12,000 base steps and accepts 1,000-24,000.
+  Integer counts from 1 to 864,000 are
   accepted, including short smoke tests. Time is derived for display; a count
   such as 6,001 is preserved exactly, with no conversion to whole minutes.
   The step limit now uses the configured step count directly, without the previous
@@ -649,24 +709,24 @@ new defaults do not rewrite historical artifacts or change their reported speed.
 
 All four workbench stages show their settings directly. There is no Advanced settings section and the
 training result table is read-only; both searches use automatic registered choices. Run scene defaults to **JWST · Group 1**. The single
-**Parameter sets to test** control spans **1-500**, default **1**. One set measures starting values and
+**Parameter sets to test** control spans **1-500**, default **200**. A single set measures starting values and
 independently validates them; it cannot establish an improvement over other combinations. Larger
 budgets compare additional proposals. Initial exploration is derived within the total budget by
 `min(total, max(2, min(16, ceil(total / 3))))`; there is no manual exploration editor.
 
-Every set flies each selected scenario as a separate episode; four selected scenarios and 500 sets
-therefore mean 2,000 search episodes, with additional qualification flights. Inspection has no scheduled
-maneuver; Hover and Abort trigger at 0.5N, while Combined triggers Hover at 0.3N and Abort at 0.7N.
-Continue/Return wait for completion and phase eligibility; every trial reuses the same frozen cases.
+Every set flies each selected scenario as a separate episode; three selected scenarios and 500 sets
+therefore mean 1,500 search episodes, with additional qualification flights. Inspection has no commands;
+Hover / Abort flies an early Continue, then an Abort from a settled Hover; Viewpoints flies 3-4 goals and a
+final Hover. Commands wait for completion and phase eligibility; every trial reuses the same frozen cases.
 
-BC optimization defaults to 12,000 steps (20 simulation minutes), with 6,000-24,000 slider bounds in
-1,000-step increments. New runs use `jwst-run-config-v8`; new authored teacher studies use
-`jwst-scripted-tuning-v8`, with all 14 registered controls and scene-specific conditional speed ranges.
-Changed studies require a fresh output directory; old study schemas cannot resume as v8. Saved v7 run settings retain their exact values,
+BC optimization defaults to 12,000 steps (20 simulation minutes), with 1,000-24,000 slider bounds (the server's
+`INTEGER_RANGES`) in 1,000-step increments. New runs use `jwst-run-config-v11`; new authored teacher studies use
+`jwst-scripted-tuning-v10`, with all 14 registered controls and scene-specific conditional speed ranges.
+Changed studies require a fresh output directory; old study schemas cannot resume as v10. Saved v7 run settings retain their exact values,
 including 0.45 m/s and historically independent commands; omitted v7 Inspector fields retain the old
 0.45 / 1.5 / 0.8 speed/alignment/damping and 8 N / 6 N m defaults. Saved files and summaries are not rewritten.
 Earlier physical-schema migrations keep their existing compatibility path. Browser settings use
-`jwst-bc-workbench-v11` (with v10 preference fallback); obsolete parameter overrides are discarded.
+`jwst-bc-workbench-v15`; drafts saved under earlier keys are discarded with their obsolete settings.
 The shared 18-D observation, 6-D action, flight/capture CSV, GPU scheduling and native runtime remain.
 
 ### Teacher evaluation and fixed optimization cases (2026-09-30)
@@ -683,37 +743,45 @@ For episode budget N, each parameter set flies one episode per selected family:
 
 | Family | Planned commands | Timing metric |
 | --- | --- | --- |
-| Inspection | No inserted maneuver | First time unique coverage exceeds 95% |
-| Hover / Continue | Hover at 0.5N; Continue after completion and sustained stable hold | Hover start to confirmed stable hold |
-| Abort / Return | Abort at 0.5N; Return after completed retreat | Abort start to completed Return |
-| Combined | Hover at 0.3N, then Continue; Abort at 0.7N, then Return | Mean of the three matched metric ratios |
+| Inspection | No commands | First time unique coverage exceeds 95% |
+| Hover / Abort | A Hover continued 5-30 steps later, then an Abort from a settled Hover and Return after a 100-300-step outer-orbit stay | Mean of the coverage, Hover-to-stable-hold and Abort-to-Return ratios |
+| Viewpoints | 3-4 goals from the JWST viewpoint table (near arcs, at most one far), a final Hover, then back to Total | Summed time to complete the goals; no coverage requirement |
 
-Steps are absolute whole-episode control steps, including Approach and maneuvers. An unavailable command
-waits for its legal phase and prior completion event. Plans record both planned and actual trigger steps.
+Trigger steps count the base budget N, which pauses during Hover and Abort cycles; viewpoint goals run on it.
+An unavailable command waits for its legal phase and prior completion event. Plans record both planned and actual trigger steps.
 Hover uses physical tolerances plus a continuous 5 s hold, rather than a fixed-duration completion assumption.
 Abort and Return use existing phase completion conditions. The episode budget remains a hard timeout;
 unexecuted or incomplete requests fail qualification. Demonstration collection retains varied seeded timings.
 
-First qualify safety, distance/pointing accuracy, coverage and all requested maneuvers in every case.
+First qualify safety, distance/pointing accuracy (standoff MAE <= 1 m, pointing p95 <= 2.5 deg), coverage
+(except in pure viewpoint cases) and all requested maneuvers and viewpoint goals in every case.
+Teacher speeds stay below the sampled speed limit (inspection at most 80%, approach and abort at most
+90%), and every teacher flight's measured peak speed and angular rate stay under 95% of their limits.
 Coverage below target indicates an incomplete task within the budget and is shown separately from quality.
 The first parameter set freezes the measured baseline. Missing or unqualified baseline timings stop the
 study without exporting a teacher; increasing the budget alone does not waive safety or accuracy requirements.
 
-For each identical scenario name/seed, ratio = candidate completion time / baseline completion time.
+For each identical scenario name/seed, T = candidate time / baseline time (the family's time metrics) and
+I = candidate / baseline estimated impulse up to task completion, the later of reaching coverage (where
+required) and the last scheduled maneuver or viewpoint goal completing. Impulse = translation impulse + attitude impulse / lever arm (Group 1: 0.89 m,
+the mean arm of the 28 published valves; Simple: 0.1 m, its default torque/thrust ratio). It is a ranking
+estimate, not metered propellant; Scripted control and physics never use this lever arm.
 Repeated cases are averaged within their family. Each selected family has equal weight:
 
-`evaluation = 0.5 * worst family ratio + 0.5 * mean family ratio` (lower is better).
+`S_k = 0.5 * T_k + 0.5 * I_k`, `score = mean(S_k)` (lower is better; the baseline is 1). Only the mean ranks sets.
 
-Example for three selected families: A ratios 0.80 / 1.40 / 0.70 give 1.183; B ratios
-0.90 / 1.10 / 0.90 give 1.033. If both qualify, B wins because its weakest family regresses less.
-Values rounded to 0.001 tie by tracking/pointing error, then normalized force/torque effort.
-Extra safe steps after first completion do not change the recorded completion times. The selected teacher
-and initial baseline are tested on matching new seeds; only a qualified winner can be used by Step 2.
+Example: T 0.80 and I 0.90 in every family give 0.85. A set whose Hover family scores 1.40 can still rank first
+when the other families gain more. Search flights end once the task is complete; held-out validation flies
+the full budget.
+Values rounded to 0.001 tie by tracking/pointing error, then impulse ratio.
+Extra safe steps after first completion do not change the recorded completion times. The initial baseline and
+up to five top search sets fly matching new seeds; the lowest validated qualifying score becomes the teacher,
+and only a qualified winner can be used by Step 2.
 
-New authored teacher studies use `jwst-scripted-tuning-v8` and require a fresh output directory.
-Browser settings use `jwst-bc-workbench-v11`, discarding hidden obsolete controller-range overrides.
-The shared flight dynamics, reward calculation, CSV schemas, 18-D/6-D layout, BC network and training
-search are unchanged. Step 4's existing BC candidate selection remains separate from Step 1 teacher scoring.
+New authored teacher studies use `jwst-scripted-tuning-v10` and require a fresh output directory.
+Browser settings use `jwst-bc-workbench-v15`, discarding drafts saved under earlier keys.
+The shared flight dynamics, reward calculation, CSV schemas and 18-D/6-D layout are unchanged.
+Step 5's BC candidate selection remains separate from Step 1 teacher scoring.
 
 ### Coverage angle search and gain units (2026-09-30)
 
@@ -724,12 +792,17 @@ editor stays removed. The selected angle appears in the parameter table and the 
 summary. Previously saved manual BC angle overrides are discarded; other workflow choices survive.
 A one-set budget measures the default starting values.
 
-The circled ? beside Mission scenarios explains the four independent episode types. Inspection has
-no inserted maneuver; Hover / Continue and Abort / Return each trigger once at 0.5N. Combined uses
-Hover at 0.3N and Abort at 0.7N after inspection has resumed, where N is the whole episode budget.
-At N = 10,000 these are 5,000 / 3,000 / 7,000. Continue requires a continuous stable hold (default 5 s);
-Return follows completed retreat. Requests wait for legal phases and required prior completion.
-All parameter sets reuse the same cases; selecting all four means four flights per set.
+The circled ? beside Mission scenarios explains the three families. Inspection has no commands. In Step 1 every
+Hover / Abort case flies one fixed shape at random base-clock times: a Hover with an early Continue, then an Abort
+from a settled Hover with a 100-300-step outer-orbit stay before Return. Held-out and later cases fly 1-2 Hover
+and 1-2 Abort requests in random order and at random times, one of them varied: a Continue before the brake has
+settled, an Abort during or after a Hover, or an outer-orbit stay before Return. Viewpoints flies consecutive
+goals, each reached after 2 s within 1 m with the camera aligned, and a goal not reached within 120 s ends the
+case.
+Continue requires a continuous stable hold (default 5 s); Return follows completed retreat. Requests wait for
+legal phases and required prior completion. A request replaced by a planned later command counts as
+user-interrupted, not as a failure. All parameter sets reuse the same cases; selecting all three means three
+flights per set.
 
 The angle describes the spherical coverage/NBV planning half-angle, not the optical camera field of view.
 AutoML changes planning coverage, while qualification uses the study's frozen reference half-angle
@@ -746,66 +819,54 @@ layout and physics contract are unchanged; historical checkpoints remain readabl
 
 Scripted gain labels now use **s⁻¹** for Distance recovery, Speed response and Turn braking, and
 **s⁻²** for Camera alignment. These are equivalent to 1/s and 1/s²; values and equations are unchanged.
-The same units appear in BC results. New teacher settings use tuning-v8 and browser storage v11.
+The same units appear in BC results. New teacher settings use tuning-v10 and browser storage v15.
 
 
-## Adaptive demonstration collection - 2026-09-30
+## Demonstration collection
 
-Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, 4-100 in
-increments of four (default 40). It inherits the selected teacher's actual parameters and baseline
-step budget N. Only families present in both that teacher's search and held-out validation are used.
-All four validated families receive equal quotas: 40 requested demonstrations means 10 per family.
+Step 2 exposes Teacher source and one collection setting: **Demonstration episodes**, in steps of the family
+weight sum (Viewpoints count twice: 4 for all three families), at least three seed episodes and at most 256;
+the default 192 is 48 Inspection / 48 Hover / Abort / 96 Viewpoints, 24 of them mixed (every fourth viewpoint
+case). It inherits the selected teacher's actual parameters and baseline step budget N. Only families present
+in both that teacher's search and held-out validation are used.
 
 | Collection family | Seeded episode plan |
 | --- | --- |
-| Inspection | No inserted maneuvers; retain the baseline N steps. |
-| Hover / Continue | Random 1-3 complete Hover -> stable hold -> Continue cycles. |
-| Abort / Return | Random 1-2 complete Abort -> retreat completion -> Return cycles. |
-| Combined | Random 1-2 of each cycle type, with shuffled cycle order. |
+| Inspection | No commands; retain the baseline N steps. |
+| Hover / Abort | 1-2 Hover and 1-2 Abort cycles in random order; one special per case in turn: early Continue, Abort during the Hover, Abort after the stable hold, outer-orbit stay before Return. |
+| Viewpoints | Mixed cases first (1-2 near goals inside Total inspection), then pure cases of 3-6 goals with an optional final Hover. |
 
-Cycle starts wait for a random 30-90 seconds of eligible INSPECT steps and the previous complete
-resume event. Temporary HOLD phases do not erase accumulated INSPECT dwell. Continue requires
-the existing positional/speed conditions and continuous stable hold (default five seconds); Return
-requires retreat completion. The shared environment owns every physical transition. Saved seeds,
-commands and per-episode budgets reproduce the plan. Counts can reduce to fit the hard cap.
-
-Complete-cycle durations come from the final teacher's qualified native validation receipts or
-contiguous telemetry. Hover timing includes Continue and resumed inspection; Abort timing includes
-Return and resumed inspection. Missing timings trigger separate calibration flights on new seeds
-before collection. Calibration failures stop collection; durations are never invented.
-
-Each maneuver episode uses **N + sum of measured cycle steps + 30% maneuver reserve**, with reserve
-and total rounded up to 1,000 steps. For N = 12,000 and one measured 2,000-step Abort/Return cycle,
-the budget is 15,000 steps (12,000 + 2,000 + 1,000 rounded reserve). The hard cap is min(3*N, 864,000).
-Identical budgets share one native batch; each shard may have a different number of rows. Before
-starting another cycle, the scheduler checks remaining time against its measured cost plus reserve.
-It may cancel unstarted remaining cycles, but never cancel an already issued maneuver. The requested
-family must still contain at least one completed cycle of each required type to enter training.
+Saved seeds choose the cycles, goals and spaced trigger positions within the base budget. The collection uses
+**N + actual steps spent in complete maneuver cycles**, with the same scheduler as stages 1, 4 and 5; viewpoint
+goals run on the base clock. Cycle timeouts, a 120 s goal timeout or the total cap min(3*N, 864,000) reject the
+attempt. About half of each family's cases, mixed and pure viewpoint cases alike, carry recovery perturbations.
 
 **Demonstration admission is separate from full task qualification.** Low coverage alone is retained,
-including safe Inspection flights. Safety violations, distance/pointing failures, unstable Hover,
-failed/incomplete issued cycles, excessive Abort response time and interrupted runs are excluded.
-Ordinary braking or low speed alone is not a rejection. The original coverage/flight assessment is
-saved alongside this admission decision; Stage 1/4 still require their fixed coverage threshold.
-More time helps preserve inspection opportunities but does not guarantee high coverage or BC success.
+including safe Inspection flights. Safety violations, distance/pointing failures, unstable Hover outside
+planned interrupts, failed or unfinished requests, excessive Abort response time and interrupted runs are
+excluded; a request replaced by a planned interrupt counts as finished. Stages 1 and 5 still require their
+fixed coverage threshold.
 
-Only missing family quotas are retried, for at most three rounds internally. Earlier excluded shards
-and reasons remain saved. Native/recording/hash/shape failures stop the job rather than triggering
-random replacement flights. Collection records four causal frames internally; Step 3 can still search
-history lengths by rebuilding windows. Old manual collection-round/history preferences are ignored.
-The page shows saved counts, family quotas, current episode/step/phase, automatic budget and exclusions.
+Only missing family quotas (including the mixed viewpoint quota) are retried, for at most three rounds
+internally. Earlier excluded shards and reasons remain saved. Native/recording/hash/shape failures stop the job
+rather than triggering random replacement flights. Collection stores the 44 policy inputs of each control step
+(state, phase, planner and viewpoint guidance) and a per-row pole-cap flag; Step 3 derives the model's 61-value
+feature frame from them. The page shows saved counts, family quotas, current episode/step/phase and exclusions.
 
-New manifests use **jwst-bc-demonstrations-v2**, `admission_policy: safe_demonstrations`, separate strict
-`assessment.feasible` and `assessment.demonstration`, per-episode plans/budgets and rejection reasons.
-Historical v1 datasets remain readable. Physics/action contracts omit episode duration, so unequal
-shard lengths are compatible. Pre-action recording, seed-separated splits, phase-balanced training,
-MLP architecture, shared 18-D state/6-D action, CSV schemas and camera/runtime lifecycle remain intact.
+Manifests use **jwst-bc-demonstrations-v3** with `input_schema` `jwst-bc-policy-inputs-v2`,
+`admission_policy: safe_demonstrations`, separate strict `assessment.feasible` and `assessment.demonstration`,
+per-episode plans/budgets and rejection reasons. Older datasets remain readable: v1/v2 stored frames are sliced
+to the policy inputs, and 38-input rows load as Total rows. The MLP reads the 61-value frame through a force
+head and a torque head; 53-value two-head checkpoints still load and earlier ones are refused.
 
-The validation panel uses `assessment_allocations()` / `model_assessment_plan()` for the actual
-worker scenario allocation and pinned lineage. `comparison_maneuver_outcomes()` enriches only
-in-memory display copies through the core `maneuver_outcomes()` evaluator. The shared frontend
-shows seven primary rows and collapsed timing details; it sums recorded resultant impulse and
-keeps legacy missing records explicit. No weights are loaded for these additional summaries.
+The validation panel uses the overview's `assessment_plans` (`learning_results.artifact_episode_plans()`, from
+the model's pinned teacher lineage) and each teacher summary's `assessment_plan`, both
+`learning_episode_plan(families, "validate")`, for the actual worker scenario allocation.
+`comparison_maneuver_outcomes()` enriches only in-memory display copies through the core `maneuver_outcomes()`
+evaluator. The shared frontend shows five fixed rows (safety, coverage, standoff, pointing, translation impulse),
+plus Hover / Continue and Abort / Return when Hover or Abort was scheduled, Viewpoint goals when goals were
+scheduled and User-interrupted requests when any occurred, and collapsed timing details; it sums recorded
+resultant impulse and keeps legacy missing records explicit. No weights are loaded for these additional summaries.
 
 ## BC stage source layout - 2026-09-30
 
@@ -823,15 +884,16 @@ This source reorganization does not change environment dynamics, scoring, data s
 or the Slurm/GPU route. Source fingerprints naturally change; resumed in-progress studies still require
 their frozen source identity, while completed compatible datasets/checkpoints remain readable.
 
-## BC Dashboard presentation - 2026-09-30
+## BC Dashboard presentation
 
-The five stage cards omit their former AutoML/PhysX/CUDA badges. Optimize shows a short maximum-step
-description and automatically updated 50% / 30% / 70% trigger steps. Collect demonstrations shows a
-dynamic scenario/episode table from the selected teacher's tested and validated families, balanced in
-the same order as collection. Without a teacher, the four-family table is explicitly a preview.
-Its circled help lists no Inspection maneuvers, 1-3 Hover cycles, 1-2 Abort/Return cycles and 1-2 of each
-for Combined. Validate's circled help explains paired candidate batches and the separate final test.
-Training's early-stop/resume paragraphs and Validate's long inline explanations are removed.
+Step 1 shows one chip per server family (`scenario_families`) with a short hint; a family the scene cannot fly
+is disabled. The pipeline line shows each stage's allocation per family, for example "Inspection 48 · Hover /
+Abort 48 · Viewpoints 96 (24 mixed)", the teacher validation and, from Step 1, the search flights (sets x
+families). Collect demonstrations shows a dynamic scenario/episode table from the selected teacher's tested and
+validated families, split as collection splits them. Without a teacher, the table previews the current Step 1
+selection. The circled help of Mission scenarios, Demonstration scenarios and Search performance explains the
+three families, goal arrival and interrupts. Validate's circled help explains paired candidate batches and the
+separate final test.
 
 These are presentation changes. The API adds `collection_families` to its summary from frozen teacher
 metadata; no flight, collection, scoring, training, recording or output-path rules change. Scripted gain
@@ -844,15 +906,18 @@ units remain s^-1 / s^-2, as confirmed against the existing controller equations
   `thruster_actuation.py` remains separate: it implements optional valve allocation/actuation physics.
 - Collection retains variable episode lengths. Assessment uses the teacher's study budget for both policies,
   records the original model budget in `comparison.json`, and still rejects scene/physics/planning mismatches.
-- Stage 1 and stage 4 share `compare_flight_times()` and `candidate_rank()` in `flight_evaluation.py`.
-  Fixed safety/quality/maneuver gates come first; ranking uses equal weights for worst-family and mean-family
-  matched time ratios. Lower error/effort break near ties. Policy reward remains display-only for new selection;
+- Stage 1 ranks teachers with `compare_teacher_cost()` (mean of the family time-and-impulse scores, no
+  per-family bound); stage 5 compares BC with its teacher by `compare_flight_times()` (worst-family and mean-family time
+  ratios). Both use `candidate_rank()` in `flight_evaluation.py`: stage 1 after the fixed safety/quality/maneuver
+  gates, stage 5 among candidates whose Total inspection passed, after the count of passed capabilities.
+  Lower error/effort break near ties. Policy reward remains display-only for new selection;
   historical reward receipts remain readable and are labelled separately. Final test seeds remain untouched until selection.
 - BC worker setup reads one checkpoint payload on CPU, restores mission limits, then creates one network on
   the execution device. The temporary payload is released after controller construction; contract checks remain strict.
-- One AutoML job loads/checks demonstration shards and fixes seed-disjoint splits once. It keeps immutable
-  current frames and lazily caches only the current history length. Each candidate has fresh weights, optimizer,
-  normalization and sampling seed. Complete resume skips data preparation when no candidate needs training.
+- One AutoML job loads/checks demonstration shards, derives the immutable 61-value feature frames from the
+  stored policy inputs and fixes seed-disjoint splits once. Split tensors are materialized lazily (the test
+  split only for the final evaluation). Each candidate has fresh weights, optimizer, normalization and
+  sampling seed. Complete resume skips data preparation when no candidate needs training.
 - CLI flags, output folders, raw CSV schemas and native Slurm/PhysX execution routes are unchanged.
   Source fingerprints change after this refactor; in-progress studies keep their existing identity guard.
 

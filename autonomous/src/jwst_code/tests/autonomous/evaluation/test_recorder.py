@@ -555,3 +555,42 @@ def test_gate_scene_keeps_identity_and_drops_geometry_bulk():
     assert survey['registry_sha256'] == 'ab' * 32 and trimmed['source_contract']['keepout_m'] == 19.7
     assert scene['source_contract']['surface_survey']['triangle_spans'] is spans   # the caller's scene is untouched
     assert _gate_scene({}) == {} and _gate_scene(None) is None
+
+
+def test_viewpoint_and_hover_interrupt_markers_reach_jsonl_while_the_csv_header_is_unchanged(tmp_path):
+    import torch
+    from autonomous.environment.definitions import (
+        SUPERSEDED_STEP_FIELDS, VIEWPOINT_EVENT_FIELDS, VIEWPOINT_STEP_FIELDS, TargetRelativeState,
+    )
+    from autonomous.environment.inspection_environment import InspectionEnvironment
+    from autonomous.evaluation.recorder import TELEMETRY_CSV_COLUMNS
+
+    cfg = FreeFlyerConfig()
+    env = InspectionEnvironment(cfg)
+    torch.manual_seed(3)
+    env.reset(seed=3)
+    env._phase[:] = MissionPhase.INSPECT
+    env._hold_steps[:] = cfg.hold_min_steps
+    state = TargetRelativeState(torch.tensor([[0., 0., cfg.standoff_m]]), torch.tensor([[0., 0., 0., 1.]]),
+                                torch.tensor([[.3, 0., 0.]]), torch.zeros(1, 3))  # moving: Hover stays unsettled
+    saved = recorder(tmp_path, cfg)
+    saved.begin_episode()
+    for step in (1, 2, 3):
+        if step == 2:
+            assert env.request_flight_command("hover", state)["accepted"]
+        if step == 3:
+            assert env.request_flight_command("continue_inspection", state)["accepted"]
+        env.step(state, torch.tensor([step]), step_id=step)
+        saved.append(build_telemetry_row(env.get_last_telemetry(), backend="test"))
+    saved.end_episode()
+    saved.finish(state="stopped")
+    fields = (*VIEWPOINT_STEP_FIELDS, *VIEWPOINT_EVENT_FIELDS, *SUPERSEDED_STEP_FIELDS)
+    assert len(TELEMETRY_CSV_COLUMNS) == 118 and not set(fields) & set(TELEMETRY_CSV_COLUMNS)
+    with (tmp_path / "telemetry.csv").open(newline="", encoding="utf-8") as stream:
+        assert tuple(next(csv.reader(stream))) == TELEMETRY_CSV_COLUMNS
+    lines = [json.loads(line) for line in (tmp_path / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == 3 and all(field in line for line in lines for field in fields)
+    assert [line["hover_superseded_event"] for line in lines] == [False, False, True]
+    assert [line["hover_superseded_command"] for line in lines] == [0, 0, 1]
+    assert all(line["viewpoint_active"] is False and line["viewpoint_id"] == -1 for line in lines)
+    assert all(line["viewpoint_arc_m"] is None and line["viewpoint_attitude_error_deg"] is None for line in lines)

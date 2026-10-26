@@ -65,6 +65,7 @@ import autonomous.environment.inspection_environment
 import autonomous.environment.task_rules
 import autonomous.controllers.scripted_controller
 import autonomous.controllers.ppo_controller
+import autonomous.controllers.guided_scripted_controller
 '''
     result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
                             capture_output=True, text=True, timeout=60)

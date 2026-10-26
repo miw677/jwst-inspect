@@ -100,13 +100,16 @@ export class Series {
     this.cursor=batch.cursor;this.more=batch.more;
     for(const row of batch.rows) {
       if(selected!=='live' && row.episode_id!==Number(selected)) continue;
-      if(this.episode!==row.episode_id) {this.episode=row.episode_id;this.rows=[];}
+      if(this.episode!==row.episode_id) {this.episode=row.episode_id;this.rows=[];this.translationEffort=0;}
+      // The episode's running translation effort (N·s), summed before thinning; Stage 5 sums finite steps the same way.
+      if(Number.isFinite(row.translation_effort_ns))this.translationEffort+=row.translation_effort_ns;
+      row.cumulative_translation_effort_ns=this.translationEffort;
       this.rows.push(row);
     }
     if(this.rows.length>8000) {
       const keep=new Map();
-      for(const field of [...Object.values(fields),'mirror_coverage_fraction','sunshield_coverage_fraction',
-        'selected_sample_coverage','region_visit_coverage',...regionNames.map(name=>name+'_sample_coverage')])
+      for(const field of [...Object.values(fields),'cumulative_translation_effort_ns','mirror_coverage_fraction',
+        'sunshield_coverage_fraction','selected_sample_coverage','region_visit_coverage',...regionNames.map(name=>name+'_sample_coverage')])
         for(const row of envelope(this.rows,field,700)) keep.set(row.step,row);
       this.rows=[...keep.values()].sort((a,b)=>a.step-b.step);
     }

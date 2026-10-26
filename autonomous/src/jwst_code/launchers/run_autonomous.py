@@ -370,8 +370,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--acceptance-limits", default="", help="Fixed JSON quality limits for experiment assessment.")
     parser.add_argument("--bc-dataset-dir", default="",
                         help="New directory for dense Scripted demonstrations; no images needed.")
-    parser.add_argument("--bc-history-steps", type=_positive_int, default=4,
-                        help="Causal input history for BC collection.")
     parser.add_argument("--bc-dagger-teacher-config", default="",
                         help="Verified Scripted teacher configuration for labels during a BC rollout.")
 

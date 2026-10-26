@@ -95,13 +95,14 @@ def run_inspection(
                 action = manual_controller.recovery_action(inputs)
             else:
                 action = controller.act(**inputs)
+            # Learning hooks receive the policy's own command: the clean teacher command under a collection
+            # perturbation, the learner's command under DAgger (relabelled by the hook). The executed command
+            # lives only in telemetry.
+            policy_action = action
             if action_transform is not None:
-                teacher_action = action
-                action = action_transform(episode, seed, step, inputs, teacher_action)
-                if on_action is not None:
-                    on_action(episode, seed, step, inputs, teacher_action, executed_action=action)
-            elif on_action is not None:
-                on_action(episode, seed, step, inputs, action)
+                action = action_transform(episode, seed, step, inputs, policy_action)
+            if on_action is not None:
+                on_action(episode, seed, step, inputs, policy_action)
             if on_transition_start is not None:
                 on_transition_start(episode, seed, step, inputs, action,
                                     control_mode="manual" if manual_active else

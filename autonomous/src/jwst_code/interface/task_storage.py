@@ -248,19 +248,23 @@ class TaskStorage:
         return destination
 
     def record_model_validation(self, model_dir, comparison_path, qualified):
-        """Register backend-specific receipts; compatibility checks never replace main qualification."""
+        """Register backend-specific receipts; model checks (CPU compatibility, region checks) never replace
+        main qualification, and each records its own purpose slot that the capability status reads."""
+        from autonomous.behavior_cloning.workflow import MODEL_CHECK_PURPOSES
+
         comparison = self._checked(Path(comparison_path).absolute())
         if not comparison.is_file():
             raise ValueError('Validation comparison receipt is missing')
         result = read_json(comparison, {})
         purpose = result.get('purpose', 'training')
         backend = result.get('flight_backend', 'unknown')
-        if purpose not in {'training', 'cpu_compatibility'} or backend not in {'gpu_batch', 'process', 'unknown'}:
+        if (purpose not in {'training', *MODEL_CHECK_PURPOSES}
+                or backend not in {'gpu_batch', 'process', 'unknown'}):
             raise ValueError('Validation receipt has an unsupported purpose or flight backend')
         if not isinstance(qualified, bool):
             raise ValueError('Validation status requires a Boolean outcome')
         model = Path(model_dir).absolute()
-        if purpose == 'cpu_compatibility' and model.parent != self.model_root:
+        if purpose != 'training' and model.parent != self.model_root:
             return  # Imported models stay immutable; the owned task retains the separate comparison.
         model = self._checked(model)
         if model.parent != self.model_root:

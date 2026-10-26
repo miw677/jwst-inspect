@@ -96,12 +96,12 @@ def run_measurement_unit(workload, output):
         elif workload['kind'] == 'training':
             space = workload['space']
             epochs = min(3, workload['epochs'])
-            # Exercise both batch extremes using the largest supported model and history.
+            # Exercise both batch extremes using the largest supported model.
             for batch in sorted({min(space['batch_size']['choices']), max(space['batch_size']['choices'])}):
                 train_candidate(workload['dataset'], sample / f'batch_{batch}', device='cuda:0', epochs=epochs,
                     patience=epochs + 1, seed=workload['seed'], split_seed=workload['seed'], evaluate_test=False,
                     batch_size=batch, hidden_sizes=(max(space['hidden_width']['choices']),)
-                    * max(space['hidden_layers']['choices']), history_steps=max(space['history_steps']['choices']),
+                    * max(space['hidden_layers']['choices']),
                     learning_rate=space['learning_rate']['value'], weight_decay=max(space['weight_decay']['choices']),
                     training_data=training_data, training_data_device=workload.get('training_data_device', 'auto'),
                     checkpoint_every=workload.get('checkpoint_every', 1),

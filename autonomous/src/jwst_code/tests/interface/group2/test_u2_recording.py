@@ -295,6 +295,13 @@ def test_validator_rejects_hash_path_escape_and_missing_inventory(tmp_path):
     assert "Package path" in report.text()
 
 
+def test_bundled_validator_knows_every_served_bc_frame_layout():
+    from autonomous.behavior_cloning.bc_model import FRAME_LAYOUTS, frame_layout
+    from interface.group2.u2_native_validation import BC_FRAME_SIZES
+
+    assert BC_FRAME_SIZES == {schema: frame_layout(schema)[1] for schema in FRAME_LAYOUTS}
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_receiver_runs_without_site_packages_or_repository(tmp_path, legacy):
     root = _flight(tmp_path, steps=3)
@@ -447,10 +454,8 @@ def test_dagger_teacher_queries_are_a_separate_restricted_stream(tmp_path):
         recorder.record_action(1, 20, 0, _inputs(), [[.2, 0, 0, 0, 0, 0]])
     teacher = torch.tensor([[.9, 0, 0, 0, 0, 0]])
     inputs = _inputs()
-    inputs["bc_inference"] = {
-        "feature_schema": "jwst-bc-state-history-v1", "frame_size": 44, "history_steps": 1,
-        "history_order": "oldest_to_newest", "encoded_features": [[0.0] * 44],
-    }
+    inputs["bc_inference"] = {"feature_schema": "jwst-bc-state-error-v2", "frame_size": 53,
+                              "encoded_features": [[0.0] * 53]}
     recorder.record_action(1, 20, 0, inputs, [[.2, 0, 0, 0, 0, 0]], teacher_action=teacher)
     expected = teacher[0].tolist()
     teacher.zero_()
@@ -515,8 +520,8 @@ def test_bc_automatic_flight_requires_actual_encoded_inputs_while_override_modes
     assert bool(report.failed) == requires_features, report.text()
 
 
-@pytest.mark.parametrize("encoded_size,valid", [(88, True), (44, False), (87, False), (89, False)])
-def test_bc_encoded_input_must_match_declared_history_width(tmp_path, encoded_size, valid):
+@pytest.mark.parametrize("encoded_size,valid", [(53, True), (44, False), (52, False), (54, False)])
+def test_bc_encoded_input_must_match_the_feature_frame_width(tmp_path, encoded_size, valid):
     root = _flight(tmp_path)
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
@@ -524,10 +529,8 @@ def test_bc_encoded_input_must_match_declared_history_width(tmp_path, encoded_si
     manifest_path.write_text(json.dumps(manifest))
     context_path = root / "episode_0001/controller_inputs.jsonl"
     context = json.loads(context_path.read_text())
-    context["controller_context"]["bc_inference"] = {
-        "feature_schema": "jwst-bc-state-history-v1", "frame_size": 44, "history_steps": 2,
-        "history_order": "oldest_to_newest", "encoded_features": [[0.0] * encoded_size],
-    }
+    context["controller_context"]["bc_inference"] = {"feature_schema": "jwst-bc-state-error-v2", "frame_size": 53,
+                                                     "encoded_features": [[0.0] * encoded_size]}
     context_path.write_text(json.dumps(context) + "\n")
     _rehash(root)
     report = validate_native_package(root)

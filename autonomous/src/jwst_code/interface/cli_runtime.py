@@ -11,29 +11,64 @@ from pathlib import Path
 import sys
 import time
 
+from autonomous.behavior_cloning.flight_cases import MAX_STAGE_EPISODES
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS
 from autonomous.evaluation.artifact_io import atomic_json, read_json
-from interface.run_config import apply_to_args
+from interface.run_config import apply_to_args, defaults as flight_defaults
 from interface.flight_session import SESSION_OPEN
 from interface.flight_tasks import FlightTasks, TERMINAL as FLIGHT_FINISHED
-from interface.learning_tasks import FINISHED, STAGES, LearningTasks
-from interface.learning_requests import SETTINGS, estimate_learning_time, prepare_learning_request
+from interface.learning_tasks import (
+    FINISHED, STAGES, LearningTasks, check_learning_resources, latest_artifact, learning_records, learning_storages,
+)
+from interface.learning_requests import (
+    INTEGER_RANGES, LIVE_POLICIES, SCENARIOS, SETTINGS, STAGE_INPUTS, TIME_SAFETY_FACTOR,
+    estimate_learning_time, fixed_learning_settings, learning_episode_plan, prepare_learning_request,
+    teacher_flight_config,
+)
+from interface.learning_results import validation_batch
 from interface.task_storage import RECORD_NAMES, TaskStorage, default_output_root
 from interface.flight_control import parse_command_parameters
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
+from interface.workstation_backend import WorkstationBackend
 from launchers.run_autonomous import build_parser as build_flight_parser
 
 
 NATIVE_DIAGNOSTICS = {
     "abort_every", "abort_trigger_step", "gate_min_episodes", "flight_experiment", "acceptance_limits",
-    "bc_dataset_dir", "bc_history_steps", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
+    "bc_dataset_dir", "scene_usd", "target_usd", "group1_scene_usd", "capture_frame",
     "group2_save_mode", "group2_storage_root", "group2_retention_root", "u2_handoff_root", "u2_context",
     "require_green", "control_dir",
 }
 RESULT_OPERATIONS = {
     "list", "capabilities", "import_artifact", "learning_log", "playback", "telemetry", "archives", "images", "artifact",
+    "validation_traces",
 }
-RESULT_OPTIONS = {"result_scene", "cursor", "episode", "result_file", "include_data"}
+RESULT_OPTIONS = {"result_scene", "cursor", "episode", "result_file", "include_data", "validation_batch",
+                  "playback_policy"}
 MAX_RESULT_EXPORT_BYTES = 32 * 1024 * 1024
+# Model checks: one frozen published model, the validate stage only, recorded beside its main qualification.
+CHECK_OPTIONS = {"cpu_compatibility": "cpu_compatibility", "region_check": "region_static",
+                 "region_dynamic_check": "region_dynamic"}
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _default_counts(stage):
+    """One stage's default count for all three families from the shared plan, e.g. '192 = 48 nominal / ...'."""
+    plan = learning_episode_plan(list(SCENARIOS), stage)
+    allocation = plan["allocations"][str(plan["default"])]
+    return f"{plan['default']} = " + " / ".join(f"{count} {family}" for family, count in allocation.items())
+
+
+def _count_limits(stage):
+    """One stage's allowed counts for all three families from the shared plan, e.g. '4..256 in steps of 4'."""
+    plan = learning_episode_plan(list(SCENARIOS), stage)
+    return f"{plan['min']}..{plan['max']} in steps of {plan['step']} with all three families"
+
+
+def _span(key):
+    """A setting's shared integer bounds and default for help text, e.g. '1..500, default 200'."""
+    low, high = INTEGER_RANGES[key]
+    return f"{low}..{high}, default {SETTINGS[key]}"
 
 
 def build_parser():
@@ -41,6 +76,7 @@ def build_parser():
     parser = build_flight_parser()
     parser.description = "Run Scripted/PPO/BC with shared Dashboard defaults, task control and result readers."
     parser.allow_abbrev = False
+    flight = flight_defaults()
     for action in parser._actions:
         action.default = argparse.SUPPRESS
         if action.dest in NATIVE_DIAGNOSTICS:
@@ -50,8 +86,21 @@ def build_parser():
         elif action.dest == "run_id":
             action.help = "Existing managed flight ID for --command."
         elif action.dest == "episodes":
-            action.help = ("Flight episodes (default 1); BC collection: total flights, default 10 per scenario. "
-                           "Use a multiple of the effective scenario count N, at least 3 flights and at most 100.")
+            action.help = (f"Flight episodes (default {flight['episodes']}); BC collection: total flights, default "
+                           f"{_default_counts('collect')} with all three families, scaled to the families the "
+                           f"scene (or saved teacher) flies; {_count_limits('collect')}. In general at least 3 and "
+                           f"at most {MAX_STAGE_EPISODES}, a multiple of the effective family weight sum (viewpoint "
+                           "flights count twice); --dry-run prints the allowed counts.")
+        elif action.dest == "seed":
+            action.help = (f"First flight seed (default {flight['seed']}, or the saved JSON's); BC learning seed "
+                           f"{_span('seed')}.")
+        elif action.dest == "max_steps":
+            action.help = (f"Flight step budget (default {flight['episode_length_steps']}, or the saved JSON's); "
+                           "BC: the same as --steps.")
+        elif action.dest == "u2_handoff":
+            action.help = ("Save passive U2 records for Scripted/BC flights and --playback (default off). BC learning "
+                           "accepts it only for --cpu-compatibility; training stages (GPU batches) and the region "
+                           "checks (--region-check, --region-dynamic-check) reject it.")
         elif action.dest == "config_edits":
             action.help = "Shared flight FIELD=JSON override; BC learning also accepts u2_handoff=true/false."
     parser.add_argument("--config", dest="run_config", default=argparse.SUPPRESS,
@@ -59,10 +108,14 @@ def build_parser():
     parser.add_argument("--mode", choices=("headless", "webrtc"), default=argparse.SUPPRESS)
     parser.add_argument("--scene", choices=("simple", *GROUP1_SCENE_MODES), default=argparse.SUPPRESS)
     parser.add_argument("--gpu-slices", type=int, default=argparse.SUPPRESS,
-                        help="Requested Slurm slices, 1..32; default 4. Allocation remains subject to server limits.")
+                        help=("Requested Slurm slices, {}..{}; flight default {}, BC default {}. Allocation remains "
+                              "subject to server limits.").format(*INTEGER_RANGES["gpu_slices"], flight["gpu_slices"],
+                                                                   SETTINGS["gpu_slices"]))
     time_options = parser.add_mutually_exclusive_group()
     time_options.add_argument("--gpu-time-limit", type=int, default=argparse.SUPPRESS, metavar="MINUTES",
-                              help="Manual wall time. Omitted: flight 60 minutes; BC automatic estimate.")
+                              help=(f"Manual wall time. Omitted: flight {flight['wall_time_minutes']} minutes; BC "
+                                    f"automatic estimate, each stage's planned time x{TIME_SAFETY_FACTOR:g} (with "
+                                    "automatic GPU preparation each stage job is sized from its measured GPU plan)."))
     time_options.add_argument("--auto-gpu-time", dest="gpu_time_limit", action="store_const", const=None,
                               default=argparse.SUPPRESS, help="Clear a saved manual limit; use default/estimated time.")
     parser.add_argument("--gpu-plan", default=argparse.SUPPRESS, help="Existing measured workstation GPU-plan JSON.")
@@ -71,15 +124,31 @@ def build_parser():
     parser.add_argument("--stage", choices=(*STAGES, "all"), default=argparse.SUPPRESS)
     parser.add_argument("--run-remaining", action="store_true", default=argparse.SUPPRESS)
     for kind in ("teacher", "dataset", "model"):
-        parser.add_argument("--" + kind, default=argparse.SUPPRESS, help=f"Existing workstation {kind} directory.")
+        parser.add_argument("--" + kind, default=argparse.SUPPRESS,
+                            help=f"Existing workstation {kind} directory; omitted: the newest saved {kind}, as the "
+                                 "Dashboard's \"Use latest\" picks it (printed before the request).")
+    counts = (f"in general a positive multiple of the effective family count up to {MAX_STAGE_EPISODES}; "
+              "--dry-run prints the allowed counts")
     learning_help = {
-        "epochs": "Stage 3 maximum training epochs per configuration: 1..500, default 100; independent of DAgger.",
-        "validation_episodes": ("Validation cases: default 2 per scenario; a positive multiple of the effective "
-                                "scenario count N, at most 100. Each compared policy flies the same cases."),
-        "dagger_rounds": "DAgger collection/retraining rounds: 1..10, default 1; independent of scenario count.",
-        "dagger_episodes": ("DAgger flights per round: default 1 per scenario; a positive multiple of the effective "
-                            "scenario count N, at most 100, equally allocated among scenarios."),
-        "dagger_epochs": "DAgger maximum retraining epochs per round: 1..500, default 100; independent of --epochs.",
+        "trials": f"Stage 1 parameter sets: {_span('trials')}.",
+        "search_batch_size": f"Stage 1 parameter sets flown per GPU batch: {_span('search_batch_size')}.",
+        "steps": f"BC base control steps per flight: {_span('steps')}.",
+        "training_trials": f"Stage 3 AutoML training configurations: {_span('training_trials')}.",
+        "shortlist": (f"Stage 3 configurations validated in Stage 5 without DAgger: {_span('shortlist')}; at most "
+                      "--training-trials."),
+        "epochs": (f"Stage 3 maximum training epochs per configuration: {_span('epochs')}; independent of "
+                   "DAgger."),
+        "validation_episodes": (f"Validation cases: default {_default_counts('validate')} with all three "
+                                f"families, scaled to fewer; {_count_limits('validate')}, {counts}. Each compared "
+                                "policy flies the same cases; Stage 1 teacher validation uses the same count."),
+        "dagger_rounds": (f"DAgger collection/retraining rounds: {_span('dagger_rounds')}; independent of the "
+                          "family count."),
+        "dagger_episodes": (f"DAgger flights per round: default {_default_counts('dagger')} with all three "
+                            f"families, scaled to fewer; {_count_limits('dagger')}, {counts}; equally allocated."),
+        "dagger_epochs": (f"DAgger maximum retraining epochs per round: {_span('dagger_epochs')}; independent of "
+                          "--epochs."),
+        "batch_environments": f"Flights per GPU batch: {_span('batch_environments')}.",
+        "checkpoint_every": f"Training epochs between saved checkpoints: {_span('checkpoint_every')}.",
     }
     for flag, key in (("trials", "trials"), ("search-batch-size", "search_batch_size"),
                       ("steps", "steps"), ("training-trials", "training_trials"),
@@ -87,19 +156,23 @@ def build_parser():
                       ("dagger-rounds", "dagger_rounds"), ("dagger-episodes", "dagger_episodes"),
                       ("dagger-epochs", "dagger_epochs"), ("batch-environments", "batch_environments"),
                       ("checkpoint-every", "checkpoint_every")):
-        parser.add_argument("--" + flag, type=int, dest=key, default=argparse.SUPPRESS,
-                            help=learning_help.get(key, f"BC {key}; Dashboard default {SETTINGS[key]}."))
+        parser.add_argument("--" + flag, type=int, dest=key, default=argparse.SUPPRESS, help=learning_help[key])
     parser.add_argument("--training-automl", action=argparse.BooleanOptionalAction, default=argparse.SUPPRESS,
-                        help="Search training configurations (default on); --no-training-automl trains one configuration.")
+                        help=("Search training configurations (default "
+                              f"{'on' if SETTINGS['training_automl'] else 'off'}); --no-training-automl trains one "
+                              "configuration."))
     parser.add_argument("--dagger", dest="dagger_enabled", action=argparse.BooleanOptionalAction,
                         default=argparse.SUPPRESS,
-                        help="Include DAgger in remaining steps (default off). --stage dagger runs it explicitly.")
-    parser.add_argument("--scenarios", nargs="+", choices=("nominal", "hover", "abort_return", "combined"),
-                        default=argparse.SUPPRESS,
-                        help=("Teacher search scenarios; nominal (Inspection) is always included, default all four. "
+                        help=("Include DAgger in remaining steps (default "
+                              f"{'on' if SETTINGS['dagger_enabled'] else 'off'}). --stage dagger runs it explicitly."))
+    parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=argparse.SUPPRESS,
+                        help=(f"Teacher search scenario families ({', '.join(SCENARIOS)}); default: the families "
+                              "the scene can fly (viewpoint needs the scene's exported viewpoint table). "
                               "Later stages use their saved teacher/model scenarios."))
     parser.add_argument("--learning-set", action="append", default=argparse.SUPPRESS, metavar="FIELD=JSON",
-                        help="Validated BC settings, including parameter_space/training_space when loading studies.")
+                        help=("Validated BC settings, including parameter_space/training_space when loading studies. "
+                              f"The server fixes {', '.join(fixed_learning_settings(1))}; another value is "
+                              "rejected."))
     parser.add_argument("--flight-backend", choices=("process", "gpu_batch"), default=argparse.SUPPRESS,
                         help=argparse.SUPPRESS)
     parser.add_argument("--training-data-device", choices=("auto", "cpu", "cuda"), default=argparse.SUPPRESS)
@@ -111,6 +184,11 @@ def build_parser():
                         help="Verify a saved BC task and show the progress available for recovery; do not submit it.")
     parser.add_argument("--cpu-compatibility", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
                         help="Check a frozen model with CPU physics in a separate task; leave GPU qualification unchanged.")
+    parser.add_argument("--region-check", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
+                        help=("Fly a published model and its teacher through every component region on CPU physics "
+                              "(region_static)."))
+    parser.add_argument("--region-dynamic-check", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
+                        help="Fly the in-flight component, Hover and Abort flows (region_dynamic) on CPU physics.")
     parser.add_argument("--keep-capture", action="append", default=argparse.SUPPRESS, metavar="CADENCE=COUNT",
                         help="Image retention per cadence, e.g. 100=5. Repeat for 1, 10, 50 and 100.")
     parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS,
@@ -138,7 +216,17 @@ def build_parser():
     parser.add_argument("--learning-log", default=argparse.SUPPRESS, metavar="RUN_ID",
                         help="Read the Dashboard's bounded BC coordinator/worker log tail.")
     parser.add_argument("--playback", default=argparse.SUPPRESS, metavar="MODEL_DIRECTORY",
-                        help="Open the selected BC model with Dashboard live-playback settings; accepts --u2-handoff.")
+                        help="Fly a saved BC model or its teacher live, as the Dashboard's Live flight step does; "
+                             "accepts --playback-policy, --seed, --max-steps, --u2-handoff, --region-history, "
+                             "--inspection-mode, --segment-regions, --wait and --keep-session. Eight-region "
+                             "coverage is recorded by default where the model's scene has component regions; "
+                             "--no-region-history turns it off.")
+    parser.add_argument("--playback-policy", choices=LIVE_POLICIES, default=argparse.SUPPRESS,
+                        help="Policy for --playback: the BC model (default) or the Scripted teacher it learned from.")
+    parser.add_argument("--validation-traces", default=argparse.SUPPRESS, metavar="RUN_ID",
+                        help="Read the Dashboard's stage 5 teacher/BC traces for every paired seed (--task-type learning).")
+    parser.add_argument("--validation-batch", default=argparse.SUPPRESS, metavar="final|INDEX",
+                        help="Comparison for --validation-traces: final (default) or a development candidate index.")
     parser.add_argument("--telemetry", default=argparse.SUPPRESS, metavar="RUN_ID",
                         help="Read a flight's telemetry JSON page, with its next byte cursor and more flag.")
     parser.add_argument("--archives", default=argparse.SUPPRESS, metavar="RUN_ID",
@@ -157,14 +245,20 @@ def build_parser():
                         help="Restrict --telemetry to this recorded episode.")
     parser.add_argument("--include-data", action="store_true", default=argparse.SUPPRESS,
                         help="Embed base64 file bytes for --artifact or --images; JSON remains safe over SSH.")
+    switch = {True: "on", False: "off"}
     parser.epilog = ("Windows forwards to SSH host jwst-ws. Transport: --host ALIAS --project SERVER_PATH "
-                     "--remote-python SERVER_PYTHON; --local runs here. Flight defaults: JWST Group 1, "
-                     "8000 steps, 1 episode, continuous=true. BC: optimize, collect, train, optional dagger, validate. "
-                     "New BC tasks use GPU batch flights and CUDA training. Training AutoML is on; "
-                     "DAgger is off unless enabled or selected explicitly. "
-                     "For N=3 scenarios, flight counts use 3, 6, 9, ... 99; epochs/trials/rounds increment by 1. "
-                     "Omit BC flight counts to adapt defaults to selected or inherited scenarios. "
-                     "Use --dry-run to inspect every effective value, including inherited artifact settings.")
+                     "--remote-python SERVER_PYTHON; --local runs here. Flight defaults: "
+                     f"{flight['group1_scene_mode'].upper()} Group 1, {flight['episode_length_steps']} steps, "
+                     f"episodes={flight['episodes']}, continuous={str(flight['continuous']).lower()}. BC: optimize, "
+                     "collect, train, optional dagger, validate. New BC tasks use GPU batch flights and CUDA training. "
+                     f"Training AutoML is {switch[SETTINGS['training_automl']]} and DAgger "
+                     f"{switch[SETTINGS['dagger_enabled']]} by default; --no-dagger skips DAgger. Default counts "
+                     f"for the three families: collection {_default_counts('collect')}, DAgger "
+                     f"{_default_counts('dagger')} per round, validation {_default_counts('validate')}. "
+                     "Omit BC flight counts to adapt defaults to selected or inherited scenarios, and omit "
+                     "--teacher/--dataset/--model to use the newest saved result. "
+                     "Use --dry-run to inspect every effective value, including inherited artifact settings, each "
+                     "stage's estimated GPU time and the account's GPU limits.")
     return parser
 
 
@@ -186,7 +280,7 @@ def execute_cli(argv, *, config=None):
     if operations and operations[0] in RESULT_OPERATIONS:
         return _result_operation(args, operations[0], root)
     if RESULT_OPTIONS & args.keys():
-        raise ValueError("Result options require --telemetry, --images or --artifact")
+        raise ValueError("Result options require --telemetry, --images, --artifact, --playback or --validation-traces")
     if {"command_params", "command_arg"} & args.keys() and "command" not in args:
         raise ValueError("--command-params/--command-arg requires --command")
     if operations and operations[0] != "init_study":
@@ -252,13 +346,17 @@ def execute_cli(argv, *, config=None):
             atomic_json(target / "settings.json", settings)
         _print(settings)
         return 0
-    learning = bool({"stage", "study_settings", "resume_study", "cpu_compatibility"} & args.keys())
+    learning = bool({"stage", "study_settings", "resume_study", *CHECK_OPTIONS} & args.keys())
     if learning:
         body = learning_body(args, config)
-        prepared = prepare_learning_request(body, history=_learning_history(root))
+        # The same roots, timing history and "latest" order the submitting LearningTasks and the Dashboard use.
+        storages = learning_storages(root, layout="cli")
+        history = learning_records(storages)
+        latest = _use_latest_inputs(body, storages, history)
+        prepared = prepare_learning_request(body, history=history)
         if args.get("study_settings") or args.get("resume_study"):
-            prepared = _authored_study(args, prepared, history=_learning_history(root))
-        preview = {"kind": "learning", "root": str(root), **prepared,
+            prepared = _authored_study(args, prepared, history=history)
+        preview = {"kind": "learning", "root": str(root), **prepared, "latest_inputs": latest,
                    "effective_flight_config": _learning_flight_config(prepared)}
     else:
         resolved = flight_config(args, config)
@@ -268,11 +366,19 @@ def execute_cli(argv, *, config=None):
                                          "from the checkpoint; this preview reads the saved flight configuration.")
     preview["resources"] = ({"gpu_slices": prepared["settings"]["gpu_slices"],
                               "wall_minutes": prepared["time_budget"]["wall_minutes"],
-                              "time_source": prepared["time_budget"]["source"]} if learning else
+                              "time_source": prepared["time_budget"]["source"],
+                              "stage_minutes": {stage: item["wall_minutes"]
+                                                for stage, item in prepared["time_budget"]["stages"].items()}}
+                             if learning else
                              {"gpu_slices": resolved["gpu_slices"], "wall_minutes": resolved["wall_time_minutes"],
                               "time_source": "manual" if resolved["wall_time_override"] else "default"})
+    if learning and args.get("dry_run"):
+        # The submission's own read-only checks: an existing allocation, slices and each GPU job's time limit.
+        backend = WorkstationBackend(root, PROJECT_ROOT)
+        backend.enable_existing_allocation()
+        prepared["time_budget"].update(check_learning_resources(backend, prepared))
     if learning:
-        _print_learning_allocation(prepared)
+        _print_learning_allocation(prepared, latest)
     if args.get("dry_run"):
         _print(preview)
         return 0
@@ -290,14 +396,10 @@ def execute_cli(argv, *, config=None):
         result = manager.start(resolved)
     _print(result)
     if args.get("wait"):
-        code = _watch(tasks if learning else manager, result["id"], learning=learning)
-        if not learning and resolved.get("stream") and not args.get("keep_session"):
-            # A streamed worker stays up for another flight, holding its GPU slices until the time limit, unless
-            # the session is closed; an unattended capture flight has nobody to close it. The worker finalizes the
-            # flight's deliverables after the flight's status says completed, so the close is awaited, not assumed.
-            _print({"id": result["id"], "close_session": manager.control(result["id"], "close_session")})
-            _print({"id": result["id"], "session": _await_session_close(manager, result["id"])})
-        return code
+        if learning:
+            code = _watch(tasks, result["id"], learning=True)
+            return 0 if code is None else code
+        return _watch_flight(manager, result, close=resolved.get("stream") and not args.get("keep_session"))
     state = result["state"] if learning else result["children"][0]["state"]
     return 2 if state in (FINISHED | FLIGHT_FINISHED) - {"completed"} else 0
 
@@ -388,7 +490,7 @@ def learning_body(args, saved):
                "shortlist", "scenarios", "learning_set", "dry_run", "wait", "task_type", "study_settings",
                "resume_study", "training_automl", "dagger_enabled", "dagger_rounds", "dagger_episodes", "dagger_epochs",
                "u2_handoff", "config_edits", "flight_backend", "batch_environments",
-               "training_data_device", "checkpoint_every", "continue_from", "cpu_compatibility"}
+               "training_data_device", "checkpoint_every", "continue_from", *CHECK_OPTIONS}
     if set(args) - allowed:
         raise ValueError("Options do not apply to BC learning: " + ", ".join(sorted(set(args) - allowed)))
     if args.get("controller", "bc") != "bc":
@@ -413,6 +515,12 @@ def learning_body(args, saved):
         if not separator or key not in SETTINGS:
             raise ValueError("--learning-set requires a supported FIELD=JSON")
         settings[key] = json.loads(value)
+    edited = {edit.partition("=")[0] for edit in args.get("learning_set", [])}
+    fixed = fixed_learning_settings(settings.get("trials", SETTINGS["trials"])) if edited else {}
+    for key in sorted(edited & fixed.keys()):
+        if settings[key] != fixed[key]:
+            raise ValueError(f"--learning-set {key}={json.dumps(settings[key])} would be replaced: the server fixes "
+                             f"{key} at {fixed[key]} for this request")
     for edit in args.get("config_edits", []):
         key, separator, value = edit.partition("=")
         if not separator or key != "u2_handoff":
@@ -422,15 +530,20 @@ def learning_body(args, saved):
         if kind in args:
             inputs[kind] = args[kind]
     purpose = saved.get("purpose", "training") if "settings" in saved else "training"
-    if "cpu_compatibility" in args:
+    chosen = [option for option in CHECK_OPTIONS if option in args]
+    if len(chosen) > 1:
+        raise ValueError("Choose one model check at a time")
+    for option in chosen:
+        flag = "--" + option.replace("_", "-")
         conflicts = {"stage", "run_remaining", "study_settings", "resume_study", "init_study", "continue_from"}
-        if conflicts & args.keys() or args.get("model", args["cpu_compatibility"]) != args["cpu_compatibility"]:
-            raise ValueError("--cpu-compatibility selects one frozen model; do not combine it with a training stage")
-        purpose = "cpu_compatibility"
-        inputs["model"] = args["cpu_compatibility"]
-    if purpose == "cpu_compatibility" and not args.get("cpu_compatibility"):
-        raise ValueError("Use --cpu-compatibility MODEL_DIRECTORY to start a saved CPU compatibility request")
-    stage = "validate" if purpose == "cpu_compatibility" else args.get("stage", "optimize")
+        if conflicts & args.keys() or args.get("model", args[option]) != args[option]:
+            raise ValueError(f"{flag} selects one frozen model; do not combine it with a training stage")
+        purpose = CHECK_OPTIONS[option]
+        inputs["model"] = args[option]
+    if purpose != "training" and not chosen:
+        option = next(name for name, value in CHECK_OPTIONS.items() if value == purpose)
+        raise ValueError(f"Use --{option.replace('_', '-')} MODEL_DIRECTORY to start a saved {purpose} request")
+    stage = "validate" if purpose != "training" else args.get("stage", "optimize")
     changes_continuous = "continuous" in args or any(
         edit.partition("=")[0] in ("continuous", "survey_mode", "solar_dynamics") for edit in args.get("learning_set", []))
     if stage not in ("all", "optimize") and changes_continuous:
@@ -444,6 +557,14 @@ def _learning_flight_config(request):
     """Show inherited mission settings without loading datasets or deserializing a model."""
     from autonomous.behavior_cloning.p1_automl_search import optimization_settings
 
+    if request["purpose"] in REGION_CHECKS:
+        # A region check flies fixed ordinary Live flights of the teacher and the model; show the model's first
+        # component flight at the default check seeds (the task shifts them past every seed the model used).
+        from autonomous.behavior_cloning.p5_region_checks import check_flight, region_check_plan
+        from interface.isaac.native_flight_runner import live_check_flight_config
+
+        case = next(case for case in region_check_plan(request["purpose"]) if case["regions"])
+        return live_check_flight_config(check_flight(case, "bc", request["inputs"]["model"]["path"]))
     if request["stages"][0] == "optimize":
         study = request.get("study_settings") or optimization_settings(request["settings"])
         base = {**study["base_config"], "episodes": len(study["scenarios"]), "u2_handoff": False}
@@ -455,11 +576,8 @@ def _learning_flight_config(request):
             if "teacher" in context:
                 refs = {**refs, "teacher": context["teacher"]}
     if "teacher" in refs:
-        directory = Path(refs["teacher"]["path"])
-        base = read_json(directory / "teacher_run_config.json")
-        base['u2_handoff'] = False  # This preview describes the internal teacher's inherited mission settings.
-        overrides = read_json(directory / "teacher_experiment.json")["parameters"]
-        return flight_config(overrides, base)
+        # This preview describes the internal teacher's inherited mission settings, never a U2 export.
+        return {**teacher_flight_config(Path(refs["teacher"]["path"]), exact=False), "u2_handoff": False}
     if "model" in refs:
         return {**read_json(Path(refs["model"]["path"]) / "bc_run_config.json"),
                 'u2_handoff': request['settings'].get('u2_handoff', False)}
@@ -500,20 +618,27 @@ def _result_operation(args, operation, root):
     """Expose Dashboard result/lifecycle operations through the same managers, with no new task fallback."""
     operation_options = {
         "list": set(), "capabilities": set(), "import_artifact": set(), "learning_log": set(),
-        "playback": {"u2_handoff", "wait"}, "telemetry": {"result_scene", "cursor", "episode"},
+        "playback": {"u2_handoff", "wait", "keep_session", "playback_policy", "seed", "max_steps",
+                     "region_history_enabled", "inspection_mode", "segment_regions"},
+        "telemetry": {"result_scene", "cursor", "episode"},
         "archives": set(), "images": {"include_data"}, "artifact": {"result_scene", "result_file", "include_data"},
+        "validation_traces": {"validation_batch"},
     }
     allowed = {operation, "task_type", "output", "out_dir", "dry_run"} | operation_options[operation]
     if set(args) - allowed:
         raise ValueError("Result operations do not accept flight/learning settings or unrelated result options")
-    if args["task_type"] != "flight" and operation not in {"list", "learning_log", "import_artifact"}:
-        raise ValueError("--task-type learning applies to --list, --learning-log or --import-artifact")
+    if args["task_type"] != "flight" and operation not in {"list", "learning_log", "import_artifact",
+                                                           "validation_traces"}:
+        raise ValueError("--task-type learning applies to --list, --learning-log, --import-artifact "
+                         "or --validation-traces")
     if operation == "import_artifact" and args[operation][0] not in {"teacher", "dataset", "model"}:
         raise ValueError("--import-artifact requires teacher, dataset or model")
     if operation == "artifact" and "result_file" not in args:
         raise ValueError("--artifact requires --result-file")
     if args.get("cursor", 0) < 0 or args.get("episode", 0) < 0:
         raise ValueError("Result cursor and episode must be nonnegative")
+    if "validation_batch" in args:
+        validation_batch(args["validation_batch"])
     if args.get("dry_run"):
         _print({"operation": operation, "root": str(root), "options": {
             key: value for key, value in args.items() if key not in {"output", "out_dir", "dry_run"}
@@ -521,7 +646,7 @@ def _result_operation(args, operation, root):
         return 0
 
     manager = FlightTasks(root, layout="cli")
-    if operation in {"import_artifact", "learning_log", "playback"} or (
+    if operation in {"import_artifact", "learning_log", "playback", "validation_traces"} or (
             operation == "list" and args["task_type"] == "learning"):
         tasks = LearningTasks(manager)
         if operation == "list":
@@ -530,14 +655,20 @@ def _result_operation(args, operation, root):
             result = tasks.register(*args[operation])
         elif operation == "learning_log":
             result = tasks.log_tail(args[operation])
+        elif operation == "validation_traces":
+            result = tasks.validation_traces(args[operation], batch=args.get("validation_batch", "final"))
         else:
             manager.poll()
             manager.backend.enable_existing_allocation()
-            result = tasks.playback(args[operation], u2_handoff=args.get("u2_handoff", False))
+            result = tasks.playback(args[operation], policy=args.get("playback_policy", "bc"), seed=args.get("seed"),
+                                    steps=args.get("max_steps"), u2_handoff=args.get("u2_handoff", False),
+                                    region_history=args.get("region_history_enabled"),
+                                    inspection_mode=args.get("inspection_mode", "total_nbv"),
+                                    segment_regions=args.get("segment_regions"))
         _print(result)
         if operation == "playback":
             if args.get("wait"):
-                return _watch(manager, result["id"], learning=False)
+                return _watch_flight(manager, result, close=not args.get("keep_session"))
             return 2 if result["children"][0]["state"] in FLIGHT_FINISHED - {"completed"} else 0
         return 0
 
@@ -604,19 +735,30 @@ def _print_artifact(path, *, include_data):
     return 0
 
 
-def _learning_history(root):
-    """Read bounded durable timing records without creating a manager/output directory for dry-run."""
-    history = []
-    for historical_root in TaskStorage(root, layout="cli").history_roots:
-        for path in TaskStorage(historical_root, layout="cli", include_history=False).records("learning"):
-            history.append({**read_json(path, {}), **read_json(path.parent / "progress.json", {})})
-    return sorted(history, key=lambda item: item.get("created_at", 0), reverse=True)[:50]
+def _use_latest_inputs(body, storages, records):
+    """Fill each omitted input the stage starts from with the newest saved one, as the Dashboard's "Use latest".
+
+    Explicit --teacher/--dataset/--model (or a saved request's inputs) win; ``records`` are the learning_records
+    already read. Returns {kind: chosen path}.
+    """
+    chosen = {}
+    for kind in STAGE_INPUTS[body["stage"]]:
+        if body["inputs"].get(kind):
+            continue
+        ref = latest_artifact(storages, kind, records=records)
+        if ref is None:
+            raise ValueError(f"No saved {kind} yet for --stage {body['stage']}: pass --{kind} DIRECTORY, register "
+                             f"one with --import-artifact {kind} DIRECTORY, or run the stage that creates it")
+        body["inputs"][kind] = chosen[kind] = ref["path"]
+    return chosen
 
 
-def _print_learning_allocation(request):
+def _print_learning_allocation(request, latest=None):
     """Explain effective shared plans on stderr while preserving machine-readable stdout JSON."""
     print(f"BC task: {request.get('purpose', 'training')}; flights: {request['settings']['flight_backend']}; "
           "checkpoints retain completed progress.", file=sys.stderr)
+    for kind, path in (latest or {}).items():
+        print(f"Using the newest saved {kind}: {path} (pass --{kind} to choose another).", file=sys.stderr)
     if request.get("authored_validation_allocations"):
         allocations = request["authored_validation_allocations"]
         details = ", ".join(f"{family}: {count}" for family, count in allocations.items())
@@ -624,17 +766,66 @@ def _print_learning_allocation(request):
     for stage, plan in request.get("episode_plans", {}).items():
         label = {"optimize": "Teacher validation", "collect": "Collection", "dagger": "DAgger per round",
                  "validate": "Final validation per policy"}[stage]
-        families = ", ".join(plan["families"])
-        print(f"{label}: {plan['count']} flights = {plan['scenario_count']} scenarios "
-              f"x {plan['per_scene_count']} each ({families}); allowed {plan['min']}..{plan['max']} "
-              f"in steps of {plan['step']}.", file=sys.stderr)
+        shares = " / ".join(f"{count} {family}" for family, count in plan["allocation"].items())
+        mixed = plan.get("variants", {}).get(str(plan["count"]), {}).get("viewpoint_mixed")
+        print(f"{label}: {plan['count']} flights = {shares}" + (f" (viewpoint: {mixed} mixed)" if mixed else "")
+              + f"; allowed {plan['min']}..{plan['max']} in steps of {plan['step']}.", file=sys.stderr)
     if "dagger" in request["stages"]:
         settings = request["settings"]
         print(f"DAgger: {settings['dagger_rounds']} rounds, up to {settings['dagger_epochs']} retraining epochs "
               "per round. Stage 3 --epochs is independent.", file=sys.stderr)
+    budget = request["time_budget"]
+    stages = ", ".join(f"{stage} {item['wall_minutes']}" for stage, item in budget["stages"].items())
+    print(f"Estimated GPU time (minutes, planned x{budget['safety_factor']:g}): {stages}; task "
+          f"{budget['wall_minutes']} ({budget['source']}).", file=sys.stderr)
 
 
 CLOSE_WAIT_S = 1800   # a dense capture's U2 package hashes every saved image before the worker exits
+
+
+def _watch_flight(manager, result, *, close):
+    """Watch the flight this command started, then close its streamed session when asked (flight and playback).
+
+    A streamed worker stays up for another flight, holding its GPU slices until the time limit, unless the
+    session is closed; an unattended flight has nobody to close it. The worker finalizes the flight's
+    deliverables after the flight's status says completed, so the close is awaited, not assumed. Ctrl+C only
+    stops watching: the flight and its session stay as they are.
+    """
+    try:
+        run_id = _started_run(manager, result)
+    except KeyboardInterrupt:
+        print("Stopped watching. The submitted job is unchanged; use --status or --cancel with its ID.")
+        return 0
+    if run_id is None:
+        _print({"id": result["id"], "error": "The live session closed before it took this flight"})
+        return 2
+    code = _watch(manager, run_id, learning=False)
+    if code is None:
+        return 0
+    if close:
+        _print({"id": run_id, "close_session": manager.control(run_id, "close_session")})
+        _print({"id": run_id, "session": _await_session_close(manager, run_id)})
+    return code
+
+
+def _started_run(manager, result):
+    """The run this submission flies; a reused live session starts it as a new run once the worker takes it.
+
+    FlightTasks.start returns the open session's current run when it reuses that session. Watching or closing
+    that run would read a finished flight and close the session before the requested flight runs.
+    """
+    session = result.get("session") or {}
+    if session.get("state") not in SESSION_OPEN:
+        return result["id"]
+    previous = session.get("current_run_id")
+    while True:
+        manager.poll()
+        session = manager.get(result["id"]).get("session") or {}
+        if session.get("state") not in SESSION_OPEN:
+            return None
+        if not session.get("start_pending") and session.get("current_run_id") not in (None, previous):
+            return session["current_run_id"]
+        time.sleep(5)
 
 
 def _await_session_close(manager, run_id, *, timeout_s=CLOSE_WAIT_S):
@@ -649,7 +840,10 @@ def _await_session_close(manager, run_id, *, timeout_s=CLOSE_WAIT_S):
 
 
 def _watch(owner, task_id, *, learning):
-    """Print changed measured progress only; never invent percentages or stop a job on Ctrl+C."""
+    """Print changed measured progress only; never invent percentages or stop a job on Ctrl+C.
+
+    Returns the shell code of the finished task, or None when Ctrl+C stopped watching.
+    """
     previous = None
     try:
         while True:
@@ -675,7 +869,7 @@ def _watch(owner, task_id, *, learning):
             time.sleep(5)
     except KeyboardInterrupt:
         print("Stopped watching. The submitted job is unchanged; use --status or --cancel with its ID.")
-        return 0
+        return None
 
 
 def _print(value):

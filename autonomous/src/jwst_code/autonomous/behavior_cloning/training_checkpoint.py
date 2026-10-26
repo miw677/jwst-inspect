@@ -65,7 +65,8 @@ def training_signal_handlers():
 
 def training_identity(data, recipe, device, residency, normalization, parent):
     """Bind recovery to verified data, fixed splits, numerical settings and the code that consumes them."""
-    files = ("p3_train.py", "training_checkpoint.py", "training_data.py", "bc_model.py", "p2_dataset.py")
+    files = ("p3_train.py", "training_checkpoint.py", "training_data.py", "bc_model.py", "p2_dataset.py",
+             "feedback_probes.py", "expert_relabel.py")
     device = torch.device(device)
     return {
         "dataset": str(data.source), "dataset_manifest_sha256": data.manifest_sha256,
@@ -282,8 +283,7 @@ def inspect_training_recovery(directory, *, verify=False):
 
             parent = initialization["parent"]
             recipe = identity["recipe"]
-            current = validate_continuation(parent["path"], recipe["history_steps"],
-                                            recipe["hidden_sizes"], identity["contract_hash"])
+            current = validate_continuation(parent["path"], recipe["hidden_sizes"], identity["contract_hash"])
             if current != parent:
                 raise ValueError("Continuation parent changed before the initial checkpoint committed")
     if verify and identity is not None:

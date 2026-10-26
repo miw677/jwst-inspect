@@ -140,7 +140,7 @@ def test_dagger_label_capture_uses_existing_teacher_query_once():
     def teacher(**inputs):
         queries.append(inputs)
         return teacher_action
-    hooks.dagger_teacher = SimpleNamespace(act=teacher)
+    hooks.dagger_teacher = SimpleNamespace(act=teacher, reset=lambda: None)   # memoryless: reset before each query
     hooks.demonstrations = SimpleNamespace(before_action=lambda *args, **kwargs: labels.append((args, kwargs)))
     hooks.capture_labels = True
     bc_action = torch.ones(1, 6) * -.4
@@ -150,7 +150,8 @@ def test_dagger_label_capture_uses_existing_teacher_query_once():
     teacher_action.zero_()
     assert torch.all(hooks.handoff_teacher_action == .2)  # Detached snapshot, never the mutable teacher output.
     assert torch.all(bc_action == -.4)
-    assert labels[0][1]['executed_action'] is bc_action
+    # The dataset receives the teacher label only; the executed BC command stays in telemetry.
+    assert labels[0][0][-1] is teacher_action and labels[0][1] == {}
 
 
 @pytest.mark.parametrize('outcome', ['stopped', 'flight_failure', 'capture_close_failure'])

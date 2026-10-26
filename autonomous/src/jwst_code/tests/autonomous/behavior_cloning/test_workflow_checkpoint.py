@@ -5,25 +5,34 @@ from pathlib import Path
 import pytest
 import torch
 
+from autonomous.behavior_cloning.flight_cases import SCENARIO_FAMILIES, scenario_suite
+from autonomous.behavior_cloning.flight_evaluation import scenario_family
 from autonomous.behavior_cloning.p1_automl_search import example_settings
 from autonomous.behavior_cloning.p2_collect_demonstrations import collect_demonstrations
 from autonomous.behavior_cloning.p2_dataset import DemonstrationWriter, load_demonstrations
 from autonomous.behavior_cloning.p5_validate_flight import assess_model
 from autonomous.behavior_cloning.workflow import WorkflowServices, artifact_reference
-from autonomous.behavior_cloning.workflow_checkpoint import CaseCheckpoint, StageCheckpoint, scientific_options
+from autonomous.behavior_cloning.workflow_checkpoint import (
+    CaseCheckpoint, StageCheckpoint, case_identifier, scientific_options, source_files,
+)
 from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControllerConfig
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.learning_requests import validate_learning_settings
-from tests.autonomous.behavior_cloning.fixtures import measured_times, policy_inputs
+from tests.autonomous.behavior_cloning.fixtures import exported_teacher, measured_times, policy_inputs
 
 
-def teacher_fixture(folder):
+VIEWPOINT_TABLE = {"scene_mode": "jwst", "sha256": "ab" * 32}
+
+
+def teacher_fixture(folder, *, viewpoint=False):
+    """A qualified Simple teacher; viewpoint=True gives it all three families with a stand-in table identity."""
     settings = example_settings(scene="simple")
-    for name, value in {"settings.json": settings, "teacher_run_config.json": settings["base_config"],
-                        "teacher_experiment.json": {"parameters": {}}, "acceptance_limits.json": settings["limits"],
-                        "result.json": {"teacher_exported": True}}.items():
-        atomic_json(folder / name, value)
-    return artifact_reference("teacher", folder), settings
+    if viewpoint:
+        settings.update(viewpoint_table=VIEWPOINT_TABLE, scenarios=scenario_suite(
+            1, episode_steps=12000, families=SCENARIO_FAMILIES, viewpoint_table=VIEWPOINT_TABLE, search=True),
+            validation_scenarios=scenario_suite(100001, repetitions=2, episode_steps=12000,
+                                                families=SCENARIO_FAMILIES, viewpoint_table=VIEWPOINT_TABLE))
+    return artifact_reference("teacher", exported_teacher(folder, settings)), settings
 
 
 def test_case_receipts_ignore_orphan_attempts_keep_order_and_verify_files(tmp_path):
@@ -41,6 +50,26 @@ def test_case_receipts_ignore_orphan_attempts_keep_order_and_verify_files(tmp_pa
     evidence.write_text("edited")
     with pytest.raises(ValueError, match="artifact changed"):
         resumed.pending()
+
+
+def test_source_identity_includes_exported_viewpoint_tables_and_cases_carry_the_table_they_use(tmp_path):
+    """A regenerated table changes every stage plan; only cases that fly its goals name it in their identity."""
+    table = tmp_path / "interface/group1/viewpoint_table_jwst.json"
+    table.parent.mkdir(parents=True)
+    table.write_text("{}")
+    (tmp_path / "interface/group1/viewpoint_notes.json").write_text("{}")
+    names = [path.relative_to(tmp_path).as_posix() for path in source_files(tmp_path)]
+    assert names == ["interface/group1/viewpoint_table_jwst.json"]
+    # Region-check flights are composed by learning_requests and gated by flight_control: both are pinned too.
+    for name in ("learning_requests.py", "flight_control.py", "learning_tasks.py"):
+        (tmp_path / "interface" / name).write_text("")
+    names = [path.relative_to(tmp_path).as_posix() for path in source_files(tmp_path)]
+    assert names == ["interface/flight_control.py", "interface/group1/viewpoint_table_jwst.json",
+                     "interface/learning_requests.py"]
+    cases = scenario_suite(5, episode_steps=4000, viewpoint_table=VIEWPOINT_TABLE)
+    assert [("viewpoint_table" in case) for case in cases] == [False, False, True]
+    regenerated = {**cases[2], "viewpoint_table": "cd" * 32}
+    assert case_identifier(2, regenerated) != case_identifier(2, cases[2])
 
 
 def test_stage_contract_requires_explicit_resume_and_rejects_changed_scientific_inputs(tmp_path):
@@ -139,7 +168,25 @@ def test_collection_replays_committed_batch_after_crash_without_duplicate_data(t
     assert len(calls) == 1 and len(episodes) == 4
     assert len({entry["seed"] for entry in manifest["episodes"]}) == 4
     assert read_json(tmp_path / "collect/collection_progress.json")["qualified"] == dict.fromkeys(
-        ("nominal", "hover", "abort_return", "combined"), 1)
+        ("nominal", "maneuvers"), 2)
+
+
+def test_gpu_collection_profile_plans_the_weighted_first_collection_round(tmp_path):
+    """The resource profile flies Stage 2's own first round: weights 1/1/2, the mixed share and recovery split."""
+    from autonomous.behavior_cloning.p2_collect_demonstrations import collection_quotas, collection_round
+    from autonomous.behavior_cloning.workflow import describe_learning_workload
+
+    teacher, settings = teacher_fixture(tmp_path / "teacher", viewpoint=True)
+    options = validate_learning_settings({"scene": "simple", "episodes": 8})
+    workload = describe_learning_workload({"settings": options, "inputs": {"teacher": teacher}}, stage="collect")
+    families = [scenario_family(case["name"]) for case in workload["scenarios"]]
+    assert [families.count(name) for name in SCENARIO_FAMILIES] == [2, 2, 4]
+    _, mixed, recovery = collection_quotas(list(SCENARIO_FAMILIES), 8)
+    assert workload["scenarios"] == collection_round(options["seed"] + 200000, list(SCENARIO_FAMILIES), recovery,
+                                                     mixed, base_steps=12000, viewpoint_table=VIEWPOINT_TABLE)
+    viewpoint = [case for case in workload["scenarios"] if scenario_family(case["name"]) == "viewpoint"]
+    assert sum("coverage_required" not in case for case in viewpoint) == 1
+    assert {case["viewpoint_table"] for case in workload["scenarios"] if "viewpoint_table" in case} == {"ab" * 32}
 
 
 def test_teacher_reuse_requires_same_complete_plan_and_never_crosses_final_scope(tmp_path):
@@ -209,13 +256,14 @@ def test_flight_profile_uses_teacher_budget_without_editing_saved_model(
     atomic_json(model / 'bc_run_config.json', {**teacher_config, 'controller': 'bc',
         'episode_length_steps': model_steps})
     atomic_json(model / 'training_report.json', {'split_seed': 7, 'hidden_sizes': [16], 'batch_size': 16,
-        'learning_rate': 0.001, 'history_steps': 1, 'weight_decay': 0.0})
+        'learning_rate': 0.001, 'weight_decay': 0.0})
     atomic_json(model / 'learning_context.json', {'teacher': teacher,
         'dataset': artifact_reference('dataset', dataset)})
     (model / 'policy.pt').write_bytes(b'profile-only model fixture')
     model_ref = artifact_reference('model', model)
     saved_files = {path: path.read_bytes() for folder in (model, tmp_path / 'teacher') for path in folder.iterdir()}
-    options = validate_learning_settings({'scene': 'simple', 'flight_backend': backend})
+    options = validate_learning_settings({'scene': 'simple', 'flight_backend': backend,
+                                          'search_batch_size': 1 if backend == 'process' else 8})
 
     workload = describe_learning_workload({'settings': options, 'inputs': {'model': model_ref, 'teacher': teacher}},
                                           stage=stage)
@@ -273,7 +321,8 @@ def test_cpu_compatibility_assesses_fixed_model_without_reselection_or_mutation(
     monkeypatch.setattr(p5_validate_flight, 'validate_model', forbidden)
     services = WorkflowServices(runner_factory=Runner, publish_model=forbidden,
         record_model_validation=lambda *args: validation_records.append(args))
-    options = validate_learning_settings({'flight_backend': 'process', 'scene': 'simple', 'seed': 7})
+    options = validate_learning_settings({'flight_backend': 'process', 'scene': 'simple', 'seed': 7,
+                                          'search_batch_size': 1})
     task = tmp_path / 'cpu_check'
     request = {'purpose': 'cpu_compatibility', 'stages': ['validate'], 'settings': options,
                'inputs': {'model': model_ref, 'teacher': teacher}}
@@ -284,13 +333,15 @@ def test_cpu_compatibility_assesses_fixed_model_without_reselection_or_mutation(
     assert workload['unit_factor'] == 6  # Two strategies, each with the existing maximum maneuver budget.
     gpu_request = {**request, 'purpose': 'training', 'settings': {**options, 'flight_backend': 'gpu_batch'}}
     gpu_workload = workflow.describe_learning_workload(gpu_request, stage='validate')
-    assert gpu_workload['kind'] == 'bc_flight_batch' and gpu_workload['unit_factor'] == (6 if dagger_model else 4)
+    # The default 48 validation cases fill two 32-environment batches per policy flight set.
+    assert gpu_workload['kind'] == 'bc_flight_batch' and gpu_workload['unit_factor'] == (12 if dagger_model else 8)
     assert 'cpu_assessment' not in gpu_workload
     progress = workflow.run_workflow(task / 'request.json', validate_settings=validate_learning_settings,
                                      services=services)
     comparison = read_json(task / 'validate/comparison.json')
     assert comparison['purpose'] == 'cpu_compatibility' and comparison['flight_backend'] == 'process'
     assert comparison['qualified'] is qualified and comparison['model'] == model_ref
+    assert comparison['families_skipped'] == [] and comparison['capabilities']['viewpoint'] is None
     assert progress['state'] == 'completed' and progress['artifacts']['model'] == model_ref
     assert [policy for policy, _ in calls] == ['scripted', 'bc']
     assert calls[0][1] == calls[1][1] and 500007 not in {case['seed'] for case in calls[0][1]}
@@ -301,3 +352,78 @@ def test_cpu_compatibility_assesses_fixed_model_without_reselection_or_mutation(
     atomic_json(task / 'request.json', {**request, 'resume': True})
     workflow.run_workflow(task / 'request.json', validate_settings=validate_learning_settings, services=services)
     assert len(calls) == 2
+
+
+def test_cpu_compatibility_skips_batch_only_viewpoint_goals_and_keeps_each_family_share(tmp_path):
+    """Process flights reject viewpoint goals, so the CPU check flies the other families at their own share."""
+    teacher, settings = teacher_fixture(tmp_path / 'teacher', viewpoint=True)
+    model = tmp_path / 'model'
+    model.mkdir()
+    config = {**settings['base_config'], 'controller': 'bc', 'checkpoint': str(model / 'policy.pt')}
+    atomic_json(model / 'bc_run_config.json', config)
+    atomic_json(model / 'training_report.json', {'teacher': {'parameters': config['scripted']},
+        'mission_contract': config['mission'], 'splits': {'train': {'seeds': [1]}, 'validation': {'seeds': [2]},
+                                                          'test': {'seeds': [3]}}})
+    atomic_json(model / 'learning_context.json', {'teacher': teacher})
+    (model / 'policy.pt').write_bytes(b'fixture')
+    calls = []
+
+    class Runner:
+        def __init__(self, settings, **kwargs):
+            self.config = settings['base_config']
+
+        def run(self, folder, parameters, scenarios):
+            calls.append([case['name'] for case in scenarios])
+            measured = measured_times(scenarios)
+            atomic_json(folder / 'metrics/flight_assessment.json', {'episodes': measured['episodes']})
+            (folder / 'metrics/telemetry.csv').write_text(
+                'episode_id,step,speed_mps,standoff_error_m,camera_pointing_error_deg\n1,1,.1,.2,.3\n')
+            return measured
+
+    options = {**validate_learning_settings({'scene': 'simple', 'flight_backend': 'process', 'search_batch_size': 1,
+                                             'validation_episodes': 12}), 'purpose': 'cpu_compatibility'}
+    comparison = assess_model(artifact_reference('model', model), teacher, options, tmp_path / 'check',
+                              services=WorkflowServices(runner_factory=Runner))
+    assert comparison['families_skipped'] == ['viewpoint']
+    assert calls[0] == calls[1] and sorted({scenario_family(name) for name in calls[0]}) == ['maneuvers', 'nominal']
+    assert len(calls[0]) == 8 and comparison['capabilities']['viewpoint'] is None
+
+
+@pytest.mark.parametrize('failed_family', ['viewpoint', 'maneuvers', 'nominal'])
+def test_assessment_qualifies_on_total_inspection_and_records_other_families_as_labels(tmp_path, failed_family):
+    """A model whose viewpoint or maneuver cases fail still qualifies; failed Total inspection never does."""
+    from autonomous.behavior_cloning.flight_evaluation import aggregate_assessments
+
+    teacher, settings = teacher_fixture(tmp_path / 'teacher', viewpoint=True)
+    model = tmp_path / 'model'
+    model.mkdir()
+    config = {**settings['base_config'], 'controller': 'bc', 'checkpoint': str(model / 'policy.pt')}
+    atomic_json(model / 'bc_run_config.json', config)
+    atomic_json(model / 'training_report.json', {'teacher': {'parameters': config['scripted']},
+        'mission_contract': config['mission'], 'splits': {'train': {'seeds': [1]}, 'validation': {'seeds': [2]},
+                                                          'test': {'seeds': [3]}}})
+    atomic_json(model / 'learning_context.json', {'teacher': teacher})
+    (model / 'policy.pt').write_bytes(b'fixture')
+
+    class Runner:
+        def __init__(self, settings, **kwargs):
+            self.bc = settings['base_config']['controller'] == 'bc'
+
+        def run(self, folder, parameters, scenarios):
+            # The model fails every case of one family; the teacher passes them all.
+            episodes = [measured_times([case], qualified=not (self.bc and scenario_family(case['name'])
+                                                              == failed_family))['episodes'][0] for case in scenarios]
+            atomic_json(folder / 'metrics/flight_assessment.json', {'episodes': episodes})
+            (folder / 'metrics/telemetry.csv').write_text(
+                'episode_id,step,speed_mps,standoff_error_m,camera_pointing_error_deg\n1,1,.1,.2,.3\n')
+            return {**aggregate_assessments(episodes), 'episodes': episodes}
+
+    options = {**validate_learning_settings({'scene': 'simple', 'validation_episodes': 12}),
+               'flight_backend': 'gpu_batch'}
+    comparison = assess_model(artifact_reference('model', model), teacher, options, tmp_path / 'assessment',
+                              services=WorkflowServices(runner_factory=Runner))
+    capabilities = comparison['capabilities']
+    assert comparison['flight_comparison']['feasible'] is False and comparison['families_skipped'] == []
+    assert comparison['qualified'] is (failed_family != 'nominal') is capabilities['nominal']
+    failed = {'viewpoint': ('viewpoint',), 'maneuvers': ('hover', 'abort_return'), 'nominal': ('nominal',)}
+    assert all(capabilities[name] is False for name in failed[failed_family])
