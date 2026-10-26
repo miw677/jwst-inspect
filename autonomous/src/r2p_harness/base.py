@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import dataclasses
 import datetime
 import hashlib
@@ -10,6 +11,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -348,6 +350,50 @@ SCRUBBED_ENV = (*APP_LAUNCHER_ENV, *OUTPUT_ROOT_ENV, *SCENE_ENV)
 BASE_READ_ENV = ("KIT_PORTABLE_ROOT",)
 # Kit accepts its license and privacy prompts only from these variables, run-verified in v1 job 10451
 KIT_EULA_ENV = {"OMNI_KIT_ACCEPT_EULA": "Y", "ACCEPT_EULA": "Y", "PRIVACY_CONSENT": "Y"}
+# G 409842c G2_benchmark/capture/collect_flight.py:87-88,224,416-429: concurrent Kit processes of one account each need their own KIT_PORTABLE_ROOT, run-verified when the second viz_kit arm of job 26431 waited on the first one's cache
+KIT_CACHE_ENV = "KIT_PORTABLE_ROOT"
+KIT_CACHE_SLOT_PREFIX = "r2p_slot_"
+KIT_CACHE_LOCK_PREFIX = "jwst-r2p-kit-cache"
+
+
+def kit_cache_root() -> Path:
+    """We read the directory that holds this account's per-worker Kit cache slots."""
+    return Path(knob_str("R2P_KIT_CACHE_ROOT", str(Path.home() / ".cache" / "jwst_inspect"))).expanduser()
+
+
+def kit_cache_slots() -> int:
+    """We read how many Kit cache slots this account's concurrent workers may hold, refusing a count below one."""
+    slots = knob_int("R2P_KIT_CACHE_SLOTS", 8)
+    if slots < 1:
+        raise ValueError(f"R2P_KIT_CACHE_SLOTS={slots}: configured {slots}, at least one slot required")
+    return slots
+
+
+@contextlib.contextmanager
+def kit_cache_slot(label: str):
+    """We reserve the first free Kit cache slot of this account for one concurrent worker, holding it by an abstract socket, and yield its root until the worker ends."""
+    root = kit_cache_root()
+    slots = kit_cache_slots()
+    held = []
+    for index in range(slots):
+        lock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            lock.bind(f"\0{KIT_CACHE_LOCK_PREFIX}-{os.getuid()}-{index}")
+        except OSError:
+            lock.close()
+            held.append(index)
+            continue
+        path = root / f"{KIT_CACHE_SLOT_PREFIX}{index}"
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            warm = any(path.iterdir())
+            print(f"kit_cache_slot {label} slot={index} root={path} warm={warm} held_by_others={held}", flush=True)
+            yield path
+        finally:
+            lock.close()
+            print(f"kit_cache_slot {label} released slot={index} root={path}", flush=True)
+        return
+    raise RuntimeError(f"kit_cache_slot {label}: all {slots} slots under {root} are held by other workers of this account (held {held}); raise R2P_KIT_CACHE_SLOTS or wait for a worker to end")
 
 # git cat-file blob HEAD:autonomous/src/jwst_code/autonomous/scenes/simple_scene.usd on GitLab main 1093fe5: the stored blob of an LFS-tracked file, the pointer a checkout without git-lfs leaves in place of content
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"

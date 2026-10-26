@@ -29,7 +29,7 @@ PLAN_KNOBS = (
     "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_KILL_GRACE_S", "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S", "R2P_LOG_TAIL_LINES",
     "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
-    "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB",
+    "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
@@ -116,7 +116,7 @@ DOCTOR_GATED_STEPS = (
 )
 # the arm worker knob, the same name arms.ARM_WORKERS_KNOB reads, and the code path that consumes it, recorded in run_summary.json and run_receipt.json
 ARM_WORKERS_KNOB = "R2P_ARM_WORKERS"
-ARM_WORKERS_CODE_PATH = "cli.cmd_run runs one concurrent.futures.ThreadPoolExecutor thread per worker, worker w running in plan order the arms at plan positions p with p % R2P_ARM_WORKERS == w (arms.worker_assignment), each through arms.run_arm with its own launcher process, arm root, receipt, supervision, session close and stall window; arms.launcher_argv gives livestream worker w the ports R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT plus w times R2P_STREAM_PORT_STRIDE, and viz_kit binds no stream port"
+ARM_WORKERS_CODE_PATH = "cli.cmd_run runs one concurrent.futures.ThreadPoolExecutor thread per worker, worker w running in plan order the arms at plan positions p with p % R2P_ARM_WORKERS == w (arms.worker_assignment), each through arms.run_arm with its own launcher process, arm root, receipt, supervision, session close and stall window; arms.launcher_argv gives livestream worker w the ports R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT plus w times R2P_STREAM_PORT_STRIDE, and viz_kit binds no stream port; with more than one worker each worker holds its own Kit cache slot (base.kit_cache_slot, KIT_PORTABLE_ROOT) so no Kit waits on another's cache"
 # identity.json keys whose absolute paths the exports replace with the knob that set them; the Factory root is a team path and stays as written (change plan W10), and validate.BASE_ROOT_TOKEN names the same knob
 BASE_ROOT_TOKEN = "R2P_BASE_ROOT"
 IDENTITY_PATH_TOKENS = (("base_root", BASE_ROOT_TOKEN),)
@@ -417,7 +417,18 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
     stop = threading.Event()
 
     def _worker(index: int) -> None:
-        """We run worker INDEX's arms in plan order, recording every outcome and carrying on after a refused or failed arm until the run is interrupted."""
+        """We run worker INDEX's arms in plan order inside its own Kit cache slot when workers run concurrently, recording every outcome and carrying on after a refused or failed arm until the run is interrupted."""
+        slot = base.kit_cache_slot(f"worker={index}/{workers}") if workers > 1 and arms.kit_cache_isolation() else contextlib.nullcontext()
+        with slot as cache_root:
+            if cache_root is not None:
+                arms.WORKER_ENV[index] = {base.KIT_CACHE_ENV: str(cache_root)}
+            try:
+                _worker_arms(index)
+            finally:
+                arms.WORKER_ENV.pop(index, None)
+
+    def _worker_arms(index: int) -> None:
+        """We run worker INDEX's arms in plan order."""
         for position, pair, arm in pending[index]:
             if stop.is_set():
                 print(f"run arm {position}/{total} worker={index} pair_id={pair['pair_id']} arm={arm['arm']} not started: the run was interrupted", flush=True)
@@ -1062,6 +1073,9 @@ def deferred_knobs() -> dict:
         "R2P_PROBE_WARMUP_S": knob_float("R2P_PROBE_WARMUP_S", 60.0),
         # cmd_run holds the worker count at this per-arm peak to the grant's budget
         "R2P_ARM_PEAK_MIB": arms.arm_peak_mib(),
+        # cmd_run's workers reserve their Kit cache slots under this root, at most this many at once
+        "R2P_KIT_CACHE_ROOT": str(base.kit_cache_root()),
+        "R2P_KIT_CACHE_SLOTS": base.kit_cache_slots(),
     }
 
 

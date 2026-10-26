@@ -29,12 +29,13 @@ SCENARIO_KNOBS = [
     "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE",
     "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
+    "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
 ]
 # the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
 DEFERRED_KNOB_READERS = {
     "R2P_SESSION_CLOSE_STALL_S": "base.py", "R2P_IMAGE_STATS": "records.py", "R2P_SATURATION_LEVEL": "records.py",
     "R2P_GPU_SAMPLE_S": "slurm.py", "R2P_DIVERGENCE_TOLERANCE": "cli.py", "R2P_REPLAY_SOURCE_ARM": "cli.py",
-    "R2P_ARM_PEAK_MIB": "arms.py",
+    "R2P_ARM_PEAK_MIB": "arms.py", "R2P_KIT_CACHE_SLOTS": "base.py",
 }
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
 JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
@@ -1216,14 +1217,24 @@ def test_plan_knobs_leave_the_stream_knobs_of_a_portless_plan_to_the_environment
 
 
 def test_plan_refuses_workers_whose_serialized_wait_passes_the_stall_window(scratch_tmp_root, monkeypatch, capsys):
-    # two workers on G3-09 length arms would leave a waiting arm silent past the stall window if they serialize as in job 26431, so plan refuses with both values named; one worker plans
+    # two workers sharing one Kit cache on G3-09 length arms would leave a waiting arm silent past the stall window if they serialize as in job 26431, so plan refuses with both values named; one worker plans
     monkeypatch.setenv("R2P_MAX_STEPS", LONG_ARM_STEPS)
     monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    monkeypatch.setenv("R2P_KIT_CACHE_ISOLATION", "0")
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert f"plan refuses: ValueError: {cli.ARM_WORKERS_KNOB}=2 refused: in job 26431" in out and "against the configured stall window R2P_STALL_WINDOW_S=900.0" in out
     monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "1")
     _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
     assert plan["settings"]["max_steps"] == int(LONG_ARM_STEPS) and plan["knob_snapshot"]["R2P_ARM_WALL_S_PER_STEP"] == 0.236
+
+
+def test_plan_accepts_long_concurrent_workers_with_isolated_kit_caches(scratch_tmp_root, monkeypatch, capsys):
+    # with a Kit cache slot per worker (the default) the two-worker pairs of 2026-10-26 captured at once, so plan accepts two workers on G3-09 length arms and records the isolation
+    monkeypatch.setenv("R2P_MAX_STEPS", LONG_ARM_STEPS)
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    assert plan["settings"]["max_steps"] == int(LONG_ARM_STEPS) and plan["knob_snapshot"][cli.ARM_WORKERS_KNOB] == 2
+    assert plan["knob_snapshot"]["R2P_KIT_CACHE_ISOLATION"] is True
 
 
 def test_worker_budget_holds_workers_to_the_grant_of_job_26431(v13_workers_attempt):

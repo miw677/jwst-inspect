@@ -419,6 +419,10 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     argv += survey_items
     argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
     env, env_subset = base.child_env(root)
+    # a concurrent worker flies with the Kit cache slot cli run reserved for it, so its Kit never waits on another worker's cache
+    worker_env = dict(WORKER_ENV.get(worker, {})) if workers > 1 else {}
+    env.update(worker_env)
+    env_subset["worker_env"] = worker_env
     omitted = [flag for flag in base.OMIT_WHEN_EMPTY if flag not in argv]
     digest = argv_sha256(argv)
     planned_digest = None
@@ -489,16 +493,23 @@ def supervision_knobs() -> dict:
 
 
 def check_worker_wait(settings: dict, workers: int, stall_window_s: float) -> dict:
-    """We refuse a worker count whose arms, flown one at a time as the two viz_kit workers of job 26431 flew, would leave a waiting arm silent past the stall window, naming both values."""
+    """We refuse a worker count whose arms, flown one at a time as the two viz_kit workers sharing one Kit cache in job 26431 flew, would leave a waiting arm silent past the stall window, unless each worker has its own Kit cache slot, naming both values."""
     per_step = knob_float("R2P_ARM_WALL_S_PER_STEP", 0.236)
     if per_step <= 0:
         raise ValueError(f"{ARM_WALL_S_PER_STEP_KNOB}={per_step}: configured {per_step} s per step, a positive measured arm wall per step required")
     steps = int(settings["episodes"]) * int(settings["max_steps"])
     wait_s = (workers - 1) * steps * per_step
-    print(f"check_worker_wait workers={workers} steps_per_arm={steps} {ARM_WALL_S_PER_STEP_KNOB}={per_step} serialized_wait_s={wait_s:.0f} stall_window_s={stall_window_s}", flush=True)
-    if workers > 1 and wait_s >= stall_window_s:
+    isolated = kit_cache_isolation()
+    print(f"check_worker_wait workers={workers} steps_per_arm={steps} {ARM_WALL_S_PER_STEP_KNOB}={per_step} serialized_wait_s={wait_s:.0f} stall_window_s={stall_window_s} kit_cache_isolation={isolated}", flush=True)
+    # with its own Kit cache slot no worker waits on another's cache, which the cold and warm two-worker runs of 2026-10-26 showed by capturing at once
+    if workers > 1 and wait_s >= stall_window_s and not isolated:
         raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: in job 26431 a second viz_kit arm wrote nothing until the first launcher exited, so with {steps} steps per arm at {per_step} s per step ({ARM_WALL_S_PER_STEP_KNOB}) a waiting arm would sit silent for detected {wait_s:.0f} s against the configured stall window R2P_STALL_WINDOW_S={stall_window_s} and be ended as stalled; run with {ARM_WORKERS_KNOB}=1 until the wait is explained, and never widen the stall window to fit it")
-    return {"workers": workers, "steps_per_arm": steps, "wall_s_per_step": per_step, "serialized_wait_s": wait_s, "stall_window_s": stall_window_s}
+    return {"workers": workers, "steps_per_arm": steps, "wall_s_per_step": per_step, "serialized_wait_s": wait_s, "stall_window_s": stall_window_s, "kit_cache_isolation": isolated}
+
+
+def kit_cache_isolation() -> bool:
+    """We read whether concurrent workers each fly with their own Kit cache slot (base.kit_cache_slot)."""
+    return knob_bool("R2P_KIT_CACHE_ISOLATION", True)
 
 
 def arm_peak_mib() -> int:
@@ -519,6 +530,10 @@ def check_worker_budget(workers: int, budget_mib) -> dict:
     if need > budget_mib:
         raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: {workers} arms at {peak} MiB each ({ARM_PEAK_MIB_KNOB}) need detected {need} MiB against the grant's configured budget_mib {budget_mib}; request more slices or fewer workers")
     return {"workers": workers, "arm_peak_mib": peak, "need_mib": need, "budget_mib": budget_mib}
+
+
+# worker index -> environment cli run reserved for that worker's launches (its Kit cache slot)
+WORKER_ENV: dict[int, dict] = {}
 
 
 def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event | None = None) -> dict:

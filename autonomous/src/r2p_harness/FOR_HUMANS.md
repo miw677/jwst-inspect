@@ -111,7 +111,7 @@ Proof folders are named in UTC, so a run flown in the evening Pacific time carri
 - **No visual policy yet:** the perception-action pair the card asks for waits for a policy that consumes images (G3-19, G2-23); today every pair is a null control.
 - **Only the scripted policy is supported:** behaviour cloning takes no pictures on the current base, and PPO has no verified paired run.
 - **RT is the RTX real-time mode.** Group 1 found on Isaac Sim 6.1.0 that every RTX mode casts rays and that Storm and nvdiffrast are the rasterizing lanes; our 6.0.1 base is not checked, so results name the backend token and cite that finding as Group 1's (D-jwei-022).
-- **Two workers do not overlap yet:** the second Kit process waits for the first; the worker ladder still has to be measured.
+- **Concurrent arms need their own Kit caches:** two arms sharing one Kit cache queued behind each other (job 26431); with a cache slot per worker they fly at once. The first flight in a new slot is slow while Kit compiles its shaders. The worker ladder that picks the best count still has to be measured.
 - **The scene comes from the team's runtime snapshot,** traced to its published version through the lock files, not loaded from the published asset itself.
 - **Non-neutral conditions** (delays, published thrusters, orbital motion) pass the base's own check at plan time, but no arm has flown them yet.
 - **The PT noise floor is not fixed,** and the minimum GPU slice count for one arm is not measured.
