@@ -1106,11 +1106,26 @@ def test_pair_manifest_row_from_the_real_v11_run(scratch_tmp_root, monkeypatch, 
         cli.pair_manifest_row(plan, pair, arm, {}, None, status, manifest, {}, None, digests, conditions)
 
 
-def test_line_atomic_stream_keeps_each_concurrent_line_whole():
-    # two threads printing long lines into one stream at once, as two arm workers do, never share or split a line
-    import io
+class _WholeLinesSink:
+    """We record every write a stream passes on and refuse one that does not end a line, which a pass-through stream fails on print's separate newline write."""
+
+    def __init__(self):
+        self.writes: list[str] = []
+
+    def write(self, text: str) -> int:
+        """We keep TEXT, requiring it to end a line."""
+        assert text.endswith("\n"), f"a partial line reached the console: {text!r}"
+        self.writes.append(text)
+        return len(text)
+
+    def flush(self) -> None:
+        """We have nothing buffered."""
+
+
+def test_line_atomic_stream_passes_on_only_whole_lines_and_is_installed_for_concurrent_workers():
+    # print writes its text and its newline separately; the stream holds each thread's text until its newline, so even with threads switching every microsecond every write reaching the console is whole lines, and _fly_workers installs it while two workers run
     import threading
-    sink = io.StringIO()
+    sink = _WholeLinesSink()
     stream = cli.LineAtomicStream(sink)
     lines = {name: [f"{name} line {index} " + "x" * 400 for index in range(400)] for name in ("worker0", "worker1")}
 
@@ -1119,12 +1134,71 @@ def test_line_atomic_stream_keeps_each_concurrent_line_whole():
         for line in lines[name]:
             print(line, file=stream, flush=True)
 
-    threads = [threading.Thread(target=emit, args=(name,)) for name in lines]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert sorted(sink.getvalue().splitlines()) == sorted(line for group in lines.values() for line in group)
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        threads = [threading.Thread(target=emit, args=(name,)) for name in lines]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.setswitchinterval(interval)
+    assert sorted("".join(sink.writes).splitlines()) == sorted(line for group in lines.values() for line in group)
+    seen = {}
+
+    def worker(index):
+        """We record which stream a concurrent worker prints to."""
+        seen[index] = type(sys.stdout).__name__
+
+    cli._fly_workers([0, 1], worker, threading.Event(), 0.1)
+    assert seen == {0: "LineAtomicStream", 1: "LineAtomicStream"}
+
+
+def test_plan_and_doctor_refuse_fewer_kit_cache_slots_than_workers_and_a_relative_root(scratch_tmp_root, tmp_path, monkeypatch, capsys):
+    # two isolated workers need two Kit cache slots, and the slot root must be absolute; plan writes nothing and doctor fails run_knobs naming the configured value
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    monkeypatch.setenv("R2P_KIT_CACHE_SLOTS", "1")
+    assert "R2P_KIT_CACHE_SLOTS=1" in _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    _rc, report, _out = _doctor(tmp_path, capsys)
+    run_knobs = _items(report)["run_knobs"]
+    assert run_knobs["status"] == "fail" and "R2P_KIT_CACHE_SLOTS=1" in str(run_knobs["detected"])
+    monkeypatch.setenv("R2P_KIT_CACHE_SLOTS", "8")
+    monkeypatch.setenv("R2P_KIT_CACHE_ROOT", "kitcache")
+    assert "relative path" in _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    monkeypatch.setenv("R2P_KIT_CACHE_ISOLATION", "0")
+    monkeypatch.setenv("R2P_KIT_CACHE_SLOTS", "1")
+    monkeypatch.delenv("R2P_KIT_CACHE_ROOT")
+    _rc, report, _out = _doctor(tmp_path, capsys)
+    assert _items(report)["run_knobs"]["status"] == "pass"
+
+
+def test_capture_overlap_leaves_out_rejected_arms_without_frames(v13_interrupt_attempts, v13_concurrent_attempt, tmp_path):
+    # the arms job 26444 interrupted were rejected; once their frames are unreadable they are left out of the overlap by name, and the accepted arms of job 26433 still count; with no stamped arm left the overlap is unknown
+    import copy
+    from r2p_harness import arms
+    root = v13_interrupt_attempts["workers2"]
+    plan = copy.deepcopy(cli.load_attempt(root))
+    job_id = json.loads((root / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))["slurm_job_id"]
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            source = Path(arm["arm_root"])
+            receipt = arms.load_receipt(source)
+            if receipt is None:
+                continue
+            assert receipt["accepted"] is False
+            target = tmp_path / pair["pair_id"] / arm["arm"]
+            metrics = source / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR
+            shutil.copytree(metrics, target / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR, ignore=shutil.ignore_patterns("*.csv", "*.sqlite", "telemetry.jsonl"))
+            shutil.copyfile(source / arms.RECEIPT_NAME, target / arms.RECEIPT_NAME)
+            arm["arm_root"] = target.as_posix()
+    for frames in tmp_path.rglob("frames.jsonl"):
+        text = frames.read_text(encoding="utf-8")
+        frames.write_text(text[: len(text) - len(text.splitlines()[-1]) // 2 - 1], encoding="utf-8")
+    assert cli.concurrent_captures_from_frames(plan, arms, job_id) is None
+    accepted = cli.load_attempt(v13_concurrent_attempt)
+    accepted_job = json.loads((v13_concurrent_attempt / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))["slurm_job_id"]
+    assert cli.concurrent_captures_from_frames(accepted, arms, accepted_job) == 2
 
 
 def _verdicts_now(root: Path) -> dict:
@@ -1183,7 +1257,7 @@ def test_two_worker_attempt_of_job_26431_ran_its_arms_on_their_workers_with_clea
 
 
 def test_two_workers_of_job_26433_captured_at_once_and_pass_all_ten_checks(v13_concurrent_attempt):
-    # the second two-worker run flew 2400 steps per arm with both arms capturing at once, so the capture windows overlap as the receipts do, every check the code under test evaluates passes, and the grant held both arms at the measured per-arm peak
+    # the second two-worker run flew 2400 steps per arm with both arms capturing at once, so the capture windows overlap as the receipts do, every check the code under test evaluates passes, and the grant covers two arms at the R2P_ARM_PEAK_MIB default (job 26431's peak; this run sampled no per-arm peak)
     from r2p_harness import arms
     root = v13_concurrent_attempt
     plan = cli.load_attempt(root)
@@ -1234,7 +1308,7 @@ def test_interrupted_one_worker_run_ends_its_launcher_and_starts_no_further_arm(
 
 
 def test_capture_overlap_of_an_arm_cut_mid_append_is_unknown_not_a_crash(v13_workers_attempt, tmp_path):
-    # an arm killed while appending leaves a truncated last frames.jsonl line; the overlap count reports unknown so cli run still writes its summary
+    # an accepted arm whose frames.jsonl ends in a truncated line makes the overlap unknown rather than crashing, so cli run still writes its summary (a rejected arm is left out instead, as the next tests show)
     import copy
     from r2p_harness import arms
     plan = copy.deepcopy(cli.load_attempt(v13_workers_attempt))

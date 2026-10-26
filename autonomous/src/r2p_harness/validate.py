@@ -659,10 +659,10 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
     for folder in sorted(path for path in previous_root.iterdir() if path.is_dir()) if previous_root.is_dir() else []:
         earlier = _job_snapshots(folder)
         job_id = next((str(doc.get("job_id")) for doc in earlier.values() if isinstance(doc, dict) and doc.get("job_id")), None)
-        # an earlier job's window counts only when an arm it flew is still accepted, since a rejected arm's outputs are flown again
+        # an earlier job's window counts only when an arm it flew is still accepted; that arm carries its own before and after snapshots, judged above, so a job ended by its time limit, preemption or scancel without an end snapshot is covered by them, and only a fault the job snapshots do show is named
         if job_id in accepted_jobs:
             previous_checked.append(folder.name)
-            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}"))
+            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}", faults_only=True))
     print(f"ecc_attempt_problems attempt_root={root} problems={len(problems)} job_start={'present' if job['start'] is not None else 'absent'} job_end={'present' if job['end'] is not None else 'absent'} accepted_jobs={sorted(accepted_jobs)} previous_jobs_checked={previous_checked}", flush=True)
     return problems
 
@@ -672,9 +672,9 @@ def _job_snapshots(folder: Path) -> dict:
     return {phase: (_read_json(folder / name) if (folder / name).is_file() else None) for phase, name in JOB_ECC_FILES}
 
 
-def _job_window_problems(job: dict, window: str) -> list[str]:
-    """We name why one cli run's start and end snapshots do not show clean memory, including a pair taken from two jobs or an end read before its start."""
-    problems = slurm.ecc_problems(job["start"], job["end"], window)
+def _job_window_problems(job: dict, window: str, faults_only: bool = False) -> list[str]:
+    """We name why one cli run's start and end snapshots do not show clean memory, including a pair taken from two jobs or an end read before its start; with FAULTS_ONLY an absent or unreadable snapshot is not named, only a fault the snapshots show."""
+    problems = (slurm.ecc_faults if faults_only else slurm.ecc_problems)(job["start"], job["end"], window)
     if isinstance(job["start"], dict) and isinstance(job["end"], dict):
         # one cli run writes both snapshots, so a pair from two jobs, or an end read before its start, is not one window
         if job["start"].get("job_id") != job["end"].get("job_id"):

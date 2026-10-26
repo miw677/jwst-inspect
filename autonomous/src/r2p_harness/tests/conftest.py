@@ -44,6 +44,8 @@ V13_WORKERS_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_WORKERS_ATTEMPT") or f"/
 V13_CONCURRENT_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_CONCURRENT_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T070042Z_e2aa36ca")
 # the two-worker attempt whose workers each held their own Kit cache slot (Slurm job 26469, one 600-step pair on 8 slices, warm slots)
 V13_ISOLATED_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_ISOLATED_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T074422Z_b8b0d1db")
+# the ladder attempt whose job 26524 the workstation's reboot of 2026-10-26 ended after one accepted arm, leaving job/ecc_start.json without an end snapshot
+V13_REBOOT_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_REBOOT_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_ladder/r2p_20261026T134818Z_9b61099f")
 # the attempts cli run was interrupted in with SIGINT mid-flight, with two workers and with one, each holding the run's own log under interrupt_probe/
 V13_INTERRUPT_ATTEMPTS = {
     "workers2": Path(os.environ.get("R2P_TEST_V13_INTERRUPT2_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T071109Z_61027c01"),
@@ -186,6 +188,12 @@ def v13_concurrent_attempt() -> Path:
 def v13_isolated_attempt() -> Path:
     """We point at the two-worker attempt of Slurm job 26469, whose arms flew on their own Kit cache slots."""
     return _require(V13_ISOLATED_ATTEMPT / "plan.json").parent
+
+
+@pytest.fixture(scope="session")
+def v13_reboot_attempt() -> Path:
+    """We point at the attempt of Slurm job 26524, which the reboot ended after one accepted arm with only a start snapshot written."""
+    return _require(V13_REBOOT_ATTEMPT / "job" / "ecc_start.json").parents[1]
 
 
 @pytest.fixture(scope="session")

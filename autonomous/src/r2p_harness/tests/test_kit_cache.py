@@ -7,6 +7,13 @@ import pytest
 from r2p_harness import arms, base
 
 
+@pytest.fixture(autouse=True)
+def clean_cache_knobs(monkeypatch):
+    """We clear the worker and Kit cache knobs so a member's shell cannot change which slots a test sees."""
+    for name in ("R2P_ARM_WORKERS", "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def cache_root(tmp_path, monkeypatch):
     """We point the slot root at a fresh directory so the test never touches a member's warm caches."""

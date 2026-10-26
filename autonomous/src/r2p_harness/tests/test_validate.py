@@ -24,6 +24,9 @@ SCENARIO_KNOBS = (
     "R2P_REPLAY_SOURCE_ARM", "R2P_HASH_CHUNK_BYTES", "R2P_HARNESS_REPO",
     # the survey pin and the condition flags of version 1.2
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
+    # the worker, stream and Kit cache knobs of version 1.3, so a member's shell cannot move the ports or slots a test holds a real manifest to
+    "R2P_ARM_WORKERS", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE",
+    "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
 )
 # the only run roots the harness accepts are the member's private scratch and the team run folder
 SCRATCH_TEST_BASE = Path(f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_pytest")
@@ -522,6 +525,26 @@ def test_clean_memory_names_job_snapshots_of_two_jobs(v13_isolated_attempt, v13_
     assert validate.ecc_attempt_problems(scratch_tmp_root, {"pairs": []}) == []
 
 
+def test_an_earlier_job_without_an_end_snapshot_is_covered_by_its_accepted_arms(v13_reboot_attempt, scratch_tmp_root):
+    # job 26524 accepted one arm with its own clean before and after snapshots and then died with the workstation's reboot, writing no end snapshot; moved to previous_jobs/ by a later run, its window names no problem, while the latest run's own missing end snapshot still does, and a fault its snapshots show would still be named
+    plan = cli.load_attempt(v13_reboot_attempt)
+    start_name, end_name = (name for _, name in validate.JOB_ECC_FILES)
+    start = json.loads((v13_reboot_attempt / validate.JOB_DIR / start_name).read_text(encoding="utf-8"))
+    assert not (v13_reboot_attempt / validate.JOB_DIR / end_name).exists()
+    accepted = [arms.load_receipt(Path(arm["arm_root"])) for pair in plan["pairs"] for arm in pair["arms"]]
+    accepted = [receipt for receipt in accepted if receipt is not None and receipt["accepted"] is True]
+    assert accepted and all(str(receipt["slurm_job_id"]) == str(start["job_id"]) and receipt["ecc"]["problems"] == [] for receipt in accepted)
+    earlier = scratch_tmp_root / validate.JOB_DIR / validate.PREVIOUS_JOBS_DIR / f"{start['job_id']}_20261026T142500Z"
+    earlier.mkdir(parents=True)
+    shutil.copy2(v13_reboot_attempt / validate.JOB_DIR / start_name, earlier / start_name)
+    problems = validate.ecc_attempt_problems(scratch_tmp_root, plan)
+    assert not [problem for problem in problems if validate.PREVIOUS_JOBS_DIR in problem], problems
+    assert any(problem.startswith(f"job snapshots {validate.JOB_DIR}/{start_name}") for problem in problems), problems
+    risen = {**start, "uncorrected_volatile": start["uncorrected_volatile"] + 1, "phase": "end"}
+    (earlier / end_name).write_text(json.dumps(risen), encoding="utf-8")
+    assert any(validate.PREVIOUS_JOBS_DIR in problem and "uncorrected_volatile rose" in problem for problem in validate.ecc_attempt_problems(scratch_tmp_root, plan))
+
+
 def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_attempt, scratch_tmp_root):
     # a new cli run of an attempt moves the job 26469 snapshots and run summary into previous_jobs/ under that job's id, and finds nothing to move the second time
     job = scratch_tmp_root / cli.JOB_DIR
@@ -536,12 +559,17 @@ def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_att
     assert cli.retire_job_files(scratch_tmp_root, "0") == [] and cli.PREVIOUS_JOBS_DIR == validate.PREVIOUS_JOBS_DIR
 
 
-def test_livestream_worker_ports_normalize_equal_on_a_real_manifest(v13_arm_roots):
+def test_livestream_worker_ports_normalize_equal_on_a_real_manifest(v13_arm_roots, monkeypatch):
     # job 26417 flew livestream on worker 0's ports; the same manifest carrying worker 1's ports, as a second livestream worker writes it, normalizes to the same document, while any other kit argument still differs
     arm_root = v13_arm_roots["rasterized"]
     outputs = base.output_map(_source_metrics(arm_root))
     manifest = json.loads(outputs["manifest"].read_text(encoding="utf-8"))
     kit_args = manifest["arguments"]["kit_args"]
+    # the ports come from the knob values job 26417's version 1.2 plan sealed, read as plain JSON since version 1.3 loads only its own plans, never from the caller's environment
+    snapshot = json.loads((arm_root.parents[2] / validate.PLAN_FILE).read_text(encoding="utf-8")).get("knob_snapshot") or {}
+    for name in ("R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_PORT_STRIDE"):
+        if snapshot.get(name) is not None:
+            monkeypatch.setenv(name, str(snapshot[name]))
     first, second = arms.stream_ports(0, 2), arms.stream_ports(1, 2)
     assert f"signalPort={first['signal_port']}" in kit_args and f"streamPort={first['udp_port']}" in kit_args
     other = json.loads(json.dumps(manifest))

@@ -493,7 +493,7 @@ def supervision_knobs() -> dict:
 
 
 def check_worker_wait(settings: dict, workers: int, stall_window_s: float) -> dict:
-    """We refuse a worker count whose arms, flown one at a time as the two viz_kit workers sharing one Kit cache in job 26431 flew, would leave a waiting arm silent past the stall window, unless each worker has its own Kit cache slot, naming both values."""
+    """We refuse a worker count whose arms, flown one at a time as the two viz_kit workers of job 26431 flew, would leave a waiting arm silent past the stall window, while Kit cache isolation is off, naming both values."""
     per_step = knob_float("R2P_ARM_WALL_S_PER_STEP", 0.236)
     if per_step <= 0:
         raise ValueError(f"{ARM_WALL_S_PER_STEP_KNOB}={per_step}: configured {per_step} s per step, a positive measured arm wall per step required")
@@ -501,7 +501,7 @@ def check_worker_wait(settings: dict, workers: int, stall_window_s: float) -> di
     wait_s = (workers - 1) * steps * per_step
     isolated = kit_cache_isolation()
     print(f"check_worker_wait workers={workers} steps_per_arm={steps} {ARM_WALL_S_PER_STEP_KNOB}={per_step} serialized_wait_s={wait_s:.0f} stall_window_s={stall_window_s} kit_cache_isolation={isolated}", flush=True)
-    # with its own Kit cache slot no worker waits on another's cache, which the cold and warm two-worker runs of 2026-10-26 showed by capturing at once
+    # with Kit cache isolation on the guard is off by decision (D-jwei-025, D-jwei-028): the slot runs 26460 and 26469 captured at once, but so did three shared-cache runs, so slots are not shown to prevent the wait and a recurrence ends the waiting arm as stalled
     if workers > 1 and wait_s >= stall_window_s and not isolated:
         raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: in job 26431 a second viz_kit arm wrote nothing until the first launcher exited, so with {steps} steps per arm at {per_step} s per step ({ARM_WALL_S_PER_STEP_KNOB}) a waiting arm would sit silent for detected {wait_s:.0f} s against the configured stall window R2P_STALL_WINDOW_S={stall_window_s} and be ended as stalled; run with {ARM_WORKERS_KNOB}=1 until the wait is explained, and never widen the stall window to fit it")
     return {"workers": workers, "steps_per_arm": steps, "wall_s_per_step": per_step, "serialized_wait_s": wait_s, "stall_window_s": stall_window_s, "kit_cache_isolation": isolated}
@@ -549,7 +549,7 @@ WORKER_ENV: dict[int, dict] = {}
 
 
 def arm_accepted(outputs_accepted: bool, termination, exit_status, ecc_problems: list[str]) -> bool:
-    """We accept an arm only when its outputs pass, the harness did not end it, the launcher exited 0 and its ECC window is clean (standard section 17: outputs written across a memory fault are discarded and flown again, never kept)."""
+    """We accept an arm only when its outputs pass, the harness did not end it, the launcher exited 0 and its ECC window is clean (standard section 17: outputs written across a memory fault are not kept; the arm flies again once its run directory is moved aside)."""
     return bool(outputs_accepted) and termination is None and exit_status == 0 and not ecc_problems
 
 

@@ -474,7 +474,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
                 print(f"run arm {position}/{total} worker={index} pair_id={pair['pair_id']} arm={arm['arm']} raised {type(exc).__name__}: {exc}; continuing with the worker's next arm so the receipt records every outcome", flush=True)
                 continue
             except BaseException:
-                # an interruption (ArmInterrupted in a worker thread, KeyboardInterrupt on the main thread) leaves a rejecting receipt from run_arm, so the arm counts as failed while it ends this worker
+                # an interruption (ArmInterrupted in a worker thread, KeyboardInterrupt on the main thread) leaves a rejecting receipt from run_arm for an arm whose launcher had started, and no receipt for an arm stopped before its launch, so the arm counts as failed while it ends this worker
                 outcomes.append(False)
                 raise
             ok = receipt.get("accepted") is True
@@ -487,7 +487,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
     except BaseException as exc:
         # Python delivers SIGINT to the main thread only, so the workers learn of it through STOP and end their own launchers
         interrupted = exc
-        print(f"run interrupted attempt={root} by {type(exc).__name__}: {exc}; every worker has ended its live launcher and written a rejecting receipt, now recording the end ECC snapshot and the run summary", flush=True)
+        print(f"run interrupted attempt={root} by {type(exc).__name__}: {exc}; every worker has ended its live launcher with a rejecting receipt, an arm stopped before its launch has no receipt and its run directory was never created, now recording the end ECC snapshot and the run summary", flush=True)
     ecc_end = {"job_id": job_id, "phase": "end", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
     export.atomic_write_json(root / JOB_DIR / ECC_END_FILE, ecc_end)
     ecc_problems = slurm.ecc_problems(ecc_start, ecc_end, f"job {job_id}")
@@ -1336,6 +1336,12 @@ def read_run_summary(root: Path):
     return read_json_if_present(root / JOB_DIR / RUN_SUMMARY_FILE)
 
 
+def flew_accepted_arms(summary: dict) -> bool:
+    """We say whether one run summary's job flew at least one arm it accepted, as opposed to skipping accepted arms or rejecting every arm it flew."""
+    accepted, skipped = summary.get("arms_accepted"), summary.get("arms_skipped")
+    return isinstance(accepted, int) and isinstance(skipped, int) and accepted - skipped > 0
+
+
 def job_summaries(root: Path) -> list[dict]:
     """We list the run summaries of every cli run of the attempt, the earlier ones moved to previous_jobs/ first, then the latest."""
     found = []
@@ -1707,15 +1713,19 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
     # a run summary written before version 1.3 counted capture overlap carries no workers_capturing, so the receipt counts it from the frames as it counts workers_effective without a summary
     workers_capturing = run_summary["workers_capturing"] if isinstance(run_summary, dict) and "workers_capturing" in run_summary else (concurrent_captures_from_frames(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
     summaries = job_summaries(root)
-    if len(summaries) > 1:
-        # an attempt resumed in later jobs keeps every earlier run's summary under previous_jobs/, so the attempt's concurrency is the most any of its jobs measured
-        for key in ("workers_effective", "workers_capturing"):
-            measured = [summary.get(key) for summary in summaries if isinstance(summary.get(key), int)]
-            if measured:
-                if key == "workers_effective":
-                    workers_effective = max(measured)
-                else:
-                    workers_capturing = max(measured)
+    # an attempt resumed in later jobs keeps every earlier run's summary under previous_jobs/; its concurrency is the most measured by a job that flew an arm still accepted, the latest job counted from its receipts when it wrote no summary
+    flying = [summary for summary in summaries if flew_accepted_arms(summary)]
+    latest_counts = {"workers_effective": workers_effective, "workers_capturing": workers_capturing} if not isinstance(run_summary, dict) else {}
+    for key in ("workers_effective", "workers_capturing"):
+        measured = [summary.get(key) for summary in flying if isinstance(summary.get(key), int)]
+        if isinstance(latest_counts.get(key), int):
+            measured.append(latest_counts[key])
+        if measured:
+            if key == "workers_effective":
+                workers_effective = max(measured)
+            else:
+                workers_capturing = max(measured)
+    newest = summaries[-1] if summaries else None
     from r2p_harness import validate
     job_ecc = {phase: read_json_if_present(root / JOB_DIR / name) for phase, name in (("start", ECC_START_FILE), ("end", ECC_END_FILE))}
     ecc_block = {
@@ -1738,10 +1748,10 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
         "job_summaries": [{key: summary.get(key) for key in JOB_SUMMARY_KEYS} for summary in summaries],
         "workers_effective": workers_effective,
         "workers_capturing": workers_capturing,
-        "workers_code_path": run_summary.get("workers_code_path", ARM_WORKERS_CODE_PATH) if isinstance(run_summary, dict) else ARM_WORKERS_CODE_PATH,
-        "kit_cache_isolation": run_summary.get("kit_cache_isolation") if isinstance(run_summary, dict) else None,
+        "workers_code_path": newest.get("workers_code_path", ARM_WORKERS_CODE_PATH) if isinstance(newest, dict) else ARM_WORKERS_CODE_PATH,
+        "kit_cache_isolation": newest.get("kit_cache_isolation") if isinstance(newest, dict) else None,
         # the slot folder names only, since the slots live under the member's private home
-        "worker_kit_cache_slots": {index: Path(slot).name for index, slot in (run_summary.get("worker_kit_cache_slots") or {}).items()} if isinstance(run_summary, dict) else None,
+        "worker_kit_cache_slots": {index: Path(slot).name for index, slot in (newest.get("worker_kit_cache_slots") or {}).items()} if isinstance(newest, dict) else None,
         "ecc": public_value(ecc_block, root, tokens),
         "run_summary_path": relative_to_root(root / JOB_DIR / RUN_SUMMARY_FILE, root) if run_summary is not None else None,
         "arms": entries,
