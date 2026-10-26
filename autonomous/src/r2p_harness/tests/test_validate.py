@@ -41,6 +41,8 @@ CANCELLED_SAMPLER_JOB = "9905"
 PROBE_SACCT_FILE = "sacct.txt"
 # change plan Check 1: the two v1 arm manifests differ in exactly these many flattened keys before normalization
 V1_RAW_MANIFEST_DIFFERENCES = 12
+# the Slurm job the workstation's reboot of 2026-10-26 ended after one accepted arm (R2P_TEST_V13_REBOOT_ATTEMPT)
+REBOOT_JOB_ID = "26524"
 # the non-volatile key the swap test exchanges between the two v1 manifests, and a volatile one the normalization drops
 SWAPPED_KEY = ("arguments", "run_id")
 VOLATILE_KEY = ".".join(base.VOLATILE_MANIFEST_KEYS[0])
@@ -529,14 +531,19 @@ def test_an_earlier_job_without_an_end_snapshot_is_covered_by_its_accepted_arms(
     # job 26524 accepted one arm with its own clean before and after snapshots and then died with the workstation's reboot, writing no end snapshot; moved to previous_jobs/ by a later run, its window names no problem, while the latest run's own missing end snapshot still does, and a fault its snapshots show would still be named
     plan = cli.load_attempt(v13_reboot_attempt)
     start_name, end_name = (name for _, name in validate.JOB_ECC_FILES)
-    start = json.loads((v13_reboot_attempt / validate.JOB_DIR / start_name).read_text(encoding="utf-8"))
-    assert not (v13_reboot_attempt / validate.JOB_DIR / end_name).exists()
-    accepted = [arms.load_receipt(Path(arm["arm_root"])) for pair in plan["pairs"] for arm in pair["arms"]]
-    accepted = [receipt for receipt in accepted if receipt is not None and receipt["accepted"] is True]
-    assert accepted and all(str(receipt["slurm_job_id"]) == str(start["job_id"]) and receipt["ecc"]["problems"] == [] for receipt in accepted)
-    earlier = scratch_tmp_root / validate.JOB_DIR / validate.PREVIOUS_JOBS_DIR / f"{start['job_id']}_20261026T142500Z"
+    # job 26524's lone start snapshot sits in job/ until a later run of the attempt moves it to previous_jobs/26524_<utc>/
+    folders = [v13_reboot_attempt / validate.JOB_DIR, *sorted((v13_reboot_attempt / validate.JOB_DIR / validate.PREVIOUS_JOBS_DIR).glob(f"{REBOOT_JOB_ID}_*"))]
+    source = next((folder for folder in folders if (folder / start_name).is_file() and str(json.loads((folder / start_name).read_text(encoding="utf-8"))["job_id"]) == REBOOT_JOB_ID), None)
+    if source is None:
+        pytest.skip(f"real artifact absent: the job {REBOOT_JOB_ID} start snapshot under {v13_reboot_attempt / validate.JOB_DIR}")
+    start = json.loads((source / start_name).read_text(encoding="utf-8"))
+    assert not (source / end_name).exists()
+    receipts = [arms.load_receipt(Path(arm["arm_root"])) for pair in plan["pairs"] for arm in pair["arms"]]
+    of_job = [receipt for receipt in receipts if receipt is not None and str(receipt["slurm_job_id"]) == REBOOT_JOB_ID and receipt["accepted"] is True]
+    assert of_job and all(receipt["ecc"]["problems"] == [] for receipt in of_job)
+    earlier = scratch_tmp_root / validate.JOB_DIR / validate.PREVIOUS_JOBS_DIR / f"{REBOOT_JOB_ID}_20261026T142500Z"
     earlier.mkdir(parents=True)
-    shutil.copy2(v13_reboot_attempt / validate.JOB_DIR / start_name, earlier / start_name)
+    shutil.copy2(source / start_name, earlier / start_name)
     problems = validate.ecc_attempt_problems(scratch_tmp_root, plan)
     assert not [problem for problem in problems if validate.PREVIOUS_JOBS_DIR in problem], problems
     assert any(problem.startswith(f"job snapshots {validate.JOB_DIR}/{start_name}") for problem in problems), problems
@@ -546,10 +553,10 @@ def test_an_earlier_job_without_an_end_snapshot_is_covered_by_its_accepted_arms(
 
 
 def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_attempt, scratch_tmp_root):
-    # a new cli run of an attempt moves the job 26469 snapshots and run summary into previous_jobs/ under that job's id, and finds nothing to move the second time
+    # a new cli run of an attempt moves the job 26469 snapshots, run summary and the accounting rows its receipt wrote into previous_jobs/ under that job's id, and finds nothing to move the second time
     job = scratch_tmp_root / cli.JOB_DIR
     job.mkdir()
-    names = (cli.ECC_START_FILE, cli.ECC_END_FILE, cli.RUN_SUMMARY_FILE)
+    names = (cli.ECC_START_FILE, cli.ECC_END_FILE, cli.RUN_SUMMARY_FILE, cli.SACCT_FILE)
     for name in names:
         shutil.copy2(v13_isolated_attempt / cli.JOB_DIR / name, job / name)
     previous = json.loads((job / cli.ECC_START_FILE).read_text(encoding="utf-8"))["job_id"]

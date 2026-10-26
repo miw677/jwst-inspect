@@ -1122,6 +1122,24 @@ class _WholeLinesSink:
         """We have nothing buffered."""
 
 
+def test_receipt_of_the_resumed_reboot_attempt_lists_every_job_and_passes(v13_reboot_attempt):
+    # after the reboot ended job 26524, two cancelled jobs, one job that flew the rest and one run with nothing left to fly, job/previous_jobs/ holds each earlier run's files; the receipt lists every run summary oldest first, takes its concurrency only from jobs that flew an arm still accepted, and every check passes
+    root = v13_reboot_attempt
+    summaries = cli.job_summaries(root)
+    if len(summaries) < 2 or cli.flew_accepted_arms(summaries[-1]):
+        pytest.skip(f"real artifact absent: {root} has not yet been resumed and run again with nothing to fly")
+    folders = sorted(path.name for path in (root / cli.JOB_DIR / cli.PREVIOUS_JOBS_DIR).iterdir())
+    assert any(name.startswith("26524_") for name in folders) and len(folders) >= len(summaries)
+    plan = cli.load_attempt(root)
+    receipt = _receipt_now(root, plan)
+    assert [entry["slurm_job_id"] for entry in receipt["job_summaries"]] == [summary["slurm_job_id"] for summary in summaries]
+    flying = [summary for summary in summaries if cli.flew_accepted_arms(summary)]
+    assert flying and receipt["workers_effective"] == max(summary["workers_effective"] for summary in flying)
+    assert receipt["kit_cache_isolation"] == summaries[-1].get("kit_cache_isolation")
+    by_name = _verdicts_now(root)
+    assert _failing(by_name) == {} and by_name["clean_memory"]["status"] == "pass"
+
+
 def test_line_atomic_stream_passes_on_only_whole_lines_and_is_installed_for_concurrent_workers():
     # print writes its text and its newline separately; the stream holds each thread's text until its newline, so even with threads switching every microsecond every write reaching the console is whole lines, and _fly_workers installs it while two workers run
     import threading

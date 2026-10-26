@@ -529,8 +529,9 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
 
 
 def retire_job_files(root: Path, job_id: str) -> list[Path]:
-    """We move the ECC snapshots and run summary an earlier cli run of this attempt left under job/ into job/previous_jobs/<job>_<utc>/, so this run's start snapshot is never paired with another run's end snapshot or summary."""
-    names = (ECC_START_FILE, ECC_END_FILE, RUN_SUMMARY_FILE)
+    """We move the ECC snapshots, run summary and accounting rows an earlier cli run of this attempt left under job/ into job/previous_jobs/<job>_<utc>/, so this run's start snapshot is never paired with another run's end snapshot or summary."""
+    # sacct.json is written by cli receipt after a job ends, so it holds the accounting of the earlier job; left in place, the in-job collect of this run would judge that job's states (resume of 2026-10-26, job 26575)
+    names = (ECC_START_FILE, ECC_END_FILE, RUN_SUMMARY_FILE, SACCT_FILE)
     present = [root / JOB_DIR / name for name in names if (root / JOB_DIR / name).is_file()]
     if not present:
         return []
