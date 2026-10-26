@@ -34,7 +34,9 @@ BASE_KEY = "base"
 DRY_VALIDATION_KEY = "dry_validation"
 # the base block key holding the planned survey pin and condition flags, which build_plan derives from the scenario settings and the capability keys base_block records from the probe profile
 CONDITIONS_KEY = "conditions"
-CAPABILITY_KEYS = ("survey_mode_offered", "survey_mode_base_default", "condition_flags_offered")
+CAPABILITY_KEYS = ("survey_mode_offered", "survey_mode_base_default", "condition_flags_offered", "dimension_defaults")
+# the base block key holding the planned value of every run-config dimension of base.CONFIG_DIMENSIONS, which build_plan derives from the R2P_CONFIG_SET edits and the base defaults the probe read
+DIMENSIONS_KEY = "dimensions"
 # the scenario key holding R2P_SURVEY_MODE, present only when it leaves the inherent directional navigation
 SURVEY_MODE_KEY = base.SURVEY_MODE_FIELD
 # sha256 of the canonical base block, so a hand edit of any recorded base fact is refused at load
@@ -198,6 +200,15 @@ def planned_conditions(block: dict, settings: dict) -> dict:
     return record
 
 
+def planned_dimensions(block: dict, settings: dict) -> dict:
+    """We derive the value every arm must fly for each run-config dimension from the scenario SETTINGS and the base defaults the BLOCK records, the neutral pin unless R2P_CONFIG_SET edits that path, refusing a value that base cannot fly with every reason named."""
+    record, problems = base.resolve_dimensions(block["dimension_defaults"], settings.get(CONFIG_SET_KEY, []), block["root"])
+    if problems:
+        raise ValueError(f"planned dimensions refused on the base at {block['root']}: " + "; ".join(f"{key}: {problems[key]}" for key in sorted(problems)))
+    print(f"planned_dimensions offered={[key for key, entry in record['items'].items() if entry['offered']]} not_offered={[key for key, entry in record['items'].items() if not entry['offered']]} non_neutral={ {key: record['items'][key]['value'] for key in record['non_neutral']} }", flush=True)
+    return record
+
+
 def default_run_root() -> Path:
     """We resolve the attempt root parent from R2P_RUN_ROOT, defaulting to the member's private scratch."""
     return Path(knob_str("R2P_RUN_ROOT", f"{_SCRATCH_PARENT}/{getpass.getuser()}/jwst_output/r2p_harness"))
@@ -305,8 +316,8 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     block = _check_base_block(_json_copy(base_block, "build_plan base_block"), "build_plan", require_dry=False)
     if DRY_VALIDATION_KEY in block:
         raise ValueError(f"build_plan takes the draft base block without {DRY_VALIDATION_KEY}: the dry validation judges this plan's own arm argvs, so attach_dry_validation adds it after the build")
-    if CONDITIONS_KEY in block:
-        raise ValueError(f"build_plan takes the base block without {CONDITIONS_KEY}: the planned survey pin and condition flags follow from this plan's scenario settings, so build_plan derives them")
+    if CONDITIONS_KEY in block or DIMENSIONS_KEY in block:
+        raise ValueError(f"build_plan takes the base block without {CONDITIONS_KEY} and {DIMENSIONS_KEY}: the planned survey pin, condition flags and run-config dimensions follow from this plan's scenario settings, so build_plan derives them")
     policy = {"policy_id": policy_id, **POLICIES[policy_id]}
     mode = plan_mode(policy)
     if mode == "closed_loop":
@@ -320,6 +331,7 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     seed_max = settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)
     _check_seed_max(seed_max, block["seed_range"], block["root"], "build_plan")
     block[CONDITIONS_KEY] = planned_conditions(block, settings)
+    block[DIMENSIONS_KEY] = planned_dimensions(block, settings)
     modulus = streams.seed_modulus(seed_max, settings["episodes"])
     if attempt_root is None:
         run_root = check_run_root(default_run_root())
@@ -411,9 +423,11 @@ def dry_validation_block(plan: dict, result: dict) -> dict:
         config = verdict.get(CONFIG_KEY)
         if not isinstance(config, dict):
             raise ValueError(f"the verdict for {run_id} carries no resolved config dict, detected {type(config).__name__}")
+        resolved_dimensions = _check_verdict_dimensions(plan, config, run_id)
         normalized[run_id] = _set_path(config, seed_path, SEED_TOKEN)
         fields[run_id] = {name: verdict.get(name) for name in base.CONFIG_FIELDS if name != _SEED_FIELD}
         fields[run_id][CONDITIONS_KEY] = copy.deepcopy(verdict.get(CONDITIONS_KEY))
+        fields[run_id][DIMENSIONS_KEY] = resolved_dimensions
         arms[run_id] = {key: copy.deepcopy(verdict.get(key)) for key in ARM_VERDICT_KEYS}
         arms[run_id][NORMALIZED_DIGEST_KEY] = _digest(normalized[run_id])
     first = sorted(planned)[0]
@@ -426,7 +440,7 @@ def dry_validation_block(plan: dict, result: dict) -> dict:
             keys = sorted(_differing_keys(normalized[run_id], normalized[first]))
             raise ValueError(f"the resolved config of {run_id} differs from {first} beyond the seed at {keys[:10]}; every arm of a plan flies one configuration")
     block = {**copy.deepcopy(fields[first]), "config_sha256": arms[first][NORMALIZED_DIGEST_KEY], CONFIG_KEY: normalized[first], "arms": arms}
-    print(f"dry_validation_block attempt_id={plan.get('attempt_id')} arms={len(arms)} config_schema={block.get('config_schema')} stream={block.get('stream')} capture_enabled={block.get('capture_enabled')} survey_mode={block.get('survey_mode')} continuous={block.get('continuous')} u2_handoff={block.get('u2_handoff')} factory_root_effective={block.get('factory_root_effective')} conditions_parsed={(block.get(CONDITIONS_KEY) or {}).get('parsed')} conditions_mission={(block.get(CONDITIONS_KEY) or {}).get('mission')} config_sha256={block['config_sha256'][:16]}", flush=True)
+    print(f"dry_validation_block attempt_id={plan.get('attempt_id')} arms={len(arms)} config_schema={block.get('config_schema')} stream={block.get('stream')} capture_enabled={block.get('capture_enabled')} survey_mode={block.get('survey_mode')} continuous={block.get('continuous')} u2_handoff={block.get('u2_handoff')} factory_root_effective={block.get('factory_root_effective')} conditions_parsed={(block.get(CONDITIONS_KEY) or {}).get('parsed')} conditions_mission={(block.get(CONDITIONS_KEY) or {}).get('mission')} dimensions={block.get(DIMENSIONS_KEY)} config_sha256={block['config_sha256'][:16]}", flush=True)
     return block
 
 
@@ -459,6 +473,28 @@ def _check_verdict_conditions(plan: dict, verdict: dict, run_id: str) -> None:
                 continue
             if mission[path[-1]] != conditions["flags"][key]["value"]:
                 raise ValueError(f"the base composes mission.{path[-1]}={mission[path[-1]]!r} for {run_id}, detected against the planned {key}={conditions['flags'][key]['value']!r}")
+
+
+def _check_verdict_dimensions(plan: dict, config: dict, run_id: str) -> dict:
+    """We refuse a resolved config whose run-config dimensions differ from the plan's pins, the neutral value or the member's R2P_CONFIG_SET edit, and return the resolved value of every dimension, None where the base offers none."""
+    dimensions = plan[BASE_KEY].get(DIMENSIONS_KEY)
+    if not isinstance(dimensions, dict):
+        raise ValueError(f"plan {plan.get('attempt_id')!r} base block carries no {DIMENSIONS_KEY}; build_plan derives the planned run-config dimensions, so plan again")
+    resolved, departures = {}, []
+    for key, entry in dimensions["items"].items():
+        present, value = base.dimension_value(config, entry["path"])
+        resolved[key] = value
+        if not present:
+            if entry["offered"]:
+                departures.append(f"{entry['path']} absent although the base defaults offer it")
+            continue
+        # a bool pin must resolve to a bool, since False == 0 in Python would hide a numeric departure
+        if value != entry["value"] or (isinstance(entry["value"], bool) and type(value) is not bool):
+            asked = "the member's R2P_CONFIG_SET edit" if entry["source"] == base.DIMENSION_SOURCE_CONFIG_SET else "the neutral pin"
+            departures.append(f"{entry['path']}={value!r} detected against {entry['value']!r}, {asked}")
+    if departures:
+        raise ValueError(f"the base resolves run-config dimensions for {run_id} that depart from the plan: {'; '.join(departures)}; a departure from the neutral value plans only when R2P_CONFIG_SET asks for it at that exact path, and an edit of another field the base couples to it, such as capture.semantic_gt with capture.option, must name both")
+    return resolved
 
 
 def attach_dry_validation(plan: dict, dry_validation: dict) -> dict:
@@ -580,6 +616,10 @@ def load_plan(path: Path) -> dict:
     if block[CONDITIONS_KEY] != derived:
         differing = sorted(_differing_keys(block[CONDITIONS_KEY], derived))
         raise ValueError(f"load_plan {source}: base block {CONDITIONS_KEY} differ from the conditions the settings and the recorded capabilities derive at {differing[:10]}; the plan was edited after it was built, so plan again")
+    derived_dimensions = planned_dimensions(block, settings)
+    if block[DIMENSIONS_KEY] != derived_dimensions:
+        differing = sorted(_differing_keys(block[DIMENSIONS_KEY], derived_dimensions))
+        raise ValueError(f"load_plan {source}: base block {DIMENSIONS_KEY} differ from the run-config dimensions the settings and the recorded base defaults derive at {differing[:10]}; the plan was edited after it was built, so plan again")
     modulus = streams.seed_modulus(seed_max, settings["episodes"])
     root = check_run_root(Path(plan["attempt_root"]))
     if root.as_posix() != plan["attempt_root"]:
@@ -620,9 +660,9 @@ def load_plan(path: Path) -> dict:
 
 
 def _base_required_keys(require_dry: bool) -> list[str]:
-    """We read the base block keys the schema requires, leaving out the dry validation and the planned conditions for the block base_block composes, which build_plan and attach_dry_validation complete."""
+    """We read the base block keys the schema requires, leaving out the dry validation, the planned conditions and the planned dimensions for the block base_block composes, which build_plan and attach_dry_validation complete."""
     keys = list(schema.load_schema()["documents"]["plan"]["items"][BASE_KEY]["required_keys"])
-    return keys if require_dry else [key for key in keys if key not in (DRY_VALIDATION_KEY, CONDITIONS_KEY)]
+    return keys if require_dry else [key for key in keys if key not in (DRY_VALIDATION_KEY, CONDITIONS_KEY, DIMENSIONS_KEY)]
 
 
 def _check_base_block(block, label: str, require_dry: bool) -> dict:

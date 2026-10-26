@@ -1,4 +1,4 @@
-"""We test the nine acceptance checks against attempt roots arranged by symlink from real runs (the v1 proof pair on the GitLab base, the v1.1 livestream probe arm on the in-tree base, the older probe runs), with plans dry-validated by the real base, receipts from the real verifier, identities hashed from the real base and exports built by the real record readers."""
+"""We test the ten acceptance checks against attempt roots arranged by symlink from real runs (the v1 proof pair on the GitLab base, the v1.1 livestream probe arm on the in-tree base, the older probe runs), with plans dry-validated by the real base, receipts from the real verifier, identities hashed from the real base and exports built by the real record readers."""
 
 from __future__ import annotations
 
@@ -195,6 +195,7 @@ def _pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, re
         "effective_conditions_sha256": conditions["sha256"], "lifecycle": receipt.get("lifecycle", ""), "control_ownership": receipt["control_ownership"],
         "survey_mode_planned": block[pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]["value"],
         **{key: "" if entry["value"] is None else entry["value"] for key, entry in block[pairs.CONDITIONS_KEY]["flags"].items()},
+        **{key: "" if entry["value"] is None else entry["value"] for key, entry in block[pairs.DIMENSIONS_KEY]["items"].items()},
     }
     return row
 
@@ -243,9 +244,9 @@ def _collect(root: Path, plan: dict, identity_doc: dict, sacct_rows: list) -> di
         header = headers.get(name)
         schema.validate_table(name, rows, passthrough=header)
         export.write_csv(exports / f"{name}{validate.TABLE_SUFFIX}", rows, schema.columns(name, header))
-    # the harness launched none of these arms, so the job, sampler and probe fields are recorded absent rather than invented
+    # the harness launched none of these arms, so the job, sampler, probe and ECC fields are recorded absent rather than invented
     receipt_doc = {
-        "attempt_id": plan["attempt_id"], "job_identity": None, "sacct_rows": sacct_rows, "workers_requested": None, "workers_effective": None,
+        "attempt_id": plan["attempt_id"], "job_identity": None, "sacct_rows": sacct_rows, "workers_requested": None, "workers_effective": None, "ecc": None,
         "arms": receipt_arms, "gpu_summary": None, "probe_path": None, "sampler_path": None,
         "harness_identity": identity_doc["harness_identity"], "base_identity": identity_doc["base_identity"],
     }
@@ -269,6 +270,14 @@ def _arranged_attempt(scratch: Path, probed: dict, sources: dict, sacct_rows: li
         export.atomic_write_json(root / validate.JOB_DIR / validate.SACCT_FILE, sacct_rows)
     collected = _collect(root, plan, identity_doc, sacct_rows)
     return {"root": root, "plan": plan, "identity": identity_doc, "probed": probed, "sources": sources, "sacct_rows": sacct_rows, **collected}
+
+
+def _without_ecc(attempt: dict) -> dict:
+    """We name the clean_memory problems of an arranged attempt: its runs predate ECC recording, so no arm receipt and no job carries a snapshot and none of them can claim clean memory."""
+    root, plan = attempt["root"], attempt["plan"]
+    lines = [f"pair {pair['pair_id']} arm {arm['arm']}: {Path(arm['arm_root']) / arms.RECEIPT_NAME} carries no ECC snapshots before launch and after close, so the arm cannot claim clean memory" for pair in plan["pairs"] for arm in pair["arms"]]
+    lines += [f"job snapshots {validate.JOB_DIR}/{validate.JOB_ECC_FILES[0][1]} and {validate.JOB_DIR}/{validate.JOB_ECC_FILES[1][1]}: no ECC snapshot at {phase} (detected NoneType), so the run cannot claim clean memory" for phase, _name in validate.JOB_ECC_FILES]
+    return {"clean_memory": _published_lines(lines, root)}
 
 
 def _by_name(report: dict) -> dict:
@@ -343,10 +352,11 @@ def v1_attempt(old_base_root, v1_arm_roots, module_scratch) -> dict:
     return attempt
 
 
-def _assert_all_nine_pass(report: dict, accounting: bool = True, failing: dict | None = None) -> dict:
-    """We require every check to pass or be not applicable, except each check FAILING names, which must fail with exactly the named problems, the accounting check to wait provisionally when ACCOUNTING is false, and no evidence path to name the private tree the attempt ran in."""
+def _assert_all_checks_pass(report: dict, accounting: bool = True, failing: dict | None = None, named: dict | None = None) -> dict:
+    """We require every check to pass or be not applicable, except each check FAILING names, which must fail with exactly the named problems, and each check NAMED names, which must fail naming at least the given texts, the accounting check to wait provisionally when ACCOUNTING is false, and no evidence path to name the private tree the attempt ran in."""
     checks = _by_name(report)
     failing = failing or {}
+    named = named or {}
     assert [check["name"] for check in report["checks"]] == list(validate.CHECK_NAMES)
     for name, check in checks.items():
         if name in failing:
@@ -354,14 +364,20 @@ def _assert_all_nine_pass(report: dict, accounting: bool = True, failing: dict |
             for line in failing[name]:
                 assert line in check["details"], (line, check["details"])
             continue
+        if name in named:
+            assert check["status"] == validate.STATUS_FAIL, check["details"]
+            for text in named[name]:
+                assert text in check["details"], (text, check["details"])
+            continue
         expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
         if name == "clean_headless_export" and not accounting:
             assert check["status"] == validate.STATUS_NOT_RUN and "provisional" in check["details"], check["details"]
             continue
         assert check["status"] == expected, f"{name}: {check['details']}"
-    if accounting:
-        assert report["overall"] == (validate.OVERALL_FAIL if failing else validate.OVERALL_PASS)
-        assert report["counts"] == {"pass": 8 - len(failing), "fail": len(failing), "not_applicable": 1, "not_run": 0}
+    if accounting or "clean_headless_export" in failing or "clean_headless_export" in named:
+        failed = len(failing) + len(named)
+        assert report["overall"] == (validate.OVERALL_FAIL if failed else validate.OVERALL_PASS)
+        assert report["counts"] == {"pass": len(validate.CHECK_NAMES) - 1 - failed, "fail": failed, "not_applicable": 1, "not_run": 0}
     private = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
     leaks = [(check["name"], prefix) for check in report["checks"] for prefix in private if prefix in check["details"] or any(prefix in path for path in check["evidence"])]
     assert leaks == [], leaks
@@ -418,7 +434,7 @@ def test_run_checks_plan_only(scratch_tmp_root, probed):
     for name in validate.CHECK_NAMES:
         if name != "truth_firewall":
             assert checks[name]["status"] == validate.STATUS_NOT_RUN, name
-    assert arms.RECEIPT_NAME in checks["clean_headless_export"]["details"]
+    assert arms.RECEIPT_NAME in checks["clean_headless_export"]["details"] and arms.RECEIPT_NAME in checks["clean_memory"]["details"]
     assert validate.IDENTITY_FILE in checks["inputs_pinned"]["details"] and "identity_records.csv" in checks["inputs_pinned"]["details"]
     assert report["overall"] == validate.OVERALL_FAIL
 
@@ -506,13 +522,13 @@ def test_effective_conditions_refuses_a_run_without_its_manifest(tmp_path):
 
 
 def test_v11_arranged_attempt_fails_only_on_the_survey_it_flew(v11_attempt):
-    # the GitTemu in-tree base's livestream run stands for both arms on the base it flew: every check passes but inputs_pinned, which names the regional survey the arm flew against the directional pin; the launcher headers are v11 and v12, the arms' own source hashes equal the planned tree, and the scene is pinned through the lock chain from the team snapshot
+    # the GitTemu in-tree base's livestream run stands for both arms on the base it flew: every check passes but inputs_pinned, which names the regional survey the arm flew against the directional pin, and clean_memory, which names the ECC snapshots a run of 2026-10-06 never took; the launcher headers are v11 and v12, the arms' own source hashes equal the planned tree, and the scene is pinned through the lock chain from the team snapshot
     root, plan, doc = v11_attempt["root"], v11_attempt["plan"], v11_attempt["identity"]
     source_pair = v11_attempt["source_plan"]["pairs"][0]
     assert plan["pairs"][0]["pair_id"] == source_pair["pair_id"] and plan["pairs"][0]["launcher_seed"] == source_pair["launcher_seed"]
     accounting = bool(v11_attempt["sacct_rows"])
     # a version 1.2 plan that pinned regions would name survey_mode in its digest and so derive other seeds than the probe flew, so the arranged plan keeps the pin and the check names the difference
-    checks = _assert_all_nine_pass(validate.run_checks(root), accounting, {"inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
+    checks = _assert_all_checks_pass(validate.run_checks(root), accounting, {**_without_ecc(v11_attempt), "inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
     modulus = streams.seed_modulus(plan["seed_max"], plan["settings"]["episodes"])
     assert f"manifests_compared=1 manifest_keys_differing=0 seed_modulus={modulus} problems=0" in checks["matching_start"]["details"]
     # every pair_manifest conditions cell collect wrote was recomputed from its arm's own manifest
@@ -544,13 +560,15 @@ def test_v11_arranged_attempt_fails_only_on_the_survey_it_flew(v11_attempt):
     assert f"sacct_rows={len(v11_attempt['sacct_rows'])} states=['{validate.SACCT_COMPLETED}']" in export_check and "accepted=2" in export_check
 
 
-def test_v1_arranged_attempt_passes_every_check(v1_attempt):
-    # change plan W09 acceptance: the v1 proof pair arranged under a v2 plan on the GitLab base passes all nine checks, the normalized manifests included
+def test_v1_arranged_attempt_passes_every_check_but_ecc_and_the_group2_republish(v1_attempt, factory_pin_drift, old_base_factory_root):
+    # change plan W09 acceptance, kept as a historical lane: the v1 proof pair arranged under a v2 plan on the GitLab base passes every check, the normalized manifests included, except clean_memory, which names the ECC snapshots a run of 2026-10-04 never took, and, while Group 2's live Factory differs from that base's pin, inputs_pinned, which names each drifted file
     root, plan, doc = v1_attempt["root"], v1_attempt["plan"], v1_attempt["identity"]
     v1_pair = v1_attempt["v1_plan"]["pairs"][0]
     assert plan["pairs"][0]["pair_id"] == v1_pair["pair_id"] and plan["pairs"][0]["launcher_seed"] == v1_pair["launcher_seed"]
     assert plan["scenario_digest"] == v1_attempt["v1_plan"]["scenario_digest"]
-    checks = _assert_all_nine_pass(validate.run_checks(root))
+    drifted = factory_pin_drift(v1_attempt["probed"]["profile"], old_base_factory_root)
+    named = {"inputs_pinned": [*(f"{name}: " for name in drifted), *(f"identity.json pin_check: {name}: " for name in drifted), f"pin_check_mismatches={len(drifted)}"]} if drifted else {}
+    checks = _assert_all_checks_pass(validate.run_checks(root), failing=_without_ecc(v1_attempt), named=named)
     modulus = streams.seed_modulus(plan["seed_max"], plan["settings"]["episodes"])
     assert f"conditions_cells_verified={len(pairs.ARMS)} arms_compared=1 manifests_compared=1 manifest_keys_differing=0 seed_modulus={modulus} problems=0" in checks["matching_start"]["details"]
     assert sum(1 for path in checks["matching_start"]["evidence"] if path.endswith(base.MANIFEST_FILE)) == len(pairs.ARMS)
@@ -563,7 +581,7 @@ def test_v1_arranged_attempt_passes_every_check(v1_attempt):
     assert pointer["resolution_method"] != base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is False
     assert f"scene_version={pointer['version_path']} scene_method={pointer['resolution_method']} scene_hops=0 scene_is_current=false current_version={pointer['current_version_path']}" in pinned
     assert f"flag: the legacy scene pointer resolved {pointer['pointer_path']} to {pointer['version_path']} while current is {pointer['current_version_path']}" in pinned
-    assert "team snapshot copy" not in pinned and "lock_pins=0 " in pinned and "pin_check_mismatches=0" in pinned
+    assert "team snapshot copy" not in pinned and "lock_pins=0 " in pinned and f"pin_check_mismatches={len(drifted)}" in pinned
     # the v1 arms flew from the GitLab clone at e62cbf7 while the plan and identity describe the worktree of that commit: the entry agrees relative to each root and every source hash the arms recorded equals the planned tree
     assert "scene_entry_compared={'base_relative+content': 2}" in pinned and f"base_tree={validate.BASE_TREE_FILE}" in pinned
     # the GitLab base writes no survey or delay field and records no valve model, so the inherent directional pin and the neutral values are not recorded or matched
@@ -602,8 +620,8 @@ def _restore_links(replaced) -> None:
         link.symlink_to(target, target_is_directory=True)
 
 
-def test_matching_start_names_a_manifest_key_swapped_between_arms(v1_attempt):
-    # change plan W09 acceptance: one real non-volatile value swapped between the two v1 manifests in a scratch copy fails matching_start naming the key; a swapped volatile key does not
+def test_matching_start_names_a_manifest_key_swapped_between_arms(v1_attempt, factory_pin_drift, old_base_factory_root):
+    # change plan W09 acceptance: one real non-volatile value swapped between the two v1 manifests in a scratch copy fails matching_start naming the key while every other check keeps its verdict on the unedited attempt; a swapped volatile key does not
     arm_a, arm_b = pairs.ARMS
     sources = {label: json.loads((_source_metrics(v1_attempt["sources"][label]) / base.MANIFEST_FILE).read_text(encoding="utf-8")) for label in pairs.ARMS}
     parent, leaf = SWAPPED_KEY
@@ -635,8 +653,15 @@ def test_matching_start_names_a_manifest_key_swapped_between_arms(v1_attempt):
     # the conditions cells collect wrote from the unedited manifests no longer match either edited arm's own record
     for label in pairs.ARMS:
         assert f"arm {label}: pair_manifest {validate.CONDITIONS_COLUMN} detected {cells[label]} expected " in start["details"]
+    # the arranged v1 run took no ECC snapshot, and while Group 2's live Factory differs from the GitLab base's pin inputs_pinned names it, neither of which the swap touches
+    drifted = factory_pin_drift(v1_attempt["probed"]["profile"], old_base_factory_root)
+    ecc_lines = _without_ecc(v1_attempt)["clean_memory"]
     for name in validate.CHECK_NAMES:
-        if name not in ("matching_start", "truth_firewall"):
+        if name == "clean_memory":
+            assert checks[name]["status"] == validate.STATUS_FAIL and f" problems={len(ecc_lines)}" in checks[name]["details"], checks[name]["details"]
+        elif name == "inputs_pinned" and drifted:
+            assert checks[name]["status"] == validate.STATUS_FAIL and all(f"identity.json pin_check: {record}: " in checks[name]["details"] for record in drifted), checks[name]["details"]
+        elif name not in ("matching_start", "truth_firewall"):
             assert checks[name]["status"] == validate.STATUS_PASS, f"{name}: {checks[name]['details']}"
     replaced = _with_edited_manifests(v1_attempt, swap((VOLATILE_KEY,)))
     try:
@@ -766,8 +791,8 @@ def test_inputs_pinned_names_an_absent_foreign_or_unreadable_base_tree(v11_attem
         assert check["status"] == validate.STATUS_FAIL and "is unreadable: ValueError:" in check["details"]
 
 
-def test_inputs_pinned_matches_by_suffix_only_without_a_recorded_root(v1_attempt, v11_base_root):
-    # an arm that recorded no base root is matched by the suffix of its entry; one whose recorded root does not hold its entry is refused naming that root rather than matched by suffix; an argv record cut short is named, never raised
+def test_inputs_pinned_matches_by_suffix_only_without_a_recorded_root(v1_attempt, v11_base_root, factory_pin_drift, old_base_factory_root):
+    # an arm that recorded no base root is matched by the suffix of its entry, adding no problem to the Group 2 drift the GitLab base may carry; one whose recorded root does not hold its entry is refused naming that root rather than matched by suffix; an argv record cut short is named, never raised
     root = v1_attempt["root"]
     field = ".".join(base.MANIFEST_FIELDS["arguments_scene_usd"])
     entry = base.manifest_field(json.loads((_source_metrics(v1_attempt["sources"]["rasterized"]) / base.MANIFEST_FILE).read_text(encoding="utf-8")), "scene_source_usd")
@@ -787,7 +812,9 @@ def test_inputs_pinned_matches_by_suffix_only_without_a_recorded_root(v1_attempt
         check = _by_name(validate.run_checks(root))["inputs_pinned"]
     finally:
         _restore_links(replaced)
-    assert check["status"] == validate.STATUS_PASS, check["details"]
+    drifted = factory_pin_drift(v1_attempt["probed"]["profile"], old_base_factory_root)
+    # each drifted Factory pin is one identity_records row and one pin_check line, and the suffix match adds none
+    assert check["status"] == (validate.STATUS_FAIL if drifted else validate.STATUS_PASS) and f" problems={2 * len(drifted)}" in check["details"], check["details"]
     assert "scene_entry_compared={'suffix+content': 2}" in check["details"]
     replaced = _with_edited_manifests(v1_attempt, elsewhere)
     try:
@@ -826,7 +853,7 @@ def test_validate_command_refuses_unreadable_inputs_in_one_line(v1_attempt, caps
 
 @needs_sacct
 def test_clean_headless_export_reads_real_accounting(v11_attempt):
-    # with accepted receipts the verdict follows the accounting: a completed job passes, a job with a cancelled step fails by step id, and the accounting file joins the evidence
+    # with accepted receipts the verdict follows the accounting alone: a completed job passes although the arranged run took no ECC snapshot, which clean_memory names instead, a job with a cancelled step fails by step id, and the accounting file joins the evidence
     root = v11_attempt["root"]
     path = root / validate.JOB_DIR / validate.SACCT_FILE
     completed = slurm.sacct_rows(COMPLETED_JOB)
@@ -836,8 +863,11 @@ def test_clean_headless_export_reads_real_accounting(v11_attempt):
     original = path.read_bytes() if path.is_file() else None
     try:
         export.atomic_write_json(path, completed)
-        check = _by_name(validate.run_checks(root))["clean_headless_export"]
-        assert check["status"] == validate.STATUS_PASS, check["details"]
+        report = _by_name(validate.run_checks(root))
+        check, memory = report["clean_headless_export"], report["clean_memory"]
+        assert check["status"] == validate.STATUS_PASS and " problems=0" in check["details"], check["details"]
+        ecc_lines = _without_ecc(v11_attempt)["clean_memory"]
+        assert memory["status"] == validate.STATUS_FAIL and f" problems={len(ecc_lines)}" in memory["details"] and all(line in memory["details"] for line in ecc_lines), memory["details"]
         assert f"sacct_rows={len(completed)} states=['{validate.SACCT_COMPLETED}']" in check["details"]
         assert f"{validate.JOB_DIR}/{validate.SACCT_FILE}" in check["evidence"]
         if all(row[validate.SACCT_STATE_COLUMN] == validate.SACCT_COMPLETED for row in cancelled):
@@ -868,7 +898,7 @@ def test_clean_headless_export_rejected_receipt_fails_before_accounting(scratch_
     assert rejected["accepted"] is False and rejected["reasons"]
     check = _by_name(validate.run_checks(scratch_tmp_root / "rejected_arm"))["clean_headless_export"]
     assert check["status"] == validate.STATUS_FAIL
-    assert "receipt problems decide the verdict before accounting" in check["details"]
+    assert "in the receipts decide the verdict before accounting" in check["details"]
     assert "arm path_traced: receipt accepted=False" in check["details"] and "accepted=1" in check["details"]
 
 
@@ -950,7 +980,7 @@ def test_run_checks_different_scene_pair_fails_null_control(scratch_tmp_root, mo
     assert sum(1 for path in null["evidence"] if path.endswith(records.TELEMETRY_FILE) and path.startswith("pairs/")) == 2
     assert checks["divergence_trace"]["status"] == validate.STATUS_PASS, checks["divergence_trace"]["details"]
     assert "detected=1" in checks["divergence_trace"]["details"]
-    for name in ("matching_start", "modes_distinguishable", "clean_headless_export", "frame_pairing", "schema_valid", "inputs_pinned"):
+    for name in ("matching_start", "modes_distinguishable", "clean_headless_export", "clean_memory", "frame_pairing", "schema_valid", "inputs_pinned"):
         assert checks[name]["status"] == validate.STATUS_NOT_RUN, name
     assert report["overall"] == validate.OVERALL_FAIL
 
@@ -1085,7 +1115,7 @@ def test_published_report_names_a_private_factory_root_by_token(v11_attempt, mod
     scratch = [(root_path, name) for root_path, name in tokens if name == cli.SCRATCH_TOKEN]
     assert scratch and private.as_posix().startswith(scratch[0][0] + "/")
     assert (plan["base"]["root"], validate.BASE_ROOT_TOKEN) in tokens
-    checks = _assert_all_nine_pass(report, bool(v11_attempt["sacct_rows"]), {"inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
+    checks = _assert_all_checks_pass(report, bool(v11_attempt["sacct_rows"]), {**_without_ecc(v11_attempt), "inputs_pinned": _published_lines(_flown_survey_lines(plan, "regions"), root)})
     assert f"factory_root_effective=${{{cli.SCRATCH_TOKEN}}}/{private.relative_to(scratch[0][0]).as_posix()} arms_cross_checked=2" in checks["inputs_pinned"]["details"]
     written = (root / validate.EXPORTS_DIR / validate.REPORT_FILE).read_text(encoding="utf-8")
     assert private.as_posix() not in written and f"/data/scratch/{getpass.getuser()}" not in written and f"/home/{getpass.getuser()}" not in written

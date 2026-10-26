@@ -130,7 +130,7 @@ allocation_gres() {
   printf '%s\n' "${alloc_tres_flat}" "${alloc_source}"
 }
 
-# We read the sizing inputs and the planned base root from plan.json with the harness itself and print them one per line: frames per process, resolution, samples per pixel, base root, base root source; the planned survey pin and condition flags go to stderr for the job log.
+# We read the sizing inputs, the planned base root and the plan's sealed launch mode and worker count from plan.json with the harness itself and print them one per line: frames per process, resolution, samples per pixel, base root, base root source, launch mode, workers; the planned survey pin, condition flags, dimensions and every sealed knob go to stderr for the job log, and an environment that sets a sealed knob to another value is refused as cli run refuses it.
 plan_inputs() {
   local py="$1" harness_src="$2" plan_path="$3"
   (cd "${harness_src}" && "${py}" -B - "${plan_path}" <<'EOF'
@@ -141,15 +141,19 @@ try:
     with open(plan_path, encoding="utf-8") as handle:
         plan = json.load(handle)
     settings = plan["settings"]
-    block = arms.plan_base(plan, ("root", "root_source", "save_intervals", pairs.CONDITIONS_KEY))
+    block = arms.plan_base(plan, ("root", "root_source", "save_intervals", pairs.CONDITIONS_KEY, pairs.DIMENSIONS_KEY))
     # expected_frame_pairs prints its own evidence line, which belongs in the job log and not among the values read back
     with contextlib.redirect_stdout(sys.stderr):
         frames = arms.expected_frame_pairs(plan)
     conditions = block[pairs.CONDITIONS_KEY]
     survey = conditions[base.SURVEY_MODE_FIELD]
     # the planned survey pin and condition flags go to the job log beside the base root, so the log names the navigation and conditions every arm flies
-    print(f"r2p_pairs planned {base.SURVEY_MODE_FIELD}={survey['value']} route={survey['route']} condition_argv={base.condition_argv(conditions)} non_neutral={conditions['non_neutral']}", file=sys.stderr, flush=True)
-    values = (frames, f"{settings['resolution_w']}x{settings['resolution_h']}", settings["pt_spp"], block["root"], block["root_source"])
+    print(f"r2p_pairs planned {base.SURVEY_MODE_FIELD}={survey['value']} route={survey['route']} condition_argv={base.condition_argv(conditions)} non_neutral={conditions['non_neutral']} dimensions_non_neutral={block[pairs.DIMENSIONS_KEY]['non_neutral']}", file=sys.stderr, flush=True)
+    # cli run takes the same sealed knobs from plan.json, so the job log and the sizing record name the mode and worker count the arms fly
+    with contextlib.redirect_stdout(sys.stderr), arms.plan_knobs(plan) as sealed:
+        mode, workers = arms.launch_mode(), arms.arm_workers()
+    print(f"r2p_pairs planned knobs {({name: entry['planned'] for name, entry in sealed.items()})}", file=sys.stderr, flush=True)
+    values = (frames, f"{settings['resolution_w']}x{settings['resolution_h']}", settings["pt_spp"], block["root"], block["root_source"], mode, workers)
 except (OSError, ValueError, KeyError, TypeError) as exc:
     print(f"r2p_pairs plan inputs refused plan={plan_path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
     sys.exit(3)
@@ -198,7 +202,7 @@ main() {
   echo "r2p_pairs start job_id=${SLURM_JOB_ID} partition=${SLURM_JOB_PARTITION:-unknown} shards=${SLURM_SHARDS_ON_NODE:-unknown} cpus=${SLURM_CPUS_PER_TASK:-unknown} cuda_visible_devices=${CUDA_VISIBLE_DEVICES:-unset} attempt=${attempt_root} harness_src=${harness_src} python=${py} log=${job_log}"
 
   # the planned base root and the sizing inputs come from plan.json through the harness, so the job prints the base the plan was validated against
-  local plan_text="" plan_exit=0 frames_per_process="" resolution="" spp="" planned_base_root="" planned_base_source=""
+  local plan_text="" plan_exit=0 frames_per_process="" resolution="" spp="" planned_base_root="" planned_base_source="" planned_mode="" planned_workers=""
   local plan_fields=()
   plan_text="$(plan_inputs "${py}" "${harness_src}" "${attempt_root}/plan.json")"
   plan_exit=$?
@@ -208,7 +212,9 @@ main() {
   spp="${plan_fields[2]:-}"
   planned_base_root="${plan_fields[3]:-}"
   planned_base_source="${plan_fields[4]:-}"
-  echo "r2p_pairs planned base_root=${planned_base_root:-unknown} source=${planned_base_source:-unknown} plan_inputs_exit=${plan_exit} job_env_R2P_BASE_ROOT=${R2P_BASE_ROOT:-unset}; cli run resolves the base root again and refuses one that differs from the planned root"
+  planned_mode="${plan_fields[5]:-}"
+  planned_workers="${plan_fields[6]:-}"
+  echo "r2p_pairs planned base_root=${planned_base_root:-unknown} source=${planned_base_source:-unknown} launch_mode=${planned_mode:-unknown} workers=${planned_workers:-unknown} plan_inputs_exit=${plan_exit} job_env_R2P_BASE_ROOT=${R2P_BASE_ROOT:-unset} job_env_R2P_LAUNCH_MODE=${R2P_LAUNCH_MODE:-unset} job_env_R2P_ARM_WORKERS=${R2P_ARM_WORKERS:-unset}; cli run resolves the base root again, takes the launch mode, worker count and every other argv-shaping knob from plan.json, and refuses a root or a set knob that differs from the plan"
 
   if command -v jwst-gpu-budget >/dev/null 2>&1; then
     jwst-gpu-budget
@@ -237,7 +243,7 @@ main() {
     echo "r2p_pairs gres unknown in part: ${gres_reason}; the sizing record carries gres=${gres} shards=${alloc_shards}"
   fi
 
-  # per-process and device sampler in the probe-script format: "T <epoch>", then "<pid>, <MiB>" rows, then "<util> %, <MiB> MiB" (README section 4 names the file)
+  # per-process and device sampler in the probe-script format: "T <epoch>", then "<pid>, <MiB>" rows, then "<util> %, <MiB> MiB", then "E <corrected>, <uncorrected>" volatile ECC counts as each heartbeat's memory record (README section 4 names the file)
   local sampler_path="${job_dir}/gpu_samples.csv"
   if [[ -s "${sampler_path}" ]]; then
     local previous="${job_dir}/gpu_samples.before_${SLURM_JOB_ID}_$(date -u +%Y%m%dT%H%M%SZ).csv"
@@ -249,6 +255,7 @@ main() {
       echo "T $(date +%s)"
       nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
       nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader
+      echo "E $(nvidia-smi --query-gpu=ecc.errors.corrected.volatile.total,ecc.errors.uncorrected.volatile.total --format=csv,noheader)"
       sleep "${R2P_GPU_SAMPLE_S}"
     done
   ) >> "${sampler_path}" 2>&1 &
@@ -257,17 +264,25 @@ main() {
 
   # sizing record for the preflight verdict: workers and the render settings of plan.json, every value with its source (standard section 21)
   local sizing_path="${job_dir}/sizing.json"
-  echo "r2p_pairs sizing inputs frames_per_process=${frames_per_process:-unknown} resolution=${resolution:-unknown} spp=${spp:-unknown} gpu_uuid=${gpu_uuid:-unknown} gres=${gres} shards=${alloc_shards} plan_inputs_exit=${plan_exit}"
-  if command -v jwst-gpu-preflight >/dev/null 2>&1 && [[ -n "${gpu_uuid}" && -n "${gres}" && "${frames_per_process}" =~ ^[0-9]+$ ]]; then
+  echo "r2p_pairs sizing inputs frames_per_process=${frames_per_process:-unknown} resolution=${resolution:-unknown} spp=${spp:-unknown} workers=${planned_workers:-unknown} launch_mode=${planned_mode:-unknown} gpu_uuid=${gpu_uuid:-unknown} gres=${gres} shards=${alloc_shards} plan_inputs_exit=${plan_exit}"
+  # the worker count is the member's knob choice, not a protocol value: it is sourced from a measured worker ladder only when R2P_WORKERS_LADDER_RECORD names one, and otherwise recorded as unmeasured
+  local workers_set=""
+  if [[ -n "${R2P_WORKERS_LADDER_RECORD:-}" && -f "${R2P_WORKERS_LADDER_RECORD}" ]]; then
+    workers_set="workers=${planned_workers}:prior_probe:${R2P_WORKERS_LADDER_RECORD}"
+  else
+    workers_set="workers=${planned_workers}:derived:${attempt_root}/plan.json knob_snapshot R2P_ARM_WORKERS consumed by cli.ARM_WORKERS_CODE_PATH in launch mode ${planned_mode}; unmeasured, no worker ladder exists (harness README section 10) and Slurm job 26431 flew two viz_kit workers one at a time"
+  fi
+  echo "r2p_pairs sizing workers source: ${workers_set} R2P_WORKERS_LADDER_RECORD=${R2P_WORKERS_LADDER_RECORD:-unset}"
+  if command -v jwst-gpu-preflight >/dev/null 2>&1 && [[ -n "${gpu_uuid}" && -n "${gres}" && "${frames_per_process}" =~ ^[0-9]+$ && "${planned_workers}" =~ ^[0-9]+$ ]]; then
     jwst-gpu-preflight record --workload render --out "${sizing_path}" --uuid "${gpu_uuid}" --gres "${gres}" \
-      --set "workers=${R2P_ARM_WORKERS:-1}:derived:cli.ARM_WORKERS_CONSTRAINT, arms.launcher_argv binds one stream port pair per process and no concurrent-arm ladder is measured" \
+      --set "${workers_set}" \
       --set "frames_per_process=${frames_per_process}:protocol:${attempt_root}/plan.json settings max_steps capture_every save_mode episodes and base save_intervals through arms.expected_frame_pairs" \
       --set "resolution=${resolution}:protocol:${attempt_root}/plan.json settings resolution_w resolution_h" \
       --set "spp=${spp}:protocol:${attempt_root}/plan.json settings pt_spp" \
       --identity "job_id=${SLURM_JOB_ID}" --identity "attempt_id=$(basename "${attempt_root}")" --identity "shards=${alloc_shards}"
     echo "r2p_pairs sizing record exit=$? path=${sizing_path}"
   else
-    echo "r2p_pairs: no sizing record (jwst-gpu-preflight on PATH: $(command -v jwst-gpu-preflight >/dev/null 2>&1 && echo yes || echo no), gpu_uuid=${gpu_uuid:-none}, gres=${gres}, frames_per_process=${frames_per_process:-none}, plan_inputs_exit=${plan_exit})"
+    echo "r2p_pairs: no sizing record (jwst-gpu-preflight on PATH: $(command -v jwst-gpu-preflight >/dev/null 2>&1 && echo yes || echo no), gpu_uuid=${gpu_uuid:-none}, gres=${gres}, frames_per_process=${frames_per_process:-none}, workers=${planned_workers:-none}, plan_inputs_exit=${plan_exit})"
   fi
 
   local run_start

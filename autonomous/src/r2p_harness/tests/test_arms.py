@@ -44,7 +44,7 @@ TEST_STREAM_IP = "100.100.100.100"
 PASSTHROUGH_KIT_ROOT = (SCRATCH_TEST_BASE / "kit_cache_for_test").as_posix()
 ALTERED_SEED = 12345
 OTHER_DEVICE = "cuda:1"
-# the launch mode the case plans are validated in, the knob default
+# the launch mode the case plans are validated in, the run-verified streamed mode, whose argv carries the stream knobs these tests vary
 PLANNED_MODE = "livestream"
 OTHER_SIGNAL_PORT = "49101"
 FLAG = re.compile(r"^--[A-Za-z]")
@@ -213,8 +213,9 @@ def case(request) -> dict:
         _use(patch, root)
         patch.setenv("R2P_STREAM_PUBLIC_IP", TEST_STREAM_IP)
         settings = pairs.scenario_settings()
-        # build_plan derives the planned survey pin and condition flags from the settings and the block's capabilities
+        # build_plan derives the planned survey pin, condition flags and run-config dimensions from the settings and the block's capabilities
         block[pairs.CONDITIONS_KEY] = pairs.planned_conditions(block, settings)
+        block[pairs.DIMENSIONS_KEY] = pairs.planned_dimensions(block, settings)
         plan = _plan(settings, block)
         pair = plan["pairs"][0]
         argvs, specs = {}, {}
@@ -246,8 +247,9 @@ def pytest_generate_tests(metafunc):
 
 @pytest.fixture
 def use_case_base(case, monkeypatch) -> dict:
-    """We point the resolver at the case's base and give the livestream mode a fixed public address."""
+    """We point the resolver at the case's base, select the launch mode the case plan was validated in and give the livestream mode a fixed public address."""
     _use(monkeypatch, case["root"])
+    monkeypatch.setenv("R2P_LAUNCH_MODE", PLANNED_MODE)
     monkeypatch.setenv("R2P_STREAM_PUBLIC_IP", TEST_STREAM_IP)
     return case
 

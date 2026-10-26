@@ -22,7 +22,6 @@ EXPECTED = {
         "method": identity.METHOD_LOCK_CHAIN,
         "version": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2",
         "manifest_prefix": "9724a2b0c4fb",
-        "is_current": True,
         "mode_versions": {
             "jwst": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2",
             "roman": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3",
@@ -38,7 +37,6 @@ EXPECTED = {
         "method": identity.METHOD_CRATE,
         "version_name": "v1_1",
         "manifest_prefix": "017dacd2",
-        "is_current": False,
         "provenance_documents": [],
     },
 }
@@ -71,6 +69,17 @@ def _metrics(arm_root: Path) -> Path:
     found = sorted((arm_root / "run").glob("*/metrics"))
     assert len(found) == 1, f"expected one metrics directory under {arm_root / 'run'}, detected {[p.as_posix() for p in found]}"
     return found[0]
+
+
+def _is_current(version_path) -> bool:
+    """We say whether the published version VERSION_PATH is the one its deliverable's current pointer names today, read from the asset tree rather than frozen, since Group 1 publishes new versions on its own schedule."""
+    version = Path(version_path)
+    return os.path.realpath(version.parent.parent / "current") == os.path.realpath(version)
+
+
+def _pin_names(lines: list[str]) -> list[str]:
+    """We read the record name each pin_check line opens with."""
+    return [line.split(":", 1)[0] for line in lines]
 
 
 def _relative(path, root: Path) -> Path:
@@ -160,8 +169,10 @@ def case(request) -> dict:
     requested = argv[argv.index(base.FACTORY_ROOT_FLAG) + 1] if base.FACTORY_ROOT_FLAG in argv else ""
     effective = base.manifest_field(manifest, "factory_root_effective")
     settings = json.loads((arm_root.parents[2] / "plan.json").read_text(encoding="utf-8"))["settings"]
-    print(f"case label={label} base_root={root.path} arm_root={arm_root} requested={requested!r} effective={effective!r} profile_digest={base.profile_digest(profile)[:16]}", flush=True)
-    return {"label": label, "root": root, "profile": profile, "manifest": manifest, "argv": full_argv, "requested": requested, "effective": effective, "settings": settings, "expected": expected}
+    # the GitLab base reads Group 2's live source, republished on 2026-10-25, so its pin check names each drifted Factory file; the in-tree base reads its pinned snapshot
+    drift = request.getfixturevalue("factory_pin_drift")(profile, effective)
+    print(f"case label={label} base_root={root.path} arm_root={arm_root} requested={requested!r} effective={effective!r} profile_digest={base.profile_digest(profile)[:16]} factory_drift={drift}", flush=True)
+    return {"label": label, "root": root, "profile": profile, "manifest": manifest, "argv": full_argv, "requested": requested, "effective": effective, "settings": settings, "expected": expected, "drift": drift}
 
 
 def pytest_generate_tests(metafunc):
@@ -189,10 +200,10 @@ def test_sha256_file_known_content(tmp_path):
 
 
 def test_input_identity_meets_the_acceptance_values(case):
-    # 0 pin mismatches with the Factory hashed where the real arm loaded it, the main entry the base composed, the published scene version, the base tree and lock documents as records, and the base subtree id
+    # no pin mismatch but the Group 2 Factory files that drifted from the base's pin, with the Factory hashed where the real arm loaded it, the main entry the base composed, the published scene version, the base tree and lock documents as records, and the base subtree id
     expected, profile, root = case["expected"], case["profile"], case["root"].path
     ident = _identity(case)
-    assert identity.pin_check(ident) == []
+    assert _pin_names(identity.pin_check(ident)) == case["drift"]
     scene = ident["scene"]
     main = Path(scene["main_entry"])
     assert main.name == MAIN_ENTRY_NAME and main == Path(profile["scene_files"]["jwst"])
@@ -201,7 +212,7 @@ def test_input_identity_meets_the_acceptance_values(case):
     assert pointer["resolution_method"] == expected["method"]
     assert pointer["version_path"] == expected["version"] == ident["scene_resolved_version_path"]
     assert pointer["manifest_sha256"].startswith(expected["manifest_prefix"]) and pointer["manifest_sha256"] == ident["scene_resolved_manifest_sha256"]
-    assert pointer["resolved_is_current"] is expected["is_current"]
+    assert pointer["resolved_is_current"] is _is_current(pointer["version_path"])
     if case["label"] == "old":
         assert Path(pointer["version_path"]).name == expected["version_name"] and pointer["manifest_sha256"] == expected["manifest"]
         assert pointer["resolved_is_current"] == expected["v1_is_current"]
@@ -215,7 +226,7 @@ def test_input_identity_meets_the_acceptance_values(case):
     by_name = {record["name"]: record for record in ident["records"]}
     pinned = [record for record in ident["records"] if record["expected_sha256"]]
     assert [record["name"] for record in pinned if identity.LOCK_PIN_SOURCE not in record["source"]] == PINNED_RECORDS
-    assert all(record["matches_expected"] is True and record["sha256"] == record["expected_sha256"] for record in pinned)
+    assert all(record["matches_expected"] is (record["name"] not in case["drift"]) and (record["sha256"] == record["expected_sha256"]) is (record["name"] not in case["drift"]) for record in pinned)
     lock_pinned = sorted(record["path"] for record in pinned if identity.LOCK_PIN_SOURCE in record["source"])
     if profile.get("runtime_assets"):
         # every file the scene composes outside the base tree, the snapshot scene with its layers, textures and raw geometry and the inspector visual, is held to its lock entry
@@ -324,17 +335,17 @@ def test_scene_references_resolve_in_three_forms(case):
 
 
 def test_every_discovered_scene_mode_builds(case):
-    # every mode the base maps builds with 0 mismatches from its own entry, reaches its published version, never reads another mode's entry, and solar reaches the star map
+    # every mode the base maps builds from its own entry with no mismatch but the drifted Group 2 Factory files, reaches its published version and says whether that version is current today, never reads another mode's entry, and solar reaches the star map
     expected, profile = case["expected"], case["profile"]
     modes = sorted(profile["scene_files"])
     assert modes == expected["modes"]
     for mode in modes:
         ident = _identity(case, group1_scene_mode=mode)
-        assert identity.pin_check(ident) == [], mode
+        assert _pin_names(identity.pin_check(ident)) == case["drift"], mode
         scene = ident["scene"]
         assert scene["discovered_modes"] == modes and scene["entry_files"][0] == profile["scene_files"][mode]
         assert ident["scene_resolved_version_path"] == expected["mode_versions"][mode], mode
-        assert ident["scene"]["pointers"][0]["resolved_is_current"] is expected["is_current"], mode
+        assert ident["scene"]["pointers"][0]["resolved_is_current"] is _is_current(ident["scene_resolved_version_path"]), mode
         for other in modes:
             if other != mode:
                 assert profile["scene_files"][other] not in scene["entry_files"], (mode, other)
@@ -415,7 +426,7 @@ def test_solar_mode_never_reads_the_jwst_entry(case, scratch_tmp_root):
     probed = base.run_probe(copied, "profile")
     assert not Path(probed["scene_files"]["jwst"]).exists()
     solar = identity.input_identity(copied, probed, {**case["settings"], "group1_scene_mode": "solar"}, case["effective"])
-    assert identity.pin_check(solar) == []
+    assert _pin_names(identity.pin_check(solar)) == case["drift"]
     assert solar["scene_entry_sha256"] == identity.sha256_file(profile["scene_files"]["solar"])
     with pytest.raises(FileNotFoundError, match="main scene entry"):
         identity.input_identity(copied, probed, case["settings"], case["effective"])
@@ -574,7 +585,7 @@ def test_config_set_edits_are_held_to_the_resolved_config(case):
             identity.renderer_settings(with_edits, effective, profile, config=config)
     # the planned argv resolves to the values we hash, so the identity and the renderer digest stand with the resolved config held beside them
     ident = identity.input_identity(case["root"], profile, settings, effective, case["requested"], config=planned["config"])
-    assert identity.pin_check(ident) == [] and ident["config_check"]["config_given"] is True
+    assert _pin_names(identity.pin_check(ident)) == case["drift"] and ident["config_check"]["config_given"] is True
     assert {name: (entry["source"], entry["detected"]) for name, entry in ident["config_check"]["fields"].items()} == {name: (identity.SOURCE_RESOLVED_CONFIG, settings[name]) for name in identity.SCENE_CONFIG_SETTINGS}
     rs = identity.renderer_settings(settings, effective, profile, config=planned["config"])
     assert rs["digest"] == RENDERER_DIGEST and rs["config_check"]["fields"]["resolution"]["detected"] == [settings["resolution_w"], settings["resolution_h"]]
@@ -617,7 +628,7 @@ def test_other_scene_sources_compose_no_group1_entry(case):
         assert scene["main_entry"] == "" and scene["entry_files"] == [] and scene["references"] == [] and scene["pointers"] == [], choice
         assert ident["scene_entry_sha256"] == ident["scene_resolved_version_path"] == ident["scene_resolved_manifest_sha256"] == "", choice
         assert not any(record["name"].startswith((identity.RECORD_SCENE_ENTRY_PREFIX, identity.RECORD_SCENE_REFERENCE_PREFIX, identity.RECORD_SCENE_LAYER_PREFIX)) for record in ident["records"]), choice
-        assert identity.pin_check(ident) == [], choice
+        assert _pin_names(identity.pin_check(ident)) == case["drift"], choice
         # the inspector visual still loads, so its chain is still held to the bytes it names
         links = ident["inspector_asset_provenance"]["links"]
         assert len(links) == len(ident["inspector_asset_provenance"]["chain"]) and all(link["status"] == identity.LINK_MATCH for link in links), choice

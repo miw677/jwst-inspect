@@ -28,6 +28,8 @@ STAMP_ROW = re.compile(r"^T\s+\d+\s*$")
 # the site shard env names the team card's device node; its minor number must appear in the driver table (agent2.md, question set 5, section 4)
 SHARD_ENV = Path("/data/shared/gpu-shard.env")
 SHARD_DEVICE_LINE = re.compile(r"^GPU_SHARD_DEVICE=/dev/nvidia(\d+)\s*$")
+# the row the ECC query printed inside Slurm job 26427 on one shard of the team card, run before the harness relied on the field names (standard section 17)
+ECC_ROW_JOB_26427 = "GPU-0663d34b-8e26-1cbf-1839-95829593d38c, Enabled, 0, 0, 0, No, No"
 UUID_FORM = re.compile(r"^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -152,6 +154,8 @@ def test_summarize_real_sampler_file(gpu_sampler_txt):
     assert 0.0 <= summary["util_median_pct"] <= summary["util_p95_pct"] <= P1_UTIL_MAX_PCT
     assert summary["ignored_lines"] >= 1
     assert summary["span_s"] == summary["last_epoch"] - summary["first_epoch"] >= 0
+    # the P1 file predates the ECC heartbeat rows, so it reads with none
+    assert summary["ecc_heartbeat_rows"] == 0 and summary["ecc_uncorrected_max"] is None
 
 
 def test_summarize_refuses_missing_sampleless_and_multi_device_files(tmp_path, gpu_sampler_txt):
@@ -208,6 +212,58 @@ def test_gpu_probe_records_failure_or_sample_without_raising(driver_table):
     else:
         assert probe["util_pct"] is None and probe["memory_used_mib"] is None
         assert os.environ.get("SLURM_JOB_ID") is None or probe["compute_apps"] is None
+
+
+def test_ecc_row_of_a_real_grant_parses_and_judges_clean_memory():
+    # the row job 26427 printed reads as an enabled card with no error, two equal snapshots are clean, a rise of the uncorrected count or of the uncorrectable remapped rows is named, a corrected rise is not, and a missing, unreadable, disabled or foreign snapshot is named
+    snapshot = slurm.parse_ecc_row(ECC_ROW_JOB_26427)
+    assert snapshot == {"uuid": ECC_ROW_JOB_26427.split(",")[0], "mode": slurm.ECC_MODE_ENABLED, "corrected_volatile": 0, "uncorrected_volatile": 0, "remapped_uncorrectable": 0, "remapped_pending": "No", "remapped_failure": "No", "error": None}
+    assert UUID_FORM.match(snapshot["uuid"])
+    assert slurm.ecc_problems(snapshot, snapshot, "arm x") == [] and slurm.ecc_counts(snapshot, snapshot)["clean"] is True
+    for key in slurm.ECC_RISING_KEYS:
+        problems = slurm.ecc_problems(snapshot, {**snapshot, key: 1}, "arm x")
+        assert problems == [f"arm x: ECC {key} rose from 0 to 1 on {snapshot['uuid']}; outputs written in that window may be corrupt, so discard them and report the card, the counters and the job id to the administrator"]
+        assert slurm.ecc_counts(snapshot, {**snapshot, key: 1})["clean"] is False
+    assert slurm.ecc_problems(snapshot, {**snapshot, "corrected_volatile": 3}, "arm x") == []
+    assert slurm.ecc_problems(None, snapshot, "job 1") == ["job 1: no ECC snapshot at start (detected NoneType), so the run cannot claim clean memory"]
+    assert slurm.ecc_problems(snapshot, {**snapshot, "mode": "Disabled"}, "job 1") == ["job 1: ECC mode at end detected 'Disabled' expected 'Enabled', so the counts prove nothing about memory"]
+    assert slurm.ecc_problems(snapshot, {**snapshot, "uuid": "GPU-other"}, "job 1") == [f"job 1: the ECC snapshots name two cards, start {snapshot['uuid']} end GPU-other"]
+    unreadable = slurm.parse_ecc_row(ECC_ROW_JOB_26427.replace(", 0, 0, 0,", ", [N/A], 0, 0,"))
+    assert unreadable["corrected_volatile"] is None and "are not integers" in unreadable["error"]
+    assert slurm.ecc_problems(unreadable, snapshot, "arm x")[0].startswith("arm x: the ECC snapshot at start is unreadable: counts ['corrected_volatile']")
+    assert "has 2 cells" in slurm.parse_ecc_row("GPU-x, Enabled")["error"]
+
+
+def test_ecc_remap_flags_rule_the_card_out_before_launch_and_after_the_run():
+    # the remap flags of the job 26427 row read No; a pending or failed remap, read from the same row with the flag cell set to Yes, rules the card out before launch and fails the window, and a rejected arm's faults are named without its missing snapshots
+    clean = slurm.parse_ecc_row(ECC_ROW_JOB_26427)
+    assert slurm.ecc_snapshot_problems(clean, "job 1") == []
+    head = ECC_ROW_JOB_26427.rsplit(",", 2)[0]
+    for key, row in (("remapped_pending", f"{head}, Yes, No"), ("remapped_failure", f"{head}, No, Yes")):
+        flagged = slurm.parse_ecc_row(row)
+        assert flagged["error"] is None and flagged[key] == slurm.ECC_FLAG_SET
+        expected = f"job 1: ECC {key} at start reads 'Yes' on {clean['uuid']} (expected not 'Yes'); a pending remap needs a GPU reset by the administrator and a failed remap leaves a bad row in use, so report the card, the counters and the job id to the administrator and do not run on this card"
+        assert slurm.ecc_snapshot_problems(flagged, "job 1") == [expected]
+        assert slurm.ecc_problems(flagged, clean, "job 1") == [expected]
+        assert slurm.ecc_problems(clean, flagged, "job 1") == [expected.replace(" at start ", " at end ")]
+        assert slurm.ecc_counts(clean, flagged)["clean"] is False
+        assert slurm.ecc_faults(None, flagged, "arm x") == [expected.replace("job 1", "arm x").replace(" at start ", " at end ")]
+    assert slurm.ecc_snapshot_problems(None, "job 1") == ["job 1: no ECC snapshot at start (detected NoneType), so the run cannot claim clean memory"]
+    assert slurm.ecc_faults(None, clean, "arm x") == [] and slurm.ecc_faults(clean, {**clean, "uncorrected_volatile": 2}, "arm x")[0].startswith("arm x: ECC uncorrected_volatile rose from 0 to 2")
+
+
+def test_ecc_snapshot_records_a_failed_read_without_raising(driver_table):
+    # outside a grant the card is closed to this session, so the snapshot names the failure instead of raising; inside a grant it reads every field of the pinned card
+    if shutil.which("nvidia-smi") is None:
+        pytest.skip("nvidia-smi not on PATH")
+    uuid = driver_table[sorted(driver_table)[0]]["uuid"]
+    snapshot = slurm.ecc_snapshot(uuid)
+    assert snapshot["requested_uuid"] == uuid and snapshot["read_utc"]
+    if snapshot["error"] is None:
+        assert snapshot["uuid"] == uuid and all(isinstance(snapshot[key], int) for key in slurm.ECC_COUNT_KEYS)
+    else:
+        assert os.environ.get("SLURM_JOB_ID") is None and all(snapshot[key] is None for key in slurm.ECC_COUNT_KEYS)
+        assert slurm.ecc_problems(snapshot, snapshot, "login")[0].startswith("login: the ECC snapshot at start is unreadable: ")
 
 
 def test_sacct_rows_real_job_with_multiline_submit_line():

@@ -27,6 +27,18 @@ GPU_QUERY_FIELDS = ("uuid", "name", "memory.total", "driver_version")
 # agent2.md (question set 5, scheduler) section 6: the compute-apps and device queries the probe sampler files were written with.
 COMPUTE_APPS_QUERY = "pid,used_memory"
 DEVICE_QUERY = "utilization.gpu,memory.used"
+# standard section 17: the ECC state read inside the grant around every arm and at the start and end of cli run, the query verified in Slurm job 26427 on one shard, which printed "GPU-..., Enabled, 0, 0, 0, No, No"
+ECC_QUERY_FIELDS = ("uuid", "ecc.mode.current", "ecc.errors.corrected.volatile.total", "ecc.errors.uncorrected.volatile.total", "remapped_rows.uncorrectable", "remapped_rows.pending", "remapped_rows.failure")
+ECC_KEYS = ("uuid", "mode", "corrected_volatile", "uncorrected_volatile", "remapped_uncorrectable", "remapped_pending", "remapped_failure")
+ECC_COUNT_KEYS = ("corrected_volatile", "uncorrected_volatile", "remapped_uncorrectable")
+# a rise of these two between snapshots means outputs written in that window may be corrupt; a corrected rise means ECC did its job and is recorded only
+ECC_RISING_KEYS = ("uncorrected_volatile", "remapped_uncorrectable")
+ECC_MODE_ENABLED = "Enabled"
+# the remap flags nvidia-smi prints Yes for: a pending remap needs a GPU reset, an administrator action, and a failed remap leaves a bad row in use, so no arm may launch or be accepted on such a card
+ECC_REMAP_FLAG_KEYS = ("remapped_pending", "remapped_failure")
+ECC_FLAG_SET = "Yes"
+# the volatile counts the sampler adds to every heartbeat row, after an E marker so older sampler files parse unchanged
+ECC_HEARTBEAT_QUERY = "ecc.errors.corrected.volatile.total,ecc.errors.uncorrected.volatile.total"
 BUDGET_EXPORT_KEYS = ("JWST_GPU_SHARDS", "JWST_GPU_MEM_BUDGET_MIB", "JWST_GPU_MEM_BUDGET_GB", "JWST_GPU_MEM_FRACTION")
 # jwst-gpu-budget lines 34-43 derive the grant from these three variables and print zeros with exit 0 when none is set.
 BUDGET_ENV = ("SLURM_SHARDS_ON_NODE", "SLURM_JOB_GPUS", "SLURM_GPUS_ON_NODE")
@@ -52,6 +64,7 @@ IDENTITY_KEYS = (
 _STAMP_PATTERN = re.compile(r"^T\s+(\d+)\s*$")
 _APP_PATTERN = re.compile(r"^(\d+),\s*(\d+)\s*MiB\s*$")
 _DEVICE_PATTERN = re.compile(r"^(\d+)\s*%,\s*(\d+)\s*MiB\s*$")
+_ECC_HEARTBEAT_PATTERN = re.compile(r"^E\s+(\d+),\s*(\d+)\s*$")
 _EXPORT_PATTERN = re.compile(r"^export\s+([A-Z_]+)=(.*)$")
 _MIB_PATTERN = re.compile(r"^(\d+)\s*MiB$")
 _SACCT_ROW_START = re.compile(r"^\d+(?:_\d+)?(?:\.[A-Za-z0-9_+\-]+)?\|")
@@ -227,8 +240,8 @@ def start_gpu_sampler(path: Path, cadence_s=None) -> subprocess.Popen:
     granted, via = granted_gpu(query_gpus(), os.environ.get("CUDA_VISIBLE_DEVICES"))
     uuid = granted["uuid"]
     target.parent.mkdir(parents=True, exist_ok=True)
-    # the loop body is the one the probe scripts ran (agent2.md, question set 5, section 6) with --id pinning both queries to the granted card, so summarize_samples reads old and new files alike
-    script = f'while true; do echo "T $(date +%s)"; "$1" --id="$3" --query-compute-apps={COMPUTE_APPS_QUERY} --format=csv,noheader; "$1" --id="$3" --query-gpu={DEVICE_QUERY} --format=csv,noheader; sleep "$2"; done'
+    # the loop body is the one the probe scripts ran (agent2.md, question set 5, section 6) with --id pinning every query to the granted card and an E row of volatile ECC counts per heartbeat, so summarize_samples reads old and new files alike
+    script = f'while true; do echo "T $(date +%s)"; "$1" --id="$3" --query-compute-apps={COMPUTE_APPS_QUERY} --format=csv,noheader; "$1" --id="$3" --query-gpu={DEVICE_QUERY} --format=csv,noheader; echo "E $("$1" --id="$3" --query-gpu={ECC_HEARTBEAT_QUERY} --format=csv,noheader)"; sleep "$2"; done'
     with open(target, "ab") as handle:
         proc = subprocess.Popen(["bash", "-c", script, "r2p_gpu_sampler", tool, str(cadence), uuid], stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
     proc.r2p_sample_path = str(target)
@@ -291,6 +304,99 @@ def gpu_probe(uuid: str) -> dict:
     return probe
 
 
+def ecc_snapshot(uuid=None) -> dict:
+    """We read the ECC mode, the volatile corrected and uncorrected counts and the row-remap state of the card UUID names, the one visible card when it names none, recording a failed read as text under error instead of raising."""
+    snapshot = {key: None for key in ECC_KEYS}
+    snapshot.update(read_utc=_utc_now(), requested_uuid=uuid, raw=None, error=None)
+    tool = shutil.which("nvidia-smi")
+    if tool is None:
+        snapshot["error"] = "nvidia-smi is not on PATH"
+        print(f"ecc_snapshot uuid={uuid} error={snapshot['error']!r}", flush=True)
+        return snapshot
+    command = [tool, *([f"--id={uuid}"] if uuid else []), f"--query-gpu={','.join(ECC_QUERY_FIELDS)}", "--format=csv,noheader"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    snapshot["raw"] = lines
+    if result.returncode != 0 or len(lines) != 1:
+        snapshot["error"] = f"exit={result.returncode} rows={len(lines)} expected 1 row of {len(ECC_QUERY_FIELDS)} cells {ECC_QUERY_FIELDS}; stdout={result.stdout.strip()!r} stderr={result.stderr.strip()!r}"
+    else:
+        snapshot.update(parse_ecc_row(lines[0]))
+    print(f"ecc_snapshot uuid={snapshot['uuid'] or uuid} mode={snapshot['mode']} corrected={snapshot['corrected_volatile']} uncorrected={snapshot['uncorrected_volatile']} remapped_uncorrectable={snapshot['remapped_uncorrectable']} remapped_pending={snapshot['remapped_pending']} remapped_failure={snapshot['remapped_failure']} error={snapshot['error']!r}", flush=True)
+    return snapshot
+
+
+def parse_ecc_row(line: str) -> dict:
+    """We read one csv,noheader row of the ECC query into its named fields, the counts as integers, and name a row of another width or a count that is not an integer under error."""
+    cells = [cell.strip() for cell in str(line).split(",")]
+    out = {key: None for key in ECC_KEYS}
+    out["error"] = None
+    if len(cells) != len(ECC_QUERY_FIELDS):
+        out["error"] = f"row {line!r} has {len(cells)} cells, expected {len(ECC_QUERY_FIELDS)} for {ECC_QUERY_FIELDS}"
+        return out
+    for key, cell in zip(ECC_KEYS, cells):
+        out[key] = (int(cell) if cell.isdigit() else None) if key in ECC_COUNT_KEYS else cell
+    unreadable = [key for key in ECC_COUNT_KEYS if out[key] is None]
+    if unreadable:
+        out["error"] = f"counts {unreadable} are not integers in {line!r}"
+    return out
+
+
+def _ecc_readable(snapshot) -> bool:
+    """We tell whether a snapshot was read with ECC enabled, the only kind whose counts mean anything."""
+    return isinstance(snapshot, dict) and not snapshot.get("error") and snapshot.get("mode") == ECC_MODE_ENABLED
+
+
+def _ecc_unreadable(snapshot, label: str, phase: str) -> list[str]:
+    """We name a snapshot of LABEL at PHASE that is missing, unreadable or taken with ECC not enabled."""
+    if not isinstance(snapshot, dict):
+        return [f"{label}: no ECC snapshot at {phase} (detected {type(snapshot).__name__}), so the run cannot claim clean memory"]
+    if snapshot.get("error"):
+        return [f"{label}: the ECC snapshot at {phase} is unreadable: {snapshot['error']}"]
+    if snapshot.get("mode") != ECC_MODE_ENABLED:
+        return [f"{label}: ECC mode at {phase} detected {snapshot.get('mode')!r} expected {ECC_MODE_ENABLED!r}, so the counts prove nothing about memory"]
+    return []
+
+
+def _ecc_remap_flags(snapshot, label: str, phase: str) -> list[str]:
+    """We name a pending or failed row remap a readable snapshot of LABEL at PHASE reports."""
+    if not _ecc_readable(snapshot):
+        return []
+    return [f"{label}: ECC {key} at {phase} reads {snapshot.get(key)!r} on {snapshot.get('uuid')} (expected not {ECC_FLAG_SET!r}); a pending remap needs a GPU reset by the administrator and a failed remap leaves a bad row in use, so report the card, the counters and the job id to the administrator and do not run on this card" for key in ECC_REMAP_FLAG_KEYS if snapshot.get(key) == ECC_FLAG_SET]
+
+
+def ecc_snapshot_problems(snapshot, label: str, phase: str = "start") -> list[str]:
+    """We name why one ECC snapshot of LABEL rules its card out before a launch: missing, unreadable, ECC not enabled, or a pending or failed row remap."""
+    return _ecc_unreadable(snapshot, label, phase) or _ecc_remap_flags(snapshot, label, phase)
+
+
+def ecc_faults(start, end, label: str) -> list[str]:
+    """We name the memory faults two snapshots of LABEL show, a pending or failed row remap in either and, between two readable snapshots, another card or a rise of the uncorrected count or of the uncorrectable remapped rows, leaving out snapshots that are merely missing."""
+    problems = _ecc_remap_flags(start, label, "start") + _ecc_remap_flags(end, label, "end")
+    if not (_ecc_readable(start) and _ecc_readable(end)):
+        return problems
+    if start.get("uuid") != end.get("uuid"):
+        problems.append(f"{label}: the ECC snapshots name two cards, start {start.get('uuid')} end {end.get('uuid')}")
+    for key in ECC_RISING_KEYS:
+        if end[key] > start[key]:
+            problems.append(f"{label}: ECC {key} rose from {start[key]} to {end[key]} on {end.get('uuid')}; outputs written in that window may be corrupt, so discard them and report the card, the counters and the job id to the administrator")
+    return problems
+
+
+def ecc_problems(start, end, label: str) -> list[str]:
+    """We name why the memory between two ECC snapshots of LABEL cannot be called clean: a missing or unreadable snapshot, ECC not enabled, a pending or failed row remap, two different cards, or a rise of the uncorrected count or of the uncorrectable remapped rows."""
+    return _ecc_unreadable(start, label, "start") + _ecc_unreadable(end, label, "end") + ecc_faults(start, end, label)
+
+
+def ecc_counts(start, end) -> dict:
+    """We condense two ECC snapshots into the counts a receipt carries: card, mode, each count at start and end, the remap state at end and whether the memory stayed clean."""
+    start, end = start if isinstance(start, dict) else {}, end if isinstance(end, dict) else {}
+    counts = {"uuid": end.get("uuid") or start.get("uuid"), "mode": end.get("mode") or start.get("mode")}
+    for key in ECC_COUNT_KEYS:
+        counts[f"{key}_start"], counts[f"{key}_end"] = start.get(key), end.get(key)
+    counts.update(remapped_pending_end=end.get("remapped_pending"), remapped_failure_end=end.get("remapped_failure"), clean=not ecc_problems(start or None, end or None, "ecc_counts"))
+    return counts
+
+
 def scheduler_job_state(job_id) -> dict:
     """We ask squeue for the live state of JOB_ID and return it with the raw answer, state None with the reason when squeue cannot say."""
     result = {"job_id": None if job_id is None else str(job_id), "state": None, "detail": None}
@@ -321,6 +427,7 @@ def summarize_samples(path: Path) -> dict:
     utils: list[int] = []
     ignored: list[tuple[int, str]] = []
     app_rows = 0
+    ecc_rows: list[tuple[int, int]] = []
     rows_this_stamp = 0
     rows_per_stamp_max = 0
     with open(source, encoding="utf-8", errors="replace") as fh:
@@ -341,6 +448,10 @@ def summarize_samples(path: Path) -> dict:
                     raise ValueError(f"summarize_samples: line {number} of {source} is device row {rows_this_stamp} under one stamp, expected 1 per stamp; the sampler must pin one card with --id=<uuid> or the median and p95 would merge several devices")
                 utils.append(int(device.group(1)))
                 device_mib.append(int(device.group(2)))
+                continue
+            ecc = _ECC_HEARTBEAT_PATTERN.match(line)
+            if ecc:
+                ecc_rows.append((int(ecc.group(1)), int(ecc.group(2))))
                 continue
             app = _APP_PATTERN.match(line)
             if app:
@@ -371,8 +482,13 @@ def summarize_samples(path: Path) -> dict:
         "util_max_pct": int(values.max()),
         "idle_fraction": float(np.mean(values == 0)),
         "ignored_lines": len(ignored),
+        "ecc_heartbeat_rows": len(ecc_rows),
+        "ecc_corrected_first": ecc_rows[0][0] if ecc_rows else None,
+        "ecc_corrected_last": ecc_rows[-1][0] if ecc_rows else None,
+        "ecc_uncorrected_first": ecc_rows[0][1] if ecc_rows else None,
+        "ecc_uncorrected_max": max(row[1] for row in ecc_rows) if ecc_rows else None,
     }
-    print(f"summarize_samples path={source} samples={summary['sample_count']} stamps={summary['stamp_count']} span_s={summary['span_s']} processes={summary['process_count']} process_peak_mib={summary['process_peak_mib']} device_peak_mib={summary['device_peak_mib']} util_median={summary['util_median_pct']:.1f} util_p95={summary['util_p95_pct']:.1f} idle_fraction={summary['idle_fraction']:.3f} ignored={summary['ignored_lines']}", flush=True)
+    print(f"summarize_samples path={source} samples={summary['sample_count']} stamps={summary['stamp_count']} span_s={summary['span_s']} processes={summary['process_count']} process_peak_mib={summary['process_peak_mib']} device_peak_mib={summary['device_peak_mib']} util_median={summary['util_median_pct']:.1f} util_p95={summary['util_p95_pct']:.1f} idle_fraction={summary['idle_fraction']:.3f} ignored={summary['ignored_lines']} ecc_heartbeat_rows={summary['ecc_heartbeat_rows']} ecc_uncorrected_first={summary['ecc_uncorrected_first']} ecc_uncorrected_max={summary['ecc_uncorrected_max']}", flush=True)
     return summary
 
 

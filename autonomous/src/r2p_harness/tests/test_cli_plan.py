@@ -26,13 +26,15 @@ SCENARIO_KNOBS = [
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_REPLAY_SOURCE_ARM", "R2P_DIVERGENCE_TOLERANCE",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", "R2P_SEED_MAX", "R2P_CONFIG_SET", "R2P_FACTORY_ROOT", cli.ARM_WORKERS_KNOB,
-    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
+    "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE",
+    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 ]
 # the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
 DEFERRED_KNOB_READERS = {
     "R2P_SESSION_CLOSE_STALL_S": "base.py", "R2P_IMAGE_STATS": "records.py", "R2P_SATURATION_LEVEL": "records.py",
     "R2P_GPU_SAMPLE_S": "slurm.py", "R2P_DIVERGENCE_TOLERANCE": "cli.py", "R2P_REPLAY_SOURCE_ARM": "cli.py",
+    "R2P_ARM_PEAK_MIB": "arms.py",
 }
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
 JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
@@ -65,15 +67,27 @@ ABOVE_RANGE_SEED_MAX = "4294967295"
 DIRECTIONAL_SET = 'survey_mode="directional"'
 # both run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
 UNKNOWN_FIELD_TEXT = "Unknown configuration field"
-# N interface/run_config.py:417 / G interface/run_config.py:447: the in-tree base defaults to the regional survey, which the v1.1 probe flew; version 1.2 pins the directional navigation unless R2P_SURVEY_MODE names another
-IN_TREE_SURVEY_DEFAULT = "regions"
+# N interface/run_config.py:417: the regional survey the v1.1 probe flew as the GitTemu base default; version 1.2 pins the directional navigation unless R2P_SURVEY_MODE names another, and GitLab main retired regions (!20)
+V11_FLOWN_SURVEY = "regions"
 PINNED_SURVEY = "directional"
+# a value of R2P_SURVEY_MODE the in-tree base of GitLab main refuses at its apply stage since !20 retired the two-region planner
+RETIRED_SURVEY = "regions"
 # the condition flag items every arm passes on the in-tree base, each at its neutral value; the orbit rate and period stay omitted
 IN_TREE_CONDITION_ARGV = ["--observation-delay-steps", "0", "--command-delay-steps", "0", "--relative-motion", "none", "--no-published-thrusters"]
 # an R2P_CONFIG_SET edit of a field the in-tree run config holds and the GitLab base's does not
 TARGET_SET = 'inspection_target="whole"'
 HEADLESS_MODE = "headless_cameras"
-OTHER_STREAMED_MODE = "viz_kit"
+# version 1.3 plans the portless viz_kit launch by default (job 26422) and keeps the run-verified livestream launch on request
+DEFAULT_MODE = "viz_kit"
+STREAMED_MODE = "livestream"
+# G interface/run_config.py:553: the run-config default a scratch copy of the base flips to show a departing default refused
+DEFAULT_REGION_HISTORY = '"region_history_enabled": False,'
+# a stream knob value no plan here seals, so an environment that sets it in a livestream run is refused by plan_knobs
+OTHER_SIGNAL_PORT = "49101"
+# a stream knob value set while a portless plan is made, which knobs.snapshot records as raw text although no argv read it
+PLAN_TIME_SIGNAL_PORT = "49200"
+# the G3-09 arm length whose serialized wait behind a second worker passes the default stall window
+LONG_ARM_STEPS = "8000"
 FINDING_STATUSES = ("pass", "fail", "warn", "absent")
 PRIVATE_PREFIXES = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
 
@@ -212,7 +226,7 @@ def test_plan_writes_layout_base_block_profile_and_tree(scratch_tmp_root, monkey
             assert Path(arm["arm_root"]) == root / "pairs" / pair["pair_id"] / arm["arm"] and Path(arm["arm_root"]).is_dir()
     snapshot = plan["knob_snapshot"]
     assert set(snapshot) == set(cli.PLAN_KNOBS)
-    assert snapshot["R2P_RUN_ROOT"] == scratch_tmp_root.as_posix() and snapshot["R2P_LAUNCH_MODE"] == "livestream"
+    assert snapshot["R2P_RUN_ROOT"] == scratch_tmp_root.as_posix() and snapshot["R2P_LAUNCH_MODE"] == DEFAULT_MODE and snapshot[cli.ARM_WORKERS_KNOB] == 1
     assert snapshot["R2P_SEED_MAX"] == plan["seed_max"] and snapshot["R2P_CONFIG_SET"] == ""
     assert snapshot["R2P_SKIP_COMPLETED"] is not None and snapshot["R2P_STALL_WINDOW_S"] is not None and snapshot["R2P_PROBE_STALL_S"] is not None
     block = plan[pairs.BASE_KEY]
@@ -225,7 +239,11 @@ def test_plan_writes_layout_base_block_profile_and_tree(scratch_tmp_root, monkey
     assert base.tree_diff(tree, base.tree_digest(base_root)) == []
     dry = block[pairs.DRY_VALIDATION_KEY]
     assert dry["capture_enabled"] is True and set(dry["arms"]) == {arm["run_id"] for pair in plan["pairs"] for arm in pair["arms"]}
-    assert "plan base root=" in out and "plan done" in out and "plan start" in out
+    # every run-config dimension is pinned at its neutral value and the base resolved exactly that value for every arm
+    dimensions = block[pairs.DIMENSIONS_KEY]
+    assert dimensions["non_neutral"] == [] and all(entry["source"] == base.DIMENSION_SOURCE_NEUTRAL for entry in dimensions["items"].values())
+    assert dry[pairs.DIMENSIONS_KEY] == {key: (entry["value"] if entry["offered"] else None) for key, entry in dimensions["items"].items()}
+    assert "plan base root=" in out and "plan done" in out and "plan start" in out and "plan dimensions non_neutral=[]" in out
 
 
 def test_plan_shows_the_section_12_values_on_the_in_tree_base(scratch_tmp_root, monkeypatch, capsys, base_root):
@@ -240,11 +258,13 @@ def test_plan_shows_the_section_12_values_on_the_in_tree_base(scratch_tmp_root, 
     assert block["root_source"] == base.SOURCE_IN_TREE and block["session_close_supported"] is True
     assert block["seed_range"] == BASE_SEED_RANGE and plan["seed_max"] == BASE_SEED_RANGE[1]
     assert dry["stream"] is True and dry["capture_enabled"] is True and dry["survey_mode"] == PINNED_SURVEY
+    profile = json.loads((root / cli.BASE_PROFILE_FILE).read_text(encoding="utf-8"))
     conditions = block[pairs.CONDITIONS_KEY]
-    assert conditions[base.SURVEY_MODE_FIELD] == {"value": PINNED_SURVEY, "route": base.SURVEY_ROUTE_SET, "offered": True, "base_default": IN_TREE_SURVEY_DEFAULT, "edit": DIRECTIONAL_SET}
+    # the base default the plan records is the one the probe read from the base's own run-config defaults, never a value frozen here
+    assert conditions[base.SURVEY_MODE_FIELD] == {"value": PINNED_SURVEY, "route": base.SURVEY_ROUTE_SET, "offered": True, "base_default": profile[base.RUN_CONFIG_DEFAULTS_SECTION][base.SURVEY_MODE_FIELD], "edit": DIRECTIONAL_SET}
     assert base.condition_argv(conditions) == IN_TREE_CONDITION_ARGV and conditions["non_neutral"] == []
     assert dry[pairs.CONDITIONS_KEY]["mission"] == {"command_delay_steps": 0, "observation_delay_steps": 0, "relative_motion_model": "none"}
-    profile = json.loads((root / cli.BASE_PROFILE_FILE).read_text(encoding="utf-8"))
+    assert block[pairs.DIMENSIONS_KEY]["non_neutral"] == [] and dry[pairs.DIMENSIONS_KEY] == base.DIMENSION_NEUTRAL
     snapshot_root = Path(profile["runtime_assets"]["root"])
     assert snapshot_root in Path(dry["factory_root_effective"]).parents, (dry["factory_root_effective"], snapshot_root)
 
@@ -294,25 +314,68 @@ def test_plan_refuses_a_seed_ceiling_above_the_base_range(scratch_tmp_root, monk
     assert not fresh.exists() and sorted(scratch_tmp_root.iterdir()) == before
 
 
-def test_plan_refuses_an_arm_worker_count_run_would_refuse(scratch_tmp_root, monkeypatch, capsys):
-    # a worker count version one cannot run is refused by plan in one line, with configured against supported, before the run root is touched
+def test_plan_refuses_an_arm_worker_count_below_one(scratch_tmp_root, monkeypatch, capsys):
+    # a worker count no run can use is refused by plan in one line, with the configured value against the minimum, before the run root is touched
     fresh = scratch_tmp_root / "workers_run_root"
     monkeypatch.setenv("R2P_RUN_ROOT", fresh.as_posix())
-    for value, expected in (("2", "configured 2 workers, supported 1 in version one"), ("0", "configured 0 workers, at least 1 required")):
-        monkeypatch.setenv(cli.ARM_WORKERS_KNOB, value)
-        assert cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"]) == cli.EXIT_REFUSED
-        out = capsys.readouterr().out
-        assert f"plan refuses: ValueError: {cli.ARM_WORKERS_KNOB}={value}: {expected}" in out and "nothing was written under the run root" in out
-        assert not fresh.exists()
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "0")
+    assert cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"]) == cli.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert f"plan refuses: ValueError: {cli.ARM_WORKERS_KNOB}=0: configured 0 workers, at least 1 required" in out and "nothing was written under the run root" in out
+    assert not fresh.exists()
 
 
-def test_plan_refuses_a_survey_or_condition_the_gitlab_base_cannot_fly(scratch_tmp_root, monkeypatch, capsys, old_base_root):
-    # the GitLab base has no survey field and no condition flag: its default plan keeps the v1 digest with the inherent directional navigation, a regions pin or a non-neutral condition exits 3 naming what the base lacks, and an edit of a field its run config lacks is refused with the base's own text
+def test_plan_seals_workers_and_gives_each_livestream_worker_its_own_ports(scratch_tmp_root, monkeypatch, capsys):
+    # two workers plan on the portless default with the same argvs as one, while a livestream plan gives the two arms of a pair, which sit on different workers, the base and the strided ports, each argv judged by the real base validator; a stride that repeats a port is refused
+    from r2p_harness import arms
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "1")
+    _root, single = _plan_under(scratch_tmp_root / "one", monkeypatch, capsys)
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    _root, double = _plan_under(scratch_tmp_root / "two", monkeypatch, capsys)
+    assert double["knob_snapshot"][cli.ARM_WORKERS_KNOB] == 2 and double["scenario_digest"] == single["scenario_digest"] == V1_SCENARIO_DIGEST
+    portless = {}
+    monkeypatch.delenv(cli.ARM_WORKERS_KNOB)
+    for label, plan in (("one", single), ("two", double)):
+        with arms.plan_knobs(plan):
+            specs = [arms.launcher_argv(plan, plan["pairs"][0], arm, plan["settings"]) for arm in pairs.ARMS]
+        assert all(spec["stream_ports"] is None and spec["argv_sha256"] == spec["argv_sha256_planned"] for spec in specs)
+        # the attempt roots differ between the two plans, so the argvs are compared with each attempt root named by one token
+        portless[label] = [[item.replace(plan["attempt_root"], "<attempt>") for item in spec["argv"]] for spec in specs]
+    assert portless["two"] == portless["one"]
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    monkeypatch.setenv("R2P_LAUNCH_MODE", STREAMED_MODE)
+    monkeypatch.setenv("R2P_STREAM_PUBLIC_IP", "100.100.100.100")
+    _root, streamed = _plan_under(scratch_tmp_root / "streamed", monkeypatch, capsys)
+    assert arms.worker_assignment(streamed, 2) == {0: [streamed["pairs"][0]["arms"][0]["run_id"]], 1: [streamed["pairs"][0]["arms"][1]["run_id"]]}
+    monkeypatch.delenv("R2P_LAUNCH_MODE")
+    monkeypatch.delenv(cli.ARM_WORKERS_KNOB)
+    with arms.plan_knobs(streamed):
+        specs = [arms.launcher_argv(streamed, streamed["pairs"][0], arm, streamed["settings"]) for arm in pairs.ARMS]
+    assert [spec["worker_index"] for spec in specs] == [0, 1] and specs[0]["stream_ports"] != specs[1]["stream_ports"]
+    assert specs[1]["stream_ports"]["signal_port"] - specs[0]["stream_ports"]["signal_port"] == specs[1]["stream_ports"]["udp_port"] - specs[0]["stream_ports"]["udp_port"] > 0
+    assert all(spec["argv_sha256"] == spec["argv_sha256_planned"] for spec in specs)
+    assert "R2P_LAUNCH_MODE" not in os.environ and cli.ARM_WORKERS_KNOB not in os.environ
+    monkeypatch.setenv("R2P_LAUNCH_MODE", STREAMED_MODE)
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    monkeypatch.setenv("R2P_STREAM_PORT_STRIDE", "0")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=plan:argv" in out and "repeated ports [47998, 49100]" in out
+
+
+def test_plan_refuses_a_survey_or_condition_the_gitlab_base_cannot_fly(scratch_tmp_root, monkeypatch, capsys, old_base_root, factory_pin_drift, old_base_factory_root):
+    # the GitLab base has no survey field and no condition flag: its default plan keeps the v1 digest with the inherent directional navigation, or, while Group 2's live Factory differs from that base's pin, stops at identity naming each drifted Factory file; a regions pin or a non-neutral condition exits 3 naming what the base lacks, and an edit of a field its run config lacks is refused with the base's own text
     monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
-    _root, plan = _plan_under(scratch_tmp_root / "default", monkeypatch, capsys)
-    conditions = plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY]
-    assert plan["scenario_digest"] == V1_SCENARIO_DIGEST and conditions[base.SURVEY_MODE_FIELD]["route"] == base.SURVEY_ROUTE_INHERENT
-    assert base.condition_argv(conditions) == [] and plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] is None
+    drifted = factory_pin_drift(base.run_probe(old_base_root, "profile"), old_base_factory_root)
+    if drifted:
+        # historical lane: the base reads Group 2's live source, republished on 2026-10-25, so the harness names the pin it no longer matches instead of planning
+        out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+        assert f"scenario_digest={V1_SCENARIO_DIGEST}" in out and "planned_conditions survey_mode=directional route=inherent" in out
+        assert "plan refuses item=identity:pins" in out and all(f"{name}: " in out for name in drifted), drifted
+    else:
+        _root, plan = _plan_under(scratch_tmp_root / "default", monkeypatch, capsys)
+        conditions = plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY]
+        assert plan["scenario_digest"] == V1_SCENARIO_DIGEST and conditions[base.SURVEY_MODE_FIELD]["route"] == base.SURVEY_ROUTE_INHERENT
+        assert base.condition_argv(conditions) == [] and plan[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] is None
     monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert "plan refuses item=survey_mode" in out and "R2P_SURVEY_MODE='regions' needs the run-config field 'survey_mode'" in out
@@ -327,7 +390,7 @@ def test_plan_refuses_a_survey_or_condition_the_gitlab_base_cannot_fly(scratch_t
 
 
 def test_plan_pins_the_survey_mode_and_refuses_a_conflicting_edit(scratch_tmp_root, monkeypatch, capsys, base_root):
-    # the in-tree plan passes the directional pin by default and the plan prints what the base resolved; an R2P_CONFIG_SET edit of the survey field is refused before any probe, and R2P_SURVEY_MODE=regions joins the digest
+    # the in-tree plan passes the directional pin by default and the plan prints what the base resolved; an R2P_CONFIG_SET edit of the survey field is refused before any probe, and R2P_SURVEY_MODE=regions joins the digest while the base itself refuses the retired two-region planner at its apply stage
     _require_in_tree(base_root)
     _root, plan = _plan_under(scratch_tmp_root / "default", monkeypatch, capsys)
     assert pairs.CONFIG_SET_KEY not in plan["settings"] and plan["scenario_digest"] == V1_SCENARIO_DIGEST
@@ -336,10 +399,51 @@ def test_plan_pins_the_survey_mode_and_refuses_a_conflicting_edit(scratch_tmp_ro
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert """plan refuses: ValueError: scenario_settings: R2P_CONFIG_SET edit survey_mode="regions" conflicts with the survey pin R2P_SURVEY_MODE='directional'""" in out
     monkeypatch.delenv("R2P_CONFIG_SET")
-    monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
-    _root, regions = _plan_under(scratch_tmp_root / "regions", monkeypatch, capsys)
-    assert regions["settings"][pairs.SURVEY_MODE_KEY] == "regions" and regions["scenario_digest"] != V1_SCENARIO_DIGEST
-    assert regions[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY]["survey_mode"] == "regions"
+    monkeypatch.setenv("R2P_SURVEY_MODE", RETIRED_SURVEY)
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    digest = re.search(r"build_plan scenario_id=jwst_nominal scenario_digest=([0-9a-f]{16})", out).group(1)
+    assert digest != V1_SCENARIO_DIGEST and f"planned_conditions survey_mode={RETIRED_SURVEY} route=set" in out
+    assert "plan refuses item=dry_validation" in out and "at stage 'apply' (ValueError)" in out
+
+
+def test_plan_holds_every_run_config_dimension_to_its_pin(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # the in-tree base resolves every run-config dimension at its neutral pin by default; an R2P_CONFIG_SET edit of a dimension's own path plans with that value, names it non-neutral and changes the digest, an edit the base couples to another dimension is refused naming the departure until both are asked for, and the pair ids of the default scenario stay the v1 ones
+    _require_in_tree(base_root)
+    monkeypatch.setenv("R2P_CONFIG_SET", "close_up.trigger_step=1200")
+    _root, close_up = _plan_under(scratch_tmp_root / "close_up", monkeypatch, capsys)
+    block = close_up[pairs.BASE_KEY]
+    assert block[pairs.DIMENSIONS_KEY]["non_neutral"] == ["close_up_trigger_step"] and close_up["scenario_digest"] != V1_SCENARIO_DIGEST
+    entry = block[pairs.DIMENSIONS_KEY]["items"]["close_up_trigger_step"]
+    assert (entry["value"], entry["source"], entry["neutral"]) == (1200, base.DIMENSION_SOURCE_CONFIG_SET, -1) and block[pairs.DRY_VALIDATION_KEY][pairs.DIMENSIONS_KEY]["close_up_trigger_step"] == 1200
+    # the base turns capture.option to both when capture.semantic_gt alone is set, so that plan departs from the optionA pin the edit did not ask about
+    monkeypatch.setenv("R2P_CONFIG_SET", "capture.semantic_gt=true")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dry_validation" in out and "capture.option='both' detected against 'optionA', the neutral pin" in out
+    monkeypatch.setenv("R2P_CONFIG_SET", 'capture.option="both";capture.semantic_gt=true')
+    _root, both = _plan_under(scratch_tmp_root / "both", monkeypatch, capsys)
+    assert both[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]["non_neutral"] == ["capture_option", "capture_semantic_gt"]
+    assert {key: both[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY][pairs.DIMENSIONS_KEY][key] for key in ("capture_option", "capture_semantic_gt")} == {"capture_option": "both", "capture_semantic_gt": True}
+    # an edit that replaces a whole section holding a dimension is refused before any probe can judge it
+    monkeypatch.setenv("R2P_CONFIG_SET", 'close_up={"trigger_step": -1}')
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dimension:close_up_trigger_step" in out and "edit close_up.trigger_step itself" in out
+
+
+def test_plan_refuses_a_base_whose_default_departs_from_a_pin(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # a scratch copy of the real base whose run config defaults region history on is refused by doctor and plan naming the default against the neutral pin, and plans once R2P_CONFIG_SET asks for that value
+    copy = scratch_tmp_root / "base_copy" / base.IN_TREE_BASE_NAME
+    shutil.copytree(base_root.path, copy, symlinks=True, ignore=shutil.ignore_patterns(*base.TREE_SKIP_DIRS, *(f"*{suffix}" for suffix in base.TREE_SKIP_SUFFIXES)))
+    run_config = copy / "interface" / "run_config.py"
+    text = run_config.read_text(encoding="utf-8")
+    assert text.count(DEFAULT_REGION_HISTORY) == 1, DEFAULT_REGION_HISTORY
+    run_config.write_text(text.replace(DEFAULT_REGION_HISTORY, DEFAULT_REGION_HISTORY.replace("False", "True")), encoding="utf-8")
+    monkeypatch.setenv("R2P_BASE_ROOT", copy.as_posix())
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dimension:region_history_enabled" in out and f"the base at {copy.as_posix()} defaults region_history_enabled to True, detected against the neutral False the harness pins" in out
+    monkeypatch.setenv("R2P_CONFIG_SET", "region_history_enabled=true")
+    _root, asked = _plan_under(scratch_tmp_root / "asked", monkeypatch, capsys)
+    entry = asked[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]["items"]["region_history_enabled"]
+    assert (entry["value"], entry["source"], entry["base_default"]) == (True, base.DIMENSION_SOURCE_CONFIG_SET, True)
 
 
 def test_plan_module_entry_point_prints_attempt_root(scratch_tmp_root):
@@ -373,12 +477,18 @@ def test_doctor_passes_on_the_base_under_test(tmp_path, capsys, base_root):
     assert sum(report["counts"].values()) == len(report["items"])
 
 
-def test_doctor_passes_on_the_gitlab_base(tmp_path, capsys, monkeypatch, old_base_root):
-    # change plan W10: doctor exits 0 on the GitLab base, where the session, runtime inventory and optional pin are absent rather than failing
+def test_doctor_passes_on_the_gitlab_base(tmp_path, capsys, monkeypatch, old_base_root, factory_pin_drift, old_base_factory_root):
+    # change plan W10: doctor exits 0 on the GitLab base, where the session, runtime inventory and optional pin are absent rather than failing; while Group 2's live Factory differs from that base's pin, the one failing item is identity:pins naming each drifted file
     monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
     budget_s = knob_float("R2P_TEST_DOCTOR_BUDGET_S", 10.0)
+    drifted = factory_pin_drift(base.run_probe(old_base_root, "profile"), old_base_factory_root)
     rc, report, _out = _doctor(tmp_path, capsys)
-    assert rc == cli.EXIT_OK, [entry for entry in report["items"] if entry["status"] == "fail"]
+    failed = [entry for entry in report["items"] if entry["status"] == "fail"]
+    if drifted:
+        assert rc == cli.EXIT_DOCTOR_FAILED and [entry["item"] for entry in failed] == ["identity:pins"], failed
+        assert [line.split(":", 1)[0] for line in failed[0]["detected"]["mismatches"]] == drifted
+    else:
+        assert rc == cli.EXIT_OK, failed
     assert report["base_root_source"] == base.SOURCE_KNOB and report["elapsed_s"] <= budget_s
     items = _items(report)
     assert items["session_close"]["status"] == "absent" and items["runtime_assets"]["status"] == "absent"
@@ -486,42 +596,55 @@ def test_run_outside_slurm_via_module_entry_point(planned):
     assert "SLURM_JOB_ID is unset" in proc.stdout
 
 
-def test_run_refuses_invalid_launch_mode_before_writing_identity(planned, monkeypatch, capsys):
-    # an invalid R2P_LAUNCH_MODE is refused once through arms.launch_mode before identity.json or any job file exists
+def test_run_refuses_an_environment_launch_mode_other_than_the_planned_one(planned, monkeypatch, capsys):
+    # run takes R2P_LAUNCH_MODE from plan.json, so an environment that sets another value, a valid mode or not, is refused naming both before identity.json or any job file exists
     root = planned["root"]
-    monkeypatch.setenv("R2P_LAUNCH_MODE", "headless")
+    before = _tree_listing(root)
+    for value in ("headless", STREAMED_MODE):
+        monkeypatch.setenv("R2P_LAUNCH_MODE", value)
+        rc = cli.main(["run", "--attempt", root.as_posix()])
+        out = capsys.readouterr().out
+        assert rc == cli.EXIT_REFUSED
+        assert f"run refuses attempt={root}: plan_knobs refuses" in out and f"R2P_LAUNCH_MODE: the environment sets {value!r} but plan.json sealed {DEFAULT_MODE!r}" in out
+        assert "identity_document" not in out and _tree_listing(root) == before
+
+
+def test_run_takes_the_argv_knobs_from_a_real_plan(scratch_tmp_root, monkeypatch, capsys):
+    # a plan sealed in livestream runs with R2P_LAUNCH_MODE and every stream knob unset, the job environment default being viz_kit, because run takes them from plan.json and every argv digest matches the one the base validated; a set knob of the same value passes, another value is refused naming both, and the environment is restored afterwards
+    monkeypatch.setenv("R2P_LAUNCH_MODE", STREAMED_MODE)
+    monkeypatch.setenv("R2P_STREAM_PUBLIC_IP", "100.100.100.100")
+    root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    assert plan["knob_snapshot"]["R2P_LAUNCH_MODE"] == STREAMED_MODE and plan["knob_snapshot"]["R2P_STREAM_SIGNAL_PORT"] == 49100
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    monkeypatch.delenv("R2P_LAUNCH_MODE")
+    monkeypatch.delenv("R2P_STREAM_PUBLIC_IP")
     before = _tree_listing(root)
     rc = cli.main(["run", "--attempt", root.as_posix()])
     out = capsys.readouterr().out
-    assert rc == cli.EXIT_REFUSED
-    assert "R2P_LAUNCH_MODE='headless' is not one of" in out and "run refuses" in out
-    assert _tree_listing(root) == before
-
-
-def test_run_refuses_an_argv_the_base_did_not_validate(planned, monkeypatch, capsys):
-    # another valid launch mode builds another argv than the plan's dry validation judged, so run refuses before identity
-    root = planned["root"]
-    monkeypatch.setenv("R2P_LAUNCH_MODE", OTHER_STREAMED_MODE)
-    before = _tree_listing(root)
+    assert rc == cli.EXIT_REFUSED and "SLURM_JOB_ID is unset" in out
+    assert "run argv gate passed" in out and f"mode={STREAMED_MODE}" in out and "R2P_LAUNCH_MODE': 'livestream'" in out
+    assert "R2P_LAUNCH_MODE" not in os.environ and "R2P_STREAM_PUBLIC_IP" not in os.environ and _tree_listing(root) == before
+    monkeypatch.setenv("R2P_LAUNCH_MODE", STREAMED_MODE)
+    assert cli.main(["run", "--attempt", root.as_posix()]) == cli.EXIT_REFUSED and "run argv gate passed" in capsys.readouterr().out
+    monkeypatch.setenv("R2P_STREAM_SIGNAL_PORT", OTHER_SIGNAL_PORT)
     rc = cli.main(["run", "--attempt", root.as_posix()])
     out = capsys.readouterr().out
-    assert rc == cli.EXIT_REFUSED
-    assert "launcher_argv refuses" in out and "argv_sha256 detected" in out and "R2P_LAUNCH_MODE='livestream'" in out
-    assert "identity_document" not in out and _tree_listing(root) == before
+    assert rc == cli.EXIT_REFUSED and f"R2P_STREAM_SIGNAL_PORT: the environment sets {OTHER_SIGNAL_PORT!r} but plan.json sealed 49100" in out
+    assert "run argv gate passed" not in out and _tree_listing(root) == before
 
 
-def test_run_refuses_an_arm_worker_count_other_than_one(planned, monkeypatch, capsys):
-    # a worker count above one is refused with configured against supported and the named constraint, and zero or a non-integer with exit 3 and no traceback, before any file is written
+def test_run_refuses_a_worker_count_other_than_the_planned_one(planned, monkeypatch, capsys):
+    # the worker count is sealed by plan.json: another count, zero or a non-integer is refused with exit 3 and no traceback before any file is written
     root = planned["root"]
     before = _tree_listing(root)
-    for value, expected in (("2", f"configured 2 workers, supported 1 in version one; {cli.ARM_WORKERS_CONSTRAINT}"), ("0", "configured 0 workers, at least 1 required"), ("two", "does not cast to int")):
+    for value, expected in (("2", "R2P_ARM_WORKERS: the environment sets '2' but plan.json sealed 1"), ("0", "R2P_ARM_WORKERS: the environment sets '0' but plan.json sealed 1"), ("two", "does not cast to int")):
         monkeypatch.setenv(cli.ARM_WORKERS_KNOB, value)
         rc = cli.main(["run", "--attempt", root.as_posix()])
         out = capsys.readouterr().out
         assert rc == cli.EXIT_REFUSED, out[-2000:]
         assert f"run refuses attempt={root}: " in out and expected in out and "nothing was written" in out
         assert _tree_listing(root) == before
-    assert "R2P_STREAM_SIGNAL_PORT" in cli.ARM_WORKERS_CONSTRAINT
+    assert "R2P_STREAM_PORT_STRIDE" in cli.ARM_WORKERS_CODE_PATH
 
 
 def test_run_refuses_base_drift_and_a_moved_base_root(scratch_tmp_root, monkeypatch, capsys, base_root):
@@ -629,7 +752,10 @@ def test_plan_snapshot_records_every_deferred_knob_at_its_reader_default(planned
     # change plan section 8: plan.json records each knob; the ones read only by run, collect or the job script carry the default their reader applies, and only the base pass-through names stay raw
     snapshot = planned["plan"]["knob_snapshot"]
     assert set(snapshot) == set(cli.PLAN_KNOBS) and set(cli.deferred_knobs()) <= set(cli.PLAN_KNOBS)
-    assert {name for name, value in snapshot.items() if value is None} <= set(base.BASE_READ_ENV), snapshot
+    # the stream knobs shape no argv of a portless launch mode, so such a plan leaves them unread and run leaves them to the environment
+    from r2p_harness import arms
+    unread = set(base.BASE_READ_ENV) | (set() if snapshot["R2P_LAUNCH_MODE"] in arms.PORT_MODES else set(arms.STREAM_KNOBS))
+    assert {name for name, value in snapshot.items() if value is None} <= unread, snapshot
     package = Path(cli.__file__).resolve().parent
     for name, module in DEFERRED_KNOB_READERS.items():
         defaults = set(re.findall(rf'knob_\w+\("{name}",\s*([^)]+?)\)', (package / module).read_text(encoding="utf-8")))
@@ -700,12 +826,10 @@ def test_harness_repo_is_the_package_repository(monkeypatch):
 
 
 def test_arm_workers_knob(monkeypatch):
-    # the knob defaults to one and refuses more with configured against supported and the constraint, and zero with configured against the minimum, for the caller to report
+    # the knob defaults to one, accepts more, and refuses zero with configured against the minimum, for the caller to report
     assert cli.arm_workers_knob() == 1
     monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "3")
-    with pytest.raises(ValueError) as exc:
-        cli.arm_workers_knob()
-    assert str(exc.value) == f"{cli.ARM_WORKERS_KNOB}=3: configured 3 workers, supported 1 in version one; {cli.ARM_WORKERS_CONSTRAINT}"
+    assert cli.arm_workers_knob() == 3
     monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "0")
     with pytest.raises(ValueError, match="configured 0 workers, at least 1 required"):
         cli.arm_workers_knob()
@@ -918,7 +1042,11 @@ def test_build_run_receipt_with_real_sampler(gpu_sampler_txt, planned, monkeypat
     assert receipt["sampler_path"] == f"job/{cli.SAMPLER_FILE}" and receipt["probe_path"] is None and receipt["probe_samples_path"] is None
     assert receipt["gpu_summary"]["path"] == f"job/{cli.SAMPLER_FILE}"
     assert receipt["workers_requested"] is None and receipt["workers_effective"] == 0 and receipt["run_summary_path"] is None
-    assert receipt["workers_constraint"] == cli.ARM_WORKERS_CONSTRAINT and receipt["max_rss_source"].startswith("no sacct step row")
+    assert receipt["workers_code_path"] == cli.ARM_WORKERS_CODE_PATH and receipt["max_rss_source"].startswith("no sacct step row")
+    # a never-run attempt holds no ECC snapshot, so the receipt names the missing job snapshots and counts no clean arm
+    ecc = receipt["ecc"]
+    assert ecc["arms_clean"] == 0 and ecc["arms_without_snapshots"] == [entry["run_id"] for entry in receipt["arms"]]
+    assert len(ecc["problems"]) == len(ecc["job"]["problems"]) == 2 and all("so the run cannot claim clean memory" in problem for problem in ecc["problems"])
     assert [(entry["pair_id"], entry["arm"]) for entry in receipt["arms"]] == [(plan["pairs"][0]["pair_id"], arm) for arm in pairs.ARMS]
     for entry in receipt["arms"]:
         assert entry["accepted"] is False and entry["gpu_peak_process_mib"] is None and entry["wall_s"] is None and entry["lifecycle"] is None
@@ -961,7 +1089,8 @@ def test_pair_manifest_row_from_the_real_v11_run(scratch_tmp_root, monkeypatch, 
     assert row["base_root_source"] == base.SOURCE_IN_TREE and row["base_tree_sha256"] == block["tree_sha256"] and row["base_profile_digest"] == block["profile_digest"]
     for column in cli.MANIFEST_COLUMNS:
         assert row[column] == base.manifest_field(manifest, column, ""), column
-    assert row["continuous"] is True and row["simulation_device"] == plan["settings"]["device"] and row["survey_mode"] == IN_TREE_SURVEY_DEFAULT
+    assert row["continuous"] is True and row["simulation_device"] == plan["settings"]["device"] and row["survey_mode"] == V11_FLOWN_SURVEY
+    assert {key: row[key] for key in base.DIMENSION_KEYS} == base.DIMENSION_NEUTRAL
     # the probe arm flew the base default, so the row shows it beside the directional pin a version 1.2 plan records
     assert row[cli.SURVEY_PLANNED_COLUMN] == PINNED_SURVEY and {key: row[key] for key in base.CONDITION_KEYS} == {key: "" if value is None else value for key, value in base.CONDITION_NEUTRAL.items()}
     assert row["factory_root_effective"] == block[pairs.DRY_VALIDATION_KEY]["factory_root_effective"]
@@ -972,6 +1101,140 @@ def test_pair_manifest_row_from_the_real_v11_run(scratch_tmp_root, monkeypatch, 
     assert all(row[column] == summary[column] for column in cli.IDENTITY_SUMMARY_COLUMNS)
     with pytest.raises(ValueError, match="no inputs block"):
         cli.pair_manifest_row(plan, pair, arm, {}, None, status, manifest, {}, None, digests, conditions)
+
+
+def test_two_worker_attempt_of_job_26431_ran_its_arms_on_their_workers_with_clean_memory(v13_workers_attempt, capsys):
+    # the first two-worker run placed each arm on its planned worker under the plan's sealed viz_kit mode, every ECC snapshot of the job and of both arms reads clean and the sampler heartbeats carry the counts; the receipts overlap while the capture windows do not, because the second Kit process waited for the first to exit, which workers_capturing records against workers_effective
+    from r2p_harness import arms
+    root = v13_workers_attempt
+    plan = cli.load_attempt(root)
+    summary = json.loads((root / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))
+    job_id = summary["slurm_job_id"]
+    assert plan["knob_snapshot"]["R2P_LAUNCH_MODE"] == DEFAULT_MODE and plan["knob_snapshot"][cli.ARM_WORKERS_KNOB] == summary["workers_requested"] == summary["workers_started"] == 2
+    assignment = arms.worker_assignment(plan, 2)
+    assert summary["worker_assignment"] == {str(index): run_ids for index, run_ids in assignment.items()}
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            receipt = arms.load_receipt(Path(arm["arm_root"]))
+            assert receipt["accepted"] is True and receipt["slurm_job_id"] == job_id and receipt["stream_ports"] is None
+            assert arm["run_id"] in assignment[receipt["worker_index"]] and receipt["ecc"]["problems"] == [] and receipt["ecc"]["counts"]["clean"] is True
+    assert summary["ecc"]["problems"] == [] and validate.ecc_attempt_problems(root, plan) == []
+    assert cli.concurrent_arms_from_receipts(plan, arms, job_id) == summary["workers_effective"] == 2
+    assert cli.concurrent_captures_from_frames(plan, arms, job_id) == 1
+    samples = slurm.summarize_samples(root / cli.JOB_DIR / cli.SAMPLER_FILE)
+    assert samples["ecc_heartbeat_rows"] == samples["stamp_count"] > 0 and samples["ecc_uncorrected_max"] == samples["ecc_uncorrected_first"] == 0
+    report = json.loads((root / cli.EXPORTS_DIR / cli.VALIDATION_FILE).read_text(encoding="utf-8"))
+    by_name = {check["name"]: check for check in report["checks"]}
+    assert report["overall"] == "pass" and by_name["clean_memory"]["status"] == "pass" and " problems=0" in by_name["clean_memory"]["details"]
+    divergence = records.read_csv_rows(root / cli.EXPORTS_DIR / "divergence.csv")
+    assert all(row["telemetry_sha256_a"] == row["telemetry_sha256_b"] for row in divergence)
+    # run_summary.json of this run predates workers_capturing, so the receipt counts it from the arms' frames as it counts workers_effective
+    assert "workers_capturing" not in summary
+    receipt = json.loads((root / cli.EXPORTS_DIR / cli.RUN_RECEIPT_FILE).read_text(encoding="utf-8"))
+    assert receipt["workers_effective"] == 2 and receipt["workers_capturing"] == 1
+
+
+def test_two_workers_of_job_26433_captured_at_once_and_pass_all_ten_checks(v13_concurrent_attempt):
+    # the second two-worker run flew 2400 steps per arm with both arms capturing at once, so the capture windows overlap as the receipts do, every check passes and the grant held both arms' peak
+    from r2p_harness import arms
+    root = v13_concurrent_attempt
+    plan = cli.load_attempt(root)
+    summary = json.loads((root / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))
+    assert plan["knob_snapshot"][cli.ARM_WORKERS_KNOB] == summary["workers_requested"] == 2 and summary["interrupted"] is None
+    assert summary["workers_effective"] == summary["workers_capturing"] == cli.concurrent_captures_from_frames(plan, arms, summary["slurm_job_id"]) == 2
+    receipt = json.loads((root / cli.EXPORTS_DIR / cli.RUN_RECEIPT_FILE).read_text(encoding="utf-8"))
+    assert receipt["workers_capturing"] == 2 and all(entry["accepted"] is True for entry in receipt["arms"])
+    report = json.loads((root / cli.EXPORTS_DIR / cli.VALIDATION_FILE).read_text(encoding="utf-8"))
+    assert [check["name"] for check in report["checks"]] == list(validate.CHECK_NAMES) and report["overall"] == "pass"
+    job = json.loads((root / cli.JOB_DIR / cli.JOB_IDENTITY_FILE).read_text(encoding="utf-8"))
+    assert arms.check_worker_budget(2, job["budget_mib"])["need_mib"] <= job["budget_mib"]
+
+
+def test_interrupted_two_worker_run_ends_both_launchers_with_rejecting_receipts(v13_interrupt_attempts):
+    # SIGINT reached only the main thread of cli run, which set the stop event; each worker ended its own live launcher, wrote a rejecting receipt naming ArmInterrupted, and the run still wrote its end ECC snapshot and summary before exiting on the interrupt
+    root = v13_interrupt_attempts["workers2"]
+    summary = json.loads((root / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))
+    assert summary["interrupted"].startswith("KeyboardInterrupt") and summary["arms_failed"] == 2 and summary["arms_accepted"] == 0
+    assert (root / cli.JOB_DIR / cli.ECC_END_FILE).is_file() and summary["ecc"]["problems"] == []
+    plan = cli.load_attempt(root)
+    from r2p_harness import arms
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            receipt = arms.load_receipt(Path(arm["arm_root"]))
+            assert receipt["accepted"] is False and receipt["lifecycle"] == arms.LIFECYCLE_TERMINATED and receipt["terminated"] is True
+            assert receipt["supervision_error"].startswith("ArmInterrupted: cli run was interrupted") and receipt["termination"]["signals"][0] == "SIGTERM"
+            assert receipt["ecc"]["after"] is not None and receipt["ecc"]["problems"] == []
+    log = (root / "interrupt_probe" / "cli_run.log").read_text(encoding="utf-8")
+    assert "run stopping workers=2" in log and log.count("arm abandoned ") == 2
+
+
+def test_interrupted_one_worker_run_ends_its_launcher_and_starts_no_further_arm(v13_interrupt_attempts):
+    # on the main-thread path KeyboardInterrupt ends the flying launcher through run_arm, the second arm never starts, and the summary counts the interrupted arm as failed
+    root = v13_interrupt_attempts["workers1"]
+    summary = json.loads((root / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))
+    assert summary["interrupted"].startswith("KeyboardInterrupt") and summary["workers_requested"] == 1 and summary["arms_failed"] == 1
+    plan = cli.load_attempt(root)
+    from r2p_harness import arms
+    receipts = [arms.load_receipt(Path(arm["arm_root"])) for pair in plan["pairs"] for arm in pair["arms"]]
+    flown = [receipt for receipt in receipts if receipt is not None]
+    assert len(flown) == 1 and flown[0]["accepted"] is False and flown[0]["supervision_error"].startswith("KeyboardInterrupt") and flown[0]["lifecycle"] == arms.LIFECYCLE_TERMINATED
+
+
+def test_capture_overlap_of_an_arm_cut_mid_append_is_unknown_not_a_crash(v13_workers_attempt, tmp_path):
+    # an arm killed while appending leaves a truncated last frames.jsonl line; the overlap count reports unknown so cli run still writes its summary
+    import copy
+    from r2p_harness import arms
+    plan = copy.deepcopy(cli.load_attempt(v13_workers_attempt))
+    job_id = json.loads((v13_workers_attempt / cli.JOB_DIR / cli.RUN_SUMMARY_FILE).read_text(encoding="utf-8"))["slurm_job_id"]
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            source = Path(arm["arm_root"])
+            target = tmp_path / pair["pair_id"] / arm["arm"]
+            metrics = source / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR
+            shutil.copytree(metrics, target / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR, ignore=shutil.ignore_patterns("*.csv", "*.sqlite", "telemetry.jsonl"))
+            shutil.copyfile(source / arms.RECEIPT_NAME, target / arms.RECEIPT_NAME)
+            arm["arm_root"] = target.as_posix()
+    assert cli.concurrent_captures_from_frames(plan, arms, job_id) == 1
+    frames = next(tmp_path.rglob("frames.jsonl"))
+    text = frames.read_text(encoding="utf-8")
+    frames.write_text(text[: len(text) - len(text.splitlines()[-1]) // 2 - 1], encoding="utf-8")
+    assert cli.concurrent_captures_from_frames(plan, arms, job_id) is None
+
+
+def test_plan_knobs_leave_the_stream_knobs_of_a_portless_plan_to_the_environment(scratch_tmp_root, monkeypatch, capsys):
+    # a viz_kit plan made while a stream knob was set seals a value for it (the raw text, or the value an earlier reader in this process resolved), which shaped no argv, so a run whose environment sets another value is not refused and keeps its own value
+    from r2p_harness import arms
+    monkeypatch.setenv("R2P_STREAM_SIGNAL_PORT", PLAN_TIME_SIGNAL_PORT)
+    _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    sealed = plan["knob_snapshot"]["R2P_STREAM_SIGNAL_PORT"]
+    assert plan["knob_snapshot"]["R2P_LAUNCH_MODE"] == DEFAULT_MODE and sealed is not None and str(sealed) != OTHER_SIGNAL_PORT
+    monkeypatch.setenv("R2P_STREAM_SIGNAL_PORT", OTHER_SIGNAL_PORT)
+    with arms.plan_knobs(plan) as adopted:
+        assert adopted["R2P_STREAM_SIGNAL_PORT"]["planned"] is None and os.environ["R2P_STREAM_SIGNAL_PORT"] == OTHER_SIGNAL_PORT
+        specs = [arms.launcher_argv(plan, plan["pairs"][0], arm, plan["settings"]) for arm in pairs.ARMS]
+    assert all(spec["argv_sha256"] == spec["argv_sha256_planned"] for spec in specs)
+
+
+def test_plan_refuses_workers_whose_serialized_wait_passes_the_stall_window(scratch_tmp_root, monkeypatch, capsys):
+    # two workers on G3-09 length arms would leave a waiting arm silent past the stall window if they serialize as in job 26431, so plan refuses with both values named; one worker plans
+    monkeypatch.setenv("R2P_MAX_STEPS", LONG_ARM_STEPS)
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "2")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert f"plan refuses: ValueError: {cli.ARM_WORKERS_KNOB}=2 refused: in job 26431" in out and "against the configured stall window R2P_STALL_WINDOW_S=900.0" in out
+    monkeypatch.setenv(cli.ARM_WORKERS_KNOB, "1")
+    _root, plan = _plan_under(scratch_tmp_root, monkeypatch, capsys)
+    assert plan["settings"]["max_steps"] == int(LONG_ARM_STEPS) and plan["knob_snapshot"]["R2P_ARM_WALL_S_PER_STEP"] == 0.236
+
+
+def test_worker_budget_holds_workers_to_the_grant_of_job_26431(v13_workers_attempt):
+    # the 12-slice grant of job 26431 holds two arms at the measured peak and refuses four, naming detected against configured
+    from r2p_harness import arms
+    job = json.loads((v13_workers_attempt / cli.JOB_DIR / cli.JOB_IDENTITY_FILE).read_text(encoding="utf-8"))
+    peaks = [entry["gpu_peak_process_mib"] for entry in json.loads((v13_workers_attempt / cli.EXPORTS_DIR / cli.RUN_RECEIPT_FILE).read_text(encoding="utf-8"))["arms"]]
+    assert len(peaks) == 2 and arms.arm_peak_mib() == max(peaks)
+    assert arms.check_worker_budget(2, job["budget_mib"])["need_mib"] == 2 * arms.arm_peak_mib()
+    with pytest.raises(ValueError, match=rf"R2P_ARM_WORKERS=4 refused: 4 arms at {arms.arm_peak_mib()} MiB each \(R2P_ARM_PEAK_MIB\) need detected {4 * arms.arm_peak_mib()} MiB against the grant's configured budget_mib {job['budget_mib']}"):
+        arms.check_worker_budget(4, job["budget_mib"])
 
 
 def test_read_json_helpers(tmp_path, capsys):

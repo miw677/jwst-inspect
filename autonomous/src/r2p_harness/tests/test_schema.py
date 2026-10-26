@@ -37,6 +37,11 @@ PAIR_MANIFEST_V2_COLUMNS = [
 PAIR_MANIFEST_V12_COLUMNS = [
     "survey_mode_planned", "observation_delay_steps", "command_delay_steps", "relative_motion", "cw_mean_motion_radps", "cw_orbit_period_s", "published_thrusters",
 ]
+# version 1.3 appends the planned value of every run-config dimension of the plan base block
+PAIR_MANIFEST_V13_COLUMNS = [
+    "capture_option", "capture_semantic_gt", "capture_archive", "inspection_mode", "region_history_enabled", "close_up_trigger_step", "solar_dynamics",
+    "scripted_standoff_hold_band_m", "scripted_pointing_rate_feedforward", "scripted_velocity_deadband_mps", "scripted_attitude_deadband_deg", "scripted_angular_rate_deadband_radps",
+]
 
 
 def _metrics(attempt: Path, pair: str, arm: str) -> Path:
@@ -124,8 +129,8 @@ def _plan_v2(pid: str = "0" * 16) -> dict:
             "contract_version": "r2p-base-contract-v1", "root": "/x/jwst_code", "root_source": "in_tree", "tree_sha256": HEX64, "tree_files": 1,
             "git": {}, "interpreter": "/x/python", "profile_file": "base_profile.json", "profile_digest": "c" * 16, "seed_range": [0, 2147483647],
             "session_close_supported": True, "storage_dir_name": "group2_capture", "save_intervals": {}, "optional_pins": ["--no-u2-handoff"],
-            "survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": [], "conditions": {},
-            "dry_validation": {"config_schema": "jwst-run-config-v8", "stream": True, "capture_enabled": True, "factory_root_effective": "/x/generation", "survey_mode": "regions", "inspection_target": "whole", "continuous": True, "u2_handoff": False, "config_sha256": HEX64, "arms": []},
+            "survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": [], "dimension_defaults": {}, "conditions": {}, "dimensions": {},
+            "dry_validation": {"config_schema": "jwst-run-config-v8", "stream": True, "capture_enabled": True, "factory_root_effective": "/x/generation", "survey_mode": "regions", "inspection_target": "whole", "continuous": True, "u2_handoff": False, "dimensions": {}, "config_sha256": HEX64, "arms": []},
         },
         "pairs": [{"pair_id": pid, "pair_index": 0, "launcher_seed": 1, "seeds": {}, "seed_records": [], "arms": [
             {"arm": "rasterized", "renderer_code_name": "RealTimePathTracing", "run_id": f"{pid}_rasterized", "arm_root": "/x/r2p_x/pairs/0/rasterized"},
@@ -227,8 +232,8 @@ def test_pair_manifest_and_frame_records_extend_the_real_v1_exports():
     manifest = schema.columns("pair_manifest")
     v1_manifest = _header(V1_ATTEMPT / "exports" / "pair_manifest.csv")
     assert manifest[:len(v1_manifest)] == v1_manifest
-    assert manifest[len(v1_manifest):] == PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS
-    assert PAIR_MANIFEST_V12_COLUMNS[1:] == list(base.CONDITION_KEYS)
+    assert manifest[len(v1_manifest):] == PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS
+    assert PAIR_MANIFEST_V12_COLUMNS[1:] == list(base.CONDITION_KEYS) and PAIR_MANIFEST_V13_COLUMNS == list(base.DIMENSION_KEYS)
     frame = schema.columns("frame_records")
     v1_frame = _header(V1_ATTEMPT / "exports" / "frame_records.csv")
     assert frame[:len(v1_frame)] == v1_frame
@@ -506,10 +511,11 @@ def test_pair_manifest_v2_columns_and_real_v1_rows():
     rows = _rows(V1_ATTEMPT / "exports" / "pair_manifest.csv")
     with pytest.raises(ValueError, match="missing column 'base_root_source'"):
         schema.validate_table("pair_manifest", rows)
-    lifted = [dict(row, **{column: "" for column in PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS}) for row in rows]
+    lifted = [dict(row, **{column: "" for column in PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS}) for row in rows]
     assert schema.validate_table("pair_manifest", lifted) == len(rows)
     filled = dict(lifted[0], base_root_source="in_tree", base_tree_sha256=HEX64, base_profile_digest="c" * 16, config_schema="jwst-run-config-v8", continuous=True, telemetry_header_sha256=HEX64, episode_header_sha256=HEX64, effective_conditions_sha256=HEX64, runtime_assets_manifest_sha256=HEX64, lifecycle="session_closed_by_harness", control_ownership="automatic",
-                  survey_mode_planned="directional", observation_delay_steps=0, command_delay_steps="5", relative_motion="cw", cw_mean_motion_radps="", cw_orbit_period_s="5554.0", published_thrusters=False)
+                  survey_mode_planned="directional", observation_delay_steps=0, command_delay_steps="5", relative_motion="cw", cw_mean_motion_radps="", cw_orbit_period_s="5554.0", published_thrusters=False,
+                  **{key: value for key, value in base.DIMENSION_NEUTRAL.items()})
     assert schema.validate_table("pair_manifest", [filled]) == 1
     for lifecycle in schema.enum_values("lifecycle"):
         assert schema.validate_table("pair_manifest", [dict(filled, lifecycle=lifecycle)]) == 1
@@ -560,12 +566,12 @@ def test_validate_document_plan_shape():
         del bad[key]
         with pytest.raises(ValueError, match=f"missing required key '{key}'"):
             schema.validate_document("plan", bad)
-    for key in ("dry_validation", "storage_dir_name", "session_close_supported", "tree_sha256", "conditions", "survey_mode_offered", "condition_flags_offered"):
+    for key in ("dry_validation", "storage_dir_name", "session_close_supported", "tree_sha256", "conditions", "survey_mode_offered", "condition_flags_offered", "dimension_defaults", "dimensions"):
         bad = json.loads(json.dumps(plan))
         del bad["base"][key]
         with pytest.raises(ValueError, match=f"base\\[0\\] missing required key '{key}'"):
             schema.validate_document("plan", bad)
-    for key in ("arms", "capture_enabled", "factory_root_effective"):
+    for key in ("arms", "capture_enabled", "factory_root_effective", "dimensions"):
         bad = json.loads(json.dumps(plan))
         del bad["base"]["dry_validation"][key]
         with pytest.raises(ValueError, match=f"base.dry_validation\\[0\\] missing required key '{key}'"):
@@ -672,9 +678,9 @@ def test_validate_document_run_receipt_lifecycle_and_unknown():
 
 
 def test_real_v1_run_receipt_keeps_its_shape():
-    # the run receipt is unchanged apart from the optional lifecycle, so the real v1 receipt still validates
+    # the run receipt keeps its required keys and gains the optional lifecycle, worker and ECC fields, so the real v1 receipt still validates
     receipt = _json(V1_ATTEMPT / "exports" / "run_receipt.json")
-    assert all("lifecycle" not in arm for arm in receipt["arms"])
+    assert all("lifecycle" not in arm for arm in receipt["arms"]) and "ecc" not in receipt
     assert schema.validate_document("run_receipt", receipt) is receipt
 
 

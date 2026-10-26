@@ -19,7 +19,7 @@ from pathlib import Path
 from r2p_harness.knobs import knob_float, knob_int, knob_str
 
 BASE_CONTRACT_VERSION = "r2p-base-contract-v1"
-# evidence labels: O is the GitLab base e62cbf7 that v1 flew, N the GitTemu in-tree base v1.1 was proven on, G the in-tree base of GitLab main 1093fe5 that v1.2 drives
+# evidence labels: O is the GitLab base e62cbf7 that v1 flew, N the GitTemu in-tree base v1.1 was proven on, G the in-tree base of GitLab main, 1093fe5 for the facts v1.2 added and 409842c for the run-config dimensions v1.3 added
 # r2p_harness -> src: the directory that holds both the harness package and the in-tree base
 HARNESS_SRC = Path(__file__).resolve().parents[1]
 IN_TREE_BASE_NAME = "jwst_code"
@@ -142,6 +142,27 @@ CONDITION_MISSION_CHECKS = {
     "relative_motion": (("mission", "relative_motion_model"), "equal"),
     "published_thrusters": (("mission", "thruster_model"), "present"),
 }
+# G interface/run_config.py:552,553,557,560,565 and autonomous/environment/definitions.py:474-476,482-483, absent on O except capture.archive (O interface/dashboard/dashboard_config.py:306): the run-config fields that change the capture layout or the flight behaviour and stay off in the team gate, as (key, dotted config path, neutral value); the harness passes none of them, holds the resolved config to the neutral value or to an R2P_CONFIG_SET edit of that exact path, and a base whose run config lacks a path flies its inherent neutral behaviour
+CONFIG_DIMENSIONS = (
+    ("capture_option", "capture.option", "optionA"),
+    ("capture_semantic_gt", "capture.semantic_gt", False),
+    ("capture_archive", "capture.archive", True),
+    ("inspection_mode", "inspection_mode", "total_nbv"),
+    ("region_history_enabled", "region_history_enabled", False),
+    ("close_up_trigger_step", "close_up.trigger_step", -1),
+    ("solar_dynamics", "solar_dynamics", False),
+    ("scripted_standoff_hold_band_m", "scripted.standoff_hold_band_m", 0.0),
+    ("scripted_pointing_rate_feedforward", "scripted.pointing_rate_feedforward", 0.0),
+    ("scripted_velocity_deadband_mps", "scripted.velocity_deadband_mps", 0.0),
+    ("scripted_attitude_deadband_deg", "scripted.attitude_deadband_deg", 0.0),
+    ("scripted_angular_rate_deadband_radps", "scripted.angular_rate_deadband_radps", 0.0),
+)
+DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
+DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
+DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}
+# where a planned dimension value comes from: the neutral pin, or the member's R2P_CONFIG_SET edit of that exact path
+DIMENSION_SOURCE_NEUTRAL = "neutral"
+DIMENSION_SOURCE_CONFIG_SET = "config_set"
 # the verdicts of a recorded condition field: matched, differs, not_recorded for an item the arm did not pass and the base did not write, missing for an item the arm passed that the manifest does not record; differs and missing fail an arm
 CONDITION_NOT_RECORDED = "not_recorded"
 CONDITION_MATCHED = "matched"
@@ -654,6 +675,7 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
     baseline = profile.get("asset_baseline")
     add(Finding("asset_baseline", "pass" if baseline else _optional_status("asset_baseline", failed_imports), (baseline or {}).get("baseline"), "optional asset baseline", (baseline or {}).get("lock_path", failed_imports.get("asset_baseline", f"base without {ROLES['asset_baseline']['modules'][0]}"))))
     findings.extend(condition_findings(profile, settings))
+    findings.extend(dimension_findings(profile, settings))
     failed = [finding.item for finding in findings if finding.status == "fail"]
     print(f"check_profile base_root={profile.get('base_root')} launch_mode={launch_mode} findings={len(findings)} failed={len(failed)} first_failed={failed[:5]}", flush=True)
     return findings
@@ -1059,7 +1081,7 @@ def harness_header(header, roles: dict, reserved=()) -> list[str]:
 
 
 def condition_capabilities(profile: dict) -> dict:
-    """We read from a probe profile whether the base's run-config defaults carry the survey field, which survey mode they default to and which condition flags its parser offers, the facts the plan base block records."""
+    """We read from a probe profile whether the base's run-config defaults carry the survey field, which survey mode they default to, which condition flags its parser offers and what each run-config dimension defaults to, the facts the plan base block records."""
     defaults = profile.get(RUN_CONFIG_DEFAULTS_SECTION)
     if not isinstance(defaults, dict) or not isinstance(defaults.get("fields"), list):
         raise ValueError(f"profile of {profile.get('base_root')} has no {RUN_CONFIG_DEFAULTS_SECTION} section with the run-config default fields; detected {defaults!r}; the probe reads them through {ROLES['run_config']['defaults_call']}() of the run_config role")
@@ -1070,6 +1092,7 @@ def condition_capabilities(profile: dict) -> dict:
         "survey_mode_offered": survey_offered,
         "survey_mode_base_default": defaults.get(SURVEY_MODE_FIELD) if survey_offered else None,
         "condition_flags_offered": offered,
+        "dimension_defaults": defaults.get("dimensions"),
     }
 
 
@@ -1096,6 +1119,70 @@ def resolve_conditions(capabilities: dict, survey_mode: str, values: dict, root)
             problems[key] = f"R2P_{key.upper()}={value!r} differs from the neutral {neutral!r} and needs the launcher flag {flag}, which the base at {root} does not offer; a neutral value is omitted on such a base, any other value is refused because the base would fly without it"
     record = {SURVEY_MODE_FIELD: survey, "flags": flags, "non_neutral": [key for key in CONDITION_KEYS if flags[key]["value"] != flags[key]["neutral"]]}
     return record, problems
+
+
+def dimension_defaults(config) -> dict:
+    """We read the value every CONFIG_DIMENSIONS path holds in a run-config document, the base's own defaults in the probe, as offered with its value or not offered."""
+    out = {}
+    for key, path, _neutral in CONFIG_DIMENSIONS:
+        present, value = dimension_value(config, path)
+        out[key] = {"offered": present, "value": value}
+    return out
+
+
+def dimension_value(config, path: str) -> tuple[bool, object]:
+    """We read the dotted PATH of a resolved run-config document and say whether it is present, with its value or None."""
+    value = _get_path(config if isinstance(config, dict) else {}, tuple(path.split(".")), _ABSENT)
+    return (False, None) if value is _ABSENT else (True, value)
+
+
+def resolve_dimensions(defaults, edits, root) -> tuple[dict, dict[str, str]]:
+    """We derive the value every arm must fly for each CONFIG_DIMENSIONS field from the base DEFAULTS the probe read and the R2P_CONFIG_SET EDITS, the neutral pin unless an edit names that exact path, returning the record and one named problem per field the base at ROOT cannot fly as planned."""
+    problems: dict[str, str] = {}
+    if not isinstance(defaults, dict):
+        raise ValueError(f"the base at {root} reports no run-config dimension defaults, detected {defaults!r}; the probe reads them from {ROLES['run_config']['defaults_call']}() of the run_config role")
+    by_field = {str(field): value for field, value in (edits or [])}
+    items = {}
+    for key, path, neutral in CONFIG_DIMENSIONS:
+        found = defaults.get(key) or {}
+        offered = found.get("offered") is True
+        parents = sorted(field for field in by_field if path.startswith(f"{field}."))
+        edited = path in by_field
+        value = by_field[path] if edited else neutral
+        items[key] = {"path": path, "neutral": neutral, "value": value, "source": DIMENSION_SOURCE_CONFIG_SET if edited else DIMENSION_SOURCE_NEUTRAL, "offered": offered, "base_default": found.get("value") if offered else None}
+        if parents:
+            problems[key] = f"R2P_CONFIG_SET edits {parents}, which replaces the section holding {path}; edit {path} itself so the plan can hold the resolved config to the value asked for"
+        elif edited and not offered:
+            problems[key] = f"R2P_CONFIG_SET edits {path}={value!r}, a field the run config of the base at {root} does not offer, so that base flies its inherent neutral behaviour only"
+        elif offered and not edited and found.get("value") != neutral:
+            problems[key] = f"the base at {root} defaults {path} to {found.get('value')!r}, detected against the neutral {neutral!r} the harness pins; ask for that value through R2P_CONFIG_SET='{path}={json.dumps(found.get('value'))}' so the scenario names it, or restore the base default"
+    record = {"items": items, "non_neutral": [key for key in DIMENSION_KEYS if items[key]["value"] != items[key]["neutral"]]}
+    return record, problems
+
+
+def dimension_findings(profile: dict, settings: dict) -> list[Finding]:
+    """We check every CONFIG_DIMENSIONS field the scenario SETTINGS plan against the base defaults the profile shows, one finding each: pass when the base flies the planned value, absent for a field the base lacks while neutral, fail otherwise."""
+    defaults = (profile.get(RUN_CONFIG_DEFAULTS_SECTION) or {}).get("dimensions")
+    edits = settings.get("config_set") or []
+    try:
+        record, problems = resolve_dimensions(defaults, edits, profile.get("base_root"))
+    except ValueError as exc:
+        return [Finding("dimension", "fail", str(exc), f"the {RUN_CONFIG_DEFAULTS_SECTION}.dimensions profile section", "base_probe run_config_defaults")]
+    findings = []
+    for key, entry in record["items"].items():
+        status = "fail" if key in problems else ("pass" if entry["offered"] else "absent")
+        detected = {name: entry[name] for name in ("value", "source", "offered", "base_default")}
+        findings.append(Finding(f"dimension:{key}", status, detected, f"{entry['path']} at the neutral {entry['neutral']!r} or at an R2P_CONFIG_SET edit of that path", problems.get(key) or "base.CONFIG_DIMENSIONS"))
+    return findings
+
+
+def dimension_checks(manifest: dict, dimensions: dict) -> dict:
+    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched, differs, missing for an offered field the manifest lacks, or not_recorded for a field the base does not offer and did not write."""
+    checks = {}
+    for key, entry in dimensions["items"].items():
+        path = (MANIFEST_CONFIG_KEY, *entry["path"].split("."))
+        checks[key] = _condition_verdict(entry["value"], _get_path(manifest or {}, path, _ABSENT), "equal", ".".join(path), entry["offered"] is True)
+    return checks
 
 
 def condition_argv(conditions: dict) -> list[str]:

@@ -400,9 +400,9 @@ def test_config_set_survey_edit_is_refused_against_the_pin(monkeypatch):
 
 
 def test_base_block_from_real_probes(probed, block):
-    # the draft block carries every schema key but the planned conditions and the dry validation, read from the real tree digest, profile and storage guard
+    # the draft block carries every schema key but the planned conditions, the planned dimensions and the dry validation, read from the real tree digest, profile and storage guard
     required = schema.load_schema()["documents"]["plan"]["items"]["base"]["required_keys"]
-    assert list(block) == [key for key in required if key not in (pairs.CONDITIONS_KEY, pairs.DRY_VALIDATION_KEY)]
+    assert list(block) == [key for key in required if key not in (pairs.CONDITIONS_KEY, pairs.DIMENSIONS_KEY, pairs.DRY_VALIDATION_KEY)]
     assert {key: block[key] for key in pairs.CAPABILITY_KEYS} == base.condition_capabilities(probed["profile"])
     root = probed["root"]
     assert block["contract_version"] == base.BASE_CONTRACT_VERSION
@@ -453,9 +453,10 @@ def test_build_plan_structure_and_identifiers(block):
     assert draft["seed_max"] == pairs.SEED_MAX_DEFAULT
     assert draft["scenario_digest"] == streams.scenario_digest(draft["settings"])
     assert draft["knob_snapshot"] == snapshot
-    # build_plan adds the planned conditions it derives from the settings and the block's capabilities, and copies everything else
-    assert {key: value for key, value in draft["base"].items() if key != pairs.CONDITIONS_KEY} == block and draft["base"] is not block
+    # build_plan adds the planned conditions and dimensions it derives from the settings and the block's capabilities, and copies everything else
+    assert {key: value for key, value in draft["base"].items() if key not in (pairs.CONDITIONS_KEY, pairs.DIMENSIONS_KEY)} == block and draft["base"] is not block
     assert pairs.CONDITIONS_KEY not in block and draft["base"][pairs.CONDITIONS_KEY] == pairs.planned_conditions(block, draft["settings"])
+    assert pairs.DIMENSIONS_KEY not in block and draft["base"][pairs.DIMENSIONS_KEY] == pairs.planned_dimensions(block, draft["settings"])
     assert draft[pairs.BASE_BLOCK_DIGEST_KEY] == pairs.base_block_digest(draft["base"]) != pairs.base_block_digest(block)
     assert pairs.DRY_VALIDATION_KEY not in draft["base"]
     assert list(draft)[list(draft).index("project_seed") + 1] == "seed_max"
@@ -751,7 +752,7 @@ def test_flag_config_paths_cover_every_launch_flag_and_follow_the_real_base(monk
 
 
 def test_survey_pin_judged_by_the_base(monkeypatch, probed, block, plan):
-    # the survey pin passes as --set when the base's run-config defaults carry the field, which its own validator then resolves, and is the inherent directional navigation on a base without it; a validator that resolves another value is refused
+    # the survey pin passes as --set when the base's run-config defaults carry the field, which its own validator then resolves, and is the inherent directional navigation on a base without it; the base itself refuses the retired regions planner, and a verdict that resolves another value than the pin is refused
     survey = plan["base"][pairs.CONDITIONS_KEY][base.SURVEY_MODE_FIELD]
     dry = plan["base"][pairs.DRY_VALIDATION_KEY]
     if not block["survey_mode_offered"]:
@@ -761,18 +762,18 @@ def test_survey_pin_judged_by_the_base(monkeypatch, probed, block, plan):
     assert dry["survey_mode"] == "directional" and all(DIRECTIONAL_SET in argv for argv in _argvs(plan).values())
     monkeypatch.setenv("R2P_SURVEY_MODE", "regions")
     draft = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-    regions_result = _validate(draft, probed["root"])
-    regions = pairs.dry_validation_block(draft, regions_result)
-    assert regions["survey_mode"] == "regions" and draft["settings"][pairs.SURVEY_MODE_KEY] == "regions"
-    # a verdict resolved under another survey value than the plan pins is refused by name
+    assert draft["settings"][pairs.SURVEY_MODE_KEY] == "regions"
+    # GitLab main retired the two-region planner (!20), so the base's own validator refuses the pin at its apply stage
+    with pytest.raises(ValueError, match=r"the base refused the argv of .* at stage 'apply' \(ValueError\)"):
+        pairs.dry_validation_block(draft, _validate(draft, probed["root"]))
+    # a verdict resolved under another survey value than the plan pins is refused by name; the real directional verdict carries the other value only in this copy
     monkeypatch.delenv("R2P_SURVEY_MODE")
     directional = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-    regions_verdicts = copy.deepcopy(regions_result["results"])
-    renamed = {run_id: regions_verdicts[other] for run_id, other in zip(sorted(pairs._planned_arms(directional)), sorted(regions_verdicts))}
-    for verdict, run_id in zip(renamed.values(), sorted(renamed)):
-        verdict["seed"] = pairs._planned_arms(directional)[run_id]
+    altered = copy.deepcopy(_validate(directional, probed["root"]))
+    for verdict in altered["results"].values():
+        verdict["survey_mode"] = "regions"
     with pytest.raises(ValueError, match=r"the base resolves survey_mode='regions' for .* detected against the planned 'directional' the arm passes as --set survey_mode=\"directional\""):
-        pairs.dry_validation_block(directional, {"base_root": probed["root"].path.as_posix(), "results": renamed})
+        pairs.dry_validation_block(directional, altered)
     monkeypatch.setenv("R2P_SURVEY_MODE", "spiral")
     spiral = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
     with pytest.raises(ValueError, match="survey_mode must be directional or regions"):
