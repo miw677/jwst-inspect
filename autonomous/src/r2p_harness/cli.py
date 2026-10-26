@@ -10,6 +10,7 @@ import getpass
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -75,6 +76,10 @@ RUN_SUMMARY_FILE = "run_summary.json"
 # standard section 17: the granted card's ECC state at the start and end of cli run inside the job
 ECC_START_FILE = "ecc_start.json"
 ECC_END_FILE = "ecc_end.json"
+# an earlier cli run's ECC snapshots and run summary, moved aside by the next run of the same attempt
+PREVIOUS_JOBS_DIR = "previous_jobs"
+# the run summary fields the receipt lists for every job that ran the attempt
+JOB_SUMMARY_KEYS = ("slurm_job_id", "workers_requested", "workers_started", "workers_effective", "workers_capturing", "kit_cache_isolation", "arms_accepted", "arms_skipped", "arms_failed", "interrupted", "started_utc", "ended_utc")
 RUN_RECEIPT_FILE = "run_receipt.json"
 VALIDATION_FILE = "validation_report.json"
 EXIT_OK = 0
@@ -116,7 +121,17 @@ DOCTOR_GATED_STEPS = (
 )
 # the arm worker knob, the same name arms.ARM_WORKERS_KNOB reads, and the code path that consumes it, recorded in run_summary.json and run_receipt.json
 ARM_WORKERS_KNOB = "R2P_ARM_WORKERS"
-ARM_WORKERS_CODE_PATH = "cli.cmd_run runs one concurrent.futures.ThreadPoolExecutor thread per worker, worker w running in plan order the arms at plan positions p with p % R2P_ARM_WORKERS == w (arms.worker_assignment), each through arms.run_arm with its own launcher process, arm root, receipt, supervision, session close and stall window; arms.launcher_argv gives livestream worker w the ports R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT plus w times R2P_STREAM_PORT_STRIDE, and viz_kit binds no stream port; with more than one worker each worker holds its own Kit cache slot (base.kit_cache_slot, KIT_PORTABLE_ROOT) so no Kit waits on another's cache"
+ARM_WORKERS_CODE_PATH = "cli.cmd_run runs one concurrent.futures.ThreadPoolExecutor thread per worker, worker w running in plan order the arms at plan positions p with p % R2P_ARM_WORKERS == w (arms.worker_assignment), each through arms.run_arm with its own launcher process, arm root, receipt, supervision, session close and stall window; arms.launcher_argv gives livestream worker w the ports R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT plus w times R2P_STREAM_PORT_STRIDE, and viz_kit binds no stream port"
+# the Kit cache clause of the code path, chosen by R2P_KIT_CACHE_ISOLATION and the worker count the run used
+KIT_CACHE_CODE_PATHS = {
+    True: "; cli.cmd_run reserves one Kit cache slot per busy worker (base.kit_cache_slot) before any launcher starts and gives each launch of that worker KIT_PORTABLE_ROOT set to it",
+    False: "; every worker's launcher uses the Kit cache KIT_PORTABLE_ROOT names in the job environment, or the base default, shared by all workers",
+}
+
+
+def workers_code_path(workers: int, isolation: bool) -> str:
+    """We describe the worker code path a run used, with the Kit cache clause its worker count and R2P_KIT_CACHE_ISOLATION select."""
+    return ARM_WORKERS_CODE_PATH + KIT_CACHE_CODE_PATHS[bool(isolation) and workers > 1]
 # identity.json keys whose absolute paths the exports replace with the knob that set them; the Factory root is a team path and stays as written (change plan W10), and validate.BASE_ROOT_TOKEN names the same knob
 BASE_ROOT_TOKEN = "R2P_BASE_ROOT"
 IDENTITY_PATH_TOKENS = (("base_root", BASE_ROOT_TOKEN),)
@@ -183,17 +198,22 @@ def cmd_doctor(args) -> int:
         launch_mode = arms.launch_mode()
     except ValueError as exc:
         _add(findings, LAUNCH_MODE_ITEM, STATUS_FAIL, str(exc), list(arms.LAUNCH_MODES), "R2P_LAUNCH_MODE")
+    settings = None
     try:
         settings = pairs.scenario_settings()
     except ValueError as exc:
         _add(findings, "settings", STATUS_FAIL, str(exc), "scenario knobs the harness accepts", "pairs.scenario_settings")
+    run_knob_source = "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs, arms.check_worker_wait, arms.check_kit_cache_slots"
     try:
-        # plan resolves these before it writes anything, so doctor names the same refusals
+        # plan resolves and checks these before it writes anything, so doctor names the same refusals
         resolved = {"supervision": arms.supervision_knobs(), ARM_WORKERS_KNOB: arm_workers_knob(), **deferred_knobs()}
+        if settings is not None:
+            resolved["worker_wait"] = arms.check_worker_wait(settings, resolved[ARM_WORKERS_KNOB], resolved["supervision"]["stall_window_s"])
+        resolved["kit_cache_slots"] = arms.check_kit_cache_slots(resolved[ARM_WORKERS_KNOB])
     except ValueError as exc:
-        _add(findings, "run_knobs", STATUS_FAIL, str(exc), "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+        _add(findings, "run_knobs", STATUS_FAIL, str(exc), "every supervision, worker, collect and job knob plan resolves and checks", run_knob_source)
     else:
-        _add(findings, "run_knobs", STATUS_PASS, resolved, "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+        _add(findings, "run_knobs", STATUS_PASS, resolved, "every supervision, worker, collect and job knob plan resolves and checks", run_knob_source)
     run_root = None
     try:
         run_root = pairs.check_run_root(pairs.default_run_root())
@@ -265,6 +285,7 @@ def cmd_plan(args) -> int:
         deferred_knobs()
         settings = pairs.scenario_settings()
         arms.check_worker_wait(settings, workers, supervision["stall_window_s"])
+        arms.check_kit_cache_slots(workers)
         run_root = pairs.check_run_root(Path(args.run_root) if args.run_root else pairs.default_run_root())
         attempt_root = run_root / pairs.new_attempt_id()
         if attempt_root.exists():
@@ -333,13 +354,13 @@ def cmd_run(args) -> int:
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; nothing was written because the plan's knobs are taken before identity.json", flush=True)
         return EXIT_REFUSED
-    # the environment returns to the caller's values when the run ends, whatever the outcome
+    # the environment returns to the caller's values, and every reserved Kit cache slot is released, when the run ends, whatever the outcome
     with stack:
-        return _run_with_plan_knobs(root, plan, adopted)
+        return _run_with_plan_knobs(root, plan, adopted, stack)
 
 
-def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
-    """We run the gates, the identity and every arm of cmd_run while the plan's argv-shaping knobs are in force."""
+def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextlib.ExitStack) -> int:
+    """We run the gates, the identity and every arm of cmd_run while the plan's argv-shaping knobs are in force, holding each busy worker's Kit cache slot on STACK."""
     from r2p_harness import arms, identity, slurm
     settings = plan["settings"]
     try:
@@ -351,6 +372,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
         workers = arm_workers_knob()
         # the stall window is read at run time, so the serialized wait is held to the window this run supervises with
         arms.check_worker_wait(settings, workers, arms.supervision_knobs()["stall_window_s"])
+        arms.check_kit_cache_slots(workers)
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; nothing was written because the worker count is validated before identity.json", flush=True)
         return EXIT_REFUSED
@@ -386,14 +408,6 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; {root / JOB_DIR / JOB_IDENTITY_FILE} records the grant and no arm launched", flush=True)
         return EXIT_REFUSED
-    ecc_start = {"job_id": job_id, "phase": "start", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
-    export.atomic_write_json(root / JOB_DIR / ECC_START_FILE, ecc_start)
-    ecc_refusal = slurm.ecc_snapshot_problems(ecc_start, f"job {job_id}")
-    if ecc_refusal:
-        for problem in ecc_refusal:
-            print(f"run ecc problem: {problem}", flush=True)
-        print(f"run refuses attempt={root}: the card's ECC state at job start rules it out; for the administrator: card={ecc_start.get('uuid') or job.get('gpu_uuid')} job_id={job_id} mode={ecc_start.get('mode')} corrected={ecc_start.get('corrected_volatile')} uncorrected={ecc_start.get('uncorrected_volatile')} remapped_uncorrectable={ecc_start.get('remapped_uncorrectable')} remapped_pending={ecc_start.get('remapped_pending')} remapped_failure={ecc_start.get('remapped_failure')} error={ecc_start.get('error')!r}; {root / JOB_DIR / ECC_START_FILE} records it and no arm launched", flush=True)
-        return EXIT_REFUSED
     skip_completed = knob_bool("R2P_SKIP_COMPLETED", True)
     assignment = arms.worker_assignment(plan, workers)
     total = sum(len(pair["arms"]) for pair in plan["pairs"])
@@ -410,22 +424,41 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
                 continue
             pending[arms.arm_worker_index(plan, arm["run_id"], workers)].append((position, pair, arm))
     started_workers = sum(1 for items in pending.values() if items)
+    busy = [index for index, items in pending.items() if items]
+    isolation = arms.kit_cache_isolation()
+    worker_slots: dict[int, str] = {}
+    if workers > 1 and isolation:
+        try:
+            # every busy worker's slot is reserved here, before any launcher starts, so a slot shortage refuses the run instead of ending another worker's live arm
+            for index in busy:
+                worker_slots[index] = str(stack.enter_context(base.kit_cache_slot(f"worker={index}/{workers}")))
+        except (RuntimeError, OSError) as exc:
+            print(f"run refuses attempt={root}: the Kit cache slots of busy workers {busy} could not all be reserved: {type(exc).__name__}: {exc}; no arm launched and job/ holds no snapshot of this run", flush=True)
+            return EXIT_REFUSED
+    retire_job_files(root, job_id)
+    ecc_start = {"job_id": job_id, "phase": "start", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
+    export.atomic_write_json(root / JOB_DIR / ECC_START_FILE, ecc_start)
+    ecc_refusal = slurm.ecc_snapshot_problems(ecc_start, f"job {job_id}")
+    if ecc_refusal:
+        for problem in ecc_refusal:
+            print(f"run ecc problem: {problem}", flush=True)
+        print(f"run refuses attempt={root}: the card's ECC state at job start rules it out; for the administrator: card={ecc_start.get('uuid') or job.get('gpu_uuid')} job_id={job_id} mode={ecc_start.get('mode')} corrected={ecc_start.get('corrected_volatile')} uncorrected={ecc_start.get('uncorrected_volatile')} remapped_uncorrectable={ecc_start.get('remapped_uncorrectable')} remapped_pending={ecc_start.get('remapped_pending')} remapped_failure={ecc_start.get('remapped_failure')} error={ecc_start.get('error')!r}; {root / JOB_DIR / ECC_START_FILE} records it and no arm launched", flush=True)
+        return EXIT_REFUSED
+    code_path = workers_code_path(workers, isolation)
     started_utc = utc_now()
-    print(f"run start attempt={root} arms={total} to_run={sum(len(items) for items in pending.values())} skipped={skipped} skip_completed={skip_completed} launch_mode={launch_mode} workers_requested={workers} workers_started={started_workers} assignment={ {index: len(items) for index, items in pending.items()} } code_path={ARM_WORKERS_CODE_PATH!r}", flush=True)
+    print(f"run start attempt={root} arms={total} to_run={sum(len(items) for items in pending.values())} skipped={skipped} skip_completed={skip_completed} launch_mode={launch_mode} workers_requested={workers} workers_started={started_workers} assignment={ {index: len(items) for index, items in pending.items()} } kit_cache_isolation={isolation} worker_slots={worker_slots} code_path={code_path!r}", flush=True)
     outcomes: list[bool] = []
     # set once the run is interrupted, so every worker ends its live launcher and starts no further arm
     stop = threading.Event()
 
     def _worker(index: int) -> None:
-        """We run worker INDEX's arms in plan order inside its own Kit cache slot when workers run concurrently, recording every outcome and carrying on after a refused or failed arm until the run is interrupted."""
-        slot = base.kit_cache_slot(f"worker={index}/{workers}") if workers > 1 and arms.kit_cache_isolation() else contextlib.nullcontext()
-        with slot as cache_root:
-            if cache_root is not None:
-                arms.WORKER_ENV[index] = {base.KIT_CACHE_ENV: str(cache_root)}
-            try:
-                _worker_arms(index)
-            finally:
-                arms.WORKER_ENV.pop(index, None)
+        """We run worker INDEX's arms in plan order inside the Kit cache slot reserved for it, recording every outcome and carrying on after a refused or failed arm until the run is interrupted."""
+        if index in worker_slots:
+            arms.WORKER_ENV[index] = {base.KIT_CACHE_ENV: worker_slots[index]}
+        try:
+            _worker_arms(index)
+        finally:
+            arms.WORKER_ENV.pop(index, None)
 
     def _worker_arms(index: int) -> None:
         """We run worker INDEX's arms in plan order."""
@@ -448,7 +481,6 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
             outcomes.append(ok)
             print(f"run arm {position}/{total} finish worker={index} pair_id={pair['pair_id']} arm={arm['arm']} accepted={ok} wall_s={receipt.get('wall_s')} exit_status={receipt.get('exit_status')} lifecycle={receipt.get('lifecycle')} reasons={receipt.get('reasons')}", flush=True)
 
-    busy = [index for index, items in pending.items() if items]
     interrupted = None
     try:
         _fly_workers(busy, _worker, stop, arms.supervision_knobs()["poll_s"])
@@ -475,7 +507,9 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
         "workers_started": started_workers,
         "workers_effective": effective,
         "workers_capturing": capturing,
-        "workers_code_path": ARM_WORKERS_CODE_PATH,
+        "workers_code_path": code_path,
+        "kit_cache_isolation": isolation,
+        "worker_kit_cache_slots": {str(index): slot for index, slot in worker_slots.items()},
         "worker_assignment": {str(index): run_ids for index, run_ids in assignment.items()},
         "plan_knobs": {name: entry["planned"] for name, entry in adopted.items()},
         "ecc": {"start": ecc_start, "end": ecc_end, "problems": ecc_problems, "counts": slurm.ecc_counts(ecc_start, ecc_end)},
@@ -494,6 +528,28 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict) -> int:
     return EXIT_OK if failed == 0 and not ecc_problems else EXIT_ARM_FAILED
 
 
+def retire_job_files(root: Path, job_id: str) -> list[Path]:
+    """We move the ECC snapshots and run summary an earlier cli run of this attempt left under job/ into job/previous_jobs/<job>_<utc>/, so this run's start snapshot is never paired with another run's end snapshot or summary."""
+    names = (ECC_START_FILE, ECC_END_FILE, RUN_SUMMARY_FILE)
+    present = [root / JOB_DIR / name for name in names if (root / JOB_DIR / name).is_file()]
+    if not present:
+        return []
+    previous = None
+    for path in present:
+        doc = read_json_if_present(path)
+        if isinstance(doc, dict):
+            previous = doc.get("job_id") or doc.get("slurm_job_id") or previous
+    target = root / JOB_DIR / PREVIOUS_JOBS_DIR / f"{previous or 'unknown'}_{utc_now().replace(':', '').replace('-', '')}"
+    target.mkdir(parents=True, exist_ok=False)
+    moved = []
+    for path in present:
+        destination = target / path.name
+        os.replace(path, destination)
+        moved.append(destination)
+    print(f"retire_job_files attempt={root} job_id={job_id or 'unset'} previous_job={previous} moved={[path.name for path in moved]} to={target}", flush=True)
+    return moved
+
+
 def _fly_workers(busy: list, worker, stop: threading.Event, poll_s: float) -> None:
     """We run the busy workers, one on the main thread or each on its own thread, and on any interruption set STOP and wait until every worker has ended its launcher before re-raising."""
     if len(busy) <= 1:
@@ -505,20 +561,48 @@ def _fly_workers(busy: list, worker, stop: threading.Event, poll_s: float) -> No
             raise
         return
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(busy), thread_name_prefix="r2p_arm_worker")
-    futures = [pool.submit(worker, index) for index in busy]
-    try:
-        waiting = set(futures)
-        # the main thread waits in bounded slices so a SIGINT reaches it between them instead of inside an uninterruptible join
-        while waiting:
-            done, waiting = concurrent.futures.wait(waiting, timeout=poll_s, return_when=concurrent.futures.FIRST_EXCEPTION)
-            for future in done:
-                future.result()
-    except BaseException:
-        stop.set()
-        print(f"run stopping workers={len(busy)}: each ends its live launcher within one poll window of {poll_s} s plus the kill grace, then starts no further arm", flush=True)
-        pool.shutdown(wait=True, cancel_futures=True)
-        raise
-    pool.shutdown(wait=True)
+    # print writes its text and its newline separately, so concurrent workers' lines would otherwise share a line (job 26433's console)
+    with contextlib.redirect_stdout(LineAtomicStream(sys.stdout)):
+        futures = [pool.submit(worker, index) for index in busy]
+        try:
+            waiting = set(futures)
+            # the main thread waits in bounded slices so a SIGINT reaches it between them instead of inside an uninterruptible join
+            while waiting:
+                done, waiting = concurrent.futures.wait(waiting, timeout=poll_s, return_when=concurrent.futures.FIRST_EXCEPTION)
+                for future in done:
+                    future.result()
+        except BaseException:
+            stop.set()
+            print(f"run stopping workers={len(busy)}: each ends its live launcher within one poll window of {poll_s} s plus the kill grace, then starts no further arm", flush=True)
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
+
+
+class LineAtomicStream:
+    """We hold each thread's partial line until its newline and write whole lines under one lock, so lines printed by concurrent workers never share a line."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._lock = threading.Lock()
+        self._local = threading.local()
+
+    def write(self, text: str) -> int:
+        """We buffer TEXT per thread and write every completed line at once."""
+        *lines, rest = (getattr(self._local, "pending", "") + text).split("\n")
+        self._local.pending = rest
+        if lines:
+            with self._lock:
+                self._stream.write("".join(line + "\n" for line in lines))
+        return len(text)
+
+    def flush(self) -> None:
+        """We flush the underlying stream; a partial line stays with its thread until its newline."""
+        with self._lock:
+            self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
 
 
 def cmd_collect(args) -> int:
@@ -1210,35 +1294,61 @@ def concurrent_arms_from_receipts(plan: dict, arms, job_id) -> int:
 
 
 def concurrent_captures_from_frames(plan: dict, arms, job_id):
-    """We count the most arms of JOB_ID whose capture windows, from the first to the last captured_at of their own frames.jsonl, overlap, the workers that flew at once, or None when an arm's base records no capture stamp."""
+    """We count the most arms of JOB_ID whose capture windows, from the first to the last captured_at of their own frames.jsonl, overlap, the workers that flew at once; an arm that was not accepted and left no stamped frames is left out by name, and the count is None only when an accepted arm's frames carry no stamp or no arm has any."""
     from r2p_harness import records
-    windows = []
+    windows, skipped = [], []
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
             receipt = load_receipt_if_present(arms, Path(arm["arm_root"]))
             if receipt is None or str(receipt.get("slurm_job_id", "")) != str(job_id):
                 continue
+            accepted = receipt.get("accepted") is True
             frames = None
             try:
                 frames = base.output_map(Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR)["frames"]
                 stamps = [row.get(records.CAPTURED_AT_KEY) for row in (records.read_jsonl(frames) if frames is not None and Path(frames).is_file() else [])]
                 if not stamps or not all(stamps):
-                    print(f"concurrent_captures arm={arm['run_id']} frames={frames} stamps={len(stamps)}: no capture stamp on every frame, so the capture overlap is unknown", flush=True)
+                    if not accepted:
+                        # a launcher that failed before its first capture says nothing about the other arms' overlap
+                        skipped.append(arm["run_id"])
+                        continue
+                    print(f"concurrent_captures arm={arm['run_id']} frames={frames} stamps={len(stamps)}: an accepted arm without a capture stamp on every frame, so the capture overlap is unknown", flush=True)
                     return None
                 moments = sorted(datetime.datetime.fromisoformat(str(stamp)) for stamp in stamps)
             except (OSError, ValueError) as exc:
-                # an arm ended mid-append leaves a truncated last line, which makes the overlap unknown without costing the run summary
+                if not accepted:
+                    skipped.append(arm["run_id"])
+                    continue
+                # an accepted arm whose frames cannot be read makes the overlap unknown without costing the run summary
                 print(f"concurrent_captures arm={arm['run_id']} frames={frames} unreadable: {type(exc).__name__}: {exc}; the capture overlap is unknown", flush=True)
                 return None
             windows.append((moments[0], moments[-1], arm["run_id"]))
+    if not windows and skipped:
+        print(f"concurrent_captures job_id={job_id} no arm has stamped frames; rejected arms without frames {skipped}", flush=True)
+        return None
     peak = max((sum(1 for other_start, other_end, _ in windows if other_start <= start <= other_end) for start, _end, _run in windows), default=0)
-    print(f"concurrent_captures job_id={job_id} windows={[(run_id, start.isoformat(), end.isoformat()) for start, end, run_id in windows]} peak={peak}", flush=True)
+    print(f"concurrent_captures job_id={job_id} windows={[(run_id, start.isoformat(), end.isoformat()) for start, end, run_id in windows]} rejected_without_frames={skipped} peak={peak}", flush=True)
     return peak
 
 
 def read_run_summary(root: Path):
     """We read job/run_summary.json written by run, or None when run never finished its loop."""
     return read_json_if_present(root / JOB_DIR / RUN_SUMMARY_FILE)
+
+
+def job_summaries(root: Path) -> list[dict]:
+    """We list the run summaries of every cli run of the attempt, the earlier ones moved to previous_jobs/ first, then the latest."""
+    found = []
+    previous = root / JOB_DIR / PREVIOUS_JOBS_DIR
+    if previous.is_dir():
+        for folder in sorted(path for path in previous.iterdir() if path.is_dir()):
+            doc = read_json_if_present(folder / RUN_SUMMARY_FILE)
+            if isinstance(doc, dict):
+                found.append(doc)
+    latest = read_run_summary(root)
+    if isinstance(latest, dict):
+        found.append(latest)
+    return found
 
 
 def replay_source_arm() -> str:
@@ -1596,6 +1706,16 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
     workers_effective = run_summary.get("workers_effective") if isinstance(run_summary, dict) else (concurrent_arms_from_receipts(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
     # a run summary written before version 1.3 counted capture overlap carries no workers_capturing, so the receipt counts it from the frames as it counts workers_effective without a summary
     workers_capturing = run_summary["workers_capturing"] if isinstance(run_summary, dict) and "workers_capturing" in run_summary else (concurrent_captures_from_frames(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
+    summaries = job_summaries(root)
+    if len(summaries) > 1:
+        # an attempt resumed in later jobs keeps every earlier run's summary under previous_jobs/, so the attempt's concurrency is the most any of its jobs measured
+        for key in ("workers_effective", "workers_capturing"):
+            measured = [summary.get(key) for summary in summaries if isinstance(summary.get(key), int)]
+            if measured:
+                if key == "workers_effective":
+                    workers_effective = max(measured)
+                else:
+                    workers_capturing = max(measured)
     from r2p_harness import validate
     job_ecc = {phase: read_json_if_present(root / JOB_DIR / name) for phase, name in (("start", ECC_START_FILE), ("end", ECC_END_FILE))}
     ecc_block = {
@@ -1615,9 +1735,13 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
         "job_identity": public_value(job_identity, root, tokens),
         "sacct_rows": public_value(sacct_rows, root, tokens),
         "workers_requested": workers_requested,
+        "job_summaries": [{key: summary.get(key) for key in JOB_SUMMARY_KEYS} for summary in summaries],
         "workers_effective": workers_effective,
         "workers_capturing": workers_capturing,
-        "workers_code_path": ARM_WORKERS_CODE_PATH,
+        "workers_code_path": run_summary.get("workers_code_path", ARM_WORKERS_CODE_PATH) if isinstance(run_summary, dict) else ARM_WORKERS_CODE_PATH,
+        "kit_cache_isolation": run_summary.get("kit_cache_isolation") if isinstance(run_summary, dict) else None,
+        # the slot folder names only, since the slots live under the member's private home
+        "worker_kit_cache_slots": {index: Path(slot).name for index, slot in (run_summary.get("worker_kit_cache_slots") or {}).items()} if isinstance(run_summary, dict) else None,
         "ecc": public_value(ecc_block, root, tokens),
         "run_summary_path": relative_to_root(root / JOB_DIR / RUN_SUMMARY_FILE, root) if run_summary is not None else None,
         "arms": entries,

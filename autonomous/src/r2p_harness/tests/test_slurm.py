@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import slurm
+from r2p_harness import arms, slurm
 
 README_SACCT_FIELDS = (
     "JobID", "JobName", "Partition", "QOS", "State", "ExitCode", "DerivedExitCode", "Submit", "Start", "End", "Elapsed",
@@ -250,6 +250,19 @@ def test_ecc_remap_flags_rule_the_card_out_before_launch_and_after_the_run():
         assert slurm.ecc_faults(None, flagged, "arm x") == [expected.replace("job 1", "arm x").replace(" at start ", " at end ")]
     assert slurm.ecc_snapshot_problems(None, "job 1") == ["job 1: no ECC snapshot at start (detected NoneType), so the run cannot claim clean memory"]
     assert slurm.ecc_faults(None, clean, "arm x") == [] and slurm.ecc_faults(clean, {**clean, "uncorrected_volatile": 2}, "arm x")[0].startswith("arm x: ECC uncorrected_volatile rose from 0 to 2")
+
+
+def test_an_arm_whose_ecc_window_shows_a_fault_is_not_accepted():
+    # the arm acceptance rule reads the same ECC verdict the receipt records: a clean or corrected-only window keeps an arm whose outputs pass, an uncorrected rise or a remap flag at the end rejects it so a resume flies it again
+    clean = slurm.parse_ecc_row(ECC_ROW_JOB_26427)
+    head = ECC_ROW_JOB_26427.rsplit(",", 2)[0]
+    corrected = {**clean, "corrected_volatile": clean["corrected_volatile"] + 1}
+    assert arms.arm_accepted(True, None, 0, slurm.ecc_problems(clean, clean, "arm x")) is True
+    assert arms.arm_accepted(True, None, 0, slurm.ecc_problems(clean, corrected, "arm x")) is True
+    for end in ({**clean, "uncorrected_volatile": clean["uncorrected_volatile"] + 1}, slurm.parse_ecc_row(f"{head}, Yes, No"), None):
+        problems = slurm.ecc_problems(clean, end, "arm x")
+        assert problems and arms.arm_accepted(True, None, 0, problems) is False
+    assert arms.arm_accepted(False, None, 0, []) is False and arms.arm_accepted(True, {"stall_s": 1.0}, 0, []) is False and arms.arm_accepted(True, None, 1, []) is False
 
 
 def test_ecc_snapshot_records_a_failed_read_without_raising(driver_table):

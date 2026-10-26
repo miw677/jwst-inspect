@@ -247,7 +247,11 @@ CAPTURE_RENDER_PATTERNS = {
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
 VOLATILE_TELEMETRY_COLUMNS = ()
-NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_slot": "<kit_cache_slot>"}
+NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>"}
+# G interface/isaac/runtime_bootstrap.py:24-33: the base caches Kit under <KIT_PORTABLE_ROOT or ~/.cache/jwst_inspect>/isaac-sim-<version>/<scene source>, records that path as runtime.kit_portable_root and appends it to kit_args as --portable-root; the part above isaac-sim-<version> is where shaders are cached, not a flight condition
+KIT_PORTABLE_ROOT_LEVELS = 2
+# arms.kit_args: a livestream worker's signal and UDP ports, which differ per worker and reach the manifest inside arguments.kit_args
+STREAM_PORT_ARG = re.compile(r"\b(signalPort|streamPort)=\d+")
 # O autonomous/evaluation/recorder.py:527 / N autonomous/evaluation/recorder.py:583: the manifest key holding the resolved run config that apply_to_args returns
 MANIFEST_CONFIG_KEY = "config"
 # manifest fields the harness reads by name, each a key path; absent on a base that does not write it
@@ -273,6 +277,8 @@ MANIFEST_FIELDS = {
     # N interface/isaac/isaac_simulation_adapter.py:105,119; absent on O
     "simulation_device": ("runtime", "simulation_device"),
     "policy_device": ("runtime", "policy_device"),
+    # G interface/isaac/runtime_bootstrap.py:33; absent on O
+    "kit_portable_root": ("runtime", "kit_portable_root"),
     "sensor_noise_std": ("mission", "sensor_noise_std"),
     "scene_source_usd": ("scene", "source_usd"),
     "runtime_assets_manifest_sha256": ("scene", "source_contract", "runtime_assets", "manifest_sha256"),
@@ -350,15 +356,18 @@ SCRUBBED_ENV = (*APP_LAUNCHER_ENV, *OUTPUT_ROOT_ENV, *SCENE_ENV)
 BASE_READ_ENV = ("KIT_PORTABLE_ROOT",)
 # Kit accepts its license and privacy prompts only from these variables, run-verified in v1 job 10451
 KIT_EULA_ENV = {"OMNI_KIT_ACCEPT_EULA": "Y", "ACCEPT_EULA": "Y", "PRIVACY_CONSENT": "Y"}
-# G 409842c G2_benchmark/capture/collect_flight.py:87-88,224,416-429: concurrent Kit processes of one account each need their own KIT_PORTABLE_ROOT, run-verified when the second viz_kit arm of job 26431 waited on the first one's cache
+# G 409842c G2_benchmark/capture/collect_flight.py:87-88,224,416-429: Group 2 gives each concurrent Kit process of one account its own KIT_PORTABLE_ROOT; the second viz_kit arm of job 26431 waited on the first launcher with one shared cache, but jobs 26433, 26437 and 26444 shared one cache and captured at once, so the cache is not shown to be the cause of that wait
 KIT_CACHE_ENV = "KIT_PORTABLE_ROOT"
 KIT_CACHE_SLOT_PREFIX = "r2p_slot_"
 KIT_CACHE_LOCK_PREFIX = "jwst-r2p-kit-cache"
 
 
 def kit_cache_root() -> Path:
-    """We read the directory that holds this account's per-worker Kit cache slots."""
-    return Path(knob_str("R2P_KIT_CACHE_ROOT", str(Path.home() / ".cache" / "jwst_inspect"))).expanduser()
+    """We read the directory that holds this account's per-worker Kit cache slots, refusing a relative path, which the harness and the launcher would resolve against two different working directories."""
+    root = Path(knob_str("R2P_KIT_CACHE_ROOT", str(Path.home() / ".cache" / "jwst_inspect"))).expanduser()
+    if not root.is_absolute():
+        raise ValueError(f"R2P_KIT_CACHE_ROOT={str(root)!r}: configured a relative path, an absolute path required; the harness creates slots from its own working directory while the launcher runs from the base root (G interface/isaac/runtime_bootstrap.py:24-25)")
+    return root
 
 
 def kit_cache_slots() -> int:
@@ -374,11 +383,13 @@ def kit_cache_slot(label: str):
     """We reserve the first free Kit cache slot of this account for one concurrent worker, holding it by an abstract socket, and yield its root until the worker ends."""
     root = kit_cache_root()
     slots = kit_cache_slots()
+    # slots under another root are other folders, so the lock names carry the root as well as the account
+    namespace = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:12]
     held = []
     for index in range(slots):
         lock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            lock.bind(f"\0{KIT_CACHE_LOCK_PREFIX}-{os.getuid()}-{index}")
+            lock.bind(f"\0{KIT_CACHE_LOCK_PREFIX}-{os.getuid()}-{namespace}-{index}")
         except OSError:
             lock.close()
             held.append(index)
@@ -671,6 +682,11 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
     else:
         interval = intervals[int(save_mode)]
         add(Finding("storage:save_mode", "pass" if interval else "fail", interval, "an archive interval of at least 1 step", "storage SAVE_INTERVALS"))
+        capture_every = settings.get("capture_every")
+        if interval and capture_every:
+            # collect exports a capture only from its archived step folder, so every captured step must fall on the archive interval; job 26476 captured every 50 steps under save mode 3 (interval 100), committed 48 frames per arm, archived 24, and collect refused it
+            covered = int(capture_every) % int(interval) == 0
+            add(Finding("storage:archive_covers_capture", "pass" if covered else "fail", f"capture_every={capture_every} archive interval={interval} under save_mode={save_mode}", f"capture_every a multiple of the save mode's archive interval, among save modes {intervals}", "storage SAVE_INTERVALS and records._archived_frames"))
     required = [list(pair) for pair in storage.get("REQUIRED_CAPTURE_FIELDS") or []]
     add(Finding("storage:freeze_check", "pass" if ["freeze_check", "passed"] in required else "fail", required, ["freeze_check", "passed"], "storage REQUIRED_CAPTURE_FIELDS"))
     rgb_fields = storage.get("RGB_FIELDS") or {}
@@ -958,8 +974,8 @@ def close_session(base_root, metrics_dir, env: dict, log_path) -> dict:
     return record
 
 
-def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str, kit_cache_slot=None) -> dict:
-    """We replace the arm root, run id, capture-stream folder name and the worker's Kit cache slot with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
+def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) -> dict:
+    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded and any livestream port with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"normalize_manifest for arm root {arm_root}: run_id detected {run_id!r}, expected the non-empty run id from the arm's status.json")
     root = Path(arm_root)
@@ -969,17 +985,18 @@ def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str, 
         # the harness arm layout is <arm_root>/run/<run_id>/metrics, so the third ancestor of out_dir is the arm root the launcher recorded before any move
         roots.add(str(Path(out_dir).parent.parent.parent))
     replacements = [(value, NORMALIZE_TOKENS["arm_root"]) for value in sorted(roots, key=len, reverse=True) if value]
-    if kit_cache_slot:
-        # concurrent workers each hold their own Kit cache slot, which the base records as kit_portable_root and in kit_args; the slot is where Kit caches shaders, not a flight condition
-        slots = {str(Path(kit_cache_slot)), str(Path(kit_cache_slot).resolve())}
-        replacements.extend((value, NORMALIZE_TOKENS["kit_cache_slot"]) for value in sorted(slots, key=len, reverse=True))
+    portable_root = _get_path(manifest, MANIFEST_FIELDS["kit_portable_root"], None)
+    if isinstance(portable_root, str) and len(Path(portable_root).parts) > KIT_PORTABLE_ROOT_LEVELS + 1:
+        # a concurrent worker's Kit cache slot, a member's KIT_PORTABLE_ROOT and the base default all sit above isaac-sim-<version>/<scene source>, which stays compared
+        cache_base = str(Path(portable_root).parents[KIT_PORTABLE_ROOT_LEVELS - 1])
+        replacements.append((cache_base, NORMALIZE_TOKENS["kit_cache_base"]))
     replacements.append((run_id, NORMALIZE_TOKENS["run_id"]))
     if stream_name:
         replacements.append((stream_name, NORMALIZE_TOKENS["capture_stream"]))
     stable = manifest
     for path in VOLATILE_MANIFEST_KEYS:
         stable = _drop_path(stable, path)
-    return _tokenize(stable, replacements)
+    return _tokenize(stable, replacements, ((STREAM_PORT_ARG, rf"\1={NORMALIZE_TOKENS['stream_port']}"),))
 
 
 def provenance_maps(base_root) -> list[dict]:
@@ -1390,15 +1407,17 @@ def _lock_entry_for(path: Path, maps: list[dict]):
     return None
 
 
-def _tokenize(value, replacements):
-    """We apply the token replacements to every string and key of a JSON value."""
+def _tokenize(value, replacements, patterns=()):
+    """We apply the token replacements, then the regular-expression PATTERNS, to every string and key of a JSON value."""
     if isinstance(value, dict):
-        return {_tokenize(key, replacements): _tokenize(item, replacements) for key, item in value.items()}
+        return {_tokenize(key, replacements, patterns): _tokenize(item, replacements, patterns) for key, item in value.items()}
     if isinstance(value, list):
-        return [_tokenize(item, replacements) for item in value]
+        return [_tokenize(item, replacements, patterns) for item in value]
     if isinstance(value, str):
         for old, new in replacements:
             value = value.replace(old, new)
+        for pattern, new in patterns:
+            value = pattern.sub(new, value)
         return value
     return value
 

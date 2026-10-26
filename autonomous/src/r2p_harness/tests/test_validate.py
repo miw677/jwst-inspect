@@ -456,28 +456,103 @@ def test_effective_conditions_of_the_v1_arms_agree(v1_arm_roots):
     assert found[arm_a]["sha256"] == found[arm_b]["sha256"]
 
 
-def test_effective_conditions_of_isolated_kit_cache_workers_agree(v13_isolated_attempt):
-    # job 26469 flew its two arms on two workers with their own Kit cache slots, which the base writes into kit_args and kit_portable_root; with the slot a token the manifests agree
+def _portable_root_key() -> str:
+    """We name the dotted manifest key the base records its Kit portable root under."""
+    return ".".join(base.MANIFEST_FIELDS["kit_portable_root"])
+
+
+def test_effective_conditions_of_isolated_kit_cache_workers_agree(v13_isolated_attempt, v13_concurrent_attempt):
+    # job 26469 flew its two arms on two workers with their own Kit cache slots, which the base writes into kit_args and kit_portable_root; with the cache base a token the manifests agree, and an arm of job 26433 on the shared default cache normalizes to the same path
     plan = cli.load_attempt(v13_isolated_attempt)
     pair = plan["pairs"][0]
     found, raw = {}, {}
     for arm in pair["arms"]:
         arm_root = Path(arm["arm_root"])
-        outputs = base.output_map(_source_metrics(arm_root))
-        found[arm["arm"]] = validate.effective_conditions(arm_root, outputs)
+        found[arm["arm"]] = validate.effective_conditions(arm_root, base.output_map(_source_metrics(arm_root)))
         raw[arm["arm"]] = json.loads(found[arm["arm"]]["manifest_path"].read_text(encoding="utf-8"))
-        assert Path(found[arm["arm"]]["kit_cache_slot"]).name.startswith(base.KIT_CACHE_SLOT_PREFIX)
     arm_a, arm_b = pairs.ARMS
-    assert found[arm_a]["kit_cache_slot"] != found[arm_b]["kit_cache_slot"]
+    raw_keys = [key for key, _, _ in validate.manifest_differences(raw[arm_a], raw[arm_b])]
+    assert "arguments.kit_args" in raw_keys and _portable_root_key() in raw_keys
+    slots = [Path(base.manifest_field(raw[label], "kit_portable_root")).parents[base.KIT_PORTABLE_ROOT_LEVELS - 1].name for label in (arm_a, arm_b)]
+    assert all(name.startswith(base.KIT_CACHE_SLOT_PREFIX) for name in slots) and slots[0] != slots[1]
     assert validate.manifest_differences(found[arm_a]["normalized"], found[arm_b]["normalized"]) == []
     assert found[arm_a]["sha256"] == found[arm_b]["sha256"]
-    # without the slot token the same two manifests differ in exactly the slot-bearing keys
-    untokenized = {}
-    for arm in pair["arms"]:
-        outputs = base.output_map(_source_metrics(Path(arm["arm_root"])))
-        untokenized[arm["arm"]] = base.normalize_manifest(raw[arm["arm"]], Path(arm["arm_root"]), outputs["run_id"], found[arm["arm"]]["capture_stream"])
-    differing = [key for key, _, _ in validate.manifest_differences(untokenized[arm_a], untokenized[arm_b])]
-    assert differing == ["arguments.kit_args", "runtime.kit_portable_root"], differing
+    shared_root = sorted(v13_concurrent_attempt.glob("pairs/*/rasterized"))[0]
+    shared = validate.effective_conditions(shared_root, base.output_map(_source_metrics(shared_root)))
+    tokenized = base.manifest_field(found[arm_a]["normalized"], "kit_portable_root")
+    assert tokenized.startswith(base.NORMALIZE_TOKENS["kit_cache_base"] + "/") and base.manifest_field(shared["normalized"], "kit_portable_root") == tokenized
+
+
+def test_dimension_checks_name_a_differing_and_a_missing_field_on_a_real_manifest(v13_isolated_attempt):
+    # the arms of job 26469 flew the neutral close_up.trigger_step; a plan pinning another value through R2P_CONFIG_SET names the difference and rejects the arm, and an offered field a manifest lacks is named missing
+    plan = cli.load_attempt(v13_isolated_attempt)
+    block = plan[pairs.BASE_KEY]
+    if pairs.DIMENSIONS_KEY not in block or "dimension_defaults" not in block:
+        pytest.skip(f"plan of {v13_isolated_attempt} records no run-config dimensions")
+    arm_root = Path(plan["pairs"][0]["arms"][0]["arm_root"])
+    manifest = json.loads(base.output_map(_source_metrics(arm_root))["manifest"].read_text(encoding="utf-8"))
+    neutral = base.dimension_checks(manifest, block[pairs.DIMENSIONS_KEY])
+    assert {check["status"] for check in neutral.values()} == {base.CONDITION_MATCHED}, neutral
+    path = base.DIMENSION_PATHS["close_up_trigger_step"]
+    flown = base.dimension_value(manifest[base.MANIFEST_CONFIG_KEY], path)[1]
+    pinned, problems = base.resolve_dimensions(block["dimension_defaults"], [(path, flown + 1200)], block["root"])
+    assert problems == {} and pinned["items"]["close_up_trigger_step"]["value"] == flown + 1200
+    checks = base.dimension_checks(manifest, pinned)
+    assert checks["close_up_trigger_step"]["status"] == base.CONDITION_DIFFERS and [key for key, check in checks.items() if check["status"] != base.CONDITION_MATCHED] == ["close_up_trigger_step"]
+    reasons: list = []
+    arms._dimension_checks(manifest, pinned, reasons)
+    assert len(reasons) == 1 and reasons[0].startswith(f"planned dimension close_up_trigger_step: manifest {base.MANIFEST_CONFIG_KEY}.{path} detected {flown!r} expected the planned {flown + 1200!r}")
+    stripped = json.loads(json.dumps(manifest))
+    head, _, leaf = path.rpartition(".")
+    del base._get_path(stripped[base.MANIFEST_CONFIG_KEY], tuple(head.split(".")), None)[leaf]
+    assert base.dimension_checks(stripped, block[pairs.DIMENSIONS_KEY])["close_up_trigger_step"]["status"] == base.CONDITION_MISSING
+
+
+def test_clean_memory_names_job_snapshots_of_two_jobs(v13_isolated_attempt, v13_workers_attempt, scratch_tmp_root):
+    # the start snapshot of job 26469 beside the end snapshot of job 26431, the pairing a resumed run left before retire_job_files, is named instead of read as one clean window; the two real snapshots of job 26469 are not
+    job = scratch_tmp_root / validate.JOB_DIR
+    job.mkdir()
+    start, end = (name for _, name in validate.JOB_ECC_FILES)
+    shutil.copy2(v13_isolated_attempt / validate.JOB_DIR / start, job / start)
+    shutil.copy2(v13_workers_attempt / validate.JOB_DIR / end, job / end)
+    starts, ends = (json.loads((source / validate.JOB_DIR / name).read_text(encoding="utf-8"))["job_id"] for source, name in ((v13_isolated_attempt, start), (v13_workers_attempt, end)))
+    problems = validate.ecc_attempt_problems(scratch_tmp_root, {"pairs": []})
+    assert any(f"start names job {starts!r} and end names job {ends!r}" in problem for problem in problems), problems
+    shutil.copy2(v13_isolated_attempt / validate.JOB_DIR / end, job / end)
+    assert validate.ecc_attempt_problems(scratch_tmp_root, {"pairs": []}) == []
+
+
+def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_attempt, scratch_tmp_root):
+    # a new cli run of an attempt moves the job 26469 snapshots and run summary into previous_jobs/ under that job's id, and finds nothing to move the second time
+    job = scratch_tmp_root / cli.JOB_DIR
+    job.mkdir()
+    names = (cli.ECC_START_FILE, cli.ECC_END_FILE, cli.RUN_SUMMARY_FILE)
+    for name in names:
+        shutil.copy2(v13_isolated_attempt / cli.JOB_DIR / name, job / name)
+    previous = json.loads((job / cli.ECC_START_FILE).read_text(encoding="utf-8"))["job_id"]
+    moved = cli.retire_job_files(scratch_tmp_root, "0")
+    assert sorted(path.name for path in moved) == sorted(names) and not any((job / name).exists() for name in names)
+    assert all(path.parent.parent == job / cli.PREVIOUS_JOBS_DIR and path.parent.name.startswith(f"{previous}_") for path in moved)
+    assert cli.retire_job_files(scratch_tmp_root, "0") == [] and cli.PREVIOUS_JOBS_DIR == validate.PREVIOUS_JOBS_DIR
+
+
+def test_livestream_worker_ports_normalize_equal_on_a_real_manifest(v13_arm_roots):
+    # job 26417 flew livestream on worker 0's ports; the same manifest carrying worker 1's ports, as a second livestream worker writes it, normalizes to the same document, while any other kit argument still differs
+    arm_root = v13_arm_roots["rasterized"]
+    outputs = base.output_map(_source_metrics(arm_root))
+    manifest = json.loads(outputs["manifest"].read_text(encoding="utf-8"))
+    kit_args = manifest["arguments"]["kit_args"]
+    first, second = arms.stream_ports(0, 2), arms.stream_ports(1, 2)
+    assert f"signalPort={first['signal_port']}" in kit_args and f"streamPort={first['udp_port']}" in kit_args
+    other = json.loads(json.dumps(manifest))
+    other["arguments"]["kit_args"] = kit_args.replace(f"signalPort={first['signal_port']}", f"signalPort={second['signal_port']}").replace(f"streamPort={first['udp_port']}", f"streamPort={second['udp_port']}")
+    stream = outputs["capture_stream"].name if outputs.get("capture_stream") is not None else ""
+    left = base.normalize_manifest(manifest, arm_root, outputs["run_id"], stream)
+    assert f"signalPort={base.NORMALIZE_TOKENS['stream_port']}" in left["arguments"]["kit_args"]
+    assert validate.manifest_differences(left, base.normalize_manifest(other, arm_root, outputs["run_id"], stream)) == []
+    widened = json.loads(json.dumps(manifest))
+    widened["arguments"]["kit_args"] = kit_args.replace("/app/window/width=", "/app/window/width=1")
+    assert [key for key, _, _ in validate.manifest_differences(left, base.normalize_manifest(widened, arm_root, outputs["run_id"], stream))] == ["arguments.kit_args"]
 
 
 def test_matching_start_names_every_route_difference_of_real_v11_manifests(probe_arm_roots, tmp_path):
@@ -571,13 +646,18 @@ def test_v11_arranged_attempt_fails_only_on_the_survey_it_flew(v11_attempt):
     pointer = doc["inputs"]["scene"]["pointers"][0]
     chain = pointer["chain"]
     rewritten = sum(1 for hop in chain if hop["source_sha256"] and hop["sha256"] != hop["source_sha256"])
-    assert pointer["resolution_method"] == base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is True and rewritten >= 1
-    assert f"scene_version={pointer['version_path']} scene_method={base.METHOD_LOCK_CHAIN} scene_hops={len(chain)} scene_is_current=true" in pinned
+    # whether the flown scene version is still current is read from the live asset tree, never frozen: Group 1 published JWST v3 over the v2 these arms flew on 2026-10-26 (D-apmc5-699, D-apmc5-702)
+    live_current = os.path.realpath(Path(pointer["version_path"]).parent.parent / "current") == os.path.realpath(pointer["version_path"])
+    assert pointer["resolution_method"] == base.METHOD_LOCK_CHAIN and pointer["resolved_is_current"] is live_current and rewritten >= 1
+    assert f"scene_version={pointer['version_path']} scene_method={base.METHOD_LOCK_CHAIN} scene_hops={len(chain)} scene_is_current={'true' if live_current else 'false'}" in pinned
+    if not live_current:
+        # a retired version is flagged in the check's details rather than failing it (README section 12); this attempt fails inputs_pinned only on the survey it flew
+        assert "the run composed a retired asset version" in pinned
     assert _published(f"main_entry={doc['inputs']['scene']['main_entry']} factory_root_effective={doc['inputs']['factory_root_effective']} arms_cross_checked=2", root) in pinned
     assert "scene_entry_compared={'same_path+content': 2}" in pinned and f"base_tree={validate.BASE_TREE_FILE}" in pinned
     assert "profile_pins=4 " in pinned and "pin_check_mismatches=0" in pinned
     assert f"flag: the run composed {pointer['pointer_path']}, a team snapshot copy outside the published version {pointer['version_path']}, which it reaches through {len(chain)} lock hop(s)" in pinned
-    assert f"{rewritten} of them are rewritten copies" in pinned and "retired asset version" not in pinned
+    assert f"{rewritten} of them are rewritten copies" in pinned and ("retired asset version" in pinned) is not live_current
     if not accounting:
         pytest.skip(f"sacct returned no rows for job {v11_attempt['job_id']}, so the accounting verdict stays provisional; the other checks were judged above")
     export_check = checks["clean_headless_export"]["details"]

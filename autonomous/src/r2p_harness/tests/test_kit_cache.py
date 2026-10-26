@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from r2p_harness import base
+from r2p_harness import arms, base
 
 
 @pytest.fixture
@@ -27,6 +27,32 @@ def test_a_released_slot_is_reused(cache_root):
         held = first
     with base.kit_cache_slot("worker=1/2") as again:
         assert again == held
+
+
+def test_slots_under_another_root_are_held_apart(cache_root, monkeypatch):
+    # a held slot 0 under one root leaves slot 0 under another root free, so tests on a private root never take a live run's slot
+    with base.kit_cache_slot("worker=0/2") as first:
+        other = cache_root / "other_root"
+        monkeypatch.setenv("R2P_KIT_CACHE_ROOT", str(other))
+        with base.kit_cache_slot("worker=1/2") as second:
+            assert first.name == second.name == f"{base.KIT_CACHE_SLOT_PREFIX}0" and second.parent == other
+
+
+def test_fewer_slots_than_workers_is_refused_before_any_launch(cache_root, monkeypatch):
+    # plan, run and doctor refuse concurrent isolated workers the slot count cannot seat, and let them through with isolation off or a single worker
+    monkeypatch.setenv("R2P_KIT_CACHE_SLOTS", "1")
+    with pytest.raises(ValueError, match="R2P_KIT_CACHE_SLOTS=1"):
+        arms.check_kit_cache_slots(2)
+    assert arms.check_kit_cache_slots(1)["slots"] is None
+    monkeypatch.setenv("R2P_KIT_CACHE_ISOLATION", "0")
+    assert arms.check_kit_cache_slots(2)["kit_cache_isolation"] is False
+
+
+def test_a_relative_cache_root_is_refused(monkeypatch):
+    # the harness would create the slot from its own working directory while the launcher resolves KIT_PORTABLE_ROOT from the base root
+    monkeypatch.setenv("R2P_KIT_CACHE_ROOT", "kitcache")
+    with pytest.raises(ValueError, match="relative path"):
+        base.kit_cache_root()
 
 
 def test_all_slots_held_refuses_by_name(cache_root, monkeypatch):

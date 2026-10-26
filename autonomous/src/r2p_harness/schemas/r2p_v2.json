@@ -661,7 +661,7 @@
       "enums": {
         "arms.lifecycle": "lifecycle"
       },
-      "notes": "from version 1.3 cli collect and cli receipt also write workers_code_path, ecc (the job-level ECC snapshots of cli run with their counts and problems, the arms that carried clean snapshots and every problem clean_memory names) and, per arm, worker_index and ecc counts; these keys stay optional so earlier receipts validate"
+      "notes": "from version 1.3 cli collect and cli receipt also write workers_code_path, kit_cache_isolation and worker_kit_cache_slots (the run summary's R2P_KIT_CACHE_ISOLATION and the slot folder each busy worker held), ecc (the job-level ECC snapshots of cli run with their counts and problems, the arms that carried clean snapshots and every problem clean_memory names) and, per arm, worker_index and ecc counts; these keys stay optional so earlier receipts validate"
     },
     "validation_report": {
       "file": "exports/validation_report.json",

@@ -294,20 +294,6 @@ def recorded_base_root(arm_root: Path):
     return root
 
 
-def recorded_kit_cache_slot(arm_root: Path):
-    """We return the Kit cache slot a concurrent worker gave the arm, read from its launcher.argv.json, and None for an arm flown on the base's own cache."""
-    path = Path(arm_root) / ARGV_NAME
-    if not path.is_file():
-        return None
-    doc = _read_json(path)
-    if not isinstance(doc, dict):
-        raise ValueError(f"{path} is not a readable JSON object, detected {type(doc).__name__}; expected the argv record write_argv leaves before a launch")
-    env_subset = doc.get("env_subset")
-    worker_env = env_subset.get("worker_env") if isinstance(env_subset, dict) else None
-    slot = worker_env.get(base.KIT_CACHE_ENV) if isinstance(worker_env, dict) else None
-    return slot if isinstance(slot, str) and slot else None
-
-
 def probed_save_intervals(base_root=None) -> dict:
     """We ask a base, the configured one when BASE_ROOT is None, for its storage save intervals through the profile probe, once per base root, for callers that hold no plan."""
     root = base.resolve_base_root() if base_root is None else (base_root if isinstance(base_root, base.BaseRoot) else base.base_root_from(base_root, base.SOURCE_KNOB))
@@ -526,6 +512,18 @@ def kit_cache_isolation() -> bool:
     return knob_bool("R2P_KIT_CACHE_ISOLATION", True)
 
 
+def check_kit_cache_slots(workers: int) -> dict:
+    """We refuse concurrent isolated workers that R2P_KIT_CACHE_SLOTS cannot all seat, and a relative R2P_KIT_CACHE_ROOT, naming detected against configured."""
+    isolated = kit_cache_isolation()
+    if workers <= 1 or not isolated:
+        return {"workers": workers, "kit_cache_isolation": isolated, "slots": None, "root": None}
+    slots, root = base.kit_cache_slots(), base.kit_cache_root()
+    print(f"check_kit_cache_slots workers={workers} R2P_KIT_CACHE_SLOTS={slots} R2P_KIT_CACHE_ROOT={root}", flush=True)
+    if slots < workers:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: each concurrent worker holds its own Kit cache slot, detected {workers} workers against the configured R2P_KIT_CACHE_SLOTS={slots}; raise the slot count or lower the worker count")
+    return {"workers": workers, "kit_cache_isolation": isolated, "slots": slots, "root": str(root)}
+
+
 def arm_peak_mib() -> int:
     """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one."""
     peak = knob_int("R2P_ARM_PEAK_MIB", 9492)
@@ -548,6 +546,11 @@ def check_worker_budget(workers: int, budget_mib) -> dict:
 
 # worker index -> environment cli run reserved for that worker's launches (its Kit cache slot)
 WORKER_ENV: dict[int, dict] = {}
+
+
+def arm_accepted(outputs_accepted: bool, termination, exit_status, ecc_problems: list[str]) -> bool:
+    """We accept an arm only when its outputs pass, the harness did not end it, the launcher exited 0 and its ECC window is clean (standard section 17: outputs written across a memory fault are discarded and flown again, never kept)."""
+    return bool(outputs_accepted) and termination is None and exit_status == 0 and not ecc_problems
 
 
 def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event | None = None) -> dict:
@@ -594,6 +597,10 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
     started_utc = _utc_now()
     print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
     progress: dict = {}
+    if stop is not None and stop.is_set():
+        # the run was interrupted while this arm was being prepared; no launcher started and the launcher's run directory does not exist, so a resume flies the arm
+        print(f"arm not launched pair_id={pair_id} arm={label} run_id={run_id}: cli run was interrupted before the launch, run_dir {paths['run_dir']} exists={paths['run_dir'].exists()}", flush=True)
+        raise ArmInterrupted(f"cli run was interrupted before pair_id={pair_id} arm={label} launched")
     with open(paths["launcher_log"], "ab") as log:
         proc = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         print(f"arm launched pair_id={pair_id} arm={label} pid={proc.pid} argv_json={paths['argv_json']}", flush=True)
@@ -627,7 +634,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         reasons.append(f"launcher exit status {exit_status} is not 0; acceptance is judged by outputs and exit 0 would not have counted alone (README section 2); last {len(tail)} lines of {paths['launcher_log']}: {' | '.join(tail)}")
     if lifecycle is None:
         print(f"arm lifecycle pair_id={pair_id} arm={label} none: the launcher exited on its own before its flight reached a terminal state ({flight_at_exit['reason']})", flush=True)
-    accepted = verdict["accepted"] and termination is None and exit_status == 0
+    accepted = arm_accepted(verdict["accepted"], termination, exit_status, ecc_problems)
     if session_close is not None and session_close.get("outcome") in CLOSE_UNSETTLED_OUTCOMES:
         basis = "the harness termination" if termination is not None else "the flight state at exit alone"
         resolution = f"close outcome {session_close.get('outcome')!r} settled by {resolved_by}" if resolved_by is not None else f"close outcome {session_close.get('outcome')!r} stayed unsettled: neither the close record's session_after nor the session read at launcher exit shows close_requested ({session_at_exit}), so lifecycle {lifecycle} rests on {basis}"

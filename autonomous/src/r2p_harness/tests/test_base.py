@@ -487,6 +487,10 @@ def test_profile_columns_match_the_real_run_on_that_base(case, v1_arm_roots, v13
     assert _header(outputs["episodes"]) == recorder["EPISODE_CSV_COLUMNS"]
     assert manifest["telemetry_schema"] == recorder["TELEMETRY_SCHEMA_VERSION"]
     assert manifest["episode_schema"] == recorder["EPISODE_METRICS_SCHEMA_VERSION"]
+    # the run-config version and survey default this base probes are the ones the real run on it recorded, so a merge that moves either fails here until a new probe attempt is flown
+    assert base.manifest_field(manifest, "config_schema") == case["profile"]["run_config"]["VERSION"]
+    if case["label"] == "in_tree":
+        assert base.manifest_field(manifest, "survey_mode") == base.condition_capabilities(case["profile"])["survey_mode_base_default"]
 
 
 def test_profile_digest_is_stable_across_probe_runs(case):
@@ -544,6 +548,23 @@ def test_check_profile_names_each_failure_with_detected_and_expected(case, v1_se
     assert failing({**v1_settings, "capture_every": v1_settings["capture_every"] + 1})["range:capture_every"][1] == profile["run_config"]["CADENCES"]
     assert failing({**v1_settings, "save_mode": max(base.save_intervals(profile)) + 1})["storage:save_mode"][1] == sorted(base.save_intervals(profile))
     assert failing({**v1_settings, "save_mode": 0})["storage:save_mode"][0] is None
+
+
+def test_check_profile_refuses_a_capture_cadence_the_save_mode_does_not_archive(case, v1_settings):
+    """We fail a capture cadence that is not a multiple of the save mode's archive interval, as job 26476 flew (every 50 steps under save mode 3, interval 100) and collect then refused, and pass the same cadence under a save mode that archives every captured step."""
+    profile = case["profile"]
+    intervals = {mode: interval for mode, interval in base.save_intervals(profile).items() if interval}
+    cadences = sorted(int(value) for value in profile["run_config"]["CADENCES"])
+    uncovered = [(cadence, mode) for cadence in cadences for mode, interval in sorted(intervals.items()) if cadence % interval]
+    if not uncovered:
+        pytest.skip(f"{case['label']}: every offered cadence {cadences} is a multiple of every archive interval {intervals}")
+    cadence, mode = uncovered[0]
+    statuses = {finding.item: finding for finding in base.check_profile(profile, {**v1_settings, "capture_every": cadence, "save_mode": mode}, "livestream")}
+    assert statuses["storage:archive_covers_capture"].status == "fail" and f"capture_every={cadence}" in statuses["storage:archive_covers_capture"].detected
+    covering = [other for other, interval in sorted(intervals.items()) if cadence % interval == 0]
+    assert covering, f"no save mode archives every {cadence}th step among {intervals}"
+    passed = {finding.item: finding.status for finding in base.check_profile(profile, {**v1_settings, "capture_every": cadence, "save_mode": covering[0]}, "livestream")}
+    assert passed["storage:archive_covers_capture"] == "pass"
 
 
 def test_check_profile_fails_a_session_base_that_cannot_be_closed(case, v1_settings):

@@ -159,7 +159,7 @@ def test_identity_document_matches_run_shape(scratch_tmp_root, monkeypatch, base
 
 
 def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_arm_roots, scratch_tmp_root, monkeypatch, capsys, factory_pin_drift, old_base_factory_root):
-    # change plan W10, kept as a historical lane: while Group 2's live Factory differs from the GitLab base's pin, plan refuses at identity naming each drifted file and writes nothing; otherwise the v1 proof pair (job 10451) arranged under a plan the GitLab base validated collects through the command line with pass-through tables, passes every check but clean_headless_export, which names the ECC snapshots that run never took, and publishes no private path
+    # change plan W10, kept as a historical lane: while Group 2's live Factory differs from the GitLab base's pin, plan refuses at identity naming each drifted file and writes nothing; otherwise the v1 proof pair (job 10451) arranged under a plan the GitLab base validated collects through the command line with pass-through tables, passes every check but clean_memory, which names the ECC snapshots that run never took, and publishes no private path
     monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
     drifted = factory_pin_drift(base.run_probe(old_base_root, "profile"), old_base_factory_root)
     if drifted:

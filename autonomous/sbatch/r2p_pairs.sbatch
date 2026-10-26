@@ -270,7 +270,7 @@ main() {
   if [[ -n "${R2P_WORKERS_LADDER_RECORD:-}" && -f "${R2P_WORKERS_LADDER_RECORD}" ]]; then
     workers_set="workers=${planned_workers}:prior_probe:${R2P_WORKERS_LADDER_RECORD}"
   else
-    workers_set="workers=${planned_workers}:derived:${attempt_root}/plan.json knob_snapshot R2P_ARM_WORKERS consumed by cli.ARM_WORKERS_CODE_PATH in launch mode ${planned_mode}; unmeasured, no worker ladder exists (harness README section 10) and Slurm job 26431 flew two viz_kit workers one at a time"
+    workers_set="workers=${planned_workers}:derived:${attempt_root}/plan.json knob_snapshot R2P_ARM_WORKERS consumed by cli.ARM_WORKERS_CODE_PATH in launch mode ${planned_mode}; unmeasured, no worker ladder exists (harness README sections 9 and 12) and Slurm job 26431 flew two viz_kit workers one at a time"
   fi
   echo "r2p_pairs sizing workers source: ${workers_set} R2P_WORKERS_LADDER_RECORD=${R2P_WORKERS_LADDER_RECORD:-unset}"
   if command -v jwst-gpu-preflight >/dev/null 2>&1 && [[ -n "${gpu_uuid}" && -n "${gres}" && "${frames_per_process}" =~ ^[0-9]+$ && "${planned_workers}" =~ ^[0-9]+$ ]]; then

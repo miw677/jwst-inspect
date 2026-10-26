@@ -33,6 +33,8 @@ JOB_DIR = "job"
 SACCT_FILE = "sacct.json"
 # cli run writes the granted card's ECC state at its start and end under the job folder, the names cli.ECC_START_FILE and cli.ECC_END_FILE
 JOB_ECC_FILES = (("start", "ecc_start.json"), ("end", "ecc_end.json"))
+# an earlier cli run's snapshots, moved aside by the next run, the name cli.PREVIOUS_JOBS_DIR
+PREVIOUS_JOBS_DIR = "previous_jobs"
 RUN_RECEIPT_FILE = "run_receipt.json"
 REPORT_FILE = "validation_report.json"
 TABLE_SUFFIX = ".csv"
@@ -328,7 +330,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
 
 
 def effective_conditions(arm_root, outputs: dict) -> dict:
-    """We normalize one arm's manifest.json with base.normalize_manifest under its arm root, its status.json run id, its capture-stream folder and the Kit cache slot its launcher.argv.json records, and return it with the sha256 of its canonical JSON, the value a pair_manifest effective_conditions_sha256 cell carries."""
+    """We normalize one arm's manifest.json with base.normalize_manifest under its arm root, its status.json run id and its capture-stream folder, and return it with the sha256 of its canonical JSON, the value a pair_manifest effective_conditions_sha256 cell carries."""
     manifest_path = outputs.get("manifest")
     if manifest_path is None:
         raise FileNotFoundError(f"effective_conditions: no {base.MANIFEST_FILE} for arm root {arm_root}; output map found {outputs.get('found', {}).get('manifest')} under {outputs.get('metrics')}; notes {outputs.get('notes')}")
@@ -339,10 +341,9 @@ def effective_conditions(arm_root, outputs: dict) -> dict:
     if not isinstance(manifest, dict):
         raise ValueError(f"effective_conditions: {manifest_path} holds {type(manifest).__name__}, expected an object")
     stream = outputs["capture_stream"].name if outputs.get("capture_stream") is not None else ""
-    slot = arms.recorded_kit_cache_slot(Path(arm_root))
-    normalized = base.normalize_manifest(manifest, Path(arm_root), run_id, stream, slot)
+    normalized = base.normalize_manifest(manifest, Path(arm_root), run_id, stream)
     digest = hashlib.sha256(streams.canonical_json(normalized).encode("utf-8")).hexdigest()
-    return {"manifest_path": Path(manifest_path), "run_id": run_id, "capture_stream": stream, "kit_cache_slot": slot, "normalized": normalized, "sha256": digest}
+    return {"manifest_path": Path(manifest_path), "run_id": run_id, "capture_stream": stream, "normalized": normalized, "sha256": digest}
 
 
 def manifest_differences(left, right, prefix: str = "") -> list[tuple]:
@@ -630,6 +631,7 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
     """We name every reason an attempt cannot claim clean memory: an accepted arm whose receipt carries no ECC snapshot before launch and after close, any arm whose snapshots show a remap flag or a rise, and absent, unreadable, flagged or rising job-level snapshots of cli run."""
     root = Path(attempt_root)
     problems: list[str] = []
+    accepted_jobs: set[str] = set()
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
             path = Path(arm["arm_root"]) / arms.RECEIPT_NAME
@@ -637,6 +639,8 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
             if not isinstance(receipt, dict):
                 continue
             label = f"pair {pair['pair_id']} arm {arm['arm']}"
+            if receipt.get("accepted") is True and receipt.get("slurm_job_id"):
+                accepted_jobs.add(str(receipt["slurm_job_id"]))
             ecc = receipt.get("ecc")
             if not isinstance(ecc, dict):
                 # an arm that was not accepted cites nothing, so only an accepted arm owes its snapshots
@@ -648,9 +652,35 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
             else:
                 # a rejected arm still names a fault its window shows, so a memory error is never hidden behind its other reasons
                 problems.extend(slurm.ecc_faults(ecc.get("before"), ecc.get("after"), label))
-    job = {phase: (_read_json(root / JOB_DIR / name) if (root / JOB_DIR / name).is_file() else None) for phase, name in JOB_ECC_FILES}
-    problems.extend(slurm.ecc_problems(job["start"], job["end"], f"job snapshots {JOB_DIR}/{JOB_ECC_FILES[0][1]} and {JOB_DIR}/{JOB_ECC_FILES[1][1]}"))
-    print(f"ecc_attempt_problems attempt_root={root} problems={len(problems)} job_start={'present' if job['start'] is not None else 'absent'} job_end={'present' if job['end'] is not None else 'absent'}", flush=True)
+    job = _job_snapshots(root / JOB_DIR)
+    problems.extend(_job_window_problems(job, f"job snapshots {JOB_DIR}/{JOB_ECC_FILES[0][1]} and {JOB_DIR}/{JOB_ECC_FILES[1][1]}"))
+    previous_root = root / JOB_DIR / PREVIOUS_JOBS_DIR
+    previous_checked = []
+    for folder in sorted(path for path in previous_root.iterdir() if path.is_dir()) if previous_root.is_dir() else []:
+        earlier = _job_snapshots(folder)
+        job_id = next((str(doc.get("job_id")) for doc in earlier.values() if isinstance(doc, dict) and doc.get("job_id")), None)
+        # an earlier job's window counts only when an arm it flew is still accepted, since a rejected arm's outputs are flown again
+        if job_id in accepted_jobs:
+            previous_checked.append(folder.name)
+            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}"))
+    print(f"ecc_attempt_problems attempt_root={root} problems={len(problems)} job_start={'present' if job['start'] is not None else 'absent'} job_end={'present' if job['end'] is not None else 'absent'} accepted_jobs={sorted(accepted_jobs)} previous_jobs_checked={previous_checked}", flush=True)
+    return problems
+
+
+def _job_snapshots(folder: Path) -> dict:
+    """We read the start and end ECC snapshots one cli run left in FOLDER, None for an absent file."""
+    return {phase: (_read_json(folder / name) if (folder / name).is_file() else None) for phase, name in JOB_ECC_FILES}
+
+
+def _job_window_problems(job: dict, window: str) -> list[str]:
+    """We name why one cli run's start and end snapshots do not show clean memory, including a pair taken from two jobs or an end read before its start."""
+    problems = slurm.ecc_problems(job["start"], job["end"], window)
+    if isinstance(job["start"], dict) and isinstance(job["end"], dict):
+        # one cli run writes both snapshots, so a pair from two jobs, or an end read before its start, is not one window
+        if job["start"].get("job_id") != job["end"].get("job_id"):
+            problems.append(f"{window}: start names job {job['start'].get('job_id')!r} and end names job {job['end'].get('job_id')!r}; an end snapshot of another job does not close this run's window")
+        elif str(job["end"].get("read_utc") or "") < str(job["start"].get("read_utc") or ""):
+            problems.append(f"{window}: end read {job['end'].get('read_utc')} precedes start read {job['start'].get('read_utc')}, so the end snapshot belongs to an earlier run")
     return problems
 
 
