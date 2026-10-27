@@ -238,3 +238,71 @@ def test_two_flights_in_one_application_keep_results_and_apply_new_settings(
     assert saved_config['group1_scene_mode'] == next_scene
     assert (original_metrics / "telemetry.csv").read_text() == "flight\n1\n"
     assert read_session(original_metrics)["state"] == "closed"
+
+
+def test_a_later_flight_of_a_gated_session_is_checked_again_and_refused(tmp_path, monkeypatch):
+    """The session keeps --perception-gate for its later flights, and each flight passes the gate settings again."""
+    import sys
+    from types import ModuleType
+    from interface.group2 import perception_gate as gate_module
+    from interface.isaac import isaac_simulation_adapter as runner
+    import interface.isaac.isaac_flight_controls as ui
+    from launchers import run_autonomous as launcher
+    from tests.helpers import perception_gate_spec
+
+    _, first, _ = make_session(tmp_path)
+    args = launcher.build_parser().parse_args([
+        "--no-u2-handoff", "--perception-gate", str(perception_gate_spec(tmp_path / "spec")),
+        "--perception-stream", "realtime"])
+    args.run_id, args.out_dir, args.device, args.visualizer = first.run_id, first.out_dir, "cpu", ["kit"]
+    config = runner.prepare_run_arguments(args)
+    built, flown, panels = [], [], []
+
+    class Gate:
+        enforce = True
+
+        def __init__(self, spec_path, out_dir, stream):
+            built.append(out_dir)
+
+        def runtime_record(self, policy_inputs):
+            return {}
+
+    class Panel:
+        def __init__(self, control, *, config, session):
+            panels.append(self)
+            self.control = control
+
+        def close(self):
+            pass
+
+    def update():
+        # one later flight with another capture option, then close, so a session that accepted it ends the test
+        if len(flown) == 1:
+            selected = deepcopy(config)
+            selected['capture']['option'] = 'optionB'
+            request_session(panels[-1].control.path.parent, "start", config=selected)
+        else:
+            request_session(panels[-1].control.path.parent, "close_session")
+
+    def fly(arguments, *, run_config, session):
+        flown.append((arguments.perception_gate, run_config['capture']['option']))
+        flight = runner._IsaacFlightRun(arguments, run_config, None, session)
+        arguments.runtime_metadata = {"group2_capture": {"model_inference": False}}
+        flight.group2_capture = SimpleNamespace()
+        flight.controller = SimpleNamespace()
+        flight._start_perception_gate()
+        flight.gated_controller.close()
+        session.publish("running")
+        return {"gate": {"gate_green": True}}
+
+    monkeypatch.setattr(gate_module, "PerceptionGate", Gate)
+    monkeypatch.setattr(ui, "IsaacFlightControls", Panel)
+    omni, usd = ModuleType("omni"), ModuleType("omni.usd")
+    omni.usd = usd
+    usd.get_context = lambda: SimpleNamespace(new_stage=lambda: None)
+    monkeypatch.setitem(sys.modules, "omni", omni)
+    monkeypatch.setitem(sys.modules, "omni.usd", usd)
+    with pytest.raises(ValueError, match="capture.option 'optionA', detected 'optionB'"):
+        runner.run_interactive_session(args, config, SimpleNamespace(is_running=lambda: True, update=update), fly)
+    assert [option for _, option in flown] == ["optionA", "optionB"] and flown[0][0] == flown[1][0]
+    assert len(built) == 1

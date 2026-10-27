@@ -99,6 +99,39 @@ def test_settings_refusals_before_kit(args, config, message):
         gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
 
 
+def test_spec_class_table_checkpoint_and_ledgers_are_refused_before_kit(tmp_path):
+    """The cheap checks that need no torch: Group 2's taxonomy rules, the checkpoint's sha256 and fresh ledgers."""
+    from tests.helpers import perception_gate_spec
+
+    good = perception_gate_spec(tmp_path / "good")
+    out_dir = tmp_path / "metrics"
+    assert gate_module.require_gate_settings(_args(perception_gate=str(good), run_id="r", out_dir=str(out_dir)),
+                                             _config(), SAVE_INTERVALS)["theta"] == 0.5
+    spec = json.loads(good.read_text(encoding="utf-8"))
+    swapped = {**spec["model"]["classes"], "inspector": 8, "mli": 9}
+    names = [name for name, _ in sorted(swapped.items(), key=lambda item: item[1])]
+    cases = (
+        ({"model": {**spec["model"], "classes": swapped}, "class_names": names, "target_families": names[1:-2] + [names[-1]],
+          "excluded_families": [names[0], names[-2]]}, "taxonomy rules"),
+        ({"model": {**spec["model"], "checkpoint_sha256": "0" * 64}}, "hashes to"),
+        ({"model": {**spec["model"], "checkpoint": str(tmp_path / "absent.pt")}}, "is not a file"),
+    )
+    for changes, message in cases:
+        path = _write(tmp_path / "bad.json", {**spec, **changes})
+        with pytest.raises(ValueError, match=message):
+            gate_module.require_gate_settings(_args(perception_gate=str(path)), _config(), SAVE_INTERVALS)
+    for name in (gate_module.LEDGER_FILE, gate_module.POLICY_INPUTS_FILE):
+        out_dir.mkdir(exist_ok=True)
+        (out_dir / name).write_text("", encoding="utf-8")
+        with pytest.raises(ValueError, match="already holds"):
+            gate_module.require_gate_settings(_args(perception_gate=str(good), run_id="r", out_dir=str(out_dir)),
+                                              _config(), SAVE_INTERVALS)
+        # without a run id the launcher appends one to the folder later, so the check waits for the adapter's call
+        assert gate_module.require_gate_settings(_args(perception_gate=str(good), out_dir=str(out_dir)), _config(),
+                                                 SAVE_INTERVALS) is not None
+        (out_dir / name).unlink()
+
+
 def test_spec_refusals(tmp_path):
     model = _model_block()
     good = _write(tmp_path / "good.json", _spec(model))
@@ -200,19 +233,28 @@ def test_ledger_records_each_image_and_the_rule_decision(gate, frames):
                                "image_sha256": row["acting"]["image_sha256"]}
 
 
-def test_masks_equal_the_g2_predict_path(gate, frames):
-    """The gate's preprocessing and inference give the mask G2_benchmark's own predict gives on the same bytes."""
+def test_masks_equal_the_g2_evaluation_path(gate, frames):
+    """An independent G2_benchmark evaluation load (score.ModelSpec without a net) and decode_rgb of the file path
+    give the gate's network weights, the gate's decoded pixels and the gate's masks."""
     torch = pytest.importorskip("torch")
     import numpy as np
     from G2_benchmark.dataset.images import decode_rgb
+    from G2_benchmark.eval import score
     from G2_benchmark.models import infer
 
-    built, row = gate["gate"], gate["row"]
+    built, row, model = gate["gate"], gate["row"], gate["model"]
+    independent = score.ModelSpec(model["model_id"], model["model"], model["variant"], model["input_mode"],
+                                  Path(model["checkpoint"]), model["checkpoint_sha256"], kind=model["model"]).load("cpu")
+    gate_state, own_state = built.net.state_dict(), independent.state_dict()
+    assert list(gate_state) == list(own_state)
+    assert all(torch.equal(gate_state[key], own_state[key]) for key in gate_state)
     labels = sorted(frames["images"])
     for image, label in ((row["acting"], labels[1]), (row["counterfactual"], labels[0])):
-        rgb = decode_rgb(io.BytesIO(frames["images"][label].read_bytes()))
+        path = frames["images"][label]
+        rgb = decode_rgb(path)
+        assert np.array_equal(rgb, decode_rgb(io.BytesIO(path.read_bytes())))
         with infer.eval_precision(False):
-            mask = infer.predict(built.net, infer.to_tensor(infer.prepare(rgb, built.model_spec.input_mode), "cpu"),
+            mask = infer.predict(independent, infer.to_tensor(infer.prepare(rgb, model["input_mode"]), "cpu"),
                                  rgb.shape[:2]).numpy()
         assert hashlib.sha256(np.ascontiguousarray(mask).tobytes()).hexdigest() == image["mask_sha256"]
         assert np.bincount(mask.reshape(-1), minlength=len(built.classes)).tolist() == image["class_px"]

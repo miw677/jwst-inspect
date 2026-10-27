@@ -141,11 +141,12 @@ packages remain runtime dependencies outside this cross-team snapshot.
 
 With `--perception-gate SPEC_JSON --perception-stream {realtime,pathtraced}` (launcher-only, off by default,
 written by the R2P harness for the G3-08/G3-09 pilot) a frozen Group 2 model gates one dwell decision;
-navigation stays truth. `perception_gate.py` runs Group 2's DeepLabV3-R50 seed 1 (`g2_squash`) through
-`G2_benchmark`'s own loader and preprocessing on the flight's own capture image after each frozen capture,
+navigation stays truth. `perception_gate.py` runs the model the spec names (the harness pins DeepLabV3-R50
+seed 1, `g2_squash`) through `G2_benchmark`'s own loader and preprocessing on the flight's own capture image after each frozen capture,
 `perception_gate_rule.py` turns the predicted target fraction into `dwell`, `proceed` or `proceed_forced`,
 and `perception_gated_controller.py` clears the Scripted law's inspection flag while an enforced dwell is in
-force. The gate reads two image paths, never the frame record; it ledgers every capture in
+force. The cap `max_dwell_captures` counts consecutive dwell decisions, not dwells that held: a dwell decided
+outside INSPECT changes no command but still uses up the cap. The gate reads two image paths, never the frame record; it ledgers every capture in
 `metrics/perception_gate.jsonl` (with mask PNGs) and every control step in `metrics/policy_inputs.jsonl`.
 The U3 adapter contract below is unchanged by it.
 

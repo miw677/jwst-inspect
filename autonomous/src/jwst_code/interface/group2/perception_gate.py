@@ -99,11 +99,44 @@ def load_spec(path) -> tuple[dict, str]:
     return spec, hashlib.sha256(data).hexdigest()
 
 
-def require_gate_settings(args, run_config, save_intervals) -> dict | None:
-    """Refuse, before Kit starts, a gated flight whose images the gate could not read or the harness could not audit.
+def check_class_table(spec: dict) -> None:
+    """Hold the spec's class table to Group 2's taxonomy rules (ids 0..9, background 0, inspector 9, core classes).
 
-    save_intervals is the storage module's SAVE_INTERVALS, passed in so this module imports nothing of the capture.
-    Returns the loaded spec, or None when neither gate flag was given.
+    This checks the table's shape only, not that it is the frozen model's own class order: an original checkpoint
+    carries no class table, so the R2P harness takes the table from Group 2's contract and pins that source in its plan.
+    """
+    from G2_benchmark.models import taxonomy
+
+    try:
+        taxonomy.class_table(spec["model"]["classes"])
+    except ValueError as exc:
+        raise ValueError(f"--perception-gate: the spec's class table breaks Group 2's taxonomy rules: {exc}") from exc
+
+
+def check_checkpoint(spec: dict) -> None:
+    """Refuse a spec whose checkpoint file is absent or no longer hashes to the sha256 the spec names."""
+    model = spec["model"]
+    path = Path(model["checkpoint"]).expanduser()
+    if not path.is_file():
+        raise ValueError(f"--perception-gate: the spec's checkpoint {path} is not a file")
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(_MIB), b""):
+            digest.update(block)
+    if digest.hexdigest() != model["checkpoint_sha256"]:
+        raise ValueError(f"--perception-gate: checkpoint {path} hashes to {digest.hexdigest()}, the spec names "
+                         f"{model['checkpoint_sha256']}")
+
+
+def require_gate_settings(args, run_config, save_intervals) -> dict | None:
+    """Refuse a gated flight whose images the gate could not read or the harness could not audit.
+
+    The launcher calls it before Kit starts and the adapter again for every flight, so a later flight of a streamed
+    session is held to the same rules. save_intervals is the storage module's SAVE_INTERVALS, passed in so this module
+    imports nothing of the capture. Besides the flags and the run configuration it checks the spec's shape, its class
+    table against Group 2's taxonomy rules, its checkpoint's sha256 and, once the run id fixes the output folder, that
+    neither ledger is already there. Only the device's availability and the model's own load (torch) are refused
+    after Kit starts. Returns the loaded spec, or None when neither gate flag was given.
     """
     if not requested(args):
         return None
@@ -146,6 +179,13 @@ def require_gate_settings(args, run_config, save_intervals) -> dict | None:
     if getattr(args, "u2_handoff", False):
         raise ValueError("--perception-gate refuses --u2-handoff: the U2 recorder is not part of the gated flight")
     spec, digest = load_spec(spec_path)
+    check_class_table(spec)
+    check_checkpoint(spec)
+    if getattr(args, "run_id", "") and getattr(args, "out_dir", ""):
+        # with a run id the output folder is final; both ledgers are opened exclusive, so a reused folder fails here
+        taken = [name for name in (LEDGER_FILE, POLICY_INPUTS_FILE) if (Path(args.out_dir).expanduser() / name).exists()]
+        if taken:
+            raise ValueError(f"--perception-gate: {args.out_dir} already holds {taken}; a gated flight writes new ledgers")
     print(f"perception gate settings accepted spec={spec_path} sha256={digest[:16]} stream={stream} "
           f"enforce={spec['enforce']} theta={spec['theta']} model={spec['model']['model_id']}", flush=True)
     return spec
@@ -195,13 +235,11 @@ class PerceptionGate:
 
         from G2_benchmark.dataset import images
         from G2_benchmark.eval import score
-        from G2_benchmark.models import checkpoints, infer, taxonomy
+        from G2_benchmark.models import checkpoints, infer
 
         self.np, self.torch, self.images, self.infer, self.checkpoints = numpy, torch, images, infer, checkpoints
         model = self.spec["model"]
-        names = taxonomy.class_table(self.classes)["names"]
-        if list(names) != list(self.spec["class_names"]):
-            raise ValueError(f"perception gate: G2 class table names {names}, the spec names {self.spec['class_names']}")
+        check_class_table(self.spec)
         try:
             self.device = infer.require_device(self.spec["device"])
         except SystemExit as exc:

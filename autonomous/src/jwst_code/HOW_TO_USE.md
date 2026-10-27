@@ -1743,6 +1743,28 @@ capture source; usage, the step budget, the A/B check and the per-source QA are 
   Scripted, one episode, `--run-id` set and `--group2-storage-root <captures>/raw/<run id>/captures` with no retention
   root.
 
+## Perception-gated dwell flights (R2P harness)
+
+Two more launcher-only flags, off by default and absent from the Dashboard, `run_cli` and the run configuration, let a
+frozen Group 2 segmenter read the flight's own capture image and gate one Scripted dwell decision. They exist for the
+G3-08/G3-09 perception-gated dwell pilot; the R2P harness writes the spec and passes both flags to each arm
+(`autonomous/src/r2p_harness/README.md` sections 1, 8 and 9), so a member rarely types them:
+
+- `--perception-gate SPEC_JSON`: the `group3-perception-gate-spec-v1` file the harness writes as `gate_spec.json` (model,
+  checkpoint and its sha256, class table, target families, theta from a calibration, dwell cap, enforce, device).
+- `--perception-stream {realtime,pathtraced}`: the capture image the gate acts on; required with `--perception-gate`.
+
+Refused in seconds, before Kit starts, and again for every later flight of a streamed session: either flag without the
+other, a controller other than Scripted, no automatic capture (a visualized group1 flight), capture option other than
+A or `semantic_gt` on, a cadence the archive does not keep, observation or command delays, the U2 handoff, a spec whose
+class table breaks Group 2's taxonomy rules or whose checkpoint no longer hashes to its sha256, and, once `--run-id`
+fixes the folder, an output folder that already holds a gate ledger. Only the device and the model load fail after Kit.
+A gated flight writes `metrics/perception_gate.jsonl` (one header, then one row per capture with both images' digests,
+class pixels, mask digest and PNG under `metrics/perception_gate_masks/`, target fraction and decision) and
+`metrics/policy_inputs.jsonl` (one row per control step: the law's inputs by name, the decision in force, the
+inspection flag in and out, the action); the manifest records `runtime.perception_gate` and
+`runtime.group2_capture.model_inference` true. Navigation stays truth.
+
 ## One-shot photos and automatic image folders
 
 In a running camera-enabled flight, click **Take photo · RT / PT** in the Dashboard imaging section or

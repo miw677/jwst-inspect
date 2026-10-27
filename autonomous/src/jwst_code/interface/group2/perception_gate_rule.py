@@ -4,6 +4,11 @@ Pure and standard-library only, so the R2P harness can hold it to an import whit
 decision independently. The only memory is the streak of consecutive dwell decisions, which comes from earlier images
 of the same episode; the rule never reads phase, state, coverage or any truth value. The caller applies a decision
 to the Scripted law only where the environment's own INSPECT flag is set (override below).
+
+The streak counts dwell decisions, not dwells that held: a dwell decided at a capture outside INSPECT (approach,
+abort, return, hover), in a shadow arm or on an aborted row changes no command, yet it advances the streak, so with
+the default cap of one the next rich capture is forced to proceed even if it falls in INSPECT. The rule takes no
+phase input by design, which keeps it free of truth; the R2P harness's gate report counts such dwells.
 """
 from __future__ import annotations
 

@@ -4,7 +4,8 @@ The unchanged Scripted law still receives exactly the environment's ten controll
 is inspection_enabled cleared on a row the environment inspects while an enforced dwell is in force; the law then
 drops its tangential NBV motion and holds standoff by radial braking while attitude keeps tracking the target. Every
 call is ledgered (inputs by name with their provenance, the decision in force, the flag in and out, the action) so
-the R2P harness can show the gate was the only actor.
+the R2P harness can replay every call; the ledger is this wrapper's own record, so the harness's gate report also
+holds each gated flight to the same flight without the gate up to the first override.
 """
 from __future__ import annotations
 

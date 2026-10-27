@@ -190,10 +190,14 @@ class _IsaacFlightRun:
 
     def _start_perception_gate(self):
         """Load the frozen Group 2 model, wrap the Scripted law and describe both before the recorder writes the manifest."""
+        from interface.group2.group2_storage import SAVE_INTERVALS
+        from interface.group2.perception_gate import POLICY_INPUTS_FILE, PerceptionGate, require_gate_settings
+        from interface.group2.perception_gated_controller import PerceptionGatedController
+
+        # Every flight is checked, not only the launch: a streamed session keeps the gate flags for its later flights.
+        require_gate_settings(self.args, self.run_config, SAVE_INTERVALS)
         if self.group2_capture is None:
             raise ValueError("--perception-gate needs automatic capture, and this flight created none")
-        from interface.group2.perception_gate import POLICY_INPUTS_FILE, PerceptionGate
-        from interface.group2.perception_gated_controller import PerceptionGatedController
 
         self.perception_gate = PerceptionGate(self.args.perception_gate, self.args.out_dir, self.args.perception_stream)
         policy_inputs = Path(self.args.out_dir).expanduser().resolve() / POLICY_INPUTS_FILE
