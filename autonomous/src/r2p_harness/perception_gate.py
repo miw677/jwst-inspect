@@ -342,7 +342,7 @@ def build_gate_block(policy_id: str, settings: dict, plan_pairs: list[dict], see
     plan_seeds = sorted({seed for pair in plan_pairs for seed in streams.episode_seeds(pair["launcher_seed"], episodes, seed_max)})
     shared = sorted(set(plan_seeds) & set(calibration["seeds"]))
     if shared:
-        raise ValueError(f"build_plan for gated policy {policy_id!r}: the calibration {calibration['path']} was fitted on episode seeds {shared} that this plan flies; theta must come from disjoint seeds, so calibrate on another scenario")
+        raise ValueError(f"build_plan for gated policy {policy_id!r}: the calibration {calibration['path']} was fitted on episode seeds {shared} that this plan flies; theta must come from disjoint seeds, so calibrate under the same conditions on other seeds (another JWST_PROJECT_SEED)")
     entries = tree.get(base.TREE_ENTRIES_KEY) or {}
     missing = [path for path in BASE_MODULES if path not in entries]
     if missing:
