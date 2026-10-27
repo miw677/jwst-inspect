@@ -68,3 +68,15 @@ def test_all_slots_held_refuses_by_name(cache_root, monkeypatch):
         with pytest.raises(RuntimeError, match="slots under"):
             with base.kit_cache_slot("worker=1/2"):
                 pass
+
+
+def test_the_cache_root_refuses_the_shared_tree_and_records_trees(monkeypatch, tmp_path):
+    # the slots and Kit's caches are written under the root, so it passes the same check as every other writer: the shared tree and any records tree are refused, a private directory is accepted
+    monkeypatch.setenv("R2P_KIT_CACHE_ROOT", "/data/shared/anyone/kit")
+    with pytest.raises(ValueError, match="R2P_KIT_CACHE_ROOT refuses"):
+        base.kit_cache_root()
+    monkeypatch.setenv("R2P_KIT_CACHE_ROOT", str(tmp_path / "records" / "slots"))
+    with pytest.raises(ValueError, match="records tree"):
+        base.kit_cache_root()
+    monkeypatch.setenv("R2P_KIT_CACHE_ROOT", str(tmp_path / "slots"))
+    assert base.kit_cache_root() == tmp_path / "slots"

@@ -367,6 +367,9 @@ def kit_cache_root() -> Path:
     root = Path(knob_str("R2P_KIT_CACHE_ROOT", str(Path.home() / ".cache" / "jwst_inspect"))).expanduser()
     if not root.is_absolute():
         raise ValueError(f"R2P_KIT_CACHE_ROOT={str(root)!r}: configured a relative path, an absolute path required; the harness creates slots from its own working directory while the launcher runs from the base root (G interface/isaac/runtime_bootstrap.py:24-25)")
+    # the slots and Kit's own caches are written under this root, so it passes the check every other harness writer passes (README section 11); pairs imports base, hence the local import
+    from r2p_harness import pairs
+    pairs.refuse_forbidden_root(root, "R2P_KIT_CACHE_ROOT")
     return root
 
 
