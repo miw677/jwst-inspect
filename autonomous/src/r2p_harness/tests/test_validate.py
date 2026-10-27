@@ -600,6 +600,30 @@ def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_att
     assert cli.retire_job_files(scratch_tmp_root, "0") == [] and cli.PREVIOUS_JOBS_DIR == validate.PREVIOUS_JOBS_DIR
 
 
+def test_retire_unaccepted_arms_moves_an_earlier_jobs_arm_outputs_aside(v13_isolated_attempt, scratch_tmp_root):
+    # a requeued job finds a preempted arm's run directory and launcher files without an accepted receipt; the run moves them under retired_arms/ with a record, so the arm can fly again
+    plan = json.loads((v13_isolated_attempt / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    source = Path(plan["pairs"][0]["arms"][0]["arm_root"])
+    arm_root = scratch_tmp_root / "pairs" / source.parent.name / source.name
+    arm_root.mkdir(parents=True)
+    for name in (arms.ARGV_NAME, arms.LOG_NAME):
+        shutil.copy2(source / name, arm_root / name)
+    (arm_root / arms.RUN_DIR / "partial").mkdir(parents=True)
+    receipt = json.loads((source / arms.RECEIPT_NAME).read_text(encoding="utf-8"))
+    (arm_root / arms.RECEIPT_NAME).write_text(json.dumps({**receipt, "accepted": False, "reasons": ["status.json missing"]}), encoding="utf-8")
+    untouched = scratch_tmp_root / "pairs" / source.parent.name / "never_started"
+    planned = [{"run_id": "r_preempted", "arm_root": str(arm_root)}, {"run_id": "r_new", "arm_root": str(untouched)}]
+    retired = cli.retire_unaccepted_arms(scratch_tmp_root, planned, "27341")
+    assert [entry["run_id"] for entry in retired] == ["r_preempted"] and retired[0]["previous_accepted"] is False
+    target = Path(retired[0]["to"])
+    assert target.parent.parent == scratch_tmp_root / cli.RETIRED_ARMS_DIR and target.parent.name.endswith("_job27341")
+    assert not any((arm_root / name).exists() for name in (arms.RUN_DIR, arms.ARGV_NAME, arms.LOG_NAME, arms.RECEIPT_NAME))
+    assert (target / arms.RUN_DIR / "partial").is_dir() and (target / arms.LOG_NAME).read_bytes() == (source / arms.LOG_NAME).read_bytes()
+    record = json.loads((target / cli.RETIRED_RECORD).read_text(encoding="utf-8"))
+    assert record["previous_reasons"] == ["status.json missing"] and record["previous_job"] == receipt["slurm_job_id"] and record["retired_by_job"] == "27341"
+    assert cli.retire_unaccepted_arms(scratch_tmp_root, planned, "27342") == []
+
+
 def test_livestream_worker_ports_normalize_equal_on_a_real_manifest(v13_arm_roots, monkeypatch):
     # job 26417 flew livestream on worker 0's ports; the same manifest carrying worker 1's ports, as a second livestream worker writes it, normalizes to the same document, while any other kit argument still differs
     arm_root = v13_arm_roots["rasterized"]

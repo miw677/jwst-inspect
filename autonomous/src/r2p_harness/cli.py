@@ -78,6 +78,9 @@ ECC_START_FILE = "ecc_start.json"
 ECC_END_FILE = "ecc_end.json"
 # an earlier cli run's ECC snapshots and run summary, moved aside by the next run of the same attempt
 PREVIOUS_JOBS_DIR = "previous_jobs"
+# an earlier job's outputs of an arm this run flies again are moved here, outside pairs/, so find_run_dir still sees one run per arm
+RETIRED_ARMS_DIR = "retired_arms"
+RETIRED_RECORD = "RETIRED.json"
 # the run summary fields the receipt lists for every job that ran the attempt
 JOB_SUMMARY_KEYS = ("slurm_job_id", "workers_requested", "workers_started", "workers_effective", "workers_capturing", "kit_cache_isolation", "arms_accepted", "arms_skipped", "arms_failed", "interrupted", "started_utc", "ended_utc")
 RUN_RECEIPT_FILE = "run_receipt.json"
@@ -440,6 +443,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
             print(f"run refuses attempt={root}: the Kit cache slots of busy workers {busy} could not all be reserved: {type(exc).__name__}: {exc}; no arm launched and job/ holds no snapshot of this run", flush=True)
             return EXIT_REFUSED
     retire_job_files(root, job_id)
+    retired_arms = retire_unaccepted_arms(root, [arm for items in pending.values() for _, _, arm in items], job_id) if knob_bool("R2P_RETIRE_UNACCEPTED", True) else []
     ecc_start = {"job_id": job_id, "phase": "start", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
     export.atomic_write_json(root / JOB_DIR / ECC_START_FILE, ecc_start)
     ecc_refusal = slurm.ecc_snapshot_problems(ecc_start, f"job {job_id}")
@@ -515,6 +519,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
         "kit_cache_isolation": isolation,
         "worker_kit_cache_slots": {str(index): slot for index, slot in worker_slots.items()},
         "worker_assignment": {str(index): run_ids for index, run_ids in assignment.items()},
+        "retired_arms": retired_arms,
         "plan_knobs": {name: entry["planned"] for name, entry in adopted.items()},
         "ecc": {"start": ecc_start, "end": ecc_end, "problems": ecc_problems, "counts": slurm.ecc_counts(ecc_start, ecc_end)},
         "arms_total": total,
@@ -553,6 +558,34 @@ def retire_job_files(root: Path, job_id: str) -> list[Path]:
         moved.append(destination)
     print(f"retire_job_files attempt={root} job_id={job_id or 'unset'} previous_job={previous} moved={[path.name for path in moved]} to={target}", flush=True)
     return moved
+
+
+def retire_unaccepted_arms(root: Path, planned_arms: list, job_id: str) -> list[dict]:
+    """We move the outputs an earlier job left for each arm this run will fly again (a preempted, rebooted or rejected arm) into retired_arms/<utc>_job<job>/<run_id>/ with a RETIRED.json, so a requeued job resumes instead of refusing the arm."""
+    from r2p_harness import arms
+
+    names = (arms.RUN_DIR, arms.ARGV_NAME, arms.LOG_NAME, arms.RECEIPT_NAME, arms.SESSION_CLOSE_LOG_NAME)
+    batch = root / RETIRED_ARMS_DIR / f"{utc_now().replace(':', '').replace('-', '')}_job{job_id or 'unset'}"
+    retired = []
+    for arm in planned_arms:
+        arm_root = pairs.refuse_forbidden_root(Path(arm["arm_root"]), "retire_unaccepted_arms")
+        present = [name for name in names if (arm_root / name).exists()]
+        if not present:
+            continue
+        receipt = load_receipt_if_present(arms, arm_root)
+        target = batch / arm["run_id"]
+        target.mkdir(parents=True, exist_ok=False)
+        for name in present:
+            os.replace(arm_root / name, target / name)
+        record = {"run_id": arm["run_id"], "arm_root": arm_root.as_posix(), "retired_by_job": job_id, "retired_utc": utc_now(), "moved": present,
+                  "previous_accepted": None if receipt is None else receipt.get("accepted"),
+                  "previous_reasons": None if receipt is None else receipt.get("reasons"),
+                  "previous_job": None if receipt is None else receipt.get("slurm_job_id")}
+        export.atomic_write_json(target / RETIRED_RECORD, record)
+        retired.append({"run_id": arm["run_id"], "to": target.as_posix(), "previous_accepted": record["previous_accepted"]})
+        print(f"retire_unaccepted_arms run_id={arm['run_id']} moved={present} previous_accepted={record['previous_accepted']} to={target}", flush=True)
+    print(f"retire_unaccepted_arms attempt={root} job_id={job_id or 'unset'} retired={len(retired)} planned_to_fly={len(planned_arms)}", flush=True)
+    return retired
 
 
 def _fly_workers(busy: list, worker, stop: threading.Event, poll_s: float) -> None:
