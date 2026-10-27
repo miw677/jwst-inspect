@@ -221,6 +221,19 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
                partition: str, time_limit: str, comment: str | None = None,
                job_name: str | None = None) -> tuple[list[str], dict[str, str]]:
     """Return (sbatch argv, environment) for one flight through the generated wrapper."""
+    env = flight_environment(tree, flight, out_dir)
+    argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{flight.gpu_slices or GPU_SLICES}",
+            "-c", str(FLIGHT_CPUS), f"--mem={FLIGHT_MEMORY}", "-t", time_limit,
+            f"--job-name={job_name or 'qualify-' + flight.name}",
+            f"--output={log_path}", "--open-mode=append"]
+    if comment:
+        argv.append(f"--comment={comment}")
+    argv.append(str(wrapper))
+    return argv, env
+
+
+def flight_environment(tree: Path, flight: recipe.Flight, out_dir: Path) -> dict[str, str]:
+    """The variables the generated wrapper and sbatch/run_batch.sbatch read for one flight, over the member's own."""
     scene = recipe.SCENES[flight.scene]
     env = dict(recipe.FLIGHT_ENVIRONMENT)
     if any(" " in a or "'" in a or '"' in a for a in flight.extra_args):
@@ -239,14 +252,56 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
         # the capture's managed image folder stays inside this run directory, whatever the member's shell exports
         env["JWST_OUTPUT_ROOT"] = str(out_dir)
         env.update(KIT_ENVIRONMENT)
-    argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{flight.gpu_slices or GPU_SLICES}",
-            "-c", str(FLIGHT_CPUS), f"--mem={FLIGHT_MEMORY}", "-t", time_limit,
-            f"--job-name={job_name or 'qualify-' + flight.name}",
-            f"--output={log_path}", "--open-mode=append"]
-    if comment:
-        argv.append(f"--comment={comment}")
-    argv.append(str(wrapper))
-    return argv, env
+    return env
+
+
+# sbatch/run_batch.sbatch's ${NAME:-default} values for the variables a qualification flight may leave unset.
+RUN_BATCH_DEFAULTS = {"ABORT_EVERY": "0", "ABORT_TRIGGER_STEP": "600", "DISPLAY_SPEED": "4", "CONTROLLER": "scripted",
+                      "OBSERVATION_SOURCE": "truth", "SCENE_SOURCE": "group1", "GROUP1_SCENE_MODE": "jwst"}
+
+
+def launcher_arguments(environ: dict[str, str], *, run_id: str) -> list[str]:
+    """The arguments FLIGHT_WRAPPER and sbatch/run_batch.sbatch hand launchers.run_autonomous from one job environment.
+
+    ``environ`` is what the job sees (the member's shell under flight_environment); ``run_id`` stands in for the
+    wrapper's job-dependent RUN_ID when the environment sets none. tests/qualify runs both real scripts to keep this equal.
+    """
+    def value(name: str) -> str:          # bash ${NAME:-default}
+        return environ.get(name) or RUN_BATCH_DEFAULTS.get(name, "")
+
+    if value("BC_WORKFLOW_REQUEST"):
+        raise ValueError("BC_WORKFLOW_REQUEST is set: sbatch/run_batch.sbatch would run the BC workflow, not the flight")
+    package = f"{environ['TREE']}/autonomous/src/jwst_code"
+    arguments = ["--livestream", "0", "--viz", "none"]
+    for name, flag in (("EPISODES", "--episodes"), ("SEED", "--seed")):
+        if name in environ:               # bash [[ -v NAME ]]
+            arguments += [flag, environ[name]]
+    arguments += ["--abort-every", value("ABORT_EVERY"), "--abort-trigger-step", value("ABORT_TRIGGER_STEP"),
+                  "--gate-min-episodes", environ.get("GATE_MIN_EPISODES") or environ.get("EPISODES") or "1"]
+    if "MAX_STEPS" in environ:
+        arguments += ["--max-steps", environ["MAX_STEPS"]]
+    arguments += ["--display-speed", value("DISPLAY_SPEED"), "--out-dir", environ["OUT_DIR"],
+                  "--group2-storage-root", value("GROUP2_STORAGE_ROOT"),
+                  "--group2-retention-root", value("GROUP2_RETENTION_ROOT"), "--u2-handoff-root", value("U2_HANDOFF_ROOT"),
+                  "--controller", value("CONTROLLER"), "--observation-source", value("OBSERVATION_SOURCE"),
+                  "--scene-source", value("SCENE_SOURCE"),
+                  "--scene-usd", environ.get("SCENE_USD") or f"{package}/autonomous/scenes/simple_scene.usd",
+                  "--group1-scene-usd", value("GROUP1_SCENE_USD"), "--group1-scene-mode", value("GROUP1_SCENE_MODE")]
+    if value("GROUP2_OPTION"):
+        arguments += ["--group2-option", value("GROUP2_OPTION")]
+    if value("RUN_CONFIG"):
+        arguments += ["--run-config", str(Path(value("RUN_CONFIG")).resolve())]
+    arguments += ["--run-id", value("RUN_ID") or run_id]
+    if value("TARGET_USD"):
+        arguments += ["--target-usd", value("TARGET_USD")]
+    checkpoint = environ["POLICY_CHECKPOINT"] if "POLICY_CHECKPOINT" in environ else value("PPO_CHECKPOINT")
+    if checkpoint:
+        arguments += ["--checkpoint", str(Path(checkpoint).resolve())]
+    if value("REQUIRE_GREEN") == "1":
+        arguments.append("--require-green")
+    if "CONTINUOUS" in environ:
+        arguments += ["--continuous", environ["CONTINUOUS"]]
+    return [*arguments, "--set", f'survey_mode="{environ["SURVEY_MODE"]}"', *environ.get("EXTRA_ARGS", "").split()]
 
 
 def cpu_step_argv(script: str, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, minutes: int = 10,

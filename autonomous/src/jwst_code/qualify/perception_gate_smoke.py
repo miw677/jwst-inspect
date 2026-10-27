@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from contextlib import redirect_stderr
 import csv
 import dataclasses
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any
@@ -156,6 +159,68 @@ def prepare(flight: recipe.Flight, tree, *, override=None) -> dict[str, Any]:
     except MALFORMED as error:
         gate["refusal"] = f"spec {path} is malformed: {type(error).__name__}: {_one_line(error)}"
     return gate
+
+
+def launcher_refusal(flight: recipe.Flight, tree, gate: dict[str, Any], out_dir, *, environ=None) -> str | None:
+    """Run the launcher's own pre-Kit gate checks on the arguments this flight's job would get; None when accepted.
+
+    The arguments are composed from the environment the job inherits (the member's shell under the flight's own
+    variables) and parsed by run_autonomous's parser with Isaac Lab's real AppLauncher arguments, so a settings
+    regression is refused here instead of exiting 2 inside the 4-slice job. The spec token is replaced by its resolved
+    path because the driver does not run from the package root; the launcher's Scripted policy load, which needs torch
+    and sets nothing the gate reads, is left out.
+    """
+    try:
+        from isaaclab.app import AppLauncher
+    except ImportError as error:
+        return (f"the launcher's gate settings checks need isaaclab.app in the driver's environment ({_one_line(error)}); "
+                "run run_qualify from the Isaac Lab environment")
+    from interface import run_config
+    from interface.group2.group2_storage import SAVE_INTERVALS
+    from launchers import run_autonomous
+    from qualify import slurm
+
+    try:
+        environment = {**(os.environ if environ is None else environ), **slurm.flight_environment(Path(tree), flight, Path(out_dir))}
+        arguments = slurm.launcher_arguments(
+            environment, run_id=f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}_preflight")
+    except ValueError as error:
+        return f"the flight's job could not start the launcher: {_one_line(error)}"
+    arguments[arguments.index("--perception-gate") + 1] = gate["path"]
+    parser = run_autonomous.build_parser()
+    AppLauncher.add_app_launcher_args(parser)
+    usage = io.StringIO()
+    try:
+        with redirect_stderr(usage):
+            args = parser.parse_args(arguments)
+    except SystemExit:
+        said = [line for line in usage.getvalue().splitlines() if line.strip()]
+        return f"the launcher would refuse the flight's arguments: {said[-1] if said else 'argparse exit'}"
+    try:
+        config = run_config.apply_to_args(args)
+        gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
+    except (ValueError, OSError) as error:    # what run_autonomous.main turns into parser.error, exit 2
+        return f"the launcher would refuse the flight before Kit: {_one_line(error)}"
+    except (*MALFORMED, ImportError) as error:
+        return f"the launcher would fail before Kit: {type(error).__name__}: {_one_line(error)}"
+    return None
+
+
+LAUNCHER_REFUSAL_EXIT = 2   # argparse's exit status: run_autonomous.main refuses its settings with parser.error
+
+
+def launcher_exit_refusal(measure: dict[str, Any] | None, log_path) -> str | None:
+    """The launcher's own refusal when the flight left with exit 2 before writing status.json; None otherwise."""
+    if (not measure or measure.get("state") != "missing"
+            or int(measure.get("launcher_exit") or 0) != LAUNCHER_REFUSAL_EXIT):
+        return None
+    try:
+        lines = [line.strip() for line in Path(log_path).read_text(encoding="utf-8", errors="replace").splitlines()
+                 if line.strip()]
+    except OSError:
+        lines = []
+    said = next((line for line in reversed(lines) if ": error: " in line), lines[-1] if lines else f"no log at {log_path}")
+    return f"the launcher refused the flight (exit {LAUNCHER_REFUSAL_EXIT}, no status.json): {said}"
 
 
 # =============================================================================

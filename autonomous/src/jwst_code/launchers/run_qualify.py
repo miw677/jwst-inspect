@@ -248,8 +248,14 @@ class Qualifier:
             reading = runs.read_run(self.output.runs / flight.directory)
             judgement = (runs.judge_smoke(reading, flight, tree=self.tree, gate=self.gate, runs_root=self.output.runs)
                          if smoke else runs.judge_flight(reading, flight, self.baseline))
-            records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
-                                    "judgement": judgement, "measure": read_measure(self.output.runs / flight.directory),
+            summary, measure = runs.summary_row(reading), read_measure(self.output.runs / flight.directory)
+            refusal = (perception_gate_smoke.launcher_exit_refusal(measure, self.output.logs / f"{flight.directory}.log")
+                       if smoke and perception_gate_smoke.gated(flight) and not reading.completed else None)
+            if refusal:
+                # a deterministic settings refusal is RED, not the INCOMPLETE of a flight that never wrote status.json
+                summary["state"], judgement = "refused", {"green": False, "reasons": [refusal]}
+            records[flight.name] = {"job_id": jobs.get(flight.name), "summary": summary,
+                                    "judgement": judgement, "measure": measure,
                                     "metrics": runs.campaign_metrics(reading), "retry": self.retries.get(flight.name)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
@@ -356,6 +362,11 @@ class Qualifier:
         if flight is None:
             return
         self.gate = perception_gate_smoke.prepare(flight, self.tree, override=self.args.gate_spec)
+        if not self.gate["refusal"]:
+            # the launcher's own settings checks on the arguments the job would get, in this process before any job
+            self.gate["refusal"] = perception_gate_smoke.launcher_refusal(
+                perception_gate_smoke.with_spec(flight, self.gate["token"]), self.tree, self.gate,
+                self.output.runs / flight.directory)
         self.status["perception_gate_spec"] = {key: self.gate[key] for key in (
             "path", "sha256", "theta", "enforce", "calibration_sha256", "checkpoint_sha256", "refusal")}
         if self.gate["refusal"]:
@@ -363,7 +374,7 @@ class Qualifier:
         else:
             self.say(f"perception gate smoke: spec {self.gate['path']} sha256={self.gate['sha256'][:16]} "
                      f"theta={self.gate['theta']} enforce={self.gate['enforce']} "
-                     f"calibration={self.gate['calibration_sha256'][:16]} checkpoint verified")
+                     f"calibration={self.gate['calibration_sha256'][:16]} checkpoint verified, launcher settings accepted")
 
     def smokes_to_fly(self) -> tuple[list, dict]:
         """The level's smokes as flown (the gate smoke with its --gate-spec), and the records of those refused unflown."""

@@ -428,55 +428,99 @@ def test_law_inputs_are_the_scripted_act_arguments():
     assert perception_gate_smoke._law_inputs(run_qualify.PROJECT_ROOT.parents[2]) == expected
 
 
-def test_composed_gate_argv_passes_the_launcher_checks(tmp_path, monkeypatch):
-    """The wrapper's fixed tokens plus the smoke's own reach the launcher's pre-Kit gate checks and pass them."""
-    import argparse
-    from interface.group2.group2_storage import SAVE_INTERVALS
-    from interface.runtime_assets import runtime_asset_path
+REPO = run_qualify.PROJECT_ROOT.parents[2]
+
+
+def _isaaclab_parser() -> bool:
+    """True when Isaac Lab's AppLauncher imports here, so the launcher's real parser can be built."""
+    try:
+        import isaaclab.app  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def test_launcher_arguments_are_what_the_real_wrapper_and_run_batch_pass(tmp_path):
+    """Run the generated wrapper and the real sbatch/run_batch.sbatch with srun recording its argv; slurm agrees."""
+    shims = tmp_path / "bin"
+    shims.mkdir()
+    (shims / "srun").write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$OUT_DIR/srun_argv.txt"\n'
+                                'echo \'{"state": "completed"}\' > "$OUT_DIR/status.json"\n', encoding="utf-8")
+    (shims / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+    for shim in shims.iterdir():
+        shim.chmod(0o755)
+    isaaclab = tmp_path / "isaaclab"
+    (isaaclab / "env_isaaclab/bin").mkdir(parents=True)
+    (isaaclab / "env_isaaclab/bin/activate").write_text("# the activate run_batch.sbatch sources\n", encoding="utf-8")
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    outside = {"BC_WORKFLOW_REQUEST", "POLICY_CHECKPOINT", "PPO_CHECKPOINT", "GROUP2_OPTION", "TARGET_USD", "SCENE_USD",
+               "GROUP2_STORAGE_ROOT", "GROUP2_RETENTION_ROOT", "DISPLAY_SPEED", "CONTROLLER", "OBSERVATION_SOURCE",
+               "GROUP1_SCENE_USD", "RUN_ID"}
+    simple = recipe.Flight("simple-054", "simple", 54, abort=True)
+    for flight in (recipe.GATE_SMOKE, simple, recipe.SMOKES[5]):
+        out = tmp_path / flight.name
+        argv, env = slurm.flight_job(wrapper, REPO, flight, out, log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00")
+        environ = {**{k: v for k, v in os.environ.items() if k not in outside}, **env,
+                   "PATH": f"{shims}:{os.environ['PATH']}", "ISAACLAB_ROOT": str(isaaclab), "RUN_ID": f"run_{flight.seed}",
+                   "SLURM_JOB_ID": "77", "SLURM_JOB_PARTITION": "interactive", "SLURM_JOB_QOS": "normal"}
+        completed = subprocess.run(["bash", str(wrapper)], env=environ, capture_output=True, text=True, timeout=120)
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+        recorded = (out / "srun_argv.txt").read_text(encoding="utf-8").splitlines()
+        assert recorded[:5] == ["python", "-u", "-B", "-m", "launchers.run_autonomous"], recorded
+        assert slurm.launcher_arguments(environ, run_id="unused") == recorded[5:], flight.name
+        # The flight's own tokens come last: the gate smoke's --viz kit follows the wrapper's --viz none.
+        assert recorded[5:9] == ["--livestream", "0", "--viz", "none"]
+        assert recorded[len(recorded) - len(flight.extra_args):] == list(flight.extra_args), flight.name
+    with pytest.raises(ValueError, match="BC workflow"):
+        slurm.launcher_arguments({**environ, "BC_WORKFLOW_REQUEST": "x"}, run_id="r")
+
+
+def test_gate_preflight_runs_the_launchers_own_settings_checks(tmp_path, monkeypatch):
+    """The gate smoke's job arguments through run_autonomous's parser with Isaac Lab's real AppLauncher arguments."""
+    pytest.importorskip("isaaclab.app", reason="the launcher's parser needs Isaac Lab's AppLauncher arguments")
+    from isaaclab.app import AppLauncher
     from launchers import run_autonomous
 
-    spec = json.loads((run_qualify.PROJECT_ROOT / recipe.GATE_SPEC).read_text(encoding="utf-8"))
-    if not Path(spec["model"]["checkpoint"]).is_file() or not runtime_asset_path("group2_factory").is_dir():
-        pytest.skip("the Group 2 checkpoint or the pinned runtime Factory snapshot is not readable here")
-    monkeypatch.chdir(run_qualify.PROJECT_ROOT)
-
-    class Explicit(argparse.Action):
-        """Isaac Lab's ExplicitAction: set the value, so the last occurrence wins."""
-
-        def __call__(self, parser, namespace, values, option_string=None):
-            setattr(namespace, self.dest, values)
-            setattr(namespace, f"{self.dest}_explicit", True)
-
-    def parse(arguments):
-        parser = run_autonomous.build_parser()
-        parser.add_argument("--livestream", type=int, default=-1, choices={0, 1, 2})
-        parser.add_argument("--visualizer", "--viz", type=lambda v: None if v == "none" else v.split(","),
-                            action=Explicit, default=None)
-        parser.add_argument("--device", type=str, action=Explicit, default="cuda:0")
-        return parser.parse_args(arguments)
-
-    out = tmp_path / "smoke-perception-gate"
-    wrapper = ["--livestream", "0", "--viz", "none", "--episodes", "1", "--seed", "50", "--abort-every", "0",
-               "--abort-trigger-step", "600", "--gate-min-episodes", "1", "--max-steps", str(recipe.GATE_STEPS),
-               "--display-speed", "4", "--out-dir", str(out), "--group2-storage-root", "", "--group2-retention-root", "",
-               "--u2-handoff-root", "", "--controller", "scripted", "--observation-source", "truth",
-               "--scene-source", "group1", "--scene-usd", str(run_qualify.PROJECT_ROOT / "autonomous/scenes/simple_scene.usd"),
-               "--group1-scene-usd", "", "--group1-scene-mode", "jwst", "--run-id", "20261027T000000Z_1",
-               "--continuous", "0", "--set", 'survey_mode="directional"']
-    args = parse([*wrapper, *recipe.GATE_SMOKE.extra_args])
-    config = run_config.apply_to_args(args)
+    for name in ("GROUP2_OPTION", "CONTROLLER", "OBSERVATION_SOURCE", "BC_WORKFLOW_REQUEST"):
+        monkeypatch.delenv(name, raising=False)
+    gate = perception_gate_smoke.prepare(recipe.GATE_SMOKE, REPO, override=_shadow_spec(tmp_path / "spec"))
+    assert gate["refusal"] is None
+    flight = perception_gate_smoke.with_spec(recipe.GATE_SMOKE, gate["token"])
+    out = tmp_path / "runs" / flight.directory
+    assert perception_gate_smoke.launcher_refusal(flight, REPO, gate, out) is None
+    # D-jwei-058's premise on the real parser: the trailing --viz kit wins over the wrapper's --viz none.
+    parser = run_autonomous.build_parser()
+    AppLauncher.add_app_launcher_args(parser)
+    environment = {**os.environ, **slurm.flight_environment(REPO, flight, out)}
+    args = parser.parse_args(slurm.launcher_arguments(environment, run_id="r"))
     assert args.visualizer == ["kit"] and args.livestream == 0 and args.exit_after_flight is True
-    assert config["stream"] is True and config["capture"]["option"] == "optionA" and config["capture"]["archive"] is True
-    assert args.group2_capture_every == recipe.GATE_CADENCE and args.group2_factory_root and not args.legacy_capture_storage
     assert args.max_steps == recipe.GATE_STEPS and args.perception_stream == recipe.GATE_STREAM
-    accepted = gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
-    assert accepted is not None and accepted["enforce"] is False
-    # D-jwei-055's premise: without the trailing --viz kit the wrapper's flight never captures, and the gate refuses it.
-    arguments = list(recipe.GATE_SMOKE.extra_args[2:])
-    args = parse([*wrapper, *arguments])
-    config = run_config.apply_to_args(args)
-    with pytest.raises(ValueError, match="needs automatic capture"):
-        gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
+    # Without the trailing --viz kit the wrapper's flight never captures, and the launcher refuses it.
+    arguments = list(flight.extra_args)
+    headless = replace(flight, extra_args=tuple(arguments[2:]))
+    assert "needs automatic capture" in perception_gate_smoke.launcher_refusal(headless, REPO, gate, out)
+    # A member's exported GROUP2_OPTION reaches the job through sbatch; the preflight reads the same environment.
+    monkeypatch.setenv("GROUP2_OPTION", "both")
+    assert "needs capture.option 'optionA'" in perception_gate_smoke.launcher_refusal(flight, REPO, gate, out)
+    monkeypatch.delenv("GROUP2_OPTION")
+    # A folder that already holds a ledger is refused, as the launcher refuses it once the run id fixes the folder.
+    out.mkdir(parents=True)
+    (out / gate_module.LEDGER_FILE).write_text("{}\n", encoding="utf-8")
+    assert "already holds" in perception_gate_smoke.launcher_refusal(flight, REPO, gate, out)
+
+
+def test_launcher_exit_refusal_reads_the_flight_log(tmp_path):
+    log = tmp_path / "smoke-perception-gate.log"
+    log.write_text("Autonomous Isaac/PhysX output: x\nusage: run_autonomous.py [-h]\n"
+                   "run_autonomous.py: error: --perception-gate needs capture.option 'optionA', detected 'both'\n", encoding="utf-8")
+    refusal = perception_gate_smoke.launcher_exit_refusal({"launcher_exit": 2, "state": "missing"}, log)
+    assert refusal == ("the launcher refused the flight (exit 2, no status.json): run_autonomous.py: error: "
+                       "--perception-gate needs capture.option 'optionA', detected 'both'")
+    for measure in (None, {"launcher_exit": 134, "state": "missing"}, {"launcher_exit": 2, "state": "completed"},
+                    {"launcher_exit": 0, "state": "missing"}):
+        assert perception_gate_smoke.launcher_exit_refusal(measure, log) is None, measure
+    assert "no log at" in perception_gate_smoke.launcher_exit_refusal({"launcher_exit": 2, "state": "missing"}, tmp_path / "x")
 
 
 def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
@@ -910,6 +954,9 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     logs = []
     _gate_tree(tmp_path)
     spec = _shadow_spec(tmp_path / "gate")
+    if not _isaaclab_parser():
+        # test_gate_preflight_runs_the_launchers_own_settings_checks skips by name here; this run keeps the driver's flow
+        monkeypatch.setattr(perception_gate_smoke, "launcher_refusal", lambda *args, **kwargs: None)
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
                              "--gate-spec", str(spec)], execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
@@ -940,7 +987,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert "--gres=shard:4" in submitted and status["perception_gate_spec"]["path"] == str(spec.resolve())
     assert status["perception_gate_spec"]["refusal"] is None
     assert not any("smoke-perception-gate" in r for r in status["reasons"])
-    assert any("perception gate smoke: spec" in line and "checkpoint verified" in line for line in logs)
+    assert any("perception gate smoke: spec" in line and "launcher settings accepted" in line for line in logs)
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
@@ -1064,6 +1111,45 @@ class AbortingSite(FakeSite):
             (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0, "job_id": job}))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         return super().__call__(argv, **kwargs)
+
+
+class RefusingSite(FakeSite):
+    """The gate smoke's launcher refuses its settings with parser.error: exit 2, no status.json, the error in its log."""
+
+    def __call__(self, argv, **kwargs):
+        if argv[0] == "sbatch" and f"--job-name=qualify-{recipe.GATE_SMOKE.name}" in argv:
+            self.calls.append(argv)
+            job = str(5000 + len(self.jobs)); self.jobs[job] = argv
+            out = Path(kwargs["env"]["OUT_DIR"]); out.mkdir(parents=True, exist_ok=True)
+            (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 2, "state": "missing", "wall_s": 31,
+                                                                  "vram_mib": 0, "job_id": job, "restarts": 0}))
+            log = Path(next(a for a in argv if a.startswith("--output=")).split("=", 1)[1])
+            log.write_text("run_autonomous.py: error: --perception-gate needs capture.option 'optionA', detected 'both'\n")
+            return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
+        return super().__call__(argv, **kwargs)
+
+
+def test_level_3_reads_a_launcher_refusal_of_the_gate_smoke_as_red(tmp_path, short_recipe, monkeypatch):
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    _gate_tree(tmp_path)
+    # A settings difference only the job sees (its own environment) passes the CPU preflight and is refused in the job.
+    monkeypatch.setattr(perception_gate_smoke, "launcher_refusal", lambda *args, **kwargs: None)
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
+                             "--gate-spec", str(_shadow_spec(tmp_path / "gate"))],
+                            execute=RefusingSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 1, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    gated = status["levels"]["smokes"]["runs"][recipe.GATE_SMOKE.name]
+    assert gated["summary"]["state"] == "refused" and gated["measure"]["launcher_exit"] == 2
+    expected = ("smoke-perception-gate: the launcher refused the flight (exit 2, no status.json): run_autonomous.py: error: "
+                "--perception-gate needs capture.option 'optionA', detected 'both'")
+    assert expected in status["reasons"], status["reasons"]
 
 
 def test_level_3_re_flies_a_startup_aborted_measurement_flight_once(tmp_path, short_recipe, monkeypatch):
