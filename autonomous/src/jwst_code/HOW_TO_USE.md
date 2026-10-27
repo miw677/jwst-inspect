@@ -1496,7 +1496,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, nine capability smokes, the capture smoke (about 25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, ten capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
 python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)
@@ -1764,6 +1764,8 @@ class pixels, mask digest and PNG under `metrics/perception_gate_masks/`, target
 `metrics/policy_inputs.jsonl` (one row per control step: the law's inputs by name, the decision in force, the
 inspection flag in and out, the action); the manifest records `runtime.perception_gate` and
 `runtime.group2_capture.model_inference` true. Navigation stays truth.
+Qualification level 3 flies one gated shadow flight (`smoke-perception-gate`, `qualify/README.md`); `run_cli` refuses
+both flags.
 
 ## One-shot photos and automatic image folders
 
