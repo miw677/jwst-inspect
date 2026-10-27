@@ -91,3 +91,15 @@ def test_cli_finds_captures_writes_tables_and_refuses_overwrite(tmp_path, capsys
         render_cost.main([str(tmp_path / "run"), "--out", str(out)])
     with pytest.raises(FileNotFoundError):
         render_cost.find_frames([tmp_path / "missing"])
+
+
+def test_d6_columns_carry_the_wait_evidence_and_stay_empty_for_older_frames(tmp_path):
+    """We copy the path-traced wait, the accumulated samples and the wait updates a newer capture records, and leave them empty for a frame captured before them."""
+    newer = _frame(1, 1, 0.5, 4.5)
+    newer["render_cost"].update(pt_wait="converged", pathtraced_progression=128, pathtraced_total_spp=128, pathtraced_wait_updates=7)
+    rows = render_cost.frame_costs(_write(tmp_path / "frames.jsonl", [_frame(0, 1, 0.5, 4.0), newer]))
+    assert [tuple(row[key] for key in render_cost.D6_KEYS) for row in rows] == [("", "", "", ""), ("converged", 128, 128, 7)]
+    assert set(render_cost.D6_KEYS) <= set(render_cost.FRAME_COLUMNS)
+    render_cost.write_tables(rows, render_cost.episode_costs(rows), tmp_path / "out")
+    with (tmp_path / "out" / "render_cost_frames.csv").open(newline="") as stream:
+        assert [row["pathtraced_progression"] for row in csv.DictReader(stream)] == ["", "128"]

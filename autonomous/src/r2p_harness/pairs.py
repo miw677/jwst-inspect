@@ -202,6 +202,21 @@ def planned_conditions(block: dict, settings: dict) -> dict:
     return record
 
 
+def recorded_dimensions_view(derived: dict, recorded, caller: str) -> dict:
+    """We restrict the DERIVED dimensions record to the keys a RECORDED plan block carries, since a plan built before a dimension joined base.CONFIG_DIMENSIONS planned its inherent neutral behaviour, refusing a missing key the settings would fly at another value."""
+    items = (recorded or {}).get("items") if isinstance(recorded, dict) else None
+    if not isinstance(items, dict):
+        return derived
+    missing = [key for key in derived["items"] if key not in items]
+    departing = [key for key in missing if derived["items"][key]["value"] != derived["items"][key]["neutral"]]
+    if departing:
+        raise ValueError(f"{caller}: the plan records no run-config dimension {departing}, yet its settings plan {[(key, derived['items'][key]['value']) for key in departing]}; plan again with this harness")
+    if missing:
+        print(f"recorded_dimensions_view caller={caller} plan_predates={missing} held_at_neutral={[derived['items'][key]['neutral'] for key in missing]}", flush=True)
+    kept = {key: entry for key, entry in derived["items"].items() if key in items}
+    return {"items": kept, "non_neutral": [key for key in derived["non_neutral"] if key in kept]}
+
+
 def planned_dimensions(block: dict, settings: dict) -> dict:
     """We derive the value every arm must fly for each run-config dimension from the scenario SETTINGS and the base defaults the BLOCK records, the neutral pin unless R2P_CONFIG_SET edits that path, refusing a value that base cannot fly with every reason named."""
     record, problems = base.resolve_dimensions(block["dimension_defaults"], settings.get(CONFIG_SET_KEY, []), block["root"])
@@ -618,7 +633,7 @@ def load_plan(path: Path) -> dict:
     if block[CONDITIONS_KEY] != derived:
         differing = sorted(_differing_keys(block[CONDITIONS_KEY], derived))
         raise ValueError(f"load_plan {source}: base block {CONDITIONS_KEY} differ from the conditions the settings and the recorded capabilities derive at {differing[:10]}; the plan was edited after it was built, so plan again")
-    derived_dimensions = planned_dimensions(block, settings)
+    derived_dimensions = recorded_dimensions_view(planned_dimensions(block, settings), block[DIMENSIONS_KEY], f"load_plan {source}")
     if block[DIMENSIONS_KEY] != derived_dimensions:
         differing = sorted(_differing_keys(block[DIMENSIONS_KEY], derived_dimensions))
         raise ValueError(f"load_plan {source}: base block {DIMENSIONS_KEY} differ from the run-config dimensions the settings and the recorded base defaults derive at {differing[:10]}; the plan was edited after it was built, so plan again")

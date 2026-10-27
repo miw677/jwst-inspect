@@ -160,6 +160,7 @@ jwst_code/
 │  │  ├─ group2_reader.py                   # Read Factory datasets and validate paired frame metadata
 │  │  ├─ group2_adapter.py                  # Convert supplied predictions/snapshots to the shared state contract
 │  │  ├─ group2_capture.py                  # Capture RT/PT pairs at the Inspector's physical pose
+│  │  ├─ render_profiles.py                 # Path-traced wait and render profiles (legacy, production_v1) of the capture
 │  │  ├─ manual_capture.py                 # Permanent manual photos and image-linked flight CSV
 │  │  ├─ group2_storage.py                  # Store/retain paired images and export flight_data.csv
 │  │  ├─ u2_recording.py                    # Passive real-flight packages and copies of original numerical records

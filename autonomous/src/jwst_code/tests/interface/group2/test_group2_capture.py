@@ -700,3 +700,266 @@ def test_initialization_closes_only_acquired_resources(tmp_path, monkeypatch, fa
     assert events.count("close_storage") == int(failure is None)
     if failure not in ("camera", "widget"):
         assert events.index("destroy_widget") < events.index("close_camera")
+
+
+# ---- D6 path-traced wait evidence and render profiles ---------------------------------------------------
+def _pair_rig(tmp_path, *, pt_wait="frames", captured=128, profile=None, report_progression=True):
+    """A ViewportFactory whose sensor reports 32 more accumulated samples per update after each renderer switch."""
+    from PIL import Image
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    state = {"updates": 0, "switched": 0}
+
+    class TrackingSettings(Settings):
+        def set(self, key, value):
+            """Restart accumulation when the renderer changes, as Kit does."""
+            super().set(key, value)
+            if key == "/rtx/rendermode":
+                state["switched"] = state["updates"]
+
+    class SensorViewport(Viewport):
+        render_product_path = "/SensorRender"
+
+        @property
+        def frame_info(self):
+            """Report the samples accumulated since the last renderer switch, capped at totalSpp."""
+            if not report_progression:
+                return {"fps": 1.0}
+            return {"progression": min(128, 32 * max(0, state["updates"] - state["switched"] - 2))}
+
+    class Result:
+        def __init__(self, path):
+            self.path, self.frame_info = path, {"progression": captured, "frame_number": 9}
+
+        async def wait_for_result(self):
+            """Write the PNG one loop turn after the capture was scheduled."""
+            await asyncio.sleep(0)
+            Image.new("RGB", (12, 8), (20, 80, 150)).save(self.path)
+
+    class Base:
+        settings = TrackingSettings()
+        config = {"camera": {"resolution": {"width": 12, "height": 8}}}
+        output_dir = str(tmp_path)
+        realtime_renderer, pathtraced_renderer, pathtracing_spp = "RealTimePathTracing", "PathTracing", 128
+        pathtracing_denoiser = False
+        pathtracing_max_bounces = 4
+
+        def _validate_render_product(self, camera):
+            """Accept the sensor camera."""
+
+    manager = build_viewport_factory_class(Base, viewport=SensorViewport(), capture_to_file=lambda view, path: Result(path))()
+    manager.initialize("/InspectorCamera")
+    manager.pt_wait, manager.pt_wait_stall_s, manager.render_profile = pt_wait, 60.0, profile
+
+    def update():
+        """Advance the fake renderer one frame and the test event loop one turn."""
+        state["updates"] += 1
+        loop.run_until_complete(asyncio.sleep(0))
+
+    return manager, update, loop
+
+
+@pytest.mark.parametrize("pt_wait", ["frames", "converged"])
+def test_pt_wait_records_progression_and_converged_waits_for_total_spp(tmp_path, pt_wait):
+    """Frames keeps the three-notification capture and records how far PT had accumulated; converged waits for totalSpp."""
+    manager, update, loop = _pair_rig(tmp_path, pt_wait=pt_wait, captured=128 if pt_wait == "converged" else 64)
+    try:
+        drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+    rt, pt = manager.last_capture_evidence["realtime"], manager.last_capture_evidence["pathtraced"]
+    assert rt["converge_wait_updates"] == 0 and rt["total_spp"] is None and rt["frame_wait_updates"] > 0
+    assert pt["total_spp"] == 128 and pt["progression_at_capture"] == (128 if pt_wait == "converged" else 64)
+    if pt_wait == "converged":
+        assert pt["converge_wait_updates"] > 0 and pt["progression_at_wait_end"] == 128
+    else:
+        assert pt["converge_wait_updates"] == 0 and pt["progression_at_wait_end"] < 128
+    cost = capture_module.render_cost_record(manager)
+    assert cost["pt_wait"] == pt_wait and cost["pathtraced_progression"] == pt["progression_at_capture"]
+    assert cost["pathtraced_wait_updates"] == pt["frame_wait_updates"] + pt["converge_wait_updates"]
+    assert cost["pathtraced_capture_updates"] == pt["capture_updates"] and cost["pathtraced_total_spp"] == 128
+    assert cost["pt_wait_stall_s"] == (60.0 if pt_wait == "converged" else None)
+    legacy_scope = "renderer switch, frame wait, readback and PNG crc check with physics frozen"
+    assert (cost["scope"] == legacy_scope) == (pt_wait == "frames")
+    assert capture_module.render_settings_record(manager) is None
+    json.dumps(cost, allow_nan=False)
+
+
+@pytest.mark.parametrize("failure", ["short_capture", "no_signal"])
+def test_converged_wait_fails_loudly(tmp_path, failure):
+    """A saved frame below totalSpp, or a viewport that reports no progression, fails the capture instead of passing."""
+    manager, update, loop = _pair_rig(tmp_path, pt_wait="converged", captured=96, report_progression=failure == "short_capture")
+    message = "saved a frame reporting 96 of 128" if failure == "short_capture" else "carries no 'progression'"
+    try:
+        with pytest.raises(RuntimeError, match=message):
+            drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+
+
+def test_accumulation_wait_is_a_stall_window(monkeypatch):
+    """The window restarts whenever the count changes and fires only after it stays unchanged for the stall."""
+    counts = iter((32, 32, 64, 64, 64))
+    ticks = iter((0., 1., 50., 60., 100., 200.))
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+    class Sensor:
+        @property
+        def frame_info(self):
+            """Report the next accumulated count of the script."""
+            return {"progression": next(counts)}
+
+    viewport = Sensor()
+    steps = capture_module._wait_for_accumulation_steps(viewport, 128, 100.)
+    yielded = 0
+    with pytest.raises(TimeoutError, match=r"stalled at 64 of 128 samples for 140.0 s"):
+        for _ in steps:
+            yielded += 1
+    assert yielded == 4
+    monkeypatch.undo()
+    done = SimpleNamespace(frame_info={"progression": 128})
+    assert drive_updates(capture_module._wait_for_accumulation_steps(done, 128, 100.), lambda: None) == 128
+
+
+def test_counted_steps_delegates_like_yield_from():
+    """Counting forwards update errors into the inner wait and closes it when the outer one is closed."""
+    events = []
+
+    def inner():
+        try:
+            yield
+            try:
+                yield
+            except RuntimeError as exc:
+                events.append(str(exc))
+            yield
+            return "done"
+        finally:
+            events.append("inner_closed")
+
+    tally = {}
+    steps = capture_module._counted_steps(inner(), tally, "wait")
+    next(steps)
+    next(steps)
+    steps.throw(RuntimeError("update failed"))
+    with pytest.raises(StopIteration) as finished:
+        next(steps)
+    assert finished.value.value == "done" and tally == {"wait": 3} and events == ["update failed", "inner_closed"]
+    events.clear()
+    steps = capture_module._counted_steps(inner(), tally, "again")
+    next(steps)
+    steps.close()
+    assert events == ["inner_closed"] and tally["again"] == 1
+
+
+def test_png_report_carries_the_saved_frame_info(tmp_path, monkeypatch):
+    """The capture delegate's frame_info and the updates driven reach the caller's report."""
+    from PIL import Image
+    monkeypatch.setattr(capture_module.asyncio, "ensure_future", lambda value: SimpleNamespace(done=lambda: True, result=lambda: None, cancel=lambda: None))
+    path = tmp_path / "frame.png"
+
+    def capture(viewport, target):
+        Image.new("RGB", (4, 3)).save(target)
+        return SimpleNamespace(wait_for_result=lambda: None, frame_info={"progression": 7})
+
+    report = {}
+    assert drive_updates(capture_module._write_viewport_png_steps(None, path, (4, 3), capture, report=report), lambda: None) == path
+    assert report == {"frame_info": {"progression": 7}, "updates": 0}
+
+
+def test_render_profile_settings_are_written_read_back_and_recorded(tmp_path):
+    """A profile overrides the Factory denoiser on PT, holds its exposure on both renderers and fills render_settings."""
+    from interface.group2.render_profiles import RenderProfile
+    shared = (("/rtx/post/tonemap/exposureTime", 0.25), ("/rtx/post/histogram/enabled", False))
+    profile = RenderProfile("production_v1", {"realtime": shared, "pathtraced": (*shared, ("/rtx/pathtracing/optixDenoiser/enabled", True))},
+                            {"profile": "production_v1", "lighting": {"preset": "sunshield_backlit"}})
+    manager, update, loop = _pair_rig(tmp_path, pt_wait="converged", profile=profile)
+    try:
+        drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+    assert manager.settings["/rtx/pathtracing/optixDenoiser/enabled"] is True
+    block = capture_module.render_settings_record(manager)
+    assert block["profile"] == "production_v1" and block["lighting"]["preset"] == "sunshield_backlit"
+    assert block["readback"]["realtime"] == dict(shared) and block["readback"]["pathtraced"]["/rtx/pathtracing/optixDenoiser/enabled"] is True
+    manager.last_capture_evidence["realtime"]["readback"] = None
+    with pytest.raises(RuntimeError, match=r"no settings read-back for \['realtime'\]"):
+        capture_module.render_settings_record(manager)
+
+
+def test_legacy_frames_carry_no_render_settings_and_profile_frames_need_read_backs(capture_rig):
+    """Legacy frame records keep their keys apart from render_cost; a profile without read-backs is not published."""
+    from interface.group2.render_profiles import RenderProfile
+    capture = capture_rig.capture
+    kwargs = dict(episode=1, seed=42, step=100, dt_s=.1, true_state=state(), phase="inspect")
+    assert "render_settings" not in capture.capture(**kwargs)
+    capture.factory.render_profile = RenderProfile("production_v1", {"realtime": (), "pathtraced": ()}, {})
+    with pytest.raises(RuntimeError, match="no settings read-back"):
+        capture.capture(**{**kwargs, "step": 200})
+    assert capture.next_frame_id == 1
+
+
+def test_capture_profile_configuration_refuses_bad_inputs():
+    """Legacy needs no stage; an unknown wait is refused and production_v1 needs the scene mount."""
+    from interface.group2.render_profiles import RenderProfileError
+    capture = object.__new__(Group2Capture)
+    capture.scene, capture.viewport, capture.factory = {}, SimpleNamespace(stage=None), SimpleNamespace()
+    capture._configure_capture_profile(pt_wait="converged", pt_wait_stall_s=90, render_profile="legacy", pt_spp=128)
+    assert (capture.factory.pt_wait, capture.factory.pt_wait_stall_s, capture.factory.render_profile) == ("converged", 90.0, None)
+    with pytest.raises(ValueError, match="capture.pt_wait"):
+        capture._configure_capture_profile(pt_wait="samples", pt_wait_stall_s=90, render_profile="legacy", pt_spp=128)
+    with pytest.raises(RenderProfileError, match="names no inspector_prim"):
+        capture._configure_capture_profile(pt_wait="converged", pt_wait_stall_s=90, render_profile="production_v1", pt_spp=128)
+
+
+@pytest.mark.parametrize("pt_wait", ["frames", "converged"])
+def test_legacy_profile_writes_exactly_the_settings_the_capture_always_wrote(tmp_path, pt_wait):
+    """Under the legacy profile neither wait writes a setting the capture did not write before: same keys, values and order."""
+    manager, update, loop = _pair_rig(tmp_path, pt_wait=pt_wait)
+    writes, original = [], manager.settings.set
+    manager.settings.set = lambda key, value: (writes.append((key, value)), original(key, value))
+    try:
+        drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+    assert writes == [
+        ("/rtx/rendermode", "RealTimePathTracing"), ("/renderer/multiGpu/enabled", False),
+        ("/rtx/rendermode", "PathTracing"), ("/renderer/multiGpu/enabled", False),
+        ("/rtx/pathtracing/optixDenoiser/enabled", False), ("/rtx/pathtracing/spp", 128),
+        ("/rtx/pathtracing/totalSpp", 128), ("/rtx/pathtracing/maxBounces", 4),
+    ]
+
+
+def test_accumulation_that_keeps_restarting_below_its_best_count_still_stalls(monkeypatch):
+    """A count cycling 32, 64, 32, 64 makes no new high after 64, so the window fires and names the restarts it saw."""
+    counts = iter((32, 64, 32, 64, 32))
+    ticks = iter((0., 1., 2., 40., 80., 120.))
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+
+    class Sensor:
+        @property
+        def frame_info(self):
+            """Report the next accumulated count of the script."""
+            return {"progression": next(counts)}
+
+    report = {}
+    with pytest.raises(TimeoutError, match=r"stalled at 64 of 128 samples for 118.0 s \(now 32, accumulation restarts 2"):
+        for _ in capture_module._wait_for_accumulation_steps(Sensor(), 128, 100., report):
+            pass
+    assert report == {"restarts": 2}
+
+
+@pytest.mark.parametrize("pt_wait", ["frames", "converged"])
+def test_render_cost_counts_accumulation_restarts_only_under_the_converged_wait(tmp_path, pt_wait):
+    """The converged wait records how often accumulation restarted (none on a steady sensor); the frames wait records null."""
+    manager, update, loop = _pair_rig(tmp_path, pt_wait=pt_wait)
+    try:
+        drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+    assert capture_module.render_cost_record(manager)["pathtraced_converge_restarts"] == (0 if pt_wait == "converged" else None)
+    assert manager.last_capture_evidence["realtime"]["converge_restarts"] is None

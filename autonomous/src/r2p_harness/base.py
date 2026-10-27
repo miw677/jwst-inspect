@@ -158,7 +158,12 @@ CONFIG_DIMENSIONS = (
     ("scripted_velocity_deadband_mps", "scripted.velocity_deadband_mps", 0.0),
     ("scripted_attitude_deadband_deg", "scripted.attitude_deadband_deg", 0.0),
     ("scripted_angular_rate_deadband_radps", "scripted.angular_rate_deadband_radps", 0.0),
+    # G interface/run_config.py capture.pt_wait and capture.render_profile (interface/group2/render_profiles.py), absent on O and on bases before them: the path-traced wait (D6) and the render profile (G1-27); frames and legacy capture as every earlier base does
+    ("capture_pt_wait", "capture.pt_wait", "frames"),
+    ("capture_render_profile", "capture.render_profile", "legacy"),
 )
+# the dimensions that change how a captured frame renders; at their neutral values a frame renders as on every earlier base, so identity.renderer_settings digests them only when a plan departs from neutral
+RENDER_DIMENSION_KEYS = ("capture_pt_wait", "capture_render_profile")
 DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
 DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
 DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}
@@ -171,6 +176,8 @@ CONDITION_MATCHED = "matched"
 CONDITION_DIFFERS = "differs"
 CONDITION_MISSING = "missing"
 CONDITION_FAILING = (CONDITION_DIFFERS, CONDITION_MISSING)
+# the rule of a dimension check on a field the base does not offer and the manifest lacks: the base flew the neutral value, its inherent behaviour
+DIMENSION_RULE_INHERENT = "inherent_neutral"
 # O interface/dashboard/dashboard_config.py:193-211,252-270 / N interface/run_config.py:286-287,366-384: the dotted run-config path the base records each flag-carried scenario setting at, the same on both bases (checked against the real bases by tests/test_pairs.py); keep_by_cadence takes the planned cadence
 SETTING_CONFIG_PATHS = {
     "episodes": "episodes",
@@ -243,6 +250,26 @@ CAPTURE_RENDER_PATTERNS = {
     "capture_strategy": (re.compile(r'self\.capture_strategy\s*=\s*"([^"]+)"'), str),
     "multi_gpu": (re.compile(r'"/renderer/multiGpu/enabled"\s*,\s*(True|False)\s*\)'), bool),
 }
+# G interface/group2/render_profiles.py, the module beside the capture module that the capture imports: each non-legacy render profile's fixed renderer switches and the published exposure record it reads; we scan it as text, as the capture module, and never import the base
+RENDER_PROFILE_MODULE = "render_profiles.py"
+RENDER_PROFILE_NEUTRAL = "legacy"
+# G render_profiles.py PRODUCTION_V1_PATHTRACED and PRODUCTION_V1_SHARED: renderer setting name -> (pattern, cast); pt_denoiser overrides the Factory default the capture would otherwise apply
+RENDER_PROFILE_PATTERNS = {
+    "production_v1": {
+        "pt_denoiser": (re.compile(r'\(\s*"/rtx/pathtracing/optixDenoiser/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "pt_firefly_filter": (re.compile(r'\(\s*"/rtx/pathtracing/fireflyFilter/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "auto_exposure": (re.compile(r'\(\s*"/rtx/post/histogram/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "exposure_manifest_sha256": (re.compile(r'EXPOSURE_MANIFEST_SHA256\s*=\s*"([0-9a-f]{64})"'), str),
+    },
+}
+# G render_profiles.py EXPOSURE_VERSION_DIR, EXPOSURE_FILE, EXPOSURE_MANIFEST, EXPOSURE_MANIFEST_SHA256: the exposure record production_v1 reads at run time and the manifest digest it holds that record to
+RENDER_PROFILE_EXPOSURE_PATTERNS = {
+    "version_dir": re.compile(r'EXPOSURE_VERSION_DIR\s*=\s*Path\(\s*"([^"]+)"\s*\)'),
+    "file": re.compile(r'EXPOSURE_FILE\s*=\s*"([^"]+)"'),
+    "manifest": re.compile(r'EXPOSURE_MANIFEST\s*=\s*"([^"]+)"'),
+    "manifest_sha256": re.compile(r'EXPOSURE_MANIFEST_SHA256\s*=\s*"([0-9a-f]{64})"'),
+}
+RENDER_PROFILE_EXPOSURE_PROFILES = ("production_v1",)
 # O autonomous/evaluation/recorder.py:538 / N autonomous/evaluation/recorder.py:594: the manifest key paths stamped per arm, each dropped before two arms are compared; a nested per-arm value is one more key path
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
@@ -1256,11 +1283,17 @@ def dimension_findings(profile: dict, settings: dict) -> list[Finding]:
 
 
 def dimension_checks(manifest: dict, dimensions: dict) -> dict:
-    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched, differs, missing for an offered field the manifest lacks, or not_recorded for a field the base does not offer and did not write."""
+    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched or differs for a recorded value, missing for an offered field the manifest lacks, and, for a field the base does not offer and did not write, the planned value against the neutral the base flew as its inherent behaviour (rule DIMENSION_RULE_INHERENT)."""
     checks = {}
     for key, entry in dimensions["items"].items():
         path = (MANIFEST_CONFIG_KEY, *entry["path"].split("."))
-        checks[key] = _condition_verdict(entry["value"], _get_path(manifest or {}, path, _ABSENT), "equal", ".".join(path), entry["offered"] is True)
+        detected = _get_path(manifest or {}, path, _ABSENT)
+        if detected is _ABSENT and entry["offered"] is not True:
+            # a base without the field, or a manifest written before it existed, flew the neutral value; only a plan asking for another value differs
+            status = CONDITION_MATCHED if entry["value"] == entry["neutral"] else CONDITION_DIFFERS
+            checks[key] = {"field": ".".join(path), "planned": entry["value"], "detected": None, "rule": DIMENSION_RULE_INHERENT, "inherent": entry["neutral"], "passed": False, "status": status}
+            continue
+        checks[key] = _condition_verdict(entry["value"], detected, "equal", ".".join(path), entry["offered"] is True)
     return checks
 
 

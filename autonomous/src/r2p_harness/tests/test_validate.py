@@ -514,6 +514,39 @@ def test_dimension_checks_name_a_differing_and_a_missing_field_on_a_real_manifes
     assert base.dimension_checks(stripped, block[pairs.DIMENSIONS_KEY])["close_up_trigger_step"]["status"] == base.CONDITION_MISSING
 
 
+def test_a_dimension_the_manifest_predates_reads_as_its_neutral_value_on_a_real_manifest(v13_isolated_attempt):
+    # the arms of job 26469 flew before capture.pt_wait existed, so a plan of their base defaults holds that field unoffered: the neutral pin matches, while a plan asking for converged differs and names the inherent value the arm flew
+    plan = cli.load_attempt(v13_isolated_attempt)
+    block = plan[pairs.BASE_KEY]
+    arm_root = Path(plan["pairs"][0]["arms"][0]["arm_root"])
+    manifest = json.loads(base.output_map(_source_metrics(arm_root))["manifest"].read_text(encoding="utf-8"))
+    path = base.DIMENSION_PATHS["capture_pt_wait"]
+    assert base.dimension_value(manifest[base.MANIFEST_CONFIG_KEY], path) == (False, None) and "capture_pt_wait" not in block["dimension_defaults"]
+    asked, problems = base.resolve_dimensions(block["dimension_defaults"], [(path, "converged")], block["root"])
+    assert "capture_pt_wait" in problems and asked["items"]["capture_pt_wait"]["offered"] is False
+    check = base.dimension_checks(manifest, asked)["capture_pt_wait"]
+    assert (check["status"], check["rule"], check["inherent"], check["detected"]) == (base.CONDITION_DIFFERS, base.DIMENSION_RULE_INHERENT, "frames", None)
+    reasons: list = []
+    arms._dimension_checks(manifest, asked, reasons)
+    assert reasons == [f"planned dimension capture_pt_wait: manifest {base.MANIFEST_CONFIG_KEY}.{path} is absent and the base does not offer it, so it flew the inherent 'frames', expected the planned 'converged'"]
+
+
+def test_schema_valid_reads_a_dimension_column_the_plan_predates_as_empty(v13_concurrent_attempt):
+    # job 26433 exported pair_manifest before the two capture dimensions joined the table and its plan records neither, so their columns read as empty, while a missing column the plan does record stays an error
+    inputs = validate.AttemptInputs(v13_concurrent_attempt)
+    predated = validate.predated_dimension_columns(inputs.plan)
+    assert predated == base.RENDER_DIMENSION_KEYS
+    rows = inputs.table("pair_manifest")
+    assert rows and all(key not in row for row in rows for key in predated)
+    with pytest.raises(ValueError, match="missing column 'capture_pt_wait'"):
+        schema.validate_table("pair_manifest", rows)
+    assert schema.validate_table("pair_manifest", validate.lift_predated_columns(rows, predated)) == len(rows)
+    stripped = [{key: value for key, value in row.items() if key != "close_up_trigger_step"} for row in rows]
+    with pytest.raises(ValueError, match="missing column 'close_up_trigger_step'"):
+        schema.validate_table("pair_manifest", validate.lift_predated_columns(stripped, predated))
+    assert validate.predated_dimension_columns({}) == () and validate.predated_dimension_columns(None) == ()
+
+
 def test_clean_memory_names_job_snapshots_of_two_jobs(v13_isolated_attempt, v13_workers_attempt, scratch_tmp_root):
     # the start snapshot of job 26469 beside the end snapshot of job 26431, the pairing a resumed run left before retire_job_files, is named instead of read as one clean window; the two real snapshots of job 26469 are not
     job = scratch_tmp_root / validate.JOB_DIR

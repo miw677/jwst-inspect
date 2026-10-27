@@ -182,7 +182,9 @@
         "scripted_pointing_rate_feedforward",
         "scripted_velocity_deadband_mps",
         "scripted_attitude_deadband_deg",
-        "scripted_angular_rate_deadband_radps"
+        "scripted_angular_rate_deadband_radps",
+        "capture_pt_wait",
+        "capture_render_profile"
       ],
       "keys": [
         "pair_id",

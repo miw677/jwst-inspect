@@ -1241,7 +1241,9 @@ def _dimension_checks(manifest: dict, dimensions: dict, reasons: list) -> dict:
     """We hold the run-config dimensions one arm's manifest records to the planned values, adding a named reason for every recorded value that differs and for an offered field the manifest lacks."""
     checks = base.dimension_checks(manifest, dimensions)
     for key, check in checks.items():
-        if check["status"] == base.CONDITION_DIFFERS:
+        if check["status"] == base.CONDITION_DIFFERS and check["rule"] == base.DIMENSION_RULE_INHERENT:
+            reasons.append(f"planned dimension {key}: manifest {check['field']} is absent and the base does not offer it, so it flew the inherent {check['inherent']!r}, expected the planned {check['planned']!r}")
+        elif check["status"] == base.CONDITION_DIFFERS:
             reasons.append(f"planned dimension {key}: manifest {check['field']} detected {check['detected']!r} expected the planned {check['planned']!r}; the base flew another {key} than the plan pins")
         elif check["status"] == base.CONDITION_MISSING:
             reasons.append(f"planned dimension {key}: manifest {check['field']} is absent although the base offers it and the plan pins {check['planned']!r}, so the flight cannot be shown to match the plan")

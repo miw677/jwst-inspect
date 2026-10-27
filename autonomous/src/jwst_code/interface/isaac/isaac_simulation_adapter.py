@@ -607,7 +607,15 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
         return None
     from interface.group2.group2_capture import Group2Capture
     from interface.group2.group2_storage import capture_option
+    from interface.group2.render_profiles import LEGACY, PT_WAIT_FRAMES, PT_WAIT_STALL_S_DEFAULT
 
+    # The run config's path-traced wait and render profile; a run without one captures as before they existed.
+    capture_settings = (run_config or {}).get("capture") or {}
+    profile_options = {
+        "pt_wait": capture_settings.get("pt_wait", PT_WAIT_FRAMES),
+        "pt_wait_stall_s": capture_settings.get("pt_wait_stall_s", PT_WAIT_STALL_S_DEFAULT),
+        "render_profile": capture_settings.get("render_profile", LEGACY),
+    }
     storage_options = {}
     if run_config and not getattr(args, "legacy_capture_storage", False):
         storage_options = {
@@ -637,7 +645,7 @@ def _create_group2_capture(environment, args: argparse.Namespace, run_config, *,
         source_flight_id=args.run_id,
         delivery_option=delivery_option,
         semantic_gt=bool(run_config and run_config["capture"].get("semantic_gt", False)),
-        **storage_options,
+        **profile_options, **storage_options,
     )
     try:
         args.runtime_metadata["group2_capture"] = {

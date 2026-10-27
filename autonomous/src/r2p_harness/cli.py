@@ -1113,7 +1113,7 @@ def identity_document(plan: dict, job_id: str, launch_mode: str, base_root, prof
     dry = block[pairs.DRY_VALIDATION_KEY]
     effective = dry["factory_root_effective"]
     inputs = identity.input_identity(base_root, profile, settings, effective, factory_root_requested, config=dry["config"])
-    renderer = identity.renderer_settings(settings, effective, profile, config=dry["config"])
+    renderer = identity.renderer_settings(settings, effective, profile, config=dry["config"], dimensions=block.get(pairs.DIMENSIONS_KEY))
     mismatches = list(identity.pin_check(inputs))
     tree_sha256 = inputs["base_tree"]["sha256"]
     root = base_root.path if isinstance(base_root, base.BaseRoot) else Path(base_root)
@@ -1660,6 +1660,8 @@ def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, rec
     row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in conditions["flags"].items()})
     # the version 1.3 columns name the run-config dimension values the plan pinned, which verify_arm and inputs_pinned hold to each arm's manifest
     row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in block[pairs.DIMENSIONS_KEY]["items"].items()})
+    # a plan built before a dimension existed pinned nothing for it, so its column stays empty
+    row.update({key: "" for key in base.DIMENSION_KEYS if key not in block[pairs.DIMENSIONS_KEY]["items"]})
     expected = schema.columns("pair_manifest")
     unknown = sorted(set(row) - set(expected))
     missing = [column for column in expected if column not in row]

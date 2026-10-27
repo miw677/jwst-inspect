@@ -724,3 +724,35 @@ def test_shared_configuration_does_not_require_dashboard_forms(monkeypatch):
     resolved = run_config.validate_config({"capture": {"enabled": False}})
     assert resolved == run_config.validate_config(run_config.defaults() | {"capture": {"enabled": False}})
     assert run_config.native_form_fields(resolved)
+
+
+def test_capture_pt_wait_and_render_profile_default_to_the_existing_capture_and_validate_edits():
+    """The new capture fields default to the frames wait and the legacy profile; --set reaches them and bad values fail."""
+    from launchers.run_autonomous import build_parser
+    from interface.group2 import render_profiles
+
+    capture = defaults()['capture']
+    assert (capture['pt_wait'], capture['pt_wait_stall_s'], capture['render_profile']) == (
+        render_profiles.PT_WAIT_FRAMES, render_profiles.PT_WAIT_STALL_S_DEFAULT, render_profiles.LEGACY)
+    parser = build_parser()
+    edits = ['--set', 'capture.pt_wait="converged"', '--set', 'capture.render_profile="production_v1"',
+             '--set', 'capture.pt_wait_stall_s=45']
+    capture = apply_to_args(parser.parse_args(edits))['capture']
+    assert (capture['pt_wait'], capture['render_profile'], capture['pt_wait_stall_s']) == ('converged', 'production_v1', 45.0)
+    for extra, message in ((['--set', 'capture.pt_spp=64'], '128 samples per pixel'),
+                           (['--set', 'capture.pt_wait="samples"'], 'capture.pt_wait'),
+                           (['--set', 'capture.pt_wait_stall_s=0'], 'capture.pt_wait_stall_s')):
+        with pytest.raises(ValueError, match=message):
+            apply_to_args(parser.parse_args(edits + extra))
+    with pytest.raises(ValueError, match='capture.render_profile'):
+        validate_config({'capture': {'render_profile': 'fast'}})
+
+
+def test_render_profile_production_v1_is_refused_off_a_jwst_composition():
+    """production_v1 carries JWST v3's exposure, so the Roman, Solar and simple scenes are refused before any flight."""
+    production = {'capture': {'render_profile': 'production_v1'}}
+    assert validate_config(production)['capture']['render_profile'] == 'production_v1'
+    for scene in ({'group1_scene_mode': 'roman'}, {'group1_scene_mode': 'solar'}, {'scene': 'simple'}):
+        with pytest.raises(ValueError, match="needs scene 'group1' with group1_scene_mode 'jwst'"):
+            validate_config({**production, **scene})
+    assert validate_config({'group1_scene_mode': 'roman'})['capture']['render_profile'] == 'legacy'

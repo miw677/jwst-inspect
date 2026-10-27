@@ -41,6 +41,7 @@ PAIR_MANIFEST_V12_COLUMNS = [
 PAIR_MANIFEST_V13_COLUMNS = [
     "capture_option", "capture_semantic_gt", "capture_archive", "inspection_mode", "region_history_enabled", "close_up_trigger_step", "solar_dynamics",
     "scripted_standoff_hold_band_m", "scripted_pointing_rate_feedforward", "scripted_velocity_deadband_mps", "scripted_attitude_deadband_deg", "scripted_angular_rate_deadband_radps",
+    "capture_pt_wait", "capture_render_profile",
 ]
 
 
