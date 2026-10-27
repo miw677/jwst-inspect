@@ -343,6 +343,38 @@ def frame_divergence_rows(frame_rows: list[dict], root=None) -> list[dict]:
     return out
 
 
+def first_decision_difference(ledger_a: list[dict], ledger_b: list[dict]) -> dict | None:
+    """We find the first capture, in episode then control-step order, at which two arms' gate ledgers record different acting decisions or only one arm holds a row, with both arms' rows there, or None when every capture agrees."""
+    index_a = {(int(row["episode_id"]), int(row["control_step"])): row for row in ledger_a}
+    index_b = {(int(row["episode_id"]), int(row["control_step"])): row for row in ledger_b}
+    for key in sorted(set(index_a) | set(index_b)):
+        row_a, row_b = index_a.get(key), index_b.get(key)
+        decision_a = None if row_a is None else row_a["acting"]["decision"]
+        decision_b = None if row_b is None else row_b["acting"]["decision"]
+        if row_a is None or row_b is None or decision_a != decision_b:
+            found = {"episode_id": key[0], "control_step": key[1], "decisions": [decision_a, decision_b], "rows": [row_a, row_b]}
+            print(f"first_decision_difference episode_id={key[0]} control_step={key[1]} decisions={found['decisions']}", flush=True)
+            return found
+    print(f"first_decision_difference none captures_a={len(index_a)} captures_b={len(index_b)}", flush=True)
+    return None
+
+
+def first_override_difference(inputs_a: list[dict], inputs_b: list[dict]) -> dict | None:
+    """We find the first control step, in episode then step order, at which two arms' policy-input ledgers record a different inspection override or only one arm holds a row, or None when every step agrees."""
+    index_a = {(int(row["episode_id"]), int(row["step"])): row for row in inputs_a}
+    index_b = {(int(row["episode_id"]), int(row["step"])): row for row in inputs_b}
+    for key in sorted(set(index_a) | set(index_b)):
+        row_a, row_b = index_a.get(key), index_b.get(key)
+        override_a = None if row_a is None else row_a["override"]
+        override_b = None if row_b is None else row_b["override"]
+        if override_a != override_b:
+            found = {"episode_id": key[0], "step": key[1], "override": [override_a, override_b], "decision": [None if row_a is None else row_a["decision"], None if row_b is None else row_b["decision"]]}
+            print(f"first_override_difference episode_id={key[0]} step={key[1]} override={found['override']} decision={found['decision']}", flush=True)
+            return found
+    print(f"first_override_difference none steps_a={len(index_a)} steps_b={len(index_b)}", flush=True)
+    return None
+
+
 def _check_tolerance(tolerance) -> float:
     """We accept only a finite, non-negative tolerance."""
     if isinstance(tolerance, bool):

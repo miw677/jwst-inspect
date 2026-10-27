@@ -274,7 +274,12 @@ RENDER_PROFILE_EXPOSURE_PROFILES = ("production_v1",)
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
 VOLATILE_TELEMETRY_COLUMNS = ()
-NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>"}
+NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>", "perception_stream": "<perception_stream>"}
+# G interface/isaac/isaac_simulation_adapter.py _start_perception_gate and launchers/run_autonomous.py, version 1.4: a gated flight records its gate under runtime.perception_gate and its --perception-stream under arguments; the stream and the two image keys are the one per-arm difference a gated plan pins, so they are tokens when two arms are compared, and a default manifest carries none of them
+GATE_RUNTIME_PATH = ("runtime", "perception_gate")
+GATE_STREAM_PATHS = (("arguments", "perception_stream"), (*GATE_RUNTIME_PATH, "stream"), (*GATE_RUNTIME_PATH, "image_key"), (*GATE_RUNTIME_PATH, "counterfactual_key"))
+# the gate's two ledgers, located through the manifest like the telemetry, as output map entry -> runtime.perception_gate key
+GATE_LEDGER_KEYS = {"perception_gate_ledger": "ledger_path", "policy_inputs": "policy_inputs_path"}
 # G interface/isaac/runtime_bootstrap.py:24-33: the base caches Kit under <KIT_PORTABLE_ROOT or ~/.cache/jwst_inspect>/isaac-sim-<version>/<scene source>, records that path as runtime.kit_portable_root and appends it to kit_args as --portable-root; the part above isaac-sim-<version> is where shaders are cached, not a flight condition
 KIT_PORTABLE_ROOT_LEVELS = 2
 # arms.kit_args: a livestream worker's signal and UDP ports, which differ per worker and reach the manifest inside arguments.kit_args
@@ -888,6 +893,11 @@ def output_map(metrics_dir, require=()) -> dict:
         if len(candidates) == 1:
             image_root, image_how = candidates[0], "candidate"
     out["image_root"], out["found"]["image_root"] = image_root, image_how
+    gate_runtime = _get_path(manifest_doc or {}, GATE_RUNTIME_PATH, None)
+    if isinstance(gate_runtime, dict):
+        # only a gated flight records its ledgers; they stay outside names, so a default flight's map is unchanged
+        for name, key in GATE_LEDGER_KEYS.items():
+            out[name], out["found"][name] = _locate(gate_runtime.get(key), metrics, run_dir, "file", out["notes"], ".".join((*GATE_RUNTIME_PATH, key)))
     if out["capture_stream"] is not None:
         out["frames"] = out["capture_stream"] / FRAMES_FILE
         out["transitions"] = out["capture_stream"] / TRANSITIONS_FILE
@@ -1015,7 +1025,7 @@ def close_session(base_root, metrics_dir, env: dict, log_path) -> dict:
 
 
 def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) -> dict:
-    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded and any livestream port with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
+    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded, any livestream port and a gated flight's perception stream with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"normalize_manifest for arm root {arm_root}: run_id detected {run_id!r}, expected the non-empty run id from the arm's status.json")
     root = Path(arm_root)
@@ -1036,6 +1046,9 @@ def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) 
     stable = manifest
     for path in VOLATILE_MANIFEST_KEYS:
         stable = _drop_path(stable, path)
+    for path in GATE_STREAM_PATHS:
+        # present only on a gated flight, whose two arms of the treatment read different streams by design
+        stable = _set_present_path(stable, path, NORMALIZE_TOKENS["perception_stream"])
     return _tokenize(stable, replacements, ((STREAM_PORT_ARG, rf"\1={NORMALIZE_TOKENS['stream_port']}"),))
 
 
@@ -1479,6 +1492,15 @@ def _drop_path(doc: dict, path) -> dict:
         out.pop(path[0])
     else:
         out[path[0]] = _drop_path(doc[path[0]], path[1:])
+    return out
+
+
+def _set_present_path(doc: dict, path, value) -> dict:
+    """We return DOC with the value at key PATH replaced by VALUE, copying only the dicts along the path, and DOC itself when the path is absent."""
+    if not isinstance(doc, dict) or not path or path[0] not in doc:
+        return doc
+    out = dict(doc)
+    out[path[0]] = value if len(path) == 1 else _set_present_path(doc[path[0]], path[1:], value)
     return out
 
 

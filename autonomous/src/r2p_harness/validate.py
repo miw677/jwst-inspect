@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
-from r2p_harness import arms, base, divergence, export, identity, pairs, records, schema, slurm, streams
+from r2p_harness import arms, base, divergence, export, firewall, identity, pairs, records, schema, slurm, streams
 
 # README section 8, in order; every report carries all ten names, and clean_memory stands apart from clean_headless_export so a memory fault is never read as job accounting (decision D-jwei-023)
 CHECK_NAMES = (
@@ -370,7 +370,7 @@ def manifest_differences(left, right, prefix: str = "") -> list[tuple]:
 
 
 def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
-    """We require closed_loop_null step rows for every step of every arm and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
+    """We require plan-mode step rows (closed_loop_null, or closed_loop for a gated treatment) for every step of every arm and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
     name = "modes_distinguishable"
     missing = _missing_inputs(inputs, plan=True, tables=("step_records", "frame_records"), non_empty=("step_records",))
     evidence = _table_evidence(inputs, "step_records", "frame_records")
@@ -381,6 +381,8 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     capture_every = int(settings["capture_every"])
     max_steps = int(settings["max_steps"])
     episodes = int(settings["episodes"])
+    # the plan's own mode labels the flown rows: closed_loop_null for every ungated plan, closed_loop for a gated treatment
+    plan_mode = plan["mode"]
     header_problem = _launcher_header_problem(inputs, "step_records")
     if header_problem:
         return _result(name, STATUS_FAIL, f"problems=1: {header_problem}; the step rows cannot be grouped by episode and step", evidence)
@@ -399,7 +401,7 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
         key = (row["pair_id"], row["arm"], int(row["episode_id"]))
         if mode not in allowed_modes:
             problems.append(f"step_records.csv row pair {key[0]} arm {key[1]} step {row['step']} has mode {mode!r}; allowed {sorted(allowed_modes)}")
-        elif mode == NULL_MODE:
+        elif mode == plan_mode:
             null_groups.setdefault(key, set()).add(int(row["step"]))
         elif mode == REPLAY_MODE:
             replay_steps.setdefault(key, set()).add(int(row["step"]))
@@ -414,20 +416,20 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     print(f"{name} grouped null_groups={len(null_groups)} replay_step_groups={len(replay_steps)} replay_frame_groups={len(replay_frame_steps)} modes={sorted(modes_seen)}", flush=True)
     expected_groups = len(plan["pairs"]) * len(pairs.ARMS) * episodes
     if len(null_groups) != expected_groups:
-        problems.append(f"{NULL_MODE} step rows cover {len(null_groups)} (pair, arm, episode) groups, expected {expected_groups} ({len(plan['pairs'])} pairs x {len(pairs.ARMS)} arms x {episodes} episodes)")
+        problems.append(f"{plan_mode} step rows cover {len(null_groups)} (pair, arm, episode) groups, expected {expected_groups} ({len(plan['pairs'])} pairs x {len(pairs.ARMS)} arms x {episodes} episodes)")
     expected_steps = set(range(FIRST_TELEMETRY_STEP, max_steps + 1))
     for key, steps in sorted(null_groups.items()):
         if steps != expected_steps:
             absent = sorted(expected_steps - steps)
             extra = sorted(steps - expected_steps)
-            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {NULL_MODE} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{max_steps}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
+            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {plan_mode} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{max_steps}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
     for key, steps in sorted(replay_steps.items()):
         off_cadence = sorted(s for s in steps if s % capture_every != 0)
         if off_cadence:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(off_cadence)} {REPLAY_MODE} step rows off the capture cadence {capture_every}, first {off_cadence[0]}")
         outside = sorted(steps - null_groups.get(key, set()))
         if outside:
-            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(outside)} {REPLAY_MODE} steps have no {NULL_MODE} row, first {outside[0]}")
+            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(outside)} {REPLAY_MODE} steps have no {plan_mode} row, first {outside[0]}")
         # README section 5: the replay step rows are the capture-step subset, so they must be exactly the archived steps the replay frame rows name
         if key not in replay_frame_steps:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(steps)} {REPLAY_MODE} step rows but no {REPLAY_MODE} frame rows name a captured step for this arm and episode")
@@ -442,8 +444,8 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {REPLAY_MODE} frame rows at control steps {sorted(steps)} but step_records.csv holds no {REPLAY_MODE} row for this arm and episode")
     if REPLAY_MODE not in modes_seen:
         problems.append(f"{REPLAY_MODE} rows detected 0 across step_records.csv and frame_records.csv; README section 5 derives the replay subset at capture steps from the source arm")
-    if NULL_MODE not in modes_seen:
-        problems.append(f"{NULL_MODE} rows detected 0 across step_records.csv and frame_records.csv")
+    if plan_mode not in modes_seen:
+        problems.append(f"{plan_mode} rows detected 0 across step_records.csv and frame_records.csv")
     status = STATUS_FAIL if problems else STATUS_PASS
     details = f"step_rows={len(step_rows)} frame_rows={len(frame_rows)} modes={sorted(modes_seen)} null_groups={len(null_groups)} replay_step_groups={len(replay_steps)} replay_frame_groups={len(replay_frame_steps)} capture_every={capture_every} max_steps={max_steps} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
     return _result(name, status, details, evidence)
@@ -498,8 +500,13 @@ def check_divergence_trace(inputs: AttemptInputs) -> dict:
                 problems.append(f"pair {pid}: no divergence detected but first_divergence_step={row['first_divergence_step']!r} differing_columns_at_first={row['differing_columns_at_first']!r}")
         else:
             problems.append(f"pair {pid}: divergence_detected is {row['divergence_detected']!r}, expected {TRUE_TEXT} or {FALSE_TEXT}")
+    traces = ""
+    if firewall.gated(inputs.plan) and not problems:
+        # a gated plan's details carry the causal trace: first decision and override differences, the first divergence and its renderer attribution
+        tolerance = divergence.divergence_tolerance()
+        traces = "; causal trace: " + "; ".join(firewall.trace_text(firewall.pair_trace(inputs, pair, OWN_RUN_FOUND, tolerance)) for pair in inputs.plan["pairs"])
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"rows={len(rows)} plan_pairs={len(plan_pairs)} detected={detected_count} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"rows={len(rows)} plan_pairs={len(plan_pairs)} detected={detected_count} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + traces
     return _result(name, status, evidence=evidence, details=details)
 
 
@@ -514,7 +521,7 @@ def expected_explanation_phrases(columns: list[str]) -> list[str]:
 
 
 def check_null_control(inputs: AttemptInputs) -> dict:
-    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance."""
+    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance; a gated plan in either mode passes only with no unexplained divergence (firewall.explained)."""
     name = "null_control"
     tolerance = divergence.divergence_tolerance()
     missing = _missing_inputs(inputs, plan=True, tables=("divergence",))
@@ -522,7 +529,8 @@ def check_null_control(inputs: AttemptInputs) -> dict:
     if missing:
         return _not_run(name, missing, evidence)
     plan = inputs.plan
-    if plan["mode"] != NULL_MODE:
+    gate_plan = firewall.gated(plan)
+    if plan["mode"] != NULL_MODE and not gate_plan:
         return _result(name, STATUS_NOT_APPLICABLE, f"plan mode {plan['mode']!r} is not {NULL_MODE!r}; the null control applies to identically configured arms only", evidence)
     arm_a, arm_b = pairs.ARMS
     telemetry: dict[tuple[str, str], Path] = {}
@@ -541,33 +549,40 @@ def check_null_control(inputs: AttemptInputs) -> dict:
         return _not_run(name, missing, evidence)
     rows = {(row["pair_id"], row["arm_a"], row["arm_b"]): row for row in inputs.table("divergence")}
     problems: list[str] = []
+    traces: list[str] = []
     print(f"{name} start pairs={len(plan['pairs'])} tolerance={tolerance} ({divergence.TOLERANCE_KNOB}) divergence_rows={len(rows)} telemetry_files={len(telemetry)}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
         path_a, path_b = telemetry[(pid, arm_a)], telemetry[(pid, arm_b)]
         evidence.extend([path_a.as_posix(), path_b.as_posix()])
         sha_a, sha_b = divergence.telemetry_data_sha256(path_a), divergence.telemetry_data_sha256(path_b)
-        if sha_a != sha_b:
+        if sha_a != sha_b and not gate_plan:
             problems.append(f"pair {pid}: telemetry data sha256 differ, {arm_a} {sha_a} versus {arm_b} {sha_b}")
         row = rows.get((pid, arm_a, arm_b))
         if row is None:
             problems.append(f"pair {pid}: divergence.csv has no row for arms {arm_a}/{arm_b}; keys present {sorted(rows)}")
             continue
-        if row["mode"] != NULL_MODE:
-            problems.append(f"pair {pid}: divergence row mode {row['mode']!r} expected {NULL_MODE!r}")
+        if row["mode"] != plan["mode"]:
+            problems.append(f"pair {pid}: divergence row mode {row['mode']!r} expected {plan['mode']!r}")
         if row["telemetry_sha256_a"] != sha_a or row["telemetry_sha256_b"] != sha_b:
             problems.append(f"pair {pid}: divergence row records sha256 {row['telemetry_sha256_a']}/{row['telemetry_sha256_b']} but the telemetry files hash to {sha_a}/{sha_b}")
         if float(row["tolerance"]) != tolerance:
             problems.append(f"pair {pid}: divergence row tolerance detected {row['tolerance']} configured {divergence.TOLERANCE_KNOB} {tolerance}")
-        if row["divergence_detected"] != FALSE_TEXT:
+        if gate_plan:
+            # section 6 of the gated design: a divergence passes only when an override difference of the gate explains it
+            trace = firewall.pair_trace(inputs, pair, OWN_RUN_FOUND, tolerance)
+            problems.extend(firewall.explained(trace, sha_a, sha_b, row))
+            traces.append(firewall.trace_text(trace))
+        elif row["divergence_detected"] != FALSE_TEXT:
             problems.append(f"pair {pid}: divergence_detected {row['divergence_detected']} at step {row['first_divergence_step']} in columns {row['differing_columns_at_first']!r} (max_abs_diff {row['max_abs_diff_overall']}, tolerance {row['tolerance']})")
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"pairs={len(plan['pairs'])} tolerance={tolerance} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    rule = "; rule: no unexplained divergence (gated plan)" + (f"; {'; '.join(traces)}" if traces else "") if gate_plan else ""
+    details = f"pairs={len(plan['pairs'])} tolerance={tolerance} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + rule
     return _result(name, status, details, evidence)
 
 
 def check_truth_firewall(inputs: AttemptInputs) -> dict:
-    """We mark the truth firewall not applicable for a state-only policy and not run for a policy that consumes images."""
+    """We mark the truth firewall not applicable for a state-only policy, evaluate F1 to F6 for a gated policy, and mark it not run for any other policy that consumes images."""
     name = "truth_firewall"
     if inputs.plan is None:
         return _not_run(name, [inputs.plan_path.as_posix()], [])
@@ -575,6 +590,13 @@ def check_truth_firewall(inputs: AttemptInputs) -> dict:
     evidence = [inputs.plan_path.as_posix()]
     if policy["consumes_images"] is False:
         return _result(name, STATUS_NOT_APPLICABLE, f"{TRUTH_FIREWALL_NOTE} ({policy['policy_id']}, {policy['policy_kind']})", evidence)
+    if firewall.gated(inputs.plan):
+        missing = _missing_inputs(inputs, plan=True, tables=("frame_records", "step_records"), non_empty=("frame_records", "step_records"))
+        evidence += _table_evidence(inputs, "frame_records", "step_records")
+        if missing:
+            return _not_run(name, missing, evidence)
+        status, details, extra = firewall.truth_firewall(inputs, OWN_RUN_FOUND)
+        return _result(name, status, details, evidence + extra)
     return _result(name, STATUS_NOT_RUN, f"policy {policy['policy_id']} declares consumes_images={policy['consumes_images']!r}; harness version {pairs.HARNESS_VERSION} has no perception-action firewall check", evidence)
 
 

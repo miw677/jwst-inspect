@@ -145,6 +145,15 @@ def perception_knobs() -> dict:
     return values
 
 
+def read_knobs(names) -> dict:
+    """We read only the named scoring knobs with their documented defaults, for a caller such as the gate block that must agree with the scorer without the scorer's CPU check."""
+    table = {name: (reader, default) for name, reader, default in _KNOBS}
+    unknown = [name for name in names if name not in table]
+    if unknown:
+        raise KeyError(f"perception knobs {unknown} are not scoring knobs; known {sorted(table)}")
+    return {name: table[name][0](name, table[name][1]) for name in names}
+
+
 def code_root(knobs: dict) -> Path:
     """We resolve the jwst_code tree whose G2_benchmark package loads and preprocesses the model, by default the in-tree sibling of the harness."""
     configured = knobs["R2P_PERCEPTION_CODE_ROOT"]
@@ -219,8 +228,8 @@ def build_steps(rows: list[dict], missions: list[tuple[str, str]]) -> list[dict]
     return steps
 
 
-def discover(attempt_root: Path, missions: list[tuple[str, str]], require_pass: bool) -> dict:
-    """We read the collected frame records of ATTEMPT_ROOT after holding them to the export manifest and, when REQUIRE_PASS, to a passing validation report, and return every capture step in mission order."""
+def discover(attempt_root: Path, missions: list[tuple[str, str]], require_pass: bool, gated: bool = False) -> dict:
+    """We read the collected frame records of ATTEMPT_ROOT after holding them to the export manifest and, when REQUIRE_PASS, to a passing validation report, and return every capture step in mission order; a GATED attempt whose only short check is truth_firewall waiting for this very recompute is scored, with that recorded."""
     exports = Path(attempt_root) / EXPORTS_DIR
     table = exports / FRAME_RECORDS_FILE
     if not table.is_file():
@@ -232,7 +241,11 @@ def discover(attempt_root: Path, missions: list[tuple[str, str]], require_pass: 
         raise ValueError(f"perception: {table} sha256 {digest} differs from the {sealed.get(FRAME_RECORDS_FILE)} that {manifest_path} sealed; the export changed after collect, so collect again")
     validation = read_validation(exports / VALIDATION_FILE)
     failing = sorted(name for name, status in validation["checks"].items() if status not in (VALIDATION_PASS, "not_applicable"))
-    if validation["overall"] != VALIDATION_PASS:
+    if validation["overall"] != VALIDATION_PASS and gated and awaiting_recompute_only(exports / VALIDATION_FILE):
+        # the gated attempt's truth_firewall F6 compares its in-flight masks with these tables, so it cannot pass before they exist
+        validation = {**validation, "relaxed": f"truth_firewall not_run, {gate_awaiting_phrase()}"}
+        print(f"perception: {exports / VALIDATION_FILE} overall {validation['overall']!r}; the only short check is truth_firewall {gate_awaiting_phrase()}, so this gated attempt is scored to complete it", flush=True)
+    elif validation["overall"] != VALIDATION_PASS:
         message = f"perception: {exports / VALIDATION_FILE} overall {validation['overall']!r} with checks {failing} not passing"
         if require_pass:
             raise ValueError(f"{message}; a result is citable only from a passing attempt (clean_memory included), so run cli receipt or fix the attempt, or set R2P_PERCEPTION_REQUIRE_PASS=0 to score it anyway with the verdict recorded in the sidecar")
@@ -245,6 +258,27 @@ def discover(attempt_root: Path, missions: list[tuple[str, str]], require_pass: 
     seeds = read_flight_seeds(exports, sealed, steps)
     print(f"perception discover attempt={attempt_root} frame_records_sha256={digest[:16]} rows={len(rows)} steps={len(steps)} images={len(steps) * len(RENDERER_LABELS)} missions={len(missions) - len(without)} missions_without_frames={without} validation={validation['overall']} flight_seeds={seeds['seeds']} episodes_without_seed={seeds['episodes_without_seed']}", flush=True)
     return {"frame_records_sha256": digest, "export_manifest_sha256": export.sha256_file(manifest_path), "validation": validation, "steps": steps, "rows": len(rows), "missions_without_frames": without, "flight_seeds": seeds}
+
+
+def gate_awaiting_phrase() -> str:
+    """We name the reason a gated attempt's truth_firewall carries while its offline recompute is missing."""
+    from r2p_harness import perception_gate
+    return perception_gate.AWAITING_RECOMPUTE
+
+
+def awaiting_recompute_only(path: Path) -> bool:
+    """We tell whether a validation report's only check short of pass is truth_firewall not_run waiting for the offline recompute."""
+    if not Path(path).is_file():
+        return False
+    with open(path, encoding="utf-8") as stream:
+        report = json.load(stream)
+    return awaiting_only(report)
+
+
+def awaiting_only(report: dict) -> bool:
+    """We tell whether the checks of REPORT pass or are not applicable except truth_firewall, which is not_run waiting for the offline recompute."""
+    short = [check for check in report.get("checks", []) if check.get("status") not in (VALIDATION_PASS, "not_applicable")]
+    return len(short) == 1 and short[0].get("name") == "truth_firewall" and short[0].get("status") == "not_run" and str(short[0].get("details", "")).startswith(gate_awaiting_phrase())
 
 
 def read_flight_seeds(exports: Path, sealed: dict[str, str], steps: list[dict]) -> dict:
@@ -1119,7 +1153,7 @@ def _run(attempt_root: Path, plan: dict, model_tokens, out_root_text) -> int:
     knobs = perception_knobs()
     out_root = pairs.check_run_root(Path(os.path.abspath(os.path.expanduser(out_root_text))) if out_root_text else attempt_root)
     missions = missions_from_plan(plan)
-    discovery = discover(attempt_root, missions, knobs["R2P_PERCEPTION_REQUIRE_PASS"])
+    discovery = discover(attempt_root, missions, knobs["R2P_PERCEPTION_REQUIRE_PASS"], gated=plan.get(pairs.GATE_KEY) is not None)
     tokens = model_tokens or knobs["R2P_PERCEPTION_MODELS"].split()
     g2 = g2_modules(code_root(knobs))
     input_modes = tuple(g2["modules"]["infer"].INPUT_MODES)

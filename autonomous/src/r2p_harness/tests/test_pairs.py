@@ -41,7 +41,7 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 STALE_TEXTS = (re.compile("version" + r"\s+" + "one", re.IGNORECASE),)
 STALE_SCAN_SUFFIXES = (".py", ".md", ".json")
 STALE_SCAN_SKIP = ("decisions.md",)
-# the package holds 16 modules, the README, FOR_HUMANS, the design document, the schema and 17 test files
+# the package holds 18 modules, the README, FOR_HUMANS, the design document, the schema and 18 test files
 STALE_SCAN_MIN_FILES = 30
 # change plan W04 and section 12 acceptance: the v1 scenario digest and the first three pairs under the base seed range
 V1_SCENARIO_DIGEST = "7a2e52a274caffb2"
@@ -181,10 +181,10 @@ def test_harness_version_is_the_readme_scope_title():
 
 
 def test_policies_and_arms_match_contract():
-    # README section 6 fixes the policy table and the arm labels; no policy of this harness version consumes images
-    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo"}
+    # README section 6 fixes the policy table and the arm labels; the only policy that consumes images is the gated Scripted dwell of version 1.4
+    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo", "scripted_gated_dwell"}
     assert pairs.POLICIES["scripted"] == {"policy_kind": "scripted", "consumes_images": False}
-    assert all(p["consumes_images"] is False for p in pairs.POLICIES.values())
+    assert [name for name, p in pairs.POLICIES.items() if p["consumes_images"] is not False] == ["scripted_gated_dwell"]
     assert pairs.ARMS == ("rasterized", "path_traced")
     assert pairs.RENDERER_CODE_NAMES == {"rasterized": "RealTimePathTracing", "path_traced": "PathTracing"}
     assert pairs.MODES == ("replay", "closed_loop_null", "closed_loop")
@@ -565,7 +565,7 @@ def test_build_plan_refuses_bad_arguments(monkeypatch, block):
         with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in harness version {pairs.HARNESS_VERSION}"):
             pairs.build_plan("jwst_nominal", 1, learned, ATTEMPT, {}, block)
     monkeypatch.delenv("R2P_CONTROLLER")
-    assert pairs.SUPPORTED_POLICIES == ("scripted",)
+    assert pairs.SUPPORTED_POLICIES == ("scripted", "scripted_gated_dwell")
 
 
 def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys, block):

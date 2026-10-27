@@ -16,18 +16,23 @@ from r2p_harness import base, knobs, schema, streams
 from r2p_harness.knobs import knob_bool, knob_int, knob_str
 
 # README section 1 names this version in its title; the refusal messages name it so they never outlive the version they describe
-HARNESS_VERSION = "1.3"
+HARNESS_VERSION = "1.4"
 POLICIES = {
     "scripted": {"policy_kind": "scripted", "consumes_images": False},
     "bc": {"policy_kind": "learned", "consumes_images": False},
     "ppo": {"policy_kind": "learned", "consumes_images": False},
+    # version 1.4: the unchanged Scripted law on truth navigation with one dwell decision gated by the frozen Group 2 segmenter on the arm's own image (G interface/group2/perception_gate.py); its base controller is scripted, so its pair ids and seeds equal an ungated scripted plan's
+    "scripted_gated_dwell": {"policy_kind": "oracle_navigation_perception_gated", "consumes_images": True, "base_controller": "scripted", "navigation_source": "truth", "track": "oracle reference (project_alignment.md:1953)"},
 }
-# change plan B15 and section 13, kept through version 1.3: on the in-tree base _create_group2_capture returns no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted only
-SUPPORTED_POLICIES = ("scripted",)
+# change plan B15 and section 13, kept through version 1.4: on the in-tree base _create_group2_capture returns no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted and the gated Scripted dwell only
+SUPPORTED_POLICIES = ("scripted", "scripted_gated_dwell")
 ARMS = ("rasterized", "path_traced")
 # README section 5: the renderer tokens frame.json records beside the protocol labels, a base fact held in base.RENDERERS
 RENDERER_CODE_NAMES = base.RENDERER_CODE_NAMES
 MODES = ("replay", "closed_loop_null", "closed_loop")
+# the top-level plan keys holding a gated policy's gate block and its digest, kept out of the settings so the scenario digest, the pair ids and R2P_CONTROLLER equal an ungated plan's
+GATE_KEY = "gate"
+GATE_BLOCK_DIGEST_KEY = "gate_block_sha256"
 # the scenario key holding the R2P_CONFIG_SET edits as [field, value] pairs in argv order, present only when non-empty so default scenarios keep their digests
 CONFIG_SET_KEY = "config_set"
 # the scenario key holding R2P_SEED_MAX, present only when it differs from SEED_MAX_DEFAULT so default scenarios keep their digests and pair ids while a changed seed ceiling, which changes every seed, gets new ones
@@ -270,9 +275,25 @@ def new_attempt_id(now_utc: datetime.datetime | None = None) -> str:
     return f"{_ATTEMPT_PREFIX}{stamp}_{secrets.token_hex(_ATTEMPT_HEX_BYTES)}"
 
 
-def plan_mode(policy: dict) -> str:
-    """We derive the plan mode from the policy table: closed_loop_null unless the policy consumes images."""
-    return "closed_loop" if policy["consumes_images"] else "closed_loop_null"
+def base_controller(policy_id: str) -> str:
+    """We name the base controller a policy flies, the one R2P_CONTROLLER sets and its pair ids derive from: the policy itself unless its table entry names another."""
+    return POLICIES[policy_id].get("base_controller", policy_id)
+
+
+def is_gated(policy_id: str) -> bool:
+    """We tell whether a policy is a perception-gated wrapper of a base controller, the only kind of image-consuming policy this harness plans."""
+    entry = POLICIES.get(policy_id) or {}
+    return bool(entry.get("consumes_images")) and "base_controller" in entry
+
+
+def plan_mode(policy: dict, gate: dict | None = None) -> str:
+    """We derive the plan mode: closed_loop_null unless the policy consumes images; for a gated policy closed_loop only when its gate is enforced on each arm's own stream, so the shadow and the same-stream nulls stay closed_loop_null."""
+    if not policy["consumes_images"]:
+        return "closed_loop_null"
+    if gate is None:
+        return "closed_loop"
+    from r2p_harness import perception_gate
+    return "closed_loop" if gate["enforce"] is True and gate["streams_knob"] == perception_gate.STREAMS_OWN else "closed_loop_null"
 
 
 def arm_root_for(attempt_root: Path, pair_id: str, arm: str) -> str:
@@ -319,8 +340,8 @@ def base_block(root, tree: dict, profile: dict, storage: dict, git: dict, profil
     return block
 
 
-def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path | None, knob_snapshot: dict, base_block: dict) -> dict:
-    """We build the draft plan for PAIRS pairs of POLICY_ID under ATTEMPT_ROOT with seeds derived under R2P_SEED_MAX and the draft base block recorded; attach_dry_validation completes it once the base has judged its arm argvs."""
+def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path | None, knob_snapshot: dict, base_block: dict, gate_inputs: dict | None = None) -> dict:
+    """We build the draft plan for PAIRS pairs of POLICY_ID under ATTEMPT_ROOT with seeds derived under R2P_SEED_MAX and the draft base block recorded, plus the gate block of a gated policy from GATE_INPUTS (the probed tree and profile); attach_dry_validation completes it once the base has judged its arm argvs."""
     if not isinstance(scenario_id, str) or not scenario_id.strip():
         raise ValueError(f"build_plan expects a non-empty scenario_id, detected {scenario_id!r}")
     if isinstance(pairs, bool) or not isinstance(pairs, int) or pairs < 1:
@@ -336,14 +357,14 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     if CONDITIONS_KEY in block or DIMENSIONS_KEY in block:
         raise ValueError(f"build_plan takes the base block without {CONDITIONS_KEY} and {DIMENSIONS_KEY}: the planned survey pin, condition flags and run-config dimensions follow from this plan's scenario settings, so build_plan derives them")
     policy = {"policy_id": policy_id, **POLICIES[policy_id]}
-    mode = plan_mode(policy)
-    if mode == "closed_loop":
-        print(f"build_plan refuses mode={mode} policy_id={policy_id}: harness version {HARNESS_VERSION} has no perception-action path; the harness launches identically configured arms only (README section 1)", flush=True)
-        raise ValueError(f"mode {mode!r} refused in harness version {HARNESS_VERSION} for policy {policy_id!r}; only closed_loop_null (plus derived replay) is supported")
+    gated = is_gated(policy_id)
+    if not gated and plan_mode(policy) == "closed_loop":
+        print(f"build_plan refuses mode=closed_loop policy_id={policy_id}: harness version {HARNESS_VERSION} has a perception-action path only for the gated policies {[name for name in POLICIES if is_gated(name)]}; the harness launches identically configured arms otherwise (README section 1)", flush=True)
+        raise ValueError(f"mode 'closed_loop' refused in harness version {HARNESS_VERSION} for policy {policy_id!r}; only closed_loop_null (plus derived replay) is supported for a policy that is not a gated base controller")
     _check_supported(policy_id, "build_plan policy_id")
     settings = scenario_settings()
-    if settings["controller"] != policy_id:
-        raise ValueError(f"policy_id={policy_id!r} (argument) disagrees with R2P_CONTROLLER={settings['controller']!r} (knob); set both to the same policy")
+    if settings["controller"] != base_controller(policy_id):
+        raise ValueError(f"policy_id={policy_id!r} (argument) flies base controller {base_controller(policy_id)!r}, which disagrees with R2P_CONTROLLER={settings['controller']!r} (knob); set R2P_CONTROLLER to the policy's base controller")
     project_seed = knob_int(_PROJECT_SEED_KNOB, _PROJECT_SEED_DEFAULT)
     seed_max = settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)
     _check_seed_max(seed_max, block["seed_range"], block["root"], "build_plan")
@@ -358,10 +379,11 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
         root = check_run_root(Path(attempt_root))
         attempt_id = root.name
     digest = streams.scenario_digest(settings)
-    print(f"build_plan scenario_id={scenario_id} scenario_digest={digest} policy={policy_id} mode={mode} pairs={pairs} project_seed={project_seed} seed_max={seed_max} seed_range={block['seed_range']} modulus={modulus} base_root={block['root']} attempt_root={root}", flush=True)
+    print(f"build_plan scenario_id={scenario_id} scenario_digest={digest} policy={policy_id} base_controller={base_controller(policy_id)} pairs={pairs} project_seed={project_seed} seed_max={seed_max} seed_range={block['seed_range']} modulus={modulus} base_root={block['root']} attempt_root={root}", flush=True)
     plan_pairs = []
     for pair_index in range(pairs):
-        pid = streams.pair_id(digest, policy_id, pair_index)
+        # the pair id names the base controller, so the gated, shadow, null and ungated plans of one scenario fly the same seeds
+        pid = streams.pair_id(digest, base_controller(policy_id), pair_index)
         seeds = streams.substream_seeds(project_seed, pid, modulus)
         per_episode = streams.episode_seeds(seeds["initial_conditions"], settings["episodes"], seed_max)
         records = streams.seed_records(project_seed, pid, settings["abort_every"], settings["abort_trigger_step"], modulus)
@@ -382,6 +404,12 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
             "arms": arms,
         })
         print(f"build_plan pair {pair_index + 1}/{pairs} pair_id={pid} launcher_seed={seeds['initial_conditions']} episode_seeds={per_episode[0]}..{per_episode[-1]} arms={[a['run_id'] for a in arms]}", flush=True)
+    gate = None
+    if gated:
+        from r2p_harness import perception_gate
+        gate = perception_gate.build_gate_block(policy_id, settings, plan_pairs, seed_max, gate_inputs)
+    mode = plan_mode(policy, gate)
+    print(f"build_plan mode={mode} gated={gated} gate_streams={None if gate is None else gate['streams']} gate_enforce={None if gate is None else gate['enforce']}", flush=True)
     plan = {
         "attempt_id": attempt_id,
         "attempt_root": root.as_posix(),
@@ -400,6 +428,9 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
         BASE_BLOCK_DIGEST_KEY: base_block_digest(block),
         "pairs": plan_pairs,
     }
+    if gate is not None:
+        plan[GATE_KEY] = gate
+        plan[GATE_BLOCK_DIGEST_KEY] = _digest(gate)
     _check_draft(plan, "build_plan")
     print(f"build_plan done attempt_id={attempt_id} pairs={len(plan_pairs)} arms={len(plan_pairs) * len(ARMS)} draft=true awaiting={DRY_VALIDATION_KEY} base_block_sha256={plan[BASE_BLOCK_DIGEST_KEY][:16]}", flush=True)
     return plan
@@ -583,13 +614,14 @@ def load_plan(path: Path) -> dict:
     if policy != expected_policy:
         raise ValueError(f"load_plan {source}: policy recorded {policy} but the policy table gives {expected_policy}")
     settings = plan["settings"]
-    if settings.get("controller") != policy_id:
-        raise ValueError(f"load_plan {source}: settings.controller {settings.get('controller')!r} disagrees with policy_id {policy_id!r}")
-    expected_mode = plan_mode(policy)
+    if settings.get("controller") != base_controller(policy_id):
+        raise ValueError(f"load_plan {source}: settings.controller {settings.get('controller')!r} disagrees with policy_id {policy_id!r}, whose base controller is {base_controller(policy_id)!r}")
+    gate = _check_gate(plan, source, policy_id)
+    expected_mode = plan_mode(policy, gate)
     if plan["mode"] != expected_mode:
         raise ValueError(f"load_plan {source}: mode recorded {plan['mode']!r} but the policy (consumes_images={policy['consumes_images']}) derives {expected_mode!r}")
-    if expected_mode == "closed_loop":
-        raise ValueError(f"load_plan {source}: mode {expected_mode!r} is refused in harness version {HARNESS_VERSION}; no policy consumes images (README section 1)")
+    if expected_mode == "closed_loop" and gate is None:
+        raise ValueError(f"load_plan {source}: mode {expected_mode!r} is refused in harness version {HARNESS_VERSION} for policy {policy_id!r}; only the gated policies carry a perception-action path (README section 1)")
     expected_digest = streams.scenario_digest(settings)
     if plan["scenario_digest"] != expected_digest:
         raise ValueError(f"load_plan {source}: scenario_digest recorded {plan['scenario_digest']} but settings digest to {expected_digest}")
@@ -646,7 +678,7 @@ def load_plan(path: Path) -> dict:
     for position, pair in enumerate(plan["pairs"]):
         if pair["pair_index"] != position:
             raise ValueError(f"load_plan {source}: pairs[{position}] records pair_index {pair['pair_index']!r}, expected {position}; pairs are written in index order without gaps or repeats")
-        expected_pid = streams.pair_id(expected_digest, policy_id, position)
+        expected_pid = streams.pair_id(expected_digest, base_controller(policy_id), position)
         if pair["pair_id"] != expected_pid:
             raise ValueError(f"load_plan {source}: pair_index {position} records pair_id {pair['pair_id']} but derives {expected_pid}")
         expected_seeds = streams.substream_seeds(project_seed, expected_pid, modulus)
@@ -674,6 +706,23 @@ def load_plan(path: Path) -> dict:
     _check_dry_validation(plan, f"load_plan {source}")
     print(f"load_plan path={source} attempt_id={plan['attempt_id']} attempt_root={root} scenario_digest={plan['scenario_digest']} policy={policy_id} pairs={len(plan['pairs'])} mode={plan['mode']} project_seed={project_seed} seed_max={seed_max} base_root={block['root']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
     return plan
+
+
+def _check_gate(plan: dict, source, policy_id: str):
+    """We refuse a gate block on an ungated plan, a gated plan without one, a block whose digest or spec no longer follows from its record, and a gate_spec.json beside the plan whose bytes differ from the block's spec; we return the block or None."""
+    gate = plan.get(GATE_KEY)
+    if not is_gated(policy_id):
+        if gate is not None or GATE_BLOCK_DIGEST_KEY in plan:
+            raise ValueError(f"load_plan {source}: policy {policy_id!r} is not gated but the plan carries {GATE_KEY!r} or {GATE_BLOCK_DIGEST_KEY!r}")
+        return None
+    if not isinstance(gate, dict):
+        raise ValueError(f"load_plan {source}: gated policy {policy_id!r} but the plan carries no {GATE_KEY!r} block")
+    detected = _digest(gate)
+    if detected != plan.get(GATE_BLOCK_DIGEST_KEY):
+        raise ValueError(f"load_plan {source}: gate block digests to {detected}, detected against the recorded {GATE_BLOCK_DIGEST_KEY} {plan.get(GATE_BLOCK_DIGEST_KEY)}; the gate block was edited after the plan was built, so plan again")
+    from r2p_harness import perception_gate
+    perception_gate.check_gate_block(gate, policy_id, Path(source).parent, f"load_plan {source}")
+    return gate
 
 
 def _base_required_keys(require_dry: bool) -> list[str]:

@@ -20,7 +20,7 @@ from pathlib import Path
 from PIL import Image  # decode and size check of every archived PNG
 from tqdm import tqdm  # progress over the archived step folders
 
-from r2p_harness import base, export, knobs, pairs, slurm, streams
+from r2p_harness import base, export, knobs, pairs, perception_gate, slurm, streams
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # the launch modes are the heads the base adapter knows how to build
@@ -417,6 +417,9 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     argv += optional
     argv += survey_items
     argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
+    # a gated plan's arm names the attempt's gate spec and its stream after the edits; an ungated plan's argv is unchanged
+    gate_items = perception_gate.launcher_items(plan, label)
+    argv += gate_items
     env, env_subset = base.child_env(root)
     # a concurrent worker flies with the Kit cache slot cli run reserved for it, so its Kit never waits on another worker's cache
     worker_env = dict(WORKER_ENV.get(worker, {})) if workers > 1 else {}
@@ -431,7 +434,7 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
             snapshot = plan.get("knob_snapshot") or {}
             planned_knobs = {name: snapshot.get(name) for name in ARGV_KNOBS}
             raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, workers now {workers} against the plan's {ARM_WORKERS_KNOB}={planned_knobs[ARM_WORKERS_KNOB]!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
-    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} worker={worker}/{workers} stream_ports={ports} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
+    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} worker={worker}/{workers} stream_ports={ports} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} gate_argv={gate_items} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
     return {
         "pair_id": pair["pair_id"],
         "arm": label,
@@ -622,7 +625,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         session_at_exit = _session_read(paths["out_dir"])
     resolved_by = close_resolution(session_close, session_at_exit)
     lifecycle = lifecycle_of(termination, session_close, flight_at_exit, session_at_exit)
-    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY])
+    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY], gate=plan.get(pairs.GATE_KEY))
     reasons = list(verdict["reasons"]) + ecc_problems
     if termination is not None:
         reasons.append(f"harness terminated the launcher after {termination['stall_s']:.0f} s without a log, status or image change (stall window {stall_window_s} s)")
@@ -682,13 +685,16 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         "stall_window_s": stall_window_s,
         "kill_grace_s": kill_grace_s,
     }
+    if verdict.get("perception_gate") is not None:
+        # the receipt records each gate ledger's digest and row count, so the evidence a validation reads is pinned when the arm is accepted
+        receipt["perception_gate"] = verdict["perception_gate"]
     write_receipt(arm_root, receipt)
     print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} lifecycle={lifecycle} close_outcome={None if session_close is None else session_close.get('outcome')} accepted={accepted} reasons={len(reasons)} control_ownership={verdict['control_ownership']['status']} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} ecc_clean={not ecc_problems} receipt={paths['receipt']}", flush=True)
     return receipt
 
 
-def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions and its resolved config to the planned DIMENSIONS of the plan base block when given, and return the verdict with every reason, path, count and condition."""
+def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None, gate=None) -> dict:
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions, its resolved config to the planned DIMENSIONS of the plan base block when given and a gated arm's gate record and ledgers to the plan's GATE block, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
@@ -776,6 +782,9 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         if telemetry_header is None:
             reasons.append(f"telemetry table has no header row: {outputs['telemetry']}")
     control = _control_ownership(manifest, telemetry_header, telemetry_rows, reasons)
+    gate_record = None
+    if gate is not None:
+        gate_record = perception_gate.verify_arm_gate(manifest, outputs, gate, root.name, settings, reasons)
     image_root = outputs["image_root"]
     step_dirs: list[Path] = []
     if image_root is None:
@@ -822,7 +831,10 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
     print(f"verify_arm finish run_id={run_id} accepted={accepted} reasons={len(reasons)} status_state={counts['status_state']} saved_rows={counts['saved_rows']} episode_rows={counts['episode_rows']} telemetry_rows={counts['telemetry_rows']} frame_pairs={counts['frame_pairs']} png_checked={counts['png_checked']} control_ownership={control['status']} capture_enabled={conditions['capture_enabled']} simulation_device={conditions['simulation_device']}", flush=True)
     for reason in reasons:
         print(f"verify_arm reason run_id={run_id} {reason}", flush=True)
-    return {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "conditions": conditions, "control_ownership": control, "outputs_found": outputs["found"], "output_notes": outputs["notes"], "run_id": run_id}
+    verdict = {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "conditions": conditions, "control_ownership": control, "outputs_found": outputs["found"], "output_notes": outputs["notes"], "run_id": run_id}
+    if gate is not None:
+        verdict["perception_gate"] = gate_record
+    return verdict
 
 
 def write_receipt(arm_root: Path, receipt: dict) -> Path:
@@ -1358,9 +1370,9 @@ def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
     digest = streams.scenario_digest(planned)
     if plan["scenario_digest"] != digest:
         raise ValueError(f"plan {plan.get('attempt_id')!r} records scenario_digest {plan['scenario_digest']} but its settings digest to {digest}")
-    expected_pid = streams.pair_id(digest, plan["policy"]["policy_id"], pair["pair_index"])
+    expected_pid = streams.pair_id(digest, pairs.base_controller(plan["policy"]["policy_id"]), pair["pair_index"])
     if expected_pid != pair["pair_id"]:
-        raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} derives pair_id {expected_pid}, detected {pair['pair_id']}")
+        raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} (base controller {pairs.base_controller(plan['policy']['policy_id'])!r}) derives pair_id {expected_pid}, detected {pair['pair_id']}")
     modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]))
     seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus)
     if pair["seeds"] != seeds:

@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from r2p_harness import base, export, knobs, pairs, schema
+from r2p_harness import base, export, knobs, pairs, perception_gate, schema
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # README section 3 and change plan section 8: every knob the plan snapshot records, including the arm worker knob this module reads
@@ -33,6 +33,8 @@ PLAN_KNOBS = (
     "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
+# version 1.4: the gate knobs and the perception knobs a gated arm shares with the offline scorer, which only a gated plan reads and so only its snapshot records
+GATE_PLAN_KNOBS = (*perception_gate.KNOB_NAMES, *perception_gate.SHARED_PERCEPTION_KNOBS)
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
 IDENTITY_SUMMARY_COLUMNS = (
     "inspector_profile_sha256", "inspector_spec_sha256", "inspector_asset_sha256", "factory_replicator_sha256",
@@ -167,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     """We parse the subcommand and dispatch to it, returning the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception, "intervals": cmd_intervals}
+    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception, "intervals": cmd_intervals, "gate-calibrate": cmd_gate_calibrate, "gate-report": cmd_gate_report}
     return int(handlers[args.command](args))
 
 
@@ -181,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     plan = sub.add_parser("plan", help="probe the base, dry-validate every arm argv with it and write an attempt root with its plan.json")
     plan.add_argument("--scenario", required=True, help="short scenario identifier recorded as scenario_id")
     plan.add_argument("--pairs", type=int, required=True, help="number of pairs to plan")
-    plan.add_argument("--policy", default="scripted", choices=sorted(pairs.POLICIES), help="policy identifier; must equal R2P_CONTROLLER")
+    plan.add_argument("--policy", default="scripted", choices=sorted(pairs.POLICIES), help="policy identifier; its base controller must equal R2P_CONTROLLER (scripted for scripted_gated_dwell)")
     plan.add_argument("--run-root", default=None, help="attempt root parent; default is the R2P_RUN_ROOT knob")
     for name, text in (("run", "execute every arm not yet accepted inside a Slurm allocation"), ("collect", "build every export and the validation report from accepted arms"), ("receipt", "append final sacct rows after the job ended"), ("validate", "rerun the acceptance checks")):
         command = sub.add_parser(name, help=text)
@@ -192,6 +194,15 @@ def build_parser() -> argparse.ArgumentParser:
     perception.add_argument("--out-root", default=None, help="write perception/ under this root instead of the attempt root, for a repeat or an attempt we cannot write; relative to the working directory")
     intervals = sub.add_parser("intervals", help="write paired mission-level confidence intervals of a collected attempt under intervals/ (README section 1)")
     intervals.add_argument("--attempt", required=True, help="attempt root written by plan and collected by collect")
+    calibrate = sub.add_parser("gate-calibrate", help="fix the perception gate's theta from a passing scripted closed_loop_null attempt scored by cli perception, on seeds a gated plan must not fly (README section 9)")
+    calibrate.add_argument("--attempt", required=True, help="the calibration attempt root")
+    calibrate.add_argument("--scores-root", default=None, help="the --out-root its cli perception wrote perception/ under; default the attempt root")
+    calibrate.add_argument("--out-root", default=None, help="write gate_calibration/ under this root; default the attempt root")
+    report = sub.add_parser("gate-report", help="compare a gated treatment with its shadow, default and two same-stream nulls and write gate_report/ under the treatment (README section 9)")
+    report.add_argument("--treatment", required=True, help="the closed_loop scripted_gated_dwell attempt")
+    report.add_argument("--shadow", required=True, help="the R2P_GATE_ENFORCE=0 attempt of the same scenario")
+    report.add_argument("--default", required=True, help="the ungated scripted attempt of the same scenario")
+    report.add_argument("--null", action="append", required=True, help="a same-stream null (R2P_GATE_STREAMS=rasterized or path_traced); give both")
     return parser
 
 
@@ -232,6 +243,9 @@ def cmd_doctor(args) -> int:
     probed = probe_base_static(findings)
     if "profile" in probed:
         doctor_profile_findings(probed["profile"], settings, launch_mode, findings)
+        offered = [flag for flag in perception_gate.LAUNCH_FLAGS if flag in (probed["profile"].get("flags") or {})]
+        # a gated plan needs both flags and an ungated plan neither, so a base without them is reported, not failed
+        _add(findings, "perception_gate_flags", STATUS_PASS if len(offered) == len(perception_gate.LAUNCH_FLAGS) else "absent", offered, list(perception_gate.LAUNCH_FLAGS), "base parser options a scripted_gated_dwell plan passes")
     else:
         _skip(findings, "check_profile", "the profile checked against the flags, roles, pins and ranges the harness needs")
     if "profile" in probed and settings is not None and run_root is not None:
@@ -327,6 +341,9 @@ def cmd_plan(args) -> int:
             created.append(arm_root)
     export.atomic_write_json(root / BASE_PROFILE_FILE, probed["profile"])
     export.atomic_write_json(root / BASE_TREE_FILE, probed["tree"])
+    if pairs.GATE_KEY in plan:
+        # the spec every gated arm names is written before plan.json, whose loader holds its bytes to the gate block
+        perception_gate.write_spec(plan)
     # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
     pairs.write_plan(plan, root / PLAN_FILE)
     block = plan[pairs.BASE_KEY]
@@ -758,7 +775,7 @@ def cmd_collect(args) -> int:
     print(f"collect done attempt={root} validation_overall={validation['overall']} files={len(written)} accounting_evaluated={sacct_path.is_file()}", flush=True)
     if validation["overall"] == "pass":
         return EXIT_OK
-    if not sacct_path.is_file() and provisional_only(validation):
+    if not sacct_path.is_file() and provisional_only(validation, gated=pairs.GATE_KEY in plan):
         print(f"collect exit 0 provisional attempt={root}: every check except clean_headless_export passed or was not applicable; the accounting verdict belongs to receipt after the job ends", flush=True)
         return EXIT_OK
     return EXIT_VALIDATION_FAILED
@@ -803,6 +820,9 @@ def cmd_receipt(args) -> int:
     export.write_package_readme(exports, plan, report)
     export.write_manifest(exports)
     print(f"receipt done attempt={root} job_id={job_id} sacct_rows={len(rows)} states={states} validation_overall={report['overall']} checks={len(report['checks'])}", flush=True)
+    if report["overall"] != "pass" and pairs.GATE_KEY in plan and awaiting_recompute(report):
+        print(f"receipt exit 0 awaiting recompute attempt={root}: every check passes or is not applicable except truth_firewall, which waits for cli perception's offline recompute (F6); score the attempt, then run cli validate", flush=True)
+        return EXIT_OK
     return EXIT_OK if report["overall"] == "pass" else EXIT_VALIDATION_FAILED
 
 
@@ -850,6 +870,39 @@ def cmd_intervals(args) -> int:
         print(f"intervals refuses attempt={root}: {type(exc).__name__}: {exc}", flush=True)
         return EXIT_REFUSED
     return EXIT_OK
+
+
+def cmd_gate_calibrate(args) -> int:
+    """We fix the gate's theta from a passing scripted closed_loop_null attempt through perception_gate.calibrate, printing one refusal line and exiting 3 on a refused input."""
+    loaded = attempt_from(args.attempt, "gate-calibrate")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, plan = loaded
+    try:
+        path = perception_gate.calibrate(root, plan, args.scores_root, args.out_root)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"gate-calibrate refuses attempt={root}: {type(exc).__name__}: {exc}", flush=True)
+        return EXIT_REFUSED
+    print(f"CALIBRATION={path}", flush=True)
+    return EXIT_OK
+
+
+def cmd_gate_report(args) -> int:
+    """We write the gate report of the five pilot attempts through perception_gate.gate_report, printing one refusal line and exiting 3 on a refused input."""
+    try:
+        paths = [attempt_root_from(text) for text in (args.treatment, args.shadow, args.default, *args.null)]
+        path = perception_gate.gate_report(paths[0], paths[1], paths[2], paths[3:])
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"gate-report refuses treatment={args.treatment}: {type(exc).__name__}: {exc}", flush=True)
+        return EXIT_REFUSED
+    print(f"GATE_REPORT={path}", flush=True)
+    return EXIT_OK
+
+
+def awaiting_recompute(validation: dict) -> bool:
+    """We report whether a gated attempt's only check short of pass is truth_firewall not_run waiting for the offline recompute."""
+    from r2p_harness import perception
+    return perception.awaiting_only(validation)
 
 
 def checks_or_refusal(validate, root: Path, label: str):
@@ -967,7 +1020,7 @@ def validated_plan(scenario: str, pairs_count: int, policy: str, attempt_root: P
     """We build the draft plan on the probed base block, build every arm argv, let the base's own validator judge them all in one probe call and attach its verdict, returning the complete plan and the launch specs or None with a failed finding."""
     from r2p_harness import arms
     try:
-        draft = pairs.build_plan(scenario, pairs_count, policy, attempt_root, {}, probed["block"])
+        draft = pairs.build_plan(scenario, pairs_count, policy, attempt_root, {}, probed["block"], gate_inputs={"tree": probed["tree"], "profile": probed["profile"]})
     except REFUSALS as exc:
         _add(findings, "plan:build", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a plan whose seeds fit the base seed range", "pairs.build_plan")
         return None, None
@@ -981,7 +1034,7 @@ def validated_plan(scenario: str, pairs_count: int, policy: str, attempt_root: P
         _add(findings, "plan:argv", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "an argv for every arm from base.LAUNCH_FLAGS", "arms.launcher_argv")
         return None, None
     # the launch knobs are read by now and plan and doctor read the run, collect and job knobs first, so the snapshot records values; only the base.BASE_READ_ENV names pass through as raw environment entries
-    draft["knob_snapshot"] = knobs.snapshot(list(PLAN_KNOBS))
+    draft["knob_snapshot"] = knobs.snapshot(list(PLAN_KNOBS) + (list(GATE_PLAN_KNOBS) if pairs.is_gated(policy) else []))
     try:
         verdicts = base.run_probe(probed["root"], "validate", {"argvs": {run_id: spec["argv"] for run_id, spec in specs.items()}})
     except REFUSALS as exc:
@@ -1287,12 +1340,14 @@ def attempt_header(table: str, found: dict, profile: dict):
     return header
 
 
-def provisional_only(validation: dict) -> bool:
-    """We report whether the only check short of pass is clean_headless_export left not_run, the state of a collect that ran before the job ended."""
+def provisional_only(validation: dict, gated: bool = False) -> bool:
+    """We report whether the only check short of pass is clean_headless_export left not_run, the state of a collect that ran before the job ended, and, for a GATED attempt, truth_firewall not_run waiting for the offline recompute."""
     for check in validation.get("checks", []):
         if check["status"] in ("pass", "not_applicable"):
             continue
         if check["name"] == "clean_headless_export" and check["status"] == "not_run":
+            continue
+        if gated and check["name"] == "truth_firewall" and check["status"] == "not_run" and str(check.get("details", "")).startswith(perception_gate.AWAITING_RECOMPUTE):
             continue
         return False
     return True
