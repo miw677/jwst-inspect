@@ -294,3 +294,29 @@ def test_profile_scene_must_be_a_jwst_composition():
         with pytest.raises(ValueError, match="needs scene 'group1'"):
             rp.validate_profile_scene(rp.PRODUCTION_V1, scene, mode)
     rp.validate_profile_scene(rp.LEGACY, "simple", "roman")
+
+
+def test_vehicle_lamps_may_only_follow_the_body_and_are_recorded(published, tmp_path):
+    """Inspector lamps from the vehicle asset pass with a session body pose and are recorded; a session brightness edit is refused."""
+    from pxr import Gf, UsdGeom
+
+    asset = tmp_path / "inspector_asset.usda"
+    asset.write_text('#usda 1.0\n(\n    defaultPrim = "Inspector"\n)\n\ndef Xform "Inspector"\n{\n    def SphereLight "Lamp"\n    {\n        float inputs:intensity = 5000\n    }\n}\n', encoding="utf-8")
+    body = SELECT_ONLY % "sunshield_backlit" + f'\n    def Xform "Inspector" (\n        prepend references = @{asset.as_posix()}@</Inspector>\n    )\n    {{\n    }}'
+    stage = compose(tmp_path, body)
+    lamp = stage.GetPrimAtPath(f"{MOUNT}/Inspector/Lamp")
+    transform = UsdGeom.Xformable(lamp)
+    transform.AddTransformOp(opSuffix="g3FlightPose").Set(Gf.Matrix4d(1.0))
+    transform.SetResetXformStack(True)
+    preset = rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=f"{MOUNT}/Inspector")
+    assert preset["preset"] == "sunshield_backlit" and preset["mount_lights"] == []
+    [recorded] = preset["vehicle_lights"]
+    assert recorded["path"] == f"{MOUNT}/Inspector/Lamp" and recorded["visible"] and recorded["inputs"]["inputs:intensity"] == 5000
+    assert recorded["pose_layers"] == [stage.GetRootLayer().identifier]
+    with pytest.raises(rp.RenderProfileError, match="Lamp from anon:"):
+        rp.lighting_preset(stage, ENVIRONMENT)
+    lamp.GetAttribute("inputs:intensity").Set(9000.0)
+    with pytest.raises(rp.RenderProfileError, match=r"inputs:intensity.*beyond the body pose"):
+        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=f"{MOUNT}/Inspector")
+    with pytest.raises(rp.RenderProfileError, match="not under the scene mount"):
+        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path="/Elsewhere/Inspector")

@@ -226,7 +226,7 @@ class Group2Capture:
         """Give the renderer its path-traced wait and resolved render profile; legacy reads no stage or file."""
         validate_capture_fields({"pt_wait": pt_wait, "pt_wait_stall_s": pt_wait_stall_s,
                                  "render_profile": render_profile, "pt_spp": pt_spp})
-        environment = ""
+        environment, inspector = "", ""
         if render_profile != LEGACY:
             inspector = (self.scene or {}).get("inspector_prim")
             if not inspector:
@@ -237,6 +237,7 @@ class Group2Capture:
         self.factory.render_profile = resolve_render_profile(
             render_profile, stage=self.viewport.stage if render_profile != LEGACY else None,
             environment_path=environment, wrapper_paths=((self.scene or {}).get("source_usd"),), pt_spp=pt_spp,
+            vehicle_path=inspector,
         )
         print(f"group2_capture profile render_profile={render_profile} pt_wait={pt_wait} "
               f"pt_wait_stall_s={float(pt_wait_stall_s)} pt_spp={pt_spp} environment={environment or 'unused'}", flush=True)
