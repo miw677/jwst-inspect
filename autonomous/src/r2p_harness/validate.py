@@ -562,7 +562,7 @@ def check_truth_firewall(inputs: AttemptInputs) -> dict:
     evidence = [inputs.plan_path.as_posix()]
     if policy["consumes_images"] is False:
         return _result(name, STATUS_NOT_APPLICABLE, f"{TRUTH_FIREWALL_NOTE} ({policy['policy_id']}, {policy['policy_kind']})", evidence)
-    return _result(name, STATUS_NOT_RUN, f"policy {policy['policy_id']} declares consumes_images={policy['consumes_images']!r}; version one has no perception-action firewall check", evidence)
+    return _result(name, STATUS_NOT_RUN, f"policy {policy['policy_id']} declares consumes_images={policy['consumes_images']!r}; harness version {pairs.HARNESS_VERSION} has no perception-action firewall check", evidence)
 
 
 def check_clean_headless_export(inputs: AttemptInputs) -> dict:

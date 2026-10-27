@@ -15,12 +15,14 @@ from pathlib import Path
 from r2p_harness import base, knobs, schema, streams
 from r2p_harness.knobs import knob_bool, knob_int, knob_str
 
+# README section 1 names this version in its title; the refusal messages name it so they never outlive the version they describe
+HARNESS_VERSION = "1.3"
 POLICIES = {
     "scripted": {"policy_kind": "scripted", "consumes_images": False},
     "bc": {"policy_kind": "learned", "consumes_images": False},
     "ppo": {"policy_kind": "learned", "consumes_images": False},
 }
-# change plan B15 and section 13: on the in-tree base the adapter creates no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531), so its arms would archive no frame pairs, and ppo is unverified; version 1.1 plans Scripted only
+# change plan B15 and section 13, kept through version 1.3: on the in-tree base _create_group2_capture returns no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted only
 SUPPORTED_POLICIES = ("scripted",)
 ARMS = ("rasterized", "path_traced")
 # README section 5: the renderer tokens frame.json records beside the protocol labels, a base fact held in base.RENDERERS
@@ -321,8 +323,8 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     policy = {"policy_id": policy_id, **POLICIES[policy_id]}
     mode = plan_mode(policy)
     if mode == "closed_loop":
-        print(f"build_plan refuses mode={mode} policy_id={policy_id}: version one has no perception-action path; the harness launches identically configured arms only (README section 1)", flush=True)
-        raise ValueError(f"mode {mode!r} refused in version one for policy {policy_id!r}; only closed_loop_null (plus derived replay) is supported")
+        print(f"build_plan refuses mode={mode} policy_id={policy_id}: harness version {HARNESS_VERSION} has no perception-action path; the harness launches identically configured arms only (README section 1)", flush=True)
+        raise ValueError(f"mode {mode!r} refused in harness version {HARNESS_VERSION} for policy {policy_id!r}; only closed_loop_null (plus derived replay) is supported")
     _check_supported(policy_id, "build_plan policy_id")
     settings = scenario_settings()
     if settings["controller"] != policy_id:
@@ -572,7 +574,7 @@ def load_plan(path: Path) -> dict:
     if plan["mode"] != expected_mode:
         raise ValueError(f"load_plan {source}: mode recorded {plan['mode']!r} but the policy (consumes_images={policy['consumes_images']}) derives {expected_mode!r}")
     if expected_mode == "closed_loop":
-        raise ValueError(f"load_plan {source}: mode {expected_mode!r} is refused in version one; no policy consumes images (README section 1)")
+        raise ValueError(f"load_plan {source}: mode {expected_mode!r} is refused in harness version {HARNESS_VERSION}; no policy consumes images (README section 1)")
     expected_digest = streams.scenario_digest(settings)
     if plan["scenario_digest"] != expected_digest:
         raise ValueError(f"load_plan {source}: scenario_digest recorded {plan['scenario_digest']} but settings digest to {expected_digest}")
@@ -762,9 +764,9 @@ def _flag_config_paths(settings: dict) -> dict[str, str]:
 
 
 def _check_supported(policy_id: str, label: str) -> None:
-    """We refuse a policy version 1.1 does not plan, naming why its arms would not yield paired frames."""
+    """We refuse a policy the harness does not plan, naming why its arms would not yield paired frames."""
     if policy_id not in SUPPORTED_POLICIES:
-        raise ValueError(f"{label}={policy_id!r} is refused in version 1.1, which plans only {list(SUPPORTED_POLICIES)}: the in-tree base creates no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531), so every arm would be rejected after its GPU flight for want of frame pairs, and ppo has no verified run (change plan B15, section 13)")
+        raise ValueError(f"{label}={policy_id!r} is refused in harness version {HARNESS_VERSION}, which plans only {list(SUPPORTED_POLICIES)}: the in-tree base creates no capture for a bc flight (_create_group2_capture, N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so every arm would be rejected after its GPU flight for want of frame pairs, and ppo has no verified run (change plan B15, section 13)")
 
 
 def _planned_value(settings: dict, key: str):

@@ -27,7 +27,7 @@ PLAN_KNOBS = (
     "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP", "R2P_SAVE_MODE", "R2P_KEEP_EPISODES",
     "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT",
     "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE", "R2P_DEVICE", "KIT_PORTABLE_ROOT",
-    "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_KILL_GRACE_S", "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S", "R2P_LOG_TAIL_LINES",
+    "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S", "R2P_KILL_GRACE_S", "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S", "R2P_LOG_TAIL_LINES",
     "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
     "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
@@ -1526,6 +1526,7 @@ def collect_arm_tables(root: Path, plan: dict, pair: dict, arm: dict, settings: 
     launcher = {}
     # README section 5: the source arm yields both modes, and records.* select the capture-step subset themselves in replay mode
     modes = (mode, REPLAY_MODE) if label == source_arm else (mode,)
+    frame_rows = None
     for table_mode in modes:
         for name, reader in (("step_records", records.step_records), ("episode_records", records.episode_records)):
             table = reader(pair_id, label, table_mode, run)
@@ -1534,7 +1535,8 @@ def collect_arm_tables(root: Path, plan: dict, pair: dict, arm: dict, settings: 
                 raise ValueError(f"collect_arm_tables pair {pair_id} arm {label}: {name} header of mode {table_mode} differs from mode {mode} ({table.header_sha256} against {launcher[name].header_sha256})")
             launcher.setdefault(name, table)
             built[name].extend(table.rows)
-        frame_rows = records.frame_records(pair_id, label, table_mode, run, settings, image_root=root)
+        # README section 5: frame rows depend on the mode only through its label, so the replay rows relabel the plan-mode rows instead of hashing and decoding every image again
+        frame_rows = records.frame_records(pair_id, label, table_mode, run, settings, image_root=root) if frame_rows is None else records.relabel_frame_rows(frame_rows, table_mode)
         built["frame_records"].extend(frame_rows)
         if table_mode == REPLAY_MODE:
             built["frame_divergence"] = divergence.frame_divergence_rows(frame_rows, root=root)

@@ -312,6 +312,12 @@ SESSION_IDLE_STATE = "idle"
 # N interface/flight_session.py:39,101,104: the session.json keys holding the session state and its last update; absent on O
 SESSION_STATE_KEY = "state"
 SESSION_UPDATED_KEY = "updated_at"
+# README section 3: the poll of every harness wait loop; a launcher's exit ends the wait at once, so the poll sets how soon a done flight's idle session is closed and a stall is judged, and it stays 10 s until an arm flies at 1 s (G interface/isaac/isaac_simulation_adapter.py:482-484 builds the flight controls just after publishing idle)
+POLL_KNOB = "R2P_POLL_S"
+POLL_DEFAULT_S = 10.0
+# README section 3: how often a wait loop prints its progress line, apart from the poll, so a shorter poll leaves the log as long as a 10 s poll made it
+PROGRESS_PRINT_KNOB = "R2P_PROGRESS_PRINT_S"
+PROGRESS_PRINT_DEFAULT_S = 10.0
 
 # Telemetry roles with aliases in preference order: O autonomous/evaluation/recorder.py:135 / N autonomous/evaluation/recorder.py:152; v1 names kept in both. A renamed launcher column costs one alias here: harness_columns writes it under its role name, which the schema, validate and divergence read
 TELEMETRY_KEY_ROLES = ("episode_id", "seed", "step")
@@ -1458,18 +1464,36 @@ def _root_path(base_root) -> Path:
     return base_root.path if isinstance(base_root, BaseRoot) else Path(base_root)
 
 
+def poll_interval_s() -> float:
+    """We read the supervision poll interval every harness wait loop shares and refuse a value that is not positive."""
+    value = knob_float(POLL_KNOB, POLL_DEFAULT_S)
+    if value <= 0:
+        raise ValueError(f"{POLL_KNOB}={value} must be positive; documented default {POLL_DEFAULT_S}")
+    return value
+
+
+def progress_print_interval_s() -> float:
+    """We read how often a supervision loop prints its progress line and refuse a negative value; zero prints at every poll."""
+    value = knob_float(PROGRESS_PRINT_KNOB, PROGRESS_PRINT_DEFAULT_S)
+    if value < 0:
+        raise ValueError(f"{PROGRESS_PRINT_KNOB}={value} must be non-negative; documented default {PROGRESS_PRINT_DEFAULT_S}")
+    return value
+
+
 def _supervised_run(argv, cwd, env: dict, log_path: Path, stall_s: float, label: str) -> dict:
     """We run one short base process with its output echoed and logged, and after STALL_S without a new output byte we probe its liveness and end its process group."""
-    poll_s = knob_float("R2P_POLL_S", 10.0)
+    poll_s = poll_interval_s()
+    print_s = progress_print_interval_s()
+    printed = None
     grace_s = knob_float("R2P_KILL_GRACE_S", 60.0)
     tail_lines = knob_int("R2P_LOG_TAIL_LINES", 20)
-    if poll_s <= 0 or grace_s < 0 or tail_lines < 1:
-        raise ValueError(f"R2P_POLL_S={poll_s} must be positive, R2P_KILL_GRACE_S={grace_s} non-negative and R2P_LOG_TAIL_LINES={tail_lines} at least 1")
+    if grace_s < 0 or tail_lines < 1:
+        raise ValueError(f"R2P_KILL_GRACE_S={grace_s} must be non-negative and R2P_LOG_TAIL_LINES={tail_lines} at least 1")
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     started, started_mono = _utc_now(), time.monotonic()
     state = {"last": started_mono, "bytes": 0, "lines": 0, "tail": collections.deque(maxlen=tail_lines)}
-    print(f"{label} launch argv={[str(item) for item in argv]} cwd={cwd} log={log_path} stall_window_s={stall_s} poll_s={poll_s}", flush=True)
+    print(f"{label} launch argv={[str(item) for item in argv]} cwd={cwd} log={log_path} stall_window_s={stall_s} poll_s={poll_s} progress_print_s={print_s}", flush=True)
     stalled, liveness, signals = False, None, []
     with open(log_path, "ab") as log:
         proc = subprocess.Popen([str(item) for item in argv], cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -1481,8 +1505,11 @@ def _supervised_run(argv, cwd, env: dict, log_path: Path, stall_s: float, label:
                 break
             except subprocess.TimeoutExpired:
                 pass
-            idle_s = time.monotonic() - state["last"]
-            print(f"{label} progress pid={proc.pid} elapsed_s={time.monotonic() - started_mono:.1f} output_lines={state['lines']} output_bytes={state['bytes']} idle_s={idle_s:.1f} stall_window_s={stall_s}", flush=True)
+            now = time.monotonic()
+            idle_s = now - state["last"]
+            if printed is None or now - printed >= print_s or idle_s > stall_s:
+                print(f"{label} progress pid={proc.pid} elapsed_s={now - started_mono:.1f} output_lines={state['lines']} output_bytes={state['bytes']} idle_s={idle_s:.1f} stall_window_s={stall_s}", flush=True)
+                printed = now
             if idle_s > stall_s:
                 liveness = _process_liveness(proc.pid, idle_s, log_path)
                 print(f"{label} liveness pid={proc.pid} alive={proc.poll() is None} state={liveness['state']} cpu_s={liveness['cpu_s']} idle_s={idle_s:.1f} stall_window_s={stall_s} log_bytes={liveness['log_bytes']}", flush=True)

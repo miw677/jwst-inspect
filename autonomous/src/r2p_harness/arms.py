@@ -482,12 +482,13 @@ def supervision_knobs() -> dict:
     """We resolve the supervision knobs in one place so plans record them and runs use the same documented defaults."""
     values = {
         "skip_completed": knob_bool("R2P_SKIP_COMPLETED", True),
-        "poll_s": knob_float("R2P_POLL_S", 10.0),
+        "poll_s": base.poll_interval_s(),
+        "progress_print_s": base.progress_print_interval_s(),
         "stall_window_s": knob_float("R2P_STALL_WINDOW_S", 900.0),
         "kill_grace_s": slurm.kill_grace_s(),
     }
-    if values["poll_s"] <= 0 or values["stall_window_s"] <= 0:
-        raise ValueError(f"R2P_POLL_S={values['poll_s']} and R2P_STALL_WINDOW_S={values['stall_window_s']} must both be positive")
+    if values["stall_window_s"] <= 0:
+        raise ValueError(f"R2P_STALL_WINDOW_S={values['stall_window_s']} must be positive")
     return values
 
 
@@ -594,7 +595,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
     write_argv(arm_root, spec)
     started = time.time()
     started_utc = _utc_now()
-    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
+    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} progress_print_s={supervision['progress_print_s']} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
     progress: dict = {}
     if stop is not None and stop.is_set():
         # the run was interrupted while this arm was being prepared; no launcher started and the launcher's run directory does not exist, so a resume flies the arm
@@ -604,7 +605,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         proc = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         print(f"arm launched pair_id={pair_id} arm={label} pid={proc.pid} argv_json={paths['argv_json']}", flush=True)
         try:
-            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress, stop)
+            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress, stop, print_s=supervision["progress_print_s"])
         except BaseException as exc:
             # the launcher runs in its own session, so a supervisor that stops here must end it before the caller moves on to the next arm
             _abandon_arm(proc, paths, spec, started, started_utc, job_id, gpu_uuid, granted_via, supervision, progress.get("session_close"), exc, ecc_before)
@@ -911,11 +912,13 @@ def log_tail(path: Path) -> list[str]:
     return list(tail)
 
 
-def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None, stop=None) -> dict:
+def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None, stop=None, print_s=None) -> dict:
     """We poll the launcher, close its session once through the base when the flight is done, raise ArmInterrupted once STOP is set, and after the stall window passes with no log, status or image change we probe liveness and terminate only a process the probe still finds alive."""
     session = session or {"supported": False}
     # PROGRESS keeps the close record where run_arm can still read it if supervision raises
     progress = {} if progress is None else progress
+    print_s = base.progress_print_interval_s() if print_s is None else print_s
+    printed = None
     session_close = None
     while True:
         try:
@@ -934,7 +937,10 @@ def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: floa
         step_dirs = base.archived_step_dirs(paths["storage_root"])
         heartbeat = _session_heartbeat(paths["out_dir"], now)
         close_outcome = None if session_close is None else session_close.get("outcome")
-        print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path} session_state={heartbeat['state']} session_age_s={heartbeat['age_s']} close_outcome={close_outcome}", flush=True)
+        # the poll decides, the print cadence only paces the progress line; an exit, a stop or a stall always prints it
+        if exited or printed is None or now - printed >= print_s or idle_s > stall_window_s or (stop is not None and stop.is_set()):
+            print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path} session_state={heartbeat['state']} session_age_s={heartbeat['age_s']} close_outcome={close_outcome}", flush=True)
+            printed = now
         if exited:
             print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s close_outcome={close_outcome}", flush=True)
             return {"termination": None, "session_close": session_close}

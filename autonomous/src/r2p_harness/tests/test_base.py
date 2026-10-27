@@ -874,6 +874,38 @@ def test_close_session_refusal_on_the_base_under_test_leaves_evidence_unchanged(
     assert _snapshot(metrics, metrics.parent) == before
 
 
+def test_poll_and_progress_print_knobs_default_override_and_refusal(monkeypatch):
+    # every wait loop reads the poll and its print cadence here, with the documented defaults, and refuses values the loops cannot use
+    monkeypatch.delenv(base.POLL_KNOB, raising=False)
+    monkeypatch.delenv(base.PROGRESS_PRINT_KNOB, raising=False)
+    assert base.poll_interval_s() == base.POLL_DEFAULT_S == 10.0
+    assert base.progress_print_interval_s() == base.PROGRESS_PRINT_DEFAULT_S == 10.0
+    monkeypatch.setenv(base.POLL_KNOB, "0.5")
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "0")
+    assert base.poll_interval_s() == 0.5 and base.progress_print_interval_s() == 0.0
+    monkeypatch.setenv(base.POLL_KNOB, "0")
+    with pytest.raises(ValueError, match="R2P_POLL_S=0.0 must be positive"):
+        base.poll_interval_s()
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "-1")
+    with pytest.raises(ValueError, match="R2P_PROGRESS_PRINT_S=-1.0 must be non-negative"):
+        base.progress_print_interval_s()
+
+
+def test_supervised_run_paces_its_progress_line_apart_from_the_poll(monkeypatch, scratch_tmp_root, capsys):
+    # a real short process: a short poll wakes the wait often while the progress line keeps its own cadence, and a cadence of zero prints at every poll
+    monkeypatch.setenv(base.POLL_KNOB, "0.1")
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "60")
+    argv = ["sleep", "1.5"]
+    paced = base._supervised_run(argv, scratch_tmp_root, dict(os.environ), scratch_tmp_root / "paced.log", 30.0, "cadence_probe")
+    paced_lines = capsys.readouterr().out.count("cadence_probe progress ")
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "0")
+    every = base._supervised_run(argv, scratch_tmp_root, dict(os.environ), scratch_tmp_root / "every.log", 30.0, "cadence_probe")
+    every_lines = capsys.readouterr().out.count("cadence_probe progress ")
+    print(f"supervised cadence paced_lines={paced_lines} every_lines={every_lines} paced_elapsed_s={paced['elapsed_s']} every_elapsed_s={every['elapsed_s']}", flush=True)
+    assert paced["exit_status"] == every["exit_status"] == 0 and paced["poll_s"] == every["poll_s"] == 0.1 and not paced["stalled"]
+    assert paced_lines == 1 and every_lines >= 5
+
+
 def test_normalize_manifest_equalizes_the_v1_arms(v1_arm_roots, scratch_tmp_root):
     """We find the two v1 arm manifests differing only in per-arm paths, ids and the timestamp, and equal after normalization, also through a symlinked arm root."""
     raw, normalized = {}, {}

@@ -37,6 +37,12 @@ PROFILE_FILE = "base_profile.json"
 PAIR_ID = re.compile(r"^[0-9a-f]{16}$")
 ATTEMPT_ID = re.compile(r"^r2p_\d{8}T\d{6}Z_[0-9a-f]{8}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# the superseded refusal wording, assembled from parts so this file does not match itself
+STALE_TEXTS = (re.compile("version" + r"\s+" + "one", re.IGNORECASE),)
+STALE_SCAN_SUFFIXES = (".py", ".md", ".json")
+STALE_SCAN_SKIP = ("decisions.md",)
+# the package holds 16 modules, the README, FOR_HUMANS, the design document, the schema and 17 test files
+STALE_SCAN_MIN_FILES = 30
 # change plan W04 and section 12 acceptance: the v1 scenario digest and the first three pairs under the base seed range
 V1_SCENARIO_DIGEST = "7a2e52a274caffb2"
 V1_PAIR_IDS = ("d8885337608b48cb", "512aa181b084c53c", "823cb591437f8a2d")
@@ -159,8 +165,23 @@ def _reseal(doc: dict) -> None:
     doc[pairs.BASE_BLOCK_DIGEST_KEY] = pairs.base_block_digest(doc[pairs.BASE_KEY])
 
 
+def test_package_texts_carry_no_superseded_version_wording():
+    # the refusals once said "version" plus "one"; they now name pairs.HARNESS_VERSION, and decisions.md keeps its dated wording
+    package = Path(pairs.__file__).resolve().parent
+    files = sorted(path for path in package.rglob("*") if path.is_file() and path.suffix in STALE_SCAN_SUFFIXES and path.name not in STALE_SCAN_SKIP and "__pycache__" not in path.parts)
+    hits = [f"{path.relative_to(package)}:{number}: {pattern.pattern}" for path in files for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) for pattern in STALE_TEXTS if pattern.search(line)]
+    print(f"stale text scan package={package} files={len(files)} patterns={[pattern.pattern for pattern in STALE_TEXTS]} hits={hits}", flush=True)
+    assert len(files) >= STALE_SCAN_MIN_FILES and hits == []
+
+
+def test_harness_version_is_the_readme_scope_title():
+    # the refusal messages name pairs.HARNESS_VERSION, so it must be the version README section 1 describes
+    readme = (Path(pairs.__file__).resolve().parent / "README.md").read_text(encoding="utf-8")
+    assert f"\n## 1. Scope Of Version {pairs.HARNESS_VERSION}\n" in readme
+
+
 def test_policies_and_arms_match_contract():
-    # README section 6 fixes the policy table and the arm labels; no version one policy consumes images
+    # README section 6 fixes the policy table and the arm labels; no policy of this harness version consumes images
     assert set(pairs.POLICIES) == {"scripted", "bc", "ppo"}
     assert pairs.POLICIES["scripted"] == {"policy_kind": "scripted", "consumes_images": False}
     assert all(p["consumes_images"] is False for p in pairs.POLICIES.values())
@@ -536,19 +557,19 @@ def test_build_plan_refuses_bad_arguments(monkeypatch, block):
         pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "seed_range": [BASE_SEED_RANGE[1], BASE_SEED_RANGE[0]]})
     with pytest.raises(ValueError, match="must be plain JSON"):
         pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, {**block, "git": {"commit": object()}})
-    # version 1.1 plans Scripted only (change plan B15): bc captures nothing on the in-tree base and ppo is unverified, so both are refused before any flight
+    # the harness plans Scripted only (change plan B15): bc captures nothing on the in-tree base and ppo is unverified, so both are refused before any flight
     for learned in ("bc", "ppo"):
         monkeypatch.setenv("R2P_CONTROLLER", learned)
-        with pytest.raises(ValueError, match=f"R2P_CONTROLLER='{learned}' is refused in version 1.1"):
+        with pytest.raises(ValueError, match=f"R2P_CONTROLLER='{learned}' is refused in harness version {pairs.HARNESS_VERSION}"):
             pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
-        with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in version 1.1"):
+        with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in harness version {pairs.HARNESS_VERSION}"):
             pairs.build_plan("jwst_nominal", 1, learned, ATTEMPT, {}, block)
     monkeypatch.delenv("R2P_CONTROLLER")
     assert pairs.SUPPORTED_POLICIES == ("scripted",)
 
 
 def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys, block):
-    # a policy that declares it consumes images selects closed_loop, which version one refuses with a printed reason
+    # a policy that declares it consumes images selects closed_loop, which this harness version refuses with a printed reason
     monkeypatch.setitem(pairs.POLICIES, "ppo", {"policy_kind": "learned", "consumes_images": True})
     monkeypatch.setenv("R2P_CONTROLLER", "ppo")
     assert pairs.plan_mode({"consumes_images": True}) == "closed_loop"
@@ -1217,7 +1238,7 @@ def test_load_plan_refuses_edited_mode_and_policy(plan, tmp_path):
 
 
 def test_load_plan_refuses_perception_action_even_when_consistent(plan, tmp_path, monkeypatch):
-    # a plan whose policy table legitimately consumes images derives closed_loop, which load_plan refuses in version one
+    # a plan whose policy table legitimately consumes images derives closed_loop, which load_plan refuses in this harness version
     path = tmp_path / "plan.json"
     pairs.write_plan(plan, path)
     monkeypatch.setitem(pairs.POLICIES, "scripted", {"policy_kind": "scripted", "consumes_images": True})
@@ -1226,7 +1247,7 @@ def test_load_plan_refuses_perception_action_even_when_consistent(plan, tmp_path
         doc["policy"]["consumes_images"] = True
         doc["mode"] = "closed_loop"
 
-    with pytest.raises(ValueError, match="'closed_loop' is refused in version one"):
+    with pytest.raises(ValueError, match=f"'closed_loop' is refused in harness version {pairs.HARNESS_VERSION}"):
         pairs.load_plan(_tampered(path, consistent_closed_loop))
 
 
