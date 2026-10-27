@@ -296,27 +296,35 @@ def test_profile_scene_must_be_a_jwst_composition():
     rp.validate_profile_scene(rp.LEGACY, "simple", "roman")
 
 
-def test_vehicle_lamps_may_only_follow_the_body_and_are_recorded(published, tmp_path):
-    """Inspector lamps from the vehicle asset pass with a session body pose and are recorded; a session brightness edit is refused."""
-    from pxr import Gf, UsdGeom
+def test_vehicle_lamps_take_only_their_profile_pins_and_body_pose(published, tmp_path):
+    """Inspector lamps pass when the session pins exactly the profile inputs and poses them; any other edit is refused."""
+    from pxr import Gf, Sdf, UsdGeom
 
     asset = tmp_path / "inspector_asset.usda"
     asset.write_text('#usda 1.0\n(\n    defaultPrim = "Inspector"\n)\n\ndef Xform "Inspector"\n{\n    def SphereLight "Lamp"\n    {\n        float inputs:intensity = 5000\n    }\n}\n', encoding="utf-8")
     body = SELECT_ONLY % "sunshield_backlit" + f'\n    def Xform "Inspector" (\n        prepend references = @{asset.as_posix()}@</Inspector>\n    )\n    {{\n    }}'
     stage = compose(tmp_path, body)
-    lamp = stage.GetPrimAtPath(f"{MOUNT}/Inspector/Lamp")
+    path, vehicle = f"{MOUNT}/Inspector/Lamp", f"{MOUNT}/Inspector"
+    pins = {path: {"inputs:intensity": 1.0, "photometric:power": 87951.390625}}
+    lamp = stage.GetPrimAtPath(path)
+    lamp.AddAppliedSchema("PhotometricAreaLightAPI")
+    lamp.GetAttribute("inputs:intensity").Set(1.0)
+    lamp.CreateAttribute("photometric:power", Sdf.ValueTypeNames.Float).Set(87951.390625)
+    UsdGeom.Imageable(lamp).MakeVisible()
     transform = UsdGeom.Xformable(lamp)
     transform.AddTransformOp(opSuffix="g3FlightPose").Set(Gf.Matrix4d(1.0))
     transform.SetResetXformStack(True)
-    preset = rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=f"{MOUNT}/Inspector")
+    preset = rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=vehicle, vehicle_lamp_inputs=pins)
     assert preset["preset"] == "sunshield_backlit" and preset["mount_lights"] == []
     [recorded] = preset["vehicle_lights"]
-    assert recorded["path"] == f"{MOUNT}/Inspector/Lamp" and recorded["visible"] and recorded["inputs"]["inputs:intensity"] == 5000
-    assert recorded["pose_layers"] == [stage.GetRootLayer().identifier]
+    assert recorded["path"] == path and recorded["visible"] and recorded["pinned"] == ["inputs:intensity", "photometric:power"]
+    assert recorded["inputs"]["inputs:intensity"] == 1.0 and recorded["session_layers"] == [stage.GetRootLayer().identifier]
     with pytest.raises(rp.RenderProfileError, match="Lamp from anon:"):
         rp.lighting_preset(stage, ENVIRONMENT)
-    lamp.GetAttribute("inputs:intensity").Set(9000.0)
-    with pytest.raises(rp.RenderProfileError, match=r"inputs:intensity.*beyond the body pose"):
-        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=f"{MOUNT}/Inspector")
+    with pytest.raises(rp.RenderProfileError, match=r"photometric:power.*beyond the pinned lamp inputs"):
+        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=vehicle, vehicle_lamp_inputs={path: {"inputs:intensity": 1.0}})
+    lamp.GetAttribute("inputs:intensity").Set(2.0)
+    with pytest.raises(rp.RenderProfileError, match=r"input inputs:intensity reads 2.0, pinned 1.0"):
+        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path=vehicle, vehicle_lamp_inputs=pins)
     with pytest.raises(rp.RenderProfileError, match="not under the scene mount"):
-        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path="/Elsewhere/Inspector")
+        rp.lighting_preset(stage, ENVIRONMENT, vehicle_path="/Elsewhere/Inspector", vehicle_lamp_inputs=pins)

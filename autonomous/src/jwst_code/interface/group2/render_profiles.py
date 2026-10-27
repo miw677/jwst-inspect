@@ -97,11 +97,12 @@ LIGHTING_VARIANT_SET = "lighting"
 LIGHTING_PRESET_ATTRIBUTE = "lighting:presetName"
 # A composition wrapper may select the lighting variant on the Environment prim and author nothing else there.
 SELECTION_ONLY_INFO = frozenset({"specifier", "variantSelection"})
-# The only session opinion a vehicle lamp may carry: interface/isaac/isaac_lighting.py bind_pose moves each Inspector
-# lamp with the body through one transform op and a reset xform stack, leaving its intensity, power and colour alone.
+# Session opinions a vehicle lamp may carry: interface/group1/group1_inspector.py pins each Inspector lamp's inputs from
+# the hash-pinned inspector_profile.json (with the photometric schema and visibility), and interface/isaac/isaac_lighting.py
+# bind_pose moves it with the body through one transform op and a reset xform stack. Effective inputs must equal the pins.
 VEHICLE_POSE_PROPERTY_PREFIX = "xformOp:"
-VEHICLE_POSE_PROPERTIES = frozenset({"xformOpOrder"})
-VEHICLE_POSE_INFO = frozenset({"specifier"})
+VEHICLE_POSE_PROPERTIES = frozenset({"xformOpOrder", "visibility"})
+VEHICLE_POSE_INFO = frozenset({"specifier", "apiSchemas"})
 # Read and recorded for every vehicle lamp; the first present of the two brightness inputs is its calibrated output.
 VEHICLE_LAMP_INPUTS = ("inputs:intensity", "photometric:power", "inputs:exposure", "inputs:color", "inputs:enableColorTemperature", "inputs:colorTemperature")
 
@@ -239,7 +240,8 @@ def exposure_items(document: dict, preset: str) -> tuple:
 # ========================================================================================================
 # THE ACTIVE LIGHTING PRESET OF THE COMPOSED STAGE
 # ========================================================================================================
-def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published_dir=None, vehicle_path: str = "") -> dict:
+def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published_dir=None, vehicle_path: str = "",
+                    vehicle_lamp_inputs=None) -> dict:
     """Read the active lighting preset under ENVIRONMENT_PATH and refuse lights under the scene mount that a wrapper altered.
 
     Every prim of the Environment subtree, inactive ones included, must take its opinions from the published scene's
@@ -247,8 +249,9 @@ def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published
     a WRAPPER_PATHS file may only select the lighting variant on the Environment prim itself. Every other light under
     the scene mount (ENVIRONMENT_PATH's parent) must carry no opinion from those layers either. This refuses Group 3's
     L0 lighting (an altered Sun plus six fills) for production_v1. Lights outside the mount are recorded, not judged.
-    Lights under VEHICLE_PATH are the Inspector's own lamps: a composing layer may only move them with the body (a
-    transform, as the session pose binding authors), and each is recorded with its inputs and visibility.
+    Lights under VEHICLE_PATH are the Inspector's own lamps: a composing layer may only pin the inputs VEHICLE_LAMP_INPUTS
+    names for that lamp (path to inputs, from the Inspector profile) and move it with the body; the effective inputs must
+    equal those pins, and each lamp is recorded with its inputs, visibility and the layers that author it.
     """
     from pxr import Usd, UsdLux
 
@@ -298,9 +301,13 @@ def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published
         if path.startswith(environment_prefix):
             lights.append(path)
         elif vehicle_prefix and path.startswith(vehicle_prefix):
+            pinned = (vehicle_lamp_inputs or {}).get(path, {})
             session = [spec for spec in node.GetPrimStack() if composing(spec.layer)]
-            foreign.extend(f"{path} from {spec.layer.identifier} ({_vehicle_opinion(spec)})" for spec in session if _vehicle_opinion(spec))
-            vehicle_lights.append(_vehicle_lamp(node, session))
+            foreign.extend(f"{path} from {spec.layer.identifier} ({_vehicle_opinion(spec, pinned)})" for spec in session if _vehicle_opinion(spec, pinned))
+            lamp = _vehicle_lamp(node, session, pinned)
+            foreign.extend(f"{path} input {name} reads {lamp['inputs'].get(name)!r}, pinned {value!r}" for name, value in pinned.items()
+                           if not held_matches(lamp["inputs"].get(name), _json_value(value), readback_rtol()))
+            vehicle_lights.append(lamp)
         elif path.startswith(mount_prefix):
             mount_lights.append({"path": path, "active": bool(node.IsActive())})
             foreign.extend(f"{path} from {spec.layer.identifier}" for spec in node.GetPrimStack() if composing(spec.layer))
@@ -308,35 +315,35 @@ def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published
             other_lights.append({"path": path, "active": bool(node.IsActive())})
     if foreign:
         raise RenderProfileError(f"the lighting under {mount} carries opinions outside the published scene ({len(foreign)}: {foreign[:8]}); preset {preset!r} is not the lighting being rendered")
-    print(f"render_profile lighting preset={preset} environment={environment_path} lights={lights} mount_lights={[entry['path'] for entry in mount_lights]} vehicle_lamps={[(entry['path'], entry['visible'], entry['inputs'].get('inputs:intensity'), entry['inputs'].get('photometric:power')) for entry in vehicle_lights]} lights_outside_mount={[entry['path'] for entry in other_lights]} layers={len(layers)} published_dir={published or 'unchecked'}", flush=True)
+    print(f"render_profile lighting preset={preset} environment={environment_path} lights={lights} mount_lights={[entry['path'] for entry in mount_lights]} vehicle_lamps={[(entry['path'], entry['visible'], entry['inputs'].get('photometric:power')) for entry in vehicle_lights]} lights_outside_mount={[entry['path'] for entry in other_lights]} layers={len(layers)} published_dir={published or 'unchecked'}", flush=True)
     return {"preset": preset, "variant_selection": selection, "environment_prim": environment_path,
             "preset_attribute": LIGHTING_PRESET_ATTRIBUTE, "lights": lights, "mount_lights": mount_lights,
             "vehicle_path": vehicle_path, "vehicle_lights": vehicle_lights, "lights_outside_mount": other_lights}
 
 
-def _vehicle_opinion(spec) -> str:
-    """Name what a composing-layer spec on a vehicle lamp authors beyond a body pose, or return an empty string."""
+def _vehicle_opinion(spec, pinned) -> str:
+    """Name what a composing-layer spec on a vehicle lamp authors beyond its pinned inputs and body pose, or return ''."""
     extra = [prop.name for prop in spec.properties
-             if not (prop.name.startswith(VEHICLE_POSE_PROPERTY_PREFIX) or prop.name in VEHICLE_POSE_PROPERTIES)]
+             if not (prop.name.startswith(VEHICLE_POSE_PROPERTY_PREFIX) or prop.name in VEHICLE_POSE_PROPERTIES or prop.name in pinned)]
     info = sorted(set(spec.ListInfoKeys()) - VEHICLE_POSE_INFO)
     children = list(spec.nameChildren.keys())
     if not (extra or info or children):
         return ""
-    return f"authors {extra + info + children} beyond the body pose"
+    return f"authors {extra + info + children} beyond the pinned lamp inputs and body pose"
 
 
-def _vehicle_lamp(node, session) -> dict:
-    """Record one Inspector lamp: its brightness inputs, visibility, activation and the layers that pose it."""
+def _vehicle_lamp(node, session, pinned) -> dict:
+    """Record one Inspector lamp: its pinned and brightness inputs, visibility, activation and the layers that author it."""
     from pxr import UsdGeom
 
     inputs = {}
-    for name in VEHICLE_LAMP_INPUTS:
+    for name in dict.fromkeys((*VEHICLE_LAMP_INPUTS, *pinned)):
         attribute = node.GetAttribute(name)
         if attribute and attribute.HasAuthoredValue():
             inputs[name] = _json_value(attribute.Get())
     return {"path": str(node.GetPath()), "active": bool(node.IsActive()),
             "visible": UsdGeom.Imageable(node).ComputeVisibility() != UsdGeom.Tokens.invisible,
-            "inputs": inputs, "pose_layers": [spec.layer.identifier for spec in session]}
+            "inputs": inputs, "pinned": sorted(pinned), "session_layers": [spec.layer.identifier for spec in session]}
 
 
 # ========================================================================================================
@@ -379,7 +386,8 @@ def held_matches(held, declared, rtol: float) -> bool:
 
 
 def resolve_render_profile(name: str, *, stage=None, environment_path: str = "", wrapper_paths=(), pt_spp=None,
-                           version_dir=EXPOSURE_VERSION_DIR, manifest_sha256=EXPOSURE_MANIFEST_SHA256, vehicle_path: str = ""):
+                           version_dir=EXPOSURE_VERSION_DIR, manifest_sha256=EXPOSURE_MANIFEST_SHA256, vehicle_path: str = "",
+                           vehicle_lamp_inputs=None):
     """Return None for legacy, or the resolved production_v1 profile for the stage's active lighting preset.
 
     The stage must use the release root the exposure record calibrates (by its manifest bytes), and the lighting
@@ -396,7 +404,7 @@ def resolve_render_profile(name: str, *, stage=None, environment_path: str = "",
     manifest = pinned_manifest(version_dir, manifest_sha256=manifest_sha256)
     scene_root = published_scene_root(stage, manifest)
     lighting = lighting_preset(stage, environment_path, wrapper_paths=wrapper_paths, published_dir=scene_root["version_dir"],
-                               vehicle_path=vehicle_path)
+                               vehicle_path=vehicle_path, vehicle_lamp_inputs=vehicle_lamp_inputs)
     record = load_exposure_record(version_dir, manifest_sha256=manifest_sha256, manifest=manifest)
     exposure = exposure_items(record["document"], lighting["preset"])
     shared = (*exposure, *PRODUCTION_V1_SHARED)

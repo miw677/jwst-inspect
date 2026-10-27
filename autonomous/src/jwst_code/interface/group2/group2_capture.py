@@ -237,7 +237,7 @@ class Group2Capture:
         self.factory.render_profile = resolve_render_profile(
             render_profile, stage=self.viewport.stage if render_profile != LEGACY else None,
             environment_path=environment, wrapper_paths=((self.scene or {}).get("source_usd"),), pt_spp=pt_spp,
-            vehicle_path=inspector,
+            vehicle_path=inspector, vehicle_lamp_inputs=_pinned_lamp_inputs(inspector) if inspector else None,
         )
         print(f"group2_capture profile render_profile={render_profile} pt_wait={pt_wait} "
               f"pt_wait_stall_s={float(pt_wait_stall_s)} pt_spp={pt_spp} environment={environment or 'unused'}", flush=True)
@@ -726,3 +726,10 @@ def png_check_mode() -> str:
     if mode not in PNG_CHECK_MODES:
         raise ValueError(f"JWST_CAPTURE_PNG_CHECK={mode!r}; expected one of {PNG_CHECK_MODES}")
     return mode
+
+
+def _pinned_lamp_inputs(inspector_prim: str) -> dict:
+    """Map each Inspector lamp's stage path to the inputs the hash-pinned Inspector profile authors on it."""
+    from interface.group1.group1_inspector import PROFILE
+
+    return {f"{inspector_prim}/Visual/{lamp['path']}": dict(lamp["inputs"]) for lamp in PROFILE["lamps"]}
