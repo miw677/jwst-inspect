@@ -10,6 +10,7 @@ import { Flow } from "./components/Flow";
 import { Toolbar, type Filters } from "./components/Toolbar";
 import { StagePanel } from "./components/StagePanel";
 import { FocusDialog } from "./components/FocusDialog";
+import { Sky } from "./components/Sky";
 import { HowToDialog } from "./components/HowToDialog";
 import { GapCharts } from "./components/GapCharts";
 import { LiveStrip } from "./components/LiveStrip";
@@ -69,6 +70,7 @@ export default function App() {
   const focusCard = focusId ? byId.get(focusId) ?? null : null;
   return (
     <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage }}>
+      <Sky />
       <main>
         <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
         {scores.data && <Scoreboard scores={scores.data} readAt={scores.readAt} error={scores.error} notes={rm.notes} />}
