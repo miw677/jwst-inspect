@@ -1,6 +1,6 @@
 # Group 1 scene
 
-Choose **JWST** for the JWST target, **Roman** for the Roman target, or **Solar** for JWST + solar system; the CLI and the R2P harness also offer `jwst_eval`, JWST v3 under Group 1's evaluation lighting. All use the published Inspector. Choose before starting; both Live WebRTC and headless use that choice. Dashboard and CLI default to JWST. Simple keeps its own scene and satellite.
+Choose **JWST** for the JWST target, **Roman** for the Roman target, or **Solar** for JWST + solar system; the CLI, the R2P harness and the in-flight Kit panel also offer `jwst_eval`, JWST v3 under Group 1's evaluation lighting (the Dashboard launch form does not). All use the published Inspector. Choose before starting; both Live WebRTC and headless use that choice. Dashboard and CLI default to JWST. Simple keeps its own scene and satellite.
 
 | File | What it does |
 | --- | --- |
@@ -8,7 +8,7 @@ Choose **JWST** for the JWST target, **Roman** for the Roman target, or **Solar*
 | `jwst_eval_scene.usda` | The R2P evaluation mode `jwst_eval`: published JWST v3 read in place through `@locked:jwst_v3@`, the `sunshield_backlit` lighting variant Group 1 names for JWST evaluation, the same Inspector reference and overview camera as `jwst_scene.usda`, and no Group 3 light. |
 | `roman_scene.usda` | Published Roman v3 target, lighting, labels and zones, shared Inspector and independent overview camera; no Solar playback. |
 | `solar_scene.usda` | Combines Group 1's JWST and safety zones, our satellite, cameras and space background. |
-| `inspector.usda` | Shared published visual reference and consumer-owned body/collision/camera. Referenced by all three scene entries. |
+| `inspector.usda` | Shared published visual reference and consumer-owned body/collision/camera. Referenced by all four scene entries. |
 | `inspector_profile.json` | Reviewed wet mass, COM, inertia, PortNavigation optics and specification hash. |
 | `solar_system.usda` | Sun, Earth, Moon, Mercury, Venus, Mars and Jupiter, with space lighting. |
 
@@ -17,7 +17,7 @@ these tokens in memory using `../asset_baseline.py`; open the scenes through the
 unresolved USD files. A token left after the snapshot names must be a published version pinned in
 `../../published_assets.json`; the loader verifies that version (real version path, manifest and record sha256,
 every root and `layers/` row, every recorded input) before it binds the token to the version path, and the
-snapshot wrappers never read that file. `jwst_eval_scene.usda` is the only such wrapper today
+snapshot wrappers never read that file (`published_scene_assets` drops the snapshot tokens before it looks). `jwst_eval_scene.usda` is the only such wrapper today
 ([interface README](../README.md), "JWST evaluation mode"). `../group1_inspector.py` verifies the profile and authors our physical/camera/light
 properties before PhysX starts. Published assets are never edited. JWST is not scaled.
 
@@ -31,7 +31,7 @@ JWST/Roman keep their zero-orbit dynamics. The optional mode has not passed G3-0
 Solar uses overview exposure +1 and inspection exposure -1. A native camera-facing fill under `/World/FlightVisuals/OverviewLighting/Fill` lights the overview; capture hides it with the orbit guides. The shared Flight controls offer mounted-lamp and authored scene-fill brightness sliders. JWST retains its original environment lights and overview camera; the inspection camera is shared with Solar. `jwst_eval` has no authored scene fill, so the fill slider has nothing to scale there; the mounted lamps behave as in JWST. The star map is brightened for viewing without adding light to the spacecraft. Opening the USDA by itself shows its initial background; orbit playback and view controls are added by our runtime. JWST/Roman front, side and rear RT/PT rendering was checked on the workstation for this baseline.
 The checks do not certify streaming latency or long-duration Solar dynamics.
 
-The workstation must provide the complete snapshot named in `../../runtime_assets.json`. The star map, raw geometry and textures are inside that snapshot too. Edit this folder's USDA files to change the composition; locked paths are resolved in memory. Flight control stays in `autonomous/`.
+The workstation must provide the complete snapshot named in `../../runtime_assets.json`. For JWST, Roman and Solar the star map, raw geometry and textures are inside that snapshot too. `jwst_eval` takes only the Inspector from the snapshot: it reads the v3 layers and their textures in place from `/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/layers/`, and the raw JWST geometry (`/data/shared/raw/jwst_geometry/model_a/`) and star map (`/data/shared/raw/env_lighting/starmaps/`) that the version's publication record lists as inputs. Edit this folder's USDA files to change the composition; locked paths are resolved in memory. Flight control stays in `autonomous/`.
 
 The active runtime snapshot is **`/data/groups/autonomous/runs/g3_runtime_20261003`**. It contains **429 files,
 about 3.94 GB**: 161 Group 1 files, 265 Solar files and 3 Group 2 files. JWST v2, Roman v3,

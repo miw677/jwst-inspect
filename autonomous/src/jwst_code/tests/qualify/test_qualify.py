@@ -37,7 +37,8 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval"]
+    assert recipe.SMOKES[-1].scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "directional" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
@@ -82,6 +83,15 @@ def _patch_episode(path: Path, **fields) -> None:
     rows[-1].update(fields)
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=names); writer.writeheader(); writer.writerows(rows)
+
+
+def _jwst_eval_pins() -> dict:
+    """The pins a jwst_eval flight of this checkout records, as interface/isaac/isaac_scene_loader.py writes them."""
+    from interface.group1.asset_baseline import published_scene_assets
+    from interface.group1.group1_adapter import GROUP1_SCENE_FILES
+    from interface.runtime_assets import published_assets_metadata
+
+    return published_assets_metadata(published_scene_assets(GROUP1_SCENE_FILES["jwst_eval"]))
 
 
 def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
@@ -185,6 +195,21 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
     _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
     assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
+    # the evaluation scene must record this checkout's pin of the version its wrapper composes
+    evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
+    run_dir = fly(tmp_path / "smoke-jwst_eval", seed=50)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest.setdefault("scene", {})["group1_scene_mode"] = "jwst_eval"
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "published_assets missing" in " ".join(runs.judge_smoke(runs.read_run(run_dir), evaluation)["reasons"])
+    pins = _jwst_eval_pins()
+    name = next(iter(pins["entries"]))
+    other = {**pins, "entries": {name: {**pins["entries"][name], "manifest_sha256": "0" * 64}}}
+    manifest["scene"]["source_contract"] = {"published_assets": other}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert f"entries.{name}" in " ".join(runs.judge_smoke(runs.read_run(run_dir), evaluation)["reasons"])
+    manifest["scene"]["source_contract"] = {"published_assets": pins}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert runs.judge_smoke(runs.read_run(run_dir), evaluation)["green"]
 
 
 # =============================================================================
@@ -404,6 +429,8 @@ class FakeSite:
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
                 manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
                 manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
+                if env.get("GROUP1_SCENE_MODE") == "jwst_eval":
+                    manifest["scene"].setdefault("source_contract", {})["published_assets"] = _jwst_eval_pins()
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
                     (package / "manifest.json").write_text("{}")
@@ -514,7 +541,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
     assert not smokes["smoke-segment"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
-    assert smokes["smoke-close-up"]["judgement"]["green"]
+    assert smokes["smoke-close-up"]["judgement"]["green"] and smokes["smoke-jwst_eval"]["judgement"]["green"], smokes["smoke-jwst_eval"]
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2

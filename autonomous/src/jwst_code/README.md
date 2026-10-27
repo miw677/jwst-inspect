@@ -317,8 +317,10 @@ in place from its version folder under the lighting variant Group 1 names for JW
 and the JWST overview camera. The version is pinned in `interface/published_assets.json` and verified before it
 binds; `jwst` and every other mode, `interface/runtime_assets.json` and the gate baseline are unchanged. Zones,
 geometry, labels and the Inspector compose equal to `jwst` (`python -m interface.group1.scene_composition`), so
-flight output is expected to match `jwst` for the same seed; only lighting and five normal-map inputs differ in
-images. The Dashboard does not offer the mode. Details: [Group 1 interface](interface/group1/README.md).
+flight telemetry should match `jwst` for the same seed, but no Kit flight has shown it yet: the `smoke-jwst_eval`
+qualification smoke and a `cmp` of `jwst_eval-050` against `jwst-050` decide it. Only lighting and five normal-map
+inputs differ in images. The Dashboard launch form does not offer the mode; the in-flight Kit panel can switch the
+next flight to it. Details: [Group 1 interface](interface/group1/README.md).
 
 ## 2. Code structure and responsibilities
 

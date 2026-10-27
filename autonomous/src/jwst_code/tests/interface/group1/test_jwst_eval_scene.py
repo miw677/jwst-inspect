@@ -31,7 +31,7 @@ def test_mode_is_registered_with_its_published_version_and_jwst_labels():
     name = _published_name()
     assert "jwst_eval" in GROUP1_SCENE_MODES and "jwst_eval" in viewpoint_table.TABLE_MODES
     assert published_scene_assets(GROUP1_SCENE_FILES["jwst"]) == ()
-    assert group1_survey.JWST_EVAL_ASSET == str(published_asset_path(name))
+    assert group1_survey.jwst_eval_asset() == str(published_asset_path(name)) and not hasattr(group1_survey, "JWST_EVAL_ASSET")
     if not Path(group1_survey.REGION_REGISTRY).is_file():
         pytest.skip(f"runtime snapshot registry {group1_survey.REGION_REGISTRY} is not on this host")
     jwst = group1_survey._read_region_contract("jwst")

@@ -90,7 +90,7 @@ def test_published_reference_binds_in_place_only_after_verification(tmp_path, mo
 
 
 def test_snapshot_wrappers_never_read_the_published_pins(tmp_path, monkeypatch):
-    """jwst, roman and solar bind entirely from the snapshot, so a broken pin document cannot change them."""
+    """jwst, roman and solar bind and name their published versions without the pin functions; test_isaac_scene_loader covers the pin document itself."""
     pytest.importorskip("pxr.Sdf")
     from interface.group1 import asset_baseline
 
@@ -106,3 +106,4 @@ def test_snapshot_wrappers_never_read_the_published_pins(tmp_path, monkeypatch):
         monkeypatch.setattr(asset_baseline, name, refuse)
     identifier, layers = asset_baseline.bind_scene_assets(root)
     assert len(layers) == 1 and identifier
+    assert asset_baseline.published_scene_assets(root) == ()

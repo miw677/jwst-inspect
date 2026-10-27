@@ -72,6 +72,13 @@ POINTER_IS_CURRENT_KEY = "resolved_is_current"
 POINTER_MANIFEST_SHA_KEY = "manifest_sha256"
 # identity._scene_identity: the name of the base's published-asset pin that holds the pointer's version, empty when the base pins none
 POINTER_BASE_PIN_KEY = "base_published_pin"
+# identity._scene_identity: the sha256 of the base's published-asset pin document, empty when the base pins no such version
+POINTER_BASE_PINS_SHA_KEY = "base_published_pins_sha256"
+# interface/runtime_assets.py published_assets_metadata: the keys an arm's manifest records for its published pins
+PUBLISHED_ENTRIES_KEY = "entries"
+PUBLISHED_PINS_SHA_KEY = "pins_sha256"
+PUBLISHED_VERSION_KEY = "version"
+PUBLISHED_MANIFEST_SHA_KEY = "manifest_sha256"
 SCENE_REFERENCES_KEY = "references"
 REFERENCE_PROVENANCE_KEY = "provenance"
 # base.published_version hop keys: the lock document, the copy's digest and the digest of the source it was copied from
@@ -801,7 +808,7 @@ def _header_digest_problems(inputs: AttemptInputs, table: str, launcher: list[st
 
 
 def check_inputs_pinned(inputs: AttemptInputs) -> dict:
-    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode, conditions and run-config dimensions, flagging a retired version or a team snapshot copy without failing it."""
+    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root, to record the planned survey mode, conditions and run-config dimensions and, when the scene reads a version the base pins in place, to record that pin as flown, flagging a retired version or a team snapshot copy without failing it."""
     name = "inputs_pinned"
     missing = _missing_inputs(inputs, plan=True, tables=("identity_records",))
     if not inputs.identity_path().is_file():
@@ -866,6 +873,9 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
         problems.append(f"{inputs.identity_path()} records no {FACTORY_EFFECTIVE_KEY}; the Factory cross-check needs the root the base loaded its Factory from")
     arms_checked = 0
     entry_methods: dict[str, int] = {}
+    # a scene read in place from a version the base pins: every arm must record that pin as the version it flew
+    published_pins = {str(pointer[POINTER_BASE_PIN_KEY]): pointer for pointer in pointers if pointer.get(POINTER_BASE_PIN_KEY)}
+    published_compared = 0
     for pair in inputs.plan["pairs"]:
         for arm in pair["arms"]:
             manifest = inputs.manifest(arm)
@@ -897,6 +907,9 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
                 problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
+            if published_pins:
+                published_compared += 1
+                problems.extend(f"{where}: {line}" for line in _published_pin_problems(manifest, published_pins))
     flags = _scene_flags(pointers) + _reference_flags(scene.get(SCENE_REFERENCES_KEY) or [], pointers)
     is_current = first.get(POINTER_IS_CURRENT_KEY, "")
     current_text = "unknown" if is_current == "" else (TRUE_TEXT if is_current is True else FALSE_TEXT)
@@ -905,7 +918,7 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
         f"rows={len(rows)} pinned={len(pinned)} profile_pins={profile_pins} lock_pins={len(lock_pinned)} publication_pins={len(in_place[identity.PUBLICATION_PIN_SOURCE])} external_pins={len(in_place[identity.EXTERNAL_PIN_SOURCE])} base_pins={len(in_place[identity.BASE_PIN_SOURCE])} matching={matching} pin_check_mismatches={len(pin_lines)}"
         f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
         f" scene_manifest_sha256={first.get(POINTER_MANIFEST_SHA_KEY) or 'none'} scene_base_pin={first.get(POINTER_BASE_PIN_KEY) or 'none'}"
-        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} problems={len(problems)}"
+        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} published_pins_compared={published_compared} problems={len(problems)}"
     ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
 
@@ -1022,6 +1035,29 @@ def _scene_flags(pointers: list[dict]) -> list[str]:
             # a version read in place is held to its own manifest; without the base's pin nothing fixes which manifest that is
             flags.append(f"flag: the run composed {target} in place from the published version {version}, which the base's published-asset pins do not name; its files are held to that version's own manifest {pointer.get(POINTER_MANIFEST_SHA_KEY) or 'unknown'} only (README section 12 scene provenance)")
     return flags
+
+
+def _published_pin_problems(manifest: dict, pinned: dict) -> list[str]:
+    """We name every published version the identity's base pins that an arm's manifest does not record with the identity's version path, manifest digest and pin document."""
+    field = ".".join(base.MANIFEST_FIELDS["published_assets"])
+    recorded = base.manifest_field(manifest, "published_assets")
+    if not isinstance(recorded, dict):
+        return [f"manifest {field} absent; the identity composes {sorted(pinned)} in place from a pinned published version, so the version the arm flew is unknown"]
+    entries = recorded.get(PUBLISHED_ENTRIES_KEY) if isinstance(recorded.get(PUBLISHED_ENTRIES_KEY), dict) else {}
+    problems = []
+    for name, pointer in sorted(pinned.items()):
+        entry = entries.get(name)
+        version, digest = str(pointer.get(POINTER_VERSION_KEY) or ""), str(pointer.get(POINTER_MANIFEST_SHA_KEY) or "")
+        if not isinstance(entry, dict):
+            problems.append(f"manifest {field}.{PUBLISHED_ENTRIES_KEY} records no {name!r} (recorded {sorted(entries)}); expected the identity's pin {name} at {version}")
+            continue
+        detected = (entry.get(PUBLISHED_VERSION_KEY), entry.get(PUBLISHED_MANIFEST_SHA_KEY))
+        if detected != (version, digest):
+            problems.append(f"manifest {field}.{PUBLISHED_ENTRIES_KEY}.{name} detected version {detected[0]!r} manifest_sha256 {detected[1]!r} expected the identity's {version} {digest}")
+        pins = str(pointer.get(POINTER_BASE_PINS_SHA_KEY) or "")
+        if pins and recorded.get(PUBLISHED_PINS_SHA_KEY) != pins:
+            problems.append(f"manifest {field}.{PUBLISHED_PINS_SHA_KEY} detected {recorded.get(PUBLISHED_PINS_SHA_KEY)!r} expected the base's pin document {pins} the identity recorded for {name}")
+    return problems
 
 
 def _reference_flags(references: list, pointers: list[dict]) -> list[str]:

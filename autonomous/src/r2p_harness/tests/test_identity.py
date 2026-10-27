@@ -379,6 +379,7 @@ def test_jwst_eval_reads_the_published_version_in_place_with_every_file_pinned(c
     assert _pin_names(identity.pin_check(ident)) == case["drift"]
     pointer = ident["scene"]["pointers"][0]
     pin = pins[pointer["base_published_pin"]]
+    assert pointer["base_published_pins_sha256"] == profile["runtime_assets"]["published"]["pins_sha256"]
     assert pointer["reference_form"] == identity.FORM_LOCKED and pointer["pointer_path"] == pin["path"]
     assert pointer["resolution_method"] == identity.METHOD_LOCK_CHAIN and pointer["chain"] == [] and pointer["links"] == []
     assert pointer["version_path"] == pin["version"] == ident["scene_resolved_version_path"]
@@ -403,7 +404,7 @@ def test_jwst_eval_reads_the_published_version_in_place_with_every_file_pinned(c
 
 
 def test_in_place_pins_hold_manifest_rows_and_external_entries(tmp_path):
-    # a file read in place with no lock hop is held to its version's manifest row, an unlisted file is refused, a raw file takes its lock document's external sha256, documents that disagree are refused, and a file with lock hops gains neither pin
+    # a file read in place with no lock hop from a version the base pins is held to its version's manifest row, an unlisted file is refused, a version the base does not pin leaves the record as it was, a raw file takes its lock document's external sha256, documents that disagree are refused, and a file with lock hops gains neither pin
     version = tmp_path / "assets" / "group" / "deliverable" / "versions" / "v1"
     (version / "layers").mkdir(parents=True)
     layer = version / "layers" / "a.usda"
@@ -412,14 +413,20 @@ def test_in_place_pins_hold_manifest_rows_and_external_entries(tmp_path):
     (version / identity.PUBLICATION_MANIFEST).write_text(f"path,bytes,sha256\nlayers/a.usda,{layer.stat().st_size},{listed}\n", encoding="utf-8")
     record = {"path": layer.as_posix(), "sha256": listed, "expected_sha256": "", "matches_expected": "", "source": "scene_layer:root.usda"}
     in_place = {"chain": [], "resolution_method": identity.METHOD_LOCK_CHAIN, "version_path": version.as_posix()}
-    identity._pin_to_publication(record, in_place, {})
+    profile = {"runtime_assets": {"published": {"schema": "jwst-published-assets-v1", "entries": {"scene_v1": {"version": version.as_posix(), "manifest_sha256": "0" * 64}}}}}
+    # a base without published pins, as the GitLab base, and a base pinning another version leave the record unpinned
+    for unpinned in ({}, {"runtime_assets": {"locked_paths": {}}}, {"runtime_assets": {"published": {"entries": {"scene_v1": {"version": (tmp_path / "other").as_posix()}}}}}):
+        untouched = dict(record)
+        identity._pin_to_publication(untouched, in_place, {}, unpinned)
+        assert untouched == record
+    identity._pin_to_publication(record, in_place, {}, profile)
     assert record["expected_sha256"] == listed and record["matches_expected"] is True and f"{identity.PUBLICATION_PIN_SOURCE}:v1 layers/a.usda" in record["source"]
     stray = version / "layers" / "b.usda"
     stray.write_bytes(b"#usda 1.0\n")
     with pytest.raises(ValueError, match="lists no row 'layers/b.usda'"):
-        identity._pin_to_publication({**record, "path": stray.as_posix(), "expected_sha256": ""}, in_place, {})
+        identity._pin_to_publication({**record, "path": stray.as_posix(), "expected_sha256": ""}, in_place, {}, profile)
     copied = dict(record, expected_sha256="", matches_expected="")
-    identity._pin_to_publication(copied, {**in_place, "chain": [{"sha256": listed}]}, {})
+    identity._pin_to_publication(copied, {**in_place, "chain": [{"sha256": listed}]}, {}, profile)
     assert copied["expected_sha256"] == ""
     raw = tmp_path / "raw" / "mesh.usdc"
     raw.parent.mkdir()
@@ -432,6 +439,10 @@ def test_in_place_pins_hold_manifest_rows_and_external_entries(tmp_path):
     assert held["expected_sha256"] == digest and held["matches_expected"] is True and identity.EXTERNAL_PIN_SOURCE in held["source"]
     with pytest.raises(ValueError, match="different sha256"):
         identity._pin_to_external(dict(held, expected_sha256=""), external, [*maps, {**maps[0], "document": "other.json", "external_sha256": {raw.as_posix(): "0" * 64}}])
+    # a raw file reached through lock hops keeps only its lock pin, even when a lock document lists it as an external source
+    hopped = dict(held, expected_sha256="", matches_expected="", source="scene_reference:root.usda:absolute")
+    identity._pin_to_external(hopped, {**external, "chain": [{"document": "interface/runtime_assets.json", "path": "raw/mesh.usdc", "sha256": digest}]}, maps)
+    assert hopped["expected_sha256"] == "" and identity.EXTERNAL_PIN_SOURCE not in hopped["source"]
 
 
 def test_input_identity_refuses_bad_settings_profiles_and_roots(case, tmp_path):

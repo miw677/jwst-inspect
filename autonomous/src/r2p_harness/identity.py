@@ -26,7 +26,7 @@ LABELS_PIN = base.CAPTURE_PINS["factory_labels"]
 SCHEMA_PATH_PIN = base.CAPTURE_PINS["schema_path"]
 SCHEMA_PIN = base.CAPTURE_PINS["schema_sha256"]
 GROUP1_SCENE_SOURCE = base.GROUP1_SCENE_SOURCE
-# N interface/group1/asset_baseline.py:56,69,80 binds @locked:NAME@ through the runtime inventory; absent on O
+# N interface/group1/asset_baseline.py:84,97,115 binds @locked:NAME@ through the runtime inventory, and :109 through the published pins for a version read in place; absent on O
 LOCKED_SCHEME = "locked:"
 FORM_ABSOLUTE = "absolute"
 FORM_RELATIVE = "relative"
@@ -868,7 +868,7 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
         if not inside:
             found = provenance_of(key)
             _pin_to_lock(by_name[name], found)
-            _pin_to_publication(by_name[name], found, manifest_rows)
+            _pin_to_publication(by_name[name], found, manifest_rows, profile)
             _pin_to_external(by_name[name], found, maps)
         if path == main_entry:
             scene["main_entry_sha256"] = by_name[name]["sha256"]
@@ -912,9 +912,12 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
             hashed[pointer["manifest_path"]], by_name[manifest_record["name"]] = manifest_record["name"], manifest_record
         # a version the base pins by its own published-asset document holds its manifest to that pin, so a republished or edited version fails pin_check
         pin_name, pin = _base_published_pin(profile, pointer["version_path"])
+        published = (profile.get("runtime_assets") or {}).get("published") or {}
         pointer["base_published_pin"] = pin_name
+        # the digest of the base's pin document, which validate.check_inputs_pinned holds every arm's recorded pins to
+        pointer["base_published_pins_sha256"] = str(published.get("pins_sha256") or "") if pin is not None else ""
         if pin is not None and pointer["manifest_path"]:
-            _hold(by_name[hashed[pointer["manifest_path"]]], pin["manifest_sha256"], f"{BASE_PIN_SOURCE}:{pin_name} {(profile.get('runtime_assets') or {}).get('published', {}).get('schema', '')}")
+            _hold(by_name[hashed[pointer["manifest_path"]]], pin["manifest_sha256"], f"{BASE_PIN_SOURCE}:{pin_name} {published.get('schema', '')}")
     if len(targets) > 1:
         print(f"input_identity main entry {main_entry} references {len(targets)} external USD targets; the flat summary names the first, every pointer is recorded", flush=True)
     search = sorted({ref["reference"] for ref in scene["references"] if ref["form"] == FORM_SEARCH_PATH})
@@ -953,9 +956,12 @@ def _pin_to_lock(record: dict, provenance: dict) -> None:
     _hold(record, hop["sha256"], f"{LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}")
 
 
-def _pin_to_publication(record: dict, provenance: dict, rows_cache: dict) -> None:
-    """We hold a file read in place from a published version, with no lock hop, to its row of that version's PUBLICATION_MANIFEST.csv, refusing a composed file the manifest does not list."""
+def _pin_to_publication(record: dict, provenance: dict, rows_cache: dict, profile: dict) -> None:
+    """We hold a file read in place, with no lock hop, from a published version the base pins in its published-asset document to its row of that version's PUBLICATION_MANIFEST.csv, refusing a composed file the manifest does not list; a version the base does not pin leaves the record as it was."""
     if provenance.get("chain") or provenance.get("resolution_method") != METHOD_LOCK_CHAIN or not provenance.get("version_path"):
+        return
+    # only a version the base itself pins is held to its rows, so a base without published pins keeps its identity records unchanged
+    if _base_published_pin(profile, provenance["version_path"])[1] is None:
         return
     version = Path(provenance["version_path"])
     path = Path(record["path"])

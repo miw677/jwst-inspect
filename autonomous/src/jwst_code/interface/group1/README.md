@@ -14,7 +14,7 @@ the selection applies to both Live WebRTC and headless and is saved in the run c
 | Choice | Composition | Contents |
 | --- | --- | --- |
 | JWST | `group1_scene/jwst_scene.usda` | Pinned JWST v2, Inspector v2 and the independent overview camera. |
-| JWST evaluation (`jwst_eval`, CLI and harness only) | `group1_scene/jwst_eval_scene.usda` | Published JWST v3 read in place under Group 1's evaluation lighting, Inspector v2 and the same overview camera. |
+| JWST evaluation (`jwst_eval`; CLI, harness and the in-flight Kit panel, not the Dashboard launch form) | `group1_scene/jwst_eval_scene.usda` | Published JWST v3 read in place under Group 1's evaluation lighting, Inspector v2 and the same overview camera. |
 | Roman | `group1_scene/roman_scene.usda` | Pinned Roman v3, the same Inspector and Roman semantic regions. |
 | Solar | `group1_scene/solar_scene.usda` | Published JWST, the Inspector and the solar system with orbital data. |
 
@@ -44,6 +44,11 @@ The Inspector reference and the overview camera are the ones `jwst_scene.usda` u
   deliverable or version, any changed or missing root and `layers/` row of the manifest, and any input of the
   record outside `/data/shared/assets` and `/data/shared/raw` or with other bytes. The v3 layers reference raw
   geometry and the star map under `/data/shared/raw`; those are the record's inputs and are hashed too.
+- **Every recorded input is held, composed or not:** the v3 record also lists derivation inputs the composition
+  never opens (v2's `PUBLICATION_MANIFEST.csv` and the raw `shading_network_model_a.json`). The check holds them
+  too, so the flight refuses a version whose record no longer reproduces; if the administrator withdraws v2's bytes
+  or removes that raw file, every `jwst_eval` flight stops at bind with the missing path named, although nothing it
+  composes changed, until the pin moves to a version whose record holds.
 - **What changes and what does not:** v3 is v2 with five MDL normal-map inputs tagged `colorSpace="raw"`; the
   zones, labels, prims and geometry are v2's. `python -m interface.group1.scene_composition --scene-mode jwst_eval
   --compare jwst --require-equal zones geometry inspector` composes both modes through the flights' own
@@ -53,7 +58,8 @@ The Inspector reference and the overview camera are the ones `jwst_scene.usda` u
   `viewpoint_table_jwst_eval.json` has the same `table_sha256` as the JWST table.
 - **Selection:** `--group1-scene-mode jwst_eval` on the launcher, `--scene jwst_eval` on `launchers.run_cli`,
   `GROUP1_SCENE_MODE=jwst_eval` for the batch wrapper, `R2P_GROUP1_SCENE_MODE=jwst_eval` for the R2P harness.
-  The Dashboard does not offer it. Flights record the pin under `scene.source_contract.published_assets`;
+  The Dashboard launch form does not offer it; the in-flight Kit panel (Scene & mission) lists it and can switch
+  the next flight to it. Flights record the pin under `scene.source_contract.published_assets`;
   `jwst` mode records nothing new and composes exactly what it did before.
 
 The same selection reaches both launchers:

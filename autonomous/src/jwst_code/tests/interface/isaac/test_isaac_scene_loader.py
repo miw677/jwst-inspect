@@ -137,6 +137,43 @@ def test_only_published_compositions_record_their_pins(monkeypatch, mode):
         assert list(contract)[-3:] == ["inspector", "surface_survey", "runtime_assets"]
 
 
+@pytest.mark.parametrize("pins", ["missing", "malformed"])
+def test_snapshot_modes_never_read_the_published_pins(monkeypatch, tmp_path, pins):
+    """jwst, roman and solar import, name no published version and record their source contract with the pin document missing or broken; jwst_eval refuses."""
+    import importlib
+    from types import SimpleNamespace
+    from interface import runtime_assets
+    from interface.group1 import asset_baseline, group1_survey
+    from interface.group1.group1_adapter import GROUP1_SCENE_FILES, Group1SceneSpec
+    from interface.isaac import isaac_scene_loader as loader
+
+    broken = tmp_path / "published_assets.json"
+    if pins == "malformed":
+        broken.write_text('{"schema": "jwst-published-assets-v1", "entries": {}}', encoding="utf-8")
+    monkeypatch.setattr(runtime_assets, "PUBLISHED_PATH", broken)
+    try:
+        importlib.reload(group1_survey)
+        monkeypatch.setattr(loader, "configure_inspector", lambda *args: None)
+        monkeypatch.setattr(group1_survey, "read_surface_survey", lambda *args, **kwargs: SimpleNamespace(provenance={}))
+        for mode in ("jwst", "roman", "solar"):
+            assert asset_baseline.published_scene_assets(GROUP1_SCENE_FILES[mode]) == ()
+            spec = Group1SceneSpec(str(GROUP1_SCENE_FILES[mode]), loader.MOUNT_PRIM, (0., 0., 0.), 20., 30., 45., 25., 25.)
+            monkeypatch.setattr(loader, "mount_group1_scene", lambda stage, *, source_usd_path, scene_mode, spec=spec: spec)
+            result = loader.load_scene(object(), scene_source="group1", simple_scene_usd_path="absent.usd",
+                                       group1_scene_usd_path="", target_usd_path=None, mission=FreeFlyerConfig(),
+                                       group1_scene_mode=mode)
+            contract = result.as_metadata()["source_contract"]
+            assert "published_assets" not in contract and contract["runtime_assets"] == runtime_assets.runtime_assets_metadata()
+            registry = group1_survey.ROMAN_REGISTRY if mode == "roman" else group1_survey.REGION_REGISTRY
+            if Path(registry).is_file():
+                assert group1_survey._read_region_contract(mode)[1]["asset"] == (group1_survey.ROMAN_ASSET if mode == "roman" else group1_survey.JWST_ASSET)
+        with pytest.raises((FileNotFoundError, ValueError)):
+            asset_baseline.published_scene_assets(GROUP1_SCENE_FILES["jwst_eval"])
+    finally:
+        monkeypatch.undo()
+        importlib.reload(group1_survey)
+
+
 def test_group1_wrappers_preserve_single_body_and_solar_background():
     """Inspect real USD composition without requiring the workstation's published JWST dependency."""
     pytest.importorskip("pxr.Usd")

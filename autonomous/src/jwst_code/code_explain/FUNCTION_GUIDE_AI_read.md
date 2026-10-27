@@ -114,6 +114,7 @@ jwst_code/
 │  ├─ task_storage.py                       # Minute task IDs, CLI folders and safe legacy result lookup
 │  ├─ runtime_assets.py                     # Resolve and verify pinned cross-team runtime copies
 │  ├─ runtime_assets.json                   # Complete deployment inventory; original BC baseline stays separate
+│  ├─ published_assets.json                 # Pins of published versions a wrapper reads in place (jwst_eval)
 │  ├─ isaac/
 │  │  ├─ isaac_scene_loader.py              # Assemble the selected scene, Inspector and camera paths
 │  │  ├─ isaac_physx_bridge.py              # Shared native environment config, rigid-body state and PhysX steps
@@ -144,9 +145,12 @@ jwst_code/
 │  │  ├─ group1_solar_system.py             # Validated Solar v3 reference paths and background
 │  │  ├─ group1_solar_dynamics.py           # Read published Solar inputs and sample forces in the relative frame
 │  │  ├─ viewpoint_table.py                 # Build, read and verify a scene's exported viewpoint table
+│  │  ├─ scene_composition.py               # Compose one scene mode in memory (pxr only) and compare two modes
 │  │  ├─ viewpoint_table_jwst.json          # Generated JWST viewpoint table (301 witness views)
+│  │  ├─ viewpoint_table_jwst_eval.json     # Generated JWST evaluation table (the JWST table_sha256, v3 pins)
 │  │  └─ group1_scene/
 │  │     ├─ jwst_scene.usda                 # Published JWST plus published Inspector and the original overview camera
+│  │     ├─ jwst_eval_scene.usda            # Published JWST v3 read in place under Group 1's evaluation lighting
 │  │     ├─ roman_scene.usda                # Independent Roman v3 target composition
 │  │     ├─ inspector.usda                  # Published visual reference; runtime authors physics and optics
 │  │     ├─ solar_scene.usda               # Compose published JWST, our satellite, cameras and background
@@ -1074,9 +1078,10 @@ semantic geometry, optical calibration and published background ephemeris. See R
 
 | Function / method | Line | Responsibility |
 | --- | ---: | --- |
-| `read_target_meshes` | 21 | Yield current target render triangles in mount-local metres, with inherited semantic labels. |
-| `read_surface_survey` | 73 | Read target-specific labels and current meshes, plus the configured camera's true extrinsics. |
-| `_read_region_contract` | 114 | Validate each published target's labels; Solar uses the JWST target and its own background only. |
+| `read_target_meshes` | 25 | Yield current target render triangles in mount-local metres, with inherited semantic labels. |
+| `read_surface_survey` | 77 | Read target-specific labels and current meshes, plus the configured camera's true extrinsics. |
+| `jwst_eval_asset` | 239 | The evaluation mode's JWST root at the pinned published version its wrapper names; only this mode reads the pins. |
+| `_read_region_contract` | 250 | Validate each published target's labels; Solar and JWST evaluation use the JWST target and its registry. |
 
 **interface/group1/group1_solar_system.py**
 
@@ -1092,6 +1097,18 @@ semantic geometry, optical calibration and published background ephemeris. See R
 | `SolarSystemScene._bind_guide_material` | 195 | Share one emissive material between each orbit line and its unresolved-body marker. |
 | `SolarSystemScene._matrix_attribute` | 213 | Keep one double-precision transform opinion; never animate the physics timeline. |
 
+
+### `interface/group1/scene_composition.py`
+
+**Source:** [interface/group1/scene_composition.py](../interface/group1/scene_composition.py) · 255 lines · 9 functions
+
+**Responsibility:** Compose one Group 1 scene mode in memory through the flights' own `load_scene` path (pxr only, a CPU job) and report what it composes: composition errors, lighting (variant, preset, every light), zones, target prims, labels and survey triangles, the Inspector and cameras, asset input colour spaces and the published versions read in place. Two modes compare section by section; `--require-equal zones geometry inspector` is how the JWST evaluation mode is shown to change lighting and materials only.
+
+| Function | Line | Purpose |
+| --- | ---: | --- |
+| `describe_scene` | 43 | Compose one mode through `load_scene` and return its sectioned report. |
+| `compare_reports` | 156 | Compare two reports section by section and name the differing flattened keys. |
+| `main` | 221 | CLI: `--scene-mode`, `--compare`, `--require-equal`, `--output`; writes the report atomically. |
 
 ### `interface/group1/viewpoint_table.py`
 
@@ -2636,37 +2653,47 @@ now optionally contains external dynamics identity; it is omitted for existing z
 
 ### `interface/runtime_assets.py`
 
-**Source:** [interface/runtime_assets.py](../interface/runtime_assets.py) · 141 lines
+**Source:** [interface/runtime_assets.py](../interface/runtime_assets.py) · 313 lines
 
 **Responsibility:** Resolve the complete retained runtime snapshot and reject missing, altered or escaped
 files. `runtime_assets.json` owns deployment identity; the old Group 1 lock remains the BC physical baseline.
 Each manifest record preserves both its original source/hash and the actual copied-file hash. Relocated
 USD/config references can change copied bytes without changing the original vehicle/content contract.
+A second document, `published_assets.json`, pins published versions a wrapper reads in place from their own
+version folder (`jwst_eval`), by version path and the sha256 of the version's `PUBLICATION_MANIFEST.csv` and
+`PUBLICATION.json`; the snapshot inventory and its digest stay unchanged.
 
 | Function | Line | Purpose |
 | --- | ---: | --- |
-| `runtime_asset_path` | 22 | Return a named snapshot path without requiring workstation files on a local UI/test host. |
-| `runtime_asset_record` | 30 | Return provenance for one listed snapshot file, using its absolute or snapshot-relative path. |
-| `runtime_assets_metadata` | 45 | Identify actual runtime storage separately from historical model/physics provenance. |
-| `verify_runtime_assets` | 52 | Reject missing, modified, escaped or incomplete copies before importing/composing a component. |
-| `canonical_group2_factory_root` | 79 | Migrate only known legacy defaults; explicit custom Factory directories keep their meaning. |
-| `_read_manifest` | 87 | Read deployment metadata lazily, validating paths before callers can import any snapshot code. |
-| `_contained_path` | 121 | Reject lexical escapes and symlinks targeting anything outside this snapshot. |
-| `_validate_relative_path` | 130 | Require canonical portable inventory paths without performing repeated filesystem lookups. |
-| `_is_digest` | 139 | Accept only complete hexadecimal SHA-256 values in the committed inventory. |
+| `runtime_asset_path` | 38 | Return a named snapshot path without requiring workstation files on a local UI/test host. |
+| `runtime_asset_record` | 46 | Return provenance for one listed snapshot file, using its absolute or snapshot-relative path. |
+| `runtime_assets_metadata` | 61 | Identify actual runtime storage separately from historical model/physics provenance. |
+| `verify_runtime_assets` | 68 | Reject missing, modified, escaped or incomplete copies before importing/composing a component. |
+| `published_asset_names` | 95 | List the published versions a wrapper may compose as `@locked:NAME@` beside the snapshot entries. |
+| `published_asset_path` | 101 | Return a pinned published version's root layer at its own version path, reading no workstation file. |
+| `published_assets_metadata` | 107 | Identify pinned published versions by version path and manifest digest for flight and table provenance. |
+| `verify_published_asset` | 120 | Refuse a pinned version read through a pointer, a candidate, a moved folder, any changed closure row or any changed recorded input. |
+| `canonical_group2_factory_root` | 192 | Migrate only known legacy defaults; explicit custom Factory directories keep their meaning. |
+| `_read_manifest` | 200 | Read deployment metadata lazily, validating paths before callers can import any snapshot code. |
+| `_read_published` | 234 | Read the published-version pins, refusing any path that is not a version folder under the assets root. |
+| `_contained_path` | 293 | Reject lexical escapes and symlinks targeting anything outside this snapshot. |
+| `_validate_relative_path` | 302 | Require canonical portable inventory paths without performing repeated filesystem lookups. |
+| `_is_digest` | 311 | Accept only complete hexadecimal SHA-256 values in the committed inventory. |
 
 ### `interface/group1/asset_baseline.py`
 
-**Source:** [interface/group1/asset_baseline.py](../interface/group1/asset_baseline.py) · 87 lines · 4 functions
+**Source:** [interface/group1/asset_baseline.py](../interface/group1/asset_baseline.py) · 122 lines · 6 functions
 
 **Responsibility:** Resolve copied deployment assets while retaining the original vehicle/content identity for models and datasets.
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `asset_path` | Function | 17 | Return a named, fixed runtime dependency; no source assets are downloaded or updated here. |
-| `baseline_metadata` | Function | 22 | Retain the original baseline/root/hash in flight, teacher, dataset and model provenance. |
-| `verify_assets` | Function | 27 | Check every runtime layer/texture and frozen raw dependency before native scene composition. |
-| `bind_scene_assets` | Function | 50 | Resolve authored locked references in memory, leaving source USD files and published assets untouched. |
+| `asset_path` | Function | 22 | Return a named, fixed runtime dependency; no source assets are downloaded or updated here. |
+| `baseline_metadata` | Function | 27 | Retain the original baseline/root/hash in flight, teacher, dataset and model provenance. |
+| `verify_assets` | Function | 32 | Check every runtime layer/texture and frozen raw dependency before native scene composition. |
+| `published_scene_assets` | Function | 55 | Name the pinned published versions a wrapper composes in place; a wrapper with only snapshot tokens (`SNAPSHOT_REFERENCES`) never reads the pins. |
+| `_without_snapshot_references` | Function | 70 | Drop the snapshot entries' locked references, leaving only names the published pins must resolve. |
+| `bind_scene_assets` | Function | 77 | Resolve authored locked references in memory, leaving source USD files and published assets untouched; a published version is verified before it binds. |
 
 
 ## Additions and changed contracts (2026-10-03)
@@ -3518,7 +3545,7 @@ recorder outputs. Guide: `qualify/README.md`.
 
 | Owner / entry | Responsibility |
 | --- | --- |
-| `recipe.Flight`, `recipe.SMOKES`, `recipe.SMOKE_EXPECTATIONS` | One bounded flight (scene, seed, abort, extra launcher arguments); the eight capability smokes and what each must record. |
+| `recipe.Flight`, `recipe.SMOKES`, `recipe.SMOKE_EXPECTATIONS` | One bounded flight (scene, seed, abort, extra launcher arguments); the nine capability smokes and what each must record. |
 | `recipe.Campaign`, `recipe.CAMPAIGNS`, `recipe.segment_campaigns` | A capability at the gate's scale: the 100 seeds per scene with one feature on; the nine regional campaigns are generated per family. |
 | `recipe.CaptureSmoke`, `recipe.CAPTURE_SMOKE`, `recipe.Level` | The capture smoke's settings (400 steps, cadence 10, both options, U2 handoff, 2 slices, 45 min); what each level runs. |
 | `recipe.u2_export_flights` | The gate's flights of one scene with `--u2-handoff` added. |

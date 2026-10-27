@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import getpass
 import hashlib
 import json
@@ -1297,3 +1298,25 @@ def test_scene_flags_name_in_place_versions_and_retired_references():
     flags = validate._reference_flags(references, [pinned])
     assert flags == [f"flag: the run composed /snapshot/inspector_microsat_v2.usd (referenced from /base/inspector.usda), which resolves to {inspector_v2} while the current version is {retired['current_version_path']}; a composed reference other than the scene target, whose version is reported above (README section 12)"]
     assert all("retired asset version" not in flag for flag in flags)
+
+
+def test_published_pin_problems_hold_each_arm_to_the_identitys_pin():
+    # an arm of a scene read in place must record the identity's pinned version, manifest digest and pin document; a missing record, a missing entry, another version or another pin document is named
+    v3 = "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3"
+    pointer = {"version_path": v3, "manifest_sha256": "a" * 64, "base_published_pin": "jwst_v3", "base_published_pins_sha256": "b" * 64}
+    flown = {"schema": "jwst-published-assets-v1", "pins_sha256": "b" * 64, "entries": {"jwst_v3": {"path": f"{v3}/jwst_inspect_scene_v3.usda", "version": v3, "manifest_sha256": "a" * 64, "publication_sha256": "c" * 64}}}
+    manifest = {"scene": {"source_contract": {"published_assets": flown}}}
+    field = ".".join(base.MANIFEST_FIELDS["published_assets"])
+    assert field == "scene.source_contract.published_assets"
+    assert validate._published_pin_problems(manifest, {"jwst_v3": pointer}) == []
+    assert "absent" in validate._published_pin_problems({"scene": {"source_contract": {}}}, {"jwst_v3": pointer})[0]
+    other = {"scene": {"source_contract": {"published_assets": {**flown, "entries": {}}}}}
+    assert "records no 'jwst_v3'" in validate._published_pin_problems(other, {"jwst_v3": pointer})[0]
+    v4 = copy.deepcopy(manifest)
+    v4["scene"]["source_contract"]["published_assets"]["entries"]["jwst_v3"].update(version=v3.replace("/v3", "/v4"), manifest_sha256="d" * 64)
+    assert [line.split(" expected")[0] for line in validate._published_pin_problems(v4, {"jwst_v3": pointer})] == [f"manifest {field}.entries.jwst_v3 detected version '{v3.replace('/v3', '/v4')}' manifest_sha256 '{'d' * 64}'"]
+    repinned = copy.deepcopy(manifest)
+    repinned["scene"]["source_contract"]["published_assets"]["pins_sha256"] = "e" * 64
+    assert validate._published_pin_problems(repinned, {"jwst_v3": pointer}) == [f"manifest {field}.pins_sha256 detected '{'e' * 64}' expected the base's pin document {'b' * 64} the identity recorded for jwst_v3"]
+    # an identity written before the pin document digest existed holds the version and manifest only
+    assert validate._published_pin_problems(repinned, {"jwst_v3": {key: value for key, value in pointer.items() if key != "base_published_pins_sha256"}}) == []
