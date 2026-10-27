@@ -527,13 +527,9 @@ def check_kit_cache_slots(workers: int) -> dict:
     return {"workers": workers, "kit_cache_isolation": isolated, "slots": slots, "root": str(root)}
 
 
-# the documented per-arm peak, measured on ungated arms (no segmentation model in the flight process)
-ARM_PEAK_MIB_DEFAULT = 9492
-
-
 def arm_peak_mib() -> int:
-    """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one."""
-    peak = knob_int("R2P_ARM_PEAK_MIB", ARM_PEAK_MIB_DEFAULT)
+    """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one; the documented default was measured on ungated arms, with no segmentation model in the flight process."""
+    peak = knob_int("R2P_ARM_PEAK_MIB", 9492)
     if peak < 1:
         raise ValueError(f"{ARM_PEAK_MIB_KNOB}={peak}: configured {peak} MiB, a positive measured per-arm peak required")
     return peak
@@ -543,10 +539,12 @@ def check_gated_worker_peak(plan: dict, workers: int) -> None:
     """We refuse concurrent workers for a gated plan unless R2P_ARM_PEAK_MIB is set to a measured gated peak: the documented default was measured without the model in the flight process, so it would admit workers whose real peak is unmeasured."""
     if plan.get(pairs.GATE_KEY) is None or workers <= 1:
         return
-    raw = os.environ.get(ARM_PEAK_MIB_KNOB)
-    print(f"check_gated_worker_peak workers={workers} {ARM_PEAK_MIB_KNOB}={raw!r} documented_default={ARM_PEAK_MIB_DEFAULT}", flush=True)
-    if raw is None or arm_peak_mib() == ARM_PEAK_MIB_DEFAULT:
-        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused for gated plan {plan.get('attempt_id')!r}: {ARM_PEAK_MIB_KNOB} detected {raw!r} against the documented ungated default {ARM_PEAK_MIB_DEFAULT}, which was measured without the segmentation model in the flight process; fly one worker, read run_receipt.json per_process_peak_mib, and set {ARM_PEAK_MIB_KNOB} to that measured gated peak before planning more workers")
+    # a plan records this deferred knob at its default when it is unset, and run adopts that value, so only a value other than the default counts as measured
+    peak = arm_peak_mib()
+    default = knobs.default_of(ARM_PEAK_MIB_KNOB)
+    print(f"check_gated_worker_peak workers={workers} {ARM_PEAK_MIB_KNOB}={peak} documented_default={default}", flush=True)
+    if peak == default:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused for gated plan {plan.get('attempt_id')!r}: {ARM_PEAK_MIB_KNOB} detected {peak} against the documented ungated default {default}, which was measured without the segmentation model in the flight process; fly one worker, read run_receipt.json per_process_peak_mib, and set {ARM_PEAK_MIB_KNOB} to that measured gated peak before planning more workers")
 
 
 def check_worker_budget(workers: int, budget_mib) -> dict:

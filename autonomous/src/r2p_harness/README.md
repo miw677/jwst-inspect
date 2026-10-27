@@ -76,7 +76,7 @@ Every limit is an environment variable read through `knobs.knob(name, default, c
 - **`R2P_SESSION_CLOSE_STALL_S`:** default 60, the stall window of the close command, sized with wide headroom over the close measured in Slurm job 11103, where the command returned at once and the launcher exited right after it.
 - **`R2P_LOG_TAIL_LINES`:** default 20, lines of `launcher.log` copied into receipt reasons on a nonzero exit and kept from a probe or close command's output.
 - **`R2P_KILL_GRACE_S`:** default 60, seconds between SIGTERM and SIGKILL once a stall is confirmed by the liveness probe, and again after SIGKILL before a process still present is recorded as unreaped rather than waited on.
-- **`R2P_DIVERGENCE_TOLERANCE`:** default 0.0; every same-configuration repeat we measured was byte-identical, so the null control requires exact equality.
+- **`R2P_DIVERGENCE_TOLERANCE`:** default 0.0; every same-configuration repeat we measured was byte-identical, so the null control requires exact equality. A gated plan's null control and causal trace judge the divergence at 0 whatever this knob says and report the knob's divergence beside it (D-jwei-046).
 - **`R2P_REPLAY_SOURCE_ARM`:** which arm run supplies replay frame records, default `rasterized`.
 - **`R2P_IMAGE_STATS`** default 1 (compute per-image mean intensity and saturated fraction); **`R2P_SATURATION_LEVEL`** default 250.
 - **`R2P_GPU_SAMPLE_S`** default 1; **`R2P_PROBE_SECONDS`** default 300; **`R2P_PROBE_WARMUP_S`** default 60.
@@ -134,7 +134,7 @@ Every limit is an environment variable read through `knobs.knob(name, default, c
   - **`R2P_GATE_STREAMS`** default `own`; `rasterized` or `path_traced` makes both arms act on that renderer's image, the same-stream nulls.
   - **`R2P_GATE_COUNTERFACTUAL`** default 1: also score the other renderer's image at the same frozen state, logged only.
   - **`R2P_GATE_DEVICE`** default `cuda`: the device the gate's model runs on inside the flight process.
-  - **`R2P_GATE_INSPECT_PHASE`** default `inspect`: the telemetry phase value of the captures theta is fitted on.
+  - **`R2P_GATE_INSPECT_PHASE`** default `inspect`: the telemetry phase value of the captures theta is fitted on, which F5's phase cross-check and `cli gate-report` `dwell_rates` also read.
   - **`R2P_GATE_BRIGHT_PT_RATIO`** default 1.25: the D6 bright-PathTracing ratio `cli gate-report` counts at each decision flip (section 12).
   - **`R2P_GATE_PROBLEMS_LISTED`** default 5: how many problems of one kind a gated check names before it only counts them.
   - The gate's mask PNG level and cuDNN mode are the shared `R2P_PERCEPTION_MASK_PNG_COMPRESS` and `R2P_PERCEPTION_CUDNN_DETERMINISTIC`, so the in-flight and the offline masks are made alike; set `R2P_ARM_PEAK_MIB` for a gated plan from a measured gated arm (section 12).

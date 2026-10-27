@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from r2p_harness import arms, base, cli, divergence, export, firewall, pairs, perception, perception_gate, streams, validate
+from r2p_harness import arms, base, cli, divergence, export, firewall, knobs, pairs, perception, perception_gate, streams, validate
 
 USER = getpass.getuser()
 SCRATCH_ROOT = Path(f"/data/scratch/{USER}/jwst_output/r2p_harness")
@@ -497,10 +497,12 @@ def test_gated_workers_need_a_measured_gated_peak(monkeypatch):
     monkeypatch.delenv(arms.ARM_PEAK_MIB_KNOB, raising=False)
     with pytest.raises(ValueError, match="measured without the segmentation model"):
         arms.check_gated_worker_peak(gated, 2)
-    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(arms.ARM_PEAK_MIB_DEFAULT))
+    default = knobs.default_of(arms.ARM_PEAK_MIB_KNOB)
+    # plan records the unset knob at its default and run adopts it, so the default is refused even when it is set
+    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(default))
     with pytest.raises(ValueError, match="measured without the segmentation model"):
         arms.check_gated_worker_peak(gated, 2)
-    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(arms.ARM_PEAK_MIB_DEFAULT + 1))
+    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(default + 1))
     arms.check_gated_worker_peak(gated, 2)
 
 
