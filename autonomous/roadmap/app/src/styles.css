@@ -57,10 +57,9 @@ h2 .live.ok{color:var(--accent);border-color:var(--accent-dim)}h2 .live.ok::befo
 .ssub{font-size:.8rem;color:var(--muted);margin-top:.5rem;font-variant-numeric:tabular-nums}
 .delta{display:inline-block;margin-top:.3rem;font-size:.78rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;background:var(--note-bg);color:var(--note)}
 .delta.up{color:var(--go);background:var(--go-bg)}.delta.down{color:var(--wait);background:var(--wait-bg)}.delta.ref{color:var(--muted)}
-details.fold{margin:.7rem 0}details.fold>summary{cursor:pointer;color:var(--accent);font-size:.92rem;list-style:none}
-details.fold>summary::before{content:"+ ";font-weight:700}details.fold[open]>summary::before{content:"− "}
-details.fold>summary::-webkit-details-marker{display:none}
-details.fold>ul,details.fold>ol{max-width:72ch;padding-left:1.3rem}
+.fold{margin:.7rem 0}.fold>.summary{cursor:pointer;color:var(--accent);font-size:.92rem;list-style:none;background:none;border:0;padding:0;font:inherit;font-size:.92rem;text-align:left}
+.fold>.summary::before{content:"+ ";font-weight:700}.fold.open>.summary::before{content:"− "}
+.fold .revealinner>ul,.fold .revealinner>ol{max-width:72ch;padding-left:1.3rem}
 .tablewrap{overflow-x:auto;margin:.8rem 0}
 table{border-collapse:collapse;width:100%;font-size:.92rem;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
@@ -231,8 +230,8 @@ a.dep:not(.chip){color:var(--click);text-decoration:underline;text-decoration-st
 .stepbtn .t{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--click) 35%,transparent);text-underline-offset:3px}
 .stepbtn:hover .t{text-decoration-color:var(--click)}
 li.dot button:hover .d{border-color:var(--click)}
-details.fold>summary{color:var(--click);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--click) 40%,transparent);text-underline-offset:3px}
-details.fold>summary:hover{text-decoration-color:var(--click)}
+.fold>.summary{color:var(--click);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--click) 40%,transparent);text-underline-offset:3px}
+.fold>.summary:hover{text-decoration-color:var(--click)}
 .linkbtn{font:inherit;background:none;border:0;padding:0;color:var(--click);text-decoration:underline;cursor:pointer}
 .clicky{font:inherit;font-size:.84rem;padding:.3rem .75rem;border-radius:999px;background:var(--card);cursor:pointer;border:1px solid}
 button:focus-visible,a:focus-visible,[role=button]:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--click);outline-offset:2px}
@@ -600,3 +599,12 @@ svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
 /* the priority mark */
 .badge.next{color:var(--fg);background:transparent;border:1px solid var(--fg)}
 .badge.next::before{content:"→ "}
+
+/* ---- slides: a body that opens with a height transition (grid rows, no measuring) ---- */
+.reveal{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1),opacity .3s ease;opacity:0}
+.reveal.open{grid-template-rows:1fr;opacity:1}
+.reveal>.revealinner{min-width:0;min-height:0;overflow:hidden}
+.reveal.open>.revealinner{overflow:visible}
+.callout.decide .reveal .commit:first-child{margin-top:.6rem}
+.notepara p{margin:.5rem 0;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.reveal{transition:none}}

@@ -62,17 +62,19 @@ export function ProblemRail({ problem, notes }: { problem: Roadmap["problem"]; n
           const paras: Token[][] = lead ? [first.slice(1), ...between.slice(1)] : between;
           const toggle = needOpen ? "Hide the reasons and the questions" : `Show the reasons${qs ? ` and the ${qs.length} questions` : ""}${answered > 0 ? ` (${answered} of ${qs!.length} answered)` : ""}`;
           return (<div className={`callout decide${needOpen ? "" : " folded"}`} key={i}><span className="clabel">{b.label}</span><div className="ctext"><Inline tokens={b.tokens} />
-            {lead && <p className="commit lead"><Inline tokens={[lead]} />{needOpen && <Inline tokens={paras[0]} />}</p>}
-            {needOpen && paras.map((tk, k) => (lead && k === 0) || tk.length === 0 ? null : <p className="commit" key={k}><Inline tokens={tk} /></p>)}
+            {lead && <p className="commit lead"><Inline tokens={[lead]} /></p>}
             <div className="needtoggle"><button type="button" className="clicky" aria-expanded={needOpen} onClick={() => setNeedOpen(!needOpen)}>{toggle}</button></div>
-            {needOpen && qs && <ol className="cq">{qs.map((q, k) => (
+            <div className={`reveal${needOpen ? " open" : ""}`} aria-hidden={!needOpen} {...({ inert: needOpen ? undefined : "" } as object)}><div className="revealinner">
+            {paras.map((tk, k) => tk.length === 0 ? null : <p className="commit" key={k}><Inline tokens={tk} /></p>)}
+            {qs && <ol className="cq">{qs.map((q, k) => (
               <li key={k}><div className="qtext"><Inline tokens={q.tokens} /></div>
                 <div className={`yn${choices(plainQ(k)).length > 2 ? " wide" : ""}`} role="group" aria-label={`Your answer to question ${k + 1}`}>
                   {choices(plainQ(k)).map(([v, label]) => (
                     <button type="button" key={v} aria-pressed={answers[k] === v} onClick={() => answer(k, v)}>{label}</button>))}
                 </div></li>))}</ol>}
-            {needOpen && qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
+            {qs && answered > 0 && (<div className="ynfoot"><span className="small">Your answers stay on this device.</span>
               <button type="button" className="clicky" onClick={() => copyText(qs.map((_, k) => { const a = answers[k]; const label = choices(plainQ(k)).find(([v]) => v === a)?.[1]; return `Q${k + 1} (${plainQ(k).slice(0, 60).trim()}…): ${label ? label.toLowerCase() : "no answer"}`; }).join("\n")).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy my answers for the group chat"}</button></div>)}
+            </div></div>
           </div></div>);
         }
         return <Blocks key={i} blocks={[b]} />; })}

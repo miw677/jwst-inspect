@@ -18,6 +18,7 @@ import { Fold } from "./components/Fold";
 import { ExchangeLanes } from "./components/ExchangeLanes";
 import { Questions } from "./components/Questions";
 import { StageSummary } from "./components/StageSummary";
+import { StagesHint } from "./components/StagesHint";
 import { LoopSteps } from "./components/LoopSteps";
 import { SectionHead } from "./components/SectionHead";
 import { Brains } from "./components/Brains";
@@ -82,7 +83,7 @@ export default function App() {
         </section>
         <section id="stages">
         <SectionHead n="04">What is done, what is left, what you can pick up</SectionHead>
-        <p className="flowhint">Five stages from solid ground to closing; the lit one is where we are. Each stage opens with what we have and what is missing, then its cards. A card marked <span className="badge go">pickable today</span> is work nobody owns yet: open it, read the evidence, and claim it by assigning yourself to its issue on the board. Use the chips to see only what is pickable, blocked, done, or involves another group.</p>
+        <StagesHint />
         <StageSummary stages={rm.stages} />
         <Flow stages={rm.stages} current={current} selected={stageShown} showAll={showAll} onSelect={showStage} />
         <Toolbar filters={filters} onChange={setFilters} showAll={showAll} onShowAll={() => setShowAll(!showAll)} shown={visibleList.length} total={allCards.length} />

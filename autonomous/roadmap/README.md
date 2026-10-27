@@ -40,3 +40,8 @@ After the first pipeline on `roadmap`, a Maintainer sets Settings → Pages → 
 
 - Group 2's recommended checkpoint: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/` (`model_card.md`, `release.json`).
 - Their scoring of that checkpoint on 1,100 RT/PT capture pairs flown with our CLI: `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/` (frames resized to 1920×1080) and `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/` (1920×1600). The captures themselves: `/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/`.
+
+## Words conventions added on 2026-10-26
+
+- A piece labelled `*In short:*` at the top of a section, or a labelled piece whose label ends with `, in short` (for example `*Why the brain matters for R2P, in short:*`), is the one-line lead shown on the page; the full paragraph with the plain label stays in the file and opens behind the ⓘ next to the lead.
+- A card heading state that starts with `done <date>` clears the card (stamp, struck title, one line with the evidence path, moved to the end of its stage); `next up` is the priority mark for the Option B-first set.

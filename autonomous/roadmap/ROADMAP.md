@@ -117,6 +117,8 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 
 ## Which brain flies the missions
 
+*In short:* Every mission needs a brain: three drivers, one car.
+
 Every mission needs a brain: the policy that looks at what the robot knows and picks the next move. The renderers, Group 2's model and the R2P harness are about what the brain sees and how we measure it. The brain itself is a separate dial on steps 1, 4 and 5 of the loop. Three drivers, one car.
 
 *Scripted:* hand-written rules: survey directionally, visit the eight components, keep the standoff, abort on a fault. The driver who follows a written route. Measured on 100 seeds by the gate (`autonomous/controllers/scripted_controller.py`); it is the floor every other brain is judged against. State: working; reproduced on the final head on 2026-10-20, the baseline of record.
@@ -125,7 +127,9 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 
 *PPO:* a student that learned by trial and error: fly, get scored on coverage and safety, adjust, repeat (`autonomous/ppo/campaign.py`). Its purpose is to beat the floor, or to handle what rules cannot, like choosing where to look next. Its decisions already take image-derived inputs from its own recogniser, which makes it the first brain the renderer can affect; image-estimated position is its announced next step. State: first end-to-end report 2026-10-20; on the fork, not on main; code push announced, card 1.2.
 
-*Why the brain matters for R2P:* The R2P pilot flies the same missions twice, once under each renderer, and compares what the robot did. If the brain reads the simulator's true numbers, the picture never reaches it, so changing the renderer cannot change anything it does: the gap is zero by construction. Only a brain that takes something from the picture can be affected by the renderer. Our PPO already does, through its own recogniser; Group 2's masks or an estimated position would do the same for any brain through the adapter. That is why the Stage 2 decision comes before the pilot: it decides which Group 2 route we wire first, and how soon the pilot measures navigation with more than our own PPO.
+*Why the brain matters for R2P, in short:* The renderer can only change what a brain that reads the picture does.
+
+*Why the brain matters for R2P:* The R2P pilot flies the same missions twice, once under each renderer, and compares what the robot did. If the brain reads the simulator's true numbers, the picture never reaches it, so changing the renderer cannot change anything it does: the gap is zero by construction. Only a brain that takes something from the picture can be affected by the renderer. Our PPO already does, through its own recogniser; Group 2's masks or an estimated position would do the same for any brain through the adapter. That is why the step after Option B (card 2.1) comes before the pilot's closed loop: it decides which route we wire behind the socket, and how soon the pilot measures navigation with more than our own PPO.
 
 ---
 
