@@ -721,12 +721,14 @@ def test_source_export_needs_exit_after_flight_and_a_usable_capture_before_the_a
 
 
 def test_unified_cli_hides_and_refuses_the_collection_flags():
-    """The collection flags stay launcher-only: run_cli neither lists nor forwards them."""
+    """The collection and perception-gate flags stay launcher-only: run_cli neither lists nor forwards them."""
     from interface import cli_runtime
 
     help_text = cli_runtime.build_parser().format_help()
     assert "--exit-after-flight" not in help_text and "--group2-source-export" not in help_text
-    for option in ({"exit_after_flight": True}, {"group2_source_export": "export"}):
+    assert "--perception-gate" not in help_text and "--perception-stream" not in help_text
+    for option in ({"exit_after_flight": True}, {"group2_source_export": "export"},
+                   {"perception_gate": "spec.json"}, {"perception_stream": "realtime"}):
         with pytest.raises(ValueError, match="Native diagnostics use run_autonomous"):
             cli_runtime.flight_config({"controller": "scripted", **option}, {})
 
