@@ -82,6 +82,15 @@ Sources: `/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/release.
 6. **Two scorings of the same frames.** Group 2 scored the 1,100 frames once squeezed to 1920×1080, and once at 1920×1600, which keeps our picture's shape better (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md`).
 7. **Does the resize matter?** The results differed by 0.01 at most. The resize method does not change the story. Both scorings are in the readings table under the score cards; the cards show the newer one.
 
+*Our fine-tuned DeepLabV3+:*
+
+1. **What it is.** The same kind of model as Group 2's, a DeepLabV3+, trained further on pictures from our own flights with the simulator's answers attached, by the benchmark package now on main (`G2_benchmark/README.md`). Group 2's DeepLabV3 never saw our route; this one did.
+2. **What the number says.** 0.86 on the fast render and 0.85 on the path-traced render, over the same 1,100 captures as the two middle tiles, core components only (mirror, sunshield, bus). Scored by the same package, Group 2's recommended checkpoint reads 0.36 and 0.39 on these pictures.
+3. **Why it is not the whole story.** It was scored on the route it trained on. The fairer number is the unseen-view subset, 537 captures at least 2 m or 10 degrees away from every training view: 0.88 fast, 0.87 path-traced. On its own held-out test split it reaches 0.91.
+4. **Where it is still weak.** Mirror 0.97 and sunshield 0.92 are solid; bus 0.69, structure 0.54 and the foil blanket (MLI) 0.64 lag. Over all eight component classes the average is 0.75 fast and 0.74 path-traced.
+5. **Where the numbers live.** The team-readable comparison table `/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv`, dated 2026-10-24; the page keeps a copy of it in its own data folder, which the readings table under the tiles also reads.
+6. **What it means for the plan.** It is our candidate eyes for Option B along the flight path, next to Group 2's checkpoint, and it is evidence that our pictures with the answers attached are exactly what eyes need to learn our views. That is the loop working: pictures out, better eyes back.
+
 ## Seeing the gap
 
 *Headline:* Our flight views are new to Group 2's DeepLabV3 recogniser, and it shows: its core score on them is about half of its score on its own test images (0.35 against 0.84), and the spacecraft bus, the box on the sun-facing hot side, is missed entirely. Any model shown views it was never trained on drops like this. The number is the size of the gap we now have to close, not a verdict on the recogniser.

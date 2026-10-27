@@ -26,7 +26,7 @@ function CountUp({ value }: { value: number }) {
 export function Scoreboard({ scores, readAt, error, notes }: { scores: Scores; readAt: Date | null; error: boolean; notes: Block[] }) {
   const latest = scores.latest; const prev = scores.previous;
   const [note, setNote] = useState<string | null>(null);
-  const noteTitle: Record<string, string> = { test: "Their test images", rt: "How our frames were scored", pt: "How our frames were scored" };
+  const noteTitle: Record<string, string> = { test: "Their test images", rt: "How our frames were scored", pt: "How our frames were scored", ft: "Our fine-tuned DeepLabV3+" };
   if (!latest) return <p className="small">No scoring record yet.</p>;
   const delta = (cur: number, key: "rt" | "pt") => {
     if (!prev) return null;
