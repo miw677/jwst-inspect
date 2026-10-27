@@ -1,12 +1,15 @@
 """Render profiles and the path-traced wait of the Group 2 capture, resolved without a running Kit.
 
-`legacy` writes exactly the settings the capture wrote before profiles existed. `production_v1` adds Group 1's
-G1-27 production candidate (firefly filter off, OptiX denoiser on, 128 samples per pixel) and the calibrated exposure
-and tonemap of the scene's active lighting preset, read at run time from Group 1's published exposure record, whose
-bytes we hold to its version manifest. Every value a profile writes is read back and a difference is refused.
-The path-traced wait is either the original three frame notifications (`frames`) or those frames followed by a wait
-until the sensor viewport reports that accumulation reached totalSpp (`converged`), bounded by a stall window.
-pxr is imported inside the functions that read a stage, so run_config can import this module without Isaac.
+`legacy` writes exactly the settings the capture wrote before profiles existed. `production_v1` adds the three
+switches Group 1's G1-27 owner settled on 2026-10-21 (firefly filter off, OptiX denoiser on, 128 samples per pixel),
+the candidate's auto exposure off, and the tonemap and exposure of the scene's active lighting preset from the
+per-preset calibration published with JWST scene v3, which Group 1 still lists as open (evaluation_exposure). It
+renders only a stage that composes the published JWST v3 root, identified by its bytes against the same version
+manifest that holds the exposure record, so another target never renders at JWST's exposure. Every value a profile
+writes is read back and a difference is refused. The path-traced wait is either the original three frame
+notifications (`frames`) or those frames followed by a wait until the sensor viewport reports that accumulation
+reached totalSpp (`converged`), bounded by a stall window. pxr is imported inside the functions that read a stage, so
+run_config can import this module without Isaac.
 """
 
 from __future__ import annotations
@@ -37,8 +40,9 @@ PT_WAIT_STALL_S_RANGE = (1.0, 3600.0)
 # Relative tolerance of a float read-back; JWST_RENDER_PROFILE_READBACK_RTOL overrides it.
 READBACK_RTOL_DEFAULT = 1e-6
 
-# omni.kit.hydra_texture 1.6.0 get_frame_info documents 'progression' as the samples accumulated in the delivered frame;
-# omni.kit.viewport.window 109.0.2 stats/__init__.py:357 shows it as "PathTracing: <progression>/<totalSpp> spp".
+# omni.kit.hydra_texture 1.6.0 _hydra_texture.pyi types get_frame_info()['progression'] as uint without describing it;
+# its meaning, the samples accumulated in the delivered frame, rests on omni.kit.viewport.window 109.0.2
+# stats/__init__.py:357, which shows it under PathTracing as "<progression>/<totalSpp> spp".
 PROGRESSION_KEY = "progression"
 TOTAL_SPP_SETTING = "/rtx/pathtracing/totalSpp"
 CLAMP_SPP_SETTING = "/rtx/pathtracing/clampSpp"
@@ -47,8 +51,9 @@ CLAMP_SPP_SETTING = "/rtx/pathtracing/clampSpp"
 # ========================================================================================================
 # PRODUCTION_V1: GROUP 1'S G1-27 CANDIDATE AND THE PUBLISHED EXPOSURE RECORD IT READS
 # ========================================================================================================
-# Settled by the G1-27 owner on 2026-10-21 (/data/groups/digital_twin/config/render/production_settings_v1.yaml,
-# settled_decisions; docs/handoffs/notices/g1_21_fidelity_and_use_limits_notice.md section 4).
+# production_settings_v1.yaml settled_decisions: firefly filter, denoiser and sample count, by the G1-27 owner on
+# 2026-10-21; its renderer.tone_mapping gives histogram false; its open_items keep evaluation_exposure open, as section 4
+# of the G1-21 notice does, so the per-preset exposure below is the v3 release's calibration, not a settled value.
 PRODUCTION_V1_SOURCES = (
     "/data/groups/digital_twin/config/render/production_settings_v1.yaml",
     "/data/groups/digital_twin/docs/handoffs/notices/g1_21_fidelity_and_use_limits_notice.md",
@@ -78,6 +83,13 @@ EXPOSURE_FILE = "lighting_exposure_v1.json"
 EXPOSURE_MANIFEST = "PUBLICATION_MANIFEST.csv"
 EXPOSURE_MANIFEST_SHA256 = "24140f732b1d00246b3c2fb7c8c09f7d320b0d21d88c580bac9c07a0c783cd97"
 EXPOSURE_SCHEMA = "lighting_exposure_v1"
+# The release's root, which the composed stage must use with its manifest bytes (Roman v3 ships a byte-identical lighting
+# layer with another calibration, so the lighting layer alone cannot name the target).
+EXPOSURE_SCENE_ROOT = "jwst_inspect_scene_v3.usda"
+# Run-config scene a profile renders: production_v1 needs the Group 1 source with a JWST composition (mode "jwst" or a
+# "jwst_<variant>" wrapper); the stage check in resolve_render_profile is the authority, this only refuses a launch early.
+PROFILE_SCENE_SOURCE = "group1"
+PROFILE_TARGETS = {PRODUCTION_V1: "jwst"}
 
 # The lighting preset is the Environment prim's lighting variant (v3 layers/lighting_presets_v1.usda).
 ENVIRONMENT_CHILD = "Environment"
@@ -109,6 +121,16 @@ def validate_capture_fields(capture: dict) -> None:
         raise ValueError(f"capture.render_profile={PRODUCTION_V1!r} renders at {PRODUCTION_V1_SPP} samples per pixel (G1-27), detected capture.pt_spp={capture.get('pt_spp')!r}")
 
 
+def validate_profile_scene(render_profile, scene, group1_scene_mode) -> None:
+    """Refuse a non-legacy profile unless the run-config scene is a composition of the target its exposure was calibrated for."""
+    target = PROFILE_TARGETS.get(render_profile)
+    if render_profile == LEGACY or target is None:
+        return
+    mode = group1_scene_mode if isinstance(group1_scene_mode, str) else ""
+    if scene != PROFILE_SCENE_SOURCE or not (mode == target or mode.startswith(f"{target}_")):
+        raise ValueError(f"capture.render_profile={render_profile!r} renders at the exposure calibrated for the {target} scene v3 release, so it needs scene {PROFILE_SCENE_SOURCE!r} with group1_scene_mode {target!r} or '{target}_<variant>', detected scene={scene!r} group1_scene_mode={group1_scene_mode!r}")
+
+
 def readback_rtol() -> float:
     """Return the float read-back tolerance named by JWST_RENDER_PROFILE_READBACK_RTOL, refusing a bad value."""
     text = os.environ.get("JWST_RENDER_PROFILE_READBACK_RTOL", "").strip()
@@ -121,29 +143,65 @@ def readback_rtol() -> float:
 # ========================================================================================================
 # THE PUBLISHED EXPOSURE RECORD, HELD TO ITS VERSION MANIFEST
 # ========================================================================================================
-def load_exposure_record(version_dir=EXPOSURE_VERSION_DIR, *, manifest_sha256=EXPOSURE_MANIFEST_SHA256) -> dict:
-    """Read the exposure record of a published scene version after holding the manifest and the file to their digests."""
+def pinned_manifest(version_dir=EXPOSURE_VERSION_DIR, *, manifest_sha256=EXPOSURE_MANIFEST_SHA256) -> dict:
+    """Read a published version's manifest after holding its bytes to the pinned digest, returning its path, digest and rows."""
     root = Path(version_dir)
     manifest_path = root / EXPOSURE_MANIFEST
     manifest_bytes = manifest_path.read_bytes()
     detected = hashlib.sha256(manifest_bytes).hexdigest()
     if detected != manifest_sha256:
         raise RenderProfileError(f"{manifest_path} sha256 {detected} differs from the pinned {manifest_sha256}")
-    rows = [row for row in csv.DictReader(io.StringIO(manifest_bytes.decode("utf-8"))) if row.get("path") == EXPOSURE_FILE]
+    rows = list(csv.DictReader(io.StringIO(manifest_bytes.decode("utf-8"))))
+    return {"root": root, "path": manifest_path, "sha256": detected, "rows": rows}
+
+
+def manifest_row(manifest: dict, name: str) -> dict:
+    """Return the one row a pinned manifest lists for NAME, refusing none or several."""
+    rows = [row for row in manifest["rows"] if row.get("path") == name]
     if len(rows) != 1:
-        raise RenderProfileError(f"{manifest_path} lists {EXPOSURE_FILE} {len(rows)} times; expected exactly once")
-    path = root / EXPOSURE_FILE
-    data = path.read_bytes()
+        raise RenderProfileError(f"{manifest['path']} lists {name} {len(rows)} times; expected exactly once")
+    return rows[0]
+
+
+def held_file(path: Path, row: dict) -> tuple[bytes, str]:
+    """Read PATH and refuse it unless its byte count and sha256 equal its manifest ROW; return the bytes and digest."""
+    data = Path(path).read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
-    if sha256 != rows[0]["sha256"] or str(len(data)) != rows[0]["bytes"]:
-        raise RenderProfileError(f"{path} holds {len(data)} bytes sha256 {sha256}; its manifest row lists {rows[0]['bytes']} bytes sha256 {rows[0]['sha256']}")
+    if sha256 != row["sha256"] or str(len(data)) != row["bytes"]:
+        raise RenderProfileError(f"{path} holds {len(data)} bytes sha256 {sha256}; its manifest row lists {row['bytes']} bytes sha256 {row['sha256']}")
+    return data, sha256
+
+
+def load_exposure_record(version_dir=EXPOSURE_VERSION_DIR, *, manifest_sha256=EXPOSURE_MANIFEST_SHA256, manifest=None) -> dict:
+    """Read the exposure record of a published scene version after holding the manifest and the file to their digests."""
+    manifest = manifest or pinned_manifest(version_dir, manifest_sha256=manifest_sha256)
+    path = Path(version_dir) / EXPOSURE_FILE
+    data, sha256 = held_file(path, manifest_row(manifest, EXPOSURE_FILE))
     document = json.loads(data.decode("utf-8"))
     if document.get("schema") != EXPOSURE_SCHEMA or not isinstance(document.get("presets"), dict):
         raise RenderProfileError(f"{path} declares schema {document.get('schema')!r} with presets {type(document.get('presets')).__name__}; expected {EXPOSURE_SCHEMA} with a presets object")
-    provenance = {"path": path.as_posix(), "bytes": len(data), "sha256": sha256, "manifest_path": manifest_path.as_posix(),
-                  "manifest_sha256": detected, "schema": document["schema"], "run_id": document.get("run_id")}
-    print(f"render_profile exposure_record path={path} bytes={len(data)} sha256={sha256[:16]} manifest_sha256={detected[:16]} presets={sorted(document['presets'])} run_id={document.get('run_id')}", flush=True)
+    provenance = {"path": path.as_posix(), "bytes": len(data), "sha256": sha256, "manifest_path": manifest["path"].as_posix(),
+                  "manifest_sha256": manifest["sha256"], "schema": document["schema"], "run_id": document.get("run_id")}
+    print(f"render_profile exposure_record path={path} bytes={len(data)} sha256={sha256[:16]} manifest_sha256={manifest['sha256'][:16]} presets={sorted(document['presets'])} run_id={document.get('run_id')}", flush=True)
     return {"document": document, "provenance": provenance}
+
+
+def published_scene_root(stage, manifest: dict) -> dict:
+    """Find the one layer of STAGE named EXPOSURE_SCENE_ROOT and hold its bytes to MANIFEST, so the rendered target is that release."""
+    row = manifest_row(manifest, EXPOSURE_SCENE_ROOT)
+    used = [layer for layer in stage.GetUsedLayers() if layer.realPath]
+    candidates = sorted({os.path.realpath(layer.realPath) for layer in used if Path(layer.realPath).name == EXPOSURE_SCENE_ROOT})
+    if not candidates:
+        names = sorted({Path(layer.realPath).name for layer in used})
+        raise RenderProfileError(f"the composed stage uses no layer named {EXPOSURE_SCENE_ROOT}; the exposure record of {manifest['root']} calibrates that release only, so another target would render at its exposure (stage layers {names[:12]})")
+    if len(candidates) > 1:
+        raise RenderProfileError(f"the composed stage uses {len(candidates)} layers named {EXPOSURE_SCENE_ROOT} ({candidates}); expected the one published root")
+    path = Path(candidates[0])
+    _data, sha256 = held_file(path, row)
+    record = {"path": path.as_posix(), "bytes": int(row["bytes"]), "sha256": sha256, "manifest_row": EXPOSURE_SCENE_ROOT,
+              "version_dir": path.parent.as_posix()}
+    print(f"render_profile scene_root path={path} bytes={row['bytes']} sha256={sha256[:16]} manifest={manifest['path']}", flush=True)
+    return record
 
 
 def exposure_items(document: dict, preset: str) -> tuple:
@@ -174,12 +232,14 @@ def exposure_items(document: dict, preset: str) -> tuple:
 # ========================================================================================================
 # THE ACTIVE LIGHTING PRESET OF THE COMPOSED STAGE
 # ========================================================================================================
-def lighting_preset(stage, environment_path: str, *, wrapper_paths=()) -> dict:
-    """Read the active lighting preset under ENVIRONMENT_PATH and refuse lights a composition wrapper authored or altered.
+def lighting_preset(stage, environment_path: str, *, wrapper_paths=(), published_dir=None) -> dict:
+    """Read the active lighting preset under ENVIRONMENT_PATH and refuse lights under the scene mount that a wrapper altered.
 
-    Opinions on the Environment subtree must come from the published scene's layers: an anonymous layer (a bound
-    wrapper), the stage root or session layer, or a WRAPPER_PATHS file may only select the lighting variant on the
-    Environment prim itself. This refuses Group 3's L0 lighting (an altered Sun plus six fills) for production_v1.
+    Every prim of the Environment subtree, inactive ones included, must take its opinions from the published scene's
+    layers, inside PUBLISHED_DIR when given: an anonymous layer (a bound wrapper), the stage root or session layer, or
+    a WRAPPER_PATHS file may only select the lighting variant on the Environment prim itself. Every other light under
+    the scene mount (ENVIRONMENT_PATH's parent) must carry no opinion from those layers either. This refuses Group 3's
+    L0 lighting (an altered Sun plus six fills) for production_v1. Lights outside the mount are recorded, not judged.
     """
     from pxr import Usd, UsdLux
 
@@ -196,23 +256,46 @@ def lighting_preset(stage, environment_path: str, *, wrapper_paths=()) -> dict:
         raise RenderProfileError(f"{environment_path} selects lighting variant {selection!r} but its {LIGHTING_PRESET_ATTRIBUTE} reads {preset!r}")
     excluded = {stage.GetRootLayer().identifier, stage.GetSessionLayer().identifier}
     wrappers = {os.path.realpath(str(path)) for path in wrapper_paths if path}
+    published = os.path.realpath(str(published_dir)) if published_dir else None
+
+    def composing(layer) -> bool:
+        """Say whether LAYER belongs to the composition rather than to the published scene."""
+        return layer.anonymous or layer.identifier in excluded or bool(layer.realPath and os.path.realpath(layer.realPath) in wrappers)
+
     foreign, layers = [], set()
-    for node in Usd.PrimRange(prim):
+    # PrimAllPrimsPredicate: a wrapper that deactivates the Sun or the StarDome must be seen, not skipped
+    for node in Usd.PrimRange(prim, Usd.PrimAllPrimsPredicate):
         for spec in node.GetPrimStack():
             layer = spec.layer
-            outside = layer.anonymous or layer.identifier in excluded or (layer.realPath and os.path.realpath(layer.realPath) in wrappers)
-            if not outside:
-                layers.add(layer.realPath or layer.identifier)
+            if not composing(layer):
+                real = os.path.realpath(layer.realPath) if layer.realPath else layer.identifier
+                if published and not _inside(published, real):
+                    foreign.append(f"{node.GetPath()} from {layer.identifier} outside the published version {published}")
+                layers.add(real)
                 continue
             if node == prim and not spec.properties and not spec.nameChildren and set(spec.ListInfoKeys()) <= SELECTION_ONLY_INFO:
                 continue
             foreign.append(f"{node.GetPath()} from {layer.identifier}")
+    lights, mount_lights, other_lights = [], [], []
+    mount = environment_path.rsplit("/", 1)[0] or "/"
+    environment_prefix, mount_prefix = f"{environment_path}/", f"{mount.rstrip('/')}/"
+    for node in stage.Traverse(Usd.PrimAllPrimsPredicate):
+        if not node.HasAPI(UsdLux.LightAPI):
+            continue
+        path = str(node.GetPath())
+        if path.startswith(environment_prefix):
+            lights.append(path)
+        elif path.startswith(mount_prefix):
+            mount_lights.append({"path": path, "active": bool(node.IsActive())})
+            foreign.extend(f"{path} from {spec.layer.identifier}" for spec in node.GetPrimStack() if composing(spec.layer))
+        else:
+            other_lights.append({"path": path, "active": bool(node.IsActive())})
     if foreign:
-        raise RenderProfileError(f"the lighting under {environment_path} carries opinions outside the published scene ({len(foreign)}: {foreign[:8]}); preset {preset!r} is not the lighting being rendered")
-    lights = [str(node.GetPath()) for node in Usd.PrimRange(prim) if node.HasAPI(UsdLux.LightAPI)]
-    print(f"render_profile lighting preset={preset} environment={environment_path} lights={lights} layers={len(layers)}", flush=True)
+        raise RenderProfileError(f"the lighting under {mount} carries opinions outside the published scene ({len(foreign)}: {foreign[:8]}); preset {preset!r} is not the lighting being rendered")
+    print(f"render_profile lighting preset={preset} environment={environment_path} lights={lights} mount_lights={[entry['path'] for entry in mount_lights]} lights_outside_mount={[entry['path'] for entry in other_lights]} layers={len(layers)} published_dir={published or 'unchecked'}", flush=True)
     return {"preset": preset, "variant_selection": selection, "environment_prim": environment_path,
-            "preset_attribute": LIGHTING_PRESET_ATTRIBUTE, "lights": lights}
+            "preset_attribute": LIGHTING_PRESET_ATTRIBUTE, "lights": lights, "mount_lights": mount_lights,
+            "lights_outside_mount": other_lights}
 
 
 # ========================================================================================================
@@ -256,7 +339,11 @@ def held_matches(held, declared, rtol: float) -> bool:
 
 def resolve_render_profile(name: str, *, stage=None, environment_path: str = "", wrapper_paths=(), pt_spp=None,
                            version_dir=EXPOSURE_VERSION_DIR, manifest_sha256=EXPOSURE_MANIFEST_SHA256):
-    """Return None for legacy, or the resolved production_v1 profile for the stage's active lighting preset."""
+    """Return None for legacy, or the resolved production_v1 profile for the stage's active lighting preset.
+
+    The stage must use the release root the exposure record calibrates (by its manifest bytes), and the lighting
+    under the Environment prim must come from that release's own folder, so another target is refused.
+    """
     if name == LEGACY:
         return None
     if name != PRODUCTION_V1:
@@ -265,14 +352,16 @@ def resolve_render_profile(name: str, *, stage=None, environment_path: str = "",
         raise RenderProfileError(f"{PRODUCTION_V1} renders at {PRODUCTION_V1_SPP} samples per pixel, detected pt_spp={pt_spp!r}")
     if stage is None:
         raise RenderProfileError(f"{PRODUCTION_V1} reads the lighting preset from the composed stage; no stage was given")
-    lighting = lighting_preset(stage, environment_path, wrapper_paths=wrapper_paths)
-    record = load_exposure_record(version_dir, manifest_sha256=manifest_sha256)
+    manifest = pinned_manifest(version_dir, manifest_sha256=manifest_sha256)
+    scene_root = published_scene_root(stage, manifest)
+    lighting = lighting_preset(stage, environment_path, wrapper_paths=wrapper_paths, published_dir=scene_root["version_dir"])
+    record = load_exposure_record(version_dir, manifest_sha256=manifest_sha256, manifest=manifest)
     exposure = exposure_items(record["document"], lighting["preset"])
     shared = (*exposure, *PRODUCTION_V1_SHARED)
     items = {"realtime": shared, "pathtraced": (*shared, *PRODUCTION_V1_PATHTRACED)}
     provenance = {
         "profile": PRODUCTION_V1, "sources": list(PRODUCTION_V1_SOURCES), "samples_per_pixel": PRODUCTION_V1_SPP,
-        "lighting": lighting, "exposure_record": {**record["provenance"], "preset": lighting["preset"],
+        "scene_root": scene_root, "lighting": lighting, "exposure_record": {**record["provenance"], "preset": lighting["preset"],
                                                   "preset_fields": {name: _json_value(dict(exposure)[path]) for name, path, _kind in EXPOSURE_FIELDS}},
         "declared": {renderer: {path: _json_value(value) for path, value in pairs} for renderer, pairs in items.items()},
     }
@@ -288,6 +377,14 @@ def frame_progression(info):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return int(value)
+
+
+def _inside(directory: str, path: str) -> bool:
+    """Say whether the absolute PATH lies inside the absolute DIRECTORY; a non-file identifier never does."""
+    try:
+        return os.path.commonpath([directory, path]) == directory
+    except ValueError:
+        return False
 
 
 def _json_value(value):

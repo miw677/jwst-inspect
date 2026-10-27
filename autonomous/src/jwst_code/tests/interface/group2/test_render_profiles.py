@@ -1,8 +1,9 @@
 """Tests corresponding to interface/group2/render_profiles.py.
 
-The exposure record and the lighting layer are Group 1's published JWST v3 files, read in place; the stages are
-composed with the installed pxr exactly as a flight mounts a wrapper, and Group 3's own L0 wrapper text is the case
-production_v1 must refuse.
+The exposure record and the lighting layer are Group 1's published JWST v3 files, read in place or copied byte for
+byte into a release folder whose root carries the v3 root's name; the stages are composed with the installed pxr
+exactly as a flight mounts a wrapper, and Group 3's own L0 wrapper text and Roman v3's published lighting layer are
+the cases production_v1 must refuse.
 """
 
 import hashlib
@@ -19,6 +20,8 @@ from tests.helpers import Settings
 
 V3 = rp.EXPOSURE_VERSION_DIR
 LIGHTING_LAYER = V3 / "layers" / "lighting_presets_v1.usda"
+ROMAN_V3 = V3.parents[2] / "roman_inspect_scene" / "versions" / "v3"
+ROOT_TEXT = '#usda 1.0\n(\n    defaultPrim = "World"\n    subLayers = [\n        @%s@\n    ]\n)\n'
 JWST_WRAPPER = Path(__file__).resolve().parents[3] / "interface" / "group1" / "group1_scene" / "jwst_scene.usda"
 MOUNT = "/World/envs/env_0"
 ENVIRONMENT = f"{MOUNT}/{rp.ENVIRONMENT_CHILD}"
@@ -48,12 +51,33 @@ def l0_environment_block() -> str:
     return block.strip()
 
 
-def compose(tmp_path, body: str, *, as_file=False):
-    """Mount a wrapper holding BODY over a published root that sublayers the real v3 lighting layer."""
+def sha256(path: Path) -> str:
+    """Return the sha256 of a file's bytes."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def release(tmp_path, name="release", *, lighting=None) -> tuple[Path, str]:
+    """Lay out a release folder: a root named as v3's that sublayers its own copy of the v3 lighting layer (or LIGHTING
+    by absolute path), the real exposure record, and a manifest of the three; return the folder and the manifest digest."""
+    folder = tmp_path / name
+    (folder / "layers").mkdir(parents=True)
+    shutil.copyfile(LIGHTING_LAYER, folder / "layers" / LIGHTING_LAYER.name)
+    shutil.copyfile(V3 / rp.EXPOSURE_FILE, folder / rp.EXPOSURE_FILE)
+    sublayer = Path(lighting).as_posix() if lighting else f"./layers/{LIGHTING_LAYER.name}"
+    (folder / rp.EXPOSURE_SCENE_ROOT).write_text(ROOT_TEXT % sublayer, encoding="utf-8")
+    listed = (rp.EXPOSURE_SCENE_ROOT, f"layers/{LIGHTING_LAYER.name}", rp.EXPOSURE_FILE)
+    text = "path,bytes,sha256\n" + "".join(f"{item},{(folder / item).stat().st_size},{sha256(folder / item)}\n" for item in listed)
+    (folder / rp.EXPOSURE_MANIFEST).write_text(text, encoding="utf-8")
+    return folder, hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def compose(tmp_path, body: str, *, as_file=False, root=None):
+    """Mount a wrapper holding BODY over ROOT, by default a published root that sublayers the real v3 lighting layer."""
     from pxr import Sdf, Usd
 
-    root = tmp_path / "published_root.usda"
-    root.write_text(f'#usda 1.0\n(\n    defaultPrim = "World"\n    subLayers = [\n        @{LIGHTING_LAYER.as_posix()}@\n    ]\n)\n', encoding="utf-8")
+    if root is None:
+        root = tmp_path / "published_root.usda"
+        root.write_text(ROOT_TEXT % LIGHTING_LAYER.as_posix(), encoding="utf-8")
     text = f'#usda 1.0\n(\n    defaultPrim = "World"\n)\n\ndef Xform "World" (\n    prepend references = @{root.as_posix()}@\n)\n{{\n    {body}\n}}\n'
     if as_file:
         wrapper_path = tmp_path / "wrapper.usda"
@@ -154,9 +178,13 @@ def test_lighting_preset_refuses_other_wrapper_opinions(published, tmp_path):
 
 def test_production_v1_resolves_applies_and_reads_back(published, tmp_path, monkeypatch):
     """The profile writes the preset's exposure on both renderers and G1-27's switches on PT, and refuses drift."""
-    stage = compose(tmp_path, SELECT_ONLY % "sunshield_backlit")
+    folder, digest = release(tmp_path)
+    pinned = {"version_dir": folder, "manifest_sha256": digest}
+    stage = compose(tmp_path, SELECT_ONLY % "sunshield_backlit", root=folder / rp.EXPOSURE_SCENE_ROOT)
     assert rp.resolve_render_profile(rp.LEGACY, stage=stage) is None
-    profile = rp.resolve_render_profile(rp.PRODUCTION_V1, stage=stage, environment_path=ENVIRONMENT, pt_spp=rp.PRODUCTION_V1_SPP)
+    profile = rp.resolve_render_profile(rp.PRODUCTION_V1, stage=stage, environment_path=ENVIRONMENT, pt_spp=rp.PRODUCTION_V1_SPP, **pinned)
+    assert profile.record["scene_root"] == {"path": (folder / rp.EXPOSURE_SCENE_ROOT).as_posix(), "bytes": (folder / rp.EXPOSURE_SCENE_ROOT).stat().st_size,
+                                            "sha256": sha256(folder / rp.EXPOSURE_SCENE_ROOT), "manifest_row": rp.EXPOSURE_SCENE_ROOT, "version_dir": folder.as_posix()}
     exposure = rp.exposure_items(published, "sunshield_backlit")
     assert profile.items["realtime"] == (*exposure, *rp.PRODUCTION_V1_SHARED)
     assert profile.items["pathtraced"] == (*exposure, *rp.PRODUCTION_V1_SHARED, *rp.PRODUCTION_V1_PATHTRACED)
@@ -180,9 +208,10 @@ def test_production_v1_resolves_applies_and_reads_back(published, tmp_path, monk
         profile.apply(settings, "raster")
     for kwargs, message in (({"pt_spp": 64}, "128 samples"), ({"pt_spp": 128, "stage": None}, "no stage")):
         with pytest.raises(rp.RenderProfileError, match=message):
-            rp.resolve_render_profile(rp.PRODUCTION_V1, **{"stage": stage, "environment_path": ENVIRONMENT, **kwargs})
+            rp.resolve_render_profile(rp.PRODUCTION_V1, **{"stage": stage, "environment_path": ENVIRONMENT, **pinned, **kwargs})
+    l0 = compose(tmp_path, l0_environment_block(), root=folder / rp.EXPOSURE_SCENE_ROOT)
     with pytest.raises(rp.RenderProfileError, match="opinions outside"):
-        rp.resolve_render_profile(rp.PRODUCTION_V1, stage=compose(tmp_path, l0_environment_block()), environment_path=ENVIRONMENT, pt_spp=128)
+        rp.resolve_render_profile(rp.PRODUCTION_V1, stage=l0, environment_path=ENVIRONMENT, pt_spp=128, **pinned)
     monkeypatch.setenv("JWST_RENDER_PROFILE_READBACK_RTOL", "-1")
     with pytest.raises(ValueError, match="JWST_RENDER_PROFILE_READBACK_RTOL"):
         profile.apply(settings, "realtime")
@@ -209,3 +238,59 @@ def test_frame_progression_reads_only_a_count():
     assert rp.frame_progression({"progression": 128}) == 128 and rp.frame_progression({"progression": 64.0}) == 64
     for info in (None, {}, {"progression": None}, {"progression": True}, {"progression": math.nan}, ["progression"]):
         assert rp.frame_progression(info) is None
+
+
+def test_production_v1_refuses_a_stage_that_is_not_the_published_jwst_v3_root(published, tmp_path):
+    """Roman v3 ships the same lighting layer bytes with its own calibration, so only the v3 root's bytes name the target."""
+    roman_layer = ROMAN_V3 / "layers" / LIGHTING_LAYER.name
+    if not (roman_layer.is_file() and (ROMAN_V3 / rp.EXPOSURE_FILE).is_file()):
+        pytest.skip(f"published Roman v3 files under {ROMAN_V3} are absent")
+    roman = json.loads((ROMAN_V3 / rp.EXPOSURE_FILE).read_text(encoding="utf-8"))
+    assert sha256(roman_layer) == sha256(LIGHTING_LAYER)
+    assert roman["presets"]["mirror_specular"]["exposure_time_s"] != published["presets"]["mirror_specular"]["exposure_time_s"]
+    kwargs = {"environment_path": ENVIRONMENT, "pt_spp": rp.PRODUCTION_V1_SPP}
+    roman_root = tmp_path / "roman" / "roman_inspect_scene_v3.usda"
+    roman_root.parent.mkdir()
+    roman_root.write_text(ROOT_TEXT % roman_layer.as_posix(), encoding="utf-8")
+    with pytest.raises(rp.RenderProfileError, match=f"uses no layer named {rp.EXPOSURE_SCENE_ROOT}"):
+        rp.resolve_render_profile(rp.PRODUCTION_V1, stage=compose(tmp_path, "", root=roman_root), **kwargs)
+    # a root that carries the v3 name but not the published v3 bytes is refused by the real manifest
+    folder, digest = release(tmp_path, "renamed")
+    with pytest.raises(rp.RenderProfileError, match="its manifest row lists"):
+        rp.resolve_render_profile(rp.PRODUCTION_V1, stage=compose(tmp_path, "", root=folder / rp.EXPOSURE_SCENE_ROOT), **kwargs)
+    # the release root matches its manifest, but its lighting comes from a layer outside the release folder
+    outside, outside_digest = release(tmp_path, "outside", lighting=roman_layer)
+    stage = compose(tmp_path, "", root=outside / rp.EXPOSURE_SCENE_ROOT)
+    with pytest.raises(rp.RenderProfileError, match="outside the published version"):
+        rp.resolve_render_profile(rp.PRODUCTION_V1, stage=stage, version_dir=outside, manifest_sha256=outside_digest, **kwargs)
+    profile = rp.resolve_render_profile(rp.PRODUCTION_V1, stage=compose(tmp_path, "", root=folder / rp.EXPOSURE_SCENE_ROOT),
+                                        version_dir=folder, manifest_sha256=digest, **kwargs)
+    assert profile.record["lighting"]["preset"] == "mirror_specular" and profile.record["scene_root"]["version_dir"] == folder.as_posix()
+
+
+def test_lighting_preset_sees_inactive_lights_and_lights_beside_the_environment(published, tmp_path):
+    """A wrapper that deactivates the Sun or adds a light anywhere under the mount is refused; a light outside the mount is recorded."""
+    inactive = 'over "Environment"\n    {\n        over "Sun" (active = false)\n        {\n        }\n    }'
+    with pytest.raises(rp.RenderProfileError, match=f"{ENVIRONMENT}/Sun from anon:"):
+        rp.lighting_preset(compose(tmp_path, inactive), ENVIRONMENT)
+    dome = 'over "Environment"\n    {\n        over "StarDome" (active = false)\n        {\n        }\n    }'
+    with pytest.raises(rp.RenderProfileError, match="StarDome from anon:"):
+        rp.lighting_preset(compose(tmp_path, dome), ENVIRONMENT)
+    extra = 'def DistantLight "ExtraFill"\n    {\n        float inputs:intensity = 30000\n    }'
+    with pytest.raises(rp.RenderProfileError, match=f"{MOUNT}/ExtraFill from anon:"):
+        rp.lighting_preset(compose(tmp_path, extra), ENVIRONMENT)
+    stage = compose(tmp_path, SELECT_ONLY % "grazing_relief")
+    stage.DefinePrim("/OutsideLight", "DistantLight")
+    preset = rp.lighting_preset(stage, ENVIRONMENT)
+    assert preset["preset"] == "grazing_relief" and preset["mount_lights"] == []
+    assert preset["lights_outside_mount"] == [{"path": "/OutsideLight", "active": True}]
+
+
+def test_profile_scene_must_be_a_jwst_composition():
+    """The run-config check accepts the JWST modes and refuses the other targets; legacy renders anywhere."""
+    for mode in ("jwst", "jwst_eval"):
+        rp.validate_profile_scene(rp.PRODUCTION_V1, "group1", mode)
+    for scene, mode in (("group1", "roman"), ("group1", "solar"), ("simple", "jwst"), ("group1", "jwstish"), ("group1", None)):
+        with pytest.raises(ValueError, match="needs scene 'group1'"):
+            rp.validate_profile_scene(rp.PRODUCTION_V1, scene, mode)
+    rp.validate_profile_scene(rp.LEGACY, "simple", "roman")

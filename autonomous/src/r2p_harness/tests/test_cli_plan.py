@@ -1437,6 +1437,14 @@ def test_plan_asks_for_the_capture_wait_and_render_profile_through_config_set(sc
     renderer = document["renderer_settings"]
     assert renderer["settings"]["capture_render_profile"]["value"] == "production_v1" and renderer["settings"]["capture_pt_wait"]["value"] == "converged"
     assert all(entry["planned"] for entry in renderer["capture_dimensions"].values())
+    # production_v1's own switches replace the Factory denoiser, and the published exposure record it reads is an input held to the manifest digest the base pins
+    assert renderer["settings"]["pt_denoiser"]["value"] is True and renderer["superseded"]["pt_denoiser"]["value"] is False
+    assert renderer["settings"]["pt_firefly_filter"]["value"] is False and renderer["settings"]["auto_exposure"]["value"] is False
+    records = {record["name"]: record for record in document["inputs"]["records"]}
+    manifest, exposure = records[identity.RECORD_RENDER_EXPOSURE_MANIFEST], records[identity.RECORD_RENDER_EXPOSURE]
+    assert manifest["matches_expected"] is True and manifest["sha256"] == renderer["settings"]["exposure_manifest_sha256"]["value"]
+    assert exposure["matches_expected"] is True and exposure["path"].endswith("/lighting_exposure_v1.json") and "row lighting_exposure_v1.json" in exposure["source"]
+    assert not [line for line in document["pin_mismatches"] if "render_profile" in line]
     monkeypatch.setenv("R2P_PT_SPP", "64")
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert "plan refuses item=dry_validation" in out and "128 samples per pixel" in out

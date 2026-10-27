@@ -931,3 +931,35 @@ def test_legacy_profile_writes_exactly_the_settings_the_capture_always_wrote(tmp
         ("/rtx/pathtracing/optixDenoiser/enabled", False), ("/rtx/pathtracing/spp", 128),
         ("/rtx/pathtracing/totalSpp", 128), ("/rtx/pathtracing/maxBounces", 4),
     ]
+
+
+def test_accumulation_that_keeps_restarting_below_its_best_count_still_stalls(monkeypatch):
+    """A count cycling 32, 64, 32, 64 makes no new high after 64, so the window fires and names the restarts it saw."""
+    counts = iter((32, 64, 32, 64, 32))
+    ticks = iter((0., 1., 2., 40., 80., 120.))
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+
+    class Sensor:
+        @property
+        def frame_info(self):
+            """Report the next accumulated count of the script."""
+            return {"progression": next(counts)}
+
+    report = {}
+    with pytest.raises(TimeoutError, match=r"stalled at 64 of 128 samples for 118.0 s \(now 32, accumulation restarts 2"):
+        for _ in capture_module._wait_for_accumulation_steps(Sensor(), 128, 100., report):
+            pass
+    assert report == {"restarts": 2}
+
+
+@pytest.mark.parametrize("pt_wait", ["frames", "converged"])
+def test_render_cost_counts_accumulation_restarts_only_under_the_converged_wait(tmp_path, pt_wait):
+    """The converged wait records how often accumulation restarted (none on a steady sensor); the frames wait records null."""
+    manager, update, loop = _pair_rig(tmp_path, pt_wait=pt_wait)
+    try:
+        drive_updates(manager.capture_pair_steps(0, "/InspectorCamera"), update)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+    assert capture_module.render_cost_record(manager)["pathtraced_converge_restarts"] == (0 if pt_wait == "converged" else None)
+    assert manager.last_capture_evidence["realtime"]["converge_restarts"] is None

@@ -746,3 +746,13 @@ def test_capture_pt_wait_and_render_profile_default_to_the_existing_capture_and_
             apply_to_args(parser.parse_args(edits + extra))
     with pytest.raises(ValueError, match='capture.render_profile'):
         validate_config({'capture': {'render_profile': 'fast'}})
+
+
+def test_render_profile_production_v1_is_refused_off_a_jwst_composition():
+    """production_v1 carries JWST v3's exposure, so the Roman, Solar and simple scenes are refused before any flight."""
+    production = {'capture': {'render_profile': 'production_v1'}}
+    assert validate_config(production)['capture']['render_profile'] == 'production_v1'
+    for scene in ({'group1_scene_mode': 'roman'}, {'group1_scene_mode': 'solar'}, {'scene': 'simple'}):
+        with pytest.raises(ValueError, match="needs scene 'group1' with group1_scene_mode 'jwst'"):
+            validate_config({**production, **scene})
+    assert validate_config({'group1_scene_mode': 'roman'})['capture']['render_profile'] == 'legacy'

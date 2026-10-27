@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import datetime
 import hashlib
 import json
@@ -81,6 +82,9 @@ RECORD_INSPECTOR_ASSET = "inspector_asset"
 RECORD_INSPECTOR_ASSET_MANIFEST = "inspector_asset_manifest"
 RECORD_FACTORY_REPLICATOR = "factory_replicator"
 RECORD_FACTORY_LABELS = "factory_labels"
+# the published exposure record a non-legacy render profile reads at run time, and the manifest the base holds it to
+RECORD_RENDER_EXPOSURE_MANIFEST = "render_profile_exposure_manifest"
+RECORD_RENDER_EXPOSURE = "render_profile_exposure_record"
 RECORD_GROUP2_SCHEMA = "group2_schema"
 RECORD_BASE_TREE = "base_tree"
 RECORD_PROVENANCE_PREFIX = "provenance_"
@@ -390,6 +394,13 @@ def input_identity(base_root, profile: dict, settings: dict, factory_root_effect
     _add_record(records, RECORD_FACTORY_REPLICATOR, factory / FACTORY_REPLICATOR, pins[FACTORY_PIN], f"{capture_label} {FACTORY_PIN}")
     _add_record(records, RECORD_FACTORY_LABELS, factory / FACTORY_LABELS, pins[LABELS_PIN], f"{capture_label} {LABELS_PIN}")
     _add_record(records, RECORD_GROUP2_SCHEMA, Path(pins[SCHEMA_PATH_PIN]), pins[SCHEMA_PIN], f"{capture_label} {SCHEMA_PIN}")
+    # a render profile that reads a published exposure record at run time makes that record an input of every frame, held to the manifest digest the base pins
+    exposure = render_profile_exposure(capture_module, planned_render_profile(settings, config))
+    if exposure is not None:
+        module_label = _relative_label(exposure["module"], root)
+        _add_record(records, RECORD_RENDER_EXPOSURE_MANIFEST, exposure["manifest"], exposure["manifest_sha256"], f"{module_label}:{exposure['lines']['manifest_sha256']} EXPOSURE_MANIFEST_SHA256")
+        listed = _manifest_listed_sha256(exposure["manifest"], exposure["record_name"])
+        _add_record(records, RECORD_RENDER_EXPOSURE, exposure["record"], listed, f"{exposure['manifest'].name} row {exposure['record_name']}" if listed else f"{exposure['manifest'].name} lists no single row {exposure['record_name']}")
     records.append({"name": _unique_name(records, RECORD_BASE_TREE), "path": root.as_posix(), "sha256": tree["sha256"], "bytes": tree["bytes"], "expected_sha256": "", "matches_expected": "", "source": f"tree_digest:{tree['files']} files"})
     for document in maps:
         _add_record(records, f"{RECORD_PROVENANCE_PREFIX}{Path(document['document']).stem}", Path(document["path"]), "", f"lock_document:{document['schema'] or 'no schema'}")
@@ -554,6 +565,16 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
     for key, entry in capture.items():
         if entry["planned"] and entry["value"] != entry["neutral"]:
             values[key] = {"value": entry["value"], "source": entry["source"], "evidence": f"plan base.dimensions {entry['path']}", "line": None}
+    # a non-legacy render profile writes its own switches after the Factory's, so the Factory value it overrides is kept as superseded and the profile's value is what the frames rendered with
+    superseded = {}
+    chosen = capture["capture_render_profile"]
+    if chosen["planned"] and chosen["value"] != base.RENDER_PROFILE_NEUTRAL:
+        for name, entry in render_profile_switches(capture_module, chosen["value"]).items():
+            if name in values:
+                superseded[name] = values[name]
+            values[name] = entry
+            if entry["source"] == SOURCE_UNKNOWN:
+                unknown.append(name)
     tokens_match = values["realtime_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["rasterized"] and values["pathtraced_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["path_traced"]
     out = {
         "replicator_path": replicator.as_posix(),
@@ -565,13 +586,86 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
         "tokens_match_arm_labels": tokens_match,
         "config_check": applied,
         "capture_dimensions": capture,
+        "superseded": superseded,
     }
     out["digest"] = renderer_settings_digest(out)
     print(f"renderer_settings replicator={replicator} capture_module={capture_module} realtime={values['realtime_renderer']['value']!r} pathtraced={values['pathtraced_renderer']['value']!r} pt_spp={values['pt_spp']['value']} resolution={values['resolution_w']['value']}x{values['resolution_h']['value']} denoiser={values['pt_denoiser']['value']!r}@{values['pt_denoiser']['line']} max_bounces={values['pt_max_bounces']['value']!r}@{values['pt_max_bounces']['line']} capture_strategy={values['capture_strategy']['value']!r}@{values['capture_strategy']['line']} multi_gpu={values['multi_gpu']['value']!r}@{values['multi_gpu']['line']} unknown={unknown} tokens_match_arm_labels={tokens_match} digest={out['digest']}", flush=True)
     if unknown:
         print(f"renderer_settings could not find {unknown}; their values are recorded as unknown, never guessed", flush=True)
-    print(f"renderer_settings capture_dimensions { {key: (entry['value'], entry['source']) for key, entry in capture.items()} } digested={[key for key in capture if key in values]}", flush=True)
+    print(f"renderer_settings capture_dimensions { {key: (entry['value'], entry['source']) for key, entry in capture.items()} } digested={[key for key in capture if key in values]} superseded={ {name: (entry['value'], values[name]['value']) for name, entry in superseded.items()} }", flush=True)
     return out
+
+
+def render_profile_module(capture_module) -> Path:
+    """We name the render profile module the capture module imports, the base.RENDER_PROFILE_MODULE beside it."""
+    return Path(capture_module).with_name(base.RENDER_PROFILE_MODULE)
+
+
+def render_profile_switches(capture_module, profile_name: str) -> dict:
+    """We read the fixed renderer switches render profile PROFILE_NAME declares in the base's render profile module, each tagged with its line, recording every switch of a profile this harness has no patterns for as unknown rather than guessing it."""
+    module = render_profile_module(capture_module)
+    if not module.is_file():
+        raise FileNotFoundError(f"renderer_settings: the plan selects render profile {profile_name!r}, but {module} beside the capture module is not a file; the base declares each profile's switches there")
+    patterns = base.RENDER_PROFILE_PATTERNS.get(profile_name)
+    if patterns is None:
+        print(f"renderer_settings render profile {profile_name!r} has no patterns in base.RENDER_PROFILE_PATTERNS (known {sorted(base.RENDER_PROFILE_PATTERNS)}); its denoiser is recorded unknown", flush=True)
+        return {"pt_denoiser": {"value": None, "source": SOURCE_UNKNOWN, "evidence": f"{module}: no patterns for profile {profile_name!r}", "line": None}}
+    text = module.read_text(encoding="utf-8")
+    out = {}
+    for name, (pattern, cast) in patterns.items():
+        match = pattern.search(text)
+        if match is None:
+            out[name] = {"value": None, "source": SOURCE_UNKNOWN, "evidence": f"{module}: no match for {pattern.pattern}", "line": None}
+            continue
+        raw = match.group(1)
+        line = text.count("\n", 0, match.start(1)) + 1
+        out[name] = {"value": (raw == "True") if cast is bool else cast(raw), "source": SOURCE_CODE, "evidence": f"{module}:{line} profile {profile_name}", "line": line}
+    print(f"renderer_settings render_profile={profile_name} module={module} switches={ {name: entry['value'] for name, entry in out.items()} }", flush=True)
+    return out
+
+
+def planned_render_profile(settings: dict, config: dict | None) -> str:
+    """We read the render profile a run flies from the base-resolved CONFIG when given, else from an R2P_CONFIG_SET edit of exactly capture.render_profile, else the neutral legacy."""
+    path = base.DIMENSION_PATHS["capture_render_profile"]
+    if isinstance(config, dict):
+        present, value = base.dimension_value(config, path)
+        return value if present else base.RENDER_PROFILE_NEUTRAL
+    chosen = base.RENDER_PROFILE_NEUTRAL
+    for edit in arms.config_set_edits(settings):
+        field, _sep, text = edit.partition("=")
+        if field == path:
+            chosen = json.loads(text)
+    return chosen
+
+
+def _manifest_listed_sha256(manifest: Path, name: str) -> str:
+    """We return the sha256 a publication MANIFEST lists for NAME when it lists it exactly once, else the empty string."""
+    if not manifest.is_file():
+        return ""
+    with open(manifest, newline="", encoding="utf-8") as fh:
+        rows = [row for row in csv.DictReader(fh) if row.get("path") == name]
+    return rows[0].get("sha256", "") if len(rows) == 1 else ""
+
+
+def render_profile_exposure(capture_module, profile_name: str) -> dict | None:
+    """We read where render profile PROFILE_NAME takes its exposure at run time, the published version folder, record and manifest names and the manifest digest the base pins, from the base's render profile module, or None for a profile that reads no exposure record."""
+    if profile_name not in base.RENDER_PROFILE_EXPOSURE_PROFILES:
+        return None
+    module = render_profile_module(capture_module)
+    if not module.is_file():
+        raise FileNotFoundError(f"input_identity: the plan selects render profile {profile_name!r}, but {module} beside the capture module is not a file; the base names the exposure record that profile reads there")
+    text = module.read_text(encoding="utf-8")
+    found, lines, missing = {}, {}, []
+    for name, pattern in base.RENDER_PROFILE_EXPOSURE_PATTERNS.items():
+        match = pattern.search(text)
+        if match is None:
+            missing.append(name)
+            continue
+        found[name], lines[name] = match.group(1), text.count("\n", 0, match.start(1)) + 1
+    if missing:
+        raise ValueError(f"input_identity: {module} names no {missing} for render profile {profile_name!r} (patterns {[base.RENDER_PROFILE_EXPOSURE_PATTERNS[name].pattern for name in missing]}); the exposure record that shapes every frame could not be pinned, so the identity would omit an input")
+    version = Path(found["version_dir"])
+    return {"module": module, "record": version / found["file"], "manifest": version / found["manifest"], "manifest_sha256": found["manifest_sha256"], "lines": lines, "record_name": found["file"]}
 
 
 def capture_dimensions(dimensions: dict | None, config: dict | None) -> dict:

@@ -28,7 +28,9 @@ from autonomous.environment.parameter_settings import (
 from interface.policy_registry import DEFAULT_POLICY, POLICIES, get_policy, load_policy_module
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from interface.group1.group1_inspector import inspector_mission, ACTUATION_PROFILE
-from interface.group2.render_profiles import LEGACY, PT_WAIT_FRAMES, PT_WAIT_STALL_S_DEFAULT, validate_capture_fields
+from interface.group2.render_profiles import (
+    LEGACY, PT_WAIT_FRAMES, PT_WAIT_STALL_S_DEFAULT, validate_capture_fields, validate_profile_scene,
+)
 from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path
 
 
@@ -834,6 +836,8 @@ def _validate_capture_settings(config):
     ]
     capture["pt_spp"] = _validate_number(capture["pt_spp"], 1, 2048, "pt_spp", integer=True)
     validate_capture_fields(capture)
+    # A profile's exposure is calibrated for one target; the capture re-checks the composed stage itself.
+    validate_profile_scene(capture["render_profile"], config["scene"], config["group1_scene_mode"])
 
 
 def _validate_asset_paths(config, *, check_files):

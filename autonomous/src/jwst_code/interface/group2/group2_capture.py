@@ -411,8 +411,8 @@ def render_cost_record(factory) -> dict | None:
     Kept as a Group 3 key beside the Group 2 fields, so `flight_data.csv` and the `realtime`/`pathtraced`
     sections are unchanged; `frame.json` and `frames.jsonl` carry it. The D6 evidence follows the timings: the
     path-traced wait mode, the accumulated samples Kit reported when each wait ended and in the frame each capture
-    saved (null when frame_info carries none), the updates each wait and capture drove, and the path tracer's
-    totalSpp and clampSpp as read at the capture.
+    saved (null when frame_info carries none), the updates each wait and capture drove, the accumulation restarts the
+    converged wait saw, and the path tracer's totalSpp and clampSpp as read at the capture.
     """
     seconds = getattr(factory, "last_render_s", None)
     if not seconds or set(seconds) != {"realtime", "pathtraced"}:
@@ -438,6 +438,7 @@ def render_cost_record(factory) -> dict | None:
         record[f"{label}_capture_updates"] = entry.get("capture_updates")
     pathtraced = evidence.get("pathtraced") or {}
     record["pathtraced_converge_updates"] = pathtraced.get("converge_wait_updates")
+    record["pathtraced_converge_restarts"] = pathtraced.get("converge_restarts")
     record["pathtraced_total_spp"] = pathtraced.get("total_spp")
     record["pathtraced_clamp_spp"] = pathtraced.get("clamp_spp")
     return record
@@ -577,7 +578,7 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             if resolution != getattr(self, "_last_viewport_resolution", None):
                 viewport.set_texture_resolution(resolution)
                 self._last_viewport_resolution = resolution
-            tally = {"frame_wait": 0, "converge_wait": 0}
+            tally, accumulation = {"frame_wait": 0, "converge_wait": 0}, {}
             yield from _counted_steps(wait_for_viewport_frames_steps(viewport), tally, "frame_wait")
             converged = path_trace_spp is not None and getattr(self, "pt_wait", PT_WAIT_FRAMES) == PT_WAIT_CONVERGED
             total_spp = self.settings.get(TOTAL_SPP_SETTING) if path_trace_spp is not None else None
@@ -585,7 +586,7 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
                 if total_spp != path_trace_spp:
                     raise RuntimeError(f"{TOTAL_SPP_SETTING} holds {total_spp!r} after it was set to {path_trace_spp}; cannot wait for convergence")
                 stall_s = getattr(self, "pt_wait_stall_s", PT_WAIT_STALL_S_DEFAULT)
-                yield from _counted_steps(_wait_for_accumulation_steps(viewport, total_spp, stall_s), tally, "converge_wait")
+                yield from _counted_steps(_wait_for_accumulation_steps(viewport, total_spp, stall_s, accumulation), tally, "converge_wait")
             wait_end = frame_progression(getattr(viewport, "frame_info", None))
             self._validate_render_product(camera_path)
             if validate_view is not None:
@@ -600,7 +601,8 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
                 raise RuntimeError(f"Path-traced capture {path.name} saved a frame reporting {captured} of {total_spp} samples after the converged wait")
             self.last_wait_evidence = {
                 "renderer": renderer, "frame_wait_updates": tally["frame_wait"],
-                "converge_wait_updates": tally["converge_wait"], "capture_updates": report.get("updates"),
+                "converge_wait_updates": tally["converge_wait"], "converge_restarts": accumulation.get("restarts") if converged else None,
+                "capture_updates": report.get("updates"),
                 "progression_at_wait_end": wait_end, "progression_at_capture": captured, "total_spp": total_spp,
                 "clamp_spp": self.settings.get(CLAMP_SPP_SETTING) if path_trace_spp is not None else None,
                 "readback": readback,
@@ -634,26 +636,34 @@ def _counted_steps(steps, tally: dict, key: str):
         steps.close()
 
 
-def _wait_for_accumulation_steps(viewport, total_spp: int, stall_s: float):
+def _wait_for_accumulation_steps(viewport, total_spp: int, stall_s: float, report=None):
     """Yield updates until the sensor viewport's last delivered frame reports TOTAL_SPP accumulated samples.
 
-    A liveness bound, not a deadline: the wait fails once the reported count has not changed for STALL_S seconds,
-    and at once when frame_info carries no progression, because convergence could then never be checked.
+    A liveness bound, not a deadline: only a count above the highest seen since the wait began is progress, so the
+    wait fails once no new high has come for STALL_S seconds, even while accumulation keeps restarting below it, and
+    at once when frame_info carries no progression, because convergence could then never be checked. A REPORT dict
+    receives the restarts seen (a count below the previous one).
     """
-    last, changed_at = None, time.monotonic()
+    best, previous, restarts, changed_at = None, None, 0, time.monotonic()
     while True:
         info = getattr(viewport, "frame_info", None)
         progression = frame_progression(info)
         if progression is None:
             keys = sorted(info) if isinstance(info, dict) else type(info).__name__
             raise RuntimeError(f"Sensor viewport frame_info carries no {PROGRESSION_KEY!r} (detected {keys}); cannot wait for path-traced convergence")
+        if previous is not None and progression < previous:
+            restarts += 1
+        previous = progression
+        if report is not None:
+            report["restarts"] = restarts
         if progression >= total_spp:
             return progression
         now = time.monotonic()
-        if progression != last:
-            last, changed_at = progression, now
+        if best is None or progression > best:
+            best, changed_at = progression, now
         elif now - changed_at >= stall_s:
-            raise TimeoutError(f"Path-traced accumulation stalled at {progression} of {total_spp} samples for {now - changed_at:.1f} s (stall window {stall_s} s)")
+            raise TimeoutError(f"Path-traced accumulation stalled at {best} of {total_spp} samples for {now - changed_at:.1f} s "
+                               f"(now {progression}, accumulation restarts {restarts}, stall window {stall_s} s)")
         yield
 
 

@@ -75,6 +75,7 @@ HOP_SHA_KEY = "sha256"
 HOP_SOURCE_SHA_KEY = "source_sha256"
 # the pair_manifest column collect fills from effective_conditions, compared within each pair
 CONDITIONS_COLUMN = "effective_conditions_sha256"
+PAIR_MANIFEST_TABLE = "pair_manifest"
 # a key one normalized manifest holds and the other lacks
 ABSENT = object()
 ABSENT_TEXT = "absent"
@@ -731,8 +732,27 @@ def check_frame_pairing(inputs: AttemptInputs) -> dict:
     return _result(name, status, details, evidence)
 
 
+def predated_dimension_columns(plan) -> tuple[str, ...]:
+    """We name the base.DIMENSION_KEYS pair_manifest columns a plan predates, those its recorded dimensions block lacks, since an attempt planned before a dimension joined the table wrote its export without that column; a plan with no readable block predates none."""
+    items = ((plan or {}).get(pairs.BASE_KEY) or {}).get(pairs.DIMENSIONS_KEY) if isinstance(plan, dict) else None
+    items = items.get("items") if isinstance(items, dict) else None
+    if not isinstance(items, dict):
+        return ()
+    return tuple(key for key in base.DIMENSION_KEYS if key not in items)
+
+
+def lift_predated_columns(rows, predated) -> list | None:
+    """We read a PREDATED column a pair_manifest row lacks as the empty string, the value collect writes for a dimension the plan never pinned, and keep every present value as written so the schema still checks it; any other missing column stays an error."""
+    if not isinstance(rows, list) or not predated:
+        return rows
+    lifted = [dict(row, **{key: "" for key in predated if key not in row}) if isinstance(row, dict) else row for row in rows]
+    absent = sorted({key for row in rows if isinstance(row, dict) for key in predated if key not in row})
+    print(f"schema_valid pair_manifest plan_predates={list(predated)} read_as_empty={absent} rows={len(rows)}", flush=True)
+    return lifted
+
+
 def check_schema_valid(inputs: AttemptInputs) -> dict:
-    """We run schema.validate_table over every export table, holding each pass-through table to the launcher header written in its own file and that header's sha256 to every row of the table the schema names for it, and schema.validate_document over the plan and the run receipt."""
+    """We run schema.validate_table over every export table, holding each pass-through table to the launcher header written in its own file and that header's sha256 to every row of the table the schema names for it, reading a pair_manifest dimension column the plan predates as empty, and schema.validate_document over the plan and the run receipt."""
     name = "schema_valid"
     tables = schema.tables()
     missing = _missing_inputs(inputs, plan=True, tables=tuple(tables))
@@ -748,11 +768,13 @@ def check_schema_valid(inputs: AttemptInputs) -> dict:
     launchers: dict[str, tuple[list[str], str, dict]] = {}
     passthrough_tables = [table for table in tables if schema.passthrough(table) is not None]
     print(f"{name} start tables={len(tables)} passthrough_tables={passthrough_tables} documents=2 plan={inputs.plan_path} run_receipt={receipt_path}", flush=True)
+    predated = predated_dimension_columns(inputs.plan)
     for table in tqdm(tables, desc=f"{name} tables", unit="table"):
         block = schema.passthrough(table)
         try:
             if block is None:
-                schema.validate_table(table, inputs.table(table))
+                rows = inputs.table(table)
+                schema.validate_table(table, lift_predated_columns(rows, predated) if table == PAIR_MANIFEST_TABLE else rows)
             else:
                 # README section 7: the written header is the harness prefix followed by the launcher header verbatim, so the file itself names the header its rows carry
                 launcher = schema.launcher_header(table, inputs.header(table))
@@ -884,7 +906,9 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
                 for key, check in base.dimension_checks(manifest, dimensions).items():
                     dimension_counts[check["status"]] = dimension_counts.get(check["status"], 0) + 1
                     if check["status"] in base.CONDITION_FAILING:
-                        detected = "absent although the base offers it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
+                        detected = ("absent although the base offers it" if check["status"] == base.CONDITION_MISSING
+                                    else f"absent and not offered, so the inherent {check['inherent']!r}" if check["rule"] == base.DIMENSION_RULE_INHERENT
+                                    else f"detected {check['detected']!r}")
                         problems.append(f"{where}: planned dimension {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} ({check['status']})")
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
