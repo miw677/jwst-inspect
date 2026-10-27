@@ -387,6 +387,14 @@ def test_gate_smoke_recipe_and_submission(tmp_path):
     assert env["EXTRA_ARGS"] == ("--viz kit --exit-after-flight --group2-capture-every 50 "
                                  "--perception-gate qualify/perception_gate_spec.json --perception-stream realtime")
     assert "U2_HANDOFF_ROOT" not in env and env["CONTINUOUS"] == "0" and env["SEED"] == "50"
+    # A member's HEADLESS=1 would cancel the trailing --viz kit in AppLauncher; the job's environment overrides it.
+    assert {key: env[key] for key in ("HEADLESS", "ENABLE_CAMERAS", "XR")} == {"HEADLESS": "0", "ENABLE_CAMERAS": "0", "XR": "0"}
+    submitted = []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HEADLESS", "1")
+        slurm.Slurm(execute=lambda argv, **kwargs: submitted.append(kwargs["env"])
+                    or subprocess.CompletedProcess(argv, 0, "7\n", "")).submit(argv, env=env)
+    assert submitted[0]["HEADLESS"] == "0"
     # Every other flight and smoke is submitted exactly as before: two slices, the gate budget, no image root, no new key.
     known = {*recipe.FLIGHT_ENVIRONMENT, "TREE", "SCENE_SOURCE", "SEED", "ABORT_EVERY", "OUT_DIR", "SURVEY_MODE",
              "EXTRA_ARGS", "U2_HANDOFF_ROOT", "GROUP1_SCENE_MODE"}

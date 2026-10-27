@@ -28,6 +28,10 @@ MEASURE_TIME = "01:00:00"
 BATCH_PARTITION = "batch"
 BATCH_TIME = "04:00:00"
 TESTS_PARTITION = "cpu"
+# Isaac Lab's AppLauncher reads these from the environment (app_launcher.py _resolve_headless_settings, camera and XR
+# settings): an inherited HEADLESS=1 cancels a trailing --viz kit and ENABLE_CAMERAS or XR picks another Kit experience,
+# so a visualized flight pins them to the values the R2P harness's arms fly with (its scrubbed APP_LAUNCHER_ENV).
+KIT_ENVIRONMENT = {"HEADLESS": "0", "ENABLE_CAMERAS": "0", "XR": "0"}
 
 
 def run_command(argv: list[str], *, execute: Callable | None = None, **kwargs) -> subprocess.CompletedProcess:
@@ -234,6 +238,7 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
     if flight.images:
         # the capture's managed image folder stays inside this run directory, whatever the member's shell exports
         env["JWST_OUTPUT_ROOT"] = str(out_dir)
+        env.update(KIT_ENVIRONMENT)
     argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{flight.gpu_slices or GPU_SLICES}",
             "-c", str(FLIGHT_CPUS), f"--mem={FLIGHT_MEMORY}", "-t", time_limit,
             f"--job-name={job_name or 'qualify-' + flight.name}",
