@@ -355,6 +355,42 @@ def test_png_wait_failure_and_cancellation_are_bounded(tmp_path, monkeypatch, fa
     assert future.cancelled == (failure in ("pending", "close"))
 
 
+@pytest.mark.parametrize("mode", ["crc", "decode"])
+def test_png_check_accepts_complete_and_waits_out_truncated_files(tmp_path, monkeypatch, mode):
+    """Both completeness checks accept a whole PNG and treat a truncated one as unfinished until the write timeout."""
+    from PIL import Image
+
+    monkeypatch.setenv("JWST_CAPTURE_PNG_CHECK", mode)
+    monkeypatch.setattr(capture_module.asyncio, "ensure_future", lambda value: SimpleNamespace(done=lambda: True, result=lambda: None, cancel=lambda: None))
+    whole = tmp_path / "whole.png"
+    source = tmp_path / "source.png"
+    Image.effect_noise((64, 48), 40).convert("RGB").save(source)
+    data = source.read_bytes()
+
+    def request(destination, payload):
+        """Return a readback handle after writing PAYLOAD as the PNG file."""
+        def capture(viewport, target):
+            Path(target).write_bytes(payload)
+            return SimpleNamespace(wait_for_result=lambda: None)
+        return capture
+
+    assert list(capture_module._write_viewport_png_steps(None, whole, (64, 48), request(whole, data))) == []
+    truncated = tmp_path / "truncated.png"
+    ticks = iter((0., 31.))
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+    with pytest.raises(TimeoutError, match="PNG writer did not finish"):
+        list(capture_module._write_viewport_png_steps(None, truncated, (64, 48), request(truncated, data[: len(data) // 2])))
+
+
+def test_png_check_mode_refuses_unknown_values(monkeypatch):
+    """An unknown completeness check is refused instead of silently falling back."""
+    monkeypatch.setenv("JWST_CAPTURE_PNG_CHECK", "none")
+    with pytest.raises(ValueError, match="JWST_CAPTURE_PNG_CHECK"):
+        capture_module.png_check_mode()
+    monkeypatch.delenv("JWST_CAPTURE_PNG_CHECK")
+    assert capture_module.png_check_mode() == capture_module.PNG_CHECK_DEFAULT == "crc"
+
+
 @pytest.fixture
 def capture_rig(tmp_path, monkeypatch):
     """Assemble a single capture with actual storage and traceable camera/physics doubles."""

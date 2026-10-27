@@ -13,6 +13,7 @@ from datetime import datetime
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import time
 import uuid
@@ -40,6 +41,10 @@ GROUP2_SCHEMA_REFERENCE = runtime_asset_path("group2_schema").as_posix()
 GROUP2_SCHEMA_SHA256 = "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b"
 CAPTURE_MAX_UPDATES = 2000
 PNG_WRITE_TIMEOUT_S = 30.0
+# How a written PNG is proven complete while physics is frozen: "crc" reads the header and checks every chunk CRC
+# through IEND without inflating pixels; "decode" inflates the whole image. Override with JWST_CAPTURE_PNG_CHECK.
+PNG_CHECK_DEFAULT = "crc"
+PNG_CHECK_MODES = ("crc", "decode")
 
 
 # ========================================================================================================
@@ -380,7 +385,7 @@ def render_cost_record(factory) -> dict | None:
         return None
     return {
         "clock": "time.perf_counter",
-        "scope": "renderer switch, frame wait, readback and PNG decode with physics frozen",
+        "scope": f"renderer switch, frame wait, readback and PNG {png_check_mode()} check with physics frozen",
         "realtime_s": seconds["realtime"], "pathtraced_s": seconds["pathtraced"],
         "realtime_renderer": factory.realtime_renderer, "pathtraced_renderer": factory.pathtraced_renderer,
         "samples_per_pixel": factory.pathtracing_spp, "resolution": [factory.width, factory.height],
@@ -508,10 +513,10 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
 # PNG COMPLETION: GPU READBACK FUTURE, FILE DECODING AND DIMENSION CHECK
 # ========================================================================================================
 def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file):
-    """Request one new PNG, yield until readback/file completion and return its path after full decoding.
+    """Request one new PNG, yield until readback/file completion and return its path once the file is proven complete.
 
-    A completed Kit future can precede the PNG writer. Keep the caller's physics guard active until decoding
-    succeeds; preserve the update-count/readback limit and the separate wall-clock file-write timeout.
+    A completed Kit future can precede the PNG writer. Keep the caller's physics guard active until the completeness
+    check succeeds; preserve the update-count/readback limit and the separate wall-clock file-write timeout.
     """
     if path.exists():
         raise FileExistsError(path)
@@ -530,16 +535,26 @@ def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file)
             future.cancel()
 
     from PIL import Image
+    check = png_check_mode()
     deadline = time.monotonic() + PNG_WRITE_TIMEOUT_S
     while True:
         try:
             with Image.open(path) as image:
-                image.load()
                 if image.size != resolution:
                     raise RuntimeError(f"Incorrect capture dimensions: {image.size}")
+                # Pillow reports an unfinished PNG as OSError while inflating and as SyntaxError while checking CRCs.
+                image.load() if check == "decode" else image.verify()
             break
-        except OSError as exc:
+        except (OSError, SyntaxError) as exc:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"PNG writer did not finish: {path}") from exc
             yield
     return path
+
+
+def png_check_mode() -> str:
+    """Return the PNG completeness check named by JWST_CAPTURE_PNG_CHECK, refusing an unknown value."""
+    mode = os.environ.get("JWST_CAPTURE_PNG_CHECK", PNG_CHECK_DEFAULT).strip() or PNG_CHECK_DEFAULT
+    if mode not in PNG_CHECK_MODES:
+        raise ValueError(f"JWST_CAPTURE_PNG_CHECK={mode!r}; expected one of {PNG_CHECK_MODES}")
+    return mode
