@@ -42,7 +42,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-perception-gate"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-perception-gate-ungated", "smoke-perception-gate"]
     evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
     assert evaluation.scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
@@ -124,17 +124,18 @@ def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -
     return root
 
 
-def _short_gate(cadence: int = SHORT_CADENCE) -> recipe.Flight:
-    """The gate smoke at the tests' step budget and a cadence that fits it."""
-    arguments = list(recipe.GATE_SMOKE.extra_args)
+def _short_gate(cadence: int = SHORT_CADENCE, flight: recipe.Flight = recipe.GATE_SMOKE) -> recipe.Flight:
+    """The gate smoke (or its ungated twin) at the tests' step budget and a cadence that fits it."""
+    arguments = list(flight.extra_args)
     arguments[arguments.index("--group2-capture-every") + 1] = str(cadence)
-    return replace(recipe.GATE_SMOKE, extra_args=tuple(arguments), max_steps=STEPS)
+    return replace(flight, extra_args=tuple(arguments), max_steps=STEPS)
 
 
 @pytest.fixture
 def short_recipe(monkeypatch):
     monkeypatch.setattr(recipe, "MAX_STEPS", STEPS)
-    monkeypatch.setattr(recipe, "SMOKES", tuple(_short_gate() if f.name == recipe.GATE_SMOKE.name else f for f in recipe.SMOKES))
+    short = {flight.name: _short_gate(flight=flight) for flight in (recipe.GATE_SMOKE, recipe.GATE_TWIN)}
+    monkeypatch.setattr(recipe, "SMOKES", tuple(short.get(f.name, f) for f in recipe.SMOKES))
 
 
 def test_read_and_judge_a_nominal_flight_against_a_baseline(tmp_path, short_recipe):
@@ -285,6 +286,33 @@ def _assessment(run: Path, image: Path, stream: str, step: int, mask, spec: dict
             "inference_s": 0.02}
 
 
+def _write_capture(run: Path, *, steps: int, cadence: int, output_root: Path | None = None) -> Path:
+    """Add to a fly() run what a visualized capturing flight writes: the archived episode and the manifest's capture blocks."""
+    from PIL import Image
+    storage = Path(output_root or run) / "group2/optionA/auto_capture" / run.name
+    episode = storage / "episode_0001"
+    at = datetime(2026, 10, 27, 19, 0, tzinfo=timezone.utc)
+    captures = list(range(0, steps, cadence))
+    for frame_id, step in enumerate(captures):
+        folder = episode / f"step_{step:08d}"
+        folder.mkdir(parents=True)
+        Image.new("RGB", (4, 3), (step % 256, 10, 20)).save(folder / "rgb_rt.png")
+        Image.new("RGB", (4, 3), (30, step % 256, 40)).save(folder / "rgb_pt.png")
+        (folder / "frame.json").write_text(json.dumps({
+            "frame_id": frame_id, "control_step": step, "captured_at": (at + timedelta(seconds=8 * frame_id)).isoformat(),
+            "render_cost": {"realtime_s": 1.0, "pathtraced_s": 5.0},
+            "realtime": {"rgb": f"step_{step:08d}/rgb_rt.png"}, "pathtraced": {"rgb": f"step_{step:08d}/rgb_pt.png"}}))
+    (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": len(captures)}))
+    manifest = json.loads((run / "manifest.json").read_text())
+    runtime = manifest.setdefault("runtime", {})
+    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "image_storage_root": str(storage)}
+    manifest["config"] = manifest.get("config") or {}
+    manifest["config"]["capture"] = {**(manifest["config"].get("capture") or {}), "option": "optionA",
+                                     "semantic_gt": False, "archive": True, "cadence_steps": cadence}
+    (run / "manifest.json").write_text(json.dumps(manifest))
+    return episode
+
+
 def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: Path, dwell: bool = True,
                      output_root: Path | None = None) -> Path:
     """Add to a fly() run what a gated shadow flight writes: the archive, the masks, both ledgers and the manifest blocks.
@@ -292,13 +320,11 @@ def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: P
     ``token`` is the --perception-gate value (relative to the tree's package root or absolute); the policy rows are tied
     to the run's own telemetry, and ``dwell`` false gives masks that never reach theta.
     """
-    from PIL import Image
     package = tree / "autonomous/src/jwst_code"
     spec_path = (Path(token) if Path(token).is_absolute() else package / token).resolve()
     spec, digest = gate_module.load_spec(spec_path)
     model = spec["model"]
-    storage = Path(output_root or run) / "group2/optionA/auto_capture" / run.name
-    episode = storage / "episode_0001"
+    episode = _write_capture(run, steps=steps, cadence=cadence, output_root=output_root)
     header = {
         "type": "header", "schema": gate_module.LEDGER_SCHEMA, "spec_path": str(spec_path), "spec_sha256": digest,
         "stream": "realtime", "image_key": "realtime_rgb", "counterfactual_key": "pathtraced_rgb",
@@ -318,16 +344,9 @@ def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: P
     rich[0, 0] = 0
     sparse = np.zeros((3, 4), np.uint8)            # background with two structure pixels: below theta
     sparse[0, :2] = 2
-    rows, streak, at = [], 0, datetime(2026, 10, 27, 19, 0, tzinfo=timezone.utc)
+    rows, streak = [], 0
     for frame_id, step in enumerate(range(0, steps, cadence)):
         folder = episode / f"step_{step:08d}"
-        folder.mkdir(parents=True)
-        Image.new("RGB", (4, 3), (step % 256, 10, 20)).save(folder / "rgb_rt.png")
-        Image.new("RGB", (4, 3), (30, step % 256, 40)).save(folder / "rgb_pt.png")
-        (folder / "frame.json").write_text(json.dumps({
-            "frame_id": frame_id, "control_step": step, "captured_at": (at + timedelta(seconds=8 * frame_id)).isoformat(),
-            "render_cost": {"realtime_s": 1.0, "pathtraced_s": 5.0},
-            "realtime": {"rgb": f"step_{step:08d}/rgb_rt.png"}, "pathtraced": {"rgb": f"step_{step:08d}/rgb_pt.png"}}))
         mask = rich if dwell else sparse
         shadow = mask.copy()
         shadow[2, 3] = 9                           # the other renderer sees one inspector pixel more
@@ -341,7 +360,6 @@ def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: P
                      "counterfactual": counterfactual, "theta": spec["theta"], "streak_before": streak,
                      "streak_after": after, "enforce": spec["enforce"], "cuda_max_reserved_mib": None})
         streak = after
-    (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": len(rows)}))
     _jsonl(run / gate_module.LEDGER_FILE, [header, *rows])
     with (run / "telemetry.csv").open(newline="", encoding="utf-8") as handle:
         telemetry = {int(r["step"]): r for r in csv.DictReader(handle)}
@@ -363,11 +381,7 @@ def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: P
     runtime = manifest.setdefault("runtime", {})
     runtime["perception_gate"] = {**{k: v for k, v in header.items() if k != "type"},
                                   "policy_inputs_path": str(run.resolve() / gate_module.POLICY_INPUTS_FILE)}
-    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "model_inference": True,
-                                 "image_storage_root": str(storage)}
-    manifest["config"] = manifest.get("config") or {}
-    manifest["config"]["capture"] = {**(manifest["config"].get("capture") or {}), "option": "optionA",
-                                     "semantic_gt": False, "archive": True, "cadence_steps": cadence}
+    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "model_inference": True}
     manifest["arguments"] = {**(manifest.get("arguments") or {}), "perception_gate": token, "perception_stream": "realtime"}
     (run / "manifest.json").write_text(json.dumps(manifest))
     return run
@@ -395,10 +409,21 @@ def test_gate_smoke_recipe_and_submission(tmp_path):
         slurm.Slurm(execute=lambda argv, **kwargs: submitted.append(kwargs["env"])
                     or subprocess.CompletedProcess(argv, 0, "7\n", "")).submit(argv, env=env)
     assert submitted[0]["HEADLESS"] == "0"
+    # The ungated twin is the same flight without the two gate flags, on the same slices, budget and image root.
+    twin = recipe.GATE_TWIN
+    assert recipe.SMOKES[-2] is twin and twin.extra_args == gate.extra_args[:5] == recipe.GATE_CAPTURE_ARGS
+    assert (twin.scene, twin.seed, twin.max_steps, twin.gpu_slices, twin.images, twin.abort, twin.compare_with_baseline) == (
+        gate.scene, gate.seed, gate.max_steps, gate.gpu_slices, gate.images, gate.abort, gate.compare_with_baseline)
+    assert recipe.SMOKE_EXPECTATIONS[twin.name] == {"ungated_twin_of": gate.name}
+    assert recipe.SMOKE_EXPECTATIONS[gate.name]["perception_gate"]["ungated_twin"] == twin.name
+    argv_twin, env_twin = slurm.flight_job(wrapper, tmp_path, twin, tmp_path / "g", log_path=tmp_path / "l.log",
+                                           partition="interactive", time_limit="01:00:00")
+    assert argv_twin == [a.replace("smoke-perception-gate", twin.name) for a in argv]
+    assert {**env_twin, "EXTRA_ARGS": env["EXTRA_ARGS"]} == env and env_twin["EXTRA_ARGS"] == " ".join(recipe.GATE_CAPTURE_ARGS)
     # Every other flight and smoke is submitted exactly as before: two slices, the gate budget, no image root, no new key.
     known = {*recipe.FLIGHT_ENVIRONMENT, "TREE", "SCENE_SOURCE", "SEED", "ABORT_EVERY", "OUT_DIR", "SURVEY_MODE",
              "EXTRA_ARGS", "U2_HANDOFF_ROOT", "GROUP1_SCENE_MODE"}
-    for flight in (*recipe.level(3).flights, *recipe.SMOKES[:-1]):
+    for flight in (*recipe.level(3).flights, *recipe.SMOKES[:-2]):
         argv, env = slurm.flight_job(wrapper, tmp_path, flight, tmp_path / flight.name, log_path=tmp_path / "l.log",
                                      partition="interactive", time_limit="01:00:00")
         assert "--gres=shard:2" in argv and env["MAX_STEPS"] == "8000" and "JWST_OUTPUT_ROOT" not in env, flight.name
@@ -569,37 +594,84 @@ def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
 def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
     tree = _gate_tree(tmp_path / "tree")
     spec = _shadow_spec(tmp_path / "spec")
-    flight = _short_gate()
+    flight, twin_flight = _short_gate(), _short_gate(flight=recipe.GATE_TWIN)
     gate = perception_gate_smoke.prepare(flight, tree, override=spec)
     assert gate["refusal"] is None
 
     def make(name: str, *, dwell: bool = True) -> Path:
+        twin = fly(tmp_path / name / twin_flight.name, seed=50)
+        _write_capture(twin, steps=STEPS, cadence=SHORT_CADENCE)
         run = fly(tmp_path / name / flight.name, seed=50)
         return _write_gated_run(run, gate["token"], steps=STEPS, cadence=SHORT_CADENCE, tree=tree, dwell=dwell)
 
     def judge(run: Path, gate_record=gate, **kwargs) -> dict:
-        return runs.judge_smoke(runs.read_run(run), flight, tree=tree, gate=gate_record, **kwargs)
+        return runs.judge_smoke(runs.read_run(run), flight, tree=tree, gate=gate_record,
+                                **{"runs_root": run.parent, **kwargs})
 
-    green = judge(make("green"), runs_root=tmp_path / "green")
+    green = judge(make("green"))
     assert green["green"], green["reasons"]
     record = green["perception_gate"]
     assert (record["captures"], record["masks"], record["policy_rows"]) == (3, 6, STEPS)
     assert record["decisions"] == {"dwell": 2, "proceed_forced": 1} and record["would_override_rows"] == 19
     assert record["decision_agreement"] == {"agree": 3, "compared": 3} and "prefix_vs_reference" not in record
-    # The session's ungated flight of the same scene and seed is compared row by row and reported, never judged.
+    assert record["ungated_twin"]["differing"] == [] and record["ungated_twin"]["telemetry"]["identical"] == STEPS
+    # The twin is judged as a reference: it flew ungated and archived the same captures.
+    twin_judgement = runs.judge_smoke(runs.read_run(tmp_path / "green" / twin_flight.name), twin_flight)
+    assert twin_judgement["green"], twin_judgement["reasons"]
+    assert twin_judgement["ungated_twin"]["archive"]["pairs"] == 3
+    # The session's headless flight of the same scene and seed is compared row by row and reported, never judged.
     fly(tmp_path / "green" / "jwst-050", seed=50)
-    prefix = judge(tmp_path / "green" / flight.name, runs_root=tmp_path / "green")["perception_gate"]["prefix_vs_reference"]
+    prefix = judge(tmp_path / "green" / flight.name)["perception_gate"]["prefix_vs_reference"]
     assert prefix["header_equal"] and prefix["compared"] == STEPS - 1 and prefix["identical"] == STEPS - 1
+
+    def drop(path: Path, index: int) -> None:
+        rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join(rows[:index] + rows[index + 1:]), encoding="utf-8")
+
+    def duplicate_last(path: Path) -> None:
+        rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join(rows + rows[-1:]), encoding="utf-8")
+
+    def without_gate_block(run: Path) -> None:
+        manifest = json.loads((run / "manifest.json").read_text())
+        del manifest["runtime"]["perception_gate"]
+        (run / "manifest.json").write_text(json.dumps(manifest))
+
+    def steered(run: Path) -> None:
+        # The wrapper or the gate's presence moved the vehicle: one commanded action differs from the ungated flight's.
+        import io
+        path = run / "telemetry.csv"
+        lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)   # the recorder's own line endings
+        names, cells = next(csv.reader([lines[0]])), next(csv.reader([lines[6]]))   # line 6 is step 6
+        index = names.index(dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"][0])
+        cells[index] = repr(float(cells[index]) + 1.0)
+        buffer = io.StringIO()
+        csv.writer(buffer, lineterminator=lines[6][len(lines[6].rstrip("\r\n")):]).writerow(cells)
+        lines[6] = buffer.getvalue()
+        path.write_bytes("".join(lines).encode("utf-8"))
+
     # Each defect alone is RED with a reason that names it.
     defects = {
         "ledger": (lambda run: (run / gate_module.LEDGER_FILE).unlink(), "perception_gate.jsonl missing"),
         "image": (lambda run: _flip(next(run.rglob("step_00000010/rgb_rt.png"))),
                   "the acting (realtime) image is not the flight's own archived image at step(s) 10"),
+        "counterfactual": (lambda run: _flip(next(run.rglob("step_00000010/rgb_pt.png"))),
+                           "the counterfactual (pathtraced) image is not the flight's own archived image at step(s) 10"),
         "mask": (lambda run: _flip(run / gate_module.MASKS_DIR / "episode_1/step_00000020/pathtraced.png"),
                  "a mask does not decode to its recorded hash and class pixels at step(s) 20/pathtraced"),
         "decision": (lambda run: _edit_jsonl(run / gate_module.LEDGER_FILE, 2,
                                              lambda r: r["acting"].update(decision="dwell")),
                      "the recorded decision does not replay through the base rule at step(s) 10"),
+        "capture_dropped": (lambda run: drop(run / gate_module.LEDGER_FILE, 2),
+                            "2 ledger capture rows at steps [0, 20], expected 3 (episode 1, steps [0, 10, 20] ... every 10, "
+                            "frame ids 0..2)"),
+        "capture_extra": (lambda run: duplicate_last(run / gate_module.LEDGER_FILE),
+                          "4 ledger capture rows at steps [0, 10, 20, 20], expected 3 (episode 1, steps [0, 10, 20] ... "
+                          "every 10, frame ids 0..2)"),
+        "policy_dropped": (lambda run: drop(run / gate_module.POLICY_INPUTS_FILE, STEPS - 1),
+                           f"policy_inputs.jsonl holds {STEPS - 1} rows, expected episode 1 steps 0..{STEPS - 1}"),
+        "policy_missing": (lambda run: (run / gate_module.POLICY_INPUTS_FILE).unlink(), "policy_inputs.jsonl missing"),
+        "manifest_block": (without_gate_block, "manifest runtime.perception_gate missing"),
         "override": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 5, lambda r: r.update(override=[True])),
                      "the policy row's override does not follow the rule at step(s) 5"),
         "action": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 7,
@@ -608,12 +680,24 @@ def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
         "label": (lambda run: (run / "group2" / "semantic_segmentation.png").write_bytes(b"label"),
                   "label files reachable in the run: ['group2/semantic_segmentation.png']"),
         "steps": (lambda run: _patch_episode(run / "episodes.csv", steps="29"), f"steps 29 != {STEPS}"),
+        "twin_missing": (lambda run: shutil.rmtree(run.parent / twin_flight.name),
+                         f"the ungated twin {twin_flight.name} left no telemetry.csv and episodes.csv in this session; the "
+                         "shadow flight's equality with the ungated flight is unjudged"),
     }
     for name, (edit, reason) in defects.items():
         run = make(name)
         edit(run)
         judgement = judge(run)
         assert not judgement["green"] and reason in judgement["reasons"], (name, judgement["reasons"])
+    # The self-consistency checks cannot see a trajectory the wrapper changed: the ungated twin can (review finding 1).
+    run = make("steered")
+    steered(run)
+    _write_policy_actions_from_telemetry(run)
+    judgement = judge(run)
+    assert not judgement["green"] and len(judgement["reasons"]) == 1, judgement["reasons"]
+    assert judgement["reasons"][0].startswith(f"telemetry.csv differs from the ungated twin {twin_flight.name}'s (telemetry "
+                                              "first differs at step 6 in 1 column(s)"), judgement["reasons"]
+    assert judgement["perception_gate"]["ungated_twin"]["telemetry"]["identical"] == STEPS - 1
     other = judge(make("other_spec"), {**gate, "sha256": "f" * 64})
     assert any(r.startswith("ledger header spec_sha256 = ") for r in other["reasons"]), other["reasons"]
     vacuous = judge(make("vacuous", dwell=False))
@@ -621,6 +705,50 @@ def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
     assert vacuous["perception_gate"]["would_override_rows"] == 0
     assert judge(make("unaccepted"), None)["reasons"] == ["gate spec not accepted"]
     assert not judge(tmp_path / "nowhere")["green"]
+    # A twin that flew gated, or never captured, is no reference.
+    twin = tmp_path / "green" / twin_flight.name
+    (twin / gate_module.LEDGER_FILE).write_text("{}\n", encoding="utf-8")
+    assert "perception_gate.jsonl present: the ungated twin flew gated" in runs.judge_smoke(runs.read_run(twin), twin_flight)["reasons"]
+    bare = fly(tmp_path / "bare" / twin_flight.name, seed=50)
+    assert any("image_storage_root None is not inside the run" in r
+               for r in runs.judge_smoke(runs.read_run(bare), twin_flight)["reasons"])
+
+
+GATE_SESSION = os.environ.get("QUALIFY_TEST_GATE_SESSION", "")   # a level 3 session folder of this head, in scratch
+
+
+def test_gate_smoke_judges_a_real_session_unpatched():
+    """A real smoke-perception-gate and its twin, as the launcher wrote them, pass the judge with nothing replaced.
+
+    Every gated run above is hand-built; this one proves the in-run image layout (group2/optionA/auto_capture/<run id>
+    under the run's own JWST_OUTPUT_ROOT) and the image paths the ledger records are accepted by the real checks.
+    """
+    if not GATE_SESSION:
+        pytest.skip("QUALIFY_TEST_GATE_SESSION is unset: no level 3 session with smoke-perception-gate has been flown yet")
+    session = Path(GATE_SESSION)
+    runs_root = session / "runs" if (session / "runs").is_dir() else session
+    run = runs_root / recipe.GATE_SMOKE.directory
+    token = json.loads((run / "manifest.json").read_text(encoding="utf-8"))["arguments"]["perception_gate"]
+    gate = perception_gate_smoke.prepare(recipe.GATE_SMOKE, REPO, override=token if Path(token).is_absolute() else None)
+    assert gate["refusal"] is None, gate["refusal"]
+    flight = perception_gate_smoke.with_spec(recipe.GATE_SMOKE, gate["token"])
+    judgement = runs.judge_smoke(runs.read_run(run), flight, tree=REPO, gate=gate, runs_root=runs_root)
+    assert judgement["green"], judgement["reasons"]
+    assert judgement["perception_gate"]["captures"] == recipe.GATE_STEPS // recipe.GATE_CADENCE
+    twin = runs.judge_smoke(runs.read_run(runs_root / recipe.GATE_TWIN.directory), recipe.GATE_TWIN)
+    assert twin["green"], twin["reasons"]
+
+
+def _write_policy_actions_from_telemetry(run: Path) -> None:
+    """Re-tie every policy row's action to the run's own telemetry, as a wrapper that logs what it commanded would."""
+    with (run / "telemetry.csv").open(newline="", encoding="utf-8") as handle:
+        telemetry = {int(r["step"]): r for r in csv.DictReader(handle)}
+    columns = dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"]
+    path = run / gate_module.POLICY_INPUTS_FILE
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        row["action"] = [[float(telemetry[row["step"] + 1][c]) for c in columns]]
+    _jsonl(path, rows)
 
 
 def _flip(path: Path) -> None:
@@ -870,6 +998,9 @@ class FakeSite:
                     _write_gated_run(out, extra[extra.index("--perception-gate") + 1], steps=int(env["MAX_STEPS"]),
                                      cadence=int(extra[extra.index("--group2-capture-every") + 1]), tree=Path(env["TREE"]),
                                      output_root=Path(env["JWST_OUTPUT_ROOT"]))
+                elif "--group2-capture-every" in extra:
+                    _write_capture(out, steps=int(env["MAX_STEPS"]), cadence=int(extra[extra.index("--group2-capture-every") + 1]),
+                                   output_root=Path(env["JWST_OUTPUT_ROOT"]))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         if argv[0] == "sacct":
             ids = argv[2].split(","); return subprocess.CompletedProcess(argv, 0, "".join(f"{j}|COMPLETED|302|0:0\n" for j in ids), "")
@@ -983,8 +1114,12 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     gated = smokes["smoke-perception-gate"]
     assert gated["judgement"]["green"], gated["judgement"]["reasons"]
     assert gated["judgement"]["perception_gate"]["captures"] == STEPS // SHORT_CADENCE
+    assert gated["judgement"]["perception_gate"]["ungated_twin"]["differing"] == []
+    twin = smokes[recipe.GATE_TWIN.name]
+    assert twin["judgement"]["green"] and twin["judgement"]["ungated_twin"]["archive"]["pairs"] == STEPS // SHORT_CADENCE, twin
     submitted = next(argv for argv in site.jobs.values() if "--job-name=qualify-smoke-perception-gate" in argv)
     assert "--gres=shard:4" in submitted and status["perception_gate_spec"]["path"] == str(spec.resolve())
+    assert "--gres=shard:4" in next(argv for argv in site.jobs.values() if f"--job-name=qualify-{recipe.GATE_TWIN.name}" in argv)
     assert status["perception_gate_spec"]["refusal"] is None
     assert not any("smoke-perception-gate" in r for r in status["reasons"])
     assert any("perception gate smoke: spec" in line and "launcher settings accepted" in line for line in logs)
@@ -993,7 +1128,9 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
     assert (published / "smoke-perception-gate" / "perception_gate.jsonl").is_file()
     assert not (published / "smoke-perception-gate" / "policy_inputs.jsonl").exists()
-    assert "**Perception gate smoke:** 3 captures" in (root / "reports/summary.md").read_text()
+    summary = (root / "reports/summary.md").read_text()
+    assert "**Perception gate smoke:** 3 captures" in summary
+    assert f"telemetry and episodes byte-identical to {recipe.GATE_TWIN.name}; telemetry prefix vs jwst-050" in summary
     # The capture smoke flew through the fake CLI, exported both options and validated them; its record is published.
     smoke = status["levels"]["capture"]
     assert smoke["state"] == "green" and smoke["run_id"].startswith("fake_capture_") and smoke["archive"]["optionA"]["pairs"] == 40, smoke.get("judgement")
@@ -1015,9 +1152,13 @@ def test_level_3_refuses_the_gate_smoke_without_its_spec(tmp_path, short_recipe,
                             execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)
     assert not any("--job-name=qualify-smoke-perception-gate" in argv for argv in site.jobs.values())
+    assert not any(f"--job-name=qualify-{recipe.GATE_TWIN.name}" in argv for argv in site.jobs.values())   # nothing to compare
     status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
     gated = status["levels"]["smokes"]["runs"]["smoke-perception-gate"]
     assert gated["summary"]["state"] == "refused" and gated["job_id"] is None and status["levels"]["smokes"]["state"] == "red"
+    twin = status["levels"]["smokes"]["runs"][recipe.GATE_TWIN.name]
+    assert twin["summary"]["state"] == "not flown" and twin["judgement"]["green"] is None and twin["job_id"] is None
+    assert not any(r.startswith(recipe.GATE_TWIN.name) for r in status["reasons"]), status["reasons"]
     assert any(r.startswith("smoke-perception-gate: refused before submission: ") and "no spec file" in r
                for r in status["reasons"]), status["reasons"]
     assert status["perception_gate_spec"]["refusal"] and len(status["levels"]["smokes"]["runs"]) == len(recipe.SMOKES)

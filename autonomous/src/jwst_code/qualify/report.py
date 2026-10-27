@@ -234,11 +234,15 @@ def _gate_summary(gate: dict[str, Any] | None) -> str:
     agreement = gate.get("decision_agreement") or {}
     prefix = gate.get("prefix_vs_reference")
     reference = (f"telemetry prefix vs {Path(prefix['reference']).parent.name} {prefix['identical']}/{prefix['compared']} "
-                 "rows identical" if prefix else "no ungated reference flight in this session")
+                 "rows identical" if prefix else "no headless flight of the same seed in this session")
+    twin = gate.get("ungated_twin")
+    twin_text = ("no ungated twin to compare with" if not twin else
+                 f"telemetry and episodes byte-identical to {Path(twin['run']).name}" if not twin.get("differing") else
+                 f"{', '.join(twin['differing'])} differ from {Path(twin['run']).name}")
     return (f"**Perception gate smoke:** {gate.get('captures', 0)} captures, decisions {decisions}"
             + (f" (acting and counterfactual agree on {agreement['agree']}/{agreement['compared']})" if agreement else "")
             + f", would-override rows {gate.get('would_override_rows')}, mean inference {gate.get('inference_s_mean')} s, "
-            f"{reference}.\n")
+            f"{twin_text}; {reference}.\n")
 
 
 def _capture_summary(capture: dict[str, Any]) -> str:

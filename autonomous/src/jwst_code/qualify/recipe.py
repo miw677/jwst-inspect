@@ -95,10 +95,15 @@ GATE_STREAM = "realtime"
 GATE_STEPS = 600      # the J2 arms' budget; seed 50 enters INSPECT at step 346
 GATE_CADENCE = 50     # the J2 cadence: 12 captures
 GATE_SLICES = 4       # D-jwei-056: the gated peak of 10976 MiB fits the 4-slice budget of 11720 MiB
+# The visualized capture both flights share: the trailing --viz kit overrides the wrapper's --viz none.
+GATE_CAPTURE_ARGS = ("--viz", "kit", "--exit-after-flight", "--group2-capture-every", str(GATE_CADENCE))
 GATE_SMOKE = Flight("smoke-perception-gate", "jwst", REACHABILITY_SEED,
-                    extra_args=("--viz", "kit", "--exit-after-flight", "--group2-capture-every", str(GATE_CADENCE),
-                                "--perception-gate", GATE_SPEC, "--perception-stream", GATE_STREAM),
+                    extra_args=(*GATE_CAPTURE_ARGS, "--perception-gate", GATE_SPEC, "--perception-stream", GATE_STREAM),
                     compare_with_baseline=False, max_steps=GATE_STEPS, gpu_slices=GATE_SLICES, images=True)
+# The same flight without the gate: the shadow flight's telemetry and episode rows must equal it byte for byte, the
+# harness's null control at tolerance 0 (D-jwei-046, D-jwei-048); J2's ungated peak of 9440 MiB needs the same slices.
+GATE_TWIN = Flight("smoke-perception-gate-ungated", "jwst", REACHABILITY_SEED, extra_args=GATE_CAPTURE_ARGS,
+                   compare_with_baseline=False, max_steps=GATE_STEPS, gpu_slices=GATE_SLICES, images=True)
 
 # One smoke per optional capability merged 2026-10-06 (Gwen's milestones D and E); never compared with the
 # baseline because each changes the flight on purpose. Each shows the path runs and records what it claims.
@@ -124,8 +129,9 @@ SMOKES = (
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
     # The R2P evaluation scene: JWST v3 read in place from its pinned published version, bound and verified in Kit.
     Flight("smoke-jwst_eval", "jwst_eval", 50, compare_with_baseline=False),
-    # The perception-gated dwell in shadow: the trailing --viz kit overrides the wrapper's --viz none (Isaac Lab keeps
-    # the last), so the flight captures and the gate scores its own images.
+    # The perception-gated dwell in shadow and its ungated twin: the trailing --viz kit overrides the wrapper's --viz none
+    # (Isaac Lab keeps the last), so both flights capture and the gate scores its own images.
+    GATE_TWIN,
     GATE_SMOKE,
 )
 
@@ -146,7 +152,9 @@ SMOKE_EXPECTATIONS = {
     # The flight records this checkout's pin of the version the wrapper composes (interface/published_assets.json).
     "smoke-jwst_eval": {"scene_mode": "jwst_eval", "published_pins": True},
     # Shadow only; the stream and the cadence are read from the flight's own tokens (qualify/perception_gate_smoke.py).
-    "smoke-perception-gate": {"perception_gate": {"enforce": False, "would_override_at_least": 1}},
+    "smoke-perception-gate-ungated": {"ungated_twin_of": GATE_SMOKE.name},
+    "smoke-perception-gate": {"perception_gate": {"enforce": False, "would_override_at_least": 1,
+                                                  "ungated_twin": GATE_TWIN.name}},
 }
 
 

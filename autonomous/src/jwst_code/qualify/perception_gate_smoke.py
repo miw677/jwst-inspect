@@ -31,6 +31,7 @@ from interface.group2 import perception_gate_rule as rule
 from interface.group2.component_gt import GT_FIELDS
 from interface.group2.perception_gated_controller import INPUT_PROVENANCE
 from qualify import recipe
+from qualify.baseline import HASHED_FILES
 
 PACKAGE = Path("autonomous/src/jwst_code")
 LAW_FILE = Path("autonomous/controllers/scripted_controller.py")
@@ -228,7 +229,7 @@ def launcher_exit_refusal(measure: dict[str, Any] | None, log_path) -> str | Non
 # =============================================================================
 def gate_reasons(reading, flight: recipe.Flight, expectation: dict[str, Any], *, tree, gate: dict[str, Any] | None,
                  runs_root=None) -> tuple[list[str], dict[str, Any]]:
-    """Return (reasons, report record): the judged checks G0 to G9 and the numbers reported beside them."""
+    """Return (reasons, report record): the judged checks G0 to G10 and the numbers reported beside them."""
     if not gate or gate.get("refusal") or gate.get("spec") is None:
         detail = f": {gate['refusal']}" if gate and gate.get("refusal") else ""
         return [f"gate spec not accepted{detail}"], {}
@@ -326,27 +327,10 @@ def _judge(reading, flight, expectation, tree: Path, gate, runs_root, record) ->
                           f"{[row.get('control_step') for row in captured][:SHOWN_STEPS + 1]}, expected {len(captures)} "
                           f"(episode 1, steps {captures[:3]} ... every {cadence}, frame ids 0..{len(captures) - 1})"]
     record["captures"] = len(captured)
-    storage_text = capture_runtime.get("image_storage_root")
-    if not storage_text or not _inside(storage_text, run):
-        return reasons + [f"manifest runtime.group2_capture.image_storage_root {storage_text!r} is not inside the run"]
-    storage = Path(storage_text)
-    episodes = sorted(storage.glob("episode_*"))
-    if len(episodes) != 1:
-        return reasons + [f"{len(episodes)} archived episode folders under {storage}, expected 1"]
-    episode = episodes[0]
-    from qualify import capture   # it imports qualify.runs, which imports this module
-
-    archive = capture.read_archive(episode)
-    record["archive"] = {"pairs": archive["pairs"], "status": archive["status"], "episode": str(episode)}
-    if archive["pairs"] != len(captures) or archive["status"] != "completed":
-        reasons.append(f"archive {episode.name}: {archive['pairs']} pairs, status {archive['status']!r}; "
-                       f"expected {len(captures)} pairs, completed")
-    frames = {}
-    for path in sorted(episode.glob("step_*/frame.json")):
-        frame = json.loads(path.read_text(encoding="utf-8"))
-        frames[int(frame["control_step"])] = frame
-    if sorted(frames) != captures:
-        return reasons + [f"archived control steps {sorted(frames)[:SHOWN_STEPS + 1]} differ from the ledger's"]
+    found, storage, episode, frames = _archive(run, capture_runtime, captures, record)
+    reasons += found
+    if frames is None:
+        return reasons
 
     # G3 own image: the gate scored the image this flight archived at that step, and the other renderer's.
     bad_image, bad_counterfactual, same = [], [], []
@@ -459,12 +443,90 @@ def _judge(reading, flight, expectation, tree: Path, gate, runs_root, record) ->
     if labels:
         reasons.append(f"label files reachable in the run: {labels[:SHOWN_STEPS]}")
 
+    # G10 sole actor: the shadow flight's telemetry and episode rows equal its ungated twin's byte for byte (D-jwei-048).
+    twin_name = expectation["ungated_twin"]
+    twin = Path(runs_root) / twin_name if runs_root is not None else None
+    if twin is None or not all((twin / name).is_file() for name in HASHED_FILES):
+        reasons.append(f"the ungated twin {twin_name} left no {' and '.join(HASHED_FILES)} in this session; the shadow "
+                       "flight's equality with the ungated flight is unjudged")
+    else:
+        differing = [name for name in HASHED_FILES if _sha256((run / name).read_bytes()) != _sha256((twin / name).read_bytes())]
+        prefix = _prefix(telemetry_path, twin / "telemetry.csv", None)
+        record["ungated_twin"] = {"run": str(twin), "differing": differing, "telemetry": prefix}
+        if differing:
+            first = prefix["first_difference"]
+            where = (f" (telemetry first differs at step {first['step']} in {first['columns_differing']} column(s) "
+                     f"{first['columns']})" if first else "")
+            reasons.append(f"{', '.join(differing)} {'differs' if len(differing) == 1 else 'differ'} from the ungated "
+                           f"twin {twin_name}'s{where}; the gate is not the only difference between the flights")
+
     record.update(_numbers(captured, counterfactual))
     if runs_root is not None:
         reference = Path(runs_root) / f"{flight.scene}-{flight.seed:03d}" / "telemetry.csv"
         if reference.is_file():
-            record["prefix_vs_reference"] = _prefix(telemetry_path, reference, steps)
+            record["prefix_vs_reference"] = _prefix(telemetry_path, reference, steps - 1)
     return reasons
+
+
+def twin_reasons(reading, flight: recipe.Flight) -> tuple[list[str], dict[str, Any]]:
+    """Why the gate smoke's ungated twin is no reference: it flew gated, or it did not capture on the same cadence."""
+    run = Path(reading.directory)
+    steps = flight.max_steps or recipe.MAX_STEPS
+    cadence = int(_token(flight, "--group2-capture-every"))
+    captures = list(range(0, steps, cadence))
+    record: dict[str, Any] = {"captures_expected": len(captures)}
+    try:
+        reasons = [f"{name} present: the ungated twin flew gated"
+                   for name in (gate_module.LEDGER_FILE, gate_module.POLICY_INPUTS_FILE) if (run / name).exists()]
+        manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+        runtime = manifest.get("runtime") or {}
+        if runtime.get("perception_gate") is not None or (manifest.get("arguments") or {}).get("perception_gate"):
+            reasons.append("the manifest records a perception gate: the ungated twin flew gated")
+        capture_config = (manifest.get("config") or {}).get("capture") or {}
+        for key, value in {**CAPTURE_SETTINGS, "cadence_steps": cadence}.items():
+            if capture_config.get(key) != value:
+                reasons.append(f"manifest config.capture.{key} = {capture_config.get(key)!r}, expected {value!r}")
+        reasons += _archive(run, runtime.get("group2_capture") or {}, captures, record)[0]
+    except UNREADABLE as error:
+        reasons = [f"ungated twin artifacts unreadable: {type(error).__name__}: {_one_line(error)}"]
+    return reasons, record
+
+
+def unflown_twin_record(gate: dict[str, Any]) -> dict[str, Any]:
+    """The twin's record when the gate smoke was refused: not submitted, judged neither way (the refusal is RED already)."""
+    return {"job_id": None, "summary": {"state": "not flown"},
+            "judgement": {"green": None, "reasons": [f"not flown: its gated flight was refused before submission "
+                                                     f"({gate['refusal']})"]},
+            "measure": None, "metrics": {}, "retry": None}
+
+
+def _archive(run: Path, capture_runtime: dict[str, Any], captures: list[int], record: dict[str, Any]):
+    """Return (reasons, storage, episode, frames by control step) for the run's one archived episode; frames is None
+    when the archive cannot be read against ``captures``."""
+    storage_text = capture_runtime.get("image_storage_root")
+    if not storage_text or not _inside(storage_text, run):
+        return [f"manifest runtime.group2_capture.image_storage_root {storage_text!r} is not inside the run"], None, None, None
+    storage = Path(storage_text)
+    episodes = sorted(storage.glob("episode_*"))
+    if len(episodes) != 1:
+        return [f"{len(episodes)} archived episode folders under {storage}, expected 1"], storage, None, None
+    episode = episodes[0]
+    from qualify import capture   # it imports qualify.runs, which imports this module
+
+    archive = capture.read_archive(episode)
+    record["archive"] = {"pairs": archive["pairs"], "status": archive["status"], "episode": str(episode)}
+    reasons = []
+    if archive["pairs"] != len(captures) or archive["status"] != "completed":
+        reasons.append(f"archive {episode.name}: {archive['pairs']} pairs, status {archive['status']!r}; "
+                       f"expected {len(captures)} pairs, completed")
+    frames = {}
+    for path in sorted(episode.glob("step_*/frame.json")):
+        frame = json.loads(path.read_text(encoding="utf-8"))
+        frames[int(frame["control_step"])] = frame
+    if sorted(frames) != captures:
+        return reasons + [f"archived control steps {sorted(frames)[:SHOWN_STEPS + 1]} differ from the capture steps "
+                          f"{captures[:SHOWN_STEPS + 1]}"], storage, episode, None
+    return reasons, storage, episode, frames
 
 
 def _mask_matches(run: Path, assessment: dict[str, Any], classes: int) -> bool:
@@ -502,11 +564,11 @@ def _numbers(captured: list[dict[str, Any]], counterfactual: bool) -> dict[str, 
     return numbers
 
 
-def _prefix(ours: Path, reference: Path, steps: int) -> dict[str, Any]:
-    """Compare this flight's telemetry rows 1..steps-1 with the session's ungated flight of the same scene and seed."""
+def _prefix(ours: Path, reference: Path, rows: int | None) -> dict[str, Any]:
+    """Compare this flight's first ``rows`` telemetry rows (all when None) with another flight's, line for line."""
     mine = ours.read_text(encoding="utf-8").splitlines()
     theirs = reference.read_text(encoding="utf-8").splitlines()
-    compared = max(0, min(steps - 1, len(mine) - 1, len(theirs) - 1))
+    compared = max(0, min(len(mine) - 1, len(theirs) - 1, *(() if rows is None else (rows,))))
     identical, first = 0, None
     names = next(csv.reader([mine[0]])) if mine else []
     for index in range(1, compared + 1):

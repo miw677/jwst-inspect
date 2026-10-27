@@ -296,7 +296,7 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight, *, tree: Path | None
     """Judge a capability smoke: it completed, and the output records what the capability claims.
 
     ``tree``, ``gate`` and ``runs_root`` serve the perception-gate smoke only: the qualified checkout, its preflight
-    record and the session's runs folder (for the reported telemetry prefix against the ungated flight).
+    record and the session's runs folder (its ungated twin, judged byte for byte, and the reported jwst-050 prefix).
     """
     reasons: list[str] = []
     if not reading.completed:
@@ -367,6 +367,12 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight, *, tree: Path | None
             reading, flight, expectation["perception_gate"], tree=tree, gate=gate, runs_root=runs_root)
         reasons += gate_reasons
         gated["perception_gate"] = record
+    if "ungated_twin_of" in expectation:
+        from qualify import perception_gate_smoke
+
+        twin_reasons, record = perception_gate_smoke.twin_reasons(reading, flight)
+        reasons += twin_reasons
+        gated["ungated_twin"] = record
     return {"green": not reasons, "reasons": reasons,
             "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed"), **gated}
 

@@ -388,6 +388,9 @@ class Qualifier:
                     continue
                 if self.args.gate_spec:
                     flight = perception_gate_smoke.with_spec(flight, self.gate["token"])
+            elif "ungated_twin_of" in recipe.SMOKE_EXPECTATIONS.get(flight.name, {}) and self.gate["refusal"]:
+                refused[flight.name] = perception_gate_smoke.unflown_twin_record(self.gate)   # nothing to compare with
+                continue
             smokes.append(flight)
         return smokes, refused
 
