@@ -27,7 +27,7 @@ SCENARIO_KNOBS = [
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_REPLAY_SOURCE_ARM", "R2P_DIVERGENCE_TOLERANCE",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", "R2P_SEED_MAX", "R2P_CONFIG_SET", "R2P_FACTORY_ROOT", cli.ARM_WORKERS_KNOB,
     "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE",
-    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S",
+    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
     "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
 ]
@@ -38,7 +38,8 @@ DEFERRED_KNOB_READERS = {
     "R2P_ARM_PEAK_MIB": "arms.py", "R2P_KIT_CACHE_SLOTS": "base.py",
 }
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
-JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
+# the job script exports these with its own default, which overrides the reader default inside every job, so the two must agree
+JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_GPU_SAMPLE_S", "R2P_POLL_S")
 ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate")
 # the doctor steps that stand behind the settings and the scratch folder, and the settings-free base steps that must report whatever else failed
 GATED_STEPS = tuple(item for item, _expected in cli.DOCTOR_GATED_STEPS)
@@ -768,6 +769,8 @@ def test_plan_snapshot_records_every_deferred_knob_at_its_reader_default(planned
     for name in JOB_SCRIPT_KNOBS:
         defaults = set(re.findall(rf'{name}="\$\{{{name}:-([^}}]+)\}}"', script))
         assert len(defaults) == 1 and snapshot[name] == float(defaults.pop()), (name, snapshot[name], defaults)
+    # the poll is read by base.poll_interval_s, so its job script default is held to base.POLL_DEFAULT_S as well as to the snapshot
+    assert snapshot["R2P_POLL_S"] == base.POLL_DEFAULT_S, (snapshot["R2P_POLL_S"], base.POLL_DEFAULT_S)
 
 
 def test_schema_keys_every_mode_table_by_mode():

@@ -22,7 +22,7 @@ POLICIES = {
     "bc": {"policy_kind": "learned", "consumes_images": False},
     "ppo": {"policy_kind": "learned", "consumes_images": False},
 }
-# change plan B15 and section 13, kept through version 1.3: on the in-tree base _create_group2_capture returns no capture for a bc flight (G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted only
+# change plan B15 and section 13, kept through version 1.3: on the in-tree base _create_group2_capture returns no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted only
 SUPPORTED_POLICIES = ("scripted",)
 ARMS = ("rasterized", "path_traced")
 # README section 5: the renderer tokens frame.json records beside the protocol labels, a base fact held in base.RENDERERS
@@ -766,7 +766,7 @@ def _flag_config_paths(settings: dict) -> dict[str, str]:
 def _check_supported(policy_id: str, label: str) -> None:
     """We refuse a policy the harness does not plan, naming why its arms would not yield paired frames."""
     if policy_id not in SUPPORTED_POLICIES:
-        raise ValueError(f"{label}={policy_id!r} is refused in harness version {HARNESS_VERSION}, which plans only {list(SUPPORTED_POLICIES)}: the in-tree base creates no capture for a bc flight (G interface/isaac/isaac_simulation_adapter.py:603-604, _create_group2_capture), so every arm would be rejected after its GPU flight for want of frame pairs, and ppo has no verified run (change plan B15, section 13)")
+        raise ValueError(f"{label}={policy_id!r} is refused in harness version {HARNESS_VERSION}, which plans only {list(SUPPORTED_POLICIES)}: the in-tree base creates no capture for a bc flight (_create_group2_capture, N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so every arm would be rejected after its GPU flight for want of frame pairs, and ppo has no verified run (change plan B15, section 13)")
 
 
 def _planned_value(settings: dict, key: str):

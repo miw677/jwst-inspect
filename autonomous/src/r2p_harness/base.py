@@ -312,10 +312,10 @@ SESSION_IDLE_STATE = "idle"
 # N interface/flight_session.py:39,101,104: the session.json keys holding the session state and its last update; absent on O
 SESSION_STATE_KEY = "state"
 SESSION_UPDATED_KEY = "updated_at"
-# README section 3: the poll of every harness wait loop, 1 s since 2026-10-26 (10 s before); a launcher's exit ends the wait at once, so the poll sets only how soon a done flight's idle session is closed and a stall is judged, and G interface/isaac/isaac_simulation_adapter.py:84,482 publishes idle only after the flight's writers closed
+# README section 3: the poll of every harness wait loop; a launcher's exit ends the wait at once, so the poll sets how soon a done flight's idle session is closed and a stall is judged, and it stays 10 s until an arm flies at 1 s (G interface/isaac/isaac_simulation_adapter.py:482-484 builds the flight controls just after publishing idle)
 POLL_KNOB = "R2P_POLL_S"
-POLL_DEFAULT_S = 1.0
-# README section 3: how often a wait loop prints its progress line, the 10 s the poll gave before, so the faster poll leaves the log as long as it was
+POLL_DEFAULT_S = 10.0
+# README section 3: how often a wait loop prints its progress line, apart from the poll, so a shorter poll leaves the log as long as a 10 s poll made it
 PROGRESS_PRINT_KNOB = "R2P_PROGRESS_PRINT_S"
 PROGRESS_PRINT_DEFAULT_S = 10.0
 

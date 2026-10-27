@@ -178,7 +178,7 @@ main() {
   R2P_GPU_SAMPLE_S="${R2P_GPU_SAMPLE_S:-1}"
   R2P_PROBE_SECONDS="${R2P_PROBE_SECONDS:-300}"
   R2P_PROBE_WARMUP_S="${R2P_PROBE_WARMUP_S:-60}"
-  R2P_POLL_S="${R2P_POLL_S:-1}"
+  R2P_POLL_S="${R2P_POLL_S:-10}"
   export R2P_ISAACLAB_ROOT R2P_GPU_SAMPLE_S R2P_PROBE_SECONDS R2P_PROBE_WARMUP_S R2P_POLL_S
   # plan.json names the base root and cli run's base gate refuses any other, so we neither default nor export R2P_BASE_ROOT here
   local py="${R2P_ISAACLAB_ROOT}/env_isaaclab/bin/python"

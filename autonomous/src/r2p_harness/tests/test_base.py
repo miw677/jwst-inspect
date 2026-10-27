@@ -878,7 +878,7 @@ def test_poll_and_progress_print_knobs_default_override_and_refusal(monkeypatch)
     # every wait loop reads the poll and its print cadence here, with the documented defaults, and refuses values the loops cannot use
     monkeypatch.delenv(base.POLL_KNOB, raising=False)
     monkeypatch.delenv(base.PROGRESS_PRINT_KNOB, raising=False)
-    assert base.poll_interval_s() == base.POLL_DEFAULT_S == 1.0
+    assert base.poll_interval_s() == base.POLL_DEFAULT_S == 10.0
     assert base.progress_print_interval_s() == base.PROGRESS_PRINT_DEFAULT_S == 10.0
     monkeypatch.setenv(base.POLL_KNOB, "0.5")
     monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "0")

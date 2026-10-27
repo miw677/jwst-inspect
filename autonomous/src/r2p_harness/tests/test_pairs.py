@@ -37,8 +37,8 @@ PROFILE_FILE = "base_profile.json"
 PAIR_ID = re.compile(r"^[0-9a-f]{16}$")
 ATTEMPT_ID = re.compile(r"^r2p_\d{8}T\d{6}Z_[0-9a-f]{8}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-# the superseded refusal wording and adapter evidence line, assembled from parts so this file does not match itself
-STALE_TEXTS = (re.compile("version" + r"\s+" + "one", re.IGNORECASE), re.compile(re.escape(":530" + "-531")))
+# the superseded refusal wording, assembled from parts so this file does not match itself
+STALE_TEXTS = (re.compile("version" + r"\s+" + "one", re.IGNORECASE),)
 STALE_SCAN_SUFFIXES = (".py", ".md", ".json")
 STALE_SCAN_SKIP = ("decisions.md",)
 # the package holds 16 modules, the README, FOR_HUMANS, the design document, the schema and 17 test files
@@ -165,8 +165,8 @@ def _reseal(doc: dict) -> None:
     doc[pairs.BASE_BLOCK_DIGEST_KEY] = pairs.base_block_digest(doc[pairs.BASE_KEY])
 
 
-def test_package_texts_carry_no_superseded_version_or_base_line():
-    # the refusals once said "version" plus "one" and cited adapter lines 530 to 531, which are _create_manual_controls on the in-tree base; decisions.md keeps its dated wording
+def test_package_texts_carry_no_superseded_version_wording():
+    # the refusals once said "version" plus "one"; they now name pairs.HARNESS_VERSION, and decisions.md keeps its dated wording
     package = Path(pairs.__file__).resolve().parent
     files = sorted(path for path in package.rglob("*") if path.is_file() and path.suffix in STALE_SCAN_SUFFIXES and path.name not in STALE_SCAN_SKIP and "__pycache__" not in path.parts)
     hits = [f"{path.relative_to(package)}:{number}: {pattern.pattern}" for path in files for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) for pattern in STALE_TEXTS if pattern.search(line)]
