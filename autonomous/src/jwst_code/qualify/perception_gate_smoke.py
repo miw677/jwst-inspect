@@ -1,9 +1,10 @@
-"""The perception-gated dwell smoke: CPU preflight of the pinned spec and the judgement of the gated flight's own
-artifacts; imports nothing of the R2P harness (D-jwei-055).
+"""The perception-gated dwell smoke: CPU preflight of the pinned spec and of the launcher's own settings checks, and the
+judgement of the gated flight's own artifacts and of its ungated twin; imports nothing of the R2P harness (D-jwei-055).
 
 The smoke flies in shadow (enforce false), so the bar is free of tolerances: every capture is scored from the flight's
 own archived images, every mask decodes to its recorded class pixels, every decision replays through the base rule,
-and every policy row is tied to the telemetry the recorder wrote, with no override and at least one would-be override.
+every policy row is tied to the telemetry the recorder wrote, with no override and at least one would-be override, and
+the telemetry and episode rows equal the ungated twin's byte for byte, so the gate is the only difference (D-jwei-062).
 """
 from __future__ import annotations
 

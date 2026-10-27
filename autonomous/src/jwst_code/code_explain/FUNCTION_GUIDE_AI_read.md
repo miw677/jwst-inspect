@@ -3546,17 +3546,19 @@ recorder outputs. Guide: `qualify/README.md`.
 
 | Owner / entry | Responsibility |
 | --- | --- |
-| `recipe.Flight`, `recipe.SMOKES`, `recipe.SMOKE_EXPECTATIONS` | One bounded flight (scene, seed, abort, extra launcher arguments); the ten capability smokes and what each must record; `max_steps`, `gpu_slices` and `images` default to the gate flight's. |
+| `recipe.Flight`, `recipe.SMOKES`, `recipe.SMOKE_EXPECTATIONS` | One bounded flight (scene, seed, abort, extra launcher arguments); the eleven capability smokes and what each must record; `max_steps`, `gpu_slices` and `images` default to None, None and False (`MAX_STEPS`, `slurm.GPU_SLICES`, no images), and only `smoke-perception-gate` and its ungated twin `smoke-perception-gate-ungated` (`GATE_SMOKE`, `GATE_TWIN`) set them. |
 | `recipe.Campaign`, `recipe.CAMPAIGNS`, `recipe.segment_campaigns` | A capability at the gate's scale: the 100 seeds per scene with one feature on; the nine regional campaigns are generated per family. |
 | `recipe.CaptureSmoke`, `recipe.CAPTURE_SMOKE`, `recipe.Level` | The capture smoke's settings (400 steps, cadence 10, both options, U2 handoff, 2 slices, 45 min); what each level runs. |
 | `recipe.u2_export_flights` | The gate's flights of one scene with `--u2-handoff` added. |
 | `baseline.load_baseline`, `build_pointer`, `compare_additive_schema` | The pointer with per-run hashes; byte identity first, the known additive-schema projection second. |
 | `runs.read_run`, `judge_flight`, `judge_smoke`, `campaign_metrics`, `u2_reasons` | Read a run directory; judge a gate flight, a smoke, a flight with the export on; the metrics a campaign compares. |
 | `slurm.Slurm.submit` / `states` / `wait` | Submit (waiting a minute and retrying on the QOS submit cap), read `sacct`, poll until terminal. |
-| `slurm.FLIGHT_WRAPPER`, `write_flight_wrapper`, `flight_job` | The generated per-flight script: measures wall and VRAM, reads completion from `status.json`, clears its run directory on `SLURM_RESTART_COUNT`; `--open-mode=append`. |
+| `slurm.FLIGHT_WRAPPER`, `write_flight_wrapper`, `flight_job`, `flight_environment` | The generated per-flight script: measures wall and VRAM, reads completion from `status.json`, clears its run directory on `SLURM_RESTART_COUNT`; `--open-mode=append`; a visualized flight's environment pins `KIT_ENVIRONMENT` (`HEADLESS`, `ENABLE_CAMERAS`, `XR` at 0). |
+| `slurm.launcher_arguments` | The arguments the wrapper and `sbatch/run_batch.sbatch` hand the launcher from one job environment; a test runs both real scripts to keep it equal. |
 | `slurm.startup_abort`, `read_measure`, `write_plan` | The Isaac startup-abort signature (exit 134, no `status.json`, under a minute); the measure file; the plan the batch flights carry. |
 | `capture.cli_argv`, `cli_environment`, `run`, `layout`, `read_archive`, `export_commands`, `validator_commands`, `counts`, `judge` | The capture smoke: drive the CLI without the driver's `SLURM_*` variables, find the archives, read pairs and timing, export A (with the U2 package) and B, run the shipped validators, judge pairs, validators and manifest bytes per pair. |
-| `perception_gate_smoke.prepare`, `gate_reasons` | The gate smoke's CPU preflight of the pinned spec and the replay of its ledgers against its own archive and telemetry. |
+| `perception_gate_smoke.prepare`, `launcher_refusal`, `launcher_exit_refusal` | The gate smoke's CPU preflight: the spec (a `--gate-spec` must carry the pinned calibration and theta) and the launcher's own pre-Kit gate checks on the job's arguments; a launcher that still exits 2 without `status.json` is read as RED. |
+| `perception_gate_smoke.gate_reasons`, `twin_reasons` | The replay of the gate smoke's ledgers against its own archive and telemetry, its byte equality with the ungated twin, and the twin's own check (ungated, same captures). |
 | `u2_dataset.assemble`, `camera_record`, `shared_inputs`, `private_path_hits`, `reproduce_record` | The trajectory dataset: episode files per flight, `camera.json`, `index.csv`, data card, `REPRODUCE.json`; the private-path scan. |
 | `report.verdict`, `finalize`, `render_summary`, `publish` | GREEN / RED / INCOMPLETE / MEASURED; the Markdown summary; the small files copied to the team folder. |
 | `Qualifier.fly`, `fly_gate_set`, `refly_startup_aborts`, `run_flights`, `run_campaign`, `run_u2_export`, `run_capture_smoke` | Submit through the window; the measurement flights then the batch set; one recorded re-fly per startup abort; the three run modes and the capture smoke. |
