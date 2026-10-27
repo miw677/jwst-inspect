@@ -385,6 +385,15 @@ def test_dynamic_imports_are_named(source, found):
     assert sorted(firewall._dynamic_imports(ast.parse(source))) == sorted(found)
 
 
+def test_gate_g2_code_hashes_equal_the_planned_tree_entries(probed):
+    """The flight records G2_benchmark checkpoints.code_hashes of the folders the gate names; F1 expects them equal to the plan's tree entries, so the two key sets must agree on the real base."""
+    script = "import json; from G2_benchmark.models import checkpoints; from interface.group2.perception_gate import G2_CODE_FOLDERS; print(json.dumps(checkpoints.code_hashes(*G2_CODE_FOLDERS)))"
+    done = subprocess.run([str(base.interpreter()), "-B", "-c", script], cwd=probed["root"].path, capture_output=True, text=True, check=True)
+    flown = json.loads(done.stdout.strip().splitlines()[-1])
+    planned = perception_gate.g2_code_entries(probed["tree"][base.TREE_ENTRIES_KEY])
+    assert flown and flown == {path[len(f"{perception_gate.G2_PACKAGE}/"):]: digest for path, digest in planned.items()}
+
+
 def test_parser_offers_the_gate_flags(probed):
     flags = probed["profile"]["flags"]
     assert all(flag in flags for flag in perception_gate.LAUNCH_FLAGS)
