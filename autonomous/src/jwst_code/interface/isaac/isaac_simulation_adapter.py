@@ -95,6 +95,7 @@ class _IsaacFlightRun:
         self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
         self.handoff = self.captured_frame = None
         self.case_publisher = self.region_flow = self.source_export = None
+        self.perception_gate = self.gated_controller = None
         self.episode_id = None
         self.automatic_capture = self.photo_available = self.diagnostic_saved = False
         self.dataset_status, self.dataset_error = "failed", ""
@@ -158,6 +159,9 @@ class _IsaacFlightRun:
 
             self.source_export = FlightSourceExport(self.args.group2_source_export, self.group2_capture, self.args)
             self.args.runtime_metadata["group2_source_export"] = str(self.source_export.root)
+        if getattr(self.args, "perception_gate", None):
+            # Opt-in perception-gated dwell; a default flight creates and imports nothing of it.
+            self._start_perception_gate()
         self.photo_available = bool(
             self.viewport is not None and not self.learning.enabled and self.args.controller != "bc"
             and self.run_config and self.run_config["scene"] == "group1"
@@ -183,6 +187,21 @@ class _IsaacFlightRun:
         )
         self._start_handoff()
         self._start_region_flow()
+
+    def _start_perception_gate(self):
+        """Load the frozen Group 2 model, wrap the Scripted law and describe both before the recorder writes the manifest."""
+        if self.group2_capture is None:
+            raise ValueError("--perception-gate needs automatic capture, and this flight created none")
+        from interface.group2.perception_gate import POLICY_INPUTS_FILE, PerceptionGate
+        from interface.group2.perception_gated_controller import PerceptionGatedController
+
+        self.perception_gate = PerceptionGate(self.args.perception_gate, self.args.out_dir, self.args.perception_stream)
+        policy_inputs = Path(self.args.out_dir).expanduser().resolve() / POLICY_INPUTS_FILE
+        self.gated_controller = PerceptionGatedController(self.controller, self.perception_gate, policy_inputs,
+                                                          self.perception_gate.enforce)
+        self.controller = self.gated_controller
+        self.args.runtime_metadata["group2_capture"]["model_inference"] = True
+        self.args.runtime_metadata["perception_gate"] = self.perception_gate.runtime_record(policy_inputs)
 
     def _start_region_flow(self):
         """Attach the region check flow named by JWST_REGION_FLOW (off by default) to one ordinary flight episode."""
@@ -292,6 +311,8 @@ class _IsaacFlightRun:
         self.learning.begin_episode(episode, seed)
         if self.group2_capture is not None:
             self.group2_capture.begin_episode(episode=episode, seed=seed)
+        if self.perception_gate is not None:
+            self.perception_gate.begin_episode(episode)
         if self.handoff is not None:
             self._record_handoff("begin_episode", episode, seed, self.environment.get_true_state(),
                                  self.environment.flight_state()["phase"])
@@ -304,6 +325,8 @@ class _IsaacFlightRun:
         """Serve one-shot and scheduled photos on the simulation thread at the same pre-action boundary."""
         self.learning.before_action()
         self.captured_frame = None
+        if self.perception_gate is not None:
+            self.perception_gate.begin_step(episode, step)
         self.control.publish_capture(
             state="running", episode_id=episode, available=self.photo_available,
             phase=self.environment.flight_state()["phase"] if self.session is not None else "",
@@ -343,6 +366,11 @@ class _IsaacFlightRun:
                 )
             finally:
                 self.control.publish_capture(force=True, busy=False)
+            if self.perception_gate is not None:
+                # The gate reads the two image files of this frozen capture, never the frame record and its truth.
+                gate, frame = self.perception_gate, self.captured_frame
+                gate.observe(episode, step, frame["frame_id"], Path(frame[gate.image_key]),
+                             Path(frame[gate.counterfactual_key]))
             if self.source_export is not None:
                 # Still frame k: no physics step has run since the frozen capture, so lamps sit at pose k.
                 self.source_export.add_frame(self.captured_frame)
@@ -437,7 +465,8 @@ class _IsaacFlightRun:
         """
         try:
             with ExitStack() as cleanup:
-                for resource in (self.case_publisher, self.solar_log, self.solar_view, self.group2_capture, self.control):
+                for resource in (self.case_publisher, self.solar_log, self.solar_view, self.perception_gate,
+                                 self.gated_controller, self.group2_capture, self.control):
                     if resource is not None:
                         cleanup.callback(resource.close)
                 if self.control is not None and self.flight_panel is not None:

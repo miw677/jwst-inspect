@@ -724,3 +724,74 @@ def test_capture_receives_the_run_config_wait_and_render_profile(tmp_path, monke
     assert tuple(received[0][key] for key in ('pt_wait', 'pt_wait_stall_s', 'render_profile')) == expected
     assert tuple(received[1][key] for key in ('pt_wait', 'pt_wait_stall_s', 'render_profile')) == ('frames', 120.0, 'legacy')
     assert 'pt_wait' not in args.runtime_metadata.get('group2_capture', {})
+
+
+def test_default_flight_creates_no_perception_gate_and_never_imports_it(tmp_path, monkeypatch):
+    """Without --perception-gate prepare() wraps nothing, records no gate and imports neither gate module."""
+    for name in ("interface.group2.perception_gate", "interface.group2.perception_gated_controller"):
+        monkeypatch.setitem(sys.modules, name, ModuleType(name))           # no attribute: any import of it fails
+    recorded, controllers = [], []
+    capture = SimpleNamespace(close=lambda: None)
+    environment = SimpleNamespace(mission_cfg=FreeFlyerConfig(), device="cpu", get_scene_metadata=lambda: {},
+                                  close=lambda: None)
+    cfg_factory = lambda: SimpleNamespace(scene=SimpleNamespace(), sim=SimpleNamespace(), decimation=5,
+                                         mission=FreeFlyerConfig())
+    monkeypatch.setitem(sys.modules, "interface.isaac.isaac_physx_bridge", SimpleNamespace(
+        IsaacInspectionEnv=lambda **kwargs: environment,
+        build_environment_config=native_environment_config_builder(cfg_factory)))
+    monkeypatch.setattr(runner, "FlightControl", lambda root, **options: SimpleNamespace(
+        close=lambda: None, publish_capture=lambda **kwargs: None, operator_status={}))
+    law = object()
+    monkeypatch.setattr(isaac_scripted, "create_controller", lambda *args: (law, {}))
+    monkeypatch.setattr(runner, "select_overview_camera", lambda metadata: None)
+    monkeypatch.setattr(runner, "_create_group2_capture", lambda *args, **kwargs: capture)
+    monkeypatch.setattr(runner, "_create_manual_controls", lambda *args, **kwargs: (None, None, None))
+
+    class Recorder:
+        closed = False
+
+        def __init__(self, args, cfg):
+            recorded.append(dict(args.runtime_metadata))
+
+        def finish(self, **kwargs):
+            self.closed = True
+            return {"state": kwargs["state"]}
+
+    def flight(args, environment, controller, recorder, **callbacks):
+        controllers.append((controller, callbacks["on_step_start"].__self__.perception_gate))
+        return recorder.finish(state="completed")
+
+    monkeypatch.setattr(runner, "FlightRunRecorder", Recorder)
+    monkeypatch.setattr(runner, "run_inspection", flight)
+    args = launcher.build_parser().parse_args(["--out-dir", str(tmp_path / "metrics"), "--run-id", "seed1013_L0",
+                                               "--no-u2-handoff"])
+    args.device = "cpu"
+    runner.run_isaac_simulation(args, run_config=runner.prepare_run_arguments(args))
+    assert controllers == [(law, None)]
+    assert "perception_gate" not in recorded[0]
+
+
+def test_gate_observes_each_automatic_frame_after_capture_and_before_the_export():
+    """Hook order at step k: the gate learns the step, the frozen capture commits, the gate reads its two images."""
+    calls = []
+    flight = runner._IsaacFlightRun(SimpleNamespace(episodes=1, capture_frame="", group2_capture_every=50,
+                                                    run_id="seed1013_L0", controller="scripted", out_dir="m"),
+                                    None, None, None)
+    flight.learning = SimpleNamespace(before_action=lambda: None)
+    flight.environment = SimpleNamespace(step_dt=0.1, get_true_state=lambda: "state",
+                                         flight_state=lambda: {"phase": "inspect"})
+    flight._capture_inspection_context = lambda: {}
+    flight.control = SimpleNamespace(publish_capture=lambda **state: None, capture_status={},
+                                     consume_photo_request=lambda episode: None)
+    flight.group2_capture = SimpleNamespace(capture=lambda **frame: calls.append(("capture", frame["step"])) or {
+        "frame_id": frame["step"] // 50, "realtime_rgb": "rt.png", "pathtraced_rgb": "pt.png", "true_state": "truth"})
+    flight.perception_gate = SimpleNamespace(
+        image_key="pathtraced_rgb", counterfactual_key="realtime_rgb",
+        begin_step=lambda episode, step: calls.append(("step", step)),
+        observe=lambda *values: calls.append(("observe", *values)))
+    flight.source_export = SimpleNamespace(add_frame=lambda record: calls.append(("export", record["frame_id"])))
+    flight.automatic_capture = True
+    flight.on_step_start(1, 1013, 49)
+    flight.on_step_start(1, 1013, 50)
+    assert calls == [("step", 49), ("step", 50), ("capture", 50),
+                     ("observe", 1, 50, 1, Path("pt.png"), Path("rt.png")), ("export", 1)]

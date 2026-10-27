@@ -133,11 +133,21 @@ The two historical default roots (`/data/groups/benchmark/source/src/generation`
 configurations. Explicit custom roots keep their meaning and remain strictly hash checked. Other
 offline Factory modules are not imported by live capture.
 
-There is **no Group 2 neural model in the active flight loop**. Scripted and BC still consume truth state;
-BC learning does not initialize this capture adapter. The prediction adapter below is a contract for a
-future supplied model, not an enabled inference pipeline. A later perception integration must pin its
-weights, configuration, labels, preprocessing and inference code together. Public Isaac/Python packages
-remain runtime dependencies outside this cross-team snapshot.
+There is **no Group 2 neural model in the active flight loop** by default. Scripted and BC still consume
+truth state; BC learning does not initialize this capture adapter. The prediction adapter below is a
+contract for a future supplied model, not an enabled inference pipeline. A later perception integration must
+pin its weights, configuration, labels, preprocessing and inference code together. Public Isaac/Python
+packages remain runtime dependencies outside this cross-team snapshot.
+
+With `--perception-gate SPEC_JSON --perception-stream {realtime,pathtraced}` (launcher-only, off by default,
+written by the R2P harness for the G3-08/G3-09 pilot) a frozen Group 2 model gates one dwell decision;
+navigation stays truth. `perception_gate.py` runs Group 2's DeepLabV3-R50 seed 1 (`g2_squash`) through
+`G2_benchmark`'s own loader and preprocessing on the flight's own capture image after each frozen capture,
+`perception_gate_rule.py` turns the predicted target fraction into `dwell`, `proceed` or `proceed_forced`,
+and `perception_gated_controller.py` clears the Scripted law's inspection flag while an enforced dwell is in
+force. The gate reads two image paths, never the frame record; it ledgers every capture in
+`metrics/perception_gate.jsonl` (with mask PNGs) and every control step in `metrics/policy_inputs.jsonl`.
+The U3 adapter contract below is unchanged by it.
 
 ## Live paired capture
 
