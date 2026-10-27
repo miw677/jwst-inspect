@@ -13,7 +13,6 @@ import re
 import shutil
 import signal
 import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -21,7 +20,7 @@ from pathlib import Path
 from PIL import Image  # decode and size check of every archived PNG
 from tqdm import tqdm  # progress over the archived step folders
 
-from r2p_harness import base, knobs, pairs, slurm, streams
+from r2p_harness import base, export, knobs, pairs, slurm, streams
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # the launch modes are the heads the base adapter knows how to build
@@ -1402,20 +1401,10 @@ def _check_device_index(device: str, visible: int) -> None:
 
 
 def _atomic_write_json(path: Path, obj) -> Path:
-    """We write JSON through a temporary file and os.replace, never under a forbidden tree."""
+    """We write JSON through a temporary file and os.replace under the umask, never under a forbidden tree."""
     target = pairs.refuse_forbidden_root(Path(path), "arms write")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(obj, fh, indent=2, sort_keys=False, default=str)
-            fh.write("\n")
-        os.replace(tmp_name, target)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
-    return target
+    # export creates the file under the umask so teammates can read receipts in the team run folder
+    return export.atomic_write_text(target, json.dumps(obj, indent=2, sort_keys=False, default=str) + "\n")
 
 
 def _utc_now() -> str:

@@ -971,3 +971,17 @@ def test_write_and_load_identity_round_trip(tmp_path):
         identity.write_identity(tmp_path / "bad.json", ["not", "a", "dict"])
     with pytest.raises(FileNotFoundError):
         identity.load_identity(tmp_path / "absent.json")
+
+
+@pytest.mark.parametrize("umask_bits, expected_mode", [(0o002, 0o664), (0o022, 0o644)])
+def test_write_identity_honors_the_umask(tmp_path, umask_bits, expected_mode):
+    # identity.json is created under the umask instead of mkstemp's owner-only 0600, so teammates can read an attempt
+    ident = {"schema_version": schema.SCHEMA_VERSION, "records": [], "scene_entry_sha256": ""}
+    previous = os.umask(umask_bits)
+    try:
+        path = identity.write_identity(tmp_path / "identity.json", ident)
+    finally:
+        os.umask(previous)
+    assert path.stat().st_mode & 0o777 == expected_mode, oct(path.stat().st_mode & 0o777)
+    assert identity.load_identity(path) == ident
+    assert not list(tmp_path.glob(".identity.json.*"))

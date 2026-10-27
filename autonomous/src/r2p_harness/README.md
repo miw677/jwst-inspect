@@ -104,7 +104,7 @@ Every limit is an environment variable read through `knobs.knob(name, default, c
 
 ## 4. Attempt Layout
 
-An attempt root is `R2P_RUN_ROOT/<attempt_id>/` where `attempt_id` is `r2p_<UTC %Y%m%dT%H%M%SZ>_<short random hex>` chosen at plan time.
+An attempt root is `R2P_RUN_ROOT/<attempt_id>/` where `attempt_id` is `r2p_<UTC %Y%m%dT%H%M%SZ>_<short random hex>` chosen at plan time. Every file the harness writes is created under the process umask (the plan, identity, launcher argv, arm receipts, run summaries and exports alike), so an attempt under the team run folder is readable by teammates; files the base launcher writes keep whatever mode the base gives them.
 
 ```
 plan.json                                 pairs, arms, scenario, knob snapshot, seed ceiling, base block with dry validation
@@ -234,7 +234,7 @@ PYTHONDONTWRITEBYTECODE=1 $PY -m pytest -q -p no:cacheprovider r2p_harness/tests
 R2P_TEST_OLD_BASE_ROOT=<GitLab clone>/autonomous/src/jwst_code PYTHONDONTWRITEBYTECODE=1 $PY -m pytest -q -p no:cacheprovider r2p_harness/tests
 ```
 
-Both runs pass with no failure and no skip for a missing base before any GPU run on a changed harness; with `R2P_TEST_OLD_BASE_ROOT` naming a checkout of `e62cbf7` whose Git LFS files are materialized, the suite on the `cpu` partition gave 557 passed and three named skips (no runtime inventory on the GitLab base twice, and the drift case that needs a GitLab plan) on 2026-10-26 under both interpreters this README names, Slurm job 26609 with the Isaac Lab Python 3.12.3 and job 26610 with `jwst-dt` Python 3.11.15; a checkout made with `GIT_LFS_SKIP_SMUDGE` fails the GitLab lane on its LFS pointers by design.
+Both runs pass with no failure and no skip for a missing base before any GPU run on a changed harness; with `R2P_TEST_OLD_BASE_ROOT` naming a checkout of `e62cbf7` whose Git LFS files are materialized, the suite on the `cpu` partition gave 561 passed and three named skips (no runtime inventory on the GitLab base twice, and the drift case that needs a GitLab plan) on 2026-10-26 under both interpreters this README names, Slurm job 26799 with the Isaac Lab Python 3.12.3 and job 26800 with `jwst-dt` Python 3.11.15; a checkout made with `GIT_LFS_SKIP_SMUDGE` fails the GitLab lane on its LFS pointers by design.
 
 ## 11. Coding Rules For This Package
 

@@ -882,6 +882,27 @@ def test_receipt_round_trip_and_required_keys(tmp_path):
         arms.write_receipt(arm_root, {"pair_id": "x"})
 
 
+@pytest.mark.parametrize("umask_bits, expected_mode", [(0o002, 0o664), (0o022, 0o644)])
+def test_receipt_and_argv_writer_honor_the_umask(tmp_path, umask_bits, expected_mode):
+    # receipts and launcher.argv.json share one writer, which creates files under the umask instead of mkstemp's owner-only 0600, so teammates can read an attempt
+    settings = pairs.scenario_settings()
+    pair_id = streams.pair_id(streams.scenario_digest(settings), settings["controller"], 0)
+    arm_root, run_id = _arrange(tmp_path, pair_id)
+    receipt = {
+        "pair_id": pair_id, "arm": "rasterized", "run_id": run_id, "wall_s": 1.0, "exit_status": 0,
+        "started_utc": "2026-10-04T00:00:00Z", "ended_utc": "2026-10-04T00:00:01Z", "accepted": False,
+        "reasons": ["status.json missing"], "paths": {"arm_root": arm_root.as_posix()}, "lifecycle": None,
+    }
+    previous = os.umask(umask_bits)
+    try:
+        path = arms.write_receipt(arm_root, receipt)
+    finally:
+        os.umask(previous)
+    assert path.stat().st_mode & 0o777 == expected_mode, oct(path.stat().st_mode & 0o777)
+    assert json.loads(path.read_text(encoding="utf-8")) == receipt
+    assert not list(arm_root.glob(".arm_receipt.json.*"))
+
+
 def test_run_arm_refuses_outside_slurm_job(use_case_base, no_subprocess, monkeypatch):
     # GPU access comes from the scheduler, so run_arm stops before creating anything or touching nvidia-smi when SLURM_JOB_ID is unset
     monkeypatch.delenv("SLURM_JOB_ID", raising=False)
