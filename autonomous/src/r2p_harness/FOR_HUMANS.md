@@ -41,6 +41,7 @@ Run from `autonomous/src` with the Isaac Lab interpreter `/data/shared/env/Isaac
 2. **`python -m r2p_harness.cli plan --scenario jwst_nominal --pairs 3`** (seconds, no GPU): derives pairs and seeds, builds every arm's launch command, and has the base's own validator approve each command before any GPU time is spent. It writes the attempt folder and prints its path.
 3. **`srun -p interactive --gres=shard:6 --cpus-per-task=8 --mem=32G --time=03:00:00 bash ../sbatch/r2p_pairs.sbatch <attempt>`**: flies every arm, one after another by default, closes each flight's session when it is done, then collects and checks the outputs. The job takes the launch mode, the number of workers and the other launch settings from the plan, not from your shell, and refuses to run if your shell sets one of them to something else. The check of the scheduler's accounting stays provisional until the next step.
 4. **`python -m r2p_harness.cli receipt --attempt <attempt>`**: after the job ends, adds the scheduler's accounting and gives the final verdict.
+5. **`srun -p interactive --gres=shard:3 --cpus-per-task=10 --mem=32G --time=01:00:00 bash ../sbatch/r2p_perception.sbatch <attempt>`** (optional, for the perception pilot): runs Group 2's frozen segmentation model on both pictures of every capture step, and writes how much the rasterized and path-traced predictions agree. It picks up where it stopped if it is interrupted, and writes nothing citable if the GPU memory counters show a fault.
 
 Every limit is an environment knob with a default (`R2P_MAX_STEPS`, `R2P_CAPTURE_EVERY`, `R2P_SURVEY_MODE`, `R2P_LAUNCH_MODE`, `R2P_ARM_WORKERS` and the rest); `README.md` section 3 lists them all. Knobs that change how a flight is launched are set when you plan, because the plan is what the base checked.
 
@@ -62,7 +63,9 @@ Every limit is an environment knob with a default (`R2P_MAX_STEPS`, `R2P_CAPTURE
 - **`knobs.py`:** reads every limit from the environment and prints the value it used.
 - **`decisions.md`:** the harness decisions, one line each.
 - **`tests/`:** run against the real base and real run outputs; nothing fakes Isaac Sim or the scheduler.
+- **`perception.py`:** the perception pilot. It finds the two pictures of every capture step, runs a frozen segmentation model on them on the GPU through Group 2's own loading and preprocessing code, and compares the two predicted masks. It saves each finished step in a journal so a stopped run resumes, and it reads the GPU memory counters before and after. Nothing in the ten checks reads its output.
 - **`../../sbatch/r2p_pairs.sbatch`:** the job script that runs inside the allocation.
+- **`../../sbatch/r2p_perception.sbatch`:** the job script for the perception pilot.
 
 ## 5. Where The Outputs Go
 
@@ -73,6 +76,7 @@ Attempts go under `R2P_RUN_ROOT`, by default your own scratch `jwst_output/r2p_h
 - **`job/`:** what the Slurm job saw (allocation, GPU samples, sizing, probe), plus `sacct.json`, the scheduler accounting that `cli receipt` adds after the job ends.
 - **`pairs/<pair>/<arm>/`:** each flight's launch command, log, receipt, and the base's own outputs under `run/` (telemetry, episode table, pictures).
 - **`exports/`:** the tables other tasks read (`pair_manifest`, `step_records`, `episode_records`, `frame_records`, `divergence`, `frame_divergence`, `seed_records`, `identity_records`), `run_receipt.json`, `validation_report.json` and a sha256 manifest.
+- **`perception/<model>/`:** the perception pilot's tables in `tables/` (one row per picture, per capture step and per mission) with its sidecar, and its working files (journal, predicted masks, GPU samples). It is kept out of `exports/`, so the attempt's sealed package never changes because of it. The two missions of a pair fly the same flight, so the pair, not the mission, is what a statistic should count.
 
 ## 6. The Ten Checks
 

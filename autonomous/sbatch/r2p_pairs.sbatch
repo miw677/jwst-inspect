@@ -189,7 +189,8 @@ main() {
 
   # every line below also lands under the attempt root, so a reviewer given only the root finds the budget, the GPU identity and the exit codes
   local job_log="${job_dir}/r2p_pairs.log"
-  exec > >(tee -a "${job_log}") 2>&1
+  # Slurm signals every process of the step at the limit or on preemption; tee ignores it, so the run's and collect's closing lines still reach the log
+  exec > >(trap '' TERM INT; exec tee -a "${job_log}") 2>&1
   local tee_pid=$!
 
   if [[ ! -x "${py}" ]]; then

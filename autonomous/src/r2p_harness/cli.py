@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     """We parse the subcommand and dispatch to it, returning the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate}
+    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception}
     return int(handlers[args.command](args))
 
 
@@ -183,6 +183,10 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("run", "execute every arm not yet accepted inside a Slurm allocation"), ("collect", "build every export and the validation report from accepted arms"), ("receipt", "append final sacct rows after the job ended"), ("validate", "rerun the acceptance checks")):
         command = sub.add_parser(name, help=text)
         command.add_argument("--attempt", required=True, help="attempt root written by plan")
+    perception = sub.add_parser("perception", help="score every capture step's rasterized and path-traced images of a collected attempt with a frozen segmentation model on the GPU, outside the validated export")
+    perception.add_argument("--attempt", required=True, help="attempt root written by plan and collected by collect")
+    perception.add_argument("--model", action="append", default=None, metavar="deeplabv3_r50[_s<seed>]|NAME[:TAG]=BEST_PT", help="model to score with, repeatable; default the R2P_PERCEPTION_MODELS knob (Group 2's package original at its recommended seed)")
+    perception.add_argument("--out-root", default=None, help="write perception/ under this root instead of the attempt root, for a repeat or an attempt we cannot write; relative to the working directory")
     return parser
 
 
@@ -786,6 +790,16 @@ def cmd_validate(args) -> int:
         export.write_manifest(exports)
     print(f"validate done attempt={root} checks={len(report['checks'])} overall={report['overall']}", flush=True)
     return EXIT_OK if report["overall"] == "pass" else EXIT_VALIDATION_FAILED
+
+
+def cmd_perception(args) -> int:
+    """We score the collected attempt's paired images with each requested frozen segmentation model through perception.run, which prints one refusal line and exits 3 on a refused input."""
+    loaded = attempt_from(args.attempt, "perception")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, plan = loaded
+    from r2p_harness import perception
+    return perception.run(root, plan, args.model, args.out_root)
 
 
 def checks_or_refusal(validate, root: Path, label: str):
