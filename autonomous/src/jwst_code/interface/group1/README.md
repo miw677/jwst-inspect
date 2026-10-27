@@ -14,14 +14,47 @@ the selection applies to both Live WebRTC and headless and is saved in the run c
 | Choice | Composition | Contents |
 | --- | --- | --- |
 | JWST | `group1_scene/jwst_scene.usda` | Pinned JWST v2, Inspector v2 and the independent overview camera. |
+| JWST evaluation (`jwst_eval`, CLI and harness only) | `group1_scene/jwst_eval_scene.usda` | Published JWST v3 read in place under Group 1's evaluation lighting, Inspector v2 and the same overview camera. |
 | Roman | `group1_scene/roman_scene.usda` | Pinned Roman v3, the same Inspector and Roman semantic regions. |
 | Solar | `group1_scene/solar_scene.usda` | Published JWST, the Inspector and the solar system with orbital data. |
 
-All three use the complete runtime snapshot at `/data/groups/autonomous/runs/g3_runtime_20261003` through
-`../runtime_assets.json`. Raw geometry, textures and stars are pinned inside it as well. The original
+JWST, Roman and Solar use the complete runtime snapshot at `/data/groups/autonomous/runs/g3_runtime_20261003`
+through `../runtime_assets.json`. Raw geometry, textures and stars are pinned inside it as well. The original
 `asset_lock.json` content identity and Inspector physics contract remain unchanged for BC compatibility.
 Their Inspector/camera assemblies are independent of Simple; JWST and Roman do not load Solar playback.
 Startup verifies the selected component's copied bytes and never falls back to a newer shared release.
+
+### JWST evaluation mode
+
+`jwst_eval` is the scene for R2P evaluation captures. Group 1 rejected our L0 lighting (the halved Sun, the
+2000-intensity star dome and the six `InspectionFill*` lights of `jwst_scene.usda`) for benchmark and R2P captures,
+and its G1-04 evaluation lighting notice names `sunshield_backlit`, the only flight-reachable preset, as the
+evaluation lighting for JWST. The wrapper therefore references the published JWST v3 and selects that variant
+on `/World/Environment`; it adds no light, so the published Sun and star dome apply as Group 1 authored them.
+The Inspector reference and the overview camera are the ones `jwst_scene.usda` uses, and the Inspector stays v2.
+
+- **Pinned in place, not copied:** `@locked:jwst_v3@` resolves to the version path
+  `/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda`, never through
+  `current/`. The pin lives in `../published_assets.json` (version path, root, closure and the sha256 of the
+  version's `PUBLICATION_MANIFEST.csv` and `PUBLICATION.json`), beside `../runtime_assets.json`, which stays
+  byte-identical so the snapshot modes, the BC viewpoint table and BC checkpoints keep their identity.
+- **Verified before it binds:** `runtime_assets.verify_published_asset` refuses a version folder or root whose
+  real path differs from the pinned one (a `current/` pointer, a candidate, a symlinked or moved folder), a
+  manifest or record whose sha256 differs from the pin, a record that is a candidate or names another
+  deliverable or version, any changed or missing root and `layers/` row of the manifest, and any input of the
+  record outside `/data/shared/assets` and `/data/shared/raw` or with other bytes. The v3 layers reference raw
+  geometry and the star map under `/data/shared/raw`; those are the record's inputs and are hashed too.
+- **What changes and what does not:** v3 is v2 with five MDL normal-map inputs tagged `colorSpace="raw"`; the
+  zones, labels, prims and geometry are v2's. `python -m interface.group1.scene_composition --scene-mode jwst_eval
+  --compare jwst --require-equal zones geometry inspector` composes both modes through the flights' own
+  `load_scene` (pxr only, a CPU job) and compares them; on 2026-10-27 UTC (Slurm jobs 27006 and 27007, both
+  interpreters) zones, geometry (6,192 prims, 3,280 labelled, the same survey triangles) and the Inspector were
+  equal, and only the lighting, the raw-tagged inputs (91 against 86) and the provenance differed. The exported
+  `viewpoint_table_jwst_eval.json` has the same `table_sha256` as the JWST table.
+- **Selection:** `--group1-scene-mode jwst_eval` on the launcher, `--scene jwst_eval` on `launchers.run_cli`,
+  `GROUP1_SCENE_MODE=jwst_eval` for the batch wrapper, `R2P_GROUP1_SCENE_MODE=jwst_eval` for the R2P harness.
+  The Dashboard does not offer it. Flights record the pin under `scene.source_contract.published_assets`;
+  `jwst` mode records nothing new and composes exactly what it did before.
 
 The same selection reaches both launchers:
 
@@ -31,7 +64,7 @@ SCENE_SOURCE=group1 GROUP1_SCENE_MODE=solar sbatch sbatch/run_batch.sbatch
 ```
 
 Use either mode with either launcher. The Python flags are `--scene-source group1 --group1-scene-mode jwst`
-or `roman` / `solar`. `GROUP1_SCENE_USD` / `--group1-scene-usd` is an optional explicit override; leave it empty for
+or `jwst_eval` / `roman` / `solar`. `GROUP1_SCENE_USD` / `--group1-scene-usd` is an optional explicit override; leave it empty for
 normal selection. Dashboard clears inherited overrides and passes the selected mode in its saved JSON.
 
 `group1_adapter.py` mounts this composition at `/World/envs/env_0`. It retains

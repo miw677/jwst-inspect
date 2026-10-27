@@ -11,9 +11,12 @@ from autonomous.environment.surface_survey import COMPONENT_VISIBILITY_PROFILE, 
 from autonomous.environment.surface_exposure import closed_mesh_normal_signs
 from autonomous.environment.segment_nbv_planner import SEGMENT_CLASSES, SEGMENT_REGIONS, TAXONOMY_VERSION
 from interface.group1.asset_baseline import asset_path
+from interface.runtime_assets import published_asset_path
 
 
 JWST_ASSET = str(asset_path("jwst"))
+# The evaluation mode composes the same JWST target from its pinned published version (labels and zones unchanged).
+JWST_EVAL_ASSET = str(published_asset_path("jwst_v3"))
 REGION_REGISTRY = asset_path("jwst_regions")
 REGION_CLASSES = (("primary_mirror_segment", "secondary_mirror"), ("sunshield_membrane", "sunshield_boom"))
 ROMAN_ASSET = str(asset_path("roman"))
@@ -236,8 +239,8 @@ def apply_component_surface_scope(geometry, triangle_regions, triangle_sidedness
 
 
 def _read_region_contract(scene_mode, registry_path=None):
-    """Validate each published target's labels; Solar uses the JWST target and its own background only."""
-    if scene_mode not in ("jwst", "solar", "roman"):
+    """Validate each published target's labels; Solar and JWST evaluation use the JWST target and its registry."""
+    if scene_mode not in ("jwst", "jwst_eval", "solar", "roman"):
         raise ValueError(f"Unsupported survey target: {scene_mode}")
     roman = scene_mode == "roman"
     classes = ROMAN_REGION_CLASSES if roman else REGION_CLASSES
@@ -261,7 +264,8 @@ def _read_region_contract(scene_mode, registry_path=None):
             if region is None or set(region["classes"]) != set(region_classes):
                 raise ValueError(f"Group 1 {name} semantic class contract changed")
     return classes, {
-        "target": "roman" if roman else "jwst", "asset": ROMAN_ASSET if roman else JWST_ASSET,
+        "target": "roman" if roman else "jwst",
+        "asset": ROMAN_ASSET if roman else JWST_EVAL_ASSET if scene_mode == "jwst_eval" else JWST_ASSET,
         "registry": str(registry_path), "registry_sha256": hashlib.sha256(registry_bytes).hexdigest(),
         "region_classes": dict(zip(REGIONS, classes)),
     }

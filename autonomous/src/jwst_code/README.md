@@ -309,6 +309,17 @@ The integration has local tests and a read-only server CPU composition/visibilit
 flight, RT/PT brightness, WebRTC performance and closed-loop BC qualification remain unverified.
 Fuel accounting is unchanged.
 
+## JWST evaluation scene (2026-10-27)
+
+`--group1-scene-mode jwst_eval` (`run_cli --scene jwst_eval`, `R2P_GROUP1_SCENE_MODE=jwst_eval` in the R2P
+harness) flies [jwst_eval_scene.usda](interface/group1/group1_scene/jwst_eval_scene.usda): published JWST v3 read
+in place from its version folder under the lighting variant Group 1 names for JWST evaluation, with Inspector v2
+and the JWST overview camera. The version is pinned in `interface/published_assets.json` and verified before it
+binds; `jwst` and every other mode, `interface/runtime_assets.json` and the gate baseline are unchanged. Zones,
+geometry, labels and the Inspector compose equal to `jwst` (`python -m interface.group1.scene_composition`), so
+flight output is expected to match `jwst` for the same seed; only lighting and five normal-map inputs differ in
+images. The Dashboard does not offer the mode. Details: [Group 1 interface](interface/group1/README.md).
+
 ## 2. Code structure and responsibilities
 
 ### Native Flight controls (local implementation, 2026-10-02)

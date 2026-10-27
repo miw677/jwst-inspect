@@ -1272,3 +1272,28 @@ def test_result_shape_and_value_rendering():
     assert validate._shown(None) == "null" and validate._shown(True) == "true" and validate._shown("a") == '"a"'
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": {"b": 1, "c": None}}) == [("a.c", validate.ABSENT, None)]
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": None}) == [("a", {"b": 1}, None)]
+
+
+def test_scene_flags_name_in_place_versions_and_retired_references():
+    # a version read in place is flagged only when the base pins no such version, a retired composed reference is flagged once per version unless it is a scene target's own, and a current one is not flagged
+    v3 = "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3"
+    pinned = {"pointer_path": f"{v3}/jwst_inspect_scene_v3.usda", "version_path": v3, "resolution_method": base.METHOD_LOCK_CHAIN, "chain": [], "resolved_is_current": True, "current_version_path": v3, "manifest_sha256": "a" * 64, "base_published_pin": "jwst_v3"}
+    assert validate._scene_flags([pinned]) == []
+    unpinned = {**pinned, "base_published_pin": ""}
+    flags = validate._scene_flags([unpinned])
+    assert len(flags) == 1 and f"in place from the published version {v3}, which the base's published-asset pins do not name" in flags[0] and "a" * 64 in flags[0]
+    # an identity written before the base pin existed carries no pin key, so it raises no in-place flag
+    assert validate._scene_flags([{key: value for key, value in pinned.items() if key != "base_published_pin"}]) == []
+    inspector_v2 = "/data/shared/assets/digital_twin/inspector_microsat/versions/v2"
+    retired = {"resolved_is_current": False, "version_path": inspector_v2, "current_version_path": inspector_v2.replace("/v2", "/v3")}
+    references = [
+        {"path": "/snapshot/inspector_microsat_v2.usd", "from": "/base/inspector.usda", "provenance": retired},
+        {"path": "/snapshot/other_copy.usd", "from": "/base/inspector.usda", "provenance": retired},
+        {"path": f"{v3}/layers/physics_v1.usda", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": False, "version_path": v3}},
+        {"path": f"{v3}/layers/a.usda", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": True, "version_path": v3}},
+        {"path": "/data/shared/raw/mesh.usdc", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": "", "version_path": ""}},
+        {"path": "OmniPBR.mdl", "from": pinned["pointer_path"]},
+    ]
+    flags = validate._reference_flags(references, [pinned])
+    assert flags == [f"flag: the run composed /snapshot/inspector_microsat_v2.usd (referenced from /base/inspector.usda), which resolves to {inspector_v2} while the current version is {retired['current_version_path']}; a composed reference other than the scene target, whose version is reported above (README section 12)"]
+    assert all("retired asset version" not in flag for flag in flags)

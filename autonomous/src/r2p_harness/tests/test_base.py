@@ -26,7 +26,8 @@ EXPECTED = {
         "session_close_supported": True,
         "telemetry": PROBED,
         "episodes": PROBED,
-        "scene_modes": ["jwst", "roman", "solar"],
+        # jwst_eval composes the published JWST v3 in place under Group 1's evaluation lighting (interface/published_assets.json)
+        "scene_modes": ["jwst", "jwst_eval", "roman", "solar"],
         "config_schema": PROBED,
         "survey_mode": PROBED,
         "u2_handoff": False,
@@ -598,6 +599,10 @@ def test_check_profile_fails_a_missing_locked_runtime_asset(case, v1_settings, s
     locked = profile["runtime_assets"]["locked_paths"]
     passing = {finding.item: finding for finding in base.check_profile(profile, v1_settings, "livestream")}
     assert all(passing[f"runtime_asset:{name}"].status == "pass" for name in locked) and passing["runtime_assets"].status == "pass"
+    # a published version composed in place is checked as a version root, not as a snapshot path
+    published = (profile["runtime_assets"].get("published") or {}).get("entries") or {}
+    assert published and all(passing[f"runtime_asset:{name}"].expected == "an existing root of the pinned published version" for name in published)
+    assert all(passing[f"runtime_asset:{name}"].expected == "an existing path in the pinned snapshot" for name in locked if name not in published)
     # the real profile relabelled in memory: one entry the planned jwst scene never references now points where nothing exists
     gone = (scratch_tmp_root / "pruned_snapshot" / Path(locked["roman"]).name).as_posix()
     relabelled = {**profile, "runtime_assets": {**profile["runtime_assets"], "locked_paths": {**locked, "roman": gone}}}
@@ -919,6 +924,16 @@ def test_provenance_maps_and_published_version(case):
     assert record["manifest_sha256"] == hashlib.sha256(Path(record["manifest_path"]).read_bytes()).hexdigest()
     starmap = base.published_version(locked["starmap"], maps)
     assert starmap["resolution_method"] == base.METHOD_UNRESOLVED and starmap["version_path"] == "" and starmap["resolution_note"]
+    # every external entry of a lock document keeps its own sha256 beside its path
+    assert all(sorted(entry["external_sha256"]) == entry["external_files"] for entry in maps)
+    assert any(entry["external_sha256"] for entry in maps)
+    # the jwst_eval mode's published root is read in place: no lock hop, its own version folder and manifest, held to the base's pin
+    pins = case["profile"]["runtime_assets"]["published"]["entries"]
+    for name, pin in pins.items():
+        direct = base.published_version(locked[name], maps)
+        assert direct["resolution_method"] == base.METHOD_LOCK_CHAIN and direct["chain"] == [], direct
+        assert direct["version_path"] == pin["version"] and direct["manifest_sha256"] == pin["manifest_sha256"], (direct, pin)
+        assert Path(locked[name]) == Path(pin["path"]) and Path(pin["path"]).parent == Path(pin["version"])
 
 
 def test_launcher_args_and_manifest_fields(v1_arm_roots, probe_arm_roots):

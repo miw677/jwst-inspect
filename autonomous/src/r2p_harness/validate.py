@@ -69,6 +69,11 @@ POINTER_CHAIN_KEY = "chain"
 POINTER_VERSION_KEY = "version_path"
 POINTER_CURRENT_KEY = "current_version_path"
 POINTER_IS_CURRENT_KEY = "resolved_is_current"
+POINTER_MANIFEST_SHA_KEY = "manifest_sha256"
+# identity._scene_identity: the name of the base's published-asset pin that holds the pointer's version, empty when the base pins none
+POINTER_BASE_PIN_KEY = "base_published_pin"
+SCENE_REFERENCES_KEY = "references"
+REFERENCE_PROVENANCE_KEY = "provenance"
 # base.published_version hop keys: the lock document, the copy's digest and the digest of the source it was copied from
 HOP_DOCUMENT_KEY = "document"
 HOP_SHA_KEY = "sha256"
@@ -810,8 +815,11 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     problems: list[str] = []
     pinned = [row for row in rows if row["expected_sha256"]]
     lock_pinned = [row for row in pinned if identity.LOCK_PIN_SOURCE in row["source"]]
+    # a composition read in place from a published version pins its files to the version's manifest, its raw inputs to the lock documents' external entries and the manifest to the base's own pin
+    in_place = {tag: [row for row in pinned if tag in row["source"]] for tag in (identity.PUBLICATION_PIN_SOURCE, identity.EXTERNAL_PIN_SOURCE, identity.BASE_PIN_SOURCE)}
+    profile_pins = sum(1 for row in pinned if not any(tag in row["source"] for tag in identity.PIN_SOURCES))
     matching = sum(1 for row in pinned if row["matches_expected"] == TRUE_TEXT)
-    print(f"{name} start rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} identity={inputs.identity_path()} arms={sum(len(pair['arms']) for pair in inputs.plan['pairs'])}", flush=True)
+    print(f"{name} start rows={len(rows)} pinned={len(pinned)} profile_pins={profile_pins} lock_pins={len(lock_pinned)} publication_pins={len(in_place[identity.PUBLICATION_PIN_SOURCE])} external_pins={len(in_place[identity.EXTERNAL_PIN_SOURCE])} base_pins={len(in_place[identity.BASE_PIN_SOURCE])} identity={inputs.identity_path()} arms={sum(len(pair['arms']) for pair in inputs.plan['pairs'])}", flush=True)
     if not pinned:
         problems.append("identity_records.csv has 0 rows with an expected_sha256; the base code pins the inspector spec, the Factory source and the Group 2 schema (README section 6)")
     for row in tqdm(rows, desc=f"{name} rows", unit="row"):
@@ -889,13 +897,14 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
                 problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
-    flags = _scene_flags(pointers)
+    flags = _scene_flags(pointers) + _reference_flags(scene.get(SCENE_REFERENCES_KEY) or [], pointers)
     is_current = first.get(POINTER_IS_CURRENT_KEY, "")
     current_text = "unknown" if is_current == "" else (TRUE_TEXT if is_current is True else FALSE_TEXT)
     status = STATUS_FAIL if problems else STATUS_PASS
     details = (
-        f"rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} matching={matching} pin_check_mismatches={len(pin_lines)}"
+        f"rows={len(rows)} pinned={len(pinned)} profile_pins={profile_pins} lock_pins={len(lock_pinned)} publication_pins={len(in_place[identity.PUBLICATION_PIN_SOURCE])} external_pins={len(in_place[identity.EXTERNAL_PIN_SOURCE])} base_pins={len(in_place[identity.BASE_PIN_SOURCE])} matching={matching} pin_check_mismatches={len(pin_lines)}"
         f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
+        f" scene_manifest_sha256={first.get(POINTER_MANIFEST_SHA_KEY) or 'none'} scene_base_pin={first.get(POINTER_BASE_PIN_KEY) or 'none'}"
         f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} problems={len(problems)}"
     ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
@@ -1009,6 +1018,25 @@ def _scene_flags(pointers: list[dict]) -> list[str]:
             rewritten = [hop for hop in chain if hop.get(HOP_SOURCE_SHA_KEY) and hop.get(HOP_SHA_KEY) != hop.get(HOP_SOURCE_SHA_KEY)]
             documents = [hop.get(HOP_DOCUMENT_KEY) for hop in chain]
             flags.append(f"flag: the run composed {target}, a team snapshot copy outside the published version {version}, which it reaches through {len(chain)} lock hop(s) {documents}; {len(rewritten)} of them are rewritten copies whose lock entry sha256 differs from their source_sha256 (README section 12 snapshot provenance)")
+        if method == base.METHOD_LOCK_CHAIN and not chain and version and POINTER_BASE_PIN_KEY in pointer and not pointer.get(POINTER_BASE_PIN_KEY):
+            # a version read in place is held to its own manifest; without the base's pin nothing fixes which manifest that is
+            flags.append(f"flag: the run composed {target} in place from the published version {version}, which the base's published-asset pins do not name; its files are held to that version's own manifest {pointer.get(POINTER_MANIFEST_SHA_KEY) or 'unknown'} only (README section 12 scene provenance)")
+    return flags
+
+
+def _reference_flags(references: list, pointers: list[dict]) -> list[str]:
+    """We flag, without failing, each published version other than the scene targets' own that a composed reference resolves to while another version of its deliverable is current, once per version."""
+    flagged = {str(pointer.get(POINTER_VERSION_KEY) or "") for pointer in pointers}
+    flags = []
+    for ref in references:
+        found = ref.get(REFERENCE_PROVENANCE_KEY) if isinstance(ref, dict) else None
+        if not isinstance(found, dict) or found.get(POINTER_IS_CURRENT_KEY) is not False:
+            continue
+        version = str(found.get(POINTER_VERSION_KEY) or "")
+        if not version or version in flagged:
+            continue
+        flagged.add(version)
+        flags.append(f"flag: the run composed {ref.get('path')} (referenced from {ref.get('from')}), which resolves to {version} while the current version is {found.get(POINTER_CURRENT_KEY) or 'unknown'}; a composed reference other than the scene target, whose version is reported above (README section 12)")
     return flags
 
 

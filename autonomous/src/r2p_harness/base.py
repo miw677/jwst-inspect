@@ -54,8 +54,8 @@ ROLES = {
     "inspector": {"modules": ("interface.group1.group1_inspector",), "section": "inspector", "info_attrs": (), "profile_attr": "PROFILE", "profile_fields": ("profile", "asset_usd", "source_spec", "source_sha256"), "optional": False},
     # O interface/group1/group1_adapter.py:24-27 / N interface/group1/group1_adapter.py:24-28
     "scenes": {"modules": ("interface.group1.group1_adapter",), "section": "scene_files", "attrs": ("GROUP1_SCENE_FILES",), "info_attrs": (), "optional": False},
-    # O absent / N interface/runtime_assets.py:13,22,25,45 (the inventory names live under the lock document's entries key)
-    "runtime_assets": {"modules": ("interface.runtime_assets",), "section": "runtime_assets", "info_attrs": (), "metadata_call": "runtime_assets_metadata", "path_call": "runtime_asset_path", "lock_attr": "LOCK_PATH", "inventory_key": "entries", "optional": True},
+    # O absent / N interface/runtime_assets.py:13,22,25,45 (the inventory names live under the lock document's entries key); published_call and published_path_call: the pins of published versions a wrapper composes in place as @locked:NAME@ (interface/published_assets.json), absent on bases before the jwst_eval mode
+    "runtime_assets": {"modules": ("interface.runtime_assets",), "section": "runtime_assets", "info_attrs": (), "metadata_call": "runtime_assets_metadata", "path_call": "runtime_asset_path", "lock_attr": "LOCK_PATH", "inventory_key": "entries", "published_call": "published_assets_metadata", "published_path_call": "published_asset_path", "optional": True},
     # O absent / N interface/group1/asset_baseline.py:11,22
     "asset_baseline": {"modules": ("interface.group1.asset_baseline",), "section": "asset_baseline", "info_attrs": (), "metadata_call": "baseline_metadata", "lock_attr": "LOCK_PATH", "optional": True},
     # O absent / N interface/flight_session.py:18-19,45-56: the module that keeps a streamed launch open after its flight and the commands it accepts
@@ -726,11 +726,13 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
         lock_path = runtime_assets.get("lock_path", "")
         # N interface/group1/asset_baseline.py:27-34,62 verifies every group1 file before a locked scene composes and the inventory is one pinned snapshot, so any removal refuses here, before the allocation
         missing = []
+        published = (runtime_assets.get("published") or {}).get("entries") or {}
         for name, path in sorted(locked.items()):
             present = Path(path).exists()
             if not present:
                 missing.append(name)
-            add(Finding(f"runtime_asset:{name}", "pass" if present else "fail", path if present else f"absent {path}", "an existing path in the pinned snapshot", lock_path))
+            expected = "an existing root of the pinned published version" if name in published else "an existing path in the pinned snapshot"
+            add(Finding(f"runtime_asset:{name}", "pass" if present else "fail", path if present else f"absent {path}", expected, lock_path))
         add(Finding("runtime_assets", "pass" if locked and not missing else "fail", {"snapshot": runtime_assets.get("snapshot"), "locked": len(locked), "missing": missing}, "every locked path present", lock_path))
     else:
         add(Finding("runtime_assets", _optional_status("runtime_assets", failed_imports), None, "optional runtime inventory", failed_imports.get("runtime_assets", f"base without {ROLES['runtime_assets']['modules'][0]}")))
@@ -1024,7 +1026,9 @@ def provenance_maps(base_root) -> list[dict]:
                 continue
             files = {str(entry["path"]): {"sha256": entry["sha256"], "source": entry["source"], "source_sha256": entry.get("source_sha256", ""), "external": bool(entry.get("external", False))} for entry in entries}
             external = sorted(str(entry["path"]) for entry in doc["files"] if "source" not in entry)
-            maps.append({"document": path.relative_to(root).as_posix(), "path": path.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "schema": doc.get("schema", ""), "root": doc["root"], "files": files, "external_files": external})
+            # an external entry carries its own sha256, which pins a raw file a published version composes in place
+            external_sha = {str(entry["path"]): entry["sha256"] for entry in doc["files"] if "source" not in entry}
+            maps.append({"document": path.relative_to(root).as_posix(), "path": path.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "schema": doc.get("schema", ""), "root": doc["root"], "files": files, "external_files": external, "external_sha256": external_sha})
     print(f"provenance_maps base_root={root} documents={[entry['document'] for entry in maps]} entries={[len(entry['files']) for entry in maps]} external={[len(entry['external_files']) for entry in maps]}", flush=True)
     return maps
 

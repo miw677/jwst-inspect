@@ -5,7 +5,10 @@ import hashlib
 import json
 from pathlib import Path
 
-from interface.runtime_assets import runtime_asset_path, runtime_assets_metadata, verify_runtime_assets
+from interface.runtime_assets import (
+    published_asset_names, published_asset_path, runtime_asset_path, runtime_assets_metadata, verify_published_asset,
+    verify_runtime_assets,
+)
 
 
 LOCK_PATH = Path(__file__).with_name("asset_lock.json")
@@ -47,11 +50,26 @@ def verify_assets(lock=None) -> None:
             raise RuntimeError(f"Asset baseline {lock['baseline']} changed: {path}; restore its pinned bytes")
 
 
+def published_scene_assets(source_path) -> tuple[str, ...]:
+    """We name the pinned published versions a wrapper composes directly through @locked:NAME@, in pin order.
+
+    A path that is not a text wrapper on disk composes none; the mount has already opened the real one.
+    """
+    source = Path(source_path)
+    if source.suffix != ".usda" or not source.is_file():
+        return ()
+    text = source.read_text(encoding="utf-8")
+    if "@locked:" not in text:
+        return ()
+    return tuple(name for name in published_asset_names() if f"@locked:{name}@" in text)
+
+
 def bind_scene_assets(source_path):
     """Resolve authored locked references in memory, leaving source USD files and published assets untouched.
 
     Return all anonymous layers to keep them alive until the caller attaches the root to its stage.
     Custom scene fixtures without locked references retain their original asset resolution.
+    A reference left after the snapshot names must be a pinned published version, verified before it binds.
     """
     from pxr import Sdf
 
@@ -76,6 +94,13 @@ def bind_scene_assets(source_path):
         if "@./solar_system.usda@" in value:
             solar = bind(path.with_name("solar_system.usda"))
             value = value.replace("@./solar_system.usda@", f"@{solar.identifier}@")
+        if "@locked:" in value:
+            # Snapshot wrappers never reach this read; only a published version composed in place does.
+            for name in published_asset_names():
+                reference = f"@locked:{name}@"
+                if reference in value:
+                    verify_published_asset(name)
+                    value = value.replace(reference, f"@{published_asset_path(name).as_posix()}@")
         if "@locked:" in value:
             raise ValueError(f"Unknown locked asset reference in {path}")
         result = Sdf.Layer.CreateAnonymous(path.name)

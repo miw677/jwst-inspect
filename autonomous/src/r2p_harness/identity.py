@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import datetime
 import hashlib
 import json
@@ -56,6 +57,11 @@ LINK_MISSING = "missing"
 LINK_UNPINNED = "unpinned"
 # the source tag a record gains when a lock entry pins it
 LOCK_PIN_SOURCE = "lock_entry"
+# the source tags of the pins a composition read in place from a published version gains (the jwst_eval mode): a file of the version held to its PUBLICATION_MANIFEST.csv row, a raw file held to the sha256 a lock document lists for it as an external source, and the version's manifest held to the base's own published pin
+PUBLICATION_PIN_SOURCE = "publication_manifest_row"
+EXTERNAL_PIN_SOURCE = "lock_external_entry"
+BASE_PIN_SOURCE = "base_published_pin"
+PIN_SOURCES = (LOCK_PIN_SOURCE, PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)
 # after the --set edits the launcher takes these values from the resolved run config, not from the flags we pass; base.SETTING_CONFIG_PATHS names where the base records each
 CONFIG_PATHS = {name: tuple(base.SETTING_CONFIG_PATHS[key].split(".")) for name, key in (("scene_source", "scene_source"), ("group1_scene_mode", "group1_scene_mode"), ("pt_spp", "pt_spp"), ("resolution", "resolution_w resolution_h"))}
 SCENE_CONFIG_SETTINGS = ("scene_source", "group1_scene_mode")
@@ -434,7 +440,8 @@ def input_identity(base_root, profile: dict, settings: dict, factory_root_effect
     pinned = sum(1 for record in records if record["expected_sha256"])
     matched = sum(1 for record in records if record["matches_expected"] is True)
     lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
-    print(f"input_identity done records={len(records)} pinned={pinned} lock_pinned={lock_pinned} matched={matched} provenance_documents={len(maps)} composed_files={len(scene['composed_files'])} base_tree={tree['sha256'][:16]} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
+    in_place = {tag: sum(1 for record in records if tag in record["source"]) for tag in (PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)}
+    print(f"input_identity done records={len(records)} pinned={pinned} lock_pinned={lock_pinned} in_place_pins={in_place} matched={matched} provenance_documents={len(maps)} composed_files={len(scene['composed_files'])} base_tree={tree['sha256'][:16]} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
     return identity
 
 
@@ -511,7 +518,8 @@ def pin_check(identity: dict) -> list[str]:
                 mismatches.append(f"lock_link: {path} hop {link['hop']} source {link['source']} sha256 detected {link['detected_sha256']} expected {link['expected_sha256'] or 'none'} per {link['document']} entry {link['entry']}{listed}")
     pinned = sum(1 for record in records if record["expected_sha256"])
     lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
-    print(f"pin_check records={len(records)} pinned={pinned} lock_pinned={lock_pinned} pointers={len(pointers)} lock_links={links} mismatches={len(mismatches)}", flush=True)
+    in_place = sum(1 for record in records if any(tag in record["source"] for tag in (PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)))
+    print(f"pin_check records={len(records)} pinned={pinned} lock_pinned={lock_pinned} in_place_pinned={in_place} pointers={len(pointers)} lock_links={links} mismatches={len(mismatches)}", flush=True)
     for line in mismatches:
         print(f"pin_check mismatch {line}", flush=True)
     return mismatches
@@ -829,6 +837,7 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
     hashed = {record["path"]: record["name"] for record in records}
     by_name = {record["name"]: record for record in records}
     provenance_cache: dict[str, dict] = dict(known_provenance or {})
+    manifest_rows: dict[str, dict] = {}
     walked: set[str] = set()
     main_refs: list[dict] = []
 
@@ -857,7 +866,10 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
         inside = _inside(path, root)
         scene["entry_files" if inside else "composed_files"].append(key)
         if not inside:
-            _pin_to_lock(by_name[name], provenance_of(key))
+            found = provenance_of(key)
+            _pin_to_lock(by_name[name], found)
+            _pin_to_publication(by_name[name], found, manifest_rows)
+            _pin_to_external(by_name[name], found, maps)
         if path == main_entry:
             scene["main_entry_sha256"] = by_name[name]["sha256"]
         if not is_text_usd(path):
@@ -896,7 +908,13 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
             if layer["sha256"]:
                 record_for(Path(layer["path"]), RECORD_SCENE_RESOLVED_LAYER_PREFIX, f"scene_pointer_sublayer:{Path(ref['path']).name}")
         if pointer["manifest_path"] and pointer["manifest_path"] not in hashed:
-            hashed[pointer["manifest_path"]] = _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")["name"]
+            manifest_record = _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")
+            hashed[pointer["manifest_path"]], by_name[manifest_record["name"]] = manifest_record["name"], manifest_record
+        # a version the base pins by its own published-asset document holds its manifest to that pin, so a republished or edited version fails pin_check
+        pin_name, pin = _base_published_pin(profile, pointer["version_path"])
+        pointer["base_published_pin"] = pin_name
+        if pin is not None and pointer["manifest_path"]:
+            _hold(by_name[hashed[pointer["manifest_path"]]], pin["manifest_sha256"], f"{BASE_PIN_SOURCE}:{pin_name} {(profile.get('runtime_assets') or {}).get('published', {}).get('schema', '')}")
     if len(targets) > 1:
         print(f"input_identity main entry {main_entry} references {len(targets)} external USD targets; the flat summary names the first, every pointer is recorded", flush=True)
     search = sorted({ref["reference"] for ref in scene["references"] if ref["form"] == FORM_SEARCH_PATH})
@@ -910,9 +928,20 @@ def _provenance_summary(found: dict) -> dict:
     first = found["chain"][0] if found["chain"] else {}
     return {
         "method": found["resolution_method"], "hops": len(found["chain"]), "version_path": found["version_path"], "manifest_sha256": found["manifest_sha256"],
-        "resolved_is_current": found["resolved_is_current"], "resolved_path": found["resolved_path"], "lock_document": first.get("document", ""), "lock_path": first.get("path", ""),
+        "resolved_is_current": found["resolved_is_current"], "current_version_path": found.get("current_version_path", ""), "resolved_path": found["resolved_path"], "lock_document": first.get("document", ""), "lock_path": first.get("path", ""),
         "lock_sha256": first.get("sha256", ""), "links": found.get("links") or [], "note": found["resolution_note"],
     }
+
+
+def _hold(record: dict, expected: str, tag: str) -> None:
+    """We hold RECORD to EXPECTED and append TAG to its source, refusing a file another source already pins to different bytes."""
+    if record["expected_sha256"] == expected:
+        return
+    if record["expected_sha256"]:
+        raise ValueError(f"input_identity: {record['path']} is pinned to {record['expected_sha256']} by {record['source']} and to {expected} by {tag}; two pins of one file must agree")
+    record["expected_sha256"] = expected
+    record["matches_expected"] = bool(record["sha256"]) and record["sha256"] == expected
+    record["source"] = f"{record['source']}; {tag}"
 
 
 def _pin_to_lock(record: dict, provenance: dict) -> None:
@@ -921,14 +950,53 @@ def _pin_to_lock(record: dict, provenance: dict) -> None:
     if not chain:
         return
     hop = chain[0]
-    expected = hop["sha256"]
-    if record["expected_sha256"] == expected:
+    _hold(record, hop["sha256"], f"{LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}")
+
+
+def _pin_to_publication(record: dict, provenance: dict, rows_cache: dict) -> None:
+    """We hold a file read in place from a published version, with no lock hop, to its row of that version's PUBLICATION_MANIFEST.csv, refusing a composed file the manifest does not list."""
+    if provenance.get("chain") or provenance.get("resolution_method") != METHOD_LOCK_CHAIN or not provenance.get("version_path"):
         return
-    if record["expected_sha256"]:
-        raise ValueError(f"input_identity: {record['path']} is pinned to {record['expected_sha256']} by {record['source']} and to {expected} by {hop['document']} entry {hop['path']}; two pins of one file must agree")
-    record["expected_sha256"] = expected
-    record["matches_expected"] = bool(record["sha256"]) and record["sha256"] == expected
-    record["source"] = f"{record['source']}; {LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}"
+    version = Path(provenance["version_path"])
+    path = Path(record["path"])
+    relative = next((candidate.relative_to(version_root).as_posix() for version_root in (version, version.resolve()) for candidate in (path, path.resolve()) if candidate.is_relative_to(version_root)), None)
+    if relative is None:
+        raise ValueError(f"input_identity: {path} resolved to the published version {version} but does not lie in it")
+    manifest = (version / PUBLICATION_MANIFEST).as_posix()
+    if manifest not in rows_cache:
+        with open(manifest, newline="", encoding="utf-8") as fh:
+            rows_cache[manifest] = {row["path"]: row["sha256"] for row in csv.DictReader(fh)}
+        print(f"input_identity publication manifest {manifest} rows={len(rows_cache[manifest])}", flush=True)
+    rows = rows_cache[manifest]
+    if relative not in rows:
+        raise ValueError(f"input_identity: {path} is read in place from {version}, whose {PUBLICATION_MANIFEST} lists no row {relative!r}; a published version composes only files it lists")
+    _hold(record, rows[relative], f"{PUBLICATION_PIN_SOURCE}:{version.name} {relative}")
+
+
+def _pin_to_external(record: dict, provenance: dict, maps: list[dict]) -> None:
+    """We hold a raw file a published version composes in place, with no lock hop, to the sha256 the lock documents that list it as an external source give it, refusing documents that disagree."""
+    if provenance.get("chain") or provenance.get("resolution_method") != METHOD_EXTERNAL_SOURCE:
+        return
+    final = provenance["resolved_path"]
+    listed = {}
+    for document in maps:
+        for path, sha in (document.get("external_sha256") or {}).items():
+            if Path(os.path.normpath(os.path.join(document["root"], path))).as_posix() == final:
+                listed[document["document"]] = (path, sha)
+    if len(set(sha for _path, sha in listed.values())) > 1:
+        raise ValueError(f"input_identity: lock documents list the external source {final} with different sha256 {listed}")
+    if listed:
+        document, (path, sha) = next(iter(listed.items()))
+        _hold(record, sha, f"{EXTERNAL_PIN_SOURCE}:{document} {path}")
+
+
+def _base_published_pin(profile: dict, version_path: str) -> tuple[str, dict | None]:
+    """We return the name and pin of the base's published-asset entry for VERSION_PATH, or an empty name and None when the base pins no such version."""
+    published = ((profile.get("runtime_assets") or {}).get("published") or {}).get("entries") or {}
+    for name, entry in sorted(published.items()):
+        if version_path and entry.get("version") == version_path:
+            return name, entry
+    return "", None
 
 
 def _setting_value(settings: dict, name: str, caller: str):
