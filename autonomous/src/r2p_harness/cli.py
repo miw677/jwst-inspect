@@ -344,6 +344,8 @@ def cmd_plan(args) -> int:
     if pairs.GATE_KEY in plan:
         # the spec every gated arm names is written before plan.json, whose loader holds its bytes to the gate block
         perception_gate.write_spec(plan)
+        # the sources truth_firewall F2 and F5 read are copied now, so a later edit or checkout of the base cannot change a validation
+        perception_gate.write_source_snapshot(plan, probed["tree"])
     # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
     pairs.write_plan(plan, root / PLAN_FILE)
     block = plan[pairs.BASE_KEY]
@@ -430,6 +432,7 @@ def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextli
     job = slurm.job_identity()
     export.atomic_write_json(root / JOB_DIR / JOB_IDENTITY_FILE, job)
     try:
+        arms.check_gated_worker_peak(plan, workers)
         arms.check_worker_budget(workers, job.get("budget_mib"))
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; {root / JOB_DIR / JOB_IDENTITY_FILE} records the grant and no arm launched", flush=True)

@@ -1,4 +1,4 @@
-"""We judge a gated plan from its sealed artifacts alone: truth_firewall F1 to F6 (identity, no label or state path, image provenance, decision replay, input linkage and sole actor, independent recompute) and the explained-divergence null with its causal trace."""
+"""We judge a gated plan from its sealed artifacts alone: truth_firewall F1 to F6 (identity and sealed ledgers, no label or state path, image and mask provenance, decision replay, input linkage and phase cross-check, independent recompute) and the explained-divergence null with its causal trace; the sole-actor comparison with the ungated default attempt lives in perception_gate.gate_report, which has both attempts."""
 
 from __future__ import annotations
 
@@ -8,22 +8,21 @@ import json
 from pathlib import Path
 
 from r2p_harness import base, divergence, export, pairs, perception_gate, records
-from r2p_harness.knobs import knob_int
 
 FIREWALL_CHECKS = ("F1", "F2", "F3", "F4", "F5", "F6")
 # the standard-library modules the pure rule module may import, and the base packages and modules the gate may never import: state, controllers, the native adapter and the capture that holds the true state
 RULE_IMPORT_WHITELIST = ("__future__", "dataclasses", "math", "typing")
 GATE_FORBIDDEN_IMPORTS = ("autonomous.environment", "autonomous.controllers", "interface.isaac", "interface.group2.group2_capture", "interface.group2.group2_storage")
+# names through which a source could import a module the static check does not see as an import statement
+DYNAMIC_IMPORT_NAMES = ("__import__", "__builtins__", "importlib", "builtins")
 # G interface/group2/perception_gate.py: the one method that sees capture data takes two paths, never the frame record
 GATE_CLASS = "PerceptionGate"
 OBSERVE_METHOD = "observe"
 OBSERVE_PARAMETERS = ("self", "episode", "control_step", "frame_id", "acting_image", "counterfactual_image")
-# G autonomous/controllers/scripted_controller.py: the law whose act signature names the controller inputs the environment hands it
-SCRIPTED_MODULE = "autonomous/controllers/scripted_controller.py"
+SCRIPTED_MODULE = perception_gate.SCRIPTED_MODULE
 SCRIPTED_CLASS = "ScriptedFlightController"
 ACT_METHOD = "act"
-# G interface/group2/component_gt.py GT_FIELDS: the label files a semantic capture writes and option A never archives
-COMPONENT_GT_MODULE = "interface/group2/component_gt.py"
+COMPONENT_GT_MODULE = perception_gate.COMPONENT_GT_MODULE
 GT_FIELDS_NAME = "GT_FIELDS"
 # G interface/group2/perception_gated_controller.py INPUT_PROVENANCE: every controller input of the gated wrapper comes from truth
 PROVENANCE_ORACLE = "oracle"
@@ -33,14 +32,10 @@ FRAMES_FILE = "frames.csv"
 SIDECAR_FILE = "sidecar.json"
 BASE_TREE_FILE = "base_tree.json"
 CONTROL_MODE_COLUMN = "control_mode"
-
-
-def problems_listed() -> int:
-    """We read how many problems of one kind a check names before it only counts them."""
-    listed = knob_int("R2P_GATE_PROBLEMS_LISTED", 5)
-    if listed < 1:
-        raise ValueError(f"R2P_GATE_PROBLEMS_LISTED={listed} must be at least 1; documented default 5")
-    return listed
+PHASE_COLUMN = "phase"
+# runs/<run_id>/metrics/<file>: the receipt key under which verify_arm sealed each gate ledger's digest and row count
+RECEIPT_LEDGER_KEYS = {"perception_gate_ledger": "ledger", "policy_inputs": "policy_inputs"}
+problems_listed = perception_gate.problems_listed
 
 
 def gated(plan) -> bool:
@@ -74,30 +69,74 @@ def arm_record(inputs, pair: dict, arm: dict, own_found) -> dict:
 
 
 def _source(root: Path, relative: str, expected: str | None, problems: list) -> str | None:
-    """We read one base source file as text, refusing one whose bytes no longer hash to the digest the flight recorded."""
+    """We read one snapshot source file as text, refusing one that is absent or whose bytes do not hash to the digest the plan recorded for the arms' base."""
     path = Path(root) / relative
     if not path.is_file():
-        problems.append(f"{path} is absent from the planned base")
+        problems.append(f"{path} is absent from the attempt's plan-time source snapshot")
         return None
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if expected is not None and digest != expected:
-        problems.append(f"{path} hashes to {digest}, not the {expected} the arms flew; the base changed after the flight")
+    if expected is None or digest != expected:
+        problems.append(f"{path} hashes to {digest}, not the {expected} the plan recorded for the arms' base; the snapshot was edited after the plan")
         return None
     return data.decode("utf-8")
 
 
-def _imports(tree: ast.AST) -> list[str]:
-    """We list every module a parsed source imports, relative imports marked by their leading dots, and from-imports with each imported name."""
-    names = []
+def _package_of(relative: str) -> str:
+    """We name the package a base module lives in from its path relative to the base root."""
+    return ".".join(Path(relative).parent.parts)
+
+
+def _imports(tree: ast.AST, package: str) -> list[tuple[str, str]]:
+    """We list (imported module, bound name) for every import statement, relative imports resolved against PACKAGE: import a.b imports a.b and binds a (or a.b under an alias); from m import x imports m and binds m.x."""
+    out = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            names.extend(alias.name for alias in node.names)
+            out.extend((alias.name, alias.name if alias.asname else alias.name.split(".")[0]) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            module = "." * node.level + (node.module or "")
-            names.append(module)
-            names.extend(f"{module}.{alias.name}" for alias in node.names)
-    return names
+            if node.level:
+                parts = package.split(".") if package else []
+                kept = parts[:len(parts) - (node.level - 1)] if node.level - 1 <= len(parts) else []
+                module = ".".join([*kept, *([node.module] if node.module else [])])
+            else:
+                module = node.module or ""
+            out.extend((module, f"{module}.{alias.name}" if module else alias.name) for alias in node.names)
+    return out
+
+
+def _dynamic_imports(tree: ast.AST) -> list[str]:
+    """We list the references through which a source could import a module without an import statement: __import__, __builtins__, importlib, builtins and sys.modules."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in DYNAMIC_IMPORT_NAMES:
+            found.append(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr == "modules" and isinstance(node.value, ast.Name) and node.value.id == "sys":
+            found.append("sys.modules")
+    for imported, _bound in _imports(tree, ""):
+        if imported.split(".")[0] in DYNAMIC_IMPORT_NAMES:
+            found.append(imported)
+    return found
+
+
+def _under(name: str, prefixes) -> bool:
+    """We tell whether NAME is one of PREFIXES or lies under one."""
+    return any(name == prefix or name.startswith(f"{prefix}.") for prefix in prefixes)
+
+
+def _reaches(name: str, prefixes) -> bool:
+    """We tell whether NAME is one of PREFIXES, lies under one, or is a package above one, so binding it gives attribute access to the module."""
+    return _under(name, prefixes) or any(prefix.startswith(f"{name}.") for prefix in prefixes)
+
+
+def forbidden_imports(tree: ast.AST, package: str, prefixes=GATE_FORBIDDEN_IMPORTS) -> list[str]:
+    """We list the modules under PREFIXES a parsed source imports, and the names it binds that are such a module or a package above one; a from-import binds only its named members, so its package alone is not counted."""
+    found = set()
+    for imported, bound in _imports(tree, package):
+        if _under(imported, prefixes):
+            found.add(imported)
+        if _reaches(bound, prefixes):
+            found.add(bound)
+    return sorted(found)
 
 
 def _class_method(tree: ast.AST, class_name: str, method: str):
@@ -110,36 +149,44 @@ def _class_method(tree: ast.AST, class_name: str, method: str):
     return None
 
 
-def static_sources(plan: dict, tree_entries: dict, problems: list) -> dict:
-    """We read the gate, rule, Scripted law and label-file sources of the planned base, each held to the digest the plan recorded, and run F2's source checks: the rule's import whitelist, the gate's forbidden imports and observe's exact parameters."""
+def static_sources(plan: dict, tree_entries: dict, problems: list, snapshot_root) -> dict:
+    """We read the gate, rule, Scripted law and label-file sources from the attempt's plan-time snapshot SNAPSHOT_ROOT, each held to the digest the plan recorded for the arms' base, and run F2's source checks: the rule's import whitelist, the gate's forbidden imports (relative imports resolved, a bound package above a forbidden module counted, dynamic imports refused) and observe's exact parameters. Imports made by allowed modules are not walked: F3, F4 and F6 are the guarantee for the decision itself."""
     block = plan[pairs.GATE_KEY]
-    root = Path(plan[pairs.BASE_KEY]["root"])
+    root = Path(snapshot_root)
     out = {"input_keys": None, "gt_files": None}
-    rule_text = _source(root, perception_gate.RULE_MODULE, block["base_modules"][perception_gate.RULE_MODULE], problems)
+    expected = perception_gate.snapshot_expectations(block, tree_entries)
+    if not root.is_dir():
+        problems.append(f"{root} is absent: cli plan copies {list(expected)} there so F2 and F5 read the sources the arms flew; plan the attempt again")
+        return out
+    rule_text = _source(root, perception_gate.RULE_MODULE, expected[perception_gate.RULE_MODULE], problems)
     if rule_text is not None:
         tree = ast.parse(rule_text)
-        foreign = [name for name in _imports(tree) if name.split(".")[0] not in RULE_IMPORT_WHITELIST or name.startswith(".")]
-        if foreign:
-            problems.append(f"{perception_gate.RULE_MODULE} imports {foreign}, outside the whitelist {list(RULE_IMPORT_WHITELIST)}")
-    gate_text = _source(root, perception_gate.GATE_MODULE, block["base_modules"][perception_gate.GATE_MODULE], problems)
+        foreign = [imported for imported, _bound in _imports(tree, _package_of(perception_gate.RULE_MODULE)) if imported.split(".")[0] not in RULE_IMPORT_WHITELIST]
+        dynamic = _dynamic_imports(tree)
+        if foreign or dynamic:
+            problems.append(f"{perception_gate.RULE_MODULE} imports {foreign} and refers to {dynamic}, outside the whitelist {list(RULE_IMPORT_WHITELIST)} with no dynamic import")
+    gate_text = _source(root, perception_gate.GATE_MODULE, expected[perception_gate.GATE_MODULE], problems)
     if gate_text is not None:
         tree = ast.parse(gate_text)
-        banned = [name for name in _imports(tree) if any(name == prefix or name.startswith(f"{prefix}.") for prefix in GATE_FORBIDDEN_IMPORTS)]
+        banned = forbidden_imports(tree, _package_of(perception_gate.GATE_MODULE))
         if banned:
-            problems.append(f"{perception_gate.GATE_MODULE} imports {banned}, which reach state, controllers, the native adapter or the capture that holds the truth")
+            problems.append(f"{perception_gate.GATE_MODULE} imports or binds {banned}, which reach state, controllers, the native adapter or the capture that holds the truth")
+        dynamic = _dynamic_imports(tree)
+        if dynamic:
+            problems.append(f"{perception_gate.GATE_MODULE} refers to {dynamic}, through which a module could be imported without an import statement")
         observe = _class_method(tree, GATE_CLASS, OBSERVE_METHOD)
         arguments = None if observe is None else observe.args
         names = None if arguments is None else tuple(arg.arg for arg in (*arguments.posonlyargs, *arguments.args))
         if names != OBSERVE_PARAMETERS or arguments is None or arguments.vararg or arguments.kwarg or arguments.kwonlyargs:
             problems.append(f"{GATE_CLASS}.{OBSERVE_METHOD} parameters detected {names}, expected exactly {OBSERVE_PARAMETERS} with no other argument")
-    scripted_text = _source(root, SCRIPTED_MODULE, tree_entries.get(SCRIPTED_MODULE), problems)
+    scripted_text = _source(root, SCRIPTED_MODULE, expected[SCRIPTED_MODULE], problems)
     if scripted_text is not None:
         act = _class_method(ast.parse(scripted_text), SCRIPTED_CLASS, ACT_METHOD)
         if act is None:
             problems.append(f"{SCRIPTED_MODULE} defines no {SCRIPTED_CLASS}.{ACT_METHOD}")
         else:
             out["input_keys"] = sorted(arg.arg for arg in act.args.args if arg.arg != "self")
-    gt_text = _source(root, COMPONENT_GT_MODULE, tree_entries.get(COMPONENT_GT_MODULE), problems)
+    gt_text = _source(root, COMPONENT_GT_MODULE, expected[COMPONENT_GT_MODULE], problems)
     if gt_text is not None:
         for node in ast.parse(gt_text).body:
             if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == GT_FIELDS_NAME for target in node.targets):
@@ -164,7 +211,9 @@ def truth_firewall(inputs, own_found) -> tuple[str, str, list[str]]:
         found["F1"].append(f"{tree_path} is absent, so the flown modules cannot be held to the planned base")
     else:
         evidence.append(tree_path.as_posix())
-    static = static_sources(plan, entries, found["F2"])
+    static = static_sources(plan, entries, found["F2"], inputs.root / perception_gate.SOURCE_SNAPSHOT_DIR)
+    if static["input_keys"] is None:
+        found["F5"].append(f"the Scripted law's input keys could not be read from {inputs.root / perception_gate.SOURCE_SNAPSHOT_DIR}, so no policy-input row can be held to them")
     mode = plan["mode"]
     frames = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["control_step"]), row["renderer_label"]): row for row in inputs.table("frame_records") if row["mode"] == mode}
     steps = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row for row in inputs.table("step_records") if row["mode"] == mode}
@@ -177,14 +226,15 @@ def truth_firewall(inputs, own_found) -> tuple[str, str, list[str]]:
             evidence.extend(record["paths"])
             found["F3"].extend(record["problems"])
             label = f"pair {pair['pair_id']} arm {arm['arm']}"
+            receipt = inputs.receipt(pair, arm)
             _f1(record, block, arm["arm"], entries, label, found["F1"])
+            _f1_sealed(record, receipt, label, found["F1"])
             _f2(record, arm, label, static, found["F2"])
             if record["captures"] is None:
                 continue
             _f3(record, frames, pair["pair_id"], arm["arm"], block, label, found["F3"])
             _f4(record, block, label, found["F4"])
             if record["policy"] is not None:
-                receipt = inputs.receipt(pair, arm)
                 _f5(record, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, found["F5"])
     f6_status, f6_evidence = _f6(inputs, block, records_by_arm, names, found["F6"])
     evidence.extend(f6_evidence)
@@ -223,6 +273,23 @@ def _f1(record: dict, block: dict, arm_label: str, entries: dict, label: str, pr
         problems.append(f"{label}: ledger header spec_sha256 {header.get('spec_sha256')} stream {header.get('stream')} expected {block['spec_sha256']} {block['streams'][arm_label]}")
 
 
+def _f1_sealed(record: dict, receipt, label: str, problems: list) -> None:
+    """F1: each gate ledger still hashes to, and holds the rows of, the digest and count verify_arm sealed into the arm receipt when the arm was accepted."""
+    sealed = (receipt or {}).get("perception_gate") if isinstance(receipt, dict) else None
+    if not isinstance(sealed, dict):
+        problems.append(f"{label}: the arm receipt carries no perception_gate record, so the ledgers cannot be held to what was accepted")
+        return
+    counts = {"perception_gate_ledger": None if record["captures"] is None else len(record["captures"]), "policy_inputs": None if record["policy"] is None else len(record["policy"])}
+    for name, key in RECEIPT_LEDGER_KEYS.items():
+        entry = sealed.get(key) or {}
+        path = record["outputs"].get(name)
+        if path is None:
+            continue
+        digest = export.sha256_file(Path(path))
+        if entry.get("sha256") != digest or entry.get("rows") != counts[name]:
+            problems.append(f"{label}: {path} hashes to {digest} with {counts[name]} rows, detected against the receipt's sealed {entry.get('sha256')} with {entry.get('rows')} rows; the ledger changed after the arm was accepted")
+
+
 def _f2(record: dict, arm: dict, label: str, static: dict, problems: list) -> None:
     """F2: the arm captured option A without semantic labels and its storage holds no label file."""
     config = (record["manifest"] or {}).get(base.MANIFEST_CONFIG_KEY) or {}
@@ -236,14 +303,37 @@ def _f2(record: dict, arm: dict, label: str, static: dict, problems: list) -> No
         return
     reachable = sorted(path.relative_to(image_root).as_posix() for path in Path(image_root).rglob("*") if path.is_file() and path.name in gt_files)
     if reachable:
-        problems.append(f"{label}: storage {image_root} holds label files {reachable[:3]} ({len(reachable)})")
+        problems.append(f"{label}: storage {image_root} holds label files {reachable[:problems_listed()]} ({len(reachable)})")
+
+
+def _mask_problems(image: dict, out_dir: Path, classes: int, where: str, problems: list) -> None:
+    """We hold one ledger image's mask PNG to the row: its file digest, its decoded pixels' digest, its class pixel counts and its size."""
+    import numpy as np
+    from PIL import Image
+    relative = image.get("mask_file")
+    path = Path(out_dir) / str(relative)
+    if not relative or not path.is_file():
+        problems.append(f"{where}: {image.get('stream')} mask {path} is absent")
+        return
+    digest = export.sha256_file(path)
+    if digest != image.get("mask_file_sha256"):
+        problems.append(f"{where}: {path} hashes to {digest}, the ledger records {image.get('mask_file_sha256')}")
+        return
+    with Image.open(path) as opened:
+        mode, mask = opened.mode, np.ascontiguousarray(np.asarray(opened))
+    pixels = np.bincount(mask.reshape(-1), minlength=classes).tolist() if mask.dtype == np.uint8 else None
+    if mode != "L" or mask.shape != (image.get("height"), image.get("width")) or hashlib.sha256(mask.tobytes()).hexdigest() != image.get("mask_sha256") or pixels != image.get("class_px"):
+        problems.append(f"{where}: {path} decodes to mode {mode} shape {mask.shape} mask {hashlib.sha256(mask.tobytes()).hexdigest()[:12]} pixels equal {pixels == image.get('class_px')}, against the ledger's {image.get('height')}x{image.get('width')} mask {str(image.get('mask_sha256'))[:12]}")
 
 
 def _f3(record: dict, frames: dict, pair_id: str, arm_label: str, block: dict, label: str, problems: list) -> None:
-    """F3: every ledger row is one captured step of the arm whose acting and counterfactual images are byte for byte the archived frame records of the two renderers."""
+    """F3: every ledger row is one captured step of the arm whose acting and counterfactual images are byte for byte the archived frame records of the two renderers, and whose mask PNGs beside the ledger hash and decode to the masks and class pixels the row records."""
     captured = {(key[2], key[3]) for key in frames if key[0] == pair_id and key[1] == arm_label}
     seen = []
     stream = block["streams"][arm_label]
+    ledger = record["outputs"].get("perception_gate_ledger")
+    out_dir = None if ledger is None else Path(ledger).parent
+    classes = len(block["model"]["classes"])
     for row in record["captures"]:
         step = (int(row["episode_id"]), int(row["control_step"]))
         seen.append(step)
@@ -262,9 +352,12 @@ def _f3(record: dict, frames: dict, pair_id: str, arm_label: str, block: dict, l
                 problems.append(f"{where}: no {renderer} frame record for this capture")
             elif image.get("image_sha256") != frame["image_sha256"] or int(image.get("image_bytes", -1)) != int(frame["image_bytes"]):
                 problems.append(f"{where}: {renderer} image {image.get('image_sha256')} ({image.get('image_bytes')} bytes) against frame record {frame['image_sha256']} ({frame['image_bytes']} bytes)")
+            if out_dir is not None:
+                _mask_problems(image, out_dir, classes, where, problems)
     repeated = len(seen) - len(set(seen))
+    listed = problems_listed()
     if repeated or set(seen) != captured:
-        problems.append(f"{label}: ledger captures {len(seen)} repeated {repeated} against {len(captured)} captured steps; missing {sorted(captured - set(seen))[:3]} extra {sorted(set(seen) - captured)[:3]}")
+        problems.append(f"{label}: ledger captures {len(seen)} repeated {repeated} against {len(captured)} captured steps; missing {sorted(captured - set(seen))[:listed]} extra {sorted(set(seen) - captured)[:listed]}")
 
 
 def _f4(record: dict, block: dict, label: str, problems: list) -> None:
@@ -300,8 +393,9 @@ def _f4(record: dict, block: dict, label: str, problems: list) -> None:
 
 
 def _f5(record: dict, steps: dict, pair_id: str, arm_label: str, block: dict, settings: dict, static: dict, receipt, label: str, problems: list) -> None:
-    """F5: one policy-input row per control step with exactly the law's oracle inputs, the decision in force taken from the latest capture at or before it, the override and the flag that follow from it, and the action telemetry row step+1 records; every row automatic."""
+    """F5: one policy-input row per control step with exactly the law's oracle inputs, the inspection flag in equal to INSPECT in the phase column of telemetry row step (the state the inputs were read from; step 0 has no row), the decision in force taken from the latest capture at or before it, the override and the flag that follow from it, and the action telemetry row step+1 records; every row automatic. The ledger is the wrapper's own record: perception_gate.gate_report holds the arm's telemetry to the ungated default's."""
     keys_expected = static.get("input_keys")
+    inspect_phase = perception_gate.knob_value("R2P_GATE_INSPECT_PHASE")
     by_episode: dict[int, list[dict]] = {}
     for row in record["captures"]:
         by_episode.setdefault(int(row["episode_id"]), []).append(row)
@@ -326,6 +420,9 @@ def _f5(record: dict, steps: dict, pair_id: str, arm_label: str, block: dict, se
         if row.get("decision") != decision or (row.get("evidence_step"), row.get("evidence_image_sha256")) != evidence:
             problems.append(f"{where}: decision in force {row.get('decision')} from step {row.get('evidence_step')} against the latest capture's {decision} from step {evidence[0]}")
         flags_in = row.get("inspection_enabled_in") or []
+        state_row = steps.get((pair_id, arm_label, episode, step))
+        if state_row is not None and flags_in != [state_row.get(PHASE_COLUMN) == inspect_phase] * len(flags_in):
+            problems.append(f"{where}: inspection flag in {flags_in} against telemetry row {step} phase {state_row.get(PHASE_COLUMN)!r} (INSPECT is {inspect_phase!r})")
         override = [bool(block["enforce"]) and bool(flag) and decision == perception_gate.DWELL for flag in flags_in]
         if row.get("enforce") != block["enforce"] or row.get("override") != override or row.get("inspection_enabled_out") != [flag and not cleared for flag, cleared in zip(flags_in, override)]:
             problems.append(f"{where}: enforce {row.get('enforce')} override {row.get('override')} flag out {row.get('inspection_enabled_out')} against the replayed {override} from flag in {flags_in}")
@@ -395,7 +492,7 @@ def _f6(inputs, block: dict, records_by_arm: dict, names: list[str], problems: l
 
 
 def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
-    """We trace one gated pair: the first capture whose acting decisions differ (k_d), the first step whose overrides differ (k_o), the first telemetry divergence with its episode and columns, and the renderer attribution at k_d."""
+    """We trace one gated pair: the first capture whose acting decisions differ (k_d, descriptive), the first step whose overrides differ (k_o), the capture in force at k_o with the renderer attribution there, and the first telemetry divergence at tolerance 0, plus the one at the configured tolerance when that is not 0."""
     cache = inputs.__dict__.setdefault("_gate_traces", {})
     if pair["pair_id"] in cache:
         return cache[pair["pair_id"]]
@@ -404,7 +501,7 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
     arm_a, arm_b = pairs.ARMS
     entries = inputs.arms_of(pair)
     record_a, record_b = (arm_record(inputs, pair, entries[label], own_found) for label in pairs.ARMS)
-    trace = {"pair_id": pair["pair_id"], "problems": record_a["problems"] + record_b["problems"], "k_d": None, "k_o": None, "first_divergence": None, "attribution": None}
+    trace = {"pair_id": pair["pair_id"], "problems": record_a["problems"] + record_b["problems"], "notes": [], "k_d": None, "k_o": None, "k_o_capture": None, "first_divergence": None, "first_divergence_at_tolerance": None, "tolerance": tolerance, "attribution": None}
     if record_a["captures"] is None or record_b["captures"] is None or record_a["policy"] is None or record_b["policy"] is None:
         trace["problems"].append(f"pair {pair['pair_id']}: a gate ledger is missing, so no causal trace is possible")
         cache[pair["pair_id"]] = trace
@@ -413,30 +510,61 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
     trace["k_o"] = divergence.first_override_difference(record_a["policy"], record_b["policy"])
     trace["overrides"] = [{(int(row["episode_id"]), int(row["step"])): row["override"] for row in record["policy"]} for record in (record_a, record_b)]
     if k_d is not None:
-        rows = dict(zip(pairs.ARMS, k_d["rows"]))
         trace["k_d"] = {"episode_id": k_d["episode_id"], "control_step": k_d["control_step"], "decisions": k_d["decisions"], "acting_image_sha256": [None if row is None else row["acting"]["image_sha256"] for row in k_d["rows"]], "target_fraction": [None if row is None else row["acting"]["target_fraction"] for row in k_d["rows"]], "theta": block["theta"]}
-        trace["attribution"] = "unattributed" if None in k_d["rows"] else perception_gate.attribution(rows, block["streams"])
+    if trace["k_o"] is not None:
+        trace["attribution"], trace["k_o_capture"] = attribution_at_override(trace["k_o"], record_a, record_b, block)
     paths = [inputs.telemetry_path(entries[label]) for label in pairs.ARMS]
     if all(path is not None for path in paths):
-        result = divergence.compare_steps(records.read_harness_rows("step_records", paths[0]), records.read_harness_rows("step_records", paths[1]), tolerance)
-        if result["divergence_detected"]:
-            trace["first_divergence"] = {"episode_id": result["first_divergence_episode_id"], "step": result["first_divergence_step"], "columns": result["differing_columns_at_first"]}
+        rows_a, rows_b = (records.read_harness_rows("step_records", path) for path in paths)
+        # the explained rule needs every earlier row equal, which only tolerance 0 shows; the configured tolerance is reported beside it
+        exact = divergence.compare_steps(rows_a, rows_b, 0.0)
+        trace["first_divergence"] = divergence_point(exact)
+        if tolerance != 0.0:
+            trace["first_divergence_at_tolerance"] = divergence_point(divergence.compare_steps(rows_a, rows_b, tolerance))
     cache[pair["pair_id"]] = trace
-    print(f"pair_trace pair_id={pair['pair_id']} k_d={None if trace['k_d'] is None else (trace['k_d']['episode_id'], trace['k_d']['control_step'])} k_o={None if trace['k_o'] is None else (trace['k_o']['episode_id'], trace['k_o']['step'])} first_divergence={trace['first_divergence']} attribution={trace['attribution']} arms={arm_a}/{arm_b}", flush=True)
+    print(f"pair_trace pair_id={pair['pair_id']} k_d={None if trace['k_d'] is None else (trace['k_d']['episode_id'], trace['k_d']['control_step'])} k_o={None if trace['k_o'] is None else (trace['k_o']['episode_id'], trace['k_o']['step'])} k_o_capture={None if trace['k_o_capture'] is None else trace['k_o_capture']['control_step']} first_divergence_exact={trace['first_divergence']} first_divergence_at_tolerance={trace['first_divergence_at_tolerance']} tolerance={tolerance} attribution={trace['attribution']} arms={arm_a}/{arm_b}", flush=True)
     return trace
 
 
+def divergence_point(result: dict) -> dict | None:
+    """We keep the episode, step and columns of a compare_steps result's first divergence, or None."""
+    if not result["divergence_detected"]:
+        return None
+    return {"episode_id": result["first_divergence_episode_id"], "step": result["first_divergence_step"], "columns": result["differing_columns_at_first"]}
+
+
+def attribution_at_override(k_o: dict, record_a: dict, record_b: dict, block: dict) -> tuple[str, dict | None]:
+    """We label the override difference at K_O by the capture in force there (each arm's policy-input evidence_step): renderer or process_noise from both arms' in-process counterfactuals at that frozen state, unattributed when the arms hold different captures or streaks there or the decisions in force agree."""
+    key = (int(k_o["episode_id"]), int(k_o["step"]))
+    rows = [next((row for row in record["policy"] if (int(row["episode_id"]), int(row["step"])) == key), None) for record in (record_a, record_b)]
+    if None in rows:
+        return "unattributed", None
+    evidence = [row.get("evidence_step") for row in rows]
+    captures = [None if step is None else next((row for row in record["captures"] if (int(row["episode_id"]), int(row["control_step"])) == (key[0], int(step))), None) for step, record in zip(evidence, (record_a, record_b))]
+    info = {"episode_id": key[0], "control_step": evidence[0] if evidence[0] == evidence[1] else evidence, "decisions": [None if row is None else row["acting"]["decision"] for row in captures], "streak_before": [None if row is None else row["streak_before"] for row in captures], "target_fraction": [None if row is None else row["acting"]["target_fraction"] for row in captures], "acting_image_sha256": [None if row is None else row["acting"]["image_sha256"] for row in captures]}
+    if None in captures or evidence[0] != evidence[1]:
+        return "unattributed", info
+    if info["streak_before"][0] != info["streak_before"][1] or info["decisions"][0] == info["decisions"][1]:
+        # a streak that differs carries earlier decisions, and equal decisions in force cannot explain the override difference
+        return "unattributed", info
+    return perception_gate.attribution(dict(zip(pairs.ARMS, captures)), block["streams"]), info
+
+
 def explained(trace: dict, sha_a: str, sha_b: str, row: dict) -> list[str]:
-    """We apply the explained-divergence null to one traced pair: with no override difference the telemetry must hash equal with no divergence; with one, the first telemetry difference must be an action field one step after an override difference, at or after the first decision difference."""
+    """We apply the explained-divergence null to one traced pair, judged on the divergence at tolerance 0: with no divergence the telemetry must hash equal, and an override difference that changed nothing is noted, not failed; with one, there must be an override difference, the first differing row must include an action field and follow an override difference by one step, and that override difference must not precede the first decision difference."""
     pid = trace["pair_id"]
     problems = list(trace["problems"])
     k_o, k_d, first = trace["k_o"], trace["k_d"], trace["first_divergence"]
-    if k_o is None:
-        if sha_a != sha_b or row["divergence_detected"] != "false" or first is not None:
-            problems.append(f"pair {pid}: no override difference, yet telemetry sha256 {sha_a[:16]}/{sha_b[:16]} and divergence {row['divergence_detected']} at {first}; an unexplained divergence")
+    if first is None:
+        if sha_a != sha_b:
+            problems.append(f"pair {pid}: telemetry sha256 {sha_a[:16]}/{sha_b[:16]} differ but no row differs at tolerance 0")
+        if row["divergence_detected"] != "false":
+            problems.append(f"pair {pid}: divergence.csv reports divergence {row['divergence_detected']} at {row.get('first_divergence_step')} but no row differs at tolerance 0")
+        if k_o is not None and not problems:
+            trace["notes"].append(f"override difference without effect: overrides first differ at episode {k_o['episode_id']} step {k_o['step']} while the telemetry stays identical")
         return problems
-    if first is None or row["divergence_detected"] != "true":
-        problems.append(f"pair {pid}: overrides first differ at episode {k_o['episode_id']} step {k_o['step']} but no telemetry divergence is detected")
+    if k_o is None:
+        problems.append(f"pair {pid}: telemetry first differs at episode {first['episode_id']} step {first['step']} in {first['columns']} with no override difference; an unexplained divergence")
         return problems
     before = (first["episode_id"], first["step"] - base.FIRST_TELEMETRY_STEP)
     overrides_a, overrides_b = trace["overrides"]
@@ -451,8 +579,12 @@ def explained(trace: dict, sha_a: str, sha_b: str, row: dict) -> list[str]:
 
 def trace_text(trace: dict) -> str:
     """We render one pair's causal trace for the check details."""
-    k_d, k_o, first = trace["k_d"], trace["k_o"], trace["first_divergence"]
+    k_d, k_o, first, capture = trace["k_d"], trace["k_o"], trace["first_divergence"], trace.get("k_o_capture")
     decision = "none" if k_d is None else f"({k_d['episode_id']},{k_d['control_step']}) decisions {k_d['decisions']} fractions {k_d['target_fraction']} theta {k_d['theta']} images {[None if sha is None else sha[:12] for sha in k_d['acting_image_sha256']]}"
     override = "none" if k_o is None else f"({k_o['episode_id']},{k_o['step']})"
+    in_force = "none" if capture is None else f"({capture['episode_id']},{capture['control_step']}) decisions {capture['decisions']} streaks {capture['streak_before']} fractions {capture['target_fraction']}"
     divergence_at = "none" if first is None else f"({first['episode_id']},{first['step']}) {first['columns']}"
-    return f"pair {trace['pair_id']} k_d={decision} k_o={override} first_divergence={divergence_at} attribution={trace['attribution']}"
+    knob = trace.get("first_divergence_at_tolerance")
+    at_tolerance = "" if trace.get("tolerance", 0.0) == 0.0 else f" first_divergence_at_tolerance_{trace['tolerance']}={'none' if knob is None else (knob['episode_id'], knob['step'])}"
+    notes = f" notes={trace['notes']}" if trace.get("notes") else ""
+    return f"pair {trace['pair_id']} k_d={decision} k_o={override} capture_in_force_at_k_o={in_force} attribution={trace['attribution']} first_divergence_exact={divergence_at}{at_tolerance}{notes}"

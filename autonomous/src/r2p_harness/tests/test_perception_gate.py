@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import copy
 import csv
 import getpass
@@ -106,6 +107,12 @@ def calibration() -> Path:
     shutil.rmtree(out, ignore_errors=True)
 
 
+def _gate_env(mp, calibration: Path) -> None:
+    """We name the ladder calibration and allow its conditions: it was fitted on jwst_eval with the production render profile, while these plans fly the documented defaults."""
+    mp.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    mp.setenv("R2P_GATE_ALLOW_CROSS_CONDITION", "1")
+
+
 def _ladder_knobs(mp) -> None:
     """We set the scenario knobs to the ladder plan's own settings, so a plan of them derives the ladder's pair ids and seeds."""
     settings = pairs.load_plan(LADDER / "plan.json")["settings"]
@@ -140,7 +147,7 @@ def test_plan_mode_table(consumes, gate, expected):
 
 def test_gated_plan_shares_the_scripted_plan_seeds_and_passes_the_real_validator(monkeypatch, probed, calibration):
     scripted = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {}, _block(probed))
-    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    _gate_env(monkeypatch, calibration)
     gated = pairs.build_plan("jwst_nominal", 2, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
     assert gated["mode"] == "closed_loop" and pairs.GATE_KEY not in scripted
     for key in ("scenario_digest", "settings", "project_seed", "seed_max"):
@@ -165,7 +172,7 @@ def test_gated_plan_shares_the_scripted_plan_seeds_and_passes_the_real_validator
 
 
 def test_same_stream_null_and_shadow_plans_are_closed_loop_null(monkeypatch, probed, calibration):
-    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    _gate_env(monkeypatch, calibration)
     monkeypatch.setenv("R2P_GATE_STREAMS", "path_traced")
     null = pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
     assert null["mode"] == "closed_loop_null" and null[pairs.GATE_KEY]["streams"] == {"rasterized": "pathtraced", "path_traced": "pathtraced"}
@@ -180,7 +187,7 @@ def test_gate_block_refusals(monkeypatch, probed, calibration):
     block = _block(probed)
     with pytest.raises(ValueError, match="R2P_GATE_CALIBRATION is empty"):
         pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, block, gate_inputs=_inputs(probed))
-    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    _gate_env(monkeypatch, calibration)
     with pytest.raises(ValueError, match="needs the probed base tree and profile"):
         pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, block)
     stripped = copy.deepcopy(probed["profile"])
@@ -218,7 +225,7 @@ def test_calibration_seeds_flown_by_the_plan_are_refused(monkeypatch, probed, ca
 
 
 def test_load_plan_holds_the_gate_block_and_its_spec(monkeypatch, probed, calibration, tmp_path):
-    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    _gate_env(monkeypatch, calibration)
     plan = _complete(pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed)), probed["root"])
     spec_text = perception_gate.spec_text(perception_gate.spec_from_block(plan[pairs.GATE_KEY]))
     path = tmp_path / "plan.json"
@@ -263,7 +270,7 @@ def test_cli_plan_writes_the_spec_before_the_plan(monkeypatch, capsys, calibrati
     root.mkdir(parents=True)
     try:
         monkeypatch.setenv("R2P_RUN_ROOT", root.as_posix())
-        monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+        _gate_env(monkeypatch, calibration)
         rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1", "--policy", GATED])
         out = capsys.readouterr().out
         assert rc == cli.EXIT_OK, out[-3000:]
@@ -273,6 +280,11 @@ def test_cli_plan_writes_the_spec_before_the_plan(monkeypatch, capsys, calibrati
         assert set(cli.GATE_PLAN_KNOBS) <= set(plan["knob_snapshot"]) and plan["knob_snapshot"]["R2P_GATE_CALIBRATION"] == calibration.as_posix()
         argv = json.loads(json.dumps(arms.launcher_argv(plan, plan["pairs"][0], "path_traced", plan["settings"])["argv"]))
         assert argv[-4:] == [perception_gate.GATE_FLAG, (attempt / perception_gate.SPEC_FILE).as_posix(), perception_gate.STREAM_FLAG, "pathtraced"]
+        # the sources F2 and F5 read are copied beside the plan, byte for byte as the probed base held them
+        entries = json.loads((attempt / cli.BASE_TREE_FILE).read_text(encoding="utf-8"))[base.TREE_ENTRIES_KEY]
+        expected = perception_gate.snapshot_expectations(plan[pairs.GATE_KEY], entries)
+        assert {relative: export.sha256_file(attempt / perception_gate.SOURCE_SNAPSHOT_DIR / relative) for relative in perception_gate.SNAPSHOT_MODULES} == expected
+        assert plan[pairs.GATE_KEY]["calibration"]["cross_condition_allowed"] is True and plan[pairs.GATE_KEY]["calibration"]["conditions_differing"]
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -297,6 +309,7 @@ def test_calibration_equals_numpy_quantile_of_the_stored_cells(calibration):
         rows = list(csv.DictReader(stream))
     assert [float(row["quantile"]) for row in rows] == sorted({0.1, 0.25, 0.5, 0.75, 0.9})
     assert float(next(row for row in rows if float(row["quantile"]) == doc["quantile"])["theta"]) == doc["theta"]
+    assert doc["conditions"] == perception_gate.calibration_conditions(plan["settings"])
 
 
 def test_normalize_manifest_of_a_real_default_arm_is_unchanged_and_tokens_only_a_gate(probed):
@@ -324,19 +337,52 @@ def test_normalize_manifest_of_a_real_default_arm_is_unchanged_and_tokens_only_a
     assert normalized[0]["runtime"]["perception_gate"]["spec_sha256"] == "a" * 64
 
 
-def test_static_firewall_sources_of_the_real_base(monkeypatch, probed, calibration):
-    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+def test_static_firewall_sources_of_the_real_base(monkeypatch, probed, calibration, tmp_path):
+    _gate_env(monkeypatch, calibration)
     plan = pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
+    plan["attempt_root"] = tmp_path.as_posix()
+    entries = probed["tree"][base.TREE_ENTRIES_KEY]
     problems = []
-    static = firewall.static_sources(plan, probed["tree"][base.TREE_ENTRIES_KEY], problems)
+    firewall.static_sources(plan, entries, problems, tmp_path / perception_gate.SOURCE_SNAPSHOT_DIR)
+    assert len(problems) == 1 and "plan the attempt again" in problems[0]
+    snapshot = perception_gate.write_source_snapshot(plan, probed["tree"])
+    problems = []
+    static = firewall.static_sources(plan, entries, problems, snapshot)
     assert problems == []
     assert len(static["input_keys"]) == 10 and "inspection_enabled" in static["input_keys"] and "observation" in static["input_keys"]
     assert static["gt_files"] and all(name.endswith((".png", ".json")) for name in static["gt_files"])
     altered = copy.deepcopy(plan)
     altered[pairs.GATE_KEY]["base_modules"][perception_gate.RULE_MODULE] = "0" * 64
     problems = []
-    firewall.static_sources(altered, probed["tree"][base.TREE_ENTRIES_KEY], problems)
-    assert len(problems) == 1 and "the base changed after the flight" in problems[0]
+    firewall.static_sources(altered, entries, problems, snapshot)
+    assert len(problems) == 1 and "the snapshot was edited after the plan" in problems[0]
+
+
+@pytest.mark.parametrize("source, flagged", [
+    ("from interface.group2 import perception_gate_rule as rule", False),
+    ("import numpy\nfrom G2_benchmark.models import infer", False),
+    ("from . import group2_capture", True),
+    ("from .group2_storage import SAVE_INTERVALS", True),
+    ("from .. import isaac", True),
+    ("import interface", True),
+    ("import interface.group2.perception_gate_rule", True),
+    ("from interface import group2", True),
+    ("import autonomous.environment.definitions as definitions", True),
+])
+def test_gate_import_check_resolves_relative_imports_and_bound_packages(source, flagged):
+    found = firewall.forbidden_imports(ast.parse(source), firewall._package_of(perception_gate.GATE_MODULE))
+    assert bool(found) is flagged, found
+
+
+@pytest.mark.parametrize("source, found", [
+    ("x = 1", []),
+    ("import importlib\nimportlib.import_module('a')", ["importlib", "importlib"]),
+    ("module = __import__('a')", ["__import__"]),
+    ("import sys\nsys.modules['a']", ["sys.modules"]),
+    ("from builtins import open", ["builtins"]),
+])
+def test_dynamic_imports_are_named(source, found):
+    assert sorted(firewall._dynamic_imports(ast.parse(source))) == sorted(found)
 
 
 def test_parser_offers_the_gate_flags(probed):
@@ -346,7 +392,7 @@ def test_parser_offers_the_gate_flags(probed):
 
 
 def _trace(k_d=None, k_o=None, first=None, overrides=({}, {})):
-    return {"pair_id": "f" * 16, "problems": [], "k_d": k_d, "k_o": k_o, "first_divergence": first, "attribution": None, "overrides": list(overrides)}
+    return {"pair_id": "f" * 16, "problems": [], "notes": [], "k_d": k_d, "k_o": k_o, "first_divergence": first, "attribution": None, "overrides": list(overrides)}
 
 
 def test_explained_divergence_rule():
@@ -361,7 +407,13 @@ def test_explained_divergence_rule():
     split = ({(1, 50): [True]}, {(1, 50): [False]})
     action = {"episode_id": 1, "step": 51, "columns": ["commanded_force_x_normalized", "applied_force_x_normalized"]}
     assert firewall.explained(_trace(k_d, k_o, action, split), sha, other, loud) == []
+    # tolerance 0 is what judges a gated pair, so a divergence the configured tolerance hides still needs an explanation
+    assert firewall.explained(_trace(k_d, k_o, action, split), sha, other, quiet) == []
+    assert firewall.explained(_trace(first=action), sha, other, quiet)
     assert firewall.explained(_trace(k_d, k_o, None, split), sha, other, quiet)
+    # an override difference that changed no command leaves the telemetry identical: a pass, noted in the trace
+    unchanged = _trace(k_d, k_o, None, split)
+    assert firewall.explained(unchanged, sha, sha, quiet) == [] and unchanged["notes"][0].startswith("override difference without effect")
     assert firewall.explained(_trace(k_d, k_o, {**action, "columns": ["position_x_m"]}, split), sha, other, loud)
     assert firewall.explained(_trace(k_d, k_o, {**action, "step": 60}, split), sha, other, loud)
     assert firewall.explained(_trace({"episode_id": 1, "control_step": 100}, k_o, action, split), sha, other, loud)
@@ -381,6 +433,149 @@ def test_attribution_labels(decisions, expected):
         acting, other = (rt, pt) if arm == "rasterized" else (pt, rt)
         rows[arm] = {"acting": {"decision": acting}, "counterfactual": None if other is None else {"decision": other}}
     assert perception_gate.attribution(rows, streams_of) == expected
+
+
+def _ledger_rows(decisions: dict, streaks: dict, stream: str = "realtime") -> list[dict]:
+    """Capture rows at control steps 0 and 50 of episode 1, each (acting, counterfactual) decision and streak_before given per step."""
+    return [{"episode_id": 1, "control_step": step, "streak_before": streaks[step], "acting": {"stream": stream, "decision": acting, "target_fraction": 0.5, "image_sha256": "a" * 64}, "counterfactual": {"decision": other}} for step, (acting, other) in decisions.items()]
+
+
+def _policy_rows(evidence: int, overrides: dict) -> list[dict]:
+    return [{"episode_id": 1, "step": step, "evidence_step": evidence if step >= evidence else 0, "override": [value]} for step, value in overrides.items()]
+
+
+def test_attribution_is_read_at_the_capture_in_force_at_the_first_override_difference():
+    block = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}}
+    k_o = {"episode_id": 1, "step": 55}
+    overrides = {54: False, 55: True}
+    # a decision difference at step 0, outside INSPECT, is k_d; the override difference at 55 comes from capture 50
+    rasterized = {"captures": _ledger_rows({0: ("dwell", "proceed"), 50: ("dwell", "proceed")}, {0: 0, 50: 0}), "policy": _policy_rows(50, overrides)}
+    path_traced = {"captures": _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 0}, "pathtraced"), "policy": _policy_rows(50, {54: False, 55: False})}
+    label, info = firewall.attribution_at_override(k_o, rasterized, path_traced, block)
+    assert label == "renderer" and info["control_step"] == 50 and info["decisions"] == ["dwell", "proceed"]
+    # a streak that differs at the capture in force carries an earlier decision, so the difference is unattributed
+    path_traced["captures"] = _ledger_rows({0: ("dwell", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 1}, "pathtraced")
+    assert firewall.attribution_at_override(k_o, rasterized, path_traced, block)[0] == "unattributed"
+    # equal decisions in force cannot explain an override difference
+    path_traced["captures"] = _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 0}, "pathtraced")
+    rasterized["captures"] = _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed", "proceed")}, {0: 0, 50: 0})
+    assert firewall.attribution_at_override(k_o, rasterized, path_traced, block)[0] == "unattributed"
+
+
+def test_calibration_must_match_the_plan_conditions_unless_allowed(monkeypatch, probed, calibration):
+    monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
+    # the ladder flew jwst_eval with the production render profile; a plan of the documented defaults flies jwst
+    with pytest.raises(ValueError, match="theta was fitted under .*group1_scene_mode='jwst_eval'.*R2P_GATE_ALLOW_CROSS_CONDITION=1"):
+        pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
+    # the ladder's own conditions under another project seed fly other seeds, so they need no override
+    _ladder_knobs(monkeypatch)
+    monkeypatch.setenv("JWST_PROJECT_SEED", "51")
+    plan = pairs.build_plan("jwst_eval_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
+    recorded = plan[pairs.GATE_KEY]["calibration"]
+    assert recorded["conditions_differing"] == [] and recorded["cross_condition_allowed"] is False
+    doc = json.loads(calibration.read_text(encoding="utf-8"))
+    stale = calibration.parent / "stale_calibration.json"
+    stale.write_text(json.dumps({key: value for key, value in doc.items() if key != "conditions"}), encoding="utf-8")
+    monkeypatch.setenv("R2P_GATE_CALIBRATION", stale.as_posix())
+    with pytest.raises(ValueError, match="run cli gate-calibrate again"):
+        pairs.build_plan("jwst_eval_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
+
+
+def test_gated_workers_need_a_measured_gated_peak(monkeypatch):
+    gated, plain = {pairs.GATE_KEY: {}, "attempt_id": "a"}, {"attempt_id": "b"}
+    arms.check_gated_worker_peak(gated, 1)
+    arms.check_gated_worker_peak(plain, 2)
+    monkeypatch.delenv(arms.ARM_PEAK_MIB_KNOB, raising=False)
+    with pytest.raises(ValueError, match="measured without the segmentation model"):
+        arms.check_gated_worker_peak(gated, 2)
+    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(arms.ARM_PEAK_MIB_DEFAULT))
+    with pytest.raises(ValueError, match="measured without the segmentation model"):
+        arms.check_gated_worker_peak(gated, 2)
+    monkeypatch.setenv(arms.ARM_PEAK_MIB_KNOB, str(arms.ARM_PEAK_MIB_DEFAULT + 1))
+    arms.check_gated_worker_peak(gated, 2)
+
+
+def test_one_pilot_shares_spec_counterfactual_and_base(monkeypatch, probed, calibration):
+    _gate_env(monkeypatch, calibration)
+    gated = pairs.build_plan("jwst_nominal", 1, GATED, ATTEMPT, {}, _block(probed), gate_inputs=_inputs(probed))
+    scripted = pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed))
+    plans = {"treatment": gated, "shadow": copy.deepcopy(gated), "default": scripted, "null_1": copy.deepcopy(gated), "null_2": copy.deepcopy(gated)}
+    plans["shadow"][pairs.GATE_KEY]["enforce"] = False
+    gates = {role: plans[role][pairs.GATE_KEY] for role in perception_gate.GATED_ROLES}
+    perception_gate.check_one_pilot(plans, gates)
+    for key, value, message in (("max_dwell_captures", 2, "max_dwell_captures"), ("device", "cpu", "device"), ("counterfactual", False, "counterfactual")):
+        changed = copy.deepcopy(gates)
+        changed["null_1"][key] = value
+        with pytest.raises(ValueError, match=message):
+            perception_gate.check_one_pilot(plans, changed)
+    everywhere = {role: {**gate, "counterfactual": False} for role, gate in gates.items()}
+    with pytest.raises(ValueError, match="R2P_GATE_COUNTERFACTUAL is off"):
+        perception_gate.check_one_pilot(plans, everywhere)
+    moved = copy.deepcopy(plans)
+    moved["default"][pairs.BASE_KEY]["tree_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="fly different bases"):
+        perception_gate.check_one_pilot(moved, gates)
+
+
+class _GatedView:
+    """A real ungated attempt's plan, tables and arms with gate records placed in the firewall's per-arm cache, and each arm's telemetry taken from TELEMETRY_OF."""
+
+    def __init__(self, real, records: dict, telemetry_of=None):
+        self._real = real
+        self.plan = real.plan
+        self._gate_arms = records
+        self._telemetry_of = telemetry_of or real.telemetry_path
+
+    def telemetry_path(self, arm):
+        return self._telemetry_of(arm)
+
+    def table(self, name):
+        return self._real.table(name)
+
+    def arms_of(self, pair):
+        return self._real.arms_of(pair)
+
+
+def test_sole_actor_holds_each_gated_arm_to_the_default_until_its_first_override():
+    real = validate.AttemptInputs(_require(LADDER))
+    pairs_list = real.plan["pairs"]
+    first, second = pairs_list[0], pairs_list[1]
+    no_override = {(pair["pair_id"], arm["arm"]): {"policy": [{"episode_id": 1, "step": 0, "override": [False]}], "captures": [], "problems": [], "paths": []} for pair in pairs_list for arm in pair["arms"]}
+    # the default's own telemetry under a gate that never acted: equal throughout
+    assert perception_gate.sole_actor({"default": real, "shadow": _GatedView(real, no_override)}, ("shadow",), validate.OWN_RUN_FOUND)["passed"] == 2 * len(pairs_list)
+    # another pair's telemetry differs from row 1: refused while no override was in force
+    other = {arm["arm"]: arm for arm in second["arms"]}
+    swapped = lambda arm: real.telemetry_path(other[arm["arm"]]) if arm["run_id"].startswith(first["pair_id"]) else real.telemetry_path(arm)
+    with pytest.raises(ValueError, match="a command changed without the gate"):
+        perception_gate.sole_actor({"default": real, "treatment": _GatedView(real, no_override, swapped)}, ("treatment",), validate.OWN_RUN_FOUND)
+    # with an override set at step 0, row 1 is the first row the gate could change
+    early = dict(no_override)
+    for arm in first["arms"]:
+        early[(first["pair_id"], arm["arm"])] = {**no_override[(first["pair_id"], arm["arm"])], "policy": [{"episode_id": 1, "step": 0, "override": [True]}]}
+    result = perception_gate.sole_actor({"default": real, "treatment": _GatedView(real, early, swapped)}, ("treatment",), validate.OWN_RUN_FOUND)
+    assert result["passed"] == result["arms"] == 2 * len(pairs_list)
+
+
+def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
+    real = validate.AttemptInputs(_require(LADDER))
+    steps = {(row["pair_id"], row["arm"], int(row["step"])): row["phase"] for row in real.table("step_records") if row["mode"] == real.plan["mode"] and int(row["episode_id"]) == 1}
+    pair = real.plan["pairs"][0]
+    arm = pair["arms"][0]
+    cadence = int(real.plan["settings"]["capture_every"])
+    phases = {step: steps.get((pair["pair_id"], arm["arm"], step)) for step in range(0, int(real.plan["settings"]["max_steps"]), cadence)}
+    inspect = [step for step, phase in phases.items() if phase == "inspect"]
+    outside = [step for step, phase in phases.items() if phase not in (None, "inspect")]
+    candidates = [step for step in inspect if step - cadence in outside]
+    if not candidates:
+        pytest.skip("the ladder pair holds no INSPECT capture right after a non-INSPECT one")
+    after = candidates[0]
+    decisions = {step: "proceed" for step in phases}
+    decisions[after - cadence], decisions[after] = "dwell", "proceed_forced"
+    captures = [{"episode_id": 1, "control_step": step, "streak_before": 0, "acting": {"decision": decision}} for step, decision in decisions.items()]
+    records = {(entry["pair_id"], leg["arm"]): {"policy": [{"episode_id": 1, "step": 0, "override": [False]}], "captures": captures if (entry["pair_id"], leg["arm"]) == (pair["pair_id"], arm["arm"]) else [], "problems": [], "paths": []} for entry in real.plan["pairs"] for leg in entry["arms"]}
+    rate = perception_gate.dwell_rates(_GatedView(real, records), validate.OWN_RUN_FOUND)[arm["arm"]]
+    assert rate["dwells_outside_inspect"] == 1 and rate["forced_after_outside_dwell"] == 1 and rate["inspect_dwells"] == 0
+    assert rate["inspect_captures"] == len(inspect) and rate["phase_unknown_captures"] == sum(phase is None for phase in phases.values())
 
 
 def test_replayed_rule_matches_the_base_definition():
@@ -482,6 +677,60 @@ def test_first_override_difference_on_real_ledgers(gate_attempt):
             assert found is None
         decision = divergence.first_decision_difference(records[0]["captures"], records[1]["captures"])
         assert found is None or (decision is not None and (found["episode_id"], found["step"]) >= (decision["episode_id"], decision["control_step"]))
+
+
+def _real_gate_arm(gate_attempt):
+    inputs = validate.AttemptInputs(gate_attempt)
+    pair = inputs.plan["pairs"][0]
+    arm = pair["arms"][0]
+    record = firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)
+    assert record["captures"] and record["policy"], record["problems"]
+    steps = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row for row in inputs.table("step_records") if row["mode"] == inputs.plan["mode"]}
+    frames = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["control_step"]), row["renderer_label"]): row for row in inputs.table("frame_records") if row["mode"] == inputs.plan["mode"]}
+    entries = json.loads((gate_attempt / cli.BASE_TREE_FILE).read_text(encoding="utf-8"))[base.TREE_ENTRIES_KEY]
+    static = firewall.static_sources(inputs.plan, entries, [], gate_attempt / perception_gate.SOURCE_SNAPSHOT_DIR)
+    return inputs, pair, arm, record, steps, frames, static
+
+
+def test_each_firewall_check_names_a_tampered_real_ledger(gate_attempt, tmp_path):
+    inputs, pair, arm, record, steps, frames, static = _real_gate_arm(gate_attempt)
+    block, settings, label = inputs.plan[pairs.GATE_KEY], inputs.plan["settings"], "real arm"
+    receipt = inputs.receipt(pair, arm)
+    for check in (lambda r, out: firewall._f1_sealed(r, receipt, label, out), lambda r, out: firewall._f3(r, frames, pair["pair_id"], arm["arm"], block, label, out),
+                  lambda r, out: firewall._f4(r, block, label, out), lambda r, out: firewall._f5(r, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, out)):
+        problems = []
+        check(record, problems)
+        assert problems == []
+    edited = copy.deepcopy(record)
+    edited["captures"][0]["acting"]["class_px"][0] += 1
+    problems = []
+    firewall._f4(edited, block, label, problems)
+    assert any("replay gives" in problem or "class pixels" in problem for problem in problems)
+    problems = []
+    firewall._f3(edited, frames, pair["pair_id"], arm["arm"], block, label, problems)
+    assert any("decodes to" in problem for problem in problems)
+    dropped = copy.deepcopy(record)
+    dropped["captures"].pop()
+    problems = []
+    firewall._f3(dropped, frames, pair["pair_id"], arm["arm"], block, label, problems)
+    assert any("ledger captures" in problem for problem in problems)
+    flipped = copy.deepcopy(record)
+    flipped["policy"][-1]["override"] = [not value for value in flipped["policy"][-1]["override"]]
+    problems = []
+    firewall._f5(flipped, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, problems)
+    assert any("override" in problem for problem in problems)
+    nudged = copy.deepcopy(record)
+    nudged["policy"][0]["action"][0][0] += 1.0
+    problems = []
+    firewall._f5(nudged, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, problems)
+    assert any("action" in problem for problem in problems)
+    rewritten = copy.deepcopy(record)
+    copy_path = tmp_path / "perception_gate.jsonl"
+    copy_path.write_bytes(Path(record["outputs"]["perception_gate_ledger"]).read_bytes() + b"\n")
+    rewritten["outputs"] = {**record["outputs"], "perception_gate_ledger": copy_path}
+    problems = []
+    firewall._f1_sealed(rewritten, receipt, label, problems)
+    assert any("changed after the arm was accepted" in problem for problem in problems)
 
 
 def test_gate_cli_calibrates_and_refuses_a_report_of_ungated_attempts(capsys):

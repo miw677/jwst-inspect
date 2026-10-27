@@ -40,6 +40,13 @@ GATE_MODULE = "interface/group2/perception_gate.py"
 RULE_MODULE = "interface/group2/perception_gate_rule.py"
 WRAPPER_MODULE = "interface/group2/perception_gated_controller.py"
 BASE_MODULES = (GATE_MODULE, RULE_MODULE, WRAPPER_MODULE)
+# G autonomous/controllers/scripted_controller.py: the law whose act signature names the controller inputs the environment hands it
+SCRIPTED_MODULE = "autonomous/controllers/scripted_controller.py"
+# G interface/group2/component_gt.py GT_FIELDS: the label files a semantic capture writes and option A never archives
+COMPONENT_GT_MODULE = "interface/group2/component_gt.py"
+# the base sources truth_firewall F2 and F5 read, copied into the attempt at plan time so a later edit or checkout of the base cannot change what a validation reads
+SOURCE_SNAPSHOT_DIR = "gate_sources"
+SNAPSHOT_MODULES = (GATE_MODULE, RULE_MODULE, SCRIPTED_MODULE, COMPONENT_GT_MODULE)
 G2_PACKAGE = "G2_benchmark"
 # the run-config fields a gated plan never lets R2P_CONFIG_SET edit: option A drops the label files and semantic_gt renders them
 GATE_PINNED_CONFIG = ("capture.option", "capture.semantic_gt")
@@ -52,7 +59,7 @@ LEDGER_CAPTURE = "capture"
 AWAITING_RECOMPUTE = "awaiting offline recompute"
 NAVIGATION_LABEL = "declared oracle navigation: observation, goal, pointing, phase, hover point and inspection_enabled from truth; dwell decision from the arm's own image only"
 CAVEATS = (
-    "theta comes from rasterized frames, so the RT arm dwells about half its INSPECT captures by construction; only the PT-minus-RT difference is informative",
+    "theta is a quantile of the calibration attempt's RealTimePathTracing target fractions over its INSPECT captures, so it is fitted to rasterized frames; each gated arm's measured dwell fraction over its own INSPECT captures is in dwell_rates (gate ledgers and step_records), and only the PathTracing minus RealTimePathTracing difference is informative",
     "the model was trained on scene v2 RealTimePathTracing renders without lighting randomisation (model card), and the pilot scene may be v3",
     "this is an oracle-navigation reference with one perception-gated dwell decision: navigation, pointing, phase and where a dwell applies come from truth",
 )
@@ -72,11 +79,34 @@ _KNOBS = (
     ("R2P_GATE_INSPECT_PHASE", knob_str, "inspect"),
     # README section 12, defect D6: a path-traced image brighter than this multiple of its real-time partner's mean
     ("R2P_GATE_BRIGHT_PT_RATIO", knob_float, 1.25),
+    # off by default: theta is fitted under the plan's own flight conditions (CALIBRATION_CONDITION_KEYS); 1 accepts a calibration flown under others, and the plan records which differ
+    ("R2P_GATE_ALLOW_CROSS_CONDITION", knob_bool, False),
 )
+# the plan settings that shape the frames and states theta is fitted on: scene, cadence, resolution, path-tracing samples, run-config edits (render profile and path-tracing wait among them), survey pin and condition flags; the seed-defining and mission-length fields are left out, since a calibration flies other seeds by design
+CALIBRATION_CONDITION_KEYS = ("scene_source", "group1_scene_mode", "capture_every", "resolution_w", "resolution_h", "pt_spp", pairs.CONFIG_SET_KEY, pairs.SURVEY_MODE_KEY, *base.CONDITION_NEUTRAL)
 KNOB_NAMES = tuple(name for name, _reader, _default in _KNOBS)
 # the perception knobs a gated arm shares with the offline scorer, so the in-flight and offline masks are made alike
 SHARED_PERCEPTION_KNOBS = ("R2P_PERCEPTION_G2_PACKAGE", "R2P_PERCEPTION_ORIGINAL_INPUT_MODE", "R2P_PERCEPTION_MASK_PNG_COMPRESS", "R2P_PERCEPTION_CUDNN_DETERMINISTIC")
 _DEVICE = re.compile(r"^(cpu|cuda|cuda:\d+)$")
+
+
+def problems_listed() -> int:
+    """We read how many problems of one kind a check names before it only counts them."""
+    listed = knob_int("R2P_GATE_PROBLEMS_LISTED", 5)
+    if listed < 1:
+        raise ValueError(f"R2P_GATE_PROBLEMS_LISTED={listed} must be at least 1; documented default 5")
+    return listed
+
+
+def calibration_conditions(settings: dict) -> dict:
+    """We pick the flight conditions a calibration records and a gated plan is held to, in their JSON form."""
+    return json.loads(json.dumps({key: settings.get(key) for key in CALIBRATION_CONDITION_KEYS}))
+
+
+def knob_value(name: str):
+    """We read one gate knob with its documented default, without the range checks and print of gate_knobs."""
+    reader, default = next((reader, default) for knob, reader, default in _KNOBS if knob == name)
+    return reader(name, default)
 
 
 def gate_knobs() -> dict:
@@ -182,6 +212,30 @@ def write_spec(plan: dict) -> Path:
     return target
 
 
+def snapshot_expectations(block: dict, tree_entries: dict) -> dict[str, str | None]:
+    """We name the digest each snapshot source must hash to: the gate block's for the gate and the rule, the base tree's for the Scripted law and the label-file table."""
+    return {relative: block["base_modules"][relative] if relative in block["base_modules"] else tree_entries.get(relative) for relative in SNAPSHOT_MODULES}
+
+
+def write_source_snapshot(plan: dict, tree: dict) -> Path:
+    """We copy the base sources truth_firewall F2 and F5 read into the attempt's gate_sources/, byte for byte and each held to the probed base, so a validation run after the base is edited, merged or checked out elsewhere reads what the arms flew."""
+    expected = snapshot_expectations(plan[pairs.GATE_KEY], tree.get(base.TREE_ENTRIES_KEY) or {})
+    source_root = Path(plan[pairs.BASE_KEY]["root"])
+    target_root = Path(plan["attempt_root"]) / SOURCE_SNAPSHOT_DIR
+    for relative, digest in expected.items():
+        data = (source_root / relative).read_bytes()
+        found = hashlib.sha256(data).hexdigest()
+        if digest is None or found != digest:
+            raise ValueError(f"write_source_snapshot: {source_root / relative} hashes to {found}, detected against the planned base's {digest}; the base changed between the probe and the snapshot, so plan again")
+        target = target_root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        export.atomic_write_text(target, data.decode("utf-8"))
+        if export.sha256_file(target) != digest:
+            raise ValueError(f"write_source_snapshot: {target} does not hold the bytes of {source_root / relative}")
+    print(f"write_source_snapshot root={target_root} files={len(expected)} sources={list(expected)}", flush=True)
+    return target_root
+
+
 def spec_path(plan: dict) -> Path:
     """We name the spec file every arm of a gated plan passes, the same path in both arms."""
     return Path(plan["attempt_root"]) / SPEC_FILE
@@ -214,8 +268,8 @@ def resolve_gate_model(token: str, model_knobs: dict) -> dict:
     return model
 
 
-def read_calibration(path_text: str, model: dict, excluded: list[str], quantile: float) -> dict:
-    """We read the calibration file R2P_GATE_CALIBRATION names and refuse one of another schema, model, class table, family split or quantile."""
+def read_calibration(path_text: str, model: dict, excluded: list[str], quantile: float, settings: dict, allow_cross_condition: bool = False) -> dict:
+    """We read the calibration file R2P_GATE_CALIBRATION names and refuse one of another schema, model, class table, family split or quantile, or one fitted under other flight conditions than SETTINGS unless ALLOW_CROSS_CONDITION, printing both sets of conditions."""
     if not path_text:
         raise ValueError("R2P_GATE_CALIBRATION is empty: a gated plan fixes theta from a calibration.json written by cli gate-calibrate on seeds disjoint from this plan's")
     path = Path(path_text).expanduser()
@@ -238,7 +292,15 @@ def read_calibration(path_text: str, model: dict, excluded: list[str], quantile:
     seeds = doc.get("seeds")
     if not isinstance(seeds, list) or not seeds or any(isinstance(seed, bool) or not isinstance(seed, int) for seed in seeds):
         raise ValueError(f"R2P_GATE_CALIBRATION={path_text!r}: seeds {seeds!r} must be the calibration attempt's episode seeds")
-    return {"path": path.resolve().as_posix(), "sha256": export.sha256_file(path), "attempt_id": doc.get("attempt_id"), "seeds": sorted(seeds), "captures": doc.get("captures"), "theta": float(theta), "quantile": doc["quantile"]}
+    recorded = doc.get("conditions")
+    if not isinstance(recorded, dict) or set(recorded) != set(CALIBRATION_CONDITION_KEYS):
+        raise ValueError(f"R2P_GATE_CALIBRATION={path_text!r}: records flight conditions {None if not isinstance(recorded, dict) else sorted(recorded)}, expected the keys {list(CALIBRATION_CONDITION_KEYS)}; run cli gate-calibrate again so theta names the conditions it was fitted under")
+    planned = calibration_conditions(settings)
+    differing = [key for key in CALIBRATION_CONDITION_KEYS if recorded.get(key) != planned.get(key)]
+    print(f"gate calibration conditions calibration={recorded} plan={planned} differing={differing} R2P_GATE_ALLOW_CROSS_CONDITION={allow_cross_condition}", flush=True)
+    if differing and not allow_cross_condition:
+        raise ValueError(f"R2P_GATE_CALIBRATION={path_text!r}: theta was fitted under {', '.join(f'{key}={recorded.get(key)!r}' for key in differing)}, detected against this plan's {', '.join(f'{key}={planned.get(key)!r}' for key in differing)}; calibrate under the plan's own conditions, or set R2P_GATE_ALLOW_CROSS_CONDITION=1 (documented default 0), which the gate block records")
+    return {"path": path.resolve().as_posix(), "sha256": export.sha256_file(path), "attempt_id": doc.get("attempt_id"), "seeds": sorted(seeds), "captures": doc.get("captures"), "theta": float(theta), "quantile": doc["quantile"], "conditions": recorded, "conditions_differing": differing, "cross_condition_allowed": bool(allow_cross_condition)}
 
 
 def g2_code_entries(entries: dict) -> dict[str, str]:
@@ -275,7 +337,7 @@ def build_gate_block(policy_id: str, settings: dict, plan_pairs: list[dict], see
     target = [name for name in names if name not in excluded]
     if not target:
         raise ValueError(f"R2P_GATE_EXCLUDED_FAMILIES {excluded} leaves no target family of {names}")
-    calibration = read_calibration(knobs["R2P_GATE_CALIBRATION"], model, excluded, knobs["R2P_GATE_QUANTILE"])
+    calibration = read_calibration(knobs["R2P_GATE_CALIBRATION"], model, excluded, knobs["R2P_GATE_QUANTILE"], settings, knobs["R2P_GATE_ALLOW_CROSS_CONDITION"])
     episodes = int(settings["episodes"])
     plan_seeds = sorted({seed for pair in plan_pairs for seed in streams.episode_seeds(pair["launcher_seed"], episodes, seed_max)})
     shared = sorted(set(plan_seeds) & set(calibration["seeds"]))
@@ -297,7 +359,7 @@ def build_gate_block(policy_id: str, settings: dict, plan_pairs: list[dict], see
         "base_modules": {path: entries[path] for path in BASE_MODULES}, "g2_code": g2_code,
     }
     block["spec_sha256"] = spec_sha256(spec_from_block(block))
-    print(f"gate block policy={policy_id} model={model['model_id']} checkpoint_sha256={model['checkpoint_sha256'][:16]} target={target} excluded={excluded} theta={block['theta']} quantile={block['quantile']} calibration_sha256={calibration['sha256'][:16]} calibration_seeds={len(calibration['seeds'])} plan_seeds={len(plan_seeds)} shared_seeds=0 enforce={block['enforce']} streams={block['streams']} counterfactual={block['counterfactual']} device={block['device']} spec_sha256={block['spec_sha256'][:16]} g2_code_files={len(g2_code)}", flush=True)
+    print(f"gate block policy={policy_id} model={model['model_id']} checkpoint_sha256={model['checkpoint_sha256'][:16]} target={target} excluded={excluded} theta={block['theta']} quantile={block['quantile']} calibration_sha256={calibration['sha256'][:16]} calibration_seeds={len(calibration['seeds'])} plan_seeds={len(plan_seeds)} shared_seeds=0 conditions_differing={calibration['conditions_differing']} enforce={block['enforce']} streams={block['streams']} counterfactual={block['counterfactual']} device={block['device']} spec_sha256={block['spec_sha256'][:16]} g2_code_files={len(g2_code)}", flush=True)
     return block
 
 
@@ -390,7 +452,8 @@ def verify_arm_gate(manifest, outputs: dict, block: dict, arm_label: str, settin
         repeated = len(keys) - len(set(keys))
         if repeated or set(keys) != expected_keys:
             absent, extra = sorted(expected_keys - set(keys)), sorted(set(keys) - expected_keys)
-            reasons.append(f"perception gate: {name} rows detected {len(keys)} expected {len(expected_keys)}, repeated {repeated}, missing {len(absent)} first {absent[:1]}, extra {len(extra)} first {extra[:1]}")
+            listed = problems_listed()
+            reasons.append(f"perception gate: {name} rows detected {len(keys)} expected {len(expected_keys)}, repeated {repeated}, missing {len(absent)} first {absent[:listed]}, extra {len(extra)} first {extra[:listed]}")
         if header is not None and header.get("spec_sha256") != block["spec_sha256"]:
             reasons.append(f"perception gate: {name} header spec_sha256 {header.get('spec_sha256')!r} expected {block['spec_sha256']}")
         record[name if name == "policy_inputs" else "ledger"] = {"path": str(path), "found": found, "sha256": export.sha256_file(path), "rows": len(keys)}
@@ -501,7 +564,7 @@ def calibrate(attempt_root: Path, plan: dict, scores_root_text: str | None, out_
     out_dir.mkdir(parents=True, exist_ok=True)
     sensitivity = export.write_csv(out_dir / SENSITIVITY_FILE, rows, list(rows[0]))
     doc = {
-        "schema": CALIBRATION_SCHEMA, "attempt_id": plan["attempt_id"], "attempt_root": root.as_posix(), "scenario_digest": plan["scenario_digest"], "scores_root": scores_root.as_posix(),
+        "schema": CALIBRATION_SCHEMA, "attempt_id": plan["attempt_id"], "attempt_root": root.as_posix(), "scenario_digest": plan["scenario_digest"], "scores_root": scores_root.as_posix(), "conditions": calibration_conditions(plan["settings"]),
         "model": {"model_id": model["model_id"], "checkpoint_sha256": model["checkpoint_sha256"], "classes": classes, "class_names": names},
         "excluded_families": excluded, "target_families": target, "inspect_phase": phase, "quantile": quantile, "theta": theta,
         "method": f"numpy {np.__version__} quantile(method='linear') of the {rasterized} arm's {rasterized} target fraction over its {phase} captures",
@@ -533,10 +596,89 @@ def _flip_counts(fractions: dict, inspect: set, theta: float) -> dict:
 
 
 REPORT_ROLES = ("treatment", "shadow", "default", "null_1", "null_2")
+GATED_ROLES = tuple(role for role in REPORT_ROLES if role != "default")
+# the one spec field the four gated attempts of one pilot may differ in (the shadow's enforcement); their streams are a block field outside the spec
+REPORT_SPEC_VARYING = ("enforce",)
+
+
+def check_one_pilot(plans: dict, gates: dict) -> None:
+    """We refuse five attempts that are not one pilot: gated specs that differ in anything but enforcement, a gated attempt without the counterfactual, or attempts flown from different bases."""
+    specs = {role: {key: value for key, value in spec_from_block(gate).items() if key not in REPORT_SPEC_VARYING} for role, gate in gates.items()}
+    differing = {role: sorted(key for key in set(spec) | set(specs["treatment"]) if spec.get(key) != specs["treatment"].get(key)) for role, spec in specs.items()}
+    differing = {role: keys for role, keys in differing.items() if keys}
+    if differing:
+        raise ValueError(f"gate-report: the gated attempts' specs differ from the treatment's in {differing}; one pilot flies one model, class table, theta, dwell cap, counterfactual, device, cuDNN mode and mask compression and differs only in enforcement and streams")
+    off = [role for role, gate in gates.items() if not gate["counterfactual"]]
+    if off:
+        raise ValueError(f"gate-report: R2P_GATE_COUNTERFACTUAL is off in {off}; the RealTimePathTracing-PathTracing flips and the shadow floor need both images scored at every capture")
+    trees = {role: plan[pairs.BASE_KEY]["tree_sha256"] for role, plan in plans.items()}
+    if len(set(trees.values())) != 1:
+        raise ValueError(f"gate-report: the five attempts fly different bases (tree_sha256 {trees}); a default from another base would read base drift as a gate effect")
+
+
+def sole_actor(loaded: dict, gated_roles, own_found) -> dict:
+    """We hold every gated arm's telemetry to the ungated default attempt's same (pair_id, arm) at tolerance 0: equal through the row of the first step whose override is set (the action at step s is telemetry row s+1), and equal throughout when no override is ever set; any earlier difference is a command the gate did not make, and gate-report refuses."""
+    from r2p_harness import divergence, firewall, records
+    default = loaded["default"]
+    default_arms = {pair["pair_id"]: default.arms_of(pair) for pair in default.plan["pairs"]}
+    rows, problems = [], []
+    for role in gated_roles:
+        inputs = loaded[role]
+        for pair in inputs.plan["pairs"]:
+            for arm in pair["arms"]:
+                label = f"{role} pair {pair['pair_id']} arm {arm['arm']}"
+                record = firewall.arm_record(inputs, pair, arm, own_found)
+                paths = [inputs.telemetry_path(arm), default.telemetry_path(default_arms[pair["pair_id"]][arm["arm"]])]
+                if record["policy"] is None or None in paths:
+                    problems.append(f"{label}: policy inputs {'read' if record['policy'] is not None else 'missing'}, telemetry {paths}; the comparison with the default needs both")
+                    continue
+                first_override = min(((int(row["episode_id"]), int(row["step"])) for row in record["policy"] if any(row["override"])), default=None)
+                result = divergence.compare_steps(records.read_harness_rows("step_records", paths[0]), records.read_harness_rows("step_records", paths[1]), 0.0)
+                first = firewall.divergence_point(result)
+                allowed = None if first_override is None else (first_override[0], first_override[1] + base.FIRST_TELEMETRY_STEP)
+                passed = first is None or (allowed is not None and (first["episode_id"], first["step"]) >= allowed)
+                rows.append({"role": role, "pair_id": pair["pair_id"], "arm": arm["arm"], "first_override": first_override, "first_difference_from_default": first, "passed": passed})
+                if not passed:
+                    problems.append(f"{label}: telemetry first differs from the default's at {(first['episode_id'], first['step'])} in {first['columns']}, before any in-force dwell could act (first override {first_override}, earliest row an override can change {allowed}); a command changed without the gate")
+    print(f"gate-report sole_actor arms={len(rows)} passed={sum(row['passed'] for row in rows)} problems={len(problems)}", flush=True)
+    if problems:
+        raise ValueError(f"gate-report refuses: the sole-actor comparison with the default attempt failed in {len(problems)} arm(s): " + " | ".join(problems[:problems_listed()]))
+    return {"arms": len(rows), "passed": len(rows), "rows": rows}
+
+
+def dwell_rates(inputs, own_found) -> dict:
+    """We count, per arm label of one gated attempt, its INSPECT captures, the dwells decided at them and their fraction, the dwells decided outside INSPECT (which change no command yet use up the cap), the INSPECT captures forced to proceed right after such a dwell, the captures whose phase is unknown (step 0 has no telemetry row) and the control steps an override changed; the phase at capture k is telemetry row k, as calibrate reads it."""
+    from r2p_harness import firewall
+    phase_name = knob_value("R2P_GATE_INSPECT_PHASE")
+    phases = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row["phase"] for row in inputs.table("step_records") if row["mode"] == inputs.plan["mode"]}
+    rates = {}
+    for pair in inputs.plan["pairs"]:
+        for arm in pair["arms"]:
+            record = firewall.arm_record(inputs, pair, arm, own_found)
+            rate = rates.setdefault(arm["arm"], {"captures": 0, "inspect_captures": 0, "inspect_dwells": 0, "dwells_outside_inspect": 0, "forced_after_outside_dwell": 0, "phase_unknown_captures": 0, "override_steps": 0})
+            outside_dwell = {}
+            for row in sorted(record["captures"] or [], key=lambda item: (int(item["episode_id"]), int(item["control_step"]))):
+                episode = int(row["episode_id"])
+                phase = phases.get((pair["pair_id"], arm["arm"], episode, int(row["control_step"])))
+                decision = row["acting"]["decision"]
+                inspecting = phase == phase_name
+                rate["captures"] += 1
+                rate["phase_unknown_captures"] += int(phase is None)
+                if inspecting:
+                    rate["inspect_captures"] += 1
+                    rate["inspect_dwells"] += int(decision == DWELL)
+                    rate["forced_after_outside_dwell"] += int(decision == PROCEED_FORCED and outside_dwell.get(episode, False))
+                else:
+                    rate["dwells_outside_inspect"] += int(decision == DWELL)
+                outside_dwell[episode] = decision == DWELL and not inspecting
+            rate["override_steps"] += sum(int(any(row["override"])) for row in record["policy"] or [])
+    for rate in rates.values():
+        rate["inspect_dwell_fraction"] = rate["inspect_dwells"] / rate["inspect_captures"] if rate["inspect_captures"] else None
+    return rates
 
 
 def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path]) -> Path:
-    """We compare the five pilot attempts (treatment, shadow, default and the two same-stream nulls) of one scenario and calibration and write gate_report/ under the treatment: report.json, decision_flips.csv and a sidecar of every input digest."""
+    """We compare the five pilot attempts (treatment, shadow, default and the two same-stream nulls) of one scenario, calibration, spec and base, hold every gated arm to the default's telemetry up to its first override (sole_actor), and write gate_report/ under the treatment: report.json, decision_flips.csv and a sidecar of every input digest."""
     from r2p_harness import divergence, firewall, validate
     if len(nulls) != 2:
         raise ValueError(f"gate-report takes two --null attempts, the rasterized and the path_traced same-stream nulls; detected {len(nulls)}")
@@ -555,24 +697,26 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     plans = {role: inputs.plan for role, inputs in loaded.items()}
     if len({plan["scenario_digest"] for plan in plans.values()}) != 1 or len({tuple(pair["pair_id"] for pair in plan["pairs"]) for plan in plans.values()}) != 1:
         raise ValueError(f"gate-report: the attempts differ in scenario digest {[plan['scenario_digest'] for plan in plans.values()]} or pair ids; the five attempts fly one scenario and its seeds")
-    if firewall.gated(plans["default"]) or not all(firewall.gated(plans[role]) for role in REPORT_ROLES if role != "default"):
+    if firewall.gated(plans["default"]) or not all(firewall.gated(plans[role]) for role in GATED_ROLES):
         raise ValueError("gate-report: the default attempt must be ungated and the other four gated")
-    gates = {role: plans[role][pairs.GATE_KEY] for role in REPORT_ROLES if role != "default"}
+    gates = {role: plans[role][pairs.GATE_KEY] for role in GATED_ROLES}
     if len({gate["calibration"]["sha256"] for gate in gates.values()}) != 1:
         raise ValueError(f"gate-report: the gated attempts use calibrations {sorted({gate['calibration']['sha256'] for gate in gates.values()})}; one pilot fixes one theta")
+    check_one_pilot(plans, gates)
     expected = {"treatment": (True, STREAMS_OWN), "shadow": (False, STREAMS_OWN)}
     for role, (enforce, knob) in expected.items():
         if (gates[role]["enforce"], gates[role]["streams_knob"]) != (enforce, knob):
             raise ValueError(f"gate-report: the {role} attempt has enforce={gates[role]['enforce']} streams={gates[role]['streams_knob']!r}, expected {enforce} {knob!r}")
     if sorted(gates[role]["streams_knob"] for role in ("null_1", "null_2")) != sorted(pairs.ARMS) or not all(gates[role]["enforce"] for role in ("null_1", "null_2")):
         raise ValueError(f"gate-report: the two nulls are enforced same-stream attempts covering {list(pairs.ARMS)}; detected {[(gates[role]['streams_knob'], gates[role]['enforce']) for role in ('null_1', 'null_2')]}")
+    sole = sole_actor(loaded, GATED_ROLES, validate.OWN_RUN_FOUND)
     ratio = knobs["R2P_GATE_BRIGHT_PT_RATIO"]
     theta = gates["treatment"]["theta"]
-    flips, in_process, ledgers = [], {}, {}
+    flips, in_process, ledgers, rates = [], {}, {}, {}
     for role, gate in gates.items():
         inputs = loaded[role]
         means = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["control_step"]), row["renderer_label"]): float(row["mean_intensity"]) for row in inputs.table("frame_records") if row["mode"] == inputs.plan["mode"] and row.get("mean_intensity") not in (None, "")}
-        counts = {"captures": 0, "rt_pt_decision_flips": 0, "bright_pt_captures": 0, "bright_pt_at_flips": 0}
+        counts = {"captures": 0, "rt_pt_compared": 0, "rt_pt_decision_flips": 0, "bright_pt_captures": 0, "bright_pt_at_flips": 0}
         for pair in inputs.plan["pairs"]:
             for arm in pair["arms"]:
                 record = firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)
@@ -584,14 +728,17 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
                     key = (pair["pair_id"], arm["arm"], int(row["episode_id"]), int(row["control_step"]))
                     rt_mean, pt_mean = means.get((*key, pairs.ARMS[0])), means.get((*key, pairs.ARMS[1]))
                     bright = rt_mean is not None and pt_mean is not None and pt_mean > ratio * rt_mean
-                    flip = None not in decisions.values() and decisions[pairs.ARMS[0]] != decisions[pairs.ARMS[1]]
+                    compared = None not in decisions.values()
+                    flip = compared and decisions[pairs.ARMS[0]] != decisions[pairs.ARMS[1]]
                     counts["captures"] += 1
+                    counts["rt_pt_compared"] += int(compared)
                     counts["rt_pt_decision_flips"] += int(flip)
                     counts["bright_pt_captures"] += int(bright)
                     counts["bright_pt_at_flips"] += int(bright and flip)
                     other = row.get("counterfactual") or {}
                     flips.append({"role": role, "attempt_id": inputs.plan["attempt_id"], "pair_id": key[0], "arm": key[1], "episode_id": key[2], "control_step": key[3], "acting_stream": row["acting"]["stream"], "acting_fraction": row["acting"]["target_fraction"], "counterfactual_fraction": other.get("target_fraction"), "theta": row["theta"], "acting_decision": row["acting"]["decision"], "counterfactual_decision": other.get("decision"), "rt_decision": decisions[pairs.ARMS[0]], "pt_decision": decisions[pairs.ARMS[1]], "rt_pt_flip": flip, "rt_mean_intensity": rt_mean, "pt_mean_intensity": pt_mean, "bright_pt": bright})
         in_process[role] = counts
+        rates[role] = dwell_rates(inputs, validate.OWN_RUN_FOUND)
     floor = _shadow_floor(flips, theta)
     tolerance = divergence.divergence_tolerance()
     traces = {role: [_trace_summary(firewall.pair_trace(loaded[role], pair, validate.OWN_RUN_FOUND, tolerance)) for pair in loaded[role].plan["pairs"]] for role in ("treatment", "null_1", "null_2")}
@@ -606,25 +753,33 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     flips_path = export.write_csv(out_dir / FLIPS_FILE, flips, list(flips[0]) if flips else ["role"])
     report = {
         "schema": REPORT_SCHEMA, "claim": "oracle-navigation reference with one perception-gated dwell decision", "renderer_names": dict(pairs.RENDERER_CODE_NAMES),
-        "attempts": {role: {"attempt_id": inputs.plan["attempt_id"], "root": inputs.root.as_posix(), "policy": inputs.plan["policy"]["policy_id"], "mode": inputs.plan["mode"], "streams": (gates.get(role) or {}).get("streams"), "enforce": (gates.get(role) or {}).get("enforce"), **digests[role]} for role, inputs in loaded.items()},
+        "attempts": {role: {"attempt_id": inputs.plan["attempt_id"], "root": inputs.root.as_posix(), "policy": inputs.plan["policy"]["policy_id"], "mode": inputs.plan["mode"], "streams": (gates.get(role) or {}).get("streams"), "enforce": (gates.get(role) or {}).get("enforce"), "base_tree_sha256": inputs.plan[pairs.BASE_KEY]["tree_sha256"], **digests[role]} for role, inputs in loaded.items()},
         "scenario_digest": plans["treatment"]["scenario_digest"], "pair_ids": [pair["pair_id"] for pair in plans["treatment"]["pairs"]],
-        "calibration_sha256": gates["treatment"]["calibration"]["sha256"], "theta": theta, "bright_pt_ratio": ratio,
+        "calibration_sha256": gates["treatment"]["calibration"]["sha256"], "calibration_conditions_differing": gates["treatment"]["calibration"]["conditions_differing"], "theta": theta, "bright_pt_ratio": ratio,
+        "sole_actor": sole, "dwell_rates": rates,
         "in_process_decision_flips": in_process, "cross_process_floor_shadow": floor, "traces": traces,
         "defaults_unchanged": {"pairs_arms": len(unchanged), "equal": sum(entry["equal"] for entry in unchanged), "rows": unchanged},
-        "definitions": {"rt_pt_decision_flip": "at one capture of one arm, the decision of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak)", "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms", "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)", "attribution": "renderer, process_noise, mixed or unattributed at the first decision difference; never a pass or fail condition"},
+        "definitions": {
+            "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison",
+            "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which change no command but use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set",
+            "rt_pt_decision_flip": "at one capture of one arm, the decision of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); counted only where both images were scored (rt_pt_compared)",
+            "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms, counted only where both arms scored that renderer (rt_rt_compared, pt_pt_compared)",
+            "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)",
+            "attribution": "renderer, process_noise, mixed or unattributed at the capture in force at the first override difference (k_o), unattributed when the two arms hold different captures or streaks there; k_d, the first decision difference, is descriptive; never a pass or fail condition",
+        },
         "caveats": list(CAVEATS), "flips_file": FLIPS_FILE, "flips_sha256": export.sha256_file(flips_path),
     }
     report_path = export.atomic_write_json(out_dir / REPORT_FILE, report)
     export.atomic_write_json(out_dir / SIDECAR_FILE, {"schema": REPORT_SCHEMA, "inputs": digests, "ledgers": ledgers, "calibration": gates["treatment"]["calibration"], "outputs": {REPORT_FILE: export.sha256_file(report_path), FLIPS_FILE: export.sha256_file(flips_path)}})
-    print(f"gate-report done out={out_dir} captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
+    print(f"gate-report done out={out_dir} captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} sole_actor_arms={sole['arms']} dwell_fractions={ {role: {arm: rate['inspect_dwell_fraction'] for arm, rate in by_arm.items()} for role, by_arm in rates.items()} } defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
     return report_path
 
 
 def _shadow_floor(flips: list[dict], theta: float) -> dict:
-    """We count the shadow attempt's same-renderer threshold flips across its two arms, which fly one state."""
+    """We count the shadow attempt's same-renderer threshold flips across its two arms, which fly one state, and how many captures each renderer could be compared at."""
     rasterized, path_traced = pairs.ARMS
     rows = {(row["pair_id"], row["arm"], row["episode_id"], row["control_step"]): row for row in flips if row["role"] == "shadow"}
-    out = {"captures_compared": 0, "rt_rt_threshold_flips": 0, "pt_pt_threshold_flips": 0}
+    out = {"captures": 0, "rt_rt_compared": 0, "rt_rt_threshold_flips": 0, "pt_pt_compared": 0, "pt_pt_threshold_flips": 0}
     for (pair_id, arm, episode, step), row in rows.items():
         other = rows.get((pair_id, path_traced, episode, step))
         if arm != rasterized or other is None:
@@ -633,15 +788,17 @@ def _shadow_floor(flips: list[dict], theta: float) -> dict:
         for entry in (row, other):
             own = SECTION_LABELS[entry["acting_stream"]]
             values[entry["arm"]] = {own: entry["acting_fraction"], next(label for label in pairs.ARMS if label != own): entry["counterfactual_fraction"]}
-        out["captures_compared"] += 1
-        for label, column in ((rasterized, "rt_rt_threshold_flips"), (path_traced, "pt_pt_threshold_flips")):
+        out["captures"] += 1
+        for label, prefix in ((rasterized, "rt_rt"), (path_traced, "pt_pt")):
             first, second = values[rasterized].get(label), values[path_traced].get(label)
-            if first is not None and second is not None and (first >= theta) != (second >= theta):
-                out[column] += 1
+            if first is None or second is None:
+                continue
+            out[f"{prefix}_compared"] += 1
+            out[f"{prefix}_threshold_flips"] += int((first >= theta) != (second >= theta))
     return out
 
 
 def _trace_summary(trace: dict) -> dict:
     """We keep the reportable fields of one pair's causal trace."""
     k_d, k_o, first = trace["k_d"], trace["k_o"], trace["first_divergence"]
-    return {"pair_id": trace["pair_id"], "k_d": None if k_d is None else {key: k_d[key] for key in ("episode_id", "control_step", "decisions", "target_fraction", "acting_image_sha256", "theta")}, "k_o": None if k_o is None else {"episode_id": k_o["episode_id"], "step": k_o["step"]}, "first_divergence": first, "attribution": trace["attribution"], "problems": trace["problems"]}
+    return {"pair_id": trace["pair_id"], "k_d": None if k_d is None else {key: k_d[key] for key in ("episode_id", "control_step", "decisions", "target_fraction", "acting_image_sha256", "theta")}, "k_o": None if k_o is None else {"episode_id": k_o["episode_id"], "step": k_o["step"]}, "capture_in_force_at_k_o": trace.get("k_o_capture"), "attribution": trace["attribution"], "first_divergence": first, "first_divergence_at_tolerance": trace.get("first_divergence_at_tolerance"), "tolerance": trace.get("tolerance"), "notes": trace.get("notes", []), "problems": trace["problems"]}
