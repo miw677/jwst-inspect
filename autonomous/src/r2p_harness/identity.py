@@ -10,10 +10,9 @@ import platform
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from r2p_harness import arms, base, pairs, schema, streams
+from r2p_harness import arms, base, export, pairs, schema, streams
 
 PUBLICATION_MANIFEST = base.PUBLICATION_MANIFEST
 CURRENT_POINTER = base.CURRENT_POINTER
@@ -649,21 +648,12 @@ def identity_records(identity: dict) -> list[dict]:
 
 
 def write_identity(path, identity: dict) -> Path:
-    """We write IDENTITY as JSON through a temporary file and os.replace, never under a forbidden tree."""
+    """We write IDENTITY as JSON through a temporary file and os.replace under the umask, never under a forbidden tree."""
     if not isinstance(identity, dict):
         raise ValueError(f"write_identity expects a dict, detected {type(identity).__name__}")
     target = pairs.refuse_forbidden_root(Path(path), "write_identity")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(identity, indent=2, sort_keys=False) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        os.replace(tmp_name, target)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
+    # export creates the file under the umask so teammates can read the identity in the team run folder
+    export.atomic_write_text(target, json.dumps(identity, indent=2, sort_keys=False) + "\n")
     print(f"write_identity path={target} bytes={target.stat().st_size} keys={len(identity)}", flush=True)
     return target
 

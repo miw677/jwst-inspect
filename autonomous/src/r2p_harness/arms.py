@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import csv
 import datetime
 import hashlib
@@ -12,14 +13,14 @@ import re
 import shutil
 import signal
 import subprocess
-import tempfile
+import threading
 import time
 from pathlib import Path
 
 from PIL import Image  # decode and size check of every archived PNG
 from tqdm import tqdm  # progress over the archived step folders
 
-from r2p_harness import base, pairs, slurm, streams
+from r2p_harness import base, export, knobs, pairs, slurm, streams
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # the launch modes are the heads the base adapter knows how to build
@@ -45,10 +46,20 @@ SETTINGS_KEYS = (
 CONFIG_SET_KEY = "config_set"
 # the keys of the plan's base block that launching, closing and counting frames read; the plan's dry validation is not among them because plan builds the argvs before it validates them
 PLAN_BASE_KEYS = ("root", "interpreter", "storage_dir_name", "optional_pins", "save_intervals", "session_close_supported", pairs.CONDITIONS_KEY)
-# a run launches only argvs the base validated at plan time, so run_arm also requires the dry validation
-RUN_BASE_KEYS = (*PLAN_BASE_KEYS, pairs.DRY_VALIDATION_KEY)
-# the knobs besides the scenario settings that shape a launcher argv, named when a run's argv differs from the validated one
-ARGV_KNOBS = ("R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT")
+# a run launches only argvs the base validated at plan time and holds every arm to the planned run-config dimensions, so run_arm also requires both
+RUN_BASE_KEYS = (*PLAN_BASE_KEYS, pairs.DIMENSIONS_KEY, pairs.DRY_VALIDATION_KEY)
+# concurrent arm processes inside one allocation, each owning the arms at plan positions p with p % workers equal to its index
+ARM_WORKERS_KNOB = "R2P_ARM_WORKERS"
+# the port distance between two livestream workers, so worker w binds the configured signal and UDP ports plus w times this stride
+STREAM_PORT_STRIDE_KNOB = "R2P_STREAM_PORT_STRIDE"
+# the highest TCP or UDP port number
+_PORT_MAX = 65535
+# the knobs besides the scenario settings that shape a launcher argv, sealed by plan.json: run takes each from the plan's knob snapshot and refuses an environment that sets another value; the worker count places each livestream arm on its worker's ports
+ARGV_KNOBS = ("R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", ARM_WORKERS_KNOB, STREAM_PORT_STRIDE_KNOB)
+# the launch modes whose head carries the livestream kit arguments and so binds fixed ports
+PORT_MODES = tuple(mode for mode, head in base.LAUNCH_MODE_FLAGS.items() if any(value == "harness.kit_args" for value, _flag in head))
+# the knobs only a port mode reads, which a portless plan leaves unread
+STREAM_KNOBS = ("R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", STREAM_PORT_STRIDE_KNOB)
 # schema r2p-records-v2 enum lifecycle: who ended the launcher process
 LIFECYCLE_EXITED = "exited_after_flight"
 LIFECYCLE_CLOSED = "session_closed_by_harness"
@@ -67,11 +78,19 @@ _TAILSCALE_INTERFACE = "tailscale0"
 _INET_PATTERN = re.compile(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/\d+")
 _HEX16 = re.compile(r"^[0-9a-f]{16}$")
 _PROBED_INTERVALS: dict[str, dict] = {}
+# job 26431 (attempt _probe_v13/r2p_20261026T062254Z_7f775cd9): the first of two viz_kit workers flew 1 x 600 steps in wall_s 141.512 (its arm_receipt.json) while the second waited without a log line until it exited
+ARM_WALL_S_PER_STEP_KNOB = "R2P_ARM_WALL_S_PER_STEP"
+# the per-arm process peak a worker count is held to against the grant: job 26431 run_receipt.json gpu_peak_process_mib 9184 and 9492, job 26422 9162 to 9440
+ARM_PEAK_MIB_KNOB = "R2P_ARM_PEAK_MIB"
+
+
+class ArmInterrupted(BaseException):
+    """We raise this inside a worker's supervision when cli run was interrupted, so run_arm ends the launcher and writes a rejecting receipt before the worker stops."""
 
 
 def launch_mode() -> str:
-    """We read the launch mode knob and refuse a value outside the modes the base adapter builds."""
-    mode = knob_str("R2P_LAUNCH_MODE", "livestream")
+    """We read the launch mode knob, viz_kit by default because it binds no stream port, and refuse a value outside the modes the base adapter builds."""
+    mode = knob_str("R2P_LAUNCH_MODE", "viz_kit")
     if mode not in LAUNCH_MODES:
         raise ValueError(f"R2P_LAUNCH_MODE={mode!r} is not one of {LAUNCH_MODES}")
     return mode
@@ -95,14 +114,93 @@ def stream_public_ip() -> str:
     return match.group(1)
 
 
-def kit_args() -> str:
-    """We build the livestream kit arguments of the run-verified template (agent4.md, question set 1, section 10) from the stream knobs."""
+def arm_workers() -> int:
+    """We read the arm worker count and refuse a count below one, naming the configured value."""
+    workers = knob_int(ARM_WORKERS_KNOB, 1)
+    if workers < 1:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers}: configured {workers} workers, at least 1 required")
+    return workers
+
+
+def stream_ports(worker: int, workers: int) -> dict:
+    """We give livestream worker WORKER of WORKERS its signal and UDP ports, the configured base ports plus the worker index times R2P_STREAM_PORT_STRIDE, refusing a table whose ports leave the port range or repeat across workers."""
+    signal_base = knob_int("R2P_STREAM_SIGNAL_PORT", 49100)
+    udp_base = knob_int("R2P_STREAM_UDP_PORT", 47998)
+    stride = knob_int(STREAM_PORT_STRIDE_KNOB, 10)
+    if not 0 <= worker < workers:
+        raise ValueError(f"worker index {worker} lies outside 0..{workers - 1} for {ARM_WORKERS_KNOB}={workers}")
+    table = [{"worker": index, "signal_port": signal_base + index * stride, "udp_port": udp_base + index * stride} for index in range(workers)]
+    used = [port for row in table for port in (row["signal_port"], row["udp_port"])]
+    outside = sorted(port for port in used if not 1 <= port <= _PORT_MAX)
+    repeated = sorted({port for port in used if used.count(port) > 1})
+    if outside or repeated:
+        raise ValueError(f"livestream port table for {ARM_WORKERS_KNOB}={workers} with R2P_STREAM_SIGNAL_PORT={signal_base} R2P_STREAM_UDP_PORT={udp_base} {STREAM_PORT_STRIDE_KNOB}={stride} gives ports outside 1..{_PORT_MAX} {outside} or repeated ports {repeated}; every worker needs its own signal and UDP port, so choose a stride that keeps the {workers} workers apart")
+    return table[worker]
+
+
+def arm_worker_index(plan: dict, run_id: str, workers: int) -> int:
+    """We place the arm RUN_ID on a worker by its position in plan order, so the assignment, and with it a livestream arm's ports, is fixed at plan time and disjoint across workers."""
+    order = [arm["run_id"] for pair in plan["pairs"] for arm in pair["arms"]]
+    if run_id not in order:
+        raise ValueError(f"run id {run_id!r} is not an arm of plan {plan.get('attempt_id')!r}; planned {order}")
+    return order.index(run_id) % workers
+
+
+def worker_assignment(plan: dict, workers: int) -> dict[int, list[str]]:
+    """We list the run ids each worker owns, in plan order."""
+    table: dict[int, list[str]] = {index: [] for index in range(workers)}
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            table[arm_worker_index(plan, arm["run_id"], workers)].append(arm["run_id"])
+    return table
+
+
+@contextlib.contextmanager
+def plan_knobs(plan: dict):
+    """We take every argv-shaping knob from the plan's knob snapshot for the duration of the block, refusing an environment that explicitly sets another value with both named, and restore the environment afterwards."""
+    snapshot = plan.get("knob_snapshot") if isinstance(plan.get("knob_snapshot"), dict) else {}
+    saved = {name: os.environ.get(name) for name in ARGV_KNOBS}
+    planned_mode = snapshot.get("R2P_LAUNCH_MODE")
+    adopted, conflicts = {}, []
+    for name in ARGV_KNOBS:
+        planned = snapshot.get(name)
+        raw = saved[name]
+        if planned is None:
+            # the plan never read this knob, so it shaped no planned argv and the environment keeps it
+            adopted[name] = {"planned": None, "environment": raw, "taken_from": "environment, not read at plan time"}
+            continue
+        if name in STREAM_KNOBS and planned_mode not in PORT_MODES:
+            # knobs.snapshot records the raw environment text of a knob no reader asked for, so a portless plan carries stream values that shaped no argv
+            adopted[name] = {"planned": None, "environment": raw, "taken_from": f"environment, a {planned_mode} plan builds no stream argument"}
+            continue
+        if raw not in (None, "") and knobs.cast_value(name, raw, type(planned)) != planned:
+            conflicts.append(f"{name}: the environment sets {raw!r} but plan.json sealed {planned!r}")
+            continue
+        adopted[name] = {"planned": planned, "environment": raw, "taken_from": "plan.json knob_snapshot"}
+    if conflicts:
+        raise ValueError(f"plan_knobs refuses attempt {plan.get('attempt_id')!r}: {'; '.join(conflicts)}; the base validated the argvs those planned values build, so unset the variable, set it to the planned value or plan again")
+    try:
+        for name, entry in adopted.items():
+            if entry["planned"] is not None:
+                os.environ[name] = str(entry["planned"])
+        print(f"plan_knobs attempt_id={plan.get('attempt_id')} adopted={ {name: entry['planned'] for name, entry in adopted.items() if entry['planned'] is not None} } left_to_environment={[name for name, entry in adopted.items() if entry['planned'] is None]}", flush=True)
+        yield adopted
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def kit_args(worker: int = 0, workers: int = 1) -> str:
+    """We build the livestream kit arguments of the run-verified template (agent4.md, question set 1, section 10) from the stream knobs, on the ports of livestream worker WORKER of WORKERS."""
     address = stream_public_ip()
-    signal_port = knob_int("R2P_STREAM_SIGNAL_PORT", 49100)
-    udp_port = knob_int("R2P_STREAM_UDP_PORT", 47998)
+    ports = stream_ports(worker, workers)
+    signal_port, udp_port = ports["signal_port"], ports["udp_port"]
     width = knob_int("R2P_STREAM_WIDTH", 1920)
     height = knob_int("R2P_STREAM_HEIGHT", 1080)
-    if min(signal_port, udp_port, width, height) < 1:
+    if min(width, height) < 1:
         raise ValueError(f"stream knobs must be positive, detected signal_port={signal_port} udp_port={udp_port} width={width} height={height}")
     parts = [
         f"{_LIVESTREAM_PREFIX}publicIp={address}",
@@ -285,6 +383,8 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     if unknown_pins:
         raise ValueError(f"plan base block optional_pins {optional} name {unknown_pins} outside the base adapter's {base.OPTIONAL_PINS}")
     mode = launch_mode()
+    workers = arm_workers()
+    worker = arm_worker_index(plan, run_id, workers)
     factory_root = knob_str("R2P_FACTORY_ROOT", "")
     device = str(settings["device"])
     harness = {
@@ -297,9 +397,11 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "retention_root": str(paths["retention_root"]),
         "device": device,
     }
-    # the stream address is looked up only for a mode whose head carries kit arguments
-    if any(value == f"{_HARNESS_PREFIX}kit_args" for value, _flag in base.LAUNCH_MODE_FLAGS[mode]):
-        harness["kit_args"] = kit_args()
+    # the stream address and the worker's ports are looked up only for a mode whose head carries kit arguments
+    ports = None
+    if mode in PORT_MODES:
+        ports = stream_ports(worker, workers)
+        harness["kit_args"] = kit_args(worker, workers)
     argv = [str(python), *base.PYTHON_FLAGS, "-m", base.LAUNCHER_MODULE]
     for value, flag in base.LAUNCH_MODE_FLAGS[mode]:
         argv += _flag_items(flag, value, settings, harness, literal=True)
@@ -316,6 +418,10 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     argv += survey_items
     argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
     env, env_subset = base.child_env(root)
+    # a concurrent worker flies with the Kit cache slot cli run reserved for it, so its Kit never waits on another worker's cache
+    worker_env = dict(WORKER_ENV.get(worker, {})) if workers > 1 else {}
+    env.update(worker_env)
+    env_subset["worker_env"] = worker_env
     omitted = [flag for flag in base.OMIT_WHEN_EMPTY if flag not in argv]
     digest = argv_sha256(argv)
     planned_digest = None
@@ -324,13 +430,16 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
         if digest != planned_digest:
             snapshot = plan.get("knob_snapshot") or {}
             planned_knobs = {name: snapshot.get(name) for name in ARGV_KNOBS}
-            raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
-    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
+            raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, workers now {workers} against the plan's {ARM_WORKERS_KNOB}={planned_knobs[ARM_WORKERS_KNOB]!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
+    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} worker={worker}/{workers} stream_ports={ports} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
     return {
         "pair_id": pair["pair_id"],
         "arm": label,
         "run_id": run_id,
         "launch_mode": mode,
+        "worker_index": worker,
+        "workers": workers,
+        "stream_ports": ports,
         "seed": seed,
         "argv": argv,
         "cwd": str(root.path),
@@ -361,7 +470,7 @@ def argv_sha256(argv) -> str:
 
 def write_argv(arm_root: Path, spec: dict) -> Path:
     """We record the exact argv, cwd, base root and environment subset of a launch, including the scrubbed names, before it starts."""
-    keys = ("pair_id", "arm", "run_id", "launch_mode", "seed", "argv", "argv_sha256", "argv_sha256_planned", "cwd", "env_subset", "interpreter", "base_root", "base_root_source", "storage_dir_name", "optional_pins", "survey_mode", "survey_route", "condition_argv", "config_set", "factory_root_requested", "device", "omitted_flags", "paths")
+    keys = ("pair_id", "arm", "run_id", "launch_mode", "worker_index", "workers", "stream_ports", "seed", "argv", "argv_sha256", "argv_sha256_planned", "cwd", "env_subset", "interpreter", "base_root", "base_root_source", "storage_dir_name", "optional_pins", "survey_mode", "survey_route", "condition_argv", "config_set", "factory_root_requested", "device", "omitted_flags", "paths")
     doc = {key: spec[key] for key in keys}
     doc["written_utc"] = _utc_now()
     path = _atomic_write_json(Path(arm_root) / ARGV_NAME, doc)
@@ -382,8 +491,69 @@ def supervision_knobs() -> dict:
     return values
 
 
-def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
-    """We launch one arm, watch its liveness on a stall window, close its session once the flight is done, verify its outputs and write the receipt; elapsed time alone never ends a run."""
+def check_worker_wait(settings: dict, workers: int, stall_window_s: float) -> dict:
+    """We refuse a worker count whose arms, flown one at a time as the two viz_kit workers of job 26431 flew, would leave a waiting arm silent past the stall window, while Kit cache isolation is off, naming both values."""
+    per_step = knob_float("R2P_ARM_WALL_S_PER_STEP", 0.236)
+    if per_step <= 0:
+        raise ValueError(f"{ARM_WALL_S_PER_STEP_KNOB}={per_step}: configured {per_step} s per step, a positive measured arm wall per step required")
+    steps = int(settings["episodes"]) * int(settings["max_steps"])
+    wait_s = (workers - 1) * steps * per_step
+    isolated = kit_cache_isolation()
+    print(f"check_worker_wait workers={workers} steps_per_arm={steps} {ARM_WALL_S_PER_STEP_KNOB}={per_step} serialized_wait_s={wait_s:.0f} stall_window_s={stall_window_s} kit_cache_isolation={isolated}", flush=True)
+    # with Kit cache isolation on the guard is off by decision (D-jwei-025, D-jwei-028): the slot runs 26460 and 26469 captured at once, but so did three shared-cache runs, so slots are not shown to prevent the wait and a recurrence ends the waiting arm as stalled
+    if workers > 1 and wait_s >= stall_window_s and not isolated:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: in job 26431 a second viz_kit arm wrote nothing until the first launcher exited, so with {steps} steps per arm at {per_step} s per step ({ARM_WALL_S_PER_STEP_KNOB}) a waiting arm would sit silent for detected {wait_s:.0f} s against the configured stall window R2P_STALL_WINDOW_S={stall_window_s} and be ended as stalled; run with {ARM_WORKERS_KNOB}=1 until the wait is explained, and never widen the stall window to fit it")
+    return {"workers": workers, "steps_per_arm": steps, "wall_s_per_step": per_step, "serialized_wait_s": wait_s, "stall_window_s": stall_window_s, "kit_cache_isolation": isolated}
+
+
+def kit_cache_isolation() -> bool:
+    """We read whether concurrent workers each fly with their own Kit cache slot (base.kit_cache_slot)."""
+    return knob_bool("R2P_KIT_CACHE_ISOLATION", True)
+
+
+def check_kit_cache_slots(workers: int) -> dict:
+    """We refuse concurrent isolated workers that R2P_KIT_CACHE_SLOTS cannot all seat, and a relative R2P_KIT_CACHE_ROOT, naming detected against configured."""
+    isolated = kit_cache_isolation()
+    if workers <= 1 or not isolated:
+        return {"workers": workers, "kit_cache_isolation": isolated, "slots": None, "root": None}
+    slots, root = base.kit_cache_slots(), base.kit_cache_root()
+    print(f"check_kit_cache_slots workers={workers} R2P_KIT_CACHE_SLOTS={slots} R2P_KIT_CACHE_ROOT={root}", flush=True)
+    if slots < workers:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: each concurrent worker holds its own Kit cache slot, detected {workers} workers against the configured R2P_KIT_CACHE_SLOTS={slots}; raise the slot count or lower the worker count")
+    return {"workers": workers, "kit_cache_isolation": isolated, "slots": slots, "root": str(root)}
+
+
+def arm_peak_mib() -> int:
+    """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one."""
+    peak = knob_int("R2P_ARM_PEAK_MIB", 9492)
+    if peak < 1:
+        raise ValueError(f"{ARM_PEAK_MIB_KNOB}={peak}: configured {peak} MiB, a positive measured per-arm peak required")
+    return peak
+
+
+def check_worker_budget(workers: int, budget_mib) -> dict:
+    """We refuse a worker count whose concurrent arms at the measured per-arm peak exceed the grant's memory budget, printing detected against configured."""
+    peak = arm_peak_mib()
+    need = workers * peak
+    print(f"check_worker_budget workers={workers} {ARM_PEAK_MIB_KNOB}={peak} need_mib={need} budget_mib={budget_mib}", flush=True)
+    if not isinstance(budget_mib, (int, float)) or budget_mib <= 0:
+        raise ValueError(f"check_worker_budget: the grant's budget_mib detected {budget_mib!r}, a positive jwst-gpu-budget value required before {workers} workers launch")
+    if need > budget_mib:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused: {workers} arms at {peak} MiB each ({ARM_PEAK_MIB_KNOB}) need detected {need} MiB against the grant's configured budget_mib {budget_mib}; request more slices or fewer workers")
+    return {"workers": workers, "arm_peak_mib": peak, "need_mib": need, "budget_mib": budget_mib}
+
+
+# worker index -> environment cli run reserved for that worker's launches (its Kit cache slot)
+WORKER_ENV: dict[int, dict] = {}
+
+
+def arm_accepted(outputs_accepted: bool, termination, exit_status, ecc_problems: list[str]) -> bool:
+    """We accept an arm only when its outputs pass, the harness did not end it, the launcher exited 0 and its ECC window is clean (standard section 17: outputs written across a memory fault are not kept; the arm flies again once its run directory is moved aside)."""
+    return bool(outputs_accepted) and termination is None and exit_status == 0 and not ecc_problems
+
+
+def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event | None = None) -> dict:
+    """We launch one arm, watch its liveness on a stall window, close its session once the flight is done, verify its outputs and write the receipt; elapsed time alone never ends a run, and a set STOP ends it as interrupted."""
     block = plan_base(plan, RUN_BASE_KEYS)
     spec = launcher_argv(plan, pair, arm, settings)
     paths = {key: Path(value) for key, value in spec["paths"].items()}
@@ -414,22 +584,33 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "base_root": base.base_root_from(spec["base_root"], spec["base_root_source"]),
         "env": spec["env"],
     }
+    # standard section 17: the card's ECC state before the launch and after the launcher ended bounds the window this arm's outputs were written in, and a card that already fails it gets no launch
+    ecc_before = slurm.ecc_snapshot(gpu_uuid)
+    ecc_refusal = slurm.ecc_snapshot_problems(ecc_before, f"arm {run_id} before launch")
+    if ecc_refusal:
+        raise RuntimeError(f"run_arm refuses to launch pair_id={pair_id} arm={label} on card {gpu_uuid} in job {job_id}: {'; '.join(ecc_refusal)}")
     arm_root.mkdir(parents=True, exist_ok=True)
     paths["retention_root"].mkdir(parents=True, exist_ok=True)
     write_argv(arm_root, spec)
     started = time.time()
     started_utc = _utc_now()
-    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
+    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
     progress: dict = {}
+    if stop is not None and stop.is_set():
+        # the run was interrupted while this arm was being prepared; no launcher started and the launcher's run directory does not exist, so a resume flies the arm
+        print(f"arm not launched pair_id={pair_id} arm={label} run_id={run_id}: cli run was interrupted before the launch, run_dir {paths['run_dir']} exists={paths['run_dir'].exists()}", flush=True)
+        raise ArmInterrupted(f"cli run was interrupted before pair_id={pair_id} arm={label} launched")
     with open(paths["launcher_log"], "ab") as log:
         proc = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         print(f"arm launched pair_id={pair_id} arm={label} pid={proc.pid} argv_json={paths['argv_json']}", flush=True)
         try:
-            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress)
+            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress, stop)
         except BaseException as exc:
             # the launcher runs in its own session, so a supervisor that stops here must end it before the caller moves on to the next arm
-            _abandon_arm(proc, paths, spec, started, started_utc, job_id, gpu_uuid, granted_via, supervision, progress.get("session_close"), exc)
+            _abandon_arm(proc, paths, spec, started, started_utc, job_id, gpu_uuid, granted_via, supervision, progress.get("session_close"), exc, ecc_before)
             raise
+    ecc_after = slurm.ecc_snapshot(gpu_uuid)
+    ecc_problems = slurm.ecc_problems(ecc_before, ecc_after, f"arm {run_id}")
     ended = time.time()
     ended_utc = _utc_now()
     exit_status = proc.returncode
@@ -440,8 +621,8 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         session_at_exit = _session_read(paths["out_dir"])
     resolved_by = close_resolution(session_close, session_at_exit)
     lifecycle = lifecycle_of(termination, session_close, flight_at_exit, session_at_exit)
-    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY])
-    reasons = list(verdict["reasons"])
+    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY])
+    reasons = list(verdict["reasons"]) + ecc_problems
     if termination is not None:
         reasons.append(f"harness terminated the launcher after {termination['stall_s']:.0f} s without a log, status or image change (stall window {stall_window_s} s)")
         if session_close is not None:
@@ -452,7 +633,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         reasons.append(f"launcher exit status {exit_status} is not 0; acceptance is judged by outputs and exit 0 would not have counted alone (README section 2); last {len(tail)} lines of {paths['launcher_log']}: {' | '.join(tail)}")
     if lifecycle is None:
         print(f"arm lifecycle pair_id={pair_id} arm={label} none: the launcher exited on its own before its flight reached a terminal state ({flight_at_exit['reason']})", flush=True)
-    accepted = verdict["accepted"] and termination is None and exit_status == 0
+    accepted = arm_accepted(verdict["accepted"], termination, exit_status, ecc_problems)
     if session_close is not None and session_close.get("outcome") in CLOSE_UNSETTLED_OUTCOMES:
         basis = "the harness termination" if termination is not None else "the flight state at exit alone"
         resolution = f"close outcome {session_close.get('outcome')!r} settled by {resolved_by}" if resolved_by is not None else f"close outcome {session_close.get('outcome')!r} stayed unsettled: neither the close record's session_after nor the session read at launcher exit shows close_requested ({session_at_exit}), so lifecycle {lifecycle} rests on {basis}"
@@ -466,6 +647,9 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "arm": label,
         "run_id": run_id,
         "launch_mode": spec["launch_mode"],
+        "worker_index": spec["worker_index"],
+        "workers": spec["workers"],
+        "stream_ports": spec["stream_ports"],
         "seed": spec["seed"],
         "wall_s": round(ended - started, 3),
         "exit_status": exit_status,
@@ -477,6 +661,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "counts": verdict["counts"],
         "conditions": verdict["conditions"],
         "control_ownership": verdict["control_ownership"],
+        "ecc": {"before": ecc_before, "after": ecc_after, "problems": ecc_problems, "counts": slurm.ecc_counts(ecc_before, ecc_after)},
         "lifecycle": lifecycle,
         "flight_at_exit": flight_at_exit,
         "session_close": session_close,
@@ -497,12 +682,12 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict) -> dict:
         "kill_grace_s": kill_grace_s,
     }
     write_receipt(arm_root, receipt)
-    print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} lifecycle={lifecycle} close_outcome={None if session_close is None else session_close.get('outcome')} accepted={accepted} reasons={len(reasons)} control_ownership={verdict['control_ownership']['status']} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} receipt={paths['receipt']}", flush=True)
+    print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} lifecycle={lifecycle} close_outcome={None if session_close is None else session_close.get('outcome')} accepted={accepted} reasons={len(reasons)} control_ownership={verdict['control_ownership']['status']} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} ecc_clean={not ecc_problems} receipt={paths['receipt']}", flush=True)
     return receipt
 
 
-def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions of the plan base block when given, and return the verdict with every reason, path, count and condition."""
+def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None) -> dict:
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions and its resolved config to the planned DIMENSIONS of the plan base block when given, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
@@ -541,7 +726,7 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         "config_schema": None, "stream": None, "capture_enabled": None, "capture_runtime_present": None, "survey_mode": None,
         "planned_device": planned_device or None, "simulation_device": None, "policy_device": None, "sensor_noise_std": None,
         "manual_controls_attached": None, "episode_termination": None,
-        "survey_mode_planned": None if planned is None else planned[base.SURVEY_MODE_FIELD]["value"], "planned_checks": None,
+        "survey_mode_planned": None if planned is None else planned[base.SURVEY_MODE_FIELD]["value"], "planned_checks": None, "dimension_checks": None,
     }
     print(f"verify_arm start arm_root={root} run_id={run_id} expected_rows={expected_rows} expected_episodes={episodes} expected_frame_pairs={expected_pairs} resolution={width}x{height} save_intervals={intervals} planned_device={planned_device or 'base default'}", flush=True)
     if expected_pairs < 1:
@@ -578,6 +763,8 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         _manifest_conditions(manifest, planned_device, conditions, reasons)
         if planned is not None:
             conditions["planned_checks"] = _planned_checks(manifest, planned, reasons)
+        if dimensions is not None:
+            conditions["dimension_checks"] = _dimension_checks(manifest, dimensions, reasons)
     telemetry_header, telemetry_rows = None, None
     if outputs["telemetry"] is None:
         reasons.append(f"telemetry table missing under {paths['out_dir']} (found {outputs['found'].get('telemetry')})")
@@ -724,8 +911,8 @@ def log_tail(path: Path) -> list[str]:
     return list(tail)
 
 
-def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None) -> dict:
-    """We poll the launcher, close its session once through the base when the flight is done, and after the stall window passes with no log, status or image change we probe liveness and terminate only a process the probe still finds alive."""
+def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None, stop=None) -> dict:
+    """We poll the launcher, close its session once through the base when the flight is done, raise ArmInterrupted once STOP is set, and after the stall window passes with no log, status or image change we probe liveness and terminate only a process the probe still finds alive."""
     session = session or {"supported": False}
     # PROGRESS keeps the close record where run_arm can still read it if supervision raises
     progress = {} if progress is None else progress
@@ -751,6 +938,8 @@ def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: floa
         if exited:
             print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s close_outcome={close_outcome}", flush=True)
             return {"termination": None, "session_close": session_close}
+        if stop is not None and stop.is_set():
+            raise ArmInterrupted(f"cli run was interrupted while pair_id={pair_id} arm={label} pid={proc.pid} flew for {now - started:.0f} s")
         if session["supported"] and session_close is None:
             due, why = close_due(paths["out_dir"])
             if due:
@@ -841,7 +1030,7 @@ def _planned_argv_sha256(plan: dict, dry_validation, run_id: str) -> str:
     return digest
 
 
-def _abandon_arm(proc: subprocess.Popen, paths: dict, spec: dict, started: float, started_utc: str, job_id, gpu_uuid, granted_via, supervision: dict, session_close, exc: BaseException) -> dict:
+def _abandon_arm(proc: subprocess.Popen, paths: dict, spec: dict, started: float, started_utc: str, job_id, gpu_uuid, granted_via, supervision: dict, session_close, exc: BaseException, ecc_before=None) -> dict:
     """We end a launcher whose supervision raised, after a printed liveness probe, and write a rejecting receipt that names the exception, before the caller re-raises it."""
     pair_id, label = spec["pair_id"], spec["arm"]
     error = f"{type(exc).__name__}: {exc}"
@@ -857,15 +1046,17 @@ def _abandon_arm(proc: subprocess.Popen, paths: dict, spec: dict, started: float
         signals = _terminate(proc, supervision["kill_grace_s"], pair_id, label)
         termination = {"stall_s": None, "cause": error, "probe": probe, "signals": signals, "exit_status": proc.returncode, "after_close_request": session_close is not None}
     ended = time.time()
+    # the after-snapshot still bounds the window the abandoned launcher wrote in, read only from the card the arm was pinned to; ecc_snapshot records a failed read instead of raising
+    ecc_after = slurm.ecc_snapshot(gpu_uuid) if gpu_uuid else None
     flight_at_exit = flight_state_at_exit(paths["status_json"])
     lifecycle = LIFECYCLE_TERMINATED if termination is not None else lifecycle_of(None, session_close, flight_at_exit)
     ended_by = "the harness ended the launcher" if termination is not None else f"the launcher had already exited with status {proc.returncode}"
     reasons = [f"harness supervision raised {error} after {ended - started:.0f} s; {ended_by} and its outputs were not verified, so the arm is not accepted"]
     receipt = {
-        "pair_id": pair_id, "arm": label, "run_id": spec["run_id"], "launch_mode": spec["launch_mode"], "seed": spec["seed"],
+        "pair_id": pair_id, "arm": label, "run_id": spec["run_id"], "launch_mode": spec["launch_mode"], "worker_index": spec["worker_index"], "workers": spec["workers"], "stream_ports": spec["stream_ports"], "seed": spec["seed"],
         "wall_s": round(ended - started, 3), "exit_status": proc.returncode, "started_utc": started_utc, "ended_utc": _utc_now(),
         "accepted": False, "reasons": reasons, "paths": {key: str(value) for key, value in paths.items()}, "counts": None, "conditions": None,
-        "control_ownership": None, "lifecycle": lifecycle, "flight_at_exit": flight_at_exit, "session_close": session_close, "session_at_exit": None,
+        "control_ownership": None, "ecc": {"before": ecc_before, "after": ecc_after, "problems": slurm.ecc_problems(ecc_before, ecc_after, f"arm {spec['run_id']}"), "counts": slurm.ecc_counts(ecc_before, ecc_after)}, "lifecycle": lifecycle, "flight_at_exit": flight_at_exit, "session_close": session_close, "session_at_exit": None,
         "launcher_log_tail": None, "terminated": termination is not None, "termination": termination,
         "supervision_error": error, "pid": proc.pid, "slurm_job_id": job_id, "gpu_uuid": gpu_uuid, "gpu_granted_via": granted_via,
         "base_root": spec["base_root"], "base_root_source": spec["base_root_source"], "storage_dir_name": spec["storage_dir_name"],
@@ -1040,6 +1231,18 @@ def _planned_checks(manifest: dict, planned: dict, reasons: list) -> dict:
     return checks
 
 
+def _dimension_checks(manifest: dict, dimensions: dict, reasons: list) -> dict:
+    """We hold the run-config dimensions one arm's manifest records to the planned values, adding a named reason for every recorded value that differs and for an offered field the manifest lacks."""
+    checks = base.dimension_checks(manifest, dimensions)
+    for key, check in checks.items():
+        if check["status"] == base.CONDITION_DIFFERS:
+            reasons.append(f"planned dimension {key}: manifest {check['field']} detected {check['detected']!r} expected the planned {check['planned']!r}; the base flew another {key} than the plan pins")
+        elif check["status"] == base.CONDITION_MISSING:
+            reasons.append(f"planned dimension {key}: manifest {check['field']} is absent although the base offers it and the plan pins {check['planned']!r}, so the flight cannot be shown to match the plan")
+    print(f"verify_arm planned dimensions {({key: check['status'] for key, check in checks.items()})}", flush=True)
+    return checks
+
+
 def _control_ownership(manifest, header, rows, reasons: list) -> dict:
     """We judge operator control through the base adapter when a telemetry header was read, add a named reason for absent ownership columns or the first manual step, and report not_recorded when no telemetry evidence exists."""
     if header is None:
@@ -1198,20 +1401,10 @@ def _check_device_index(device: str, visible: int) -> None:
 
 
 def _atomic_write_json(path: Path, obj) -> Path:
-    """We write JSON through a temporary file and os.replace, never under a forbidden tree."""
+    """We write JSON through a temporary file and os.replace under the umask, never under a forbidden tree."""
     target = pairs.refuse_forbidden_root(Path(path), "arms write")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(obj, fh, indent=2, sort_keys=False, default=str)
-            fh.write("\n")
-        os.replace(tmp_name, target)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
-    return target
+    # export creates the file under the umask so teammates can read receipts in the team run folder
+    return export.atomic_write_text(target, json.dumps(obj, indent=2, sort_keys=False, default=str) + "\n")
 
 
 def _utc_now() -> str:

@@ -1,4 +1,4 @@
-"""We evaluate the nine acceptance checks of README section 8 against the real outputs under an attempt root and write the validation report."""
+"""We evaluate the ten acceptance checks of README section 8 against the real outputs under an attempt root and write the validation report."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
-from r2p_harness import arms, base, divergence, export, identity, pairs, records, schema, streams
+from r2p_harness import arms, base, divergence, export, identity, pairs, records, schema, slurm, streams
 
-# README section 8, in order; every report carries all nine names
+# README section 8, in order; every report carries all ten names, and clean_memory stands apart from clean_headless_export so a memory fault is never read as job accounting (decision D-jwei-023)
 CHECK_NAMES = (
     "matching_start", "modes_distinguishable", "divergence_trace", "null_control", "truth_firewall",
-    "clean_headless_export", "frame_pairing", "schema_valid", "inputs_pinned",
+    "clean_headless_export", "clean_memory", "frame_pairing", "schema_valid", "inputs_pinned",
 )
 STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
@@ -31,6 +31,10 @@ IDENTITY_FILE = "identity.json"
 EXPORTS_DIR = "exports"
 JOB_DIR = "job"
 SACCT_FILE = "sacct.json"
+# cli run writes the granted card's ECC state at its start and end under the job folder, the names cli.ECC_START_FILE and cli.ECC_END_FILE
+JOB_ECC_FILES = (("start", "ecc_start.json"), ("end", "ecc_end.json"))
+# an earlier cli run's snapshots, moved aside by the next run, the name cli.PREVIOUS_JOBS_DIR
+PREVIOUS_JOBS_DIR = "previous_jobs"
 RUN_RECEIPT_FILE = "run_receipt.json"
 REPORT_FILE = "validation_report.json"
 TABLE_SUFFIX = ".csv"
@@ -221,6 +225,7 @@ def run_checks(attempt_root) -> dict:
         "null_control": check_null_control,
         "truth_firewall": check_truth_firewall,
         "clean_headless_export": check_clean_headless_export,
+        "clean_memory": check_clean_memory,
         "frame_pairing": check_frame_pairing,
         "schema_valid": check_schema_valid,
         "inputs_pinned": check_inputs_pinned,
@@ -584,11 +589,11 @@ def check_clean_headless_export(inputs: AttemptInputs) -> dict:
         else:
             problems.append(f"pair {pair['pair_id']} arm {arm['arm']}: receipt accepted={receipt.get('accepted')!r} exit_status={receipt.get('exit_status')!r} reasons={receipt.get('reasons')}")
     sacct_path = inputs.sacct_path()
-    summary = f"arms={len(receipts)} receipts={len(evidence)} accepted={accepted}"
+    summary = f"arms={len(receipts)} receipts={len([entry for entry in receipts if entry[2] is not None])} accepted={accepted}"
     if not sacct_path.is_file():
         # README section 8: the accounting rows are an input of this check, so without them an accepted set of arms is provisional, not passed
         if problems:
-            details = f"{summary} sacct={sacct_path} absent; {len(problems)} receipt problems decide the verdict before accounting: " + "; ".join(problems)
+            details = f"{summary} sacct={sacct_path} absent; problems={len(problems)} in the receipts decide the verdict before accounting: " + "; ".join(problems)
             return _result(name, STATUS_FAIL, details, evidence)
         details = f"inputs missing (1): {sacct_path}; {summary}; the job and step states are unknown until the receipt step writes the accounting, so the verdict is provisional"
         return _result(name, STATUS_NOT_RUN, details, evidence)
@@ -601,6 +606,82 @@ def check_clean_headless_export(inputs: AttemptInputs) -> dict:
     status = STATUS_FAIL if problems else STATUS_PASS
     details = f"{summary} sacct_rows={len(rows)} states={states} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
     return _result(name, status, details, evidence)
+
+
+def check_clean_memory(inputs: AttemptInputs) -> dict:
+    """We require readable ECC snapshots with ECC enabled, no pending or failed row remap and no rise of the uncorrected count or of the uncorrectable remapped rows around every arm that flew and around the whole run, because a run with no ECC snapshots cannot claim clean memory (standard section 17)."""
+    name = "clean_memory"
+    if inputs.plan is None:
+        return _not_run(name, [inputs.plan_path.as_posix()], [])
+    plan = inputs.plan
+    arm_entries = [arm for pair in plan["pairs"] for arm in pair["arms"]]
+    evidence = [inputs.receipt_path(arm).as_posix() for arm in arm_entries if inputs.receipt_path(arm).is_file()]
+    if not evidence:
+        return _not_run(name, [inputs.receipt_path(arm).as_posix() for arm in arm_entries], [])
+    receipts = len(evidence)
+    snapshots = [file_name for _phase, file_name in JOB_ECC_FILES if (inputs.root / JOB_DIR / file_name).is_file()]
+    evidence.extend((inputs.root / JOB_DIR / file_name).as_posix() for file_name in snapshots)
+    problems = ecc_attempt_problems(inputs.root, plan)
+    status = STATUS_FAIL if problems else STATUS_PASS
+    details = f"receipts={receipts} job_snapshots={snapshots} problems={len(problems)}" + (": " + "; ".join(problems) + "; discard the outputs of the affected window and report the card, the counters and the job id to the administrator" if problems else "")
+    return _result(name, status, details, evidence)
+
+
+def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
+    """We name every reason an attempt cannot claim clean memory: an accepted arm whose receipt carries no ECC snapshot before launch and after close, any arm whose snapshots show a remap flag or a rise, and absent, unreadable, flagged or rising job-level snapshots of cli run."""
+    root = Path(attempt_root)
+    problems: list[str] = []
+    accepted_jobs: set[str] = set()
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            path = Path(arm["arm_root"]) / arms.RECEIPT_NAME
+            receipt = _read_json(path) if path.is_file() else None
+            if not isinstance(receipt, dict):
+                continue
+            label = f"pair {pair['pair_id']} arm {arm['arm']}"
+            if receipt.get("accepted") is True and receipt.get("slurm_job_id"):
+                accepted_jobs.add(str(receipt["slurm_job_id"]))
+            ecc = receipt.get("ecc")
+            if not isinstance(ecc, dict):
+                # an arm that was not accepted cites nothing, so only an accepted arm owes its snapshots
+                if receipt.get("accepted") is True:
+                    problems.append(f"{label}: {path} carries no ECC snapshots before launch and after close, so the arm cannot claim clean memory")
+                continue
+            if receipt.get("accepted") is True:
+                problems.extend(slurm.ecc_problems(ecc.get("before"), ecc.get("after"), label))
+            else:
+                # a rejected arm still names a fault its window shows, so a memory error is never hidden behind its other reasons
+                problems.extend(slurm.ecc_faults(ecc.get("before"), ecc.get("after"), label))
+    job = _job_snapshots(root / JOB_DIR)
+    problems.extend(_job_window_problems(job, f"job snapshots {JOB_DIR}/{JOB_ECC_FILES[0][1]} and {JOB_DIR}/{JOB_ECC_FILES[1][1]}"))
+    previous_root = root / JOB_DIR / PREVIOUS_JOBS_DIR
+    previous_checked = []
+    for folder in sorted(path for path in previous_root.iterdir() if path.is_dir()) if previous_root.is_dir() else []:
+        earlier = _job_snapshots(folder)
+        job_id = next((str(doc.get("job_id")) for doc in earlier.values() if isinstance(doc, dict) and doc.get("job_id")), None)
+        # an earlier job's window counts only when an arm it flew is still accepted; that arm carries its own before and after snapshots, judged above, so a job ended by its time limit, preemption or scancel without an end snapshot is covered by them, and only a fault the job snapshots do show is named
+        if job_id in accepted_jobs:
+            previous_checked.append(folder.name)
+            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}", faults_only=True))
+    print(f"ecc_attempt_problems attempt_root={root} problems={len(problems)} job_start={'present' if job['start'] is not None else 'absent'} job_end={'present' if job['end'] is not None else 'absent'} accepted_jobs={sorted(accepted_jobs)} previous_jobs_checked={previous_checked}", flush=True)
+    return problems
+
+
+def _job_snapshots(folder: Path) -> dict:
+    """We read the start and end ECC snapshots one cli run left in FOLDER, None for an absent file."""
+    return {phase: (_read_json(folder / name) if (folder / name).is_file() else None) for phase, name in JOB_ECC_FILES}
+
+
+def _job_window_problems(job: dict, window: str, faults_only: bool = False) -> list[str]:
+    """We name why one cli run's start and end snapshots do not show clean memory, including a pair taken from two jobs or an end read before its start; with FAULTS_ONLY an absent or unreadable snapshot is not named, only a fault the snapshots show."""
+    problems = (slurm.ecc_faults if faults_only else slurm.ecc_problems)(job["start"], job["end"], window)
+    if isinstance(job["start"], dict) and isinstance(job["end"], dict):
+        # one cli run writes both snapshots, so a pair from two jobs, or an end read before its start, is not one window
+        if job["start"].get("job_id") != job["end"].get("job_id"):
+            problems.append(f"{window}: start names job {job['start'].get('job_id')!r} and end names job {job['end'].get('job_id')!r}; an end snapshot of another job does not close this run's window")
+        elif str(job["end"].get("read_utc") or "") < str(job["start"].get("read_utc") or ""):
+            problems.append(f"{window}: end read {job['end'].get('read_utc')} precedes start read {job['start'].get('read_utc')}, so the end snapshot belongs to an earlier run")
+    return problems
 
 
 def sacct_problems(rows: list) -> list[str]:
@@ -715,7 +796,7 @@ def _header_digest_problems(inputs: AttemptInputs, table: str, launcher: list[st
 
 
 def check_inputs_pinned(inputs: AttemptInputs) -> dict:
-    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode and conditions, flagging a retired version or a team snapshot copy without failing it."""
+    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode, conditions and run-config dimensions, flagging a retired version or a team snapshot copy without failing it."""
     name = "inputs_pinned"
     missing = _missing_inputs(inputs, plan=True, tables=("identity_records",))
     if not inputs.identity_path().is_file():
@@ -762,6 +843,10 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     if not isinstance(conditions, dict):
         problems.append(f"plan base block carries no {pairs.CONDITIONS_KEY}; the planned survey mode and condition flags cannot be held to the arms' manifests")
     condition_counts: dict[str, int] = {}
+    dimensions = inputs.plan["base"].get(pairs.DIMENSIONS_KEY)
+    if not isinstance(dimensions, dict):
+        problems.append(f"plan base block carries no {pairs.DIMENSIONS_KEY}; the planned run-config dimensions cannot be held to the arms' manifests")
+    dimension_counts: dict[str, int] = {}
     factory = str(doc.get(FACTORY_EFFECTIVE_KEY) or "")
     if not version:
         problems.append(f"{SCENE_VERSION_KEY} is empty in {inputs.identity_path()}; the scene target did not resolve to a published version through the lock chain or the legacy pointer")
@@ -795,6 +880,12 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
                     if check["status"] in base.CONDITION_FAILING:
                         detected = "absent although the arm passed it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
                         problems.append(f"{where}: planned condition {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} (rule {check['rule']}, {check['status']})")
+            if isinstance(dimensions, dict):
+                for key, check in base.dimension_checks(manifest, dimensions).items():
+                    dimension_counts[check["status"]] = dimension_counts.get(check["status"], 0) + 1
+                    if check["status"] in base.CONDITION_FAILING:
+                        detected = "absent although the base offers it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
+                        problems.append(f"{where}: planned dimension {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} ({check['status']})")
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
                 problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
@@ -805,7 +896,7 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     details = (
         f"rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} matching={matching} pin_check_mismatches={len(pin_lines)}"
         f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
-        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} problems={len(problems)}"
+        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} problems={len(problems)}"
     ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
 

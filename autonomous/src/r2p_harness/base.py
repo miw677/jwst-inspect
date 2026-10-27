@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import dataclasses
 import datetime
 import hashlib
@@ -10,6 +11,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -19,7 +21,7 @@ from pathlib import Path
 from r2p_harness.knobs import knob_float, knob_int, knob_str
 
 BASE_CONTRACT_VERSION = "r2p-base-contract-v1"
-# evidence labels: O is the GitLab base e62cbf7 that v1 flew, N the GitTemu in-tree base v1.1 was proven on, G the in-tree base of GitLab main 1093fe5 that v1.2 drives
+# evidence labels: O is the GitLab base e62cbf7 that v1 flew, N the GitTemu in-tree base v1.1 was proven on, G the in-tree base of GitLab main, 1093fe5 for the facts v1.2 added and 409842c for the run-config dimensions v1.3 added
 # r2p_harness -> src: the directory that holds both the harness package and the in-tree base
 HARNESS_SRC = Path(__file__).resolve().parents[1]
 IN_TREE_BASE_NAME = "jwst_code"
@@ -142,6 +144,27 @@ CONDITION_MISSION_CHECKS = {
     "relative_motion": (("mission", "relative_motion_model"), "equal"),
     "published_thrusters": (("mission", "thruster_model"), "present"),
 }
+# G interface/run_config.py:552,553,557,560,565 and autonomous/environment/definitions.py:474-476,482-483, absent on O except capture.archive (O interface/dashboard/dashboard_config.py:306): the run-config fields that change the capture layout or the flight behaviour and stay off in the team gate, as (key, dotted config path, neutral value); the harness passes none of them, holds the resolved config to the neutral value or to an R2P_CONFIG_SET edit of that exact path, and a base whose run config lacks a path flies its inherent neutral behaviour
+CONFIG_DIMENSIONS = (
+    ("capture_option", "capture.option", "optionA"),
+    ("capture_semantic_gt", "capture.semantic_gt", False),
+    ("capture_archive", "capture.archive", True),
+    ("inspection_mode", "inspection_mode", "total_nbv"),
+    ("region_history_enabled", "region_history_enabled", False),
+    ("close_up_trigger_step", "close_up.trigger_step", -1),
+    ("solar_dynamics", "solar_dynamics", False),
+    ("scripted_standoff_hold_band_m", "scripted.standoff_hold_band_m", 0.0),
+    ("scripted_pointing_rate_feedforward", "scripted.pointing_rate_feedforward", 0.0),
+    ("scripted_velocity_deadband_mps", "scripted.velocity_deadband_mps", 0.0),
+    ("scripted_attitude_deadband_deg", "scripted.attitude_deadband_deg", 0.0),
+    ("scripted_angular_rate_deadband_radps", "scripted.angular_rate_deadband_radps", 0.0),
+)
+DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
+DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
+DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}
+# where a planned dimension value comes from: the neutral pin, or the member's R2P_CONFIG_SET edit of that exact path
+DIMENSION_SOURCE_NEUTRAL = "neutral"
+DIMENSION_SOURCE_CONFIG_SET = "config_set"
 # the verdicts of a recorded condition field: matched, differs, not_recorded for an item the arm did not pass and the base did not write, missing for an item the arm passed that the manifest does not record; differs and missing fail an arm
 CONDITION_NOT_RECORDED = "not_recorded"
 CONDITION_MATCHED = "matched"
@@ -224,7 +247,11 @@ CAPTURE_RENDER_PATTERNS = {
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
 VOLATILE_TELEMETRY_COLUMNS = ()
-NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>"}
+NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>"}
+# G interface/isaac/runtime_bootstrap.py:24-33: the base caches Kit under <KIT_PORTABLE_ROOT or ~/.cache/jwst_inspect>/isaac-sim-<version>/<scene source>, records that path as runtime.kit_portable_root and appends it to kit_args as --portable-root; the part above isaac-sim-<version> is where shaders are cached, not a flight condition
+KIT_PORTABLE_ROOT_LEVELS = 2
+# arms.kit_args: a livestream worker's signal and UDP ports, which differ per worker and reach the manifest inside arguments.kit_args
+STREAM_PORT_ARG = re.compile(r"\b(signalPort|streamPort)=\d+")
 # O autonomous/evaluation/recorder.py:527 / N autonomous/evaluation/recorder.py:583: the manifest key holding the resolved run config that apply_to_args returns
 MANIFEST_CONFIG_KEY = "config"
 # manifest fields the harness reads by name, each a key path; absent on a base that does not write it
@@ -250,6 +277,8 @@ MANIFEST_FIELDS = {
     # N interface/isaac/isaac_simulation_adapter.py:105,119; absent on O
     "simulation_device": ("runtime", "simulation_device"),
     "policy_device": ("runtime", "policy_device"),
+    # G interface/isaac/runtime_bootstrap.py:33; absent on O
+    "kit_portable_root": ("runtime", "kit_portable_root"),
     "sensor_noise_std": ("mission", "sensor_noise_std"),
     "scene_source_usd": ("scene", "source_usd"),
     "runtime_assets_manifest_sha256": ("scene", "source_contract", "runtime_assets", "manifest_sha256"),
@@ -327,6 +356,55 @@ SCRUBBED_ENV = (*APP_LAUNCHER_ENV, *OUTPUT_ROOT_ENV, *SCENE_ENV)
 BASE_READ_ENV = ("KIT_PORTABLE_ROOT",)
 # Kit accepts its license and privacy prompts only from these variables, run-verified in v1 job 10451
 KIT_EULA_ENV = {"OMNI_KIT_ACCEPT_EULA": "Y", "ACCEPT_EULA": "Y", "PRIVACY_CONSENT": "Y"}
+# G 409842c G2_benchmark/capture/collect_flight.py:87-88,224,416-429: Group 2 gives each concurrent Kit process of one account its own KIT_PORTABLE_ROOT; the second viz_kit arm of job 26431 waited on the first launcher with one shared cache, but jobs 26433, 26437 and 26444 shared one cache and captured at once, so the cache is not shown to be the cause of that wait
+KIT_CACHE_ENV = "KIT_PORTABLE_ROOT"
+KIT_CACHE_SLOT_PREFIX = "r2p_slot_"
+KIT_CACHE_LOCK_PREFIX = "jwst-r2p-kit-cache"
+
+
+def kit_cache_root() -> Path:
+    """We read the directory that holds this account's per-worker Kit cache slots, refusing a relative path, which the harness and the launcher would resolve against two different working directories."""
+    root = Path(knob_str("R2P_KIT_CACHE_ROOT", str(Path.home() / ".cache" / "jwst_inspect"))).expanduser()
+    if not root.is_absolute():
+        raise ValueError(f"R2P_KIT_CACHE_ROOT={str(root)!r}: configured a relative path, an absolute path required; the harness creates slots from its own working directory while the launcher runs from the base root (G interface/isaac/runtime_bootstrap.py:24-25)")
+    return root
+
+
+def kit_cache_slots() -> int:
+    """We read how many Kit cache slots this account's concurrent workers may hold, refusing a count below one."""
+    slots = knob_int("R2P_KIT_CACHE_SLOTS", 8)
+    if slots < 1:
+        raise ValueError(f"R2P_KIT_CACHE_SLOTS={slots}: configured {slots}, at least one slot required")
+    return slots
+
+
+@contextlib.contextmanager
+def kit_cache_slot(label: str):
+    """We reserve the first free Kit cache slot of this account for one concurrent worker, holding it by an abstract socket, and yield its root until the worker ends."""
+    root = kit_cache_root()
+    slots = kit_cache_slots()
+    # slots under another root are other folders, so the lock names carry the root as well as the account
+    namespace = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:12]
+    held = []
+    for index in range(slots):
+        lock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            lock.bind(f"\0{KIT_CACHE_LOCK_PREFIX}-{os.getuid()}-{namespace}-{index}")
+        except OSError:
+            lock.close()
+            held.append(index)
+            continue
+        path = root / f"{KIT_CACHE_SLOT_PREFIX}{index}"
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            warm = any(path.iterdir())
+            print(f"kit_cache_slot {label} slot={index} root={path} warm={warm} held_by_others={held}", flush=True)
+            yield path
+        finally:
+            lock.close()
+            print(f"kit_cache_slot {label} released slot={index} root={path}", flush=True)
+        return
+    raise RuntimeError(f"kit_cache_slot {label}: all {slots} slots under {root} are held by other workers of this account (held {held}); raise R2P_KIT_CACHE_SLOTS or wait for a worker to end")
 
 # git cat-file blob HEAD:autonomous/src/jwst_code/autonomous/scenes/simple_scene.usd on GitLab main 1093fe5: the stored blob of an LFS-tracked file, the pointer a checkout without git-lfs leaves in place of content
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -604,6 +682,11 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
     else:
         interval = intervals[int(save_mode)]
         add(Finding("storage:save_mode", "pass" if interval else "fail", interval, "an archive interval of at least 1 step", "storage SAVE_INTERVALS"))
+        capture_every = settings.get("capture_every")
+        if interval and capture_every:
+            # collect exports a capture only from its archived step folder, so every captured step must fall on the archive interval; job 26476 captured every 50 steps under save mode 3 (interval 100), committed 48 frames per arm, archived 24, and collect refused it
+            covered = int(capture_every) % int(interval) == 0
+            add(Finding("storage:archive_covers_capture", "pass" if covered else "fail", f"capture_every={capture_every} archive interval={interval} under save_mode={save_mode}", f"capture_every a multiple of the save mode's archive interval, among save modes {intervals}", "storage SAVE_INTERVALS and records._archived_frames"))
     required = [list(pair) for pair in storage.get("REQUIRED_CAPTURE_FIELDS") or []]
     add(Finding("storage:freeze_check", "pass" if ["freeze_check", "passed"] in required else "fail", required, ["freeze_check", "passed"], "storage REQUIRED_CAPTURE_FIELDS"))
     rgb_fields = storage.get("RGB_FIELDS") or {}
@@ -654,6 +737,7 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
     baseline = profile.get("asset_baseline")
     add(Finding("asset_baseline", "pass" if baseline else _optional_status("asset_baseline", failed_imports), (baseline or {}).get("baseline"), "optional asset baseline", (baseline or {}).get("lock_path", failed_imports.get("asset_baseline", f"base without {ROLES['asset_baseline']['modules'][0]}"))))
     findings.extend(condition_findings(profile, settings))
+    findings.extend(dimension_findings(profile, settings))
     failed = [finding.item for finding in findings if finding.status == "fail"]
     print(f"check_profile base_root={profile.get('base_root')} launch_mode={launch_mode} findings={len(findings)} failed={len(failed)} first_failed={failed[:5]}", flush=True)
     return findings
@@ -891,7 +975,7 @@ def close_session(base_root, metrics_dir, env: dict, log_path) -> dict:
 
 
 def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) -> dict:
-    """We replace the arm root, run id and capture-stream folder name with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
+    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded and any livestream port with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"normalize_manifest for arm root {arm_root}: run_id detected {run_id!r}, expected the non-empty run id from the arm's status.json")
     root = Path(arm_root)
@@ -901,13 +985,18 @@ def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) 
         # the harness arm layout is <arm_root>/run/<run_id>/metrics, so the third ancestor of out_dir is the arm root the launcher recorded before any move
         roots.add(str(Path(out_dir).parent.parent.parent))
     replacements = [(value, NORMALIZE_TOKENS["arm_root"]) for value in sorted(roots, key=len, reverse=True) if value]
+    portable_root = _get_path(manifest, MANIFEST_FIELDS["kit_portable_root"], None)
+    if isinstance(portable_root, str) and len(Path(portable_root).parts) > KIT_PORTABLE_ROOT_LEVELS + 1:
+        # a concurrent worker's Kit cache slot, a member's KIT_PORTABLE_ROOT and the base default all sit above isaac-sim-<version>/<scene source>, which stays compared
+        cache_base = str(Path(portable_root).parents[KIT_PORTABLE_ROOT_LEVELS - 1])
+        replacements.append((cache_base, NORMALIZE_TOKENS["kit_cache_base"]))
     replacements.append((run_id, NORMALIZE_TOKENS["run_id"]))
     if stream_name:
         replacements.append((stream_name, NORMALIZE_TOKENS["capture_stream"]))
     stable = manifest
     for path in VOLATILE_MANIFEST_KEYS:
         stable = _drop_path(stable, path)
-    return _tokenize(stable, replacements)
+    return _tokenize(stable, replacements, ((STREAM_PORT_ARG, rf"\1={NORMALIZE_TOKENS['stream_port']}"),))
 
 
 def provenance_maps(base_root) -> list[dict]:
@@ -1059,7 +1148,7 @@ def harness_header(header, roles: dict, reserved=()) -> list[str]:
 
 
 def condition_capabilities(profile: dict) -> dict:
-    """We read from a probe profile whether the base's run-config defaults carry the survey field, which survey mode they default to and which condition flags its parser offers, the facts the plan base block records."""
+    """We read from a probe profile whether the base's run-config defaults carry the survey field, which survey mode they default to, which condition flags its parser offers and what each run-config dimension defaults to, the facts the plan base block records."""
     defaults = profile.get(RUN_CONFIG_DEFAULTS_SECTION)
     if not isinstance(defaults, dict) or not isinstance(defaults.get("fields"), list):
         raise ValueError(f"profile of {profile.get('base_root')} has no {RUN_CONFIG_DEFAULTS_SECTION} section with the run-config default fields; detected {defaults!r}; the probe reads them through {ROLES['run_config']['defaults_call']}() of the run_config role")
@@ -1070,6 +1159,7 @@ def condition_capabilities(profile: dict) -> dict:
         "survey_mode_offered": survey_offered,
         "survey_mode_base_default": defaults.get(SURVEY_MODE_FIELD) if survey_offered else None,
         "condition_flags_offered": offered,
+        "dimension_defaults": defaults.get("dimensions"),
     }
 
 
@@ -1096,6 +1186,70 @@ def resolve_conditions(capabilities: dict, survey_mode: str, values: dict, root)
             problems[key] = f"R2P_{key.upper()}={value!r} differs from the neutral {neutral!r} and needs the launcher flag {flag}, which the base at {root} does not offer; a neutral value is omitted on such a base, any other value is refused because the base would fly without it"
     record = {SURVEY_MODE_FIELD: survey, "flags": flags, "non_neutral": [key for key in CONDITION_KEYS if flags[key]["value"] != flags[key]["neutral"]]}
     return record, problems
+
+
+def dimension_defaults(config) -> dict:
+    """We read the value every CONFIG_DIMENSIONS path holds in a run-config document, the base's own defaults in the probe, as offered with its value or not offered."""
+    out = {}
+    for key, path, _neutral in CONFIG_DIMENSIONS:
+        present, value = dimension_value(config, path)
+        out[key] = {"offered": present, "value": value}
+    return out
+
+
+def dimension_value(config, path: str) -> tuple[bool, object]:
+    """We read the dotted PATH of a resolved run-config document and say whether it is present, with its value or None."""
+    value = _get_path(config if isinstance(config, dict) else {}, tuple(path.split(".")), _ABSENT)
+    return (False, None) if value is _ABSENT else (True, value)
+
+
+def resolve_dimensions(defaults, edits, root) -> tuple[dict, dict[str, str]]:
+    """We derive the value every arm must fly for each CONFIG_DIMENSIONS field from the base DEFAULTS the probe read and the R2P_CONFIG_SET EDITS, the neutral pin unless an edit names that exact path, returning the record and one named problem per field the base at ROOT cannot fly as planned."""
+    problems: dict[str, str] = {}
+    if not isinstance(defaults, dict):
+        raise ValueError(f"the base at {root} reports no run-config dimension defaults, detected {defaults!r}; the probe reads them from {ROLES['run_config']['defaults_call']}() of the run_config role")
+    by_field = {str(field): value for field, value in (edits or [])}
+    items = {}
+    for key, path, neutral in CONFIG_DIMENSIONS:
+        found = defaults.get(key) or {}
+        offered = found.get("offered") is True
+        parents = sorted(field for field in by_field if path.startswith(f"{field}."))
+        edited = path in by_field
+        value = by_field[path] if edited else neutral
+        items[key] = {"path": path, "neutral": neutral, "value": value, "source": DIMENSION_SOURCE_CONFIG_SET if edited else DIMENSION_SOURCE_NEUTRAL, "offered": offered, "base_default": found.get("value") if offered else None}
+        if parents:
+            problems[key] = f"R2P_CONFIG_SET edits {parents}, which replaces the section holding {path}; edit {path} itself so the plan can hold the resolved config to the value asked for"
+        elif edited and not offered:
+            problems[key] = f"R2P_CONFIG_SET edits {path}={value!r}, a field the run config of the base at {root} does not offer, so that base flies its inherent neutral behaviour only"
+        elif offered and not edited and found.get("value") != neutral:
+            problems[key] = f"the base at {root} defaults {path} to {found.get('value')!r}, detected against the neutral {neutral!r} the harness pins; ask for that value through R2P_CONFIG_SET='{path}={json.dumps(found.get('value'))}' so the scenario names it, or restore the base default"
+    record = {"items": items, "non_neutral": [key for key in DIMENSION_KEYS if items[key]["value"] != items[key]["neutral"]]}
+    return record, problems
+
+
+def dimension_findings(profile: dict, settings: dict) -> list[Finding]:
+    """We check every CONFIG_DIMENSIONS field the scenario SETTINGS plan against the base defaults the profile shows, one finding each: pass when the base flies the planned value, absent for a field the base lacks while neutral, fail otherwise."""
+    defaults = (profile.get(RUN_CONFIG_DEFAULTS_SECTION) or {}).get("dimensions")
+    edits = settings.get("config_set") or []
+    try:
+        record, problems = resolve_dimensions(defaults, edits, profile.get("base_root"))
+    except ValueError as exc:
+        return [Finding("dimension", "fail", str(exc), f"the {RUN_CONFIG_DEFAULTS_SECTION}.dimensions profile section", "base_probe run_config_defaults")]
+    findings = []
+    for key, entry in record["items"].items():
+        status = "fail" if key in problems else ("pass" if entry["offered"] else "absent")
+        detected = {name: entry[name] for name in ("value", "source", "offered", "base_default")}
+        findings.append(Finding(f"dimension:{key}", status, detected, f"{entry['path']} at the neutral {entry['neutral']!r} or at an R2P_CONFIG_SET edit of that path", problems.get(key) or "base.CONFIG_DIMENSIONS"))
+    return findings
+
+
+def dimension_checks(manifest: dict, dimensions: dict) -> dict:
+    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched, differs, missing for an offered field the manifest lacks, or not_recorded for a field the base does not offer and did not write."""
+    checks = {}
+    for key, entry in dimensions["items"].items():
+        path = (MANIFEST_CONFIG_KEY, *entry["path"].split("."))
+        checks[key] = _condition_verdict(entry["value"], _get_path(manifest or {}, path, _ABSENT), "equal", ".".join(path), entry["offered"] is True)
+    return checks
 
 
 def condition_argv(conditions: dict) -> list[str]:
@@ -1253,15 +1407,17 @@ def _lock_entry_for(path: Path, maps: list[dict]):
     return None
 
 
-def _tokenize(value, replacements):
-    """We apply the token replacements to every string and key of a JSON value."""
+def _tokenize(value, replacements, patterns=()):
+    """We apply the token replacements, then the regular-expression PATTERNS, to every string and key of a JSON value."""
     if isinstance(value, dict):
-        return {_tokenize(key, replacements): _tokenize(item, replacements) for key, item in value.items()}
+        return {_tokenize(key, replacements, patterns): _tokenize(item, replacements, patterns) for key, item in value.items()}
     if isinstance(value, list):
-        return [_tokenize(item, replacements) for item in value]
+        return [_tokenize(item, replacements, patterns) for item in value]
     if isinstance(value, str):
         for old, new in replacements:
             value = value.replace(old, new)
+        for pattern, new in patterns:
+            value = pattern.sub(new, value)
         return value
     return value
 

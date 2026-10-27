@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import contextlib
 import datetime
 import getpass
 import json
 import os
 import re
+import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -22,11 +26,11 @@ PLAN_KNOBS = (
     "R2P_EPISODES", "R2P_MAX_STEPS", "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED",
     "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP", "R2P_SAVE_MODE", "R2P_KEEP_EPISODES",
     "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT",
-    "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_DEVICE", "KIT_PORTABLE_ROOT",
+    "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE", "R2P_DEVICE", "KIT_PORTABLE_ROOT",
     "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_KILL_GRACE_S", "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S", "R2P_LOG_TAIL_LINES",
     "R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S",
-    "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS",
+    "R2P_SKIP_COMPLETED", "R2P_ARM_WORKERS", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
 )
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
@@ -69,6 +73,13 @@ SAMPLER_FILE = "gpu_samples.csv"
 PROBE_FILE = "probe.json"
 PROBE_SAMPLES_FILE = "probe.json.samples.json"
 RUN_SUMMARY_FILE = "run_summary.json"
+# standard section 17: the granted card's ECC state at the start and end of cli run inside the job
+ECC_START_FILE = "ecc_start.json"
+ECC_END_FILE = "ecc_end.json"
+# an earlier cli run's ECC snapshots and run summary, moved aside by the next run of the same attempt
+PREVIOUS_JOBS_DIR = "previous_jobs"
+# the run summary fields the receipt lists for every job that ran the attempt
+JOB_SUMMARY_KEYS = ("slurm_job_id", "workers_requested", "workers_started", "workers_effective", "workers_capturing", "kit_cache_isolation", "arms_accepted", "arms_skipped", "arms_failed", "interrupted", "started_utc", "ended_utc")
 RUN_RECEIPT_FILE = "run_receipt.json"
 VALIDATION_FILE = "validation_report.json"
 EXIT_OK = 0
@@ -108,9 +119,19 @@ DOCTOR_GATED_STEPS = (
     ("dry_validation", "the base validator's verdict on every arm argv"),
     ("identity", "every pinned and composed input hashed at the effective roots"),
 )
-# the arm worker knob and why version one refuses more than one: arms.launcher_argv binds every Kit process to the one R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT pair (agent0.md section 10 names distinct ports as the condition for concurrent arms) and no ladder has measured two arms on the current base code
+# the arm worker knob, the same name arms.ARM_WORKERS_KNOB reads, and the code path that consumes it, recorded in run_summary.json and run_receipt.json
 ARM_WORKERS_KNOB = "R2P_ARM_WORKERS"
-ARM_WORKERS_CONSTRAINT = "arms.launcher_argv gives every arm the same livestream signal and UDP ports from R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT, and no measured ladder of concurrent arms exists on the current base code; per-arm ports in arms.launcher_argv plus a ladder inside an allocation are the prerequisites"
+ARM_WORKERS_CODE_PATH = "cli.cmd_run runs one concurrent.futures.ThreadPoolExecutor thread per worker, worker w running in plan order the arms at plan positions p with p % R2P_ARM_WORKERS == w (arms.worker_assignment), each through arms.run_arm with its own launcher process, arm root, receipt, supervision, session close and stall window; arms.launcher_argv gives livestream worker w the ports R2P_STREAM_SIGNAL_PORT and R2P_STREAM_UDP_PORT plus w times R2P_STREAM_PORT_STRIDE, and viz_kit binds no stream port"
+# the Kit cache clause of the code path, chosen by R2P_KIT_CACHE_ISOLATION and the worker count the run used
+KIT_CACHE_CODE_PATHS = {
+    True: "; cli.cmd_run reserves one Kit cache slot per busy worker (base.kit_cache_slot) before any launcher starts and gives each launch of that worker KIT_PORTABLE_ROOT set to it",
+    False: "; every worker's launcher uses the Kit cache KIT_PORTABLE_ROOT names in the job environment, or the base default, shared by all workers",
+}
+
+
+def workers_code_path(workers: int, isolation: bool) -> str:
+    """We describe the worker code path a run used, with the Kit cache clause its worker count and R2P_KIT_CACHE_ISOLATION select."""
+    return ARM_WORKERS_CODE_PATH + KIT_CACHE_CODE_PATHS[bool(isolation) and workers > 1]
 # identity.json keys whose absolute paths the exports replace with the knob that set them; the Factory root is a team path and stays as written (change plan W10), and validate.BASE_ROOT_TOKEN names the same knob
 BASE_ROOT_TOKEN = "R2P_BASE_ROOT"
 IDENTITY_PATH_TOKENS = (("base_root", BASE_ROOT_TOKEN),)
@@ -133,10 +154,10 @@ _PACKAGE_DIR = Path(__file__).resolve().parent
 # the repository that holds this package: identity describes the code that ran, so no knob may point it elsewhere
 _HARNESS_REPO = _PACKAGE_DIR.parents[2]
 # the plan base block facts the run receipt republishes so G3-09 can tell two bases' attempts apart
-RECEIPT_BASE_KEYS = ("contract_version", "root", "root_source", "tree_sha256", "tree_files", "profile_digest", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins", *pairs.CAPABILITY_KEYS, pairs.CONDITIONS_KEY)
+RECEIPT_BASE_KEYS = ("contract_version", "root", "root_source", "tree_sha256", "tree_files", "profile_digest", "seed_range", "session_close_supported", "storage_dir_name", "optional_pins", *pairs.CAPABILITY_KEYS, pairs.CONDITIONS_KEY, pairs.DIMENSIONS_KEY)
 # README section 7: the pair_manifest columns that name the planned survey mode and condition flags of the plan base block, empty for an orbit rate or period the plan omits
 SURVEY_PLANNED_COLUMN = "survey_mode_planned"
-RECEIPT_DRY_KEYS = ("config_schema", "stream", "capture_enabled", "factory_root_effective", "survey_mode", "inspection_target", "continuous", "u2_handoff", "config_sha256")
+RECEIPT_DRY_KEYS = ("config_schema", "stream", "capture_enabled", "factory_root_effective", "survey_mode", "inspection_target", "continuous", "u2_handoff", pairs.DIMENSIONS_KEY, "config_sha256")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,17 +198,22 @@ def cmd_doctor(args) -> int:
         launch_mode = arms.launch_mode()
     except ValueError as exc:
         _add(findings, LAUNCH_MODE_ITEM, STATUS_FAIL, str(exc), list(arms.LAUNCH_MODES), "R2P_LAUNCH_MODE")
+    settings = None
     try:
         settings = pairs.scenario_settings()
     except ValueError as exc:
         _add(findings, "settings", STATUS_FAIL, str(exc), "scenario knobs the harness accepts", "pairs.scenario_settings")
+    run_knob_source = "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs, arms.check_worker_wait, arms.check_kit_cache_slots"
     try:
-        # plan resolves these before it writes anything, so doctor names the same refusals
+        # plan resolves and checks these before it writes anything, so doctor names the same refusals
         resolved = {"supervision": arms.supervision_knobs(), ARM_WORKERS_KNOB: arm_workers_knob(), **deferred_knobs()}
+        if settings is not None:
+            resolved["worker_wait"] = arms.check_worker_wait(settings, resolved[ARM_WORKERS_KNOB], resolved["supervision"]["stall_window_s"])
+        resolved["kit_cache_slots"] = arms.check_kit_cache_slots(resolved[ARM_WORKERS_KNOB])
     except ValueError as exc:
-        _add(findings, "run_knobs", STATUS_FAIL, str(exc), "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+        _add(findings, "run_knobs", STATUS_FAIL, str(exc), "every supervision, worker, collect and job knob plan resolves and checks", run_knob_source)
     else:
-        _add(findings, "run_knobs", STATUS_PASS, resolved, "every supervision, worker, collect and job knob plan resolves", "arms.supervision_knobs, cli.arm_workers_knob, cli.deferred_knobs")
+        _add(findings, "run_knobs", STATUS_PASS, resolved, "every supervision, worker, collect and job knob plan resolves and checks", run_knob_source)
     run_root = None
     try:
         run_root = pairs.check_run_root(pairs.default_run_root())
@@ -254,10 +280,12 @@ def cmd_plan(args) -> int:
     try:
         # run, collect and job knobs are resolved here through their owning readers so the plan records values, not raw environment strings, and a refused one stops the plan before anything is written
         launch_mode = arms.launch_mode()
-        arms.supervision_knobs()
-        arm_workers_knob()
+        supervision = arms.supervision_knobs()
+        workers = arm_workers_knob()
         deferred_knobs()
         settings = pairs.scenario_settings()
+        arms.check_worker_wait(settings, workers, supervision["stall_window_s"])
+        arms.check_kit_cache_slots(workers)
         run_root = pairs.check_run_root(Path(args.run_root) if args.run_root else pairs.default_run_root())
         attempt_root = run_root / pairs.new_attempt_id()
         if attempt_root.exists():
@@ -301,6 +329,10 @@ def cmd_plan(args) -> int:
     for key, entry in conditions["flags"].items():
         print(f"plan condition {key} value={entry['value']!r} neutral={entry['neutral']!r} flag={entry['flag']} offered={entry['offered']} passed={entry['passed']} argv={entry['argv']} parsed_by_base={((dry.get(pairs.CONDITIONS_KEY) or {}).get('parsed') or {}).get(key, 'not offered')!r}", flush=True)
     print(f"plan condition mission composed_by_base={(dry.get(pairs.CONDITIONS_KEY) or {}).get('mission')} non_neutral={conditions['non_neutral']}", flush=True)
+    dimensions = block[pairs.DIMENSIONS_KEY]
+    for key, entry in dimensions["items"].items():
+        print(f"plan dimension {key} path={entry['path']} planned={entry['value']!r} neutral={entry['neutral']!r} source={entry['source']} offered={entry['offered']} base_default={entry['base_default']!r} resolved_by_dry_validation={(dry.get(pairs.DIMENSIONS_KEY) or {}).get(key)!r}", flush=True)
+    print(f"plan dimensions non_neutral={dimensions['non_neutral']}", flush=True)
     for pair in plan["pairs"]:
         print(f"plan pair index={pair['pair_index']} pair_id={pair['pair_id']} launcher_seed={pair['launcher_seed']} run_ids={[arm['run_id'] for arm in pair['arms']]}", flush=True)
     warned = [finding.item for finding in findings if finding.status != STATUS_PASS]
@@ -310,11 +342,25 @@ def cmd_plan(args) -> int:
 
 
 def cmd_run(args) -> int:
-    """We refuse a drifted base, a changed argv or an unbuildable identity before anything is written, refuse outside an allocation, record identity and job files, then run every arm not yet accepted in plan order."""
+    """We take the plan's argv-shaping knobs, refuse a drifted base, a changed argv or an unbuildable identity before anything is written, refuse outside an allocation, record identity, job and ECC files, then run every arm not yet accepted on its planned worker."""
     loaded = attempt_from(args.attempt, "run")
     if loaded is None:
         return EXIT_REFUSED
     root, plan = loaded
+    from r2p_harness import arms
+    stack = contextlib.ExitStack()
+    try:
+        adopted = stack.enter_context(arms.plan_knobs(plan))
+    except ValueError as exc:
+        print(f"run refuses attempt={root}: {exc}; nothing was written because the plan's knobs are taken before identity.json", flush=True)
+        return EXIT_REFUSED
+    # the environment returns to the caller's values, and every reserved Kit cache slot is released, when the run ends, whatever the outcome
+    with stack:
+        return _run_with_plan_knobs(root, plan, adopted, stack)
+
+
+def _run_with_plan_knobs(root: Path, plan: dict, adopted: dict, stack: contextlib.ExitStack) -> int:
+    """We run the gates, the identity and every arm of cmd_run while the plan's argv-shaping knobs are in force, holding each busy worker's Kit cache slot on STACK."""
     from r2p_harness import arms, identity, slurm
     settings = plan["settings"]
     try:
@@ -324,6 +370,9 @@ def cmd_run(args) -> int:
         return EXIT_REFUSED
     try:
         workers = arm_workers_knob()
+        # the stall window is read at run time, so the serialized wait is held to the window this run supervises with
+        arms.check_worker_wait(settings, workers, arms.supervision_knobs()["stall_window_s"])
+        arms.check_kit_cache_slots(workers)
     except ValueError as exc:
         print(f"run refuses attempt={root}: {exc}; nothing was written because the worker count is validated before identity.json", flush=True)
         return EXIT_REFUSED
@@ -336,7 +385,7 @@ def cmd_run(args) -> int:
         return EXIT_REFUSED
     repo = harness_repo()
     job_id = os.environ.get("SLURM_JOB_ID", "")
-    print(f"run identity job_id={job_id or 'unset'} base_root={base_root.path} source={base_root.source} harness_repo={repo} launch_mode={launch_mode} workers={workers}", flush=True)
+    print(f"run identity job_id={job_id or 'unset'} base_root={base_root.path} source={base_root.source} harness_repo={repo} launch_mode={launch_mode} workers={workers} plan_knobs={ {name: entry['planned'] for name, entry in adopted.items() if entry['planned'] is not None} }", flush=True)
     try:
         document = identity_document(plan, job_id, launch_mode, base_root, profile, repo, _requested_factory_root(specs))
     except IDENTITY_REFUSALS as exc:
@@ -354,51 +403,207 @@ def cmd_run(args) -> int:
         return EXIT_REFUSED
     job = slurm.job_identity()
     export.atomic_write_json(root / JOB_DIR / JOB_IDENTITY_FILE, job)
+    try:
+        arms.check_worker_budget(workers, job.get("budget_mib"))
+    except ValueError as exc:
+        print(f"run refuses attempt={root}: {exc}; {root / JOB_DIR / JOB_IDENTITY_FILE} records the grant and no arm launched", flush=True)
+        return EXIT_REFUSED
     skip_completed = knob_bool("R2P_SKIP_COMPLETED", True)
+    assignment = arms.worker_assignment(plan, workers)
     total = sum(len(pair["arms"]) for pair in plan["pairs"])
-    index = accepted = skipped = failed = 0
-    started_utc = utc_now()
-    print(f"run start attempt={root} arms={total} skip_completed={skip_completed} launch_mode={launch_mode} workers_requested={workers} workers_constraint={ARM_WORKERS_CONSTRAINT!r}", flush=True)
+    pending = {index: [] for index in assignment}
+    skipped = 0
+    position = 0
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
-            index += 1
-            arm_root = Path(arm["arm_root"])
-            existing = load_receipt_if_present(arms, arm_root)
+            position += 1
+            existing = load_receipt_if_present(arms, Path(arm["arm_root"]))
             if skip_completed and existing is not None and existing.get("accepted") is True:
                 skipped += 1
-                accepted += 1
-                print(f"run arm {index}/{total} pair_id={pair['pair_id']} arm={arm['arm']} skipped: accepted receipt at {arm_root / RECEIPT_FILE} and R2P_SKIP_COMPLETED is on", flush=True)
+                print(f"run arm {position}/{total} pair_id={pair['pair_id']} arm={arm['arm']} skipped: accepted receipt at {Path(arm['arm_root']) / RECEIPT_FILE} and R2P_SKIP_COMPLETED is on", flush=True)
                 continue
-            print(f"run arm {index}/{total} start pair_id={pair['pair_id']} arm={arm['arm']} run_id={arm['run_id']} launcher_seed={pair['launcher_seed']} arm_root={arm_root}", flush=True)
+            pending[arms.arm_worker_index(plan, arm["run_id"], workers)].append((position, pair, arm))
+    started_workers = sum(1 for items in pending.values() if items)
+    busy = [index for index, items in pending.items() if items]
+    isolation = arms.kit_cache_isolation()
+    worker_slots: dict[int, str] = {}
+    if workers > 1 and isolation:
+        try:
+            # every busy worker's slot is reserved here, before any launcher starts, so a slot shortage refuses the run instead of ending another worker's live arm
+            for index in busy:
+                worker_slots[index] = str(stack.enter_context(base.kit_cache_slot(f"worker={index}/{workers}")))
+        except (RuntimeError, OSError) as exc:
+            print(f"run refuses attempt={root}: the Kit cache slots of busy workers {busy} could not all be reserved: {type(exc).__name__}: {exc}; no arm launched and job/ holds no snapshot of this run", flush=True)
+            return EXIT_REFUSED
+    retire_job_files(root, job_id)
+    ecc_start = {"job_id": job_id, "phase": "start", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
+    export.atomic_write_json(root / JOB_DIR / ECC_START_FILE, ecc_start)
+    ecc_refusal = slurm.ecc_snapshot_problems(ecc_start, f"job {job_id}")
+    if ecc_refusal:
+        for problem in ecc_refusal:
+            print(f"run ecc problem: {problem}", flush=True)
+        print(f"run refuses attempt={root}: the card's ECC state at job start rules it out; for the administrator: card={ecc_start.get('uuid') or job.get('gpu_uuid')} job_id={job_id} mode={ecc_start.get('mode')} corrected={ecc_start.get('corrected_volatile')} uncorrected={ecc_start.get('uncorrected_volatile')} remapped_uncorrectable={ecc_start.get('remapped_uncorrectable')} remapped_pending={ecc_start.get('remapped_pending')} remapped_failure={ecc_start.get('remapped_failure')} error={ecc_start.get('error')!r}; {root / JOB_DIR / ECC_START_FILE} records it and no arm launched", flush=True)
+        return EXIT_REFUSED
+    code_path = workers_code_path(workers, isolation)
+    started_utc = utc_now()
+    print(f"run start attempt={root} arms={total} to_run={sum(len(items) for items in pending.values())} skipped={skipped} skip_completed={skip_completed} launch_mode={launch_mode} workers_requested={workers} workers_started={started_workers} assignment={ {index: len(items) for index, items in pending.items()} } kit_cache_isolation={isolation} worker_slots={worker_slots} code_path={code_path!r}", flush=True)
+    outcomes: list[bool] = []
+    # set once the run is interrupted, so every worker ends its live launcher and starts no further arm
+    stop = threading.Event()
+
+    def _worker(index: int) -> None:
+        """We run worker INDEX's arms in plan order inside the Kit cache slot reserved for it, recording every outcome and carrying on after a refused or failed arm until the run is interrupted."""
+        if index in worker_slots:
+            arms.WORKER_ENV[index] = {base.KIT_CACHE_ENV: worker_slots[index]}
+        try:
+            _worker_arms(index)
+        finally:
+            arms.WORKER_ENV.pop(index, None)
+
+    def _worker_arms(index: int) -> None:
+        """We run worker INDEX's arms in plan order."""
+        for position, pair, arm in pending[index]:
+            if stop.is_set():
+                print(f"run arm {position}/{total} worker={index} pair_id={pair['pair_id']} arm={arm['arm']} not started: the run was interrupted", flush=True)
+                continue
+            print(f"run arm {position}/{total} start worker={index}/{workers} pair_id={pair['pair_id']} arm={arm['arm']} run_id={arm['run_id']} launcher_seed={pair['launcher_seed']} arm_root={arm['arm_root']}", flush=True)
             try:
-                receipt = arms.run_arm(plan, pair, arm, settings)
+                receipt = arms.run_arm(plan, pair, arm, settings, stop)
             except Exception as exc:
-                failed += 1
-                print(f"run arm {index}/{total} pair_id={pair['pair_id']} arm={arm['arm']} raised {type(exc).__name__}: {exc}; continuing with the next arm so the receipt records every outcome", flush=True)
+                outcomes.append(False)
+                print(f"run arm {position}/{total} worker={index} pair_id={pair['pair_id']} arm={arm['arm']} raised {type(exc).__name__}: {exc}; continuing with the worker's next arm so the receipt records every outcome", flush=True)
                 continue
+            except BaseException:
+                # an interruption (ArmInterrupted in a worker thread, KeyboardInterrupt on the main thread) leaves a rejecting receipt from run_arm for an arm whose launcher had started, and no receipt for an arm stopped before its launch, so the arm counts as failed while it ends this worker
+                outcomes.append(False)
+                raise
             ok = receipt.get("accepted") is True
-            accepted += int(ok)
-            failed += int(not ok)
-            print(f"run arm {index}/{total} finish pair_id={pair['pair_id']} arm={arm['arm']} accepted={ok} wall_s={receipt.get('wall_s')} exit_status={receipt.get('exit_status')} lifecycle={receipt.get('lifecycle')} reasons={receipt.get('reasons')}", flush=True)
+            outcomes.append(ok)
+            print(f"run arm {position}/{total} finish worker={index} pair_id={pair['pair_id']} arm={arm['arm']} accepted={ok} wall_s={receipt.get('wall_s')} exit_status={receipt.get('exit_status')} lifecycle={receipt.get('lifecycle')} reasons={receipt.get('reasons')}", flush=True)
+
+    interrupted = None
+    try:
+        _fly_workers(busy, _worker, stop, arms.supervision_knobs()["poll_s"])
+    except BaseException as exc:
+        # Python delivers SIGINT to the main thread only, so the workers learn of it through STOP and end their own launchers
+        interrupted = exc
+        print(f"run interrupted attempt={root} by {type(exc).__name__}: {exc}; every worker has ended its live launcher with a rejecting receipt, an arm stopped before its launch has no receipt and its run directory was never created, now recording the end ECC snapshot and the run summary", flush=True)
+    ecc_end = {"job_id": job_id, "phase": "end", **slurm.ecc_snapshot(job.get("gpu_uuid"))}
+    export.atomic_write_json(root / JOB_DIR / ECC_END_FILE, ecc_end)
+    ecc_problems = slurm.ecc_problems(ecc_start, ecc_end, f"job {job_id}")
+    for problem in ecc_problems:
+        print(f"run ecc problem: {problem}", flush=True)
+    accepted = skipped + sum(1 for ok in outcomes if ok)
+    failed = sum(1 for ok in outcomes if not ok)
     effective = concurrent_arms_from_receipts(plan, arms, job_id)
+    # the receipts overlap while launchers start or close, so the capture windows show how many arms flew at once
+    capturing = concurrent_captures_from_frames(plan, arms, job_id)
     summary = {
         "schema_version": schema.SCHEMA_VERSION,
         "attempt_id": plan["attempt_id"],
         "slurm_job_id": job_id,
         "launch_mode": launch_mode,
         "workers_requested": workers,
+        "workers_started": started_workers,
         "workers_effective": effective,
-        "workers_constraint": ARM_WORKERS_CONSTRAINT,
+        "workers_capturing": capturing,
+        "workers_code_path": code_path,
+        "kit_cache_isolation": isolation,
+        "worker_kit_cache_slots": {str(index): slot for index, slot in worker_slots.items()},
+        "worker_assignment": {str(index): run_ids for index, run_ids in assignment.items()},
+        "plan_knobs": {name: entry["planned"] for name, entry in adopted.items()},
+        "ecc": {"start": ecc_start, "end": ecc_end, "problems": ecc_problems, "counts": slurm.ecc_counts(ecc_start, ecc_end)},
         "arms_total": total,
         "arms_accepted": accepted,
         "arms_skipped": skipped,
         "arms_failed": failed,
+        "interrupted": None if interrupted is None else f"{type(interrupted).__name__}: {interrupted}",
         "started_utc": started_utc,
         "ended_utc": utc_now(),
     }
     export.atomic_write_json(root / JOB_DIR / RUN_SUMMARY_FILE, summary)
-    print(f"run done attempt={root} arms={total} accepted={accepted} skipped={skipped} failed={failed} workers_requested={workers} workers_effective={effective} summary={root / JOB_DIR / RUN_SUMMARY_FILE}", flush=True)
-    return EXIT_OK if failed == 0 else EXIT_ARM_FAILED
+    print(f"run done attempt={root} arms={total} accepted={accepted} skipped={skipped} failed={failed} workers_requested={workers} workers_started={started_workers} workers_effective={effective} workers_capturing={capturing} ecc_clean={not ecc_problems} interrupted={summary['interrupted']} summary={root / JOB_DIR / RUN_SUMMARY_FILE}", flush=True)
+    if interrupted is not None:
+        raise interrupted
+    return EXIT_OK if failed == 0 and not ecc_problems else EXIT_ARM_FAILED
+
+
+def retire_job_files(root: Path, job_id: str) -> list[Path]:
+    """We move the ECC snapshots, run summary and accounting rows an earlier cli run of this attempt left under job/ into job/previous_jobs/<job>_<utc>/, so this run's start snapshot is never paired with another run's end snapshot or summary."""
+    # sacct.json is written by cli receipt after a job ends, so it holds the accounting of the earlier job; left in place, the in-job collect of this run would judge that job's states (resume of 2026-10-26, job 26575)
+    names = (ECC_START_FILE, ECC_END_FILE, RUN_SUMMARY_FILE, SACCT_FILE)
+    present = [root / JOB_DIR / name for name in names if (root / JOB_DIR / name).is_file()]
+    if not present:
+        return []
+    previous = None
+    for path in present:
+        doc = read_json_if_present(path)
+        if isinstance(doc, dict):
+            previous = doc.get("job_id") or doc.get("slurm_job_id") or previous
+    target = root / JOB_DIR / PREVIOUS_JOBS_DIR / f"{previous or 'unknown'}_{utc_now().replace(':', '').replace('-', '')}"
+    target.mkdir(parents=True, exist_ok=False)
+    moved = []
+    for path in present:
+        destination = target / path.name
+        os.replace(path, destination)
+        moved.append(destination)
+    print(f"retire_job_files attempt={root} job_id={job_id or 'unset'} previous_job={previous} moved={[path.name for path in moved]} to={target}", flush=True)
+    return moved
+
+
+def _fly_workers(busy: list, worker, stop: threading.Event, poll_s: float) -> None:
+    """We run the busy workers, one on the main thread or each on its own thread, and on any interruption set STOP and wait until every worker has ended its launcher before re-raising."""
+    if len(busy) <= 1:
+        try:
+            for index in busy:
+                worker(index)
+        except BaseException:
+            stop.set()
+            raise
+        return
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(busy), thread_name_prefix="r2p_arm_worker")
+    # print writes its text and its newline separately, so concurrent workers' lines would otherwise share a line (job 26433's console)
+    with contextlib.redirect_stdout(LineAtomicStream(sys.stdout)):
+        futures = [pool.submit(worker, index) for index in busy]
+        try:
+            waiting = set(futures)
+            # the main thread waits in bounded slices so a SIGINT reaches it between them instead of inside an uninterruptible join
+            while waiting:
+                done, waiting = concurrent.futures.wait(waiting, timeout=poll_s, return_when=concurrent.futures.FIRST_EXCEPTION)
+                for future in done:
+                    future.result()
+        except BaseException:
+            stop.set()
+            print(f"run stopping workers={len(busy)}: each ends its live launcher within one poll window of {poll_s} s plus the kill grace, then starts no further arm", flush=True)
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
+
+
+class LineAtomicStream:
+    """We hold each thread's partial line until its newline and write whole lines under one lock, so lines printed by concurrent workers never share a line."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._lock = threading.Lock()
+        self._local = threading.local()
+
+    def write(self, text: str) -> int:
+        """We buffer TEXT per thread and write every completed line at once."""
+        *lines, rest = (getattr(self._local, "pending", "") + text).split("\n")
+        self._local.pending = rest
+        if lines:
+            with self._lock:
+                self._stream.write("".join(line + "\n" for line in lines))
+        return len(text)
+
+    def flush(self) -> None:
+        """We flush the underlying stream; a partial line stays with its thread until its newline."""
+        with self._lock:
+            self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
 
 
 def cmd_collect(args) -> int:
@@ -687,7 +892,7 @@ def doctor_profile_findings(profile: dict, settings, launch_mode, findings: list
 def settings_profile_items(profile: dict) -> set[str]:
     """We name the base.check_profile items that read the scenario settings for PROFILE: PROFILE_SETTINGS_ITEMS, one range per base.RANGE_SETTINGS key and the parser-choice flag of each single settings key in base.LAUNCH_FLAGS."""
     flags = profile.get("flags") or {}
-    items = set(PROFILE_SETTINGS_ITEMS) | {f"range:{key}" for key in base.RANGE_SETTINGS} | {base.SURVEY_MODE_FIELD} | {f"condition:{key}" for key in base.CONDITION_KEYS}
+    items = set(PROFILE_SETTINGS_ITEMS) | {f"range:{key}" for key in base.RANGE_SETTINGS} | {base.SURVEY_MODE_FIELD} | {f"condition:{key}" for key in base.CONDITION_KEYS} | {f"dimension:{key}" for key in base.DIMENSION_KEYS}
     for source, flag in base.LAUNCH_FLAGS:
         if len(source.split()) == 1 and not source.startswith(HARNESS_SOURCE_PREFIX) and (flags.get(flag) or {}).get("choices"):
             items.add(f"flag:{flag}")
@@ -925,13 +1130,9 @@ def identity_document(plan: dict, job_id: str, launch_mode: str, base_root, prof
 
 
 def arm_workers_knob() -> int:
-    """We read the arm worker count knob and refuse, for the caller to report in one line, a count below one or above the one worker version one supports, naming the constraint."""
-    workers = knob_int(ARM_WORKERS_KNOB, 1)
-    if workers < 1:
-        raise ValueError(f"{ARM_WORKERS_KNOB}={workers}: configured {workers} workers, at least 1 required")
-    if workers > 1:
-        raise ValueError(f"{ARM_WORKERS_KNOB}={workers}: configured {workers} workers, supported 1 in version one; {ARM_WORKERS_CONSTRAINT}")
-    return workers
+    """We read the arm worker count through arms.arm_workers, refusing, for the caller to report in one line, a count below one."""
+    from r2p_harness import arms
+    return arms.arm_workers()
 
 
 def divergence_tolerance() -> float:
@@ -941,6 +1142,7 @@ def divergence_tolerance() -> float:
 
 def deferred_knobs() -> dict:
     """We read every plan knob whose reader runs only in run, collect or the job script, with that reader's inline default, so plan records the value the later step applies when the environment leaves it unset and refuses a malformed one before anything is written."""
+    from r2p_harness import arms
     return {
         "R2P_DIVERGENCE_TOLERANCE": divergence_tolerance(),
         "R2P_REPLAY_SOURCE_ARM": replay_source_arm(),
@@ -954,6 +1156,11 @@ def deferred_knobs() -> dict:
         # sbatch/r2p_pairs.sbatch passes these to jwst-gpu-preflight probe, whose --seconds and --warmup-s take floats
         "R2P_PROBE_SECONDS": knob_float("R2P_PROBE_SECONDS", 300.0),
         "R2P_PROBE_WARMUP_S": knob_float("R2P_PROBE_WARMUP_S", 60.0),
+        # cmd_run holds the worker count at this per-arm peak to the grant's budget
+        "R2P_ARM_PEAK_MIB": arms.arm_peak_mib(),
+        # cmd_run's workers reserve their Kit cache slots under this root, at most this many at once
+        "R2P_KIT_CACHE_ROOT": str(base.kit_cache_root()),
+        "R2P_KIT_CACHE_SLOTS": base.kit_cache_slots(),
     }
 
 
@@ -1087,9 +1294,68 @@ def concurrent_arms_from_receipts(plan: dict, arms, job_id) -> int:
     return peak
 
 
+def concurrent_captures_from_frames(plan: dict, arms, job_id):
+    """We count the most arms of JOB_ID whose capture windows, from the first to the last captured_at of their own frames.jsonl, overlap, the workers that flew at once; an arm that was not accepted and left no stamped frames is left out by name, and the count is None only when an accepted arm's frames carry no stamp or no arm has any."""
+    from r2p_harness import records
+    windows, skipped = [], []
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            receipt = load_receipt_if_present(arms, Path(arm["arm_root"]))
+            if receipt is None or str(receipt.get("slurm_job_id", "")) != str(job_id):
+                continue
+            accepted = receipt.get("accepted") is True
+            frames = None
+            try:
+                frames = base.output_map(Path(arm["arm_root"]) / arms.RUN_DIR / arm["run_id"] / arms.METRICS_DIR)["frames"]
+                stamps = [row.get(records.CAPTURED_AT_KEY) for row in (records.read_jsonl(frames) if frames is not None and Path(frames).is_file() else [])]
+                if not stamps or not all(stamps):
+                    if not accepted:
+                        # a launcher that failed before its first capture says nothing about the other arms' overlap
+                        skipped.append(arm["run_id"])
+                        continue
+                    print(f"concurrent_captures arm={arm['run_id']} frames={frames} stamps={len(stamps)}: an accepted arm without a capture stamp on every frame, so the capture overlap is unknown", flush=True)
+                    return None
+                moments = sorted(datetime.datetime.fromisoformat(str(stamp)) for stamp in stamps)
+            except (OSError, ValueError) as exc:
+                if not accepted:
+                    skipped.append(arm["run_id"])
+                    continue
+                # an accepted arm whose frames cannot be read makes the overlap unknown without costing the run summary
+                print(f"concurrent_captures arm={arm['run_id']} frames={frames} unreadable: {type(exc).__name__}: {exc}; the capture overlap is unknown", flush=True)
+                return None
+            windows.append((moments[0], moments[-1], arm["run_id"]))
+    if not windows and skipped:
+        print(f"concurrent_captures job_id={job_id} no arm has stamped frames; rejected arms without frames {skipped}", flush=True)
+        return None
+    peak = max((sum(1 for other_start, other_end, _ in windows if other_start <= start <= other_end) for start, _end, _run in windows), default=0)
+    print(f"concurrent_captures job_id={job_id} windows={[(run_id, start.isoformat(), end.isoformat()) for start, end, run_id in windows]} rejected_without_frames={skipped} peak={peak}", flush=True)
+    return peak
+
+
 def read_run_summary(root: Path):
     """We read job/run_summary.json written by run, or None when run never finished its loop."""
     return read_json_if_present(root / JOB_DIR / RUN_SUMMARY_FILE)
+
+
+def flew_accepted_arms(summary: dict) -> bool:
+    """We say whether one run summary's job flew at least one arm it accepted, as opposed to skipping accepted arms or rejecting every arm it flew."""
+    accepted, skipped = summary.get("arms_accepted"), summary.get("arms_skipped")
+    return isinstance(accepted, int) and isinstance(skipped, int) and accepted - skipped > 0
+
+
+def job_summaries(root: Path) -> list[dict]:
+    """We list the run summaries of every cli run of the attempt, the earlier ones moved to previous_jobs/ first, then the latest."""
+    found = []
+    previous = root / JOB_DIR / PREVIOUS_JOBS_DIR
+    if previous.is_dir():
+        for folder in sorted(path for path in previous.iterdir() if path.is_dir()):
+            doc = read_json_if_present(folder / RUN_SUMMARY_FILE)
+            if isinstance(doc, dict):
+                found.append(doc)
+    latest = read_run_summary(root)
+    if isinstance(latest, dict):
+        found.append(latest)
+    return found
 
 
 def replay_source_arm() -> str:
@@ -1376,6 +1642,8 @@ def pair_manifest_row(plan: dict, pair: dict, arm: dict, identity_doc: dict, rec
     conditions = block[pairs.CONDITIONS_KEY]
     row[SURVEY_PLANNED_COLUMN] = conditions[base.SURVEY_MODE_FIELD]["value"]
     row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in conditions["flags"].items()})
+    # the version 1.3 columns name the run-config dimension values the plan pinned, which verify_arm and inputs_pinned hold to each arm's manifest
+    row.update({key: "" if entry["value"] is None else entry["value"] for key, entry in block[pairs.DIMENSIONS_KEY]["items"].items()})
     expected = schema.columns("pair_manifest")
     unknown = sorted(set(row) - set(expected))
     missing = [column for column in expected if column not in row]
@@ -1418,6 +1686,7 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
                 rss_sources[str(arm_job_id)] = rss_steps
             control = receipt_dict.get("control_ownership")
             session_close = receipt_dict.get("session_close") if isinstance(receipt_dict.get("session_close"), dict) else {}
+            arm_ecc = receipt_dict.get("ecc") if isinstance(receipt_dict.get("ecc"), dict) else None
             entries.append({
                 "pair_id": pair["pair_id"],
                 "arm": arm["arm"],
@@ -1433,6 +1702,8 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
                 "gpu_peak_process_mib": process_peak_mib(gpu_summary, receipt_dict.get("pid")),
                 "pid": receipt_dict.get("pid"),
                 "slurm_job_id": arm_job_id,
+                "worker_index": receipt_dict.get("worker_index"),
+                "ecc": None if arm_ecc is None else {"counts": arm_ecc.get("counts"), "problems": arm_ecc.get("problems")},
                 "accepted": receipt is not None and receipt_dict.get("accepted") is True,
                 "reasons": [public_value(str(reason), root, tokens) for reason in receipt_dict.get("reasons", [])] if receipt is not None else [f"no {RECEIPT_FILE} under {relative_to_root(arm_root, root)}"],
                 "receipt_path": relative_to_root(arm_root / RECEIPT_FILE, root) if receipt is not None else None,
@@ -1440,6 +1711,30 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
     any_ran = any(entry["pid"] is not None or entry["wall_s"] is not None for entry in entries)
     workers_requested = run_summary.get("workers_requested") if isinstance(run_summary, dict) else None
     workers_effective = run_summary.get("workers_effective") if isinstance(run_summary, dict) else (concurrent_arms_from_receipts(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
+    # a run summary written before version 1.3 counted capture overlap carries no workers_capturing, so the receipt counts it from the frames as it counts workers_effective without a summary
+    workers_capturing = run_summary["workers_capturing"] if isinstance(run_summary, dict) and "workers_capturing" in run_summary else (concurrent_captures_from_frames(plan, arms, first_present(job_identity, JOB_ID_KEYS)) if any_ran else 0)
+    summaries = job_summaries(root)
+    # an attempt resumed in later jobs keeps every earlier run's summary under previous_jobs/; its concurrency is the most measured by a job that flew an arm still accepted, the latest job counted from its receipts when it wrote no summary
+    flying = [summary for summary in summaries if flew_accepted_arms(summary)]
+    latest_counts = {"workers_effective": workers_effective, "workers_capturing": workers_capturing} if not isinstance(run_summary, dict) else {}
+    for key in ("workers_effective", "workers_capturing"):
+        measured = [summary.get(key) for summary in flying if isinstance(summary.get(key), int)]
+        if isinstance(latest_counts.get(key), int):
+            measured.append(latest_counts[key])
+        if measured:
+            if key == "workers_effective":
+                workers_effective = max(measured)
+            else:
+                workers_capturing = max(measured)
+    newest = summaries[-1] if summaries else None
+    from r2p_harness import validate
+    job_ecc = {phase: read_json_if_present(root / JOB_DIR / name) for phase, name in (("start", ECC_START_FILE), ("end", ECC_END_FILE))}
+    ecc_block = {
+        "job": {"start": job_ecc["start"], "end": job_ecc["end"], "counts": slurm.ecc_counts(job_ecc["start"], job_ecc["end"]), "problems": slurm.ecc_problems(job_ecc["start"], job_ecc["end"], "job")},
+        "arms_clean": sum(1 for entry in entries if entry["ecc"] is not None and not entry["ecc"]["problems"]),
+        "arms_without_snapshots": [entry["run_id"] for entry in entries if entry["ecc"] is None],
+        "problems": validate.ecc_attempt_problems(root, plan),
+    }
     block = plan[pairs.BASE_KEY]
     base_summary = {key: block[key] for key in RECEIPT_BASE_KEYS}
     base_summary[pairs.DRY_VALIDATION_KEY] = {key: block[pairs.DRY_VALIDATION_KEY][key] for key in RECEIPT_DRY_KEYS}
@@ -1451,8 +1746,14 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
         "job_identity": public_value(job_identity, root, tokens),
         "sacct_rows": public_value(sacct_rows, root, tokens),
         "workers_requested": workers_requested,
+        "job_summaries": [{key: summary.get(key) for key in JOB_SUMMARY_KEYS} for summary in summaries],
         "workers_effective": workers_effective,
-        "workers_constraint": ARM_WORKERS_CONSTRAINT,
+        "workers_capturing": workers_capturing,
+        "workers_code_path": newest.get("workers_code_path", ARM_WORKERS_CODE_PATH) if isinstance(newest, dict) else ARM_WORKERS_CODE_PATH,
+        "kit_cache_isolation": newest.get("kit_cache_isolation") if isinstance(newest, dict) else None,
+        # the slot folder names only, since the slots live under the member's private home
+        "worker_kit_cache_slots": {index: Path(slot).name for index, slot in (newest.get("worker_kit_cache_slots") or {}).items()} if isinstance(newest, dict) else None,
+        "ecc": public_value(ecc_block, root, tokens),
         "run_summary_path": relative_to_root(root / JOB_DIR / RUN_SUMMARY_FILE, root) if run_summary is not None else None,
         "arms": entries,
         "max_rss_source": f"sacct {SACCT_MAX_RSS_COLUMN} is reported per step, so each arm carries the peak over the step rows of the job that ran it, an upper bound shared by every arm of that job; steps {rss_sources}" if rss_sources else f"no sacct step row with a {SACCT_MAX_RSS_COLUMN} value for the arms' job ids; receipt fills it after the job ended",
@@ -1467,7 +1768,7 @@ def build_run_receipt(root: Path, plan: dict, identity_doc: dict, job_identity: 
         "path_tokens_source": f"{IDENTITY_FILE} in the attempt root resolves every token to the path the attempt used",
     }
     schema.validate_document("run_receipt", document)
-    print(f"run_receipt attempt_id={plan['attempt_id']} arms={len(entries)} accepted={sum(1 for e in entries if e['accepted'])} lifecycles={[e['lifecycle'] for e in entries]} sacct_rows={len(sacct_rows)} max_rss_kib={[e['max_rss_kib'] for e in entries]} workers_requested={workers_requested} workers_effective={workers_effective} gpu_summary={'present' if gpu_summary is not None else 'absent'} probe={document['probe_path']} sampler={document['sampler_path']} base_root_source={block['root_source']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
+    print(f"run_receipt attempt_id={plan['attempt_id']} arms={len(entries)} accepted={sum(1 for e in entries if e['accepted'])} lifecycles={[e['lifecycle'] for e in entries]} sacct_rows={len(sacct_rows)} max_rss_kib={[e['max_rss_kib'] for e in entries]} workers_requested={workers_requested} workers_effective={workers_effective} ecc_problems={len(ecc_block['problems'])} gpu_summary={'present' if gpu_summary is not None else 'absent'} probe={document['probe_path']} sampler={document['sampler_path']} base_root_source={block['root_source']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
     return document
 
 

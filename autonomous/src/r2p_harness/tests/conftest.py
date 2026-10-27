@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import shutil
 import sys
 import uuid
@@ -16,7 +17,7 @@ SRC = Path(__file__).resolve().parents[2]
 if SRC.as_posix() not in sys.path:
     sys.path.insert(0, SRC.as_posix())
 
-from r2p_harness import base  # noqa: E402  the shared base-root resolver behind the base fixtures
+from r2p_harness import base, identity  # noqa: E402  the shared base-root resolver behind the base fixtures and the Factory pin names
 from r2p_harness.knobs import knob_bool, knob_str  # noqa: E402  the test knobs of change plan section 8, refused when unparseable
 
 PROBE_ROOT = Path(os.environ.get("R2P_TEST_PROBE_ROOT") or f"/data/scratch/{getpass.getuser()}/jwst_output/g3_08_probe")
@@ -33,6 +34,28 @@ V11_PROBE_ROUTES = ("livestream", "headless_cameras")
 # the base the v1.1 probes and proof flew, the in-tree base of the member's GitTemu clone, built from HOME at run time so no account name is written here
 V11_BASE_ROOT_DEFAULT = Path.home() / "jwst_inspect_gittemu" / "autonomous" / "src" / "jwst_code"
 V11_PROBE_ARM = "rasterized"
+# the version 1.2 livestream probe on GitLab main 409842c (Slurm job 26417), whose arms the in-tree base of this head recorded, built from USER at run time so no account name is written here
+V13_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T052032Z_0b341d56")
+# O interface/dashboard/dashboard_config.py:308: the GitLab base e62cbf7 loads its Factory from Group 2's live source, which Group 2 republished on 2026-10-25
+OLD_BASE_FACTORY_ROOT = Path("/data/groups/benchmark/source/src/generation")
+# the first version 1.3 attempt with two arm workers on viz_kit (Slurm job 26431, one 600-step pair on 12 slices), built from USER at run time
+V13_WORKERS_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_WORKERS_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T062254Z_7f775cd9")
+# the second two-worker attempt (Slurm job 26433, one 2400-step pair on 12 slices), whose arms captured at once
+V13_CONCURRENT_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_CONCURRENT_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T070042Z_e2aa36ca")
+# the two-worker attempt whose workers each held their own Kit cache slot (Slurm job 26469, one 600-step pair on 8 slices, warm slots)
+V13_ISOLATED_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_ISOLATED_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T074422Z_b8b0d1db")
+# the ladder attempt whose job 26524 the workstation's reboot of 2026-10-26 ended after one accepted arm, leaving job/ecc_start.json without an end snapshot
+V13_REBOOT_ATTEMPT = Path(os.environ.get("R2P_TEST_V13_REBOOT_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_ladder/r2p_20261026T134818Z_9b61099f")
+# the attempts cli run was interrupted in with SIGINT mid-flight, with two workers and with one, each holding the run's own log under interrupt_probe/
+V13_INTERRUPT_ATTEMPTS = {
+    "workers2": Path(os.environ.get("R2P_TEST_V13_INTERRUPT2_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T071109Z_61027c01"),
+    "workers1": Path(os.environ.get("R2P_TEST_V13_INTERRUPT1_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T071111Z_e4ea1717"),
+}
+# the Group 2 Factory files each base pins by hash, as (identity record name, path under the Factory root, capture pin attribute)
+FACTORY_PINNED_FILES = (
+    (identity.RECORD_FACTORY_REPLICATOR, identity.FACTORY_REPLICATOR, identity.FACTORY_PIN),
+    (identity.RECORD_FACTORY_LABELS, identity.FACTORY_LABELS, identity.LABELS_PIN),
+)
 
 
 def _require(path: Path) -> Path:
@@ -137,6 +160,69 @@ def v1_arm_roots() -> dict:
     if len(pair_dirs) != 1:
         pytest.fail(f"v1 attempt {V1_ATTEMPT} holds {len(pair_dirs)} pairs, expected 1: {[path.name for path in pair_dirs]}")
     return {arm: _require(pair_dirs[0] / arm) for arm in ("rasterized", "path_traced")}
+
+
+@pytest.fixture(scope="session")
+def v13_arm_roots() -> dict:
+    """We point at the two arm roots of the job 26417 attempt, the single pair the in-tree base of this head flew through the livestream launch."""
+    pairs_dir = _require(V13_ATTEMPT / "pairs")
+    pair_dirs = sorted(path for path in pairs_dir.iterdir() if path.is_dir())
+    if len(pair_dirs) != 1:
+        pytest.fail(f"job 26417 attempt {V13_ATTEMPT} holds {len(pair_dirs)} pairs, expected 1: {[path.name for path in pair_dirs]}")
+    return {arm: _require(pair_dirs[0] / arm) for arm in ("rasterized", "path_traced")}
+
+
+@pytest.fixture(scope="session")
+def v13_workers_attempt() -> Path:
+    """We point at the two-worker attempt of Slurm job 26431, whose receipts, ECC snapshots, sampler and exports version 1.3 wrote."""
+    return _require(V13_WORKERS_ATTEMPT / "plan.json").parent
+
+
+@pytest.fixture(scope="session")
+def v13_concurrent_attempt() -> Path:
+    """We point at the two-worker attempt of Slurm job 26433, collected and receipted with the ten checks."""
+    return _require(V13_CONCURRENT_ATTEMPT / "exports" / "validation_report.json").parents[1]
+
+
+@pytest.fixture(scope="session")
+def v13_isolated_attempt() -> Path:
+    """We point at the two-worker attempt of Slurm job 26469, whose arms flew on their own Kit cache slots."""
+    return _require(V13_ISOLATED_ATTEMPT / "plan.json").parent
+
+
+@pytest.fixture(scope="session")
+def v13_reboot_attempt() -> Path:
+    """We point at the attempt of Slurm job 26524, which the reboot ended after one accepted arm with only a start snapshot written."""
+    return _require(V13_REBOOT_ATTEMPT / "job" / "ecc_start.json").parents[1]
+
+
+@pytest.fixture(scope="session")
+def v13_interrupt_attempts() -> dict:
+    """We point at the two attempts whose cli run was interrupted mid-flight, each with its run summary."""
+    return {name: _require(root / "job" / "run_summary.json").parents[1] for name, root in V13_INTERRUPT_ATTEMPTS.items()}
+
+
+@pytest.fixture(scope="session")
+def old_base_factory_root() -> Path:
+    """We name the Factory root the GitLab base loads, Group 2's live source."""
+    return OLD_BASE_FACTORY_ROOT
+
+
+@pytest.fixture(scope="session")
+def factory_pin_drift():
+    """We return a function naming every Group 2 Factory record whose live bytes under a Factory root differ from the pin a probed profile reports, hashed here apart from identity.input_identity, so a base reading Group 2's live source names the republish of 2026-10-25 instead of passing."""
+    def drift(profile: dict, factory_root) -> list[str]:
+        """We list the record names of the pinned Factory files whose sha256 under FACTORY_ROOT differs from PROFILE's capture pins."""
+        pins = profile["capture_pins"]
+        names = []
+        for record, relative, pin in FACTORY_PINNED_FILES:
+            path = Path(factory_root) / relative
+            detected = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+            if detected != pins[pin]:
+                names.append(record)
+        print(f"factory_pin_drift factory_root={factory_root} drifted={names}", flush=True)
+        return names
+    return drift
 
 
 @pytest.fixture(scope="session")
