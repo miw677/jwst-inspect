@@ -28,6 +28,7 @@ from autonomous.environment.parameter_settings import (
 from interface.policy_registry import DEFAULT_POLICY, POLICIES, get_policy, load_policy_module
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
 from interface.group1.group1_inspector import inspector_mission, ACTUATION_PROFILE
+from interface.group2.render_profiles import LEGACY, PT_WAIT_FRAMES, PT_WAIT_STALL_S_DEFAULT, validate_capture_fields
 from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path
 
 
@@ -566,6 +567,8 @@ def _build_default_config(*, legacy, scene="group1"):
             "keep_by_cadence": {"1": 1, "10": 3, "50": 3, "100": 5},
             "factory_root": runtime_asset_path("group2_factory").as_posix(),
             "resolution": [2464, 2056], "pt_spp": 128,
+            # D6 and G1-27 (interface/group2/render_profiles.py): the defaults capture exactly as before these fields.
+            "pt_wait": PT_WAIT_FRAMES, "pt_wait_stall_s": PT_WAIT_STALL_S_DEFAULT, "render_profile": LEGACY,
         },
         "stream": True, "wall_time_minutes": 60, "wall_time_override": False, "gpu_slices": 4,
     }
@@ -830,6 +833,7 @@ def _validate_capture_settings(config):
         _validate_number(value, 64, 4096, "resolution", integer=True) for value in capture["resolution"]
     ]
     capture["pt_spp"] = _validate_number(capture["pt_spp"], 1, 2048, "pt_spp", integer=True)
+    validate_capture_fields(capture)
 
 
 def _validate_asset_paths(config, *, check_files):

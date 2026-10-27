@@ -695,3 +695,32 @@ def test_export_sees_each_automatic_frame_after_capture_and_before_the_region_fl
     flight.on_step_start(1, 1013, 50)
     assert calls == [("capture", "manual", 49), "photo finished", ("flow", 49),
                      ("capture", "automatic", 50), ("export", 50), ("flow", 50)]
+
+
+@pytest.mark.parametrize('edits', [[], ['--set', 'capture.pt_wait="converged"', '--set', 'capture.render_profile="production_v1"',
+                                        '--set', 'capture.pt_wait_stall_s=45']])
+def test_capture_receives_the_run_config_wait_and_render_profile(tmp_path, monkeypatch, edits):
+    from interface.group2 import group2_capture
+
+    automatic = tmp_path / 'custom/group2/optionA/auto_capture/profile-flight'
+    args = launcher.build_parser().parse_args(['--group2-storage-root', str(automatic), *edits])
+    args.run_id, args.out_dir = 'profile-flight', str(tmp_path / 'metrics')
+    config = runner.prepare_run_arguments(args)
+    args.scene_metadata, args.runtime_metadata = {}, {}
+    monkeypatch.delenv('GROUP2_MANUAL_STORAGE_ROOT', raising=False)
+    runner._configure_output_paths(args)
+    received = []
+
+    def capture(**kwargs):
+        received.append(kwargs)
+        return SimpleNamespace(output=automatic, storage=SimpleNamespace(root=automatic))
+
+    monkeypatch.setattr(group2_capture, 'Group2Capture', capture)
+    runner._create_group2_capture(SimpleNamespace(get_capture_snapshot=lambda: {}), args, config, automatic=False)
+    # a run without a run config (the automatic path with an explicit Factory root) captures as before the fields existed
+    args.group2_factory_root = config['capture']['factory_root']
+    runner._create_group2_capture(SimpleNamespace(get_capture_snapshot=lambda: {}), args, None, automatic=True)
+    expected = ('converged', 45.0, 'production_v1') if edits else ('frames', 120.0, 'legacy')
+    assert tuple(received[0][key] for key in ('pt_wait', 'pt_wait_stall_s', 'render_profile')) == expected
+    assert tuple(received[1][key] for key in ('pt_wait', 'pt_wait_stall_s', 'render_profile')) == ('frames', 120.0, 'legacy')
+    assert 'pt_wait' not in args.runtime_metadata.get('group2_capture', {})

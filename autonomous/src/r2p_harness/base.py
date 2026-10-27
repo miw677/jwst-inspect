@@ -158,7 +158,12 @@ CONFIG_DIMENSIONS = (
     ("scripted_velocity_deadband_mps", "scripted.velocity_deadband_mps", 0.0),
     ("scripted_attitude_deadband_deg", "scripted.attitude_deadband_deg", 0.0),
     ("scripted_angular_rate_deadband_radps", "scripted.angular_rate_deadband_radps", 0.0),
+    # G interface/run_config.py capture.pt_wait and capture.render_profile (interface/group2/render_profiles.py), absent on O and on bases before them: the path-traced wait (D6) and the render profile (G1-27); frames and legacy capture as every earlier base does
+    ("capture_pt_wait", "capture.pt_wait", "frames"),
+    ("capture_render_profile", "capture.render_profile", "legacy"),
 )
+# the dimensions that change how a captured frame renders; at their neutral values a frame renders as on every earlier base, so identity.renderer_settings digests them only when a plan departs from neutral
+RENDER_DIMENSION_KEYS = ("capture_pt_wait", "capture_render_profile")
 DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
 DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
 DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}

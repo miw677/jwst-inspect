@@ -985,3 +985,30 @@ def test_write_identity_honors_the_umask(tmp_path, umask_bits, expected_mode):
     assert path.stat().st_mode & 0o777 == expected_mode, oct(path.stat().st_mode & 0o777)
     assert identity.load_identity(path) == ident
     assert not list(tmp_path.glob(".identity.json.*"))
+
+
+def test_renderer_settings_digest_capture_dimensions_only_off_neutral(tmp_path):
+    # the path-traced wait and render profile join the digest only when the plan departs from neutral, so every plan at the neutral pins keeps its digest; a plan that predates them records them as not planned, and a base that resolved another value is refused
+    factory_root = tmp_path / "factory_root"
+    (factory_root / identity.FACTORY_REPLICATOR).parent.mkdir(parents=True)
+    (factory_root / identity.FACTORY_REPLICATOR).write_text("x = 1\n", encoding="utf-8")
+    capture = tmp_path / "capture_module.py"
+    capture.write_text("y = 2\n", encoding="utf-8")
+    profile = {"files": {"capture": capture.as_posix()}}
+    settings = {"pt_spp": 128, "resolution_w": 2464, "resolution_h": 2056}
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    neutral, _ = base.resolve_dimensions(defaults, [], "test")
+    bare = identity.renderer_settings(settings, factory_root, profile)
+    pinned = identity.renderer_settings(settings, factory_root, profile, dimensions=neutral)
+    assert pinned["digest"] == bare["digest"] and all(key not in pinned["settings"] for key in base.RENDER_DIMENSION_KEYS)
+    assert {key: entry["source"] for key, entry in bare["capture_dimensions"].items()} == {key: identity.SOURCE_NOT_PLANNED for key in base.RENDER_DIMENSION_KEYS}
+    assert {key: (entry["value"], entry["planned"]) for key, entry in pinned["capture_dimensions"].items()} == {"capture_pt_wait": ("frames", True), "capture_render_profile": ("legacy", True)}
+    edits = [["capture.pt_wait", "converged"], ["capture.render_profile", "production_v1"]]
+    asked, problems = base.resolve_dimensions(defaults, edits, "test")
+    assert problems == {} and asked["non_neutral"] == ["capture_pt_wait", "capture_render_profile"]
+    resolved = {"capture": {"pt_spp": 128, "resolution": [2464, 2056], "pt_wait": "converged", "render_profile": "production_v1"}}
+    departed = identity.renderer_settings(settings, factory_root, profile, config=resolved, dimensions=asked)
+    assert departed["digest"] != bare["digest"]
+    assert departed["settings"]["capture_render_profile"]["value"] == "production_v1" and departed["settings"]["capture_pt_wait"]["source"] == base.DIMENSION_SOURCE_CONFIG_SET
+    with pytest.raises(ValueError, match=r"config\.capture\.render_profile='legacy'.*planned 'production_v1'"):
+        identity.renderer_settings(settings, factory_root, profile, config={"capture": {**resolved["capture"], "render_profile": "legacy"}}, dimensions=asked)

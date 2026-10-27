@@ -1427,3 +1427,15 @@ def test_plan_flow_on_the_gitlab_base(old_base_root, tmp_path, monkeypatch):
         with pytest.raises(ValueError, match=f"R2P_{key.upper()}=.* needs the launcher flag --.*, which the base at .* does not offer"):
             pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed_old))
         monkeypatch.delenv(name)
+
+
+def test_a_plan_built_before_a_dimension_existed_holds_it_at_neutral():
+    # a recorded dimensions block without the capture dimensions loads against the derived record restricted to its keys, while a missing dimension the settings would fly off neutral is refused
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    derived, _ = base.resolve_dimensions(defaults, [], "test")
+    older = {"items": {key: entry for key, entry in derived["items"].items() if key not in base.RENDER_DIMENSION_KEYS}, "non_neutral": []}
+    assert pairs.recorded_dimensions_view(derived, older, "test") == older
+    assert pairs.recorded_dimensions_view(derived, derived, "test") == derived
+    asked, _ = base.resolve_dimensions(defaults, [["capture.pt_wait", "converged"]], "test")
+    with pytest.raises(ValueError, match=r"records no run-config dimension \['capture_pt_wait'\]"):
+        pairs.recorded_dimensions_view(asked, older, "test")

@@ -24,6 +24,11 @@ from autonomous.evaluation.artifact_io import json_safe
 from interface.group2.group2_adapter import serialize_inspector_state
 from interface.group2.group2_storage import Group2Storage, selected_capture_option
 from interface.group2.component_gt import GT_FIELDS, ComponentSemanticLayer, write_component_gt
+from interface.group2.render_profiles import (
+    CLAMP_SPP_SETTING, ENVIRONMENT_CHILD, LEGACY, PROGRESSION_KEY, PT_WAIT_CONVERGED, PT_WAIT_FRAMES,
+    PT_WAIT_STALL_S_DEFAULT, TOTAL_SPP_SETTING, RenderProfileError, frame_progression, readback_rtol,
+    resolve_render_profile, validate_capture_fields,
+)
 from interface.runtime_assets import canonical_group2_factory_root, runtime_asset_path, verify_runtime_assets
 from interface.isaac.isaac_camera_display import (
     CaptureCamera, hide_flight_guides, pause_physics_for_rendering,
@@ -59,11 +64,13 @@ class Group2Capture:
         cadence_steps=None, archive_enabled=True, retention_root=None,
         automatic_enabled=True, manual_root=None, semantic_gt=False,
         source_flight_id=None, delivery_option=None,
+        pt_wait=PT_WAIT_FRAMES, pt_wait_stall_s=PT_WAIT_STALL_S_DEFAULT, render_profile=LEGACY,
     ):
         """Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure.
 
         snapshot supplies uncached physical state for the Isaac guard. Application updates render each pair
-        while the guard holds physical time and checks that the body state stays unchanged.
+        while the guard holds physical time and checks that the body state stays unchanged. pt_wait, its stall
+        window and render_profile are the run-config capture fields of interface.group2.render_profiles.
         """
         # Validate output selection before allocating a renderer or creating any directories.
         selected_capture_option(storage_root, delivery_option)
@@ -108,6 +115,8 @@ class Group2Capture:
                 self.semantic_layer = ComponentSemanticLayer(self.viewport.stage, mount)
             self._initialize_sensor_viewport(ViewportWidget, resolution)
             self._initialize_factory(base_factory, vp.capture_viewport_to_file, resolution, pt_spp)
+            self._configure_capture_profile(pt_wait=pt_wait, pt_wait_stall_s=pt_wait_stall_s,
+                                            render_profile=render_profile, pt_spp=pt_spp)
             if automatic_enabled:
                 self.storage = Group2Storage(
                     storage_root, save_mode=save_mode, keep_episodes=keep_episodes,
@@ -213,6 +222,25 @@ class Group2Capture:
             "renderer": {"mode": "counterfactual", "pathtraced": {"samples_per_pixel": pt_spp}},
         })
 
+    def _configure_capture_profile(self, *, pt_wait, pt_wait_stall_s, render_profile, pt_spp):
+        """Give the renderer its path-traced wait and resolved render profile; legacy reads no stage or file."""
+        validate_capture_fields({"pt_wait": pt_wait, "pt_wait_stall_s": pt_wait_stall_s,
+                                 "render_profile": render_profile, "pt_spp": pt_spp})
+        environment = ""
+        if render_profile != LEGACY:
+            inspector = (self.scene or {}).get("inspector_prim")
+            if not inspector:
+                raise RenderProfileError(f"render_profile {render_profile!r} needs the scene mount; the scene metadata names no inspector_prim")
+            environment = f"{inspector.rsplit('/', 1)[0]}/{ENVIRONMENT_CHILD}"
+        self.factory.pt_wait = pt_wait
+        self.factory.pt_wait_stall_s = float(pt_wait_stall_s)
+        self.factory.render_profile = resolve_render_profile(
+            render_profile, stage=self.viewport.stage if render_profile != LEGACY else None,
+            environment_path=environment, wrapper_paths=((self.scene or {}).get("source_usd"),), pt_spp=pt_spp,
+        )
+        print(f"group2_capture profile render_profile={render_profile} pt_wait={pt_wait} "
+              f"pt_wait_stall_s={float(pt_wait_stall_s)} pt_spp={pt_spp} environment={environment or 'unused'}", flush=True)
+
     def _freeze_physics(self):
         """Return the shared Isaac physics/display guard and its synchronous restoration update."""
         return pause_physics_for_rendering(
@@ -269,6 +297,9 @@ class Group2Capture:
             cost = render_cost_record(self.factory)
             if cost is not None:
                 record["render_cost"] = cost
+            render_settings = render_settings_record(self.factory)
+            if render_settings is not None:
+                record["render_settings"] = render_settings
             record = storage.commit_pair(
                 record,
                 realtime_rgb=Path(self.factory.output_dir) / f"rgb_rt_{frame_id:04d}.png",
@@ -378,18 +409,54 @@ def render_cost_record(factory) -> dict | None:
     """Return the last pair's per-renderer wall seconds with the settings they were measured at, or None.
 
     Kept as a Group 3 key beside the Group 2 fields, so `flight_data.csv` and the `realtime`/`pathtraced`
-    sections are unchanged; `frame.json` and `frames.jsonl` carry it.
+    sections are unchanged; `frame.json` and `frames.jsonl` carry it. The D6 evidence follows the timings: the
+    path-traced wait mode, the accumulated samples Kit reported when each wait ended and in the frame each capture
+    saved (null when frame_info carries none), the updates each wait and capture drove, and the path tracer's
+    totalSpp and clampSpp as read at the capture.
     """
     seconds = getattr(factory, "last_render_s", None)
     if not seconds or set(seconds) != {"realtime", "pathtraced"}:
         return None
-    return {
+    pt_wait = getattr(factory, "pt_wait", PT_WAIT_FRAMES)
+    evidence = getattr(factory, "last_capture_evidence", None) or {}
+    scope = "frame wait, accumulation wait" if pt_wait == PT_WAIT_CONVERGED else "frame wait"
+    record = {
         "clock": "time.perf_counter",
-        "scope": f"renderer switch, frame wait, readback and PNG {png_check_mode()} check with physics frozen",
+        "scope": f"renderer switch, {scope}, readback and PNG {png_check_mode()} check with physics frozen",
         "realtime_s": seconds["realtime"], "pathtraced_s": seconds["pathtraced"],
         "realtime_renderer": factory.realtime_renderer, "pathtraced_renderer": factory.pathtraced_renderer,
         "samples_per_pixel": factory.pathtracing_spp, "resolution": [factory.width, factory.height],
+        "pt_wait": pt_wait,
+        "pt_wait_stall_s": getattr(factory, "pt_wait_stall_s", None) if pt_wait == PT_WAIT_CONVERGED else None,
     }
+    for label in ("realtime", "pathtraced"):
+        entry = evidence.get(label) or {}
+        record[f"{label}_progression"] = entry.get("progression_at_capture")
+        record[f"{label}_progression_wait_end"] = entry.get("progression_at_wait_end")
+        waits = (entry.get("frame_wait_updates"), entry.get("converge_wait_updates"))
+        record[f"{label}_wait_updates"] = None if None in waits else sum(waits)
+        record[f"{label}_capture_updates"] = entry.get("capture_updates")
+    pathtraced = evidence.get("pathtraced") or {}
+    record["pathtraced_converge_updates"] = pathtraced.get("converge_wait_updates")
+    record["pathtraced_total_spp"] = pathtraced.get("total_spp")
+    record["pathtraced_clamp_spp"] = pathtraced.get("clamp_spp")
+    return record
+
+
+def render_settings_record(factory) -> dict | None:
+    """Return the frame.json render_settings block of a non-legacy profile with both renderers' read-backs, or None.
+
+    Legacy writes no block, so its frame.json stays as before; a profile frame without both read-backs is refused.
+    """
+    profile = getattr(factory, "render_profile", None)
+    if profile is None:
+        return None
+    evidence = getattr(factory, "last_capture_evidence", None) or {}
+    readback = {label: (evidence.get(label) or {}).get("readback") for label in ("realtime", "pathtraced")}
+    missing = [label for label, values in readback.items() if not values]
+    if missing:
+        raise RuntimeError(f"Render profile {profile.name} has no settings read-back for {missing}; refusing the frame")
+    return {**profile.record, "readback": readback, "readback_rtol": readback_rtol()}
 
 
 # ========================================================================================================
@@ -464,14 +531,17 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             """Capture RT then PT for one frame ID; the outer Isaac guard owns display restoration.
 
             Each renderer's wall time (settings switch, frame wait, readback and PNG decode, physics frozen) is kept
-            in `last_render_s` so the frame record can carry the per-frame cost at the configured settings (H.4).
+            in `last_render_s` so the frame record can carry the per-frame cost at the configured settings (H.4), and
+            its wait evidence in `last_capture_evidence` (D6).
             """
             self.last_render_s = {}
+            self.last_capture_evidence = {}
             for label, mode, name, spp in (
                 ("realtime", self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
                 ("pathtraced", self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
                 started = time.perf_counter()
+                self.last_wait_evidence = None
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
                 if label == "realtime" and getattr(self, "seg_annotator", None) is not None:
                     data = self.seg_annotator.get_data()
@@ -480,9 +550,16 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
                                                   resolution=(self.width, self.height))
                     self.last_semantic_metadata = {key: value for key, value in semantic.items() if key != "files"}
                 self.last_render_s[label] = time.perf_counter() - started
+                self.last_capture_evidence[label] = self.last_wait_evidence
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
-            """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG."""
+            """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG.
+
+            A non-legacy render profile writes its settings after these and reads each one back. Under pt_wait
+            "converged" the path-traced wait continues past the frame notifications until the sensor viewport reports
+            totalSpp accumulated samples, and the saved frame must report them too. The updates each wait drove and
+            the accumulated samples Kit reported are kept in `last_wait_evidence`.
+            """
             self.settings.set("/rtx/rendermode", renderer_mode)
             self.settings.set("/renderer/multiGpu/enabled", False)
             if path_trace_spp is not None:
@@ -492,40 +569,114 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
                     ("maxBounces", self.pathtracing_max_bounces),
                 ):
                     self.settings.set(f"/rtx/pathtracing/{key}", value)
+            renderer = "realtime" if path_trace_spp is None else "pathtraced"
+            profile = getattr(self, "render_profile", None)
+            readback = profile.apply(self.settings, renderer) if profile is not None else None
             viewport.camera_path = camera_path
             resolution = (self.width, self.height)
             if resolution != getattr(self, "_last_viewport_resolution", None):
                 viewport.set_texture_resolution(resolution)
                 self._last_viewport_resolution = resolution
-            yield from wait_for_viewport_frames_steps(viewport)
+            tally = {"frame_wait": 0, "converge_wait": 0}
+            yield from _counted_steps(wait_for_viewport_frames_steps(viewport), tally, "frame_wait")
+            converged = path_trace_spp is not None and getattr(self, "pt_wait", PT_WAIT_FRAMES) == PT_WAIT_CONVERGED
+            total_spp = self.settings.get(TOTAL_SPP_SETTING) if path_trace_spp is not None else None
+            if converged:
+                if total_spp != path_trace_spp:
+                    raise RuntimeError(f"{TOTAL_SPP_SETTING} holds {total_spp!r} after it was set to {path_trace_spp}; cannot wait for convergence")
+                stall_s = getattr(self, "pt_wait_stall_s", PT_WAIT_STALL_S_DEFAULT)
+                yield from _counted_steps(_wait_for_accumulation_steps(viewport, total_spp, stall_s), tally, "converge_wait")
+            wait_end = frame_progression(getattr(viewport, "frame_info", None))
             self._validate_render_product(camera_path)
             if validate_view is not None:
                 validate_view(viewport)
             path = Path(self.output_dir) / f"{output_name}.png"
-            return (yield from _write_viewport_png_steps(
-                viewport, path, (self.width, self.height), capture_to_file,
-            ))
+            report = {}
+            written = yield from _write_viewport_png_steps(
+                viewport, path, (self.width, self.height), capture_to_file, report=report,
+            )
+            captured = frame_progression(report.get("frame_info"))
+            if converged and (captured is None or captured < total_spp):
+                raise RuntimeError(f"Path-traced capture {path.name} saved a frame reporting {captured} of {total_spp} samples after the converged wait")
+            self.last_wait_evidence = {
+                "renderer": renderer, "frame_wait_updates": tally["frame_wait"],
+                "converge_wait_updates": tally["converge_wait"], "capture_updates": report.get("updates"),
+                "progression_at_wait_end": wait_end, "progression_at_capture": captured, "total_spp": total_spp,
+                "clamp_spp": self.settings.get(CLAMP_SPP_SETTING) if path_trace_spp is not None else None,
+                "readback": readback,
+            }
+            return written
 
     return ViewportFactory
 
 
 # ========================================================================================================
+# WAIT ACCOUNTING AND PATH-TRACED ACCUMULATION
+# ========================================================================================================
+def _counted_steps(steps, tally: dict, key: str):
+    """Delegate to STEPS as `yield from` would, adding one to TALLY[KEY] for every update it requests."""
+    pending = None
+    try:
+        while True:
+            try:
+                request = steps.throw(pending) if pending is not None else next(steps)
+            except StopIteration as done:
+                return done.value
+            tally[key] = tally.get(key, 0) + 1
+            try:
+                yield request
+                pending = None
+            except GeneratorExit:
+                raise
+            except BaseException as exc:
+                pending = exc
+    finally:
+        steps.close()
+
+
+def _wait_for_accumulation_steps(viewport, total_spp: int, stall_s: float):
+    """Yield updates until the sensor viewport's last delivered frame reports TOTAL_SPP accumulated samples.
+
+    A liveness bound, not a deadline: the wait fails once the reported count has not changed for STALL_S seconds,
+    and at once when frame_info carries no progression, because convergence could then never be checked.
+    """
+    last, changed_at = None, time.monotonic()
+    while True:
+        info = getattr(viewport, "frame_info", None)
+        progression = frame_progression(info)
+        if progression is None:
+            keys = sorted(info) if isinstance(info, dict) else type(info).__name__
+            raise RuntimeError(f"Sensor viewport frame_info carries no {PROGRESSION_KEY!r} (detected {keys}); cannot wait for path-traced convergence")
+        if progression >= total_spp:
+            return progression
+        now = time.monotonic()
+        if progression != last:
+            last, changed_at = progression, now
+        elif now - changed_at >= stall_s:
+            raise TimeoutError(f"Path-traced accumulation stalled at {progression} of {total_spp} samples for {now - changed_at:.1f} s (stall window {stall_s} s)")
+        yield
+
+
+# ========================================================================================================
 # PNG COMPLETION: GPU READBACK FUTURE, FILE DECODING AND DIMENSION CHECK
 # ========================================================================================================
-def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file):
+def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file, *, report=None):
     """Request one new PNG, yield until readback/file completion and return its path once the file is proven complete.
 
     A completed Kit future can precede the PNG writer. Keep the caller's physics guard active until the completeness
-    check succeeds; preserve the update-count/readback limit and the separate wall-clock file-write timeout.
+    check succeeds; preserve the update-count/readback limit and the separate wall-clock file-write timeout. A REPORT
+    dict receives the frame_info of the frame the capture saved and the updates driven until the file was complete.
     """
     if path.exists():
         raise FileExistsError(path)
     capture = capture_to_file(viewport, str(path))
     future = asyncio.ensure_future(capture.wait_for_result())
+    updates = 0
     try:
         for _ in range(CAPTURE_MAX_UPDATES):
             if future.done():
                 break
+            updates += 1
             yield
         else:
             raise TimeoutError(f"Viewport capture did not complete: {path}")
@@ -533,6 +684,9 @@ def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file)
     finally:
         if not future.done():
             future.cancel()
+    if report is not None:
+        info = getattr(capture, "frame_info", None)
+        report["frame_info"] = dict(info) if isinstance(info, dict) else None
 
     from PIL import Image
     check = png_check_mode()
@@ -548,7 +702,10 @@ def _write_viewport_png_steps(viewport, path: Path, resolution, capture_to_file)
         except (OSError, SyntaxError) as exc:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"PNG writer did not finish: {path}") from exc
+            updates += 1
             yield
+    if report is not None:
+        report["updates"] = updates
     return path
 
 

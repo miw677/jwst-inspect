@@ -63,6 +63,8 @@ RENDER_CONFIG_SETTINGS = ("pt_spp", "resolution")
 SOURCE_RESOLVED_CONFIG = "resolved_config"
 SOURCE_CONFIG_SET = "config_set"
 SOURCE_SETTINGS = "settings"
+# a capture dimension the plan predates: the plan pinned nothing, so the base flew its inherent neutral behaviour
+SOURCE_NOT_PLANNED = "not_planned"
 # autonomous/sbatch/r2p_pairs.sbatch:16-24 finds this package as <script dir>/../src, so the job script that launches a run sits at <package>/../../sbatch (README section 2)
 JOB_SCRIPT = Path("sbatch") / "r2p_pairs.sbatch"
 # the package files a run executes or reads, every top-level module and the record schemas; README.md and tests/ never shape a run
@@ -517,8 +519,8 @@ def pin_check(identity: dict) -> list[str]:
     return mismatches
 
 
-def renderer_settings(settings: dict, factory_root, profile: dict, *, config: dict | None = None) -> dict:
-    """We record the renderer tokens, spp and resolution held to the base-resolved CONFIG when given, the Factory defaults for denoiser and max bounces at the effective Factory root, and the live capture module's strategy and multi-GPU flag, each tagged with its source and line."""
+def renderer_settings(settings: dict, factory_root, profile: dict, *, config: dict | None = None, dimensions: dict | None = None) -> dict:
+    """We record the renderer tokens, spp and resolution held to the base-resolved CONFIG when given, the Factory defaults for denoiser and max bounces at the effective Factory root, the live capture module's strategy and multi-GPU flag, each tagged with its source and line, and, from the plan's DIMENSIONS, the path-traced wait and render profile, digested only when they leave neutral."""
     replicator = Path(factory_root) / FACTORY_REPLICATOR
     if not replicator.is_file():
         raise FileNotFoundError(f"renderer_settings: factory root {factory_root} has no {FACTORY_REPLICATOR}")
@@ -548,6 +550,10 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
             value = (raw == "True") if cast is bool else cast(raw)
             line = text.count("\n", 0, match.start(1)) + 1
             values[name] = {"value": value, "source": SOURCE_CODE, "evidence": f"{source_path}:{line}", "line": line}
+    capture = capture_dimensions(dimensions, config)
+    for key, entry in capture.items():
+        if entry["planned"] and entry["value"] != entry["neutral"]:
+            values[key] = {"value": entry["value"], "source": entry["source"], "evidence": f"plan base.dimensions {entry['path']}", "line": None}
     tokens_match = values["realtime_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["rasterized"] and values["pathtraced_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["path_traced"]
     out = {
         "replicator_path": replicator.as_posix(),
@@ -558,11 +564,32 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
         "unknown": unknown,
         "tokens_match_arm_labels": tokens_match,
         "config_check": applied,
+        "capture_dimensions": capture,
     }
     out["digest"] = renderer_settings_digest(out)
     print(f"renderer_settings replicator={replicator} capture_module={capture_module} realtime={values['realtime_renderer']['value']!r} pathtraced={values['pathtraced_renderer']['value']!r} pt_spp={values['pt_spp']['value']} resolution={values['resolution_w']['value']}x{values['resolution_h']['value']} denoiser={values['pt_denoiser']['value']!r}@{values['pt_denoiser']['line']} max_bounces={values['pt_max_bounces']['value']!r}@{values['pt_max_bounces']['line']} capture_strategy={values['capture_strategy']['value']!r}@{values['capture_strategy']['line']} multi_gpu={values['multi_gpu']['value']!r}@{values['multi_gpu']['line']} unknown={unknown} tokens_match_arm_labels={tokens_match} digest={out['digest']}", flush=True)
     if unknown:
         print(f"renderer_settings could not find {unknown}; their values are recorded as unknown, never guessed", flush=True)
+    print(f"renderer_settings capture_dimensions { {key: (entry['value'], entry['source']) for key, entry in capture.items()} } digested={[key for key in capture if key in values]}", flush=True)
+    return out
+
+
+def capture_dimensions(dimensions: dict | None, config: dict | None) -> dict:
+    """We read the planned value of every base.RENDER_DIMENSION_KEYS dimension from a plan's DIMENSIONS record, held to the base-resolved CONFIG when given, marking a dimension the plan predates as not planned at its neutral value."""
+    out = {}
+    items = (dimensions or {}).get("items") or {}
+    neutral = dict((key, value) for key, _path, value in base.CONFIG_DIMENSIONS)
+    paths = dict((key, path) for key, path, _value in base.CONFIG_DIMENSIONS)
+    for key in base.RENDER_DIMENSION_KEYS:
+        entry = items.get(key)
+        if entry is None:
+            out[key] = {"path": paths[key], "value": neutral[key], "neutral": neutral[key], "source": SOURCE_NOT_PLANNED, "offered": None, "planned": False}
+            continue
+        if config is not None and entry["offered"] is True:
+            present, resolved = base.dimension_value(config, entry["path"])
+            if not present or resolved != entry["value"]:
+                raise ValueError(f"renderer_settings: the base resolves config.{entry['path']}={resolved!r} (present {present}), detected against the planned {entry['value']!r}; the identity would describe a render that never happened")
+        out[key] = {"path": entry["path"], "value": entry["value"], "neutral": entry["neutral"], "source": entry["source"], "offered": entry["offered"], "planned": True}
     return out
 
 
