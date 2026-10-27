@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     """We parse the subcommand and dispatch to it, returning the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception}
+    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception, "intervals": cmd_intervals}
     return int(handlers[args.command](args))
 
 
@@ -190,6 +190,8 @@ def build_parser() -> argparse.ArgumentParser:
     perception.add_argument("--attempt", required=True, help="attempt root written by plan and collected by collect")
     perception.add_argument("--model", action="append", default=None, metavar="deeplabv3_r50[_s<seed>]|NAME[:TAG]=BEST_PT", help="model to score with, repeatable; default the R2P_PERCEPTION_MODELS knob (Group 2's package original at its recommended seed)")
     perception.add_argument("--out-root", default=None, help="write perception/ under this root instead of the attempt root, for a repeat or an attempt we cannot write; relative to the working directory")
+    intervals = sub.add_parser("intervals", help="write paired mission-level confidence intervals of a collected attempt under intervals/ (README section 1)")
+    intervals.add_argument("--attempt", required=True, help="attempt root written by plan and collected by collect")
     return parser
 
 
@@ -833,6 +835,21 @@ def cmd_perception(args) -> int:
     root, plan = loaded
     from r2p_harness import perception
     return perception.run(root, plan, args.model, args.out_root)
+
+
+def cmd_intervals(args) -> int:
+    """We write the paired path-traced minus rasterized intervals, safety-event bounds and perception intervals of a collected attempt through intervals.run."""
+    loaded = attempt_from(args.attempt, "intervals")
+    if loaded is None:
+        return EXIT_REFUSED
+    root, _plan = loaded
+    from r2p_harness import intervals
+    try:
+        intervals.run(root)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"intervals refuses attempt={root}: {type(exc).__name__}: {exc}", flush=True)
+        return EXIT_REFUSED
+    return EXIT_OK
 
 
 def checks_or_refusal(validate, root: Path, label: str):
