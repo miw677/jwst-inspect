@@ -41,7 +41,11 @@ CAPTURE_SETTINGS = {"option": "optionA", "semantic_gt": False, "archive": True}
 INSPECT = PHASE_NAMES[MissionPhase.INSPECT]
 COMMANDED_ACTION = dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"]
 SHOWN_STEPS = 5   # failing steps named per check
-UNREADABLE = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError)
+MALFORMED = (KeyError, TypeError, IndexError, AttributeError)   # a value of the wrong type or shape
+UNREADABLE = (OSError, ValueError, *MALFORMED)
+QUOTES = "'\""    # slurm.flight_job refuses a token holding either
+# Until a spec names its calibration file, an override must carry the pinned spec's calibration and theta (D-jwei-055).
+CALIBRATION_FIELDS = ("calibration_sha256", "theta")
 
 
 def gated(flight: recipe.Flight) -> bool:
@@ -102,21 +106,24 @@ def prepare(flight: recipe.Flight, tree, *, override=None) -> dict[str, Any]:
     """Load and check the smoke's spec on the CPU; ``refusal`` names the first problem, or is None when accepted.
 
     ``token`` is what goes into the flight's argv: the pinned path relative to the package root (so a ``--tree``
-    qualification flies that tree's own file), or the absolute ``--gate-spec`` path.
+    qualification flies that tree's own file), or the absolute ``--gate-spec`` path, which must carry the pinned spec's
+    calibration_sha256 and theta because a spec names no calibration file whose theta could be read back.
     """
     pinned = _token(flight, "--perception-gate")
+    pinned_path = (Path(tree) / PACKAGE / pinned).resolve()
     if override:
         path = Path(override).expanduser().resolve()
         token = str(path)
     else:
-        path = (Path(tree) / PACKAGE / pinned).resolve()
+        path = pinned_path
         token = pinned
     expectation = recipe.SMOKE_EXPECTATIONS[flight.name]["perception_gate"]
     gate: dict[str, Any] = {"path": str(path), "token": token, "sha256": None, "theta": None, "enforce": None,
                             "calibration_sha256": None, "checkpoint_sha256": None, "spec": None, "refusal": None}
     try:
-        if any(character.isspace() for character in token):
-            raise ValueError(f"spec path {token!r} holds whitespace; the flight wrapper splits EXTRA_ARGS on spaces")
+        if any(character.isspace() or character in QUOTES for character in token):
+            raise ValueError(f"spec path {token!r} holds whitespace or a quote; the flight wrapper splits EXTRA_ARGS on "
+                             "spaces and slurm.flight_job refuses quoted tokens")
         spec, digest = gate_module.load_spec(path)
         gate.update(sha256=digest, theta=spec["theta"], enforce=spec["enforce"],
                     calibration_sha256=spec.get("calibration_sha256"),
@@ -124,7 +131,7 @@ def prepare(flight: recipe.Flight, tree, *, override=None) -> dict[str, Any]:
         try:
             gate_module.check_class_table(spec)
             gate_module.check_checkpoint(spec)
-        except (ValueError, ImportError, OSError) as error:
+        except (ValueError, ImportError, OSError, *MALFORMED) as error:
             raise ValueError(f"spec {path}: {_one_line(error)}") from error
         if spec["enforce"] != expectation["enforce"]:
             raise ValueError(f"spec {path}: enforce {spec['enforce']!r}, expected {expectation['enforce']!r}: "
@@ -133,9 +140,21 @@ def prepare(flight: recipe.Flight, tree, *, override=None) -> dict[str, Any]:
         if not isinstance(calibration, str) or not SHA256_HEX.fullmatch(calibration):
             raise ValueError(f"spec {path}: calibration_sha256 {calibration!r}, expected 64 lowercase hex: "
                              "the spec names no calibration")
+        if override:
+            try:
+                reference, _ = gate_module.load_spec(pinned_path)
+            except ValueError as error:
+                raise ValueError(f"the pinned spec to compare --gate-spec with is unreadable: {_one_line(error)}") from error
+            differing = [key for key in CALIBRATION_FIELDS if spec.get(key) != reference.get(key)]
+            if differing:
+                raise ValueError(f"spec {path}: {', '.join(f'{key} {spec.get(key)!r}' for key in differing)} differ from "
+                                 f"the pinned spec's {', '.join(repr(reference.get(key)) for key in differing)}; a spec "
+                                 "names no calibration file, so --gate-spec flies only the pinned calibration")
         gate["spec"] = spec
     except (ValueError, ImportError, OSError) as error:
         gate["refusal"] = _one_line(error)
+    except MALFORMED as error:
+        gate["refusal"] = f"spec {path} is malformed: {type(error).__name__}: {_one_line(error)}"
     return gate
 
 

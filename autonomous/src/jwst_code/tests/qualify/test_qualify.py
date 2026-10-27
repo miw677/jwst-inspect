@@ -230,12 +230,19 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
 # THE PERCEPTION-GATE SMOKE
 # =============================================================================
 J2_SPEC_SHA256 = "1f7b7aee846b28e4c91e90b1ac698dcc5399ffba7cdc12081e66a2cdede1a0b5"   # J2 r2p_20261027T182657Z_ca72d709 gate_spec.json
-GATE_TREE_FILES = (*gate_module.MODULE_FILES, "autonomous/controllers/scripted_controller.py")
+GATE_TREE_FILES = (*gate_module.MODULE_FILES, "autonomous/controllers/scripted_controller.py", recipe.GATE_SPEC)
+PINNED_SPEC = json.loads((run_qualify.PROJECT_ROOT / recipe.GATE_SPEC).read_text(encoding="utf-8"))
 
 
 def _sha(data: bytes) -> str:
     import hashlib
     return hashlib.sha256(data).hexdigest()
+
+
+def _shadow_spec(root: Path, **changes) -> Path:
+    """A test spec the preflight accepts as --gate-spec: shadow, with the pinned spec's calibration and theta."""
+    fields = {"enforce": False, **{key: PINNED_SPEC[key] for key in perception_gate_smoke.CALIBRATION_FIELDS}, **changes}
+    return perception_gate_spec(root, **fields)
 
 
 def _gate_tree(tree: Path) -> Path:
@@ -465,30 +472,43 @@ def test_composed_gate_argv_passes_the_launcher_checks(tmp_path, monkeypatch):
 
 
 def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
-    tree = tmp_path / "tree"
+    tree = _gate_tree(tmp_path / "tree")
     flight = recipe.GATE_SMOKE
     refused = perception_gate_smoke.prepare(flight, tree, override=perception_gate_spec(tmp_path / "enforced"))
     assert "shadow spec" in refused["refusal"] and refused["spec"] is None and refused["enforce"] is True
-    good = perception_gate_spec(tmp_path / "good", enforce=False, calibration_sha256="0" * 64)
+    good = _shadow_spec(tmp_path / "good")
     accepted = perception_gate_smoke.prepare(flight, tree, override=good)
     assert accepted["refusal"] is None and accepted["token"] == str(good.resolve()) and accepted["path"] == str(good.resolve())
-    assert accepted["sha256"] == _sha(good.read_bytes()) and accepted["calibration_sha256"] == "0" * 64
+    assert accepted["sha256"] == _sha(good.read_bytes()) and accepted["calibration_sha256"] == PINNED_SPEC["calibration_sha256"]
     record = perception_gate_smoke.refused_record(refused)
     assert record["job_id"] is None and record["summary"]["state"] == "refused" and not record["judgement"]["green"]
     assert record["judgement"]["reasons"][0].startswith("refused before submission: ")
     status = {"levels": {"smokes": {"runs": {flight.name: record}}}}
     assert report.verdict(status)[0] == "RED"
-    # Without an override the tree's own pinned file is read: absent here.
-    pinned = perception_gate_smoke.prepare(flight, tree)
+    # Without an override the tree's own pinned file is read: absent from an empty tree.
+    pinned = perception_gate_smoke.prepare(flight, tmp_path / "empty")
     assert pinned["token"] == recipe.GATE_SPEC and "no spec file" in pinned["refusal"]
     assert "no spec file" in perception_gate_smoke.prepare(flight, tree, override=tmp_path / "absent.json")["refusal"]
-    moved = perception_gate_spec(tmp_path / "moved", enforce=False, calibration_sha256="0" * 64)
+    moved = _shadow_spec(tmp_path / "moved")
     (tmp_path / "moved" / "checkpoint.pt").write_bytes(b"another file")
     assert "hashes to" in perception_gate_smoke.prepare(flight, tree, override=moved)["refusal"]
     uncalibrated = perception_gate_spec(tmp_path / "uncalibrated", enforce=False)
     assert "names no calibration" in perception_gate_smoke.prepare(flight, tree, override=uncalibrated)["refusal"]
-    spaced = perception_gate_spec(tmp_path / "with space", enforce=False, calibration_sha256="0" * 64)
-    assert "whitespace" in perception_gate_smoke.prepare(flight, tree, override=spaced)["refusal"]
+    # A hand-set theta under any well-formed hash is not a calibrated spec: an override flies the pinned calibration only.
+    hand_set = _shadow_spec(tmp_path / "hand_set", theta=0.5, calibration_sha256="a" * 64)
+    refusal = perception_gate_smoke.prepare(flight, tree, override=hand_set)["refusal"]
+    assert "calibration_sha256 'aaaa" in refusal and "theta 0.5" in refusal and "pinned calibration" in refusal, refusal
+    assert "theta 0.5 differ" in perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / "theta", theta=0.5))["refusal"]
+    assert "pinned spec to compare" in perception_gate_smoke.prepare(flight, tmp_path / "empty", override=good)["refusal"]
+    # Paths the wrapper would split or flight_job would refuse after the other jobs were submitted.
+    for folder in ("with space", "q'dir", 'd"q'):
+        refusal = perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / folder))["refusal"]
+        assert "whitespace or a quote" in refusal and "EXTRA_ARGS" in refusal, (folder, refusal)
+    # A value of the wrong type is a refusal, never a traceback out of the driver.
+    for name, change in (("classes_list", {"model": {**json.loads(good.read_text())["model"], "classes": ["background"]}}),
+                         ("targets_int", {"target_families": 5})):
+        refusal = perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / name, **change))["refusal"]
+        assert refusal and "is malformed" in refusal, (name, refusal)
     swapped = perception_gate_smoke.with_spec(flight, "/elsewhere/spec.json")
     assert swapped.extra_args[swapped.extra_args.index("--perception-gate") + 1] == "/elsewhere/spec.json"
     assert swapped.max_steps == flight.max_steps and swapped.extra_args[:5] == flight.extra_args[:5]
@@ -496,7 +516,7 @@ def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
 
 def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
     tree = _gate_tree(tmp_path / "tree")
-    spec = perception_gate_spec(tmp_path / "spec", enforce=False, calibration_sha256="0" * 64)
+    spec = _shadow_spec(tmp_path / "spec")
     flight = _short_gate()
     gate = perception_gate_smoke.prepare(flight, tree, override=spec)
     assert gate["refusal"] is None
@@ -881,7 +901,7 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     site = FakeSite(tmp_path)
     logs = []
     _gate_tree(tmp_path)
-    spec = perception_gate_spec(tmp_path / "gate", enforce=False, calibration_sha256="0" * 64)
+    spec = _shadow_spec(tmp_path / "gate")
     code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
                              "--gate-spec", str(spec)], execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
