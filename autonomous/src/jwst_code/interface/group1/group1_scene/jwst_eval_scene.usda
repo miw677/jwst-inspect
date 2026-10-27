@@ -1,0 +1,39 @@
+#usda 1.0
+(
+    "JWST evaluation composition: published JWST v3 read in place from its version folder, under the lighting variant Group 1 designates for JWST evaluation (G1-04 notice: sunshield_backlit, the only flight-reachable preset), with the shared stolen_satellite Inspector and the JWST overview camera. No Group 3 light is added. Flight logic is shared."
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World" (
+    prepend references = @locked:jwst_v3@
+)
+{
+    def Xform "Inspector" (
+        prepend references = @./inspector.usda@</Inspector>
+    )
+    {
+    }
+
+    # Only the variant selection; the published Sun, star dome and their intensities apply unchanged.
+    over "Environment" (
+        variants = {
+            string lighting = "sunshield_backlit"
+        }
+    )
+    {
+    }
+
+    def Camera "OverviewCamera"
+    {
+        float2 clippingRange = (0.1, 100000)
+        float focalLength = 32
+        float focusDistance = 55
+        float horizontalAperture = 20.955
+        float verticalAperture = 15.2908
+        float3 xformOp:rotateXYZ = (65, 0, 45)
+        double3 xformOp:translate = (52, -52, 34)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

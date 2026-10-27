@@ -71,6 +71,7 @@ class RunReading:
     mission: dict[str, Any] = field(default_factory=dict)
     thruster_model: bool = False
     scene_mode: str | None = None
+    published_assets: dict[str, Any] | None = None
     u2_path: str | None = None
     u2_validation: dict[str, Any] | None = None
     source_table_entries: int = 0
@@ -135,6 +136,7 @@ def read_run(directory: Path) -> RunReading:
         reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
         reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
+        reading.published_assets = ((manifest.get("scene") or {}).get("source_contract") or {}).get("published_assets")
         reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
         if reading.u2_path:
             reading.u2_validation = validate_u2_package(Path(reading.u2_path))
@@ -210,6 +212,29 @@ def u2_reasons(reading: RunReading) -> list[str]:
         return ["U2 package fails its shipped validator: " + ", ".join(failed[:4])
                 + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else "")]
     return []
+
+
+def published_pin_reasons(reading: RunReading) -> list[str]:
+    """Why a scene read in place from a published version did not record this checkout's pin of every version its wrapper names."""
+    from interface.group1.asset_baseline import published_scene_assets
+    from interface.group1.group1_adapter import GROUP1_SCENE_FILES
+    from interface.runtime_assets import published_assets_metadata
+
+    if reading.scene_mode not in GROUP1_SCENE_FILES:
+        return [f"manifest scene.group1_scene_mode = {reading.scene_mode!r} names no Group 1 wrapper"]
+    names = published_scene_assets(GROUP1_SCENE_FILES[reading.scene_mode])
+    if not names:
+        return [f"the {reading.scene_mode} wrapper composes no pinned published version"]
+    if not isinstance(reading.published_assets, dict):
+        return ["manifest scene.source_contract.published_assets missing (the published version was not recorded)"]
+    expected = published_assets_metadata(names)
+    recorded = reading.published_assets.get("entries") or {}
+    reasons = [f"manifest scene.source_contract.published_assets.entries.{name} = {recorded.get(name)!r}, expected {expected['entries'][name]!r}"
+               for name in names if recorded.get(name) != expected["entries"][name]]
+    if reading.published_assets.get("pins_sha256") != expected["pins_sha256"]:
+        reasons.append(f"manifest scene.source_contract.published_assets.pins_sha256 = {reading.published_assets.get('pins_sha256')!r}, "
+                       f"expected {expected['pins_sha256']!r}")
+    return reasons
 
 
 def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
@@ -325,6 +350,8 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
                 reasons.append("regional gate has missing or invalid visit evidence")
     if expectation.get("u2_package"):
         reasons += u2_reasons(reading)
+    if expectation.get("published_pins"):
+        reasons += published_pin_reasons(reading)
     return {"green": not reasons, "reasons": reasons,
             "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
 

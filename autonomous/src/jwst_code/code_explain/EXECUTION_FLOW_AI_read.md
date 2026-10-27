@@ -439,9 +439,12 @@ actor or change Scripted actions. Totals from different scoring versions or manu
 [isaac_scene_loader.py](../interface/isaac/isaac_scene_loader.py): `load_scene()` chooses an independent Simple or Group 1 scene. For Group 1, [group1_adapter.py](../interface/group1/group1_adapter.py): `mount_group1_scene()` loads the selected JWST, Roman or Solar composition, validates metre/Z-up coordinates and checks its Inspector/cameras. `read_group1_scene_spec()` reads the zones; `mission_config_from_group1()` delegates distance rules to `task_rules.derive_config_from_scene_zones()`.
 
 Scene selection: Dashboard offers **Simple / JWST / Roman / Solar**. Its Group 1 choices save `scene=group1` and
-`group1_scene_mode=jwst|roman|solar`; configuration validation and `apply_to_args()` pass that choice through
+`group1_scene_mode=jwst|roman|solar`; the CLI, the R2P harness and the in-flight Kit panel also take `jwst_eval`.
+Configuration validation and `apply_to_args()` pass that choice through
 `build_environment_config()` and `load_scene()` to `mount_group1_scene()`. The adapter selects
-`jwst_scene.usda` (JWST), `roman_scene.usda` (Roman v3) or `solar_scene.usda` (JWST with Solar). Both shell
+`jwst_scene.usda` (JWST), `jwst_eval_scene.usda` (JWST v3 read in place from its pinned version under Group 1's
+evaluation lighting; `bind_scene_assets()` verifies the version before it binds and `load_scene()` records the pin
+under `source_contract.published_assets`), `roman_scene.usda` (Roman v3) or `solar_scene.usda` (JWST with Solar). Both shell
 launchers pass `GROUP1_SCENE_MODE`; an empty USD override lets the selected mode choose its own file.
 `_create_solar_scene()` constructs orbital playback only for Solar. JWST and Roman use the standard camera lifecycle.
 All three compositions reference `inspector.usda` for the same published Inspector visual and consumer-owned physics/camera.

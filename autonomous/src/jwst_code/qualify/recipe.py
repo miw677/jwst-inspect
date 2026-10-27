@@ -14,6 +14,7 @@ SCENES = {
     "jwst": {"scene_source": "group1", "group1_scene_mode": "jwst"},
     "simple": {"scene_source": "simple", "group1_scene_mode": None},
     "roman": {"scene_source": "group1", "group1_scene_mode": "roman"},   # smokes only; the gate set is jwst + simple
+    "jwst_eval": {"scene_source": "group1", "group1_scene_mode": "jwst_eval"},   # smokes only; G3-09 R2P evaluation scene
 }
 GATE_SCENES = ("jwst", "simple")
 REACHABILITY_SEED = 50
@@ -107,6 +108,8 @@ SMOKES = (
     ), compare_with_baseline=False),
     # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
+    # The R2P evaluation scene: JWST v3 read in place from its pinned published version, bound and verified in Kit.
+    Flight("smoke-jwst_eval", "jwst_eval", 50, compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -123,6 +126,8 @@ SMOKE_EXPECTATIONS = {
     # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
                        "abort_success": True},
+    # The flight records this checkout's pin of the version the wrapper composes (interface/published_assets.json).
+    "smoke-jwst_eval": {"scene_mode": "jwst_eval", "published_pins": True},
 }
 
 

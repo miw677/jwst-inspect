@@ -46,7 +46,7 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
     allowed = list(allowed_flight_commands(phase))
     explicit = state.get("available_commands")
     supported = config is None or (config.get("controller") in {"scripted", "bc"} and config.get("scene") == "group1"
-                                    and config.get("group1_scene_mode") in {"jwst", "solar"})
+                                    and config.get("group1_scene_mode") in {"jwst", "jwst_eval", "solar"})
     automatic = state.get("control_mode") == "automatic" and not ownership.get("active")
     regional_safe = (supported and phase in {"inspect", "hover"} and automatic
                      and state.get("recovery_state") not in {"retreat", "return", "failed"}

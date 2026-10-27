@@ -527,7 +527,7 @@ options. This is the same CLI entry, and GPU allocation checks still apply.
 
 The CLI uses the same automatic [GPU preparation](#gpu-plan-for-batch-submissions) as Dashboard.
 `--gpu-plan` is an optional expert override for an already measured, matching plan.
-Select scenes with `--scene jwst`, `roman`, `solar` or `simple`.
+Select scenes with `--scene jwst`, `jwst_eval`, `roman`, `solar` or `simple` (`jwst_eval` is JWST v3 read in place under Group 1's evaluation lighting, for R2P evaluation; [Group 1 interface](interface/group1/README.md)).
 `--wait` prints status and available connection details. WebRTC needs a compatible client using the
 reported host/signalling/media ports; the CLI does not open a browser or create an SSH tunnel. You can
 also view the run in a Dashboard using the same results root.
@@ -1496,7 +1496,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes, the capture smoke (about 25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, nine capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
 python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)

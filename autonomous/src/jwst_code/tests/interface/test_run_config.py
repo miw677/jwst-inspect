@@ -586,7 +586,7 @@ def test_linked_motion_uses_final_inputs_once_without_changing_defaults(monkeypa
     compute.assert_not_called()
 
 
-@pytest.mark.parametrize("mode", ["jwst", "solar"])
+@pytest.mark.parametrize("mode", ["jwst", "jwst_eval", "solar"])
 @pytest.mark.parametrize("stream", [False, True])
 def test_scene_selection_survives_config_and_overrides_cli(tmp_path, mode, stream):
     """The saved scene selection must reach either worker regardless of its CLI default."""

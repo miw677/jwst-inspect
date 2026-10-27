@@ -5,13 +5,18 @@ import hashlib
 import json
 from pathlib import Path
 
-from interface.runtime_assets import runtime_asset_path, runtime_assets_metadata, verify_runtime_assets
+from interface.runtime_assets import (
+    published_asset_names, published_asset_path, runtime_asset_path, runtime_assets_metadata, verify_published_asset,
+    verify_runtime_assets,
+)
 
 
 LOCK_PATH = Path(__file__).with_name("asset_lock.json")
 LOCK = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
 BASELINE_ID = LOCK["baseline"]
 LOCK_SHA256 = hashlib.sha256(LOCK_PATH.read_bytes()).hexdigest()
+# The runtime snapshot entries a wrapper names as @locked:NAME@; any other locked name is a pinned published version.
+SNAPSHOT_REFERENCES = ("jwst", "roman", "inspector", "starmap")
 
 
 def asset_path(name: str) -> Path:
@@ -47,11 +52,34 @@ def verify_assets(lock=None) -> None:
             raise RuntimeError(f"Asset baseline {lock['baseline']} changed: {path}; restore its pinned bytes")
 
 
+def published_scene_assets(source_path) -> tuple[str, ...]:
+    """We name the pinned published versions a wrapper composes directly through @locked:NAME@, in pin order.
+
+    A path that is not a text wrapper on disk composes none; the mount has already opened the real one.
+    A wrapper whose locked references are all snapshot entries never reads the published pins.
+    """
+    source = Path(source_path)
+    if source.suffix != ".usda" or not source.is_file():
+        return ()
+    text = _without_snapshot_references(source.read_text(encoding="utf-8"))
+    if "@locked:" not in text:
+        return ()
+    return tuple(name for name in published_asset_names() if f"@locked:{name}@" in text)
+
+
+def _without_snapshot_references(text: str) -> str:
+    """We drop the snapshot entries' locked references, leaving only names the published pins must resolve."""
+    for name in SNAPSHOT_REFERENCES:
+        text = text.replace(f"@locked:{name}@", "")
+    return text
+
+
 def bind_scene_assets(source_path):
     """Resolve authored locked references in memory, leaving source USD files and published assets untouched.
 
     Return all anonymous layers to keep them alive until the caller attaches the root to its stage.
     Custom scene fixtures without locked references retain their original asset resolution.
+    A reference left after the snapshot names must be a pinned published version, verified before it binds.
     """
     from pxr import Sdf
 
@@ -66,7 +94,7 @@ def bind_scene_assets(source_path):
         """Bind one wrapper and retain each referenced anonymous layer until stage attachment."""
         layer = Sdf.Layer.FindOrOpen(str(path))
         value = layer.ExportToString()
-        for name in ("jwst", "roman", "inspector", "starmap"):
+        for name in SNAPSHOT_REFERENCES:
             reference = f"@locked:{name}@"
             if reference in value:
                 value = value.replace(reference, f"@{asset_path(name).as_posix()}@")
@@ -76,6 +104,13 @@ def bind_scene_assets(source_path):
         if "@./solar_system.usda@" in value:
             solar = bind(path.with_name("solar_system.usda"))
             value = value.replace("@./solar_system.usda@", f"@{solar.identifier}@")
+        if "@locked:" in value:
+            # Snapshot wrappers never reach this read; only a published version composed in place does.
+            for name in published_asset_names():
+                reference = f"@locked:{name}@"
+                if reference in value:
+                    verify_published_asset(name)
+                    value = value.replace(reference, f"@{published_asset_path(name).as_posix()}@")
         if "@locked:" in value:
             raise ValueError(f"Unknown locked asset reference in {path}")
         result = Sdf.Layer.CreateAnonymous(path.name)
