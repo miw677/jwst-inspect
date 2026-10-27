@@ -229,8 +229,14 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
     })
     if scene["group1_scene_mode"]:
         env["GROUP1_SCENE_MODE"] = scene["group1_scene_mode"]   # never sent for the simple scene
-    argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{GPU_SLICES}", "-c", str(FLIGHT_CPUS),
-            f"--mem={FLIGHT_MEMORY}", "-t", time_limit, f"--job-name={job_name or 'qualify-' + flight.name}",
+    if flight.max_steps is not None:
+        env["MAX_STEPS"] = str(flight.max_steps)
+    if flight.images:
+        # the capture's managed image folder stays inside this run directory, whatever the member's shell exports
+        env["JWST_OUTPUT_ROOT"] = str(out_dir)
+    argv = ["sbatch", "--parsable", "-p", partition, f"--gres=shard:{flight.gpu_slices or GPU_SLICES}",
+            "-c", str(FLIGHT_CPUS), f"--mem={FLIGHT_MEMORY}", "-t", time_limit,
+            f"--job-name={job_name or 'qualify-' + flight.name}",
             f"--output={log_path}", "--open-mode=append"]
     if comment:
         argv.append(f"--comment={comment}")

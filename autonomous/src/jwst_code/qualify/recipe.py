@@ -52,6 +52,9 @@ class Flight:
     compare_with_baseline: bool = True
     drift_check: bool = False
     survey_mode: str = SURVEY_MODE
+    max_steps: int | None = None       # None flies MAX_STEPS, read at use so tests can patch it
+    gpu_slices: int | None = None      # None takes slurm.GPU_SLICES
+    images: bool = False               # a visualized flight that captures; its images stay in its run directory
 
     @property
     def directory(self) -> str:
@@ -86,6 +89,17 @@ def u2_export_flights(scene: str) -> list[Flight]:
                    compare_with_baseline=scene in GATE_SCENES) for seed in GATE_SEEDS]
 
 
+# The perception-gated dwell smoke (G3-08/G3-09, D-jwei-055): one visualized Scripted flight gated in shadow.
+GATE_SPEC = "qualify/perception_gate_spec.json"  # relative to the package root, where run_batch.sbatch starts the launcher
+GATE_STREAM = "realtime"
+GATE_STEPS = 600      # the J2 arms' budget; seed 50 enters INSPECT at step 346
+GATE_CADENCE = 50     # the J2 cadence: 12 captures
+GATE_SLICES = 4       # D-jwei-056: the gated peak of 10976 MiB fits the 4-slice budget of 11720 MiB
+GATE_SMOKE = Flight("smoke-perception-gate", "jwst", REACHABILITY_SEED,
+                    extra_args=("--viz", "kit", "--exit-after-flight", "--group2-capture-every", str(GATE_CADENCE),
+                                "--perception-gate", GATE_SPEC, "--perception-stream", GATE_STREAM),
+                    compare_with_baseline=False, max_steps=GATE_STEPS, gpu_slices=GATE_SLICES, images=True)
+
 # One smoke per optional capability merged 2026-10-06 (Gwen's milestones D and E); never compared with the
 # baseline because each changes the flight on purpose. Each shows the path runs and records what it claims.
 SMOKES = (
@@ -110,6 +124,9 @@ SMOKES = (
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
     # The R2P evaluation scene: JWST v3 read in place from its pinned published version, bound and verified in Kit.
     Flight("smoke-jwst_eval", "jwst_eval", 50, compare_with_baseline=False),
+    # The perception-gated dwell in shadow: the trailing --viz kit overrides the wrapper's --viz none (Isaac Lab keeps
+    # the last), so the flight captures and the gate scores its own images.
+    GATE_SMOKE,
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -128,6 +145,8 @@ SMOKE_EXPECTATIONS = {
                        "abort_success": True},
     # The flight records this checkout's pin of the version the wrapper composes (interface/published_assets.json).
     "smoke-jwst_eval": {"scene_mode": "jwst_eval", "published_pins": True},
+    # Shadow only; the stream and the cadence are read from the flight's own tokens (qualify/perception_gate_smoke.py).
+    "smoke-perception-gate": {"perception_gate": {"enforce": False, "would_override_at_least": 1}},
 }
 
 

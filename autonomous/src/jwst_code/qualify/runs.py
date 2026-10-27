@@ -291,14 +291,20 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
             "gate_sections": reading.gate_sections}
 
 
-def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
-    """Judge a capability smoke: it completed, and the output records what the capability claims."""
+def judge_smoke(reading: RunReading, flight: recipe.Flight, *, tree: Path | None = None,
+                gate: dict[str, Any] | None = None, runs_root: Path | None = None) -> dict[str, Any]:
+    """Judge a capability smoke: it completed, and the output records what the capability claims.
+
+    ``tree``, ``gate`` and ``runs_root`` serve the perception-gate smoke only: the qualified checkout, its preflight
+    record and the session's runs folder (for the reported telemetry prefix against the ungated flight).
+    """
     reasons: list[str] = []
     if not reading.completed:
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
         return {"green": False, "reasons": reasons}
-    if _as_float(reading.episode.get("steps")) != recipe.MAX_STEPS:
-        reasons.append(f"steps {reading.episode.get('steps')} != {recipe.MAX_STEPS}")
+    steps = flight.max_steps or recipe.MAX_STEPS
+    if _as_float(reading.episode.get("steps")) != steps:
+        reasons.append(f"steps {reading.episode.get('steps')} != {steps}")
     if reading.events:
         reasons.append(f"{reading.events} safety event(s)")
     if _as_bool(reading.episode.get("safety_failed")):
@@ -352,8 +358,17 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
         reasons += u2_reasons(reading)
     if expectation.get("published_pins"):
         reasons += published_pin_reasons(reading)
+    gated: dict[str, Any] = {}
+    if "perception_gate" in expectation:
+        # it reads the archive through qualify.capture, which imports this module
+        from qualify import perception_gate_smoke
+
+        gate_reasons, record = perception_gate_smoke.gate_reasons(
+            reading, flight, expectation["perception_gate"], tree=tree, gate=gate, runs_root=runs_root)
+        reasons += gate_reasons
+        gated["perception_gate"] = record
     return {"green": not reasons, "reasons": reasons,
-            "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
+            "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed"), **gated}
 
 
 # Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).

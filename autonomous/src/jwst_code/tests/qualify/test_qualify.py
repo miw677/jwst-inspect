@@ -15,17 +15,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from autonomous.environment.definitions import FreeFlyerConfig
-from autonomous.evaluation.recorder import FlightRunRecorder
+from autonomous.evaluation.recorder import VECTOR_TELEMETRY_COLUMNS, FlightRunRecorder
 from interface import run_config
+from interface.group2 import perception_gate as gate_module
+from interface.group2 import perception_gate_rule as rule
+from interface.group2.perception_gated_controller import INPUT_PROVENANCE
 from launchers import run_qualify
-from qualify import capture, recipe, report, runs, slurm, u2_dataset
+from qualify import capture, perception_gate_smoke, recipe, report, runs, slurm, u2_dataset
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
-from tests.helpers import row
+from tests.helpers import perception_gate_spec, row
 
 STEPS = 30  # flights in these tests are short; the recipe's step count is patched to match
+SHORT_CADENCE = 10  # the gate smoke captures every 10 of those steps: three captures
 
 
 # =============================================================================
@@ -37,8 +42,9 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval"]
-    assert recipe.SMOKES[-1].scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-perception-gate"]
+    evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
+    assert evaluation.scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "directional" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
@@ -118,9 +124,17 @@ def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -
     return root
 
 
+def _short_gate(cadence: int = SHORT_CADENCE) -> recipe.Flight:
+    """The gate smoke at the tests' step budget and a cadence that fits it."""
+    arguments = list(recipe.GATE_SMOKE.extra_args)
+    arguments[arguments.index("--group2-capture-every") + 1] = str(cadence)
+    return replace(recipe.GATE_SMOKE, extra_args=tuple(arguments), max_steps=STEPS)
+
+
 @pytest.fixture
 def short_recipe(monkeypatch):
     monkeypatch.setattr(recipe, "MAX_STEPS", STEPS)
+    monkeypatch.setattr(recipe, "SMOKES", tuple(_short_gate() if f.name == recipe.GATE_SMOKE.name else f for f in recipe.SMOKES))
 
 
 def test_read_and_judge_a_nominal_flight_against_a_baseline(tmp_path, short_recipe):
@@ -213,6 +227,338 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
 
 
 # =============================================================================
+# THE PERCEPTION-GATE SMOKE
+# =============================================================================
+J2_SPEC_SHA256 = "1f7b7aee846b28e4c91e90b1ac698dcc5399ffba7cdc12081e66a2cdede1a0b5"   # J2 r2p_20261027T182657Z_ca72d709 gate_spec.json
+GATE_TREE_FILES = (*gate_module.MODULE_FILES, "autonomous/controllers/scripted_controller.py")
+
+
+def _sha(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+def _gate_tree(tree: Path) -> Path:
+    """A qualified tree holding what the gate judge hashes or parses: the gate modules, the Scripted law and G2_benchmark."""
+    package = tree / "autonomous/src/jwst_code"
+    sources = [*GATE_TREE_FILES, *(path.relative_to(run_qualify.PROJECT_ROOT).as_posix()
+                                   for folder in gate_module.G2_CODE_FOLDERS
+                                   for path in (run_qualify.PROJECT_ROOT / "G2_benchmark" / folder).glob("*.py"))]
+    for relative in sources:
+        target = package / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(run_qualify.PROJECT_ROOT / relative, target)
+    return tree
+
+
+def _jsonl(path: Path, rows) -> None:
+    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows), encoding="utf-8")
+
+
+def _edit_jsonl(path: Path, index: int, edit) -> None:
+    """Change one row of a ledger in place, as a hand edit would."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    edit(rows[index])
+    _jsonl(path, rows)
+
+
+def _assessment(run: Path, image: Path, stream: str, step: int, mask, spec: dict) -> dict:
+    """One ledger assessment as PerceptionGate._assess records it, from a constructed mask and a real PNG."""
+    from PIL import Image
+    relative = Path(gate_module.MASKS_DIR) / "episode_1" / f"step_{step:08d}" / f"{stream}.png"
+    (run / relative).parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(mask).save(run / relative, format="PNG", compress_level=spec["mask_png_compress"])
+    counts = np.bincount(mask.reshape(-1), minlength=len(spec["model"]["classes"])).tolist()
+    data = image.read_bytes()
+    return {"stream": stream, "image_path": str(image), "image_sha256": _sha(data), "image_bytes": len(data),
+            "width": int(mask.shape[1]), "height": int(mask.shape[0]), "class_px": counts, "pixels": int(mask.size),
+            "mask_sha256": _sha(mask.tobytes()), "mask_file": relative.as_posix(),
+            "mask_file_sha256": _sha((run / relative).read_bytes()),
+            "target_fraction": rule.target_fraction(counts, spec["model"]["classes"], spec["target_families"]),
+            "inference_s": 0.02}
+
+
+def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: Path, dwell: bool = True,
+                     output_root: Path | None = None) -> Path:
+    """Add to a fly() run what a gated shadow flight writes: the archive, the masks, both ledgers and the manifest blocks.
+
+    ``token`` is the --perception-gate value (relative to the tree's package root or absolute); the policy rows are tied
+    to the run's own telemetry, and ``dwell`` false gives masks that never reach theta.
+    """
+    from PIL import Image
+    package = tree / "autonomous/src/jwst_code"
+    spec_path = (Path(token) if Path(token).is_absolute() else package / token).resolve()
+    spec, digest = gate_module.load_spec(spec_path)
+    model = spec["model"]
+    storage = Path(output_root or run) / "group2/optionA/auto_capture" / run.name
+    episode = storage / "episode_0001"
+    header = {
+        "type": "header", "schema": gate_module.LEDGER_SCHEMA, "spec_path": str(spec_path), "spec_sha256": digest,
+        "stream": "realtime", "image_key": "realtime_rgb", "counterfactual_key": "pathtraced_rgb",
+        "enforce": spec["enforce"], "counterfactual": spec["counterfactual"], "theta": float(spec["theta"]),
+        "max_dwell_captures": spec["max_dwell_captures"], "model_id": model["model_id"], "input_mode": model["input_mode"],
+        "checkpoint_sha256": model["checkpoint_sha256"], "classes": dict(model["classes"]),
+        "target_families": spec["target_families"], "excluded_families": spec["excluded_families"],
+        "frameworks": {"python": "test"}, "device": {"type": "cpu", "name": "test", "total_memory_mib": None},
+        "batch_size": 1, "precision": "fp32_tf32", "cudnn_deterministic": spec["cudnn_deterministic"],
+        "g2_code_sha256": {f"{folder}/{path.name}": sha256_of(path) for folder in gate_module.G2_CODE_FOLDERS
+                           for path in sorted((package / "G2_benchmark" / folder).glob("*.py"))},
+        "module_sha256": {name: sha256_of(package / name) for name in gate_module.MODULE_FILES},
+        "navigation_source": "truth", "decision_inputs": gate_module.DECISION_INPUTS,
+        "ledger_path": str(run / gate_module.LEDGER_FILE), "masks_dir": str(run / gate_module.MASKS_DIR),
+    }
+    rich = np.ones((3, 4), np.uint8)               # mirror pixels: a view the gate dwells on
+    rich[0, 0] = 0
+    sparse = np.zeros((3, 4), np.uint8)            # background with two structure pixels: below theta
+    sparse[0, :2] = 2
+    rows, streak, at = [], 0, datetime(2026, 10, 27, 19, 0, tzinfo=timezone.utc)
+    for frame_id, step in enumerate(range(0, steps, cadence)):
+        folder = episode / f"step_{step:08d}"
+        folder.mkdir(parents=True)
+        Image.new("RGB", (4, 3), (step % 256, 10, 20)).save(folder / "rgb_rt.png")
+        Image.new("RGB", (4, 3), (30, step % 256, 40)).save(folder / "rgb_pt.png")
+        (folder / "frame.json").write_text(json.dumps({
+            "frame_id": frame_id, "control_step": step, "captured_at": (at + timedelta(seconds=8 * frame_id)).isoformat(),
+            "render_cost": {"realtime_s": 1.0, "pathtraced_s": 5.0},
+            "realtime": {"rgb": f"step_{step:08d}/rgb_rt.png"}, "pathtraced": {"rgb": f"step_{step:08d}/rgb_pt.png"}}))
+        mask = rich if dwell else sparse
+        shadow = mask.copy()
+        shadow[2, 3] = 9                           # the other renderer sees one inspector pixel more
+        acting = _assessment(run, folder / "rgb_rt.png", "realtime", step, mask, spec)
+        counterfactual = _assessment(run, folder / "rgb_pt.png", "pathtraced", step, shadow, spec)
+        acting["decision"], after = rule.gate_decision(acting["target_fraction"], spec["theta"], streak,
+                                                       spec["max_dwell_captures"])
+        counterfactual["decision"] = rule.gate_decision(counterfactual["target_fraction"], spec["theta"], streak,
+                                                        spec["max_dwell_captures"])[0]
+        rows.append({"type": "capture", "episode_id": 1, "control_step": step, "frame_id": frame_id, "acting": acting,
+                     "counterfactual": counterfactual, "theta": spec["theta"], "streak_before": streak,
+                     "streak_after": after, "enforce": spec["enforce"], "cuda_max_reserved_mib": None})
+        streak = after
+    (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": len(rows)}))
+    _jsonl(run / gate_module.LEDGER_FILE, [header, *rows])
+    with (run / "telemetry.csv").open(newline="", encoding="utf-8") as handle:
+        telemetry = {int(r["step"]): r for r in csv.DictReader(handle)}
+    columns = dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"]
+    law = perception_gate_smoke._law_inputs(tree)
+    captures, policy, current = {r["control_step"]: r["acting"] for r in rows}, [], None
+    for step in range(steps):
+        current = captures.get(step, current)
+        flags = [step >= 1 and telemetry[step]["phase"] == "inspect"]   # step 0 acts on the reset state
+        overrides = [rule.override(flag, current["decision"], spec["enforce"]) for flag in flags]
+        policy.append({"episode_id": 1, "step": step, "input_keys": law, "provenance": {k: INPUT_PROVENANCE for k in law},
+                       "inspection_enabled_in": flags, "decision": current["decision"],
+                       "evidence_step": step - step % cadence, "evidence_image_sha256": current["image_sha256"],
+                       "enforce": spec["enforce"], "override": overrides,
+                       "inspection_enabled_out": [f and not o for f, o in zip(flags, overrides)],
+                       "action": [[float(telemetry[step + 1][c]) for c in columns]]})
+    _jsonl(run / gate_module.POLICY_INPUTS_FILE, policy)
+    manifest = json.loads((run / "manifest.json").read_text())
+    runtime = manifest.setdefault("runtime", {})
+    runtime["perception_gate"] = {**{k: v for k, v in header.items() if k != "type"},
+                                  "policy_inputs_path": str(run.resolve() / gate_module.POLICY_INPUTS_FILE)}
+    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "model_inference": True,
+                                 "image_storage_root": str(storage)}
+    manifest["config"] = manifest.get("config") or {}
+    manifest["config"]["capture"] = {**(manifest["config"].get("capture") or {}), "option": "optionA",
+                                     "semantic_gt": False, "archive": True, "cadence_steps": cadence}
+    manifest["arguments"] = {**(manifest.get("arguments") or {}), "perception_gate": token, "perception_stream": "realtime"}
+    (run / "manifest.json").write_text(json.dumps(manifest))
+    return run
+
+
+def test_gate_smoke_recipe_and_submission(tmp_path):
+    gate = recipe.GATE_SMOKE
+    assert gate.extra_args == ("--viz", "kit", "--exit-after-flight", "--group2-capture-every", "50",
+                               "--perception-gate", "qualify/perception_gate_spec.json", "--perception-stream", "realtime")
+    assert recipe.SMOKES[-1] is gate and gate.images and not gate.compare_with_baseline and not gate.abort
+    assert (gate.scene, gate.seed, gate.max_steps, gate.gpu_slices) == ("jwst", 50, 600, 4)
+    assert perception_gate_smoke.gated(gate) and not any(perception_gate_smoke.gated(f) for f in recipe.SMOKES[:-1])
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    argv, env = slurm.flight_job(wrapper, tmp_path, gate, tmp_path / "g", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    assert "--gres=shard:4" in argv and env["MAX_STEPS"] == "600" and env["JWST_OUTPUT_ROOT"] == str(tmp_path / "g")
+    assert env["EXTRA_ARGS"] == ("--viz kit --exit-after-flight --group2-capture-every 50 "
+                                 "--perception-gate qualify/perception_gate_spec.json --perception-stream realtime")
+    assert "U2_HANDOFF_ROOT" not in env and env["CONTINUOUS"] == "0" and env["SEED"] == "50"
+    # Every other flight and smoke is submitted exactly as before: two slices, the gate budget, no image root, no new key.
+    known = {*recipe.FLIGHT_ENVIRONMENT, "TREE", "SCENE_SOURCE", "SEED", "ABORT_EVERY", "OUT_DIR", "SURVEY_MODE",
+             "EXTRA_ARGS", "U2_HANDOFF_ROOT", "GROUP1_SCENE_MODE"}
+    for flight in (*recipe.level(3).flights, *recipe.SMOKES[:-1]):
+        argv, env = slurm.flight_job(wrapper, tmp_path, flight, tmp_path / flight.name, log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00")
+        assert "--gres=shard:2" in argv and env["MAX_STEPS"] == "8000" and "JWST_OUTPUT_ROOT" not in env, flight.name
+        assert set(env) <= known and (flight.max_steps, flight.gpu_slices, flight.images) == (None, None, False), flight.name
+
+
+def test_pinned_gate_spec_is_the_j2_shadow_spec():
+    path = run_qualify.PROJECT_ROOT / recipe.GATE_SPEC
+    data = path.read_bytes()
+    assert _sha(data) == J2_SPEC_SHA256
+    spec, digest = gate_module.load_spec(path)
+    assert digest == J2_SPEC_SHA256 and spec["enforce"] is False and spec["counterfactual"] is True
+    assert perception_gate_smoke.SHA256_HEX.fullmatch(spec["calibration_sha256"])
+    assert data == (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode("utf-8")   # LF, as the harness writes it
+    gate_module.check_class_table(spec)
+    if not Path(spec["model"]["checkpoint"]).is_file():
+        pytest.skip(f"Group 2 checkpoint {spec['model']['checkpoint']} is not readable here")
+    gate_module.check_checkpoint(spec)
+
+
+def test_law_inputs_are_the_scripted_act_arguments():
+    import inspect
+    pytest.importorskip("torch")
+    from autonomous.controllers.scripted_controller import ScriptedFlightController
+
+    expected = sorted(name for name in inspect.signature(ScriptedFlightController.act).parameters if name != "self")
+    assert perception_gate_smoke._law_inputs(run_qualify.PROJECT_ROOT.parents[2]) == expected
+
+
+def test_composed_gate_argv_passes_the_launcher_checks(tmp_path, monkeypatch):
+    """The wrapper's fixed tokens plus the smoke's own reach the launcher's pre-Kit gate checks and pass them."""
+    import argparse
+    from interface.group2.group2_storage import SAVE_INTERVALS
+    from interface.runtime_assets import runtime_asset_path
+    from launchers import run_autonomous
+
+    spec = json.loads((run_qualify.PROJECT_ROOT / recipe.GATE_SPEC).read_text(encoding="utf-8"))
+    if not Path(spec["model"]["checkpoint"]).is_file() or not runtime_asset_path("group2_factory").is_dir():
+        pytest.skip("the Group 2 checkpoint or the pinned runtime Factory snapshot is not readable here")
+    monkeypatch.chdir(run_qualify.PROJECT_ROOT)
+
+    class Explicit(argparse.Action):
+        """Isaac Lab's ExplicitAction: set the value, so the last occurrence wins."""
+
+        def __call__(self, parser, namespace, values, option_string=None):
+            setattr(namespace, self.dest, values)
+            setattr(namespace, f"{self.dest}_explicit", True)
+
+    def parse(arguments):
+        parser = run_autonomous.build_parser()
+        parser.add_argument("--livestream", type=int, default=-1, choices={0, 1, 2})
+        parser.add_argument("--visualizer", "--viz", type=lambda v: None if v == "none" else v.split(","),
+                            action=Explicit, default=None)
+        parser.add_argument("--device", type=str, action=Explicit, default="cuda:0")
+        return parser.parse_args(arguments)
+
+    out = tmp_path / "smoke-perception-gate"
+    wrapper = ["--livestream", "0", "--viz", "none", "--episodes", "1", "--seed", "50", "--abort-every", "0",
+               "--abort-trigger-step", "600", "--gate-min-episodes", "1", "--max-steps", str(recipe.GATE_STEPS),
+               "--display-speed", "4", "--out-dir", str(out), "--group2-storage-root", "", "--group2-retention-root", "",
+               "--u2-handoff-root", "", "--controller", "scripted", "--observation-source", "truth",
+               "--scene-source", "group1", "--scene-usd", str(run_qualify.PROJECT_ROOT / "autonomous/scenes/simple_scene.usd"),
+               "--group1-scene-usd", "", "--group1-scene-mode", "jwst", "--run-id", "20261027T000000Z_1",
+               "--continuous", "0", "--set", 'survey_mode="directional"']
+    args = parse([*wrapper, *recipe.GATE_SMOKE.extra_args])
+    config = run_config.apply_to_args(args)
+    assert args.visualizer == ["kit"] and args.livestream == 0 and args.exit_after_flight is True
+    assert config["stream"] is True and config["capture"]["option"] == "optionA" and config["capture"]["archive"] is True
+    assert args.group2_capture_every == recipe.GATE_CADENCE and args.group2_factory_root and not args.legacy_capture_storage
+    assert args.max_steps == recipe.GATE_STEPS and args.perception_stream == recipe.GATE_STREAM
+    accepted = gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
+    assert accepted is not None and accepted["enforce"] is False
+    # D-jwei-055's premise: without the trailing --viz kit the wrapper's flight never captures, and the gate refuses it.
+    arguments = list(recipe.GATE_SMOKE.extra_args[2:])
+    args = parse([*wrapper, *arguments])
+    config = run_config.apply_to_args(args)
+    with pytest.raises(ValueError, match="needs automatic capture"):
+        gate_module.require_gate_settings(args, config, SAVE_INTERVALS)
+
+
+def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
+    tree = tmp_path / "tree"
+    flight = recipe.GATE_SMOKE
+    refused = perception_gate_smoke.prepare(flight, tree, override=perception_gate_spec(tmp_path / "enforced"))
+    assert "shadow spec" in refused["refusal"] and refused["spec"] is None and refused["enforce"] is True
+    good = perception_gate_spec(tmp_path / "good", enforce=False, calibration_sha256="0" * 64)
+    accepted = perception_gate_smoke.prepare(flight, tree, override=good)
+    assert accepted["refusal"] is None and accepted["token"] == str(good.resolve()) and accepted["path"] == str(good.resolve())
+    assert accepted["sha256"] == _sha(good.read_bytes()) and accepted["calibration_sha256"] == "0" * 64
+    record = perception_gate_smoke.refused_record(refused)
+    assert record["job_id"] is None and record["summary"]["state"] == "refused" and not record["judgement"]["green"]
+    assert record["judgement"]["reasons"][0].startswith("refused before submission: ")
+    status = {"levels": {"smokes": {"runs": {flight.name: record}}}}
+    assert report.verdict(status)[0] == "RED"
+    # Without an override the tree's own pinned file is read: absent here.
+    pinned = perception_gate_smoke.prepare(flight, tree)
+    assert pinned["token"] == recipe.GATE_SPEC and "no spec file" in pinned["refusal"]
+    assert "no spec file" in perception_gate_smoke.prepare(flight, tree, override=tmp_path / "absent.json")["refusal"]
+    moved = perception_gate_spec(tmp_path / "moved", enforce=False, calibration_sha256="0" * 64)
+    (tmp_path / "moved" / "checkpoint.pt").write_bytes(b"another file")
+    assert "hashes to" in perception_gate_smoke.prepare(flight, tree, override=moved)["refusal"]
+    uncalibrated = perception_gate_spec(tmp_path / "uncalibrated", enforce=False)
+    assert "names no calibration" in perception_gate_smoke.prepare(flight, tree, override=uncalibrated)["refusal"]
+    spaced = perception_gate_spec(tmp_path / "with space", enforce=False, calibration_sha256="0" * 64)
+    assert "whitespace" in perception_gate_smoke.prepare(flight, tree, override=spaced)["refusal"]
+    swapped = perception_gate_smoke.with_spec(flight, "/elsewhere/spec.json")
+    assert swapped.extra_args[swapped.extra_args.index("--perception-gate") + 1] == "/elsewhere/spec.json"
+    assert swapped.max_steps == flight.max_steps and swapped.extra_args[:5] == flight.extra_args[:5]
+
+
+def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
+    tree = _gate_tree(tmp_path / "tree")
+    spec = perception_gate_spec(tmp_path / "spec", enforce=False, calibration_sha256="0" * 64)
+    flight = _short_gate()
+    gate = perception_gate_smoke.prepare(flight, tree, override=spec)
+    assert gate["refusal"] is None
+
+    def make(name: str, *, dwell: bool = True) -> Path:
+        run = fly(tmp_path / name / flight.name, seed=50)
+        return _write_gated_run(run, gate["token"], steps=STEPS, cadence=SHORT_CADENCE, tree=tree, dwell=dwell)
+
+    def judge(run: Path, gate_record=gate, **kwargs) -> dict:
+        return runs.judge_smoke(runs.read_run(run), flight, tree=tree, gate=gate_record, **kwargs)
+
+    green = judge(make("green"), runs_root=tmp_path / "green")
+    assert green["green"], green["reasons"]
+    record = green["perception_gate"]
+    assert (record["captures"], record["masks"], record["policy_rows"]) == (3, 6, STEPS)
+    assert record["decisions"] == {"dwell": 2, "proceed_forced": 1} and record["would_override_rows"] == 19
+    assert record["decision_agreement"] == {"agree": 3, "compared": 3} and "prefix_vs_reference" not in record
+    # The session's ungated flight of the same scene and seed is compared row by row and reported, never judged.
+    fly(tmp_path / "green" / "jwst-050", seed=50)
+    prefix = judge(tmp_path / "green" / flight.name, runs_root=tmp_path / "green")["perception_gate"]["prefix_vs_reference"]
+    assert prefix["header_equal"] and prefix["compared"] == STEPS - 1 and prefix["identical"] == STEPS - 1
+    # Each defect alone is RED with a reason that names it.
+    defects = {
+        "ledger": (lambda run: (run / gate_module.LEDGER_FILE).unlink(), "perception_gate.jsonl missing"),
+        "image": (lambda run: _flip(next(run.rglob("step_00000010/rgb_rt.png"))),
+                  "the acting (realtime) image is not the flight's own archived image at step(s) 10"),
+        "mask": (lambda run: _flip(run / gate_module.MASKS_DIR / "episode_1/step_00000020/pathtraced.png"),
+                 "a mask does not decode to its recorded hash and class pixels at step(s) 20/pathtraced"),
+        "decision": (lambda run: _edit_jsonl(run / gate_module.LEDGER_FILE, 2,
+                                             lambda r: r["acting"].update(decision="dwell")),
+                     "the recorded decision does not replay through the base rule at step(s) 10"),
+        "override": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 5, lambda r: r.update(override=[True])),
+                     "the policy row's override does not follow the rule at step(s) 5"),
+        "action": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 7,
+                                           lambda r: r.update(action=[[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]])),
+                   "the policy row's action is not the telemetry's commanded action of the next row at step(s) 7"),
+        "label": (lambda run: (run / "group2" / "semantic_segmentation.png").write_bytes(b"label"),
+                  "label files reachable in the run: ['group2/semantic_segmentation.png']"),
+        "steps": (lambda run: _patch_episode(run / "episodes.csv", steps="29"), f"steps 29 != {STEPS}"),
+    }
+    for name, (edit, reason) in defects.items():
+        run = make(name)
+        edit(run)
+        judgement = judge(run)
+        assert not judgement["green"] and reason in judgement["reasons"], (name, judgement["reasons"])
+    other = judge(make("other_spec"), {**gate, "sha256": "f" * 64})
+    assert any(r.startswith("ledger header spec_sha256 = ") for r in other["reasons"]), other["reasons"]
+    vacuous = judge(make("vacuous", dwell=False))
+    assert not vacuous["green"] and any("the shadow equality is vacuous" in r for r in vacuous["reasons"])
+    assert vacuous["perception_gate"]["would_override_rows"] == 0
+    assert judge(make("unaccepted"), None)["reasons"] == ["gate spec not accepted"]
+    assert not judge(tmp_path / "nowhere")["green"]
+
+
+def _flip(path: Path) -> None:
+    """Change the last byte of a file, as a corrupted or replaced artifact would."""
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+
+
+# =============================================================================
 # SLURM COMMANDS AND PLANS
 # =============================================================================
 def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(tmp_path):
@@ -272,6 +618,12 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
+    # The gate smoke: its trailing --viz kit comes after the wrapper's --viz none, so the launcher keeps it.
+    argv, env = slurm.flight_job(wrapper, tree, recipe.GATE_SMOKE, tmp_path / "gate", log_path=tmp_path / "lg.log",
+                                 partition="interactive", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
+    assert (tmp_path / "gate" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.GATE_SMOKE.extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
     assert measure["state"] == "completed" and measure["launcher_exit"] == 0 and measure["restarts"] == 0
     # A requeued job (SLURM_RESTART_COUNT set) finds its first attempt's files and starts in an empty directory.
@@ -442,6 +794,10 @@ class FakeSite:
                     (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
                     manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
+                if "--perception-gate" in extra:
+                    _write_gated_run(out, extra[extra.index("--perception-gate") + 1], steps=int(env["MAX_STEPS"]),
+                                     cadence=int(extra[extra.index("--group2-capture-every") + 1]), tree=Path(env["TREE"]),
+                                     output_root=Path(env["JWST_OUTPUT_ROOT"]))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         if argv[0] == "sacct":
             ids = argv[2].split(","); return subprocess.CompletedProcess(argv, 0, "".join(f"{j}|COMPLETED|302|0:0\n" for j in ids), "")
@@ -500,6 +856,7 @@ def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
     assert not (tmp_path / "scratch").exists()
     out = capsys.readouterr().out
     assert "would run" in out and "sbatch" in out and "nothing was submitted" in out
+    assert "perception gate smoke refused before submission" in out and "qualify-smoke-perception-gate" not in out
 
 
 def test_qualifier_uses_shared_output_root_and_preserves_explicit_scratch(tmp_path, monkeypatch):
@@ -523,8 +880,10 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
-                            execute=site, sleep=lambda _: None, log=logs.append)
+    _gate_tree(tmp_path)
+    spec = perception_gate_spec(tmp_path / "gate", enforce=False, calibration_sha256="0" * 64)
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
+                             "--gate-spec", str(spec)], execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
     status_path = next((tmp_path / "scratch").glob("*/reports/latest.json"))
     status = json.loads(status_path.read_text())
@@ -545,15 +904,49 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2
+    # The gate smoke flew the --gate-spec shadow spec on four slices with its own budget and image root, and is green.
+    gated = smokes["smoke-perception-gate"]
+    assert gated["judgement"]["green"], gated["judgement"]["reasons"]
+    assert gated["judgement"]["perception_gate"]["captures"] == STEPS // SHORT_CADENCE
+    submitted = next(argv for argv in site.jobs.values() if "--job-name=qualify-smoke-perception-gate" in argv)
+    assert "--gres=shard:4" in submitted and status["perception_gate_spec"]["path"] == str(spec.resolve())
+    assert status["perception_gate_spec"]["refusal"] is None
+    assert not any("smoke-perception-gate" in r for r in status["reasons"])
+    assert any("perception gate smoke: spec" in line and "checkpoint verified" in line for line in logs)
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+    assert (published / "smoke-perception-gate" / "perception_gate.jsonl").is_file()
+    assert not (published / "smoke-perception-gate" / "policy_inputs.jsonl").exists()
+    assert "**Perception gate smoke:** 3 captures" in (root / "reports/summary.md").read_text()
     # The capture smoke flew through the fake CLI, exported both options and validated them; its record is published.
     smoke = status["levels"]["capture"]
     assert smoke["state"] == "green" and smoke["run_id"].startswith("fake_capture_") and smoke["archive"]["optionA"]["pairs"] == 40, smoke.get("judgement")
     assert set(smoke["validators"]) == {"A", "B", "U2"} and (published / "smoke-capture" / "capture.json").is_file()
     assert "**Capture smoke:** green" in (root / "reports/summary.md").read_text()
     assert not any("capture smoke" in r for r in status["reasons"])
+
+
+def test_level_3_refuses_the_gate_smoke_without_its_spec(tmp_path, short_recipe, monkeypatch):
+    # The qualified tree lacks qualify/perception_gate_spec.json: the smoke is RED on the CPU and never submitted.
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site, logs = FakeSite(tmp_path), []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=site, sleep=lambda _: None, log=logs.append)
+    assert code == 1, "\n".join(logs)
+    assert not any("--job-name=qualify-smoke-perception-gate" in argv for argv in site.jobs.values())
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    gated = status["levels"]["smokes"]["runs"]["smoke-perception-gate"]
+    assert gated["summary"]["state"] == "refused" and gated["job_id"] is None and status["levels"]["smokes"]["state"] == "red"
+    assert any(r.startswith("smoke-perception-gate: refused before submission: ") and "no spec file" in r
+               for r in status["reasons"]), status["reasons"]
+    assert status["perception_gate_spec"]["refusal"] and len(status["levels"]["smokes"]["runs"]) == len(recipe.SMOKES)
+    assert any("perception gate smoke refused before submission" in line for line in logs)
 
 
 def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
