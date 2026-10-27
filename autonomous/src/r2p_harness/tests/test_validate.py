@@ -1272,3 +1272,47 @@ def test_result_shape_and_value_rendering():
     assert validate._shown(None) == "null" and validate._shown(True) == "true" and validate._shown("a") == '"a"'
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": {"b": 1, "c": None}}) == [("a.c", validate.ABSENT, None)]
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": None}) == [("a", {"b": 1}, None)]
+
+
+def _clean_ecc_snapshot(job_id: str, phase: str) -> dict:
+    """We build one readable ECC snapshot of an enabled card with no fault, as slurm.ecc_snapshot records it, for JOB_ID at PHASE."""
+    return {"uuid": "GPU-synthetic", "mode": slurm.ECC_MODE_ENABLED, "corrected_volatile": 0, "uncorrected_volatile": 0, "remapped_uncorrectable": 0,
+            "remapped_pending": "No", "remapped_failure": "No", "read_utc": f"2026-10-26T12:00:0{0 if phase == 'start' else 1}Z", "requested_uuid": None,
+            "raw": None, "error": None, "job_id": job_id, "phase": phase}
+
+
+def test_a_runs_window_is_judged_by_its_accounting_state_not_by_a_later_run(scratch_tmp_root):
+    # a start snapshot with no end: strict while the latest run has no accounting; excused once accounting says the scheduler ended that job; still strict when it COMPLETED; an earlier run is judged the same way, so moving the window aside changes nothing
+    plan = {"pairs": []}
+    job = scratch_tmp_root / validate.JOB_DIR
+    job.mkdir()
+    start_name, end_name = (name for _, name in validate.JOB_ECC_FILES)
+    (job / start_name).write_text(json.dumps(_clean_ecc_snapshot("501", "start")), encoding="utf-8")
+    latest = f"job snapshots {validate.JOB_DIR}/{start_name}"
+    assert any(problem.startswith(latest) and "no ECC snapshot at end" in problem for problem in validate.ecc_attempt_problems(scratch_tmp_root, plan))
+    sacct = job / validate.SACCT_FILE
+    sacct.write_text(json.dumps([{"JobID": "501", "State": "TIMEOUT"}, {"JobID": "501.batch", "State": "CANCELLED"}]), encoding="utf-8")
+    assert validate.ecc_attempt_problems(scratch_tmp_root, plan) == []
+    sacct.write_text(json.dumps([{"JobID": "501", "State": "COMPLETED"}]), encoding="utf-8")
+    assert any(problem.startswith(latest) and "no ECC snapshot at end" in problem for problem in validate.ecc_attempt_problems(scratch_tmp_root, plan))
+    # a fault in the start-to-end window is named whatever the state
+    sacct.write_text(json.dumps([{"JobID": "501", "State": "TIMEOUT"}]), encoding="utf-8")
+    (job / end_name).write_text(json.dumps({**_clean_ecc_snapshot("501", "end"), "uncorrected_volatile": 1}), encoding="utf-8")
+    assert any("uncorrected_volatile rose" in problem for problem in validate.ecc_attempt_problems(scratch_tmp_root, plan))
+    (job / end_name).unlink()
+    # the same run moved aside by a later run: its window counts only for a job with an accepted arm, judged by the same rule
+    earlier = job / validate.PREVIOUS_JOBS_DIR / "501_20261026T120500Z"
+    earlier.mkdir(parents=True)
+    (job / start_name).rename(earlier / start_name)
+    arm_root = scratch_tmp_root / "pairs" / "p" / "rasterized"
+    arm_root.mkdir(parents=True)
+    receipt = {"accepted": True, "slurm_job_id": "501", "ecc": {"before": _clean_ecc_snapshot("501", "start"), "after": _clean_ecc_snapshot("501", "end")}}
+    (arm_root / arms.RECEIPT_NAME).write_text(json.dumps(receipt), encoding="utf-8")
+    plan = {"pairs": [{"pair_id": "p", "arms": [{"arm": "rasterized", "arm_root": arm_root.as_posix()}]}]}
+    (job / start_name).write_text(json.dumps(_clean_ecc_snapshot("502", "start")), encoding="utf-8")
+    (job / end_name).write_text(json.dumps(_clean_ecc_snapshot("502", "end")), encoding="utf-8")
+    sacct.write_text(json.dumps([{"JobID": "501", "State": "COMPLETED"}, {"JobID": "502", "State": "COMPLETED"}]), encoding="utf-8")
+    assert any(validate.PREVIOUS_JOBS_DIR in problem and "no ECC snapshot at end" in problem for problem in validate.ecc_attempt_problems(scratch_tmp_root, plan))
+    sacct.write_text(json.dumps([{"JobID": "501", "State": "TIMEOUT"}, {"JobID": "502", "State": "COMPLETED"}]), encoding="utf-8")
+    assert validate.ecc_attempt_problems(scratch_tmp_root, plan) == []
+    assert validate._window_faults_only({}, "501", latest=False) is True and validate._window_faults_only({}, "501", latest=True) is False

@@ -652,8 +652,10 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
             else:
                 # a rejected arm still names a fault its window shows, so a memory error is never hidden behind its other reasons
                 problems.extend(slurm.ecc_faults(ecc.get("before"), ecc.get("after"), label))
+    states = _job_states(root / JOB_DIR / SACCT_FILE)
     job = _job_snapshots(root / JOB_DIR)
-    problems.extend(_job_window_problems(job, f"job snapshots {JOB_DIR}/{JOB_ECC_FILES[0][1]} and {JOB_DIR}/{JOB_ECC_FILES[1][1]}"))
+    problems.extend(_job_window_problems(job, f"job snapshots {JOB_DIR}/{JOB_ECC_FILES[0][1]} and {JOB_DIR}/{JOB_ECC_FILES[1][1]}",
+                                         faults_only=_window_faults_only(states, _snapshot_job_id(job), latest=True)))
     previous_root = root / JOB_DIR / PREVIOUS_JOBS_DIR
     previous_checked = []
     for folder in sorted(path for path in previous_root.iterdir() if path.is_dir()) if previous_root.is_dir() else []:
@@ -662,9 +664,43 @@ def ecc_attempt_problems(attempt_root, plan: dict) -> list[str]:
         # an earlier job's window counts only when an arm it flew is still accepted; that arm carries its own before and after snapshots, judged above, so a job ended by its time limit, preemption or scancel without an end snapshot is covered by them, and only a fault the job snapshots do show is named
         if job_id in accepted_jobs:
             previous_checked.append(folder.name)
-            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}", faults_only=True))
+            problems.extend(_job_window_problems(earlier, f"job snapshots {JOB_DIR}/{PREVIOUS_JOBS_DIR}/{folder.name}",
+                                                 faults_only=_window_faults_only(states, job_id, latest=False)))
     print(f"ecc_attempt_problems attempt_root={root} problems={len(problems)} job_start={'present' if job['start'] is not None else 'absent'} job_end={'present' if job['end'] is not None else 'absent'} accepted_jobs={sorted(accepted_jobs)} previous_jobs_checked={previous_checked}", flush=True)
     return problems
+
+
+# accounting states in which the scheduler, not the run, ended a job: such a job could not write its end snapshot, so its window is judged for faults only, whether it is the latest run or an earlier one
+JOB_CUT_SHORT_STATES = ("TIMEOUT", "CANCELLED", "PREEMPTED", "NODE_FAIL", "OUT_OF_MEMORY", "DEADLINE", "BOOT_FAIL")
+
+
+def _job_states(path: Path) -> dict:
+    """We read the accounting rows cli receipt wrote into {job id: first word of State} for the job rows (no step suffix); {} without the file, so inside the job every window is judged as before."""
+    rows = _read_json(path) if path.is_file() else None
+    states: dict = {}
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and SACCT_ID_COLUMN in row and "." not in str(row[SACCT_ID_COLUMN]):
+            words = str(row.get(SACCT_STATE_COLUMN) or "").split()
+            states[str(row[SACCT_ID_COLUMN])] = words[0] if words else ""
+    return states
+
+
+def _snapshot_job_id(job: dict):
+    """We name the job one cli run's snapshots record, from the start snapshot or else the end one."""
+    for phase in ("start", "end"):
+        if isinstance(job.get(phase), dict) and job[phase].get("job_id"):
+            return str(job[phase]["job_id"])
+    return None
+
+
+def _window_faults_only(states: dict, job_id, latest: bool) -> bool:
+    """We decide how one cli run's window is judged: both snapshots required when accounting says the job completed, or for the latest run while accounting is not written yet; faults only when the scheduler ended the job (JOB_CUT_SHORT_STATES), or for an earlier run whose state accounting does not name. The same evidence therefore gets the same verdict before and after a later run moves the window to previous_jobs/."""
+    state = states.get(str(job_id)) if job_id is not None else None
+    if state == SACCT_COMPLETED:
+        return False
+    if state in JOB_CUT_SHORT_STATES:
+        return True
+    return not latest
 
 
 def _job_snapshots(folder: Path) -> dict:
