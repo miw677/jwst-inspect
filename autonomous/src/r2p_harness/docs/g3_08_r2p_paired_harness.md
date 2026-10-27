@@ -52,7 +52,7 @@ This mode isolates perception sensitivity to the renderer.
 - **Source trajectory:** one recorded closed-loop rollout per pair, produced once with the state observation.
 - **Replay:** for each logged pre-action state we render both arms at the identical camera pose and pass each image through the same perception model. Dynamics do not run, so the arms cannot diverge.
 - **Output:** per-frame perception outputs and image digests for both arms, keyed by pair, step, and arm.
-- **Replay mechanism:** version one is one flight with a policy that ignores images, capturing both renderers at the same pre-action state, which the existing capture path already does. Placing the inspector at logged poses, or replaying logged actions, is deferred until a case needs trajectories that no live flight produces.
+- **Replay mechanism:** from version 1 through version 1.3, replay is one flight with a policy that ignores images, capturing both renderers at the same pre-action state, which the existing capture path already does. Placing the inspector at logged poses, or replaying logged actions, is deferred until a case needs trajectories that no live flight produces.
 - **Relation to closed loop:** before the first divergence the two closed-loop arms share one trajectory, so replay data and the shared prefix of a closed-loop pair are the same kind of evidence. Replay stays a separate mode because it keeps producing same-state pairs after any divergence and needs no image-driven policy.
 
 ### 3.2 Closed-Loop Paired Missions
