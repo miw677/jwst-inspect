@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import csv
 import datetime
@@ -28,9 +29,13 @@ from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 SCHEMA_VERSION = "r2p-perception-v1"
 EXPORTS_DIR = "exports"
-# the tables and sidecar go to exports/perception/<model_id>/, the journal, masks and GPU samples to perception/<model_id>/ beside pairs/
+# everything goes to perception/<model_id>/ beside pairs/, never under exports/, so cli collect, validate and receipt never seal it into the attempt's manifest
 PERCEPTION_DIR = "perception"
+TABLES_DIR = "tables"
 FRAME_RECORDS_FILE = "frame_records.csv"
+# the launcher's episode table cli collect seals; its seed column is the flight seed a fine-tuned model's training flights are checked against
+EPISODE_RECORDS_FILE = "episode_records.csv"
+EPISODE_SEED_COLUMN = "seed"
 VALIDATION_FILE = "validation_report.json"
 VALIDATION_PASS = "pass"
 FRAMES_FILE = "frames.csv"
@@ -68,11 +73,14 @@ GROUP2_BACKGROUND = "background"
 _SHA_LINE = re.compile(r"^([0-9a-f]{64})  (.+)$")
 # the G2_benchmark modules that own loading, preprocessing, decoding and the scorer's model spec; nothing here re-implements them
 G2_MODULES = {"checkpoints": "G2_benchmark.models.checkpoints", "infer": "G2_benchmark.models.infer", "taxonomy": "G2_benchmark.models.taxonomy", "images": "G2_benchmark.dataset.images", "score": "G2_benchmark.eval.score"}
-G2_PROBE_FILE = Path("G2_benchmark") / "models" / "infer.py"
+G2_PACKAGE = "G2_benchmark"
+G2_PROBE_FILE = Path(G2_PACKAGE) / "models" / "infer.py"
+# the scoring key hashes every module of these G2_benchmark sub-packages through checkpoints.code_hashes, the folders the G2_MODULES and everything of G2_benchmark they import live in, whatever else the process imported; the one in-tree module outside them in that chain, autonomous/evaluation/artifact_io.py (capture/source_index.py:21), writes JSON and shapes no mask
+G2_CODE_FOLDERS = ("models", "dataset", "eval", "capture")
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 3
-# a refusal of an input, a knob or a precondition is one printed line and exit 3; a defect still raises with its traceback
+# a refusal of an input, a knob or a precondition is one printed line and exit 3; a stall or an ECC fault is exit 1; a defect still raises with its traceback
 REFUSALS = (OSError, ValueError, RuntimeError, ImportError, KeyError)
 JOURNAL_OPEN = "run_open"
 JOURNAL_STEP = "step"
@@ -111,6 +119,10 @@ class PerceptionInterrupted(RuntimeError):
     """We raise this in the main thread when Slurm or the operator sends SIGTERM, so the journal, the writers and the sampler close in order."""
 
 
+class PerceptionStalled(Exception):
+    """We raise this after the liveness probe when no batch or no mask write finished within the stall window; it is a failed run, never a refused input."""
+
+
 def perception_knobs() -> dict:
     """We read every knob of the scoring step once and refuse a value outside its range, naming the detected value and the documented default."""
     values = {name: reader(name, default) for name, reader, default in _KNOBS}
@@ -143,7 +155,7 @@ def code_root(knobs: dict) -> Path:
 
 
 def missions_from_plan(plan: dict) -> list[tuple[str, str]]:
-    """We list the planned missions, one per pair and arm, in plan order; a mission is the sampling unit of every summary we export."""
+    """We list the planned missions, one per pair and arm, in plan order; a mission is the row unit of missions.csv, and the pair, whose null arms repeat one flight, is the independent unit a resampling draws."""
     return [(pair["pair_id"], arm["arm"]) for pair in plan["pairs"] for arm in pair["arms"]]
 
 
@@ -230,8 +242,34 @@ def discover(attempt_root: Path, missions: list[tuple[str, str]], require_pass: 
     steps = build_steps(rows, missions)
     present = {(step["pair_id"], step["arm"]) for step in steps}
     without = [list(mission) for mission in missions if mission not in present]
-    print(f"perception discover attempt={attempt_root} frame_records_sha256={digest[:16]} rows={len(rows)} steps={len(steps)} images={len(steps) * len(RENDERER_LABELS)} missions={len(missions) - len(without)} missions_without_frames={without} validation={validation['overall']}", flush=True)
-    return {"frame_records_sha256": digest, "export_manifest_sha256": export.sha256_file(manifest_path), "validation": validation, "steps": steps, "rows": len(rows), "missions_without_frames": without}
+    seeds = read_flight_seeds(exports, sealed, steps)
+    print(f"perception discover attempt={attempt_root} frame_records_sha256={digest[:16]} rows={len(rows)} steps={len(steps)} images={len(steps) * len(RENDERER_LABELS)} missions={len(missions) - len(without)} missions_without_frames={without} validation={validation['overall']} flight_seeds={seeds['seeds']} episodes_without_seed={seeds['episodes_without_seed']}", flush=True)
+    return {"frame_records_sha256": digest, "export_manifest_sha256": export.sha256_file(manifest_path), "validation": validation, "steps": steps, "rows": len(rows), "missions_without_frames": without, "flight_seeds": seeds}
+
+
+def read_flight_seeds(exports: Path, sealed: dict[str, str], steps: list[dict]) -> dict:
+    """We read the flight seed of every scored episode from the sealed episode_records.csv, the seeds a fine-tuned model's training flights must not share, recording an absent table or seed as unknown rather than refusing a package model that needs none."""
+    table = Path(exports) / EPISODE_RECORDS_FILE
+    unknown = {"seeds": None, "episode_records_sha256": None, "episodes_without_seed": None}
+    if EPISODE_RECORDS_FILE not in sealed or not table.is_file():
+        return {**unknown, "note": f"{table} is not in the sealed export, so the scored flights' seeds are unknown"}
+    digest = export.sha256_file(table)
+    if sealed[EPISODE_RECORDS_FILE] != digest:
+        raise ValueError(f"perception: {table} sha256 {digest} differs from the {sealed[EPISODE_RECORDS_FILE]} the export manifest sealed; the export changed after collect, so collect again")
+    by_episode: dict[tuple, set[int]] = {}
+    with open(table, newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        if EPISODE_SEED_COLUMN not in (reader.fieldnames or []):
+            return {**unknown, "episode_records_sha256": digest, "note": f"{table} carries no {EPISODE_SEED_COLUMN!r} column, so the scored flights' seeds are unknown"}
+        for row in reader:
+            cell = str(row.get(EPISODE_SEED_COLUMN) or "").strip()
+            entry = by_episode.setdefault((row["pair_id"], row["arm"], int(row["episode_id"])), set())
+            if cell.lstrip("-").isdigit():
+                entry.add(int(cell))
+    episodes = sorted({(step["pair_id"], step["arm"], int(step["episode_id"])) for step in steps})
+    missing = [list(episode) for episode in episodes if not by_episode.get(episode)]
+    seeds = sorted({seed for episode in episodes for seed in by_episode.get(episode, ())})
+    return {"seeds": seeds, "episode_records_sha256": digest, "episodes_without_seed": missing, "note": None}
 
 
 def _relative_image_path(text: str, number: int) -> str:
@@ -448,7 +486,7 @@ def step_tables(steps: list[dict], records: dict[tuple, dict], names: list[str],
 
 
 def mission_rows(pair_rows: list[dict], missions: list[tuple[str, str]], names: list[str], model_id: str, key: str) -> list[dict]:
-    """We average every pairs.csv metric over the capture steps of each mission, the sampling unit G3-09 resamples, skipping a mission without scored steps."""
+    """We average every pairs.csv metric over the capture steps of each mission, skipping a mission without scored steps; the two missions of a null pair repeat one flight, so G3-09 resamples pairs, not these rows."""
     rows = []
     for pair_id, arm in missions:
         members = [row for row in pair_rows if row["pair_id"] == pair_id and row["arm"] == arm]
@@ -514,7 +552,7 @@ def judge_runs(runs: dict, key: str, current_start, current_run_id: str) -> dict
     """We decide which earlier runs' steps stand: a closed run by its own ECC verdict, an unclosed one by the window from its start snapshot to this run's, and refuse any run scored under another key."""
     foreign = sorted({run["open"].get("key") for run in runs.values()} - {key})
     if foreign:
-        raise ValueError(f"perception: the journal holds runs scored under scoring keys {foreign}, not this run's {key}; the model, its code, the frameworks, the device, the batch size or the frame records changed, so move the model's perception/ and exports/perception/ folders aside to score again")
+        raise ValueError(f"perception: the journal holds runs scored under scoring keys {foreign}, not this run's {key}; the model, its code, the frameworks, the device, the batch size or the frame records changed, so move the model's perception/<model_id>/ folder aside to score again")
     kept: dict[tuple, dict] = {}
     closes, verdicts = {}, []
     for run_id, run in runs.items():
@@ -548,24 +586,34 @@ def _bounded_close(opened: dict, current_start, current_run_id: str) -> dict:
 
 
 def kept_steps_for(steps: list[dict], kept: dict[tuple, dict], out_root: Path, write_masks: bool) -> tuple[dict, list[str]]:
-    """We hold every kept journal record to the discovered steps: an image whose sha256 changed refuses the resume, a missing mask file sends the step back to scoring."""
+    """We hold every kept journal record to the discovered steps: an image whose sha256 changed refuses the resume, and a mask file that is missing or no longer hashes to its journaled sha256 sends the step back to scoring."""
     current = {step_key_of(step): step for step in steps}
     usable, notes = {}, []
     for step_key, record in kept.items():
         step = current.get(step_key)
         if step is None:
-            raise ValueError(f"perception: the journal holds step {step_key}, which the frame records no longer name; move the model's outputs aside to score again")
+            raise ValueError(f"perception: the journal holds step {step_key}, which the frame records no longer name; move the model's perception/<model_id>/ folder aside to score again")
         for label in RENDERER_LABELS:
             frame = record["frames"][label]
             if frame["image_sha256"] != step["images"][label]["image_sha256"]:
-                raise ValueError(f"perception: step {step_key} {label} was scored on image sha256 {frame['image_sha256']} but the frame records now name {step['images'][label]['image_sha256']}; move the model's outputs aside to score again")
+                raise ValueError(f"perception: step {step_key} {label} was scored on image sha256 {frame['image_sha256']} but the frame records now name {step['images'][label]['image_sha256']}; move the model's perception/<model_id>/ folder aside to score again")
         if write_masks:
-            missing = [frame["mask_path"] for frame in record["frames"].values() if not frame.get("mask_path") or not (out_root / frame["mask_path"]).is_file() or (out_root / frame["mask_path"]).stat().st_size != frame.get("mask_file_bytes")]
-            if missing:
-                notes.append(f"step {step_key} rescored: mask files {missing} absent or of another size")
+            changed = [frame.get("mask_path") for frame in record["frames"].values() if not _mask_file_stands(out_root, frame)]
+            if changed:
+                notes.append(f"step {step_key} rescored: mask files {changed} absent or no longer the journaled bytes and sha256")
                 continue
         usable[step_key] = record
     return usable, notes
+
+
+def _mask_file_stands(out_root: Path, frame: dict) -> bool:
+    """We tell whether a journaled mask file is still on disk with its journaled byte count and sha256, so the digest a table names is the file's own."""
+    if not frame.get("mask_path"):
+        return False
+    path = Path(out_root) / frame["mask_path"]
+    if not path.is_file() or path.stat().st_size != frame.get("mask_file_bytes"):
+        return False
+    return export.sha256_file(path) == frame.get("mask_file_sha256")
 
 
 def compact_journal(path: Path, runs: dict, closes: dict, usable: dict) -> Path:
@@ -617,7 +665,7 @@ def exclusive_lock(path: Path):
 
 
 def g2_modules(root: Path) -> dict:
-    """We import the G2_benchmark modules that own loading, preprocessing and decoding from ROOT, refuse a copy found anywhere else, and return them with the sha256 of every module file they loaded from ROOT."""
+    """We import the G2_benchmark modules that own loading, preprocessing and decoding from ROOT, refuse a copy found anywhere else, and return them with the sha256 of a fixed set of files, every module of G2_CODE_FOLDERS and the package's own __init__, so the scoring key never depends on what else the process imported."""
     import importlib
 
     root = Path(root).resolve()
@@ -628,12 +676,15 @@ def g2_modules(root: Path) -> dict:
         location = Path(module.__file__).resolve()
         if root not in location.parents:
             raise ImportError(f"perception: {G2_MODULES[name]} loaded from {location}, not from the model code root {root}; another G2_benchmark shadows it on sys.path")
-    files = {}
-    for module in list(sys.modules.values()):
-        location = getattr(module, "__file__", None)
-        if location and root in Path(location).resolve().parents:
-            files[Path(location).resolve().relative_to(root).as_posix()] = export.sha256_file(location)
-    print(f"perception model code root={root} modules={sorted(files)}", flush=True)
+    package_init = root / G2_PACKAGE / "__init__.py"
+    files = {f"{G2_PACKAGE}/{relative}": digest for relative, digest in modules["checkpoints"].code_hashes(*G2_CODE_FOLDERS).items()}
+    files[package_init.relative_to(root).as_posix()] = export.sha256_file(package_init)
+    # a G2_benchmark module loaded from ROOT outside the hashed folders could shape a mask without moving the key, so the declared set must cover every one in use
+    loaded = sorted(Path(module.__file__).resolve().relative_to(root).as_posix() for module in list(sys.modules.values()) if getattr(module, "__file__", None) and (root / G2_PACKAGE) in Path(module.__file__).resolve().parents)
+    outside = [relative for relative in loaded if relative not in files]
+    if outside:
+        raise ImportError(f"perception: G2_benchmark modules {outside} are loaded from {root} but lie outside the hashed folders {list(G2_CODE_FOLDERS)}, so the scoring key would not name them")
+    print(f"perception model code root={root} hashed_files={len(files)} folders={list(G2_CODE_FOLDERS)} loaded_g2_modules={len(loaded)}", flush=True)
     return {"modules": modules, "root": root.as_posix(), "files": dict(sorted(files.items()))}
 
 
@@ -645,13 +696,14 @@ def frameworks(torch) -> dict:
     return {"python": platform.python_version(), "torch": str(torch.__version__), "torchvision": str(torchvision.__version__), "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version(), "numpy": np.__version__, "pillow": PIL.__version__}
 
 
-def load_model(spec: dict, g2: dict, device) -> tuple[object, dict]:
-    """We load one model through G2_benchmark's own scorer spec, so the checkpoint check, logit bias, input mode and network placement are the ones eval/score.py uses, and complete the spec with its class table."""
+def prepare_model(spec: dict, g2: dict, discovery: dict, attempt_id: str) -> tuple[dict, object]:
+    """We build one model's G2_benchmark scorer spec with its network on the CPU, the half of ModelSpec.load that reads and checks the checkpoint, and complete our spec with its id, class table, logit bias and provenance, so nothing reaches the GPU before the model's ECC window opens."""
     score, checkpoints, taxonomy = (g2["modules"][name] for name in ("score", "checkpoints", "taxonomy"))
     started = time.monotonic()
     if spec["source"] == SOURCE_PACKAGE:
         model_spec = score.ModelSpec(spec["model_id"], spec["model"], spec["variant"], spec["input_mode"], Path(spec["checkpoint"]), spec["checkpoint_sha256"], kind=ORIGINAL_MODEL)
-        net = model_spec.load(device)
+        # ModelSpec.load reads an original through this strict, hash-checked loader and then only moves it, so setting net keeps its exact path
+        model_spec.net = checkpoints.load_original(model_spec.kind, model_spec.checkpoint, model_spec.checkpoint_sha256)
     else:
         if spec["model"] not in checkpoints.CONTENDERS:
             raise ValueError(f"perception: --model {spec['model']!r} is not a model G2_benchmark scores; expected one of {checkpoints.CONTENDERS} or {ORIGINAL_MODEL}")
@@ -660,14 +712,35 @@ def load_model(spec: dict, g2: dict, device) -> tuple[object, dict]:
             raise ValueError(f"perception: {spec['checkpoint']} hashed {spec['checkpoint_sha256']} when resolved and {model_spec.checkpoint_sha256} when loaded; it changed in between")
         loaded, meta = checkpoints.load_checkpoint(spec["checkpoint"])
         model_spec.net = loaded
-        net = model_spec.load(device)
         provenance = meta.get("provenance") or {}
         variant = "_".join(part for part in (spec["model"], spec["tag"]) if part)
-        spec = {**spec, "model_id": f"{variant}_{model_spec.input_mode}", "input_mode": model_spec.input_mode, "classes": dict(meta["classes"]), "classes_source": {"path": spec["checkpoint"], "sha256": spec["checkpoint_sha256"], "rule": "the checkpoint's own classes (g3-seg-checkpoint-v1)"}, "logit_bias": None if model_spec.logit_bias is None else [float(value) for value in model_spec.logit_bias], "provenance": {key: provenance.get(key) for key in ("init_seed", "init_sha256", "train_fingerprint", "train_seeds", "selected_epoch", "dataset_id", "code_sha256")}}
+        model_id = f"{variant}_{model_spec.input_mode}"
+        leak = training_seed_check(score, model_spec, discovery["flight_seeds"], model_id, attempt_id)
+        spec = {**spec, "model_id": model_id, "input_mode": model_spec.input_mode, "classes": dict(meta["classes"]), "classes_source": {"path": spec["checkpoint"], "sha256": spec["checkpoint_sha256"], "rule": "the checkpoint's own classes (g3-seg-checkpoint-v1)"}, "logit_bias": None if model_spec.logit_bias is None else [float(value) for value in model_spec.logit_bias], "provenance": {key: provenance.get(key) for key in ("init_seed", "init_sha256", "train_fingerprint", "train_seeds", "selected_epoch", "dataset_id", "code_sha256")}, "training_seed_check": leak}
     table = taxonomy.class_table(spec["classes"])
     spec = {**spec, "class_names": list(table["names"])}
-    print(f"perception model loaded model_id={spec['model_id']} source={spec['source']} input_mode={spec['input_mode']} checkpoint_sha256={spec['checkpoint_sha256'][:16]} classes={spec['class_names']} logit_bias={spec['logit_bias']} device={device} elapsed_s={time.monotonic() - started:.1f}", flush=True)
-    return (net, model_spec), spec
+    print(f"perception model prepared on the cpu model_id={spec['model_id']} source={spec['source']} input_mode={spec['input_mode']} checkpoint_sha256={spec['checkpoint_sha256'][:16]} classes={spec['class_names']} logit_bias={spec['logit_bias']} elapsed_s={time.monotonic() - started:.1f}", flush=True)
+    return spec, model_spec
+
+
+def training_seed_check(score, model_spec, flight_seeds: dict, model_id: str, attempt_id: str) -> dict:
+    """We hold a fine-tuned model's training flights to the scored flights with G2_benchmark's own check_training_set, which refuses a shared seed and a model that records no training seeds; the attempt is never the model's training split, so its mismatch is always allowed and the leak check always runs."""
+    seeds, missing = flight_seeds.get("seeds"), flight_seeds.get("episodes_without_seed")
+    if seeds is None or missing:
+        reason = flight_seeds.get("note") or f"the episodes {missing} carry no seed"
+        raise ValueError(f"perception: {model_id} is a fine-tuned model, but the scored flights' seeds are unknown ({reason}), so its training flights cannot be checked for a leak")
+    attempt_split = f"r2p-attempt:{attempt_id}"
+    score.check_training_set(model_spec.train_fingerprint, model_spec.train_seeds, {"train_fingerprint": attempt_split}, [{"seed": seed} for seed in seeds], allow_mismatch=True, label=f"perception {model_id}")
+    print(f"perception training seeds model_id={model_id} train_seeds={len(model_spec.train_seeds)} scored_flight_seeds={seeds} shared=[] rule=G2_benchmark eval/score.py check_training_set", flush=True)
+    return {"rule": "G2_benchmark eval/score.py check_training_set with allow_mismatch against the attempt's flights", "train_fingerprint": model_spec.train_fingerprint, "train_seed_count": len(model_spec.train_seeds), "scored_flight_seeds": seeds, "shared_seeds": []}
+
+
+def place_model(model_spec, spec: dict, device):
+    """We move a prepared network onto the scoring device through ModelSpec.load, the placement eval/score.py uses (channels_last, eval mode), inside the caller's ECC window."""
+    started = time.monotonic()
+    net = model_spec.load(device)
+    print(f"perception model placed model_id={spec['model_id']} device={device} elapsed_s={time.monotonic() - started:.1f}", flush=True)
+    return net
 
 
 @contextlib.contextmanager
@@ -758,13 +831,23 @@ def score_steps(todo: list[dict], context: dict, journal: Journal) -> dict:
     write_masks, compress = knobs["R2P_PERCEPTION_WRITE_MASKS"], knobs["R2P_PERCEPTION_MASK_PNG_COMPRESS"]
     print(f"perception score start model_id={spec['model_id']} steps={len(todo)} images={len(items)} batch_size={knobs['R2P_PERCEPTION_BATCH_SIZE']} workers={workers} input_mode={spec['input_mode']} out_hw={out_hw} device={device} write_masks={write_masks} max_pending_steps={max_pending}", flush=True)
 
+    def finished(index: int, label: str, entry: dict) -> dict:
+        """We wait on one mask write for the stall window, printing a liveness probe and stopping the pass as stalled when it does not finish."""
+        waited = time.monotonic()
+        try:
+            return entry["future"].result(timeout=stall_s)
+        except concurrent.futures.TimeoutError as exc:
+            what = f"the mask write of step {step_key_of(todo[index])} {label} to {entry['mask_path']}"
+            _liveness_probe(context, stats, time.monotonic() - waited, len(pending), what)
+            raise PerceptionStalled(f"{what} did not finish within R2P_PERCEPTION_STALL_S={stall_s}") from exc
+
     def commit(block: bool) -> None:
         """We journal the oldest finished steps in order, waiting on the stall window for their mask writes when BLOCK."""
         while pending:
             index, slot, counts = pending[0]
             if not block and not all(entry["future"].done() for entry in slot.values()):
                 return
-            written = {label: entry["future"].result(timeout=stall_s) for label, entry in slot.items()}
+            written = {label: finished(index, label, entry) for label, entry in slot.items()}
             step = todo[index]
             journal.append({"type": JOURNAL_STEP, "run_id": context["run_id"], "key": context["key"], "step": list(step_key_of(step)), **counts, "scored_utc": _utc_now(), "frames": {label: {"renderer_code_name": step["images"][label]["renderer_code_name"], "image_path": step["images"][label]["image_path"], "image_sha256": step["images"][label]["image_sha256"], "class_px": slot[label]["class_px"], "mask_path": slot[label]["mask_path"], **written[label]} for label in RENDERER_LABELS}})
             pending.popleft()
@@ -777,6 +860,7 @@ def score_steps(todo: list[dict], context: dict, journal: Journal) -> dict:
     batches = iter(loader)
     writers = ThreadPoolExecutor(max_workers=knobs["R2P_PERCEPTION_WRITER_THREADS"], thread_name_prefix="r2p_mask_writer")
     bar = tqdm(total=len(items), desc=f"perception {spec['model_id']}", unit="image")
+    stalled = False
     try:
         with scoring_precision(infer, torch, knobs["R2P_PERCEPTION_CUDNN_DETERMINISTIC"]) as precision:
             stats["precision"] = precision
@@ -787,8 +871,8 @@ def score_steps(todo: list[dict], context: dict, journal: Journal) -> dict:
                     break
                 except RuntimeError as exc:
                     if "timed out" in str(exc):
-                        _liveness_probe(context, stats, time.monotonic() - previous, len(pending))
-                        raise RuntimeError(f"perception stall: no batch arrived from the {workers} decode workers within R2P_PERCEPTION_STALL_S={stall_s}") from exc
+                        _liveness_probe(context, stats, time.monotonic() - previous, len(pending), f"the next batch from the {workers} decode workers")
+                        raise PerceptionStalled(f"no batch arrived from the {workers} decode workers within R2P_PERCEPTION_STALL_S={stall_s}") from exc
                     raise
                 ready = time.monotonic()
                 stats["loader_wait_s"] += ready - previous
@@ -825,9 +909,9 @@ def score_steps(todo: list[dict], context: dict, journal: Journal) -> dict:
                     stats["first_batch_s"], stats["first_batch_images"] = time.monotonic() - started, len(indices)
                 bar.update(len(indices))
                 while len(pending) > max_pending:
-                    head = pending[0]
-                    for entry in head[1].values():
-                        entry["future"].result(timeout=stall_s)
+                    head_index, head_slot, _counts = pending[0]
+                    for label, entry in head_slot.items():
+                        finished(head_index, label, entry)
                     commit(block=False)
                 commit(block=False)
                 now = time.monotonic()
@@ -839,9 +923,13 @@ def score_steps(todo: list[dict], context: dict, journal: Journal) -> dict:
             commit(block=True)
             if partners:
                 raise ValueError(f"perception: steps {sorted(partners)} lost their partner image; every step holds one image per renderer")
+    except PerceptionStalled:
+        stalled = True
+        raise
     finally:
         bar.close()
-        writers.shutdown(wait=True)
+        # a stalled write may never return, so the pool is abandoned with its queue cancelled; every other exit waits for the queued writes so their steps are journaled
+        writers.shutdown(wait=not stalled, cancel_futures=stalled)
         with contextlib.suppress(Exception):
             commit(block=False)
         journal.sync()
@@ -863,34 +951,35 @@ def _heartbeat(context: dict, stats: dict, elapsed: float, total: int, pending: 
     print(f"perception progress model_id={context['spec']['model_id']} images={stats['images_scored']}/{total} steps_journaled={stats['steps_scored']} pending_steps={pending} elapsed_s={elapsed:.1f} images_per_s={rate:.3f} eta_s={remaining if remaining is None else round(remaining, 1)} forward_s={stats['forward_s']:.1f} loader_wait_s={stats['loader_wait_s']:.1f} peak_allocated_mib={allocated if allocated is None else round(allocated, 1)}", flush=True)
 
 
-def _liveness_probe(context: dict, stats: dict, silent_s: float, pending: int) -> None:
-    """We print what the stalled pass still shows before it stops: silence, counts, journal size and a pinned GPU sample."""
+def _liveness_probe(context: dict, stats: dict, silent_s: float, pending: int, waiting_on: str) -> None:
+    """We print what the stalled pass still shows before it stops: what it waited on, silence, counts, journal size and a pinned GPU sample."""
     probe = slurm.gpu_probe(context["gpu_uuid"]) if context.get("gpu_uuid") else {"error": "no granted GPU uuid"}
     journal_path = context["work_dir"] / JOURNAL_FILE
-    print(f"perception liveness probe silent_s={silent_s:.1f} images_scored={stats['images_scored']} steps_journaled={stats['steps_scored']} pending_steps={pending} journal_bytes={journal_path.stat().st_size if journal_path.exists() else None} gpu_probe={probe}", flush=True)
+    print(f"perception liveness probe waiting_on={waiting_on!r} silent_s={silent_s:.1f} stall_s={context['knobs']['R2P_PERCEPTION_STALL_S']} images_scored={stats['images_scored']} steps_journaled={stats['steps_scored']} pending_steps={pending} journal_bytes={journal_path.stat().st_size if journal_path.exists() else None} gpu_probe={probe}", flush=True)
 
 
-def score_model(spec: dict, shared: dict) -> int:
-    """We score one model over the discovered steps, resuming from its journal, judging the ECC window, and write its tables, sidecar and manifest only from clean memory."""
-    torch, knobs, device = shared["torch"], shared["knobs"], shared["device"]
-    model, spec = load_model(spec, shared["g2"], device)
+def score_model(spec: dict, model_spec, shared: dict) -> int:
+    """We score one prepared model over the discovered steps, resuming from its journal, inside one ECC window that opens before its weights reach the card, and write its tables, sidecar and manifest only from clean memory."""
+    knobs, device = shared["knobs"], shared["device"]
     names = spec["class_names"]
     key_inputs = {"schema": SCHEMA_VERSION, "model_id": spec["model_id"], "checkpoint_sha256": spec["checkpoint_sha256"], "input_mode": spec["input_mode"], "logit_bias": spec["logit_bias"], "classes": spec["classes"], "code_sha256": shared["code"]["code_sha256"], "frameworks": shared["frameworks"], "device_name": shared["device_info"]["name"], "batch_size": knobs["R2P_PERCEPTION_BATCH_SIZE"], "cudnn_deterministic": knobs["R2P_PERCEPTION_CUDNN_DETERMINISTIC"], "precision": "fp32_tf32", "write_masks": knobs["R2P_PERCEPTION_WRITE_MASKS"], "mask_png_compress": knobs["R2P_PERCEPTION_MASK_PNG_COMPRESS"], "attempt_id": shared["attempt_id"], "frame_records_sha256": shared["discovery"]["frame_records_sha256"]}
     key = streams.digest16(streams.canonical_json(key_inputs))
     out_root = shared["out_root"]
     work_dir = pairs.refuse_forbidden_root(out_root / PERCEPTION_DIR / spec["model_id"], "perception work folder")
-    tables_dir = pairs.refuse_forbidden_root(out_root / EXPORTS_DIR / PERCEPTION_DIR / spec["model_id"], "perception tables")
+    tables_dir = pairs.refuse_forbidden_root(work_dir / TABLES_DIR, "perception tables")
     work_dir.mkdir(parents=True, exist_ok=True)
     run_id = f"{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}_{os.environ.get('SLURM_JOB_ID') or 'nojob'}_{secrets.token_hex(_TMP_HEX_BYTES // 2)}"
     print(f"perception model start model_id={spec['model_id']} scoring_key={key} run_id={run_id} work_dir={work_dir} tables_dir={tables_dir}", flush=True)
     steps = shared["discovery"]["steps"]
     gpu_uuid = shared["device_info"].get("uuid")
     with exclusive_lock(work_dir / LOCK_FILE):
+        # the window opens before the weights reach the card, so an error during the upload falls inside it, and a card with a pending or failed remap never receives them
         ecc_start = slurm.ecc_snapshot(gpu_uuid) if device.type == _DEVICE_CUDA else None
         if device.type == _DEVICE_CUDA:
             refusal = slurm.ecc_snapshot_problems(ecc_start, f"perception {spec['model_id']}", "start")
             if refusal:
                 raise RuntimeError(f"perception refuses to score on this card (job {os.environ.get('SLURM_JOB_ID')}): {refusal}")
+        net = place_model(model_spec, spec, device)
         journal_path = work_dir / JOURNAL_FILE
         parsed = read_journal(journal_path)
         judged = judge_runs(parsed["runs"], key, ecc_start, run_id)
@@ -906,11 +995,11 @@ def score_model(spec: dict, shared: dict) -> int:
         if device.type == _DEVICE_CUDA and knobs["R2P_PERCEPTION_SAMPLER"] and os.environ.get("SLURM_JOB_ID"):
             sampler_path = work_dir / RUNS_DIR / run_id / SAMPLER_FILE
             sampler = slurm.start_gpu_sampler(sampler_path)
-        context = {**shared, "spec": spec, "net": model, "key": key, "run_id": run_id, "work_dir": work_dir, "gpu_uuid": gpu_uuid}
+        context = {**shared, "spec": spec, "net": (net, model_spec), "key": key, "run_id": run_id, "work_dir": work_dir, "gpu_uuid": gpu_uuid}
         stats, interrupted = None, None
         try:
             stats = score_steps(todo, context, journal)
-        except (PerceptionInterrupted, KeyboardInterrupt) as exc:
+        except (PerceptionInterrupted, PerceptionStalled, KeyboardInterrupt) as exc:
             interrupted = f"{type(exc).__name__}: {exc}"
             raise
         finally:
@@ -928,11 +1017,12 @@ def score_model(spec: dict, shared: dict) -> int:
         final = judge_runs(read_journal(journal_path)["runs"], key, ecc_end, run_id)
         frames, pair_rows = step_tables(steps, final["kept"], names, spec["model_id"], key)
         missions = mission_rows(pair_rows, shared["missions"], names, spec["model_id"], key)
+        _clear_stray_temporaries(tables_dir)
         outputs = {}
         for name, rows, columns in ((FRAMES_FILE, frames, frame_columns(names)), (PAIRS_FILE, pair_rows, pair_columns(names)), (MISSIONS_FILE, missions, mission_columns(names))):
             path = export.write_csv(tables_dir / name, rows, columns)
             outputs[name] = {"sha256": export.sha256_file(path), "rows": len(rows)}
-        sidecar = _sidecar(shared, spec, key, key_inputs, run_id, parsed, final, ecc_start, ecc_end, run_stats, outputs)
+        sidecar = public_sidecar(_sidecar(shared, spec, key, key_inputs, run_id, parsed, final, ecc_start, ecc_end, run_stats, outputs), shared)
         export.atomic_write_json(tables_dir / SIDECAR_FILE, sidecar)
         export.write_manifest(tables_dir)
     print(f"perception model done model_id={spec['model_id']} steps={len(pair_rows)} images={len(frames)} missions={len(missions)} seconds_per_image={run_stats.get('seconds_per_image')} peak_allocated_mib={run_stats.get('peak_allocated_mib')} tables={tables_dir} frames_sha256={outputs[FRAMES_FILE]['sha256'][:16]} pairs_sha256={outputs[PAIRS_FILE]['sha256'][:16]} missions_sha256={outputs[MISSIONS_FILE]['sha256'][:16]}", flush=True)
@@ -969,7 +1059,7 @@ def _sidecar(shared: dict, spec: dict, key: str, key_inputs: dict, run_id: str, 
     for earlier_id, run in read_journal(shared["out_root"] / PERCEPTION_DIR / spec["model_id"] / JOURNAL_FILE)["runs"].items():
         close = final["closes"][earlier_id]
         runs.append({"run_id": earlier_id, "job_id": run["open"].get("job_id"), "started_utc": run["open"].get("started_utc"), "ended_utc": close.get("ended_utc"), "bounded_by": close.get("bounded_by"), "steps_journaled": len(run["steps"]), "clean": close["clean"], "problems": close.get("problems"), "ecc_counts": slurm.ecc_counts(run["open"].get("ecc_start"), close.get("ecc_end")) if run["open"].get("device_type") == _DEVICE_CUDA else None, "stats": close.get("stats")})
-    model = {key_name: spec.get(key_name) for key_name in ("model_id", "model", "variant", "source", "seed", "tag", "input_mode", "checkpoint", "checkpoint_sha256", "checkpoint_bytes", "checkpoint_verified_against", "classes", "class_names", "classes_source", "logit_bias", "provenance", "package")}
+    model = {key_name: spec.get(key_name) for key_name in ("model_id", "model", "variant", "source", "seed", "tag", "input_mode", "checkpoint", "checkpoint_sha256", "checkpoint_bytes", "checkpoint_verified_against", "classes", "class_names", "classes_source", "logit_bias", "provenance", "training_seed_check", "package")}
     discovery = shared["discovery"]
     return {
         "schema": SCHEMA_VERSION, "attempt_id": shared["attempt_id"], "attempt_root": Path(shared["attempt_root"]).as_posix(), "out_root": Path(shared["out_root"]).as_posix(),
@@ -978,14 +1068,34 @@ def _sidecar(shared: dict, spec: dict, key: str, key_inputs: dict, run_id: str, 
         "seconds_per_image": run_stats.get("seconds_per_image"), "peak_allocated_mib": run_stats.get("peak_allocated_mib"), "peak_reserved_mib": run_stats.get("peak_reserved_mib"),
         "ecc": {"start": ecc_start, "end": ecc_end, "counts": slurm.ecc_counts(ecc_start, ecc_end) if ecc_start is not None else None, "note": None if ecc_start is not None else "device cpu: no GPU memory to judge"},
         "knobs": shared["knobs"], "current_run": run_id, "runs": runs, "journal_torn_line": parsed["torn"],
-        "inputs": {"frame_records_sha256": discovery["frame_records_sha256"], "export_manifest_sha256": discovery["export_manifest_sha256"], "validation": discovery["validation"], "frame_record_rows": discovery["rows"], "steps": len(discovery["steps"]), "images": len(discovery["steps"]) * len(RENDERER_LABELS), "missions": shared["missions"], "missions_without_frames": discovery["missions_without_frames"]},
-        "definitions": {"mask_sha256": "sha256 of the predicted uint8 HxW mask in C order", "pixel_agreement": "pixels where the two renderers' predicted masks agree over all pixels of the step", "iou": "per class, intersection over union of the two renderers' predicted masks; empty when neither holds the class", "mission": "one pair and arm; missions.csv averages each pairs.csv metric over the mission's capture steps"},
+        "inputs": {"frame_records_sha256": discovery["frame_records_sha256"], "export_manifest_sha256": discovery["export_manifest_sha256"], "flight_seeds": discovery["flight_seeds"], "validation": discovery["validation"], "frame_record_rows": discovery["rows"], "steps": len(discovery["steps"]), "images": len(discovery["steps"]) * len(RENDERER_LABELS), "missions": shared["missions"], "missions_without_frames": discovery["missions_without_frames"]},
+        "definitions": {"mask_sha256": "sha256 of the predicted uint8 HxW mask in C order", "pixel_agreement": "pixels where the two renderers' predicted masks agree over all pixels of the step", "iou": "per class, intersection over union of the two renderers' predicted masks; empty when neither holds the class", "mission": "one pair and arm; missions.csv averages each pairs.csv metric over the mission's capture steps", "independent_unit": "the pair: both arms of a closed_loop_null pair fly the same seed and configuration, so their two missions.csv rows repeat one flight and a resampling that treats them as two samples double counts it"},
         "outputs": outputs,
     }
 
 
+def public_sidecar(sidecar: dict, shared: dict) -> dict:
+    """We make every path in the sidecar relative to the output root and replace every other private root with its token, as the harness does for exports, so the tables folder names no private tree."""
+    from r2p_harness import cli
+
+    identity_path = Path(shared["attempt_root"]) / cli.IDENTITY_FILE
+    identity_doc = cli.read_json(identity_path) if identity_path.is_file() else {}
+    tokens = cli.public_path_tokens(identity_doc)
+    return cli.public_value(sidecar, Path(shared["out_root"]), tokens)
+
+
+def _clear_stray_temporaries(tables_dir: Path) -> None:
+    """We remove the temporaries an interrupted atomic write of an earlier run left in the tables folder, which this run's lock makes ours, so the folder's manifest is never refused for them."""
+    if not Path(tables_dir).is_dir():
+        return
+    for candidate in sorted(Path(tables_dir).iterdir()):
+        if candidate.is_file() and candidate.name.startswith(".") and candidate.name.endswith(".tmp"):
+            print(f"perception tables removes stray temporary {candidate} bytes={candidate.stat().st_size} left by an interrupted write", flush=True)
+            candidate.unlink()
+
+
 def run(attempt_root: Path, plan: dict, model_tokens: list[str] | None, out_root_text: str | None) -> int:
-    """We score the attempt with every requested model, printing one refusal line and returning 3 when an input, a knob or a precondition refuses."""
+    """We score the attempt with every requested model, printing one line and returning 3 when an input, a knob or a precondition refuses, and 1 when the pass stalls."""
     previous = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _raise_interrupted)
     try:
@@ -993,6 +1103,9 @@ def run(attempt_root: Path, plan: dict, model_tokens: list[str] | None, out_root
     except (PerceptionInterrupted, KeyboardInterrupt) as exc:
         print(f"perception interrupted: {type(exc).__name__}: {exc}; the journal keeps every finished step and the next run resumes after them", flush=True)
         return 128 + (signal.SIGTERM if isinstance(exc, PerceptionInterrupted) else signal.SIGINT)
+    except PerceptionStalled as exc:
+        print(f"perception stalled attempt={attempt_root}: {exc}; the liveness probe above shows what was still alive, the journal closed the run with its ECC window, and the next run resumes after its journaled steps", flush=True)
+        return EXIT_FAILED
     except REFUSALS as exc:
         print(f"perception refuses attempt={attempt_root}: {type(exc).__name__}: {exc}", flush=True)
         return EXIT_REFUSED
@@ -1001,17 +1114,24 @@ def run(attempt_root: Path, plan: dict, model_tokens: list[str] | None, out_root
 
 
 def _run(attempt_root: Path, plan: dict, model_tokens, out_root_text) -> int:
-    """We resolve knobs, inputs, models, the model code and the device, then score each model in turn."""
+    """We resolve knobs, inputs, the model code, the models on the CPU and the device, refuse a model named twice before any GPU work, then score each model in turn."""
     started = time.monotonic()
     knobs = perception_knobs()
     out_root = pairs.check_run_root(Path(os.path.abspath(os.path.expanduser(out_root_text))) if out_root_text else attempt_root)
     missions = missions_from_plan(plan)
     discovery = discover(attempt_root, missions, knobs["R2P_PERCEPTION_REQUIRE_PASS"])
     tokens = model_tokens or knobs["R2P_PERCEPTION_MODELS"].split()
-    specs = resolve_models(tokens, knobs)
     g2 = g2_modules(code_root(knobs))
+    input_modes = tuple(g2["modules"]["infer"].INPUT_MODES)
+    if knobs["R2P_PERCEPTION_ORIGINAL_INPUT_MODE"] not in input_modes:
+        raise ValueError(f"R2P_PERCEPTION_ORIGINAL_INPUT_MODE={knobs['R2P_PERCEPTION_ORIGINAL_INPUT_MODE']!r} is not an input mode of G2_benchmark models/infer.py; allowed {input_modes}, documented default {dict((name, default) for name, _reader, default in _KNOBS)['R2P_PERCEPTION_ORIGINAL_INPUT_MODE']!r}")
+    specs = resolve_models(tokens, knobs)
     import torch
 
+    prepared = [prepare_model(spec, g2, discovery, plan["attempt_id"]) for spec in specs]
+    ids = [spec["model_id"] for spec, _model_spec in prepared]
+    if repeated := sorted({model_id for model_id in ids if ids.count(model_id) > 1}):
+        raise ValueError(f"perception: models named more than once {repeated} among {ids}; they would share one perception/<model_id>/ folder, so tag another run of a model as NAME:TAG=BEST_PT")
     try:
         device = g2["modules"]["infer"].require_device(knobs["R2P_PERCEPTION_DEVICE"])
     except SystemExit as exc:
@@ -1023,16 +1143,25 @@ def _run(attempt_root: Path, plan: dict, model_tokens, out_root_text) -> int:
     files = {f"r2p_harness/{harness_file.name}": export.sha256_file(harness_file), **{f"model_code/{relative}": digest for relative, digest in g2["files"].items()}}
     code = {"code_root": g2["root"], "files": files, "code_sha256": hashlib.sha256(streams.canonical_json(files).encode("utf-8")).hexdigest(), "harness_git": _git_identity()}
     shared = {"torch": torch, "knobs": knobs, "device": device, "device_info": device_info, "job": job, "g2": g2, "code": code, "frameworks": frameworks(torch), "discovery": discovery, "missions": [list(mission) for mission in missions], "attempt_root": attempt_root, "attempt_id": plan["attempt_id"], "out_root": out_root}
-    print(f"perception start attempt={attempt_root} attempt_id={plan['attempt_id']} out_root={out_root} models={tokens} device={device_info} code_sha256={code['code_sha256'][:16]} frameworks={shared['frameworks']}", flush=True)
+    print(f"perception start attempt={attempt_root} attempt_id={plan['attempt_id']} out_root={out_root} models={ids} device={device_info} code_sha256={code['code_sha256'][:16]} frameworks={shared['frameworks']}", flush=True)
     codes = []
-    for spec in specs:
-        codes.append(score_model(spec, shared))
-        if device.type == _DEVICE_CUDA:
-            # the next model's peak VRAM must not count the blocks this model left in the allocator cache
-            gc.collect()
-            torch.cuda.empty_cache()
+    for spec, model_spec in prepared:
+        try:
+            codes.append(score_model(spec, model_spec, shared))
+        except (PerceptionInterrupted, PerceptionStalled):
+            raise
+        except REFUSALS as exc:
+            # one model's refusal, such as a journal of another scoring key, does not abandon the models after it
+            print(f"perception refuses model_id={spec['model_id']} attempt={attempt_root}: {type(exc).__name__}: {exc}", flush=True)
+            codes.append(EXIT_REFUSED)
+        finally:
+            model_spec.net = None
+            if device.type == _DEVICE_CUDA:
+                # the next model's peak VRAM must not count the blocks this model left in the allocator cache
+                gc.collect()
+                torch.cuda.empty_cache()
     worst = max(codes) if codes else EXIT_OK
-    print(f"perception done attempt={attempt_root} models={len(specs)} exit_codes={codes} elapsed_s={time.monotonic() - started:.1f}", flush=True)
+    print(f"perception done attempt={attempt_root} models={ids} exit_codes={codes} elapsed_s={time.monotonic() - started:.1f}", flush=True)
     return worst
 
 

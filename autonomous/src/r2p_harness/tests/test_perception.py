@@ -7,8 +7,12 @@ import getpass
 import hashlib
 import json
 import os
+import re
+import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +30,12 @@ PACKAGE = Path(os.environ.get("R2P_PERCEPTION_G2_PACKAGE") or PACKAGE_DEFAULT)
 CLASSES = 3
 SMALL_HW = (64, 80)
 ECC_CARD = "GPU-test-card"
+# the flight seed the constructed attempts record in episode_records.csv
+FLIGHT_SEED = 1015758993
+# how long a test waits on a scoring subprocess whose job log, console and journal stop growing before it probes and stops it; sized from the job-script run of the proof attempt on the cpu partition
+TEST_STALL_S = float(os.environ.get("R2P_TEST_PERCEPTION_STALL_S") or 600)
+# the interpreter the job script uses when R2P_PERCEPTION_PYTHON is unset, read from the script so the test follows it
+JOB_DEFAULT_PYTHON = Path(re.search(r'R2P_PERCEPTION_PYTHON="\$\{R2P_PERCEPTION_PYTHON:-([^}]+)\}"', JOB_SCRIPT.read_text(encoding="utf-8")).group(1))
 
 
 def _ecc(uncorrected=0, remapped=0, pending="No", uuid=ECC_CARD):
@@ -124,11 +134,13 @@ def test_build_steps_refuses_unpaired_unplanned_conflicting_escaping_mixed_and_m
         perception.build_steps(rows, [("p", RT), ("p", PT)])
 
 
-def _sealed_exports(root: Path, rows: list[dict], overall="pass") -> Path:
-    """We write frame_records.csv, a validation report and the sha256 manifest under ROOT/exports as collect seals them."""
+def _sealed_exports(root: Path, rows: list[dict], overall="pass", seed=FLIGHT_SEED) -> Path:
+    """We write frame_records.csv, episode_records.csv with each episode's flight seed, a validation report and the sha256 manifest under ROOT/exports as collect seals them."""
     exports = root / perception.EXPORTS_DIR
     columns = list(rows[0])
     export.write_csv(exports / perception.FRAME_RECORDS_FILE, rows, columns)
+    episodes = sorted({(row["pair_id"], row["arm"], row["mode"], row["episode_id"]) for row in rows})
+    export.write_csv(exports / perception.EPISODE_RECORDS_FILE, [{"pair_id": pair_id, "arm": arm, "mode": mode, "episode_id": episode, "seed": seed} for pair_id, arm, mode, episode in episodes], ["pair_id", "arm", "mode", "episode_id", "seed"])
     export.atomic_write_json(exports / perception.VALIDATION_FILE, {"overall": overall, "checks": [{"name": "frame_pairing", "status": "pass"}, {"name": "clean_memory", "status": "pass" if overall == "pass" else "fail"}]})
     export.write_manifest(exports)
     return exports
@@ -139,6 +151,8 @@ def test_discover_holds_the_frame_records_to_the_sealed_manifest_and_the_validat
     exports = _sealed_exports(tmp_path, rows)
     found = perception.discover(tmp_path, [("p", RT), ("p", PT)], True)
     assert len(found["steps"]) == 1 and found["missions_without_frames"] == [["p", PT]]
+    # the scored episodes' flight seeds come from the sealed episode_records.csv, the seeds a fine-tuned model's training flights are held to
+    assert found["flight_seeds"]["seeds"] == [FLIGHT_SEED] and found["flight_seeds"]["episodes_without_seed"] == []
     assert found["frame_records_sha256"] == export.sha256_file(exports / perception.FRAME_RECORDS_FILE)
     # an edit after collect breaks the seal
     with open(exports / perception.FRAME_RECORDS_FILE, "a", encoding="utf-8") as stream:
@@ -162,6 +176,9 @@ def test_discover_finds_every_capture_step_of_the_proof_attempt_with_images_matc
     found = perception.discover(root, missions, True)
     with open(root / perception.EXPORTS_DIR / perception.FRAME_RECORDS_FILE, newline="", encoding="utf-8") as stream:
         records = list(csv.DictReader(stream))
+    with open(root / perception.EXPORTS_DIR / perception.EPISODE_RECORDS_FILE, newline="", encoding="utf-8") as stream:
+        flown = sorted({int(row["seed"]) for row in csv.DictReader(stream)})
+    assert found["flight_seeds"]["seeds"] == flown and found["flight_seeds"]["episodes_without_seed"] == []
     keys = {(row["pair_id"], row["arm"], row["episode_id"], row["control_step"]) for row in records}
     # every collected step of every arm is found once, with both renderers, in plan order
     assert len(found["steps"]) == len(keys) and found["missions_without_frames"] == []
@@ -239,8 +256,8 @@ def _open(run_id, key="k", ecc=None, device_type="cuda"):
     return {"type": perception.JOURNAL_OPEN, "run_id": run_id, "key": key, "ecc_start": ecc if ecc is not None else _ecc(), "device_type": device_type}
 
 
-def _step(run_id, step, sha=None, mask_path=None, size=None):
-    frames = {label: {"image_sha256": sha or f"{label}{step}", "class_px": [1], "mask_sha256": "m", "mask_path": mask_path, "mask_file_sha256": None, "mask_file_bytes": size} for label in perception.RENDERER_LABELS}
+def _step(run_id, step, sha=None, mask_path=None, size=None, mask_sha=None):
+    frames = {label: {"image_sha256": sha or f"{label}{step}", "class_px": [1], "mask_sha256": "m", "mask_path": mask_path, "mask_file_sha256": mask_sha, "mask_file_bytes": size} for label in perception.RENDERER_LABELS}
     return {"type": perception.JOURNAL_STEP, "run_id": run_id, "key": "k", "step": ["p", RT, 1, step], "pixels": 1, "agree_px": 1, "inter_px": [1], "frames": frames}
 
 
@@ -283,14 +300,17 @@ def test_judge_keeps_clean_runs_bounds_unclosed_ones_and_drops_faulted_ones(tmp_
     assert perception.judge_runs(cpu_runs, "k", None, "now")["closes"]["cpu"]["clean"]
 
 
-def test_kept_steps_refuse_a_changed_image_and_rescore_a_missing_mask(tmp_path):
-    steps = [{"pair_id": "p", "arm": RT, "episode_id": 1, "control_step": step, "images": {label: _image(f"{label}{step}.png", f"{label}{step}", label=label) for label in perception.RENDERER_LABELS}} for step in (0, 50)]
-    mask = tmp_path / "m.png"
-    mask.write_bytes(b"png")
-    kept = {("p", RT, 1, 0): _step("r", 0, mask_path="m.png", size=3), ("p", RT, 1, 50): _step("r", 50, mask_path="gone.png", size=3)}
+def test_kept_steps_refuse_a_changed_image_and_rescore_a_missing_or_rewritten_mask(tmp_path):
+    steps = [{"pair_id": "p", "arm": RT, "episode_id": 1, "control_step": step, "images": {label: _image(f"{label}{step}.png", f"{label}{step}", label=label) for label in perception.RENDERER_LABELS}} for step in (0, 50, 100)]
+    for name in ("m.png", "same_size.png"):
+        (tmp_path / name).write_bytes(b"png")
+    digest = hashlib.sha256(b"png").hexdigest()
+    kept = {("p", RT, 1, 0): _step("r", 0, mask_path="m.png", size=3, mask_sha=digest), ("p", RT, 1, 50): _step("r", 50, mask_path="gone.png", size=3, mask_sha=digest), ("p", RT, 1, 100): _step("r", 100, mask_path="same_size.png", size=3, mask_sha=digest)}
+    # a mask rewritten at its journaled size no longer hashes to the journaled digest, so its step is scored again
+    (tmp_path / "same_size.png").write_bytes(b"pnG")
     usable, notes = perception.kept_steps_for(steps, kept, tmp_path, write_masks=True)
-    assert list(usable) == [("p", RT, 1, 0)] and "gone.png" in notes[0]
-    assert len(perception.kept_steps_for(steps, kept, tmp_path, write_masks=False)[0]) == 2
+    assert list(usable) == [("p", RT, 1, 0)] and "gone.png" in notes[0] and "same_size.png" in notes[1]
+    assert len(perception.kept_steps_for(steps, kept, tmp_path, write_masks=False)[0]) == 3
     changed = {("p", RT, 1, 0): _step("r", 0, sha="other")}
     with pytest.raises(ValueError, match="was scored on image sha256"):
         perception.kept_steps_for(steps, changed, tmp_path, write_masks=False)
@@ -316,6 +336,117 @@ def test_job_script_parses_and_reads_the_output_root_from_the_cli_arguments():
     assert refused.returncode == 64 and "outside a Slurm allocation" in refused.stdout
 
 
+def test_job_script_makes_the_attempt_and_output_roots_absolute_before_the_cli_changes_folder(scratch_tmp_root):
+    # the CLI runs from the harness source folder, so a relative path is made absolute against the caller's folder first
+    script = f'source "{JOB_SCRIPT}"; forward_arguments "$@"; printf "%s\\n" "${{forwarded_arguments[@]}}"; absolute_path rel/attempt; absolute_path /abs/attempt'
+    arguments = ["--model", "x", "--out-root", "rel/out", "--out-root=rel/eq", "--out-root", "/abs/out"]
+    result = subprocess.run(["bash", "-c", script, "test", *arguments], capture_output=True, text=True, cwd=scratch_tmp_root, env={**os.environ, "PWD": scratch_tmp_root.as_posix()})
+    assert result.stdout.splitlines() == ["--model", "x", "--out-root", f"{scratch_tmp_root}/rel/out", f"--out-root={scratch_tmp_root}/rel/eq", "--out-root", "/abs/out", f"{scratch_tmp_root}/rel/attempt", "/abs/attempt"], result.stderr
+
+
+def _in_allocation_with_proof_attempt():
+    """We skip by name outside an allocation, where the job script refuses before the branch under test, or where the proof attempt is absent."""
+    if not os.environ.get("SLURM_JOB_ID"):
+        pytest.skip("SLURM_JOB_ID is unset, so this session is not inside an allocation and the job script refuses before the branch under test")
+    if not (PROOF_ATTEMPT / perception.EXPORTS_DIR / perception.FRAME_RECORDS_FILE).is_file():
+        pytest.skip(f"real artifact absent: {PROOF_ATTEMPT}")
+
+
+def test_job_script_reaches_the_cli_refusal_for_an_output_root_it_may_not_use():
+    # an unwritable root once stopped the script on '$!: unbound variable' before the CLI ran; now the CLI prints its own refusal and exits 3, here with a relative attempt path
+    _in_allocation_with_proof_attempt()
+    env = {**os.environ, "R2P_PERCEPTION_PYTHON": sys.executable, "R2P_PERCEPTION_WORKERS": "0", "PWD": PROOF_ATTEMPT.parent.as_posix()}
+    result = subprocess.run(["bash", JOB_SCRIPT.as_posix(), PROOF_ATTEMPT.name, "--out-root", "/proc/r2p_not_writable"], capture_output=True, text=True, env=env, cwd=PROOF_ATTEMPT.parent)
+    output = result.stdout + result.stderr
+    print(f"job script exit={result.returncode} lines={len(output.splitlines())}", flush=True)
+    assert result.returncode == perception.EXIT_REFUSED, output
+    assert "unbound variable" not in output and f"perception refuses attempt={PROOF_ATTEMPT}: ValueError: run root refuses /proc/r2p_not_writable" in output, output
+    assert not Path("/proc/r2p_not_writable").exists()
+
+
+def _process_state(pid: int) -> str:
+    """We read one process's state line from /proc for a liveness probe, naming an exited process as gone."""
+    try:
+        return next((line.split(":", 1)[1].strip() for line in Path(f"/proc/{pid}/status").read_text().splitlines() if line.startswith("State:")), "unknown")
+    except OSError:
+        return "gone"
+
+
+def _wait_until(proc, condition, watched: list[Path], poll_s: float = 1.0) -> bool:
+    """We poll CONDITION while PROC runs and return True once it holds, or CONDITION's value once PROC ends, failing with a liveness probe when the watched files stop growing for TEST_STALL_S."""
+    last_size, last_change = None, time.monotonic()
+    while proc.poll() is None:
+        if condition():
+            return True
+        size = sum(path.stat().st_size for path in watched if path.is_file())
+        if size != last_size:
+            last_size, last_change = size, time.monotonic()
+        elif time.monotonic() - last_change > TEST_STALL_S:
+            pytest.fail(f"scoring subprocess {proc.pid} wrote nothing to {[path.as_posix() for path in watched]} for {TEST_STALL_S} s (R2P_TEST_PERCEPTION_STALL_S); liveness probe: state={_process_state(proc.pid)} watched_bytes={size}")
+        time.sleep(poll_s)
+    return condition()
+
+
+def _journal(path: Path) -> list[dict]:
+    """We read every complete journal line, leaving a torn last line out as read_journal does."""
+    if not path.is_file():
+        return []
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return records
+
+
+def _steps_journaled(path: Path) -> int:
+    return sum(record.get("type") == perception.JOURNAL_STEP for record in _journal(path))
+
+
+def _package_model_id(mode: str) -> str:
+    release = json.loads((PACKAGE / perception.PACKAGE_RELEASE).read_text(encoding="utf-8"))
+    return f"{perception.ORIGINAL_MODEL}_s{release['recommended_model_seed']}_{mode}"
+
+
+def test_job_script_closes_the_run_and_keeps_its_log_when_slurm_signals_every_process(scratch_tmp_root):
+    # Slurm sends TERM to every process of the step at the limit; the scoring process, run by the job's own interpreter on the proof attempt, must journal its close and print it into the job log, which needs tee alive
+    _in_allocation_with_proof_attempt()
+    if not os.access(JOB_DEFAULT_PYTHON, os.X_OK):
+        pytest.skip(f"the job script's default interpreter {JOB_DEFAULT_PYTHON} is absent")
+    if not (PACKAGE / perception.PACKAGE_MANIFEST).is_file():
+        pytest.skip(f"real artifact absent: {PACKAGE}")
+    model_id = _package_model_id("g2_squash")
+    out = scratch_tmp_root / "term"
+    env = {name: value for name, value in os.environ.items() if not name.startswith("R2P_PERCEPTION_")}
+    env.update(R2P_PERCEPTION_DEVICE="cpu", R2P_PERCEPTION_WORKERS="1", OMP_NUM_THREADS=str(max(1, len(os.sched_getaffinity(0)) - 1)))
+    journal = out / perception.PERCEPTION_DIR / model_id / perception.JOURNAL_FILE
+    job_log = out / perception.PERCEPTION_DIR / f"r2p_perception_{os.environ['SLURM_JOB_ID']}.log"
+    console = scratch_tmp_root / "term_console.log"
+    started = time.monotonic()
+    with open(console, "w", encoding="utf-8") as stream:
+        proc = subprocess.Popen(["bash", JOB_SCRIPT.as_posix(), PROOF_ATTEMPT.as_posix(), "--out-root", out.as_posix()], stdout=stream, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        try:
+            assert _wait_until(proc, lambda: _steps_journaled(journal) >= 1, [console, job_log, journal]), console.read_text()
+            print(f"term test first step journaled after {time.monotonic() - started:.1f} s; sending TERM to process group {proc.pid}", flush=True)
+            os.killpg(proc.pid, signal.SIGTERM)
+            _wait_until(proc, lambda: False, [console, job_log, journal])
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+    text = job_log.read_text(encoding="utf-8")
+    print(f"term test exit={proc.returncode} elapsed_s={time.monotonic() - started:.1f} job_log_lines={len(text.splitlines())}", flush=True)
+    assert proc.returncode == 128 + signal.SIGTERM, console.read_text()
+    assert f"python={JOB_DEFAULT_PYTHON}" in text and "perception interrupted: PerceptionInterrupted: signal SIGTERM" in text and f"exit={128 + signal.SIGTERM}" in text, text
+    assert "Traceback" not in text and "BrokenPipeError" not in console.read_text()
+    records = _journal(journal)
+    assert records[-1]["type"] == perception.JOURNAL_CLOSE and records[-1]["stats"]["interrupted"].startswith("PerceptionInterrupted"), records[-1]
+    steps = [record for record in records if record["type"] == perception.JOURNAL_STEP]
+    assert steps and all(export.sha256_file(out / frame["mask_path"]) == frame["mask_file_sha256"] for record in steps for frame in record["frames"].values())
+    assert not (out / perception.PERCEPTION_DIR / model_id / perception.TABLES_DIR).exists()
+
+
 def _require_torch():
     """We skip by name where the interpreter has no torch or torchvision, as the jwst-dt test interpreter has none."""
     for name in ("torch", "torchvision"):
@@ -325,61 +456,98 @@ def _require_torch():
             pytest.skip(f"{name} is not installed in {sys.executable}; the scoring pass needs it")
 
 
-def _constructed_attempt(root: Path) -> dict:
-    """We build a two-mission attempt of small RGBA frames, two capture steps each, sealed as collect seals exports, and return its plan."""
+def _require_scoring():
+    """We skip by name without torch or without Group 2's real package."""
+    _require_torch()
+    if not (PACKAGE / perception.PACKAGE_MANIFEST).is_file():
+        pytest.skip(f"real artifact absent: {PACKAGE}")
+
+
+def _cpu_knobs(monkeypatch, **extra):
+    """We score on the CPU without decode workers in native mode unless EXTRA says otherwise, and keep sys.path as it was."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    for name, value in {"R2P_PERCEPTION_DEVICE": "cpu", "R2P_PERCEPTION_WORKERS": "0", "R2P_PERCEPTION_ORIGINAL_INPUT_MODE": "native", "R2P_PERCEPTION_REQUIRE_PASS": "1", **extra}.items():
+        monkeypatch.setenv(name, value)
+
+
+def _constructed_attempt(root: Path, steps=(0, 50), hw=SMALL_HW) -> dict:
+    """We build a two-mission attempt of random RGBA frames, sealed as collect seals exports with each episode's flight seed, and return its plan."""
     from PIL import Image
 
     generator = np.random.default_rng(50)
     plan = {"attempt_id": "r2p_test_perception", "pairs": [{"pair_id": "pp", "arms": [{"arm": RT}, {"arm": PT}]}]}
     rows = []
     for arm in (RT, PT):
-        for step in (0, 50):
-            base_pixels = generator.integers(0, 256, size=(*SMALL_HW, 4), dtype=np.uint8)
+        for step in steps:
+            base_pixels = generator.integers(0, 256, size=(*hw, 4), dtype=np.uint8)
             for label in perception.RENDERER_LABELS:
                 pixels = base_pixels if label == RT else np.clip(base_pixels.astype(int) + generator.integers(-40, 40, size=base_pixels.shape), 0, 255).astype(np.uint8)
                 relative = f"pairs/pp/{arm}/run/step_{step:08d}/{'rgb_rt' if label == RT else 'rgb_pt'}.png"
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(pixels, mode="RGBA").save(path)
-                rows.append({**_row("pp", arm, step, label, path=relative, sha=export.sha256_file(path)), "image_bytes": str(path.stat().st_size)})
+                rows.append({**_row("pp", arm, step, label, path=relative, sha=export.sha256_file(path), width=hw[1], height=hw[0]), "image_bytes": str(path.stat().st_size)})
     _sealed_exports(root, rows)
     return plan
 
 
+def _tables_dir(root: Path, model_id: str) -> Path:
+    return root / perception.PERCEPTION_DIR / model_id / perception.TABLES_DIR
+
+
 def _tables(root: Path, model_id: str) -> dict:
-    folder = root / perception.EXPORTS_DIR / perception.PERCEPTION_DIR / model_id
-    return {name: (folder / name).read_bytes() for name in (perception.FRAMES_FILE, perception.PAIRS_FILE, perception.MISSIONS_FILE)}
+    return {name: (_tables_dir(root, model_id) / name).read_bytes() for name in (perception.FRAMES_FILE, perception.PAIRS_FILE, perception.MISSIONS_FILE)}
 
 
 def _read(root: Path, model_id: str, name: str):
-    path = root / perception.EXPORTS_DIR / perception.PERCEPTION_DIR / model_id / name
+    path = _tables_dir(root, model_id) / name
     if name.endswith(".json"):
         return json.loads(path.read_text(encoding="utf-8"))
     with open(path, newline="", encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
 
 
-def test_cpu_scoring_pass_exports_consistent_tables_resumes_and_repeats_byte_for_byte(scratch_tmp_root, monkeypatch, capsys):
-    _require_torch()
-    if not (PACKAGE / perception.PACKAGE_MANIFEST).is_file():
-        pytest.skip(f"real artifact absent: {PACKAGE}")
+def _assert_masks_match_g2_predict(root: Path, frames: list[dict], net, input_mode: str, logit_bias=None):
+    """We hold every exported mask to G2_benchmark's own infer.predict path on the decoded frame, the way eval/score.py predicts."""
+    import torch
     from PIL import Image
 
-    monkeypatch.setattr(sys, "path", list(sys.path))
-    for name, value in (("R2P_PERCEPTION_DEVICE", "cpu"), ("R2P_PERCEPTION_WORKERS", "0"), ("R2P_PERCEPTION_ORIGINAL_INPUT_MODE", "native"), ("R2P_PERCEPTION_REQUIRE_PASS", "1")):
-        monkeypatch.setenv(name, value)
+    from G2_benchmark.dataset.images import decode_rgb
+    from G2_benchmark.models import infer
+
+    net = net.to("cpu").to(memory_format=torch.channels_last).eval()
+    with infer.eval_precision(False):
+        for row in frames:
+            rgb = decode_rgb(root / row["image_path"])
+            expected = infer.predict(net, infer.to_tensor(infer.prepare(rgb, input_mode), "cpu"), rgb.shape[:2], logit_bias).cpu().numpy()
+            exported = np.asarray(Image.open(root / row["mask_path"]))
+            differing = int((exported != expected).sum())
+            print(f"mask check image={row['image_path']} mode={input_mode} pixels={expected.size} differing={differing}", flush=True)
+            assert exported.shape == expected.shape and differing == 0, row
+
+
+def test_cpu_scoring_pass_exports_consistent_tables_resumes_and_repeats_byte_for_byte(scratch_tmp_root, monkeypatch, capsys):
+    _require_scoring()
+    from PIL import Image
+
+    _cpu_knobs(monkeypatch)
     root = scratch_tmp_root / "attempt"
     plan = _constructed_attempt(root)
+    exports_before = sorted(path.relative_to(root).as_posix() for path in (root / perception.EXPORTS_DIR).rglob("*"))
     assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
-    release = json.loads((PACKAGE / perception.PACKAGE_RELEASE).read_text(encoding="utf-8"))
-    model_id = f"{perception.ORIGINAL_MODEL}_s{release['recommended_model_seed']}_native"
+    model_id = _package_model_id("native")
     sidecar = _read(root, model_id, perception.SIDECAR_FILE)
     names = sidecar["model"]["class_names"]
     assert sidecar["model"]["model_id"] == model_id
+    # nothing lands under the attempt's exports, which cli collect, validate and receipt seal, and the sidecar names no private tree
+    assert sorted(path.relative_to(root).as_posix() for path in (root / perception.EXPORTS_DIR).rglob("*")) == exports_before
+    sidecar_text = (_tables_dir(root, model_id) / perception.SIDECAR_FILE).read_text(encoding="utf-8")
+    assert root.as_posix() not in sidecar_text and f"/data/scratch/{getpass.getuser()}" not in sidecar_text and Path.home().as_posix() not in sidecar_text
+    assert sidecar["inputs"]["flight_seeds"]["seeds"] == [FLIGHT_SEED]
     frames, pair_rows, missions = (_read(root, model_id, name) for name in (perception.FRAMES_FILE, perception.PAIRS_FILE, perception.MISSIONS_FILE))
     assert (len(frames), len(pair_rows), len(missions)) == (8, 4, 2)
     assert sidecar["device"]["type"] == "cpu" and sidecar["runs"][0]["clean"] and sidecar["seconds_per_image"] > 0
-    assert sidecar["model"]["checkpoint_sha256"] == release["pins"][f"seed_{sidecar['model']['seed']}_checkpoint"]["sha256"]
+    assert sidecar["model"]["checkpoint_sha256"] == release_pin(sidecar["model"]["seed"])
     assert {row["scoring_key"] for row in frames + pair_rows + missions} == {sidecar["scoring_key"]}
     masks = {}
     for row in frames:
@@ -407,11 +575,21 @@ def test_cpu_scoring_pass_exports_consistent_tables_resumes_and_repeats_byte_for
     assert len(rerun["runs"]) == 2 and rerun["runs"][1]["stats"]["images_scored"] == 0
     assert _tables(root, model_id) == first_tables
 
-    # a lost mask sends its step back to scoring, and only that step
+    # a lost mask and a mask rewritten at its own size each send their step back to scoring, and only that step
     (root / frames[0]["mask_path"]).unlink()
+    rewritten = root / frames[2]["mask_path"]
+    content = bytearray(rewritten.read_bytes())
+    content[len(content) // 2] ^= 0xFF
+    rewritten.write_bytes(bytes(content))
     assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
-    assert _read(root, model_id, perception.SIDECAR_FILE)["runs"][2]["stats"]["images_scored"] == 2
+    assert _read(root, model_id, perception.SIDECAR_FILE)["runs"][2]["stats"]["images_scored"] == 4
     assert _tables(root, model_id) == first_tables
+
+    # a temporary left in the tables folder by an interrupted write of an earlier run is cleared rather than refused by the folder's manifest
+    stray = _tables_dir(root, model_id) / f".{perception.FRAMES_FILE}.0123456789ab.tmp"
+    stray.write_text("torn", encoding="utf-8")
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
+    assert not stray.exists() and _tables(root, model_id) == first_tables
 
     # an independent repeat into another root, with decode workers, gives byte-identical tables
     monkeypatch.setenv("R2P_PERCEPTION_WORKERS", "2")
@@ -425,6 +603,190 @@ def test_cpu_scoring_pass_exports_consistent_tables_resumes_and_repeats_byte_for
     assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_REFUSED
     assert "scoring keys" in capsys.readouterr().out
     assert _tables(root, model_id) == first_tables
+
+
+def release_pin(seed: int) -> str:
+    """We read the package's pinned checkpoint sha256 of one seed from its release.json."""
+    release = json.loads((PACKAGE / perception.PACKAGE_RELEASE).read_text(encoding="utf-8"))
+    return release["pins"][f"seed_{seed}_checkpoint"]["sha256"]
+
+
+def _real_frame_attempt(root: Path) -> dict:
+    """We build a one-step attempt from the proof attempt's first capture step, its two real images copied in, sealed as collect seals exports, and return its plan."""
+    with open(PROOF_ATTEMPT / perception.EXPORTS_DIR / perception.FRAME_RECORDS_FILE, newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    key_columns = ("pair_id", "arm", "mode", "episode_id", "control_step")
+    first = rows[0]
+    chosen = [row for row in rows if all(row[column] == first[column] for column in key_columns)]
+    assert sorted(row["renderer_label"] for row in chosen) == sorted(perception.RENDERER_LABELS)
+    for row in chosen:
+        target = root / row["image_path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PROOF_ATTEMPT / row["image_path"], target)
+    _sealed_exports(root, chosen)
+    return {"attempt_id": "r2p_test_perception_real", "pairs": [{"pair_id": first["pair_id"], "arms": [{"arm": first["arm"]}]}]}
+
+
+def test_scoring_reproduces_g2_benchmark_predict_on_real_frames_in_the_default_g2_squash_mode(scratch_tmp_root, monkeypatch):
+    # two real 2464x2056 proof-attempt frames in the package original's default input mode: every exported mask equals G2_benchmark's own predict path, so a wrong collate permute or preprocessing cannot pass
+    _require_scoring()
+    if not (PROOF_ATTEMPT / perception.EXPORTS_DIR / perception.FRAME_RECORDS_FILE).is_file():
+        pytest.skip(f"real artifact absent: {PROOF_ATTEMPT}")
+    _cpu_knobs(monkeypatch)
+    monkeypatch.delenv("R2P_PERCEPTION_ORIGINAL_INPUT_MODE")
+    root = scratch_tmp_root / "real"
+    plan = _real_frame_attempt(root)
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
+    model_id = _package_model_id("g2_squash")
+    frames = _read(root, model_id, perception.FRAMES_FILE)
+    assert len(frames) == 2 and {(int(row["width"]), int(row["height"])) for row in frames} == {(2464, 2056)}
+    from G2_benchmark.models import checkpoints
+
+    [spec] = perception.resolve_models(["deeplabv3_r50"], {"R2P_PERCEPTION_G2_PACKAGE": PACKAGE.as_posix(), "R2P_PERCEPTION_ORIGINAL_INPUT_MODE": "g2_squash"})
+    _assert_masks_match_g2_predict(root, frames, checkpoints.load_original(perception.ORIGINAL_MODEL, spec["checkpoint"], spec["checkpoint_sha256"]), "g2_squash")
+
+
+def _scoring_subprocess(root: Path, plan_path: Path, console: Path):
+    """We start perception.run on ROOT in its own process group with this interpreter, so the test can signal it as Slurm would."""
+    code = "import json, sys\nfrom r2p_harness import perception\nsys.exit(perception.run(sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8')), ['deeplabv3_r50'], None))"
+    stream = open(console, "w", encoding="utf-8")
+    return stream, subprocess.Popen([sys.executable, "-B", "-c", code, root.as_posix(), plan_path.as_posix()], cwd=SRC, stdout=stream, stderr=subprocess.STDOUT, env=dict(os.environ), start_new_session=True)
+
+
+def test_a_killed_scoring_run_is_bounded_by_the_next_and_resumes_to_the_uninterrupted_tables(scratch_tmp_root, monkeypatch):
+    # SIGKILL leaves a run without its close record; the next run judges it over its own start snapshot, keeps its journaled steps, scores the rest and writes the tables an uninterrupted run writes
+    _require_scoring()
+    _cpu_knobs(monkeypatch)
+    root = scratch_tmp_root / "attempt"
+    steps = tuple(range(0, 600, 50))
+    plan = _constructed_attempt(root, steps=steps, hw=(192, 240))
+    plan_path = scratch_tmp_root / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    model_id = _package_model_id("native")
+    journal = root / perception.PERCEPTION_DIR / model_id / perception.JOURNAL_FILE
+    console = scratch_tmp_root / "killed_console.log"
+    stream, proc = _scoring_subprocess(root, plan_path, console)
+    try:
+        assert _wait_until(proc, lambda: _steps_journaled(journal) >= 1, [console, journal], poll_s=0.05), console.read_text()
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        stream.close()
+    records = _journal(journal)
+    killed = [record for record in records if record["type"] == perception.JOURNAL_STEP]
+    total = 2 * len(steps)
+    print(f"killed run exit={proc.returncode} steps_journaled={len(killed)} of {total}", flush=True)
+    assert proc.returncode == -signal.SIGKILL and not any(record["type"] == perception.JOURNAL_CLOSE for record in records) and 1 <= len(killed) < total
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
+    sidecar = _read(root, model_id, perception.SIDECAR_FILE)
+    first = sidecar["runs"][0]
+    assert first["bounded_by"] == sidecar["current_run"] and first["clean"] and first["steps_journaled"] == len(killed)
+    assert sidecar["runs"][1]["stats"]["images_scored"] == 2 * (total - len(killed))
+    reference = scratch_tmp_root / "reference"
+    assert perception.run(root, plan, ["deeplabv3_r50"], reference.as_posix()) == perception.EXIT_OK
+    assert _tables(root, model_id) == _tables(reference, model_id)
+
+
+def test_a_stalled_mask_write_prints_a_liveness_probe_fails_the_run_and_resumes(scratch_tmp_root, monkeypatch, capsys):
+    # a stall window shorter than one real PNG write makes the final wait on the last step's writes stall: a liveness probe, a closed run, exit 1 rather than a refusal, and a resume to the uninterrupted tables
+    _require_scoring()
+    _cpu_knobs(monkeypatch, R2P_PERCEPTION_MASK_PNG_COMPRESS="9", R2P_PERCEPTION_STALL_S="1e-06")
+    root = scratch_tmp_root / "attempt"
+    plan = _constructed_attempt(root, hw=(256, 320))
+    model_id = _package_model_id("native")
+    capsys.readouterr()
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_FAILED
+    out = capsys.readouterr().out
+    probe = next((line for line in out.splitlines() if line.startswith("perception liveness probe waiting_on=")), "")
+    assert "the mask write of step" in probe and "stall_s=1e-06" in probe and "perception stalled attempt=" in out and "perception refuses" not in out, out
+    records = _journal(root / perception.PERCEPTION_DIR / model_id / perception.JOURNAL_FILE)
+    assert records[-1]["type"] == perception.JOURNAL_CLOSE and records[-1]["stats"]["interrupted"].startswith("PerceptionStalled"), records[-1]
+    assert not _tables_dir(root, model_id).exists()
+    monkeypatch.delenv("R2P_PERCEPTION_STALL_S")
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_OK
+    reference = scratch_tmp_root / "reference"
+    assert perception.run(root, plan, ["deeplabv3_r50"], reference.as_posix()) == perception.EXIT_OK
+    assert _tables(root, model_id) == _tables(reference, model_id)
+
+
+def _contender_checkpoint(path: Path, provenance: dict, logit_bias=None) -> Path:
+    """We write the package's recommended-seed weights in G2_benchmark's fine-tuned checkpoint format with its own save_checkpoint, because no fine-tuned best.pt exists on the workstation yet; PROVENANCE names the training seeds the leak check reads."""
+    from G2_benchmark.models import checkpoints
+
+    [spec] = perception.resolve_models(["deeplabv3_r50"], {"R2P_PERCEPTION_G2_PACKAGE": PACKAGE.as_posix(), "R2P_PERCEPTION_ORIGINAL_INPUT_MODE": "native"})
+    net = checkpoints.load_original(perception.ORIGINAL_MODEL, spec["checkpoint"], spec["checkpoint_sha256"])
+    checkpoints.save_checkpoint(path, "deeplab_ft", net.state_dict(), classes=spec["classes"], provenance=provenance, logit_bias=logit_bias)
+    return path
+
+
+def test_a_fine_tuned_checkpoint_scores_through_the_contender_loader_and_is_refused_when_it_leaks_or_repeats(scratch_tmp_root, monkeypatch, capsys):
+    _require_scoring()
+    _cpu_knobs(monkeypatch)
+    sys.path.insert(0, (SRC / "jwst_code").as_posix())
+    from G2_benchmark.models import checkpoints
+    from G2_benchmark.models.taxonomy import NUM_CLASSES
+
+    root = scratch_tmp_root / "attempt"
+    plan = _constructed_attempt(root)
+    # a calibrated logit bias as select.py stores one, so the bias path of infer.logits_at is exercised too
+    bias = [0.25 if index == 1 else 0.0 for index in range(NUM_CLASSES)]
+    clean = _contender_checkpoint(scratch_tmp_root / "clean" / "best.pt", {"train_fingerprint": "g3-test", "train_seeds": [FLIGHT_SEED + 1, FLIGHT_SEED + 2], "init_seed": 1}, bias)
+    copy = scratch_tmp_root / "copy" / "best.pt"
+    copy.parent.mkdir()
+    shutil.copyfile(clean, copy)
+    leaking = _contender_checkpoint(scratch_tmp_root / "leak" / "best.pt", {"train_fingerprint": "g3-test", "train_seeds": [FLIGHT_SEED], "init_seed": 1})
+    unrecorded = _contender_checkpoint(scratch_tmp_root / "none" / "best.pt", {"train_fingerprint": "g3-test", "init_seed": 1})
+    for tokens, message in (([f"deeplab_ft={clean}", f"deeplab_ft={copy}"], "models named more than once ['deeplab_ft_native']"), ([f"deeplab_ft={leaking}"], f"share seeds [{FLIGHT_SEED}]"), ([f"deeplab_ft={unrecorded}"], "records no training seeds")):
+        capsys.readouterr()
+        assert perception.run(root, plan, tokens, None) == perception.EXIT_REFUSED
+        out = capsys.readouterr().out
+        assert message in out, out
+        # every refusal comes before any model reaches the device or any folder is made
+        assert "perception model placed" not in out and not (root / perception.PERCEPTION_DIR).exists()
+    assert perception.run(root, plan, [f"deeplab_ft:pilot={clean}"], None) == perception.EXIT_OK
+    model_id = "deeplab_ft_pilot_native"
+    sidecar = _read(root, model_id, perception.SIDECAR_FILE)
+    assert sidecar["model"]["source"] == perception.SOURCE_CONTENDER and sidecar["model"]["logit_bias"] == bias
+    assert sidecar["model"]["training_seed_check"]["scored_flight_seeds"] == [FLIGHT_SEED] and sidecar["model"]["training_seed_check"]["shared_seeds"] == []
+    frames = _read(root, model_id, perception.FRAMES_FILE)
+    assert len(frames) == 8 and {row["model_id"] for row in frames} == {model_id}
+    _assert_masks_match_g2_predict(root, frames, checkpoints.load_checkpoint(clean)[0], "native", np.asarray(bias, dtype=np.float32))
+
+
+def test_an_unknown_original_input_mode_is_refused_before_any_model_is_prepared(scratch_tmp_root, monkeypatch, capsys):
+    _require_scoring()
+    _cpu_knobs(monkeypatch, R2P_PERCEPTION_ORIGINAL_INPUT_MODE="g2_sqaush")
+    root = scratch_tmp_root / "attempt"
+    plan = _constructed_attempt(root)
+    capsys.readouterr()
+    assert perception.run(root, plan, ["deeplabv3_r50"], None) == perception.EXIT_REFUSED
+    out = capsys.readouterr().out
+    assert "R2P_PERCEPTION_ORIGINAL_INPUT_MODE='g2_sqaush' is not an input mode of G2_benchmark models/infer.py; allowed ('native', 'g2_squash')" in out, out
+    assert "perception model prepared" not in out and not (root / perception.PERCEPTION_DIR).exists()
+
+
+def test_the_model_code_digest_covers_fixed_folders_whatever_else_the_process_imported(monkeypatch):
+    _require_torch()
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    code_root = SRC / "jwst_code"
+    first = perception.g2_modules(code_root)
+    from G2_benchmark.models import checkpoints
+
+    expected = {f"{perception.G2_PACKAGE}/{relative}" for relative in checkpoints.code_hashes(*perception.G2_CODE_FOLDERS)} | {f"{perception.G2_PACKAGE}/__init__.py"}
+    assert set(first["files"]) == expected
+    try:
+        __import__("interface.group2.component_gt")
+    except ImportError as exc:
+        pytest.skip(f"the base's component_gt does not import here: {exc}")
+    # an unrelated module of the same tree, imported first, no longer changes the digest
+    assert perception.g2_modules(code_root)["files"] == first["files"]
+    # a G2_benchmark module outside the hashed folders, loaded in the same process, is refused rather than left out of the key
+    code = "import sys\nsys.path.insert(0, sys.argv[1])\nimport G2_benchmark.training.losses\nfrom r2p_harness import perception\nperception.g2_modules(sys.argv[1])"
+    result = subprocess.run([sys.executable, "-B", "-c", code, code_root.as_posix()], cwd=SRC, capture_output=True, text=True)
+    assert result.returncode != 0 and "G2_benchmark/training/losses.py" in result.stderr and "lie outside the hashed folders" in result.stderr, result.stderr
 
 
 def test_scoring_precision_restores_the_cudnn_flags_it_sets():

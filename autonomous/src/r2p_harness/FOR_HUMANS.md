@@ -76,7 +76,7 @@ Attempts go under `R2P_RUN_ROOT`, by default your own scratch `jwst_output/r2p_h
 - **`job/`:** what the Slurm job saw (allocation, GPU samples, sizing, probe), plus `sacct.json`, the scheduler accounting that `cli receipt` adds after the job ends.
 - **`pairs/<pair>/<arm>/`:** each flight's launch command, log, receipt, and the base's own outputs under `run/` (telemetry, episode table, pictures).
 - **`exports/`:** the tables other tasks read (`pair_manifest`, `step_records`, `episode_records`, `frame_records`, `divergence`, `frame_divergence`, `seed_records`, `identity_records`), `run_receipt.json`, `validation_report.json` and a sha256 manifest.
-- **`exports/perception/<model>/`** and **`perception/<model>/`:** the perception pilot's tables (one row per picture, per capture step and per mission), its sidecar, and its working files (journal, predicted masks, GPU samples).
+- **`perception/<model>/`:** the perception pilot's tables in `tables/` (one row per picture, per capture step and per mission) with its sidecar, and its working files (journal, predicted masks, GPU samples). It is kept out of `exports/`, so the attempt's sealed package never changes because of it. The two missions of a pair fly the same flight, so the pair, not the mission, is what a statistic should count.
 
 ## 6. The Ten Checks
 

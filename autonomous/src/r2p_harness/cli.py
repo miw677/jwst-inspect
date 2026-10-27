@@ -186,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     perception = sub.add_parser("perception", help="score every capture step's rasterized and path-traced images of a collected attempt with a frozen segmentation model on the GPU, outside the validated export")
     perception.add_argument("--attempt", required=True, help="attempt root written by plan and collected by collect")
     perception.add_argument("--model", action="append", default=None, metavar="deeplabv3_r50[_s<seed>]|NAME[:TAG]=BEST_PT", help="model to score with, repeatable; default the R2P_PERCEPTION_MODELS knob (Group 2's package original at its recommended seed)")
-    perception.add_argument("--out-root", default=None, help="write exports/perception/ and perception/ under this root instead of the attempt root, for a repeat or an attempt we cannot write")
+    perception.add_argument("--out-root", default=None, help="write perception/ under this root instead of the attempt root, for a repeat or an attempt we cannot write; relative to the working directory")
     return parser
 
 
