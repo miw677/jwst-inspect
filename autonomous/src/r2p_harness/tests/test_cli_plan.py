@@ -39,7 +39,7 @@ DEFERRED_KNOB_READERS = {
 }
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
 JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
-ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate")
+ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate", "perception")
 # the doctor steps that stand behind the settings and the scratch folder, and the settings-free base steps that must report whatever else failed
 GATED_STEPS = tuple(item for item, _expected in cli.DOCTOR_GATED_STEPS)
 STATIC_BASE_ITEMS = ("base_root", "interpreter", "tree", "probe:profile")

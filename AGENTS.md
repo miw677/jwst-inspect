@@ -31,7 +31,7 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 autonomous/
   README.md                      Group 3 overview: folders, what we build, run commands, definition of done
   interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv
-  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p) and r2p_pairs.sbatch (harness)
+  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch and r2p_perception.sbatch (harness)
   src/jwst_code/                 THE runtime package (Isaac Sim 6.0.1 / Isaac Lab); run everything from this directory
     autonomous/                  Group 3 core: environment/ (definitions, task_rules, nbv_planner, inspection_environment,
                                  flight_loop), controllers/ (scripted, ppo, bc), evaluation/ (metrics, recorder),
