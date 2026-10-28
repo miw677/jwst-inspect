@@ -165,7 +165,19 @@ EOF
 # We print the line a job with R2P_COLLECT_IN_JOB=0 writes instead of collecting, naming the exact collect and receipt commands for the cpu partition.
 collect_deferred_line() {
   local job_id="$1" harness_src="$2" py="$3" attempt_root="$4"
-  echo "r2p_pairs collect deferred R2P_COLLECT_IN_JOB=0: this job ends after the arms, the probe and the verdict, so no GPU slice waits on the host-only collect; after job ${job_id} has ended run on the cpu partition (no --gres): cd ${harness_src} && ${py} -m r2p_harness.cli collect --attempt ${attempt_root}; ${py} -m r2p_harness.cli receipt --attempt ${attempt_root} (for example inside sbatch -p cpu --dependency=afterany:${job_id} --wrap, with CPUs, memory and time sized for the attempt, README section 9)"
+  echo "r2p_pairs collect deferred R2P_COLLECT_IN_JOB=0: this job ends after the arms, the probe and the verdict, so no GPU slice waits on the host-only collect; after job ${job_id} has ended run on the cpu partition (no --gres): cd ${harness_src} && R2P_ATTEMPT_LOCK=1 ${py} -m r2p_harness.cli collect --attempt ${attempt_root}; R2P_ATTEMPT_LOCK=1 ${py} -m r2p_harness.cli receipt --attempt ${attempt_root} (for example inside sbatch -p cpu --dependency=afterany:${job_id} --wrap, with CPUs, memory and time sized for the attempt, README section 9); a submitter may already have queued that job (G01's step 7d records one per attempt in its jobs file), so check squeue first, and with R2P_ATTEMPT_LOCK=1 a second collect refuses while one holds the attempt"
+}
+
+# We print the validation verdict the done line reports: deferred when this job left the collect to a later job, whatever an earlier collect left under exports/, else the report's overall, or absent without a report.
+report_overall() {
+  local collect_exit="$1" report="$2" py="$3"
+  if [[ "${collect_exit}" == deferred ]]; then
+    echo deferred
+  elif [[ -f "${report}" ]]; then
+    "${py}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["overall"])' "${report}"
+  else
+    echo absent
+  fi
 }
 
 # We print the job's exit code: the run's own when it failed or when the collect was deferred, never a collect that did not happen, otherwise the collect's.
@@ -196,7 +208,7 @@ main() {
   R2P_PROBE_WARMUP_S="${R2P_PROBE_WARMUP_S:-60}"
   R2P_POLL_S="${R2P_POLL_S:-10}"
   export R2P_ISAACLAB_ROOT R2P_GPU_SAMPLE_S R2P_PROBE_SECONDS R2P_PROBE_WARMUP_S R2P_POLL_S
-  # 1 runs cli collect in this job after the arms; 0 ends the job after the arms and leaves collect and receipt to a cpu-partition job, because collect runs no GPU work and slices held 60 minutes without GPU work are reclaimed (job 27570); read only here, never exported, so neither plan.json nor any arm records it
+  # 1 runs cli collect in this job after the arms; 0 ends the job after the arms and leaves collect and receipt to a cpu-partition job, because collect runs no GPU work and slices held 60 minutes without GPU work are reclaimed (job 27570); only this script reads it and it never exports it: sbatch's default --export=ALL passes a submitted value on to cli run and the Kit processes, none of which reads or records it, so neither plan.json nor any arm record names it
   R2P_COLLECT_IN_JOB="${R2P_COLLECT_IN_JOB:-1}"
   if [[ "${R2P_COLLECT_IN_JOB}" != 0 && "${R2P_COLLECT_IN_JOB}" != 1 ]]; then
     echo "r2p_pairs refuses R2P_COLLECT_IN_JOB='${R2P_COLLECT_IN_JOB}': expected 1 (collect in this job, the documented default) or 0 (defer collect and receipt to a cpu-partition job); nothing was written"
@@ -373,17 +385,11 @@ main() {
     echo "r2p_pairs: no verdict (probe.json present: $([[ -f "${job_dir}/probe.json" ]] && echo yes || echo no), sizing.json present: $([[ -f "${sizing_path}" ]] && echo yes || echo no))"
   fi
 
-  local report="${attempt_root}/exports/validation_report.json" overall="absent"
-  if [[ "${collect_exit}" == deferred ]]; then
-    # a report already under exports/ belongs to an earlier collect, not to the arms this job flew
-    overall="deferred"
-  else
-    if [[ -f "${report}" ]]; then
-      overall=$("${py}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["overall"])' "${report}")
-    fi
-    if [[ ! -f "${job_dir}/sacct.json" ]]; then
-      echo "r2p_pairs validation is provisional: ${job_dir}/sacct.json does not exist inside the job, so clean_headless_export has not evaluated the accounting; run python -m r2p_harness.cli receipt --attempt ${attempt_root} after the job ends to re-evaluate every check"
-    fi
+  local report="${attempt_root}/exports/validation_report.json" overall
+  # a report already under exports/ belongs to an earlier collect, not to the arms this job flew, so a deferred collect reports deferred
+  overall="$(report_overall "${collect_exit}" "${report}" "${py}")"
+  if [[ "${collect_exit}" != deferred && ! -f "${job_dir}/sacct.json" ]]; then
+    echo "r2p_pairs validation is provisional: ${job_dir}/sacct.json does not exist inside the job, so clean_headless_export has not evaluated the accounting; run python -m r2p_harness.cli receipt --attempt ${attempt_root} after the job ends to re-evaluate every check"
   fi
   echo "r2p_pairs done job_id=${SLURM_JOB_ID} attempt=${attempt_root} run_exit=${run_exit} collect_exit=${collect_exit} validation_overall=${overall} total_s=$(( $(date +%s) - run_start ))"
   local code

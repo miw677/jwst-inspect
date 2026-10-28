@@ -310,8 +310,28 @@ def test_collect_deferred_line_names_the_exact_cpu_commands():
     assert result.returncode == 0 and len(result.stdout.splitlines()) == 1
     line = result.stdout.strip()
     assert line.startswith(f"r2p_pairs collect deferred {COLLECT_KNOB}=0:")
-    assert "cd /clone/autonomous/src && /env/bin/python -m r2p_harness.cli collect --attempt /scratch/attempt; /env/bin/python -m r2p_harness.cli receipt --attempt /scratch/attempt" in line
+    assert "cd /clone/autonomous/src && R2P_ATTEMPT_LOCK=1 /env/bin/python -m r2p_harness.cli collect --attempt /scratch/attempt; R2P_ATTEMPT_LOCK=1 /env/bin/python -m r2p_harness.cli receipt --attempt /scratch/attempt" in line
     assert "after job 28200 has ended" in line and "--dependency=afterany:28200" in line and "no --gres" in line
+    # a submitter such as G01's step 7d may already have queued the collect, and the lock refuses a second one while the first holds the attempt
+    assert "may already have queued that job" in line and "check squeue first" in line and "a second collect refuses" in line
+
+
+@pytest.mark.parametrize(("collect_exit", "report", "expected"), [("deferred", "pass", "deferred"), ("deferred", "fail", "deferred"), ("deferred", None, "deferred"), ("0", "pass", "pass"), ("1", "fail", "fail"), ("0", None, "absent")])
+def test_report_overall_never_reads_a_stale_report_when_the_collect_was_deferred(tmp_path, collect_exit, report, expected):
+    # a report under exports/ left by an earlier collect belongs to other arms, so a deferred collect reports deferred whatever it says; an in-job collect reports its own report's overall, or absent without one, as before the knob
+    path = tmp_path / "validation_report.json"
+    if report is not None:
+        path.write_text(json.dumps({"overall": report}), encoding="utf-8")
+    result = _bash("report_overall", collect_exit, path.as_posix(), shutil.which("python3") or "python3")
+    assert result.returncode == 0 and result.stdout == f"{expected}\n", (result.stdout, result.stderr)
+
+
+def test_main_takes_the_done_lines_verdict_from_report_overall():
+    # the done line's validation_overall is report_overall's output, and the provisional line is printed only for an in-job collect, so the in-job job log reads as before
+    script = JOB_SCRIPT.read_text(encoding="utf-8")
+    assert script.count('overall="$(report_overall "${collect_exit}" "${report}" "${py}")"') == 1
+    assert 'if [[ "${collect_exit}" != deferred && ! -f "${job_dir}/sacct.json" ]]; then' in script
+    assert script.index("report_overall \"${collect_exit}\"") < script.index('echo "r2p_pairs done job_id=${SLURM_JOB_ID}')
 
 
 def test_main_refuses_a_malformed_collect_knob_inside_an_allocation_and_writes_nothing(planned_attempt):
