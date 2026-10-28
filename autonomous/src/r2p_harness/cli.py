@@ -10,6 +10,7 @@ import getpass
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -330,32 +331,40 @@ def cmd_plan(args) -> int:
         identity_findings(plan, launch_mode, probed, _requested_factory_root(specs), findings)
         if _refuse_failed("plan", findings):
             return EXIT_REFUSED
+        # the registry and its sidecar are read and held to the block now, so a registry changed since build_plan read it refuses before anything is created
+        staged = seed_registry.stage_copy(plan[pairs.SEED_EXCLUSION_KEY]) if pairs.SEED_EXCLUSION_KEY in plan else None
     except REFUSALS as exc:
         print(f"plan refuses: {type(exc).__name__}: {exc}; nothing was written under the run root", flush=True)
         return EXIT_REFUSED
     root = Path(plan["attempt_root"])
     root.mkdir(parents=True, exist_ok=False)
     created = [root]
-    for sub in (JOB_DIR, EXPORTS_DIR):
-        (root / sub).mkdir()
-        created.append(root / sub)
-    for pair in plan["pairs"]:
-        for arm in pair["arms"]:
-            arm_root = Path(arm["arm_root"])
-            arm_root.mkdir(parents=True, exist_ok=False)
-            created.append(arm_root)
-    export.atomic_write_json(root / BASE_PROFILE_FILE, probed["profile"])
-    export.atomic_write_json(root / BASE_TREE_FILE, probed["tree"])
-    if pairs.GATE_KEY in plan:
-        # the spec every gated arm names is written before plan.json, whose loader holds its bytes to the gate block
-        perception_gate.write_spec(plan)
-        # the sources truth_firewall F2 and F5 read are copied now, so a later edit or checkout of the base cannot change a validation
-        perception_gate.write_source_snapshot(plan, probed["tree"])
-    if pairs.SEED_EXCLUSION_KEY in plan:
-        # the registry the plan was checked against is copied before plan.json, whose loader holds its bytes to the exclusion block
-        seed_registry.write_copy(plan[pairs.SEED_EXCLUSION_KEY], root)
-    # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
-    pairs.write_plan(plan, root / PLAN_FILE)
+    try:
+        for sub in (JOB_DIR, EXPORTS_DIR):
+            (root / sub).mkdir()
+            created.append(root / sub)
+        for pair in plan["pairs"]:
+            for arm in pair["arms"]:
+                arm_root = Path(arm["arm_root"])
+                arm_root.mkdir(parents=True, exist_ok=False)
+                created.append(arm_root)
+        export.atomic_write_json(root / BASE_PROFILE_FILE, probed["profile"])
+        export.atomic_write_json(root / BASE_TREE_FILE, probed["tree"])
+        if pairs.GATE_KEY in plan:
+            # the spec every gated arm names is written before plan.json, whose loader holds its bytes to the gate block
+            perception_gate.write_spec(plan)
+            # the sources truth_firewall F2 and F5 read are copied now, so a later edit or checkout of the base cannot change a validation
+            perception_gate.write_source_snapshot(plan, probed["tree"])
+        if staged is not None:
+            # the registry the plan was checked against is copied from the held text before plan.json, whose loader holds its bytes to the exclusion block
+            seed_registry.write_copy(plan[pairs.SEED_EXCLUSION_KEY], root, staged)
+        # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
+        pairs.write_plan(plan, root / PLAN_FILE)
+    except REFUSALS as exc:
+        # this process created the attempt root above (exist_ok=False), so removing it leaves the run root as a refused plan before it found it
+        shutil.rmtree(root, ignore_errors=True)
+        print(f"plan refuses: {type(exc).__name__}: {exc}; the partial attempt root {root} this plan created was removed (exists_now={root.exists()})", flush=True)
+        return EXIT_REFUSED
     block = plan[pairs.BASE_KEY]
     dry = block[pairs.DRY_VALIDATION_KEY]
     print(f"plan base root={block['root']} root_source={block['root_source']} tree_sha256={block['tree_sha256'][:16]} tree_files={block['tree_files']} session_close_supported={block['session_close_supported']} storage_dir_name={block['storage_dir_name']} optional_pins={block['optional_pins']} seed_range={block['seed_range']} config_schema={dry['config_schema']} stream={dry['stream']} capture_enabled={dry['capture_enabled']} factory_root_effective={dry['factory_root_effective']} survey_mode={dry['survey_mode']} inspection_target={dry['inspection_target']} continuous={dry['continuous']} u2_handoff={dry['u2_handoff']}", flush=True)
@@ -911,7 +920,7 @@ def cmd_gate_report(args) -> int:
 
 
 def cmd_seed_registry(args) -> int:
-    """We scan the --scan folders for attempts whose pairs flew and write the seed registry CSV and its sidecar, printing one refusal line and exiting 3 on a refused input."""
+    """We scan the --scan folders for attempts whose pairs flew and write the seed registry CSV and its sidecar, printing one refusal line and exiting 3 on a refused input or a scan that left anything unread."""
     started = time.monotonic()
     roots = [Path(os.path.abspath(os.path.expanduser(text))) for text in args.scan]
     out = Path(os.path.abspath(os.path.expanduser(args.out)))
@@ -920,11 +929,13 @@ def cmd_seed_registry(args) -> int:
         from r2p_harness import identity
         out = pairs.refuse_forbidden_root(out, "seed-registry")
         rows, summary = seed_registry.scan(roots)
+        # a scan that left a plan, a folder or an outside evidence file unread writes nothing unless R2P_SEED_REGISTRY_ACCEPT_UNREAD=1
+        seed_registry.refuse_unread(summary)
         csv_path, sidecar = seed_registry.write_registry(rows, summary, out, identity.git_identity(harness_repo()))
     except REFUSALS as exc:
         print(f"seed-registry refuses scan={args.scan} out={args.out}: {type(exc).__name__}: {exc}", flush=True)
         return EXIT_REFUSED
-    print(f"seed-registry done rows={summary['rows']} distinct_seeds={summary['distinct_seeds']} attempts_flown={summary['attempts_flown']} plans_skipped={len(summary['plans_skipped'])} csv={csv_path} sidecar={sidecar} elapsed_s={time.monotonic() - started:.2f}", flush=True)
+    print(f"seed-registry done rows={summary['rows']} distinct_seeds={summary['distinct_seeds']} attempts_flown={summary['attempts_flown']} plans_skipped={len(summary['plans_skipped'])} unread={summary['unread']} accept_unread={summary['accept_unread']} evidence_outside_attempts={len(summary['orphans'])} seed_mismatches={len(summary['seed_mismatches'])} csv={csv_path} sidecar={sidecar} elapsed_s={time.monotonic() - started:.2f}", flush=True)
     print(f"SEED_REGISTRY={csv_path}", flush=True)
     return EXIT_OK
 

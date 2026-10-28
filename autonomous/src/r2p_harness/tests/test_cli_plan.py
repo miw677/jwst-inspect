@@ -1484,3 +1484,43 @@ def test_plan_refuses_a_flown_seed_and_records_the_floor_and_the_registry(scratc
     assert set(plan["knob_snapshot"]) == set(cli.PLAN_KNOBS) | set(cli.SEED_GUARD_KNOBS)
     assert plan["knob_snapshot"]["R2P_SEED_MIN"] == held_out_min and plan["knob_snapshot"][seed_registry.KNOB] == registry.as_posix()
     assert first_root.parent != root.parent
+
+
+def test_plan_refuses_a_registry_changed_before_its_copy_and_removes_a_partial_root(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # a registry rewritten after build_plan checked it refuses with exit 3 before the attempt root exists; a refusal raised after the root was created removes that partial root and exits 3 instead of a traceback and folders without plan.json
+    receipts = sorted(Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7").glob(f"pairs/*/{pairs.ARMS[0]}/{arms.RECEIPT_NAME}"))
+    if not receipts:
+        pytest.skip("no real arm receipt of the v3 ladder attempt; set R2P_TEST_GATE_LADDER_ATTEMPT")
+    _first_root, first = _plan_under(scratch_tmp_root / "development", monkeypatch, capsys)
+    shutil.copy2(receipts[0], Path(first["pairs"][0]["arms"][0]["arm_root"]) / arms.RECEIPT_NAME)
+    registry = scratch_tmp_root / "registry" / "flown_seeds.csv"
+    assert cli.main(["seed-registry", "--scan", (scratch_tmp_root / "development").as_posix(), "--out", registry.as_posix()]) == cli.EXIT_OK
+    capsys.readouterr()
+    original = registry.read_bytes()
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    monkeypatch.setenv("R2P_SEED_MIN", "1073741824")
+    held_out = scratch_tmp_root / "held_out"
+    held_out.mkdir()
+    checked = seed_registry.exclusion_block
+
+    def checked_then_rewritten(*args, **kwargs):
+        block = checked(*args, **kwargs)
+        registry.write_bytes(original + b"7,pytest,,initial_conditions,,,,\n")
+        return block
+
+    monkeypatch.setattr(seed_registry, "exclusion_block", checked_then_rewritten)
+    out = _refused_plan(held_out, monkeypatch, capsys)
+    assert f"the seed registry {registry} hashes to {export.sha256_file(registry)} now" in out and "the plan was checked on; plan again" in out
+    monkeypatch.setattr(seed_registry, "exclusion_block", checked)
+    registry.write_bytes(original)
+
+    def copy_refused(block, plan_dir, staged=None):
+        raise OSError(f"pytest: copy into {plan_dir} refused after the attempt root was created")
+
+    monkeypatch.setattr(seed_registry, "write_copy", copy_refused)
+    monkeypatch.setenv("R2P_RUN_ROOT", held_out.as_posix())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, out[-3000:]
+    assert "copy into" in out and "this plan created was removed (exists_now=False)" in out
+    assert list(held_out.iterdir()) == []

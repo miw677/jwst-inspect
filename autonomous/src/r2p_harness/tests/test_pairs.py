@@ -1596,14 +1596,18 @@ def test_seed_registry_check_refuses_a_flown_seed_and_records_the_registry(monke
     monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
     clear = pairs.build_plan("jwst_nominal", len(plan["pairs"]), "scripted", ATTEMPT, {}, _block(probed))
     block = clear[pairs.SEED_EXCLUSION_KEY]
-    assert block == {"schema": seed_registry.BLOCK_SCHEMA, "knob_value": registry.as_posix(), "source": registry.as_posix(), "file": seed_registry.COPY_FILE, "sha256": export.sha256_file(registry), "rows": summary["rows"], "distinct_seeds": summary["distinct_seeds"], "plan_seeds": len(seed_registry.plan_seed_origins(clear["pairs"], 1, pairs.SEED_MAX_DEFAULT))}
+    sidecar = seed_registry.sidecar_path(registry)
+    assert block == {"schema": seed_registry.BLOCK_SCHEMA, "knob_value": registry.as_posix(), "source": registry.as_posix(), "file": seed_registry.COPY_FILE, "sha256": export.sha256_file(registry), "rows": summary["rows"], "distinct_seeds": summary["distinct_seeds"], "plan_seeds": len(seed_registry.plan_seed_origins(clear["pairs"], 1, pairs.SEED_MAX_DEFAULT)),
+                     "sidecar_file": seed_registry.COPY_SIDECAR_FILE, "sidecar_sha256": export.sha256_file(sidecar), "scan": seed_registry.read_exclusion(registry)["scan"]}
+    # the block names what the registry scanned and when, so a held-out claim can name the folders its plan was checked against
+    assert block["scan"]["roots"] == [(scratch_tmp_root / "attempts").as_posix()] and block["scan"]["harness_commit"] == "pytest" and block["scan"]["unread"] == 0 and block["scan"]["registry_schema"] == seed_registry.REGISTRY_SCHEMA
     monkeypatch.setenv(seed_registry.KNOB, (scratch_tmp_root / "absent.csv").as_posix())
     with pytest.raises(ValueError, match="names no file"):
         pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed))
 
 
 def test_load_plan_holds_the_seed_registry_copy_beside_the_plan(monkeypatch, probed, plan, scratch_tmp_root):
-    # the registry copy beside plan.json must exist and keep its recorded bytes, rows and seed count, the snapshot must name the same registry, and a copy resealed to list a plan seed is refused by the check itself
+    # the registry copy and its sidecar copy beside plan.json must exist and keep their recorded bytes, rows, seed count and scan record, the snapshot must name the same registry, and a copy resealed to list a plan seed is refused by the check itself
     registry, _flown, _summary = _flown_registry(plan, scratch_tmp_root)
     monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
     monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
@@ -1612,6 +1616,8 @@ def test_load_plan_holds_the_seed_registry_copy_beside_the_plan(monkeypatch, pro
     folder = scratch_tmp_root / "checked"
     copy_path = seed_registry.write_copy(checked[pairs.SEED_EXCLUSION_KEY], folder)
     assert copy_path.read_bytes() == registry.read_bytes()
+    side_copy = folder / seed_registry.COPY_SIDECAR_FILE
+    assert side_copy.read_bytes() == seed_registry.sidecar_path(registry).read_bytes()
     path = folder / "plan.json"
     pairs.write_plan(checked, path)
     assert pairs.load_plan(path) == checked
@@ -1627,15 +1633,29 @@ def test_load_plan_holds_the_seed_registry_copy_beside_the_plan(monkeypatch, pro
 
     with pytest.raises(ValueError, match="the copy was edited after the plan was built"):
         pairs.load_plan(_tampered(path, rows_edited))
+
+    def scan_edited(doc):
+        doc[pairs.SEED_EXCLUSION_KEY]["scan"]["roots"] = ["/data/scratch/elsewhere"]
+
+    with pytest.raises(ValueError, match="the copy was edited after the plan was built"):
+        pairs.load_plan(_tampered(path, scan_edited))
     original = copy_path.read_bytes()
+    original_side = side_copy.read_bytes()
+    side_copy.unlink()
+    with pytest.raises(ValueError, match=f"has no sidecar {seed_registry.COPY_SIDECAR_FILE} beside it"):
+        pairs.load_plan(path)
+    side_copy.write_bytes(original_side)
     listed = checked["pairs"][1]["launcher_seed"]
     copy_path.write_bytes(original + f"{listed},pytest,{checked['pairs'][1]['pair_id']},initial_conditions,,,,\n".encode("utf-8"))
-    with pytest.raises(ValueError, match="the copy was edited after the plan was built"):
+    with pytest.raises(ValueError, match=f"does not describe {seed_registry.COPY_FILE}"):
         pairs.load_plan(path)
+    side_doc = json.loads(original_side.decode("utf-8"))
+    side_doc.update({"csv_sha256": export.sha256_file(copy_path), "rows": side_doc["rows"] + 1, "distinct_seeds": side_doc["distinct_seeds"] + 1})
+    export.atomic_write_json(side_copy, side_doc)
     found = seed_registry.read_exclusion(copy_path)
 
     def resealed(doc):
-        doc[pairs.SEED_EXCLUSION_KEY].update({"sha256": found["sha256"], "rows": found["rows"], "distinct_seeds": len(found["seeds"])})
+        doc[pairs.SEED_EXCLUSION_KEY].update({"sha256": found["sha256"], "rows": found["rows"], "distinct_seeds": len(found["seeds"]), "sidecar_sha256": found["sidecar_sha256"]})
 
     with pytest.raises(ValueError, match=f"1 seeds this plan derives appear in the seed registry {re.escape(copy_path.as_posix())}.*seed {listed} at pair {checked['pairs'][1]['pair_id']} stream initial_conditions"):
         pairs.load_plan(_tampered(path, resealed))
