@@ -901,6 +901,29 @@ def test_pilot_null_control_reports_its_disagreements(gate_pilot):
         }
 
 
+def test_pilot_firewall_holds_each_attempt_to_the_sources_its_arms_flew(gate_pilot):
+    # F1 and F2 read the plan's digests, the attempt's base_tree.json, the arms' manifests and receipts and the plan-time gate_sources/ copy, never the live base,
+    # so an edit of the base rule after the flights (its docstring, commit "Carried dwell wording in the base") leaves the recorded attempts re-checkable
+    live_rule = Path(__file__).resolve().parents[2] / "jwst_code" / perception_gate.RULE_MODULE
+    for role in perception_gate.GATED_ROLES:
+        inputs = gate_pilot[role]
+        block = inputs.plan[pairs.GATE_KEY]
+        entries = json.loads((inputs.root / firewall.BASE_TREE_FILE).read_text(encoding="utf-8"))[base.TREE_ENTRIES_KEY]
+        problems = []
+        static = firewall.static_sources(inputs.plan, entries, problems, inputs.root / perception_gate.SOURCE_SNAPSHOT_DIR)
+        assert problems == [] and static["input_keys"] and static["gt_files"], (role, problems)
+        assert hashlib.sha256((inputs.root / perception_gate.SOURCE_SNAPSHOT_DIR / perception_gate.RULE_MODULE).read_bytes()).hexdigest() == block["base_modules"][perception_gate.RULE_MODULE]
+        for pair in inputs.plan["pairs"]:
+            for arm in pair["arms"]:
+                record = firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)
+                firewall._f1(record, block, arm["arm"], entries, f"{role} {pair['pair_id']} {arm['arm']}", problems)
+                firewall._f1_sealed(record, inputs.receipt(pair, arm), f"{role} {pair['pair_id']} {arm['arm']}", problems)
+        assert problems == [], (role, problems)
+    if _is_j3(gate_pilot):
+        recorded = gate_pilot["treatment"].plan[pairs.GATE_KEY]["base_modules"][perception_gate.RULE_MODULE]
+        assert recorded.startswith("e7b047ab6d99") and hashlib.sha256(live_rule.read_bytes()).hexdigest() != recorded
+
+
 @pytest.fixture(scope="module")
 def gate_attempt() -> Path:
     if not GATE_ATTEMPT:
