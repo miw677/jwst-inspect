@@ -29,6 +29,10 @@ LADDER = Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/
 MODES_PLAN = Path(os.environ.get("R2P_TEST_MODES_PLAN") or "/data/groups/autonomous/runs/g3-08_v13_75b8fbd_modes/w2_job26804/plan.json")
 # a gated attempt flown on the GPU and collected (proof runs J2 and J3), absent until one exists
 GATE_ATTEMPT = os.environ.get("R2P_TEST_GATE_ATTEMPT", "")
+# a folder holding the five attempts of one gate pilot (proof run J3), read only; each attempt's role is read from its plan
+GATE_PILOT = os.environ.get("R2P_TEST_GATE_PILOT", "")
+# the J3 attempts, whose reviewed counts (J5 review) the pilot tests assert when the folder holds exactly them
+J3_ATTEMPTS = {"default": "r2p_20261027T182813Z_3d0fd88d", "shadow": "r2p_20261027T182816Z_33f8ee17", "treatment": "r2p_20261027T182819Z_3034f9fa", "null_1": "r2p_20261027T182822Z_c5c8b66b", "null_2": "r2p_20261027T182825Z_4732272d"}
 GATED = "scripted_gated_dwell"
 SETTING_KNOBS = {
     "scene_source": "R2P_SCENE_SOURCE", "group1_scene_mode": "R2P_GROUP1_SCENE_MODE", "controller": "R2P_CONTROLLER", "checkpoint": "R2P_CHECKPOINT",
@@ -580,13 +584,29 @@ def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
     if not candidates:
         pytest.skip("the ladder pair holds no INSPECT capture right after a non-INSPECT one")
     after = candidates[0]
+    held = next((step for step in inspect if step not in (after, after - cadence)), None)
+    if held is None:
+        pytest.skip("the ladder pair holds no second INSPECT capture")
     decisions = {step: "proceed" for step in phases}
     decisions[after - cadence], decisions[after] = "dwell", "proceed_forced"
+    decisions[held] = "dwell"
     captures = [{"episode_id": 1, "control_step": step, "streak_before": 0, "acting": {"decision": decision}} for step, decision in decisions.items()]
-    records = {(entry["pair_id"], leg["arm"]): {"policy": [{"episode_id": 1, "step": 0, "override": [False]}], "captures": captures if (entry["pair_id"], leg["arm"]) == (pair["pair_id"], arm["arm"]) else [], "problems": [], "paths": []} for entry in real.plan["pairs"] for leg in entry["arms"]}
-    rate = perception_gate.dwell_rates(_GatedView(real, records), validate.OWN_RUN_FOUND)[arm["arm"]]
-    assert rate["dwells_outside_inspect"] == 1 and rate["forced_after_outside_dwell"] == 1 and rate["inspect_dwells"] == 0
+    # the dwell decided outside INSPECT is still in force on three overridden rows before the next capture; the INSPECT dwell overrides two
+    policy = [{"episode_id": 1, "step": 0, "evidence_step": 0, "override": [False]}]
+    policy += [{"episode_id": 1, "step": after - cadence + offset, "evidence_step": after - cadence, "override": [True]} for offset in (1, 2, 3)]
+    policy += [{"episode_id": 1, "step": held + offset, "evidence_step": held, "override": [True]} for offset in (1, 2)]
+
+    def view(rows):
+        return _GatedView(real, {(entry["pair_id"], leg["arm"]): {"policy": rows if (entry["pair_id"], leg["arm"]) == (pair["pair_id"], arm["arm"]) else [], "captures": captures if (entry["pair_id"], leg["arm"]) == (pair["pair_id"], arm["arm"]) else [], "problems": [], "paths": []} for entry in real.plan["pairs"] for leg in entry["arms"]})
+
+    rate = perception_gate.dwell_rates(view(policy), validate.OWN_RUN_FOUND)[arm["arm"]]
+    assert rate["dwells_outside_inspect"] == 1 and rate["forced_after_outside_dwell"] == 1 and rate["inspect_dwells"] == 1
     assert rate["inspect_captures"] == len(inspect) and rate["phase_unknown_captures"] == sum(phase is None for phase in phases.values())
+    assert (rate["override_steps"], rate["inspect_dwell_override_steps"], rate["carried_dwells"], rate["carried_override_steps"], rate["override_steps_unlinked"]) == (5, 2, 1, 3, 0)
+    # an override whose capture in force is no dwell is linked to neither, so the counts no longer reconcile
+    stray = policy + [{"episode_id": 1, "step": after + 1, "evidence_step": after, "override": [True]}]
+    rate = perception_gate.dwell_rates(view(stray), validate.OWN_RUN_FOUND)[arm["arm"]]
+    assert (rate["override_steps"], rate["carried_override_steps"], rate["override_steps_unlinked"]) == (6, 3, 1)
 
 
 def test_replayed_rule_matches_the_base_definition():
@@ -659,6 +679,56 @@ def test_modes_distinguishable_reads_the_plan_mode():
     assert validate.check_modes_distinguishable(_RelabeledInputs("closed_loop", "closed_loop"))["status"] == "pass"
     result = validate.check_modes_distinguishable(_RelabeledInputs("closed_loop_null", "closed_loop"))
     assert result["status"] == "fail" and "closed_loop_null rows detected 0" in result["details"]
+
+
+def _pilot_role(plan: dict) -> str:
+    """We name an attempt's pilot role from its plan: ungated default, shadow, own-stream treatment or a same-stream null (null_1 rasterized, null_2 path_traced)."""
+    block = plan.get(pairs.GATE_KEY)
+    if block is None:
+        return "default"
+    if not block["enforce"]:
+        return "shadow"
+    if block["streams_knob"] == perception_gate.STREAMS_OWN:
+        return "treatment"
+    return "null_1" if block["streams_knob"] == pairs.ARMS[0] else "null_2"
+
+
+@pytest.fixture(scope="module")
+def gate_pilot() -> dict:
+    if not GATE_PILOT:
+        pytest.skip("R2P_TEST_GATE_PILOT is unset: no folder of five pilot attempts (proof run J3) is named")
+    loaded = {}
+    for plan_path in sorted(_require(Path(GATE_PILOT)).glob("*/plan.json")):
+        inputs = validate.AttemptInputs(plan_path.parent)
+        role = _pilot_role(inputs.plan)
+        assert role not in loaded, f"two attempts of role {role} in {GATE_PILOT}"
+        loaded[role] = inputs
+    assert sorted(loaded) == sorted(perception_gate.REPORT_ROLES), sorted(loaded)
+    return loaded
+
+
+def _is_j3(loaded: dict) -> bool:
+    return {role: inputs.plan["attempt_id"] for role, inputs in loaded.items()} == J3_ATTEMPTS
+
+
+def test_pilot_dwell_rates_reconcile_override_steps_with_carried_dwells(gate_pilot):
+    rates = {role: perception_gate.dwell_rates(gate_pilot[role], validate.OWN_RUN_FOUND) for role in perception_gate.GATED_ROLES}
+    for role, by_arm in rates.items():
+        for arm, rate in by_arm.items():
+            assert rate["override_steps_unlinked"] == 0, (role, arm, rate)
+            assert rate["override_steps"] == rate["inspect_dwell_override_steps"] + rate["carried_override_steps"], (role, arm, rate)
+            assert rate["carried_dwells"] <= rate["dwells_outside_inspect"]
+    assert all(rate["override_steps"] == 0 and rate["carried_dwells"] == 0 for rate in rates["shadow"].values())
+    if _is_j3(gate_pilot):
+        # (INSPECT dwells, carried dwells, carried override steps, INSPECT-dwell override steps, override steps), J5 review findings_spotcheck.out
+        expected = {
+            ("treatment", "rasterized"): (50, 2, 54, 2500, 2554), ("treatment", "path_traced"): (58, 1, 49, 2900, 2949),
+            ("null_1", "rasterized"): (51, 2, 54, 2550, 2604), ("null_1", "path_traced"): (51, 2, 54, 2550, 2604),
+            ("null_2", "rasterized"): (58, 1, 49, 2900, 2949), ("null_2", "path_traced"): (59, 1, 49, 2950, 2999),
+            ("shadow", "rasterized"): (44, 0, 0, 0, 0), ("shadow", "path_traced"): (56, 0, 0, 0, 0),
+        }
+        found = {(role, arm): (rate["inspect_dwells"], rate["carried_dwells"], rate["carried_override_steps"], rate["inspect_dwell_override_steps"], rate["override_steps"]) for role, by_arm in rates.items() for arm, rate in by_arm.items()}
+        assert found == expected
 
 
 @pytest.fixture(scope="module")

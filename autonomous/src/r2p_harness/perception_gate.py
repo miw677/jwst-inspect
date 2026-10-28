@@ -646,32 +646,69 @@ def sole_actor(loaded: dict, gated_roles, own_found) -> dict:
     return {"arms": len(rows), "passed": len(rows), "rows": rows}
 
 
+# the per-arm counts dwell_rates sums; override_steps is split into the steps of dwells decided in INSPECT, the steps of dwells carried from a capture outside INSPECT, and the rest, which F5's linkage keeps at 0
+DWELL_COUNT_KEYS = ("captures", "inspect_captures", "inspect_dwells", "dwells_outside_inspect", "forced_after_outside_dwell", "phase_unknown_captures",
+                    "override_steps", "inspect_dwell_override_steps", "carried_dwells", "carried_override_steps", "override_steps_unlinked")
+
+
+def step_phases(inputs) -> dict:
+    """We map (pair_id, arm, episode, step) to the telemetry phase of the plan's mode rows; the phase at capture k is telemetry row k, as calibrate reads it."""
+    return {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row["phase"] for row in inputs.table("step_records") or [] if row["mode"] == inputs.plan["mode"]}
+
+
+def arm_dwell_counts(record: dict, phases: dict, pair_id: str, arm_label: str, phase_name: str) -> dict[int, dict]:
+    """We count one gated arm's captures, INSPECT dwells, dwells decided outside INSPECT and override steps per episode, linking each overridden step to the capture in force (its evidence_step): a dwell holds until the next capture whatever phase it was decided in, so a dwell decided outside INSPECT that overrode a step is a carried dwell."""
+    per_episode: dict[int, dict] = {}
+
+    def counts(episode: int) -> dict:
+        return per_episode.setdefault(episode, dict.fromkeys(DWELL_COUNT_KEYS, 0))
+
+    overridden: dict[tuple[int, int | None], int] = {}
+    for row in record["policy"] or []:
+        if any(row["override"]):
+            episode = int(row["episode_id"])
+            counts(episode)["override_steps"] += 1
+            evidence = row.get("evidence_step")
+            key = (episode, None if evidence is None else int(evidence))
+            overridden[key] = overridden.get(key, 0) + 1
+    outside_dwell: dict[int, bool] = {}
+    for row in sorted(record["captures"] or [], key=lambda item: (int(item["episode_id"]), int(item["control_step"]))):
+        episode, step = int(row["episode_id"]), int(row["control_step"])
+        rate = counts(episode)
+        phase = phases.get((pair_id, arm_label, episode, step))
+        decision = row["acting"]["decision"]
+        inspecting = phase == phase_name
+        rate["captures"] += 1
+        rate["phase_unknown_captures"] += int(phase is None)
+        steps = overridden.get((episode, step), 0) if decision == DWELL else 0
+        if inspecting:
+            rate["inspect_captures"] += 1
+            rate["inspect_dwells"] += int(decision == DWELL)
+            rate["forced_after_outside_dwell"] += int(decision == PROCEED_FORCED and outside_dwell.get(episode, False))
+            rate["inspect_dwell_override_steps"] += steps
+        else:
+            rate["dwells_outside_inspect"] += int(decision == DWELL)
+            rate["carried_dwells"] += int(steps > 0)
+            rate["carried_override_steps"] += steps
+        outside_dwell[episode] = decision == DWELL and not inspecting
+    for rate in per_episode.values():
+        rate["override_steps_unlinked"] = rate["override_steps"] - rate["inspect_dwell_override_steps"] - rate["carried_override_steps"]
+    return per_episode
+
+
 def dwell_rates(inputs, own_found) -> dict:
-    """We count, per arm label of one gated attempt, its INSPECT captures, the dwells decided at them and their fraction, the dwells decided outside INSPECT (which change no command yet use up the cap), the INSPECT captures forced to proceed right after such a dwell, the captures whose phase is unknown (step 0 has no telemetry row) and the control steps an override changed; the phase at capture k is telemetry row k, as calibrate reads it."""
+    """We count, per arm label of one gated attempt, its INSPECT captures, the dwells decided at them and their fraction, the dwells decided outside INSPECT (which use up the cap), the INSPECT captures forced to proceed right after such a dwell, the captures whose phase is unknown (step 0 has no telemetry row), the control steps an override changed, and how those steps split: the steps of dwells decided in INSPECT, the carried dwells (decided outside INSPECT, still in force on INSPECT rows before the next capture) with their steps, and any step linked to neither, which F5 keeps at 0."""
     from r2p_harness import firewall
     phase_name = knob_value("R2P_GATE_INSPECT_PHASE")
-    phases = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row["phase"] for row in inputs.table("step_records") if row["mode"] == inputs.plan["mode"]}
+    phases = step_phases(inputs)
     rates = {}
     for pair in inputs.plan["pairs"]:
         for arm in pair["arms"]:
             record = firewall.arm_record(inputs, pair, arm, own_found)
-            rate = rates.setdefault(arm["arm"], {"captures": 0, "inspect_captures": 0, "inspect_dwells": 0, "dwells_outside_inspect": 0, "forced_after_outside_dwell": 0, "phase_unknown_captures": 0, "override_steps": 0})
-            outside_dwell = {}
-            for row in sorted(record["captures"] or [], key=lambda item: (int(item["episode_id"]), int(item["control_step"]))):
-                episode = int(row["episode_id"])
-                phase = phases.get((pair["pair_id"], arm["arm"], episode, int(row["control_step"])))
-                decision = row["acting"]["decision"]
-                inspecting = phase == phase_name
-                rate["captures"] += 1
-                rate["phase_unknown_captures"] += int(phase is None)
-                if inspecting:
-                    rate["inspect_captures"] += 1
-                    rate["inspect_dwells"] += int(decision == DWELL)
-                    rate["forced_after_outside_dwell"] += int(decision == PROCEED_FORCED and outside_dwell.get(episode, False))
-                else:
-                    rate["dwells_outside_inspect"] += int(decision == DWELL)
-                outside_dwell[episode] = decision == DWELL and not inspecting
-            rate["override_steps"] += sum(int(any(row["override"])) for row in record["policy"] or [])
+            rate = rates.setdefault(arm["arm"], dict.fromkeys(DWELL_COUNT_KEYS, 0))
+            for counts in arm_dwell_counts(record, phases, pair["pair_id"], arm["arm"], phase_name).values():
+                for key in DWELL_COUNT_KEYS:
+                    rate[key] += counts[key]
     for rate in rates.values():
         rate["inspect_dwell_fraction"] = rate["inspect_dwells"] / rate["inspect_captures"] if rate["inspect_captures"] else None
     return rates
@@ -761,7 +798,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
         "defaults_unchanged": {"pairs_arms": len(unchanged), "equal": sum(entry["equal"] for entry in unchanged), "rows": unchanged},
         "definitions": {
             "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison",
-            "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which change no command but use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set",
+            "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set (override_steps); a decision holds until the next capture whatever phase it was decided in and the wrapper overrides every row the environment inspects while an enforced dwell holds, so override_steps equals inspect_dwell_override_steps (steps of dwells decided in INSPECT) plus carried_override_steps (steps of the carried_dwells, dwells decided outside INSPECT that overrode at least one INSPECT row before the next capture) plus override_steps_unlinked, which F5's linkage of every override to the capture in force keeps at 0; inspect_dwell_fraction counts INSPECT decisions only",
             "rt_pt_decision_flip": "at one capture of one arm, the decision of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); counted only where both images were scored (rt_pt_compared)",
             "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms, counted only where both arms scored that renderer (rt_rt_compared, pt_pt_compared)",
             "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)",
