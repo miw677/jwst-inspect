@@ -74,6 +74,24 @@ def test_enforced_dwell_clears_only_inspecting_rows_and_leaves_the_caller_dict(t
     assert first["action"] == gated.tolist()
 
 
+def test_a_dwell_decided_outside_inspect_holds_until_the_next_capture_and_overrides_inspect_rows(tmp_path):
+    # the decision in force carries no phase: a dwell decided at a hold capture changes nothing while the environment
+    # does not inspect, then clears the flag of every INSPECT row before the next capture
+    held = {"decision": rule.DWELL, "evidence_step": 350, "image_sha256": "b" * 64}
+    steps = iter([(1, 351), (1, 356), (1, 357), (1, 399)])
+    gate = SimpleNamespace(current=lambda: held, step_context=lambda: next(steps))
+    wrapper = PerceptionGatedController(ScriptedFlightController(), gate, tmp_path / "p.jsonl", enforce=True)
+    rows_in = [_inputs(False), _inputs(False), _inputs(True), _inputs(True)]
+    actions = [wrapper.act(**inputs) for inputs in rows_in]
+    wrapper.close()
+    for inputs, action in zip(rows_in[:2], actions[:2]):
+        assert torch.equal(action, ScriptedFlightController().act(**inputs))
+    for inputs, action in zip(rows_in[2:], actions[2:]):
+        assert torch.equal(action, ScriptedFlightController().act(**{**inputs, "inspection_enabled": torch.tensor([False])}))
+    rows = _rows(tmp_path / "p.jsonl")
+    assert [row["override"] for row in rows] == [[False], [False], [True], [True]]
+    assert {row["evidence_step"] for row in rows} == {350} and [row["step"] for row in rows] == [351, 356, 357, 399]
+
 def test_reset_policy_cfg_and_device_forward_to_the_inner_law(tmp_path):
     inner = ScriptedFlightController()
     wrapper = PerceptionGatedController(inner, _gate(None), tmp_path / "p.jsonl", enforce=True)
