@@ -504,6 +504,74 @@ def test_a_decision_difference_carried_by_the_dwell_streak_is_read_where_the_str
     assert label == "unattributed" and info["note"] == "streak and fraction side both differ at capture 50"
 
 
+def test_a_same_stream_pair_reads_process_noise_wherever_the_walk_stops():
+    # both arms act on pathtraced, theta 0.3, cap 1: noise flips the decision at capture 0 and again at capture 50, so the walk from capture 100 stops on capture 50
+    block = {"streams": {"rasterized": "pathtraced", "path_traced": "pathtraced"}, "theta": 0.3}
+    k_o = {"episode_id": 1, "step": 105}
+    first = {"captures": _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed", "proceed"), 100: ("dwell", "proceed")}, {0: 0, 50: 1, 100: 0}, "pathtraced", {0: 0.31, 50: 0.29, 100: 0.4}), "policy": _policy_rows(100, {104: False, 105: True})}
+    second = {"captures": _ledger_rows({0: ("proceed", "proceed"), 50: ("dwell", "proceed"), 100: ("proceed_forced", "proceed")}, {0: 0, 50: 0, 100: 1}, "pathtraced", {0: 0.29, 50: 0.31, 100: 0.4}), "policy": _policy_rows(100, {104: False, 105: False})}
+    label, info = firewall.attribution_at_override(k_o, first, second, block)
+    assert label == "process_noise" and info["root_capture"] is None and info["control_step"] == 100
+    assert info["note"] == "both arms act on the pathtraced stream; the walk stopped: streak and fraction side both differ at capture 50"
+    # the same rows read on two streams hold two causes the walk cannot separate
+    two = {**block, "streams": {"rasterized": "realtime", "path_traced": "pathtraced"}}
+    label, info = firewall.attribution_at_override(k_o, first, second, two)
+    assert label == "unattributed" and info["note"] == "streak and fraction side both differ at capture 50"
+    # one stream also covers a k_o row missing from one arm, where nothing else can be read
+    second["policy"] = _policy_rows(100, {104: False})
+    assert firewall.attribution_at_override(k_o, first, second, block) == ("process_noise", None)
+
+
+@pytest.mark.parametrize("case, note", [
+    ("missing_k_o_row", None),
+    ("different_captures", "the arms hold different captures at k_o"),
+    ("no_capture", "no capture is in force at k_o in either arm"),
+    ("missing_in_force", "capture 100 in force at k_o is missing from one arm's ledger"),
+    ("missing_on_the_way", "capture 50 is missing from one arm's ledger"),
+    ("no_equal_streaks", "no capture of this episode holds equal streaks"),
+    ("equal_root_decisions", "equal decisions at capture 50 with equal streaks cannot start the carried difference"),
+    ("missing_counterfactual", "a counterfactual is missing at capture 100"),
+])
+def test_each_unattributed_case_names_its_reason(case, note):
+    # two streams, theta 0.3, fractions 0.5 unless given, so only the case's own defect stops the walk
+    block = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}, "theta": 0.3}
+    k_o = {"episode_id": 1, "step": 105}
+    overrides = {104: False, 105: True}
+    carried = ({0: ("proceed", "dwell"), 50: ("dwell", "dwell"), 100: ("proceed_forced", "proceed_forced")}, {0: 0, 50: 0, 100: 1}, {0: 0.2})
+    other = ({0: ("dwell", "proceed"), 50: ("proceed_forced", "proceed_forced"), 100: ("dwell", "dwell")}, {0: 0, 50: 1, 100: 0}, {0: 0.4})
+    if case == "no_equal_streaks":
+        carried = ({50: ("proceed_forced", "x"), 100: ("dwell", "x")}, {50: 1, 100: 0}, None)
+        other = ({50: ("dwell", "x"), 100: ("proceed_forced", "x")}, {50: 0, 100: 1}, None)
+    if case == "equal_root_decisions":
+        carried = ({50: ("dwell", "x"), 100: ("dwell", "x")}, {50: 0, 100: 0}, None)
+        other = ({50: ("dwell", "x"), 100: ("proceed_forced", "x")}, {50: 0, 100: 1}, None)
+    if case == "missing_counterfactual":
+        carried = ({100: ("dwell", None)}, {100: 0}, None)
+        other = ({100: ("proceed", "dwell")}, {100: 0}, {100: 0.2})
+    first = {"captures": _ledger_rows(carried[0], carried[1], "realtime", carried[2]), "policy": _policy_rows(100, {104: False, 105: False})}
+    second = {"captures": _ledger_rows(other[0], other[1], "pathtraced", other[2]), "policy": _policy_rows(100, overrides)}
+    if case == "missing_k_o_row":
+        second["policy"] = _policy_rows(100, {104: False})
+    if case == "different_captures":
+        second["policy"] = _policy_rows(50, overrides)
+    if case == "no_capture":
+        for arm in (first, second):
+            arm["policy"] = [{**row, "evidence_step": None} for row in arm["policy"]]
+    if case == "missing_in_force":
+        second["captures"] = [row for row in second["captures"] if row["control_step"] != 100]
+    if case == "missing_on_the_way":
+        second["captures"] = [row for row in second["captures"] if row["control_step"] != 50]
+    label, info = firewall.attribution_at_override(k_o, first, second, block)
+    assert label == "unattributed" and (info is None if note is None else info["note"] == note), info
+    # the same defect on one stream still reads process noise, keeping the walk's reason; one stream needs no counterfactual, so that walk completes
+    same = {**block, "streams": {"rasterized": "pathtraced", "path_traced": "pathtraced"}}
+    label, info = firewall.attribution_at_override(k_o, first, second, same)
+    if case == "missing_counterfactual":
+        assert label == "process_noise" and info["note"] is None and info["method"] == "capture_in_force", info
+    else:
+        assert label == "process_noise" and (info is None if note is None else info["note"] == f"both arms act on the pathtraced stream; the walk stopped: {note}"), info
+
+
 def test_disagreement_counts_of_two_arms():
     first = _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed", "proceed"), 100: ("dwell", "dwell")}, {0: 0, 50: 1, 100: 0})
     second = _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "proceed"), 100: ("proceed", "proceed")}, {0: 0, 50: 0, 100: 0}, "pathtraced")

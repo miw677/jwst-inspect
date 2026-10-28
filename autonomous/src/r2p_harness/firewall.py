@@ -546,7 +546,18 @@ def _capture_fields(rows: list) -> dict:
 
 
 def attribution_at_override(k_o: dict, record_a: dict, record_b: dict, block: dict, first_divergence: dict | None = None) -> tuple[str, dict | None]:
-    """We label the override difference at K_O by the capture in force there (each arm's policy-input evidence_step): when the arms' dwell streaks differ there, a streak carried an earlier decision difference, so we walk back through that episode's captures to the latest one with equal streaks, provided both acting fractions lie on the same side of theta at every capture from there to the capture in force (the streak alone then made each later decision), and read renderer or process_noise from both arms' in-process counterfactuals at that frozen state; unattributed when the arms hold different captures at K_O, the decisions in force agree, a capture on the way differs in both streak and fraction side or is missing, or the telemetry already differs at or before the labelled capture (FIRST_DIVERGENCE)."""
+    """We label the override difference at K_O process_noise whenever both arms act on one stream (one renderer, so nothing but process noise can split them), keeping what the walk below found and, when it stopped, its note; otherwise we label it by the walk."""
+    label, info = _walk_to_one_state(k_o, record_a, record_b, block, first_divergence)
+    streams = {block["streams"][arm] for arm in pairs.ARMS}
+    if len(streams) == 1 and label != "process_noise":
+        if info is not None:
+            info["note"] = f"both arms act on the {next(iter(streams))} stream; the walk stopped: {info['note']}"
+        return "process_noise", info
+    return label, info
+
+
+def _walk_to_one_state(k_o: dict, record_a: dict, record_b: dict, block: dict, first_divergence: dict | None) -> tuple[str, dict | None]:
+    """We label the override difference at K_O by the capture in force there (each arm's policy-input evidence_step): when the arms' dwell streaks differ there, a streak carried an earlier decision difference, so we walk back through that episode's captures to the latest one with equal streaks (the root), provided both acting fractions lie on the same side of theta at every capture after the root up to and including the capture in force (the streak alone then made each later decision), and read renderer, process_noise or mixed from both arms' in-process counterfactuals at the root's frozen state; unattributed, with a note, when a k_o policy row is missing, the arms hold different captures at K_O or no capture, the capture in force is missing from one arm's ledger, the decisions in force agree, a capture on the way is missing or differs in both streak and fraction side, no capture of the episode holds equal streaks, the root's decisions agree, the telemetry already differs at or before the root (FIRST_DIVERGENCE) or a counterfactual is missing there."""
     key = (int(k_o["episode_id"]), int(k_o["step"]))
     rows = [next((row for row in record["policy"] if (int(row["episode_id"]), int(row["step"])) == key), None) for record in (record_a, record_b)]
     if None in rows:
@@ -555,8 +566,14 @@ def attribution_at_override(k_o: dict, record_a: dict, record_b: dict, block: di
     indexes = [{(int(row["episode_id"]), int(row["control_step"])): row for row in record["captures"]} for record in (record_a, record_b)]
     captures = [None if step is None else index.get((key[0], int(step))) for step, index in zip(evidence, indexes)]
     info = {"episode_id": key[0], "control_step": evidence[0] if evidence[0] == evidence[1] else evidence, **_capture_fields(captures), "method": None, "root_capture": None, "carried_through": [], "note": None}
-    if None in captures or evidence[0] != evidence[1]:
+    if evidence[0] != evidence[1]:
         info["note"] = "the arms hold different captures at k_o"
+        return "unattributed", info
+    if evidence[0] is None:
+        info["note"] = "no capture is in force at k_o in either arm"
+        return "unattributed", info
+    if None in captures:
+        info["note"] = f"capture {evidence[0]} in force at k_o is missing from one arm's ledger"
         return "unattributed", info
     if info["decisions"][0] == info["decisions"][1]:
         info["note"] = "equal decisions in force cannot explain the override difference"
