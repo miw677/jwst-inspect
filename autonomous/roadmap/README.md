@@ -13,11 +13,11 @@ One page the team reads to see what we have built, what is missing, what we exch
 | `inline_build.py` | Folds a build into one HTML file with the data seeded inside, for sending a render to someone without a server. | rarely |
 | `/.gitlab-ci.yml` (repository root) | Two jobs, `export` then `pages`, that run only on the `roadmap` branch and publish `public/`. | rarely |
 
-Cards carry no owners; whoever wants one claims it by assigning themselves to its GitLab issue. Paths in the words follow three conventions, explained on the page itself under "How to read this page".
+Each card's `- *Who:*` line names who is working on it; the page shows it as a chip with the date the line last changed (git blame), the + on a card opens `ROADMAP.md` in GitLab's editor for a teammate to add their name (CI rebuilds the page on commit), and a floating panel lists who is on what. The board issue remains the formal assignment. Paths in the words follow three conventions, explained on the page itself under "How to read this page".
 
 ## Updating the page
 
-- **Words.** Edit `ROADMAP.md` and push to `roadmap`. Keep the structure: `## Stage N — title`, `### Card N.M — title · state · state`, bullets `- *Have:*`, `- *Missing:*`, `- *Iterate:*`. The line `**Where we are:** Stage N.` sets which stage is lit.
+- **Words.** Edit `ROADMAP.md` and push to `roadmap`. Keep the structure: `## Stage N — title`, `### Card N.M — title · state · state`, bullets `- *Have:*`, `- *Missing:*`, `- *Who:*` (optional, names separated by commas), `- *Iterate:*`. The line `**Where we are:** Stage N.` sets which stage is lit.
 - **Scores.** Copy the newest `summary.json` from `/data/groups/benchmark/records/g2_flight_captures_*/flight_eval*/` on the workstation into `data/` (keep the record name in the file name) and push. The page shows the latest reading and keeps the history.
 - **Live state.** `live.json` is meant to be written by a publisher job on the workstation (queue, verdicts, who claimed which card). Until that job exists the page shows nothing live. Its shape is in `app/src/types.ts` (`Live`).
 - **Nothing here touches `main`.** The runtime, its tests and its guides are unaffected by this branch, which is why pushes to it need no qualification or merge request.

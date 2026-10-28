@@ -5,6 +5,7 @@ export interface Actions {
   openCard: (id: string) => void;
   litCard: (id: string | null) => void;
   showStage: (n: number) => void;
+  claimCard: (id: string) => void;
 }
-export const ActionsContext = createContext<Actions>({ openCard: () => {}, litCard: () => {}, showStage: () => {} });
+export const ActionsContext = createContext<Actions>({ openCard: () => {}, litCard: () => {}, showStage: () => {}, claimCard: () => {} });
 export const useActions = (): Actions => useContext(ActionsContext);

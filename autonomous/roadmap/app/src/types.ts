@@ -20,6 +20,7 @@ export interface Card {
   deps: string[]; unblocks: string[]; unblocksStage: number[]; groups: string[]; stage: number; body: Block[]; searchText: string;
   changed: string | null; added: string | null;
   done: string | null; next: boolean; evidence: Token | null;
+  who: string[]; whoSince: string | null; whoLine: number | null;
 }
 export type Tier = "gray" | "white" | "green" | "blue" | "purple" | "orange";
 export interface Stage { num: number; title: Token[]; short: string; hue: number; tier: Tier; qas: { q: string; tokens: Token[]; blocks?: Block[] }[]; solid: Block[]; cards: Card[] }
@@ -27,6 +28,7 @@ export interface Roadmap {
   wordsChanged: string | null; generated: string; draft: string; title: string; eyebrow: string; tagline: string; purpose: Token[]; rules: Block[];
   where: { current: number; note: Token[] }; problem: { steps: { n: number; role: string | null; head: Token[]; headFull: Token[]; body: Token[] }[]; rest: Block[] };
   loop: Block[]; brains: Block[]; gap: Block[]; notes: Block[]; exchange: Block[]; questions: Block[]; board: Block[]; stages: Stage[];
+  edit: { file: string; editUrl: string; blobUrl: string };
 }
 
 export interface Reading {

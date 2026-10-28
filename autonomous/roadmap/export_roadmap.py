@@ -29,6 +29,11 @@ FORK_BRANCH_DIRS = {"ppo_unet_campaign": "ccoffrant/ppo-unet-source-wrapup-20261
 JWST = "autonomous/src/jwst_code/"
 MISSING_PATHS = []
 
+# Where a teammate edits the words in the browser (the + on a card opens this); GitLab CI rebuilds the page on commit.
+EDIT_URL = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/edit/roadmap/autonomous/roadmap/ROADMAP.md"
+BLOB_URL = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/blob/roadmap/autonomous/roadmap/ROADMAP.md"
+
+
 def _git_tree():
     """File and folder listing of the repository (origin/main when fetched, else HEAD), or None without git."""
     here = Path(__file__).resolve().parent
@@ -205,10 +210,14 @@ def card_model(card, stage_num):
     # "done <date>" at the start of a state clears the card; "next up" is the priority mark; the evidence is the card's first path.
     done = next((m.group(1) for s in states for m in [re.match(r"^done\s+(\d{4}-\d{2}-\d{2})", s, re.I)] if m), None)
     nxt = any(s.strip().lower() == "next up" for s in states)
+    # "- *Who:* A, B" names who is working on the card; the page stamps the date that line last changed (git blame).
+    wm = re.search(r"^- \*Who:\*\s*(.*)$", raw, re.M)
+    who = [w.strip() for w in re.split(r"\s*(?:,|;|\band\b)\s*", plain(wm.group(1))) if w.strip()] if wm else []
     body = blocks(card["lines"])
     return {"id": cid, "title": tokens(title), "titleText": plain(title), "states": [tokens(s) for s in states], "state": state_class(states),
             "gist": gist, "deps": deps, "unblocks": unblocks, "unblocksStage": unblocks_stage, "groups": groups, "stage": stage_num,
-            "body": body, "searchText": plain(title + " " + raw).lower(), "done": done, "next": nxt, "evidence": first_path(body)}
+            "body": body, "searchText": plain(title + " " + raw).lower(), "done": done, "next": nxt, "evidence": first_path(body),
+            "who": who, "whoSince": None, "whoLine": None}
 
 def first_path(node):
     """The first path token inside a block tree, or None."""
@@ -257,6 +266,17 @@ def export_roadmap(md, md_path=None):
         if not ts: return None
         f = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
         return {"changed": f(max(ts)), "added": f(min(ts))}
+    md_lines = md.splitlines()
+    def who_line(cid):
+        """The card's *Who:* line: its 1-based line number and the date it last changed, for the claim dialog and the chip."""
+        if cid not in spans: return {}
+        a, b = spans[cid]
+        for i in range(a - 1, b):
+            if re.match(r"^- \*Who:\*", md_lines[i]):
+                since = (datetime.datetime.fromtimestamp(dates[i], datetime.timezone.utc).strftime("%Y-%m-%d")
+                         if dates and i < len(dates) and dates[i] else None)
+                return {"whoLine": i + 1, "whoSince": since}
+        return {"whoLine": a, "whoSince": None}
     by = {s["title"]: s for s in sections}
     purpose = next((l for l in intro if l.startswith("**Purpose.**")), "")
     rules = [l for l in intro if l.startswith("- ")]
@@ -283,7 +303,9 @@ def export_roadmap(md, md_path=None):
             else:
                 solid.append(b)
         cards = [card_model(c, num) for c in s["cards"]]
-        for c in cards: c.update(changed(c["id"]) or {"changed": None, "added": None})
+        for c in cards:
+            c.update(changed(c["id"]) or {"changed": None, "added": None})
+            c.update(who_line(c["id"]))
         stages.append({"num": num, "title": tokens(rest), "short": re.split(r"[:(]", rest)[0].strip(), "hue": STAGE_HUES.get(num, 200),
                        "tier": STAGE_TIERS.get(num, "gray"), "qas": qas, "solid": solid, "cards": cards})
     problem = by.get("The problem we need to solve together", {"intro": []})
@@ -314,6 +336,7 @@ def export_roadmap(md, md_path=None):
             "exchange": blocks(by.get("Give and receive, on one table", {"intro": []})["intro"]),
             "questions": blocks(by.get("Questions to ask, word for word", {"intro": []})["intro"]),
             "board": blocks(by.get("Board hygiene", {"intro": []})["intro"]),
+            "edit": {"file": "autonomous/roadmap/ROADMAP.md", "editUrl": EDIT_URL, "blobUrl": BLOB_URL},
             "stages": stages}
 
 # ------------------------------------------------------------------ scores

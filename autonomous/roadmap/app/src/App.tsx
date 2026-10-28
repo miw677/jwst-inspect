@@ -24,6 +24,8 @@ import { LoopSteps } from "./components/LoopSteps";
 import { SectionHead } from "./components/SectionHead";
 import { Brains } from "./components/Brains";
 import { Cast } from "./components/Cast";
+import { ClaimDialog } from "./components/ClaimDialog";
+import { WhoPanel } from "./components/WhoPanel";
 
 const MIN = 60 * 1000;
 
@@ -38,6 +40,7 @@ export default function App() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [lit, setLit] = useState<string | null>(null);
   const [howto, setHowto] = useState(false);
+  const [claimId, setClaimId] = useState<string | null>(null);
   const [readIds, setReadIds] = useState<string[]>(() => load("g3-roadmap-read", []));
 
   useEffect(() => { document.documentElement.toggleAttribute("data-theme", theme === "light"); if (theme === "light") document.documentElement.setAttribute("data-theme", "light"); store("g3-roadmap-theme", theme); }, [theme]);
@@ -63,13 +66,14 @@ export default function App() {
   const openCard = useCallback((id: string) => { const c = byId.get(id); if (!c) return; if (!showAll && c.stage !== stageShown) { setSelected(c.stage); store("g3-roadmap-stage", c.stage); }
     setFocusId(id); setReadIds((r) => { if (r.includes(id)) return r; const nr = [...r, id]; store("g3-roadmap-read", nr); return nr; }); history.replaceState(null, "", `#card-${id}`); }, [byId, showAll, stageShown]);
   const closeCard = useCallback(() => { setFocusId(null); history.replaceState(null, "", " "); }, []);
+  const claimCard = useCallback((id: string) => setClaimId(id), []);
 
   useEffect(() => { if (!rm) return; const m = /^#card-(\d\.\d)$/.exec(location.hash); if (m && byId.has(m[1])) openCard(m[1]); }, [rm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!rm) return <main><p className="small">{roadmap.error ? "Could not read data/roadmap.json." : "Loading the roadmap…"}</p></main>;
   const focusCard = focusId ? byId.get(focusId) ?? null : null;
   return (
-    <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage }}>
+    <ActionsContext.Provider value={{ openCard, litCard: setLit, showStage, claimCard }}>
       <Sky />
       <main>
         <Header roadmap={rm} theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} onHowTo={() => setHowto(true)} />
@@ -95,9 +99,11 @@ export default function App() {
         {scores.data && <GapCharts scores={scores.data} text={rm.gap} />}
         <section id="exchange"><SectionHead n="06">What we exchange with the other groups</SectionHead><ExchangeLanes blocks={rm.exchange} /><Questions blocks={rm.questions} /><Fold summary="The same eleven items as a table"><Blocks blocks={rm.exchange} /></Fold></section>
         <section id="board"><SectionHead n="07">Keeping the board honest</SectionHead><Fold summary="Three fixes for the GitLab board"><Blocks blocks={rm.board} /></Fold></section>
-        <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
+        <footer><p>Cards open in a reading view; previous and next walk the visible cards. "Blocked by" chips light up the card they point at and jump to it. Dashed paths unpack into clickable pieces. The + on a card claims it in the words file, and the panel at the bottom right lists who is on what. What you opened and which stage you were on are remembered on this device only. The page renders itself from <code>data/roadmap.json</code> (the words, exported from the cards Markdown), <code>data/scores.json</code> (Group 2's records) and <code>data/live.json</code> (the workstation publisher), re-reading the last two on a timer.</p></footer>
         <FocusDialog card={focusCard} list={visibleList} onClose={closeCard} />
         <HowToDialog roadmap={rm} open={howto} onClose={() => setHowto(false)} />
+        <ClaimDialog card={claimId ? byId.get(claimId) ?? null : null} edit={rm.edit} onClose={() => setClaimId(null)} />
+        <WhoPanel cards={allCards} />
       </main>
     </ActionsContext.Provider>
   );
