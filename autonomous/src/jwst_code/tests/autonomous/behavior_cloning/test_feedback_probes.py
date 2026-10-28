@@ -286,3 +286,30 @@ def test_guided_strata_judge_target_attitude_rows_with_roll_in_the_attitude_band
         actions, polar_cap=polar)
     assert blind["status"] == "failed" and all(f.startswith("guided_inspect: ") for f in blind["failures"])
     assert any("goal_arc_" in failure for failure in blind["failures"])
+
+
+def test_row_gains_leave_out_rows_where_the_teacher_barely_reacts():
+    """A ratio over a near-zero teacher reaction is unbounded; such rows must not set the gain percentiles."""
+    reference = 0.1
+    dt = torch.tensor([[0.2, 0.0, 0.0], [0.1, 0.0, 0.0], [0.05, 0.0, 0.0], [1e-4, 0.0, 0.0], [1e-6, 0.0, 0.0]])
+    dm = dt * 0.9 + torch.tensor([[0.01, 0.0, 0.0]])          # a faithful student with a 0.01 offset on every row
+    unfloored = feedback_probes._row_gains(dt, dm, 0.0)
+    assert unfloored.numel() == 5 and unfloored.max() > 100     # the 1e-6 row alone gives a gain near 10,000
+    gains = feedback_probes._row_gains(dt, dm, feedback_probes.GAIN_ROW_FLOOR * reference)
+    assert gains.numel() == 3                                   # rows reacting by at least 0.02 stay
+    assert gains.min() > 0.9 and gains.max() < 1.2
+    assert feedback_probes._row_gains(dt, dm, 10.0).numel() == 0
+    # The threshold is recorded with the other gate constants.
+    mission, policy, encoder, packed, actions = _rows(1400)
+    phases = torch.full((len(packed),), int(MissionPhase.INSPECT))
+    report = feedback_probes.probe_feedback_sensitivity(
+        _linear_policy(encoder, packed, actions), encoder, asdict(policy), packed, phases, actions,
+        support_inputs=packed, support_phases=phases)
+    assert report["thresholds"]["gain_row_floor"] == feedback_probes.GAIN_ROW_FLOOR
+    judged = report["strata"]["total_inspect"]["judged_gains"]
+    assert judged and all(0 <= entry["rows"] <= 1400 for entry in judged.values())
+    # On every responsive probe of a faithful linear policy the floored and the recorded gains agree.
+    for m in report["probes"]:
+        if m["responsive"] and m["passed"] is not None:
+            assert judged[f"{m['name']} {m['channel']}"]["median"] == pytest.approx(m["gain"]["median"], abs=1e-3)
+
