@@ -26,6 +26,8 @@ The harness does not fly anything itself. It drives the team's flight package `a
 
 - **Base:** the flight package the harness drives, `autonomous/src/jwst_code` by default.
 - **Pair:** one scenario flown twice with the same seed. Its id is a hash of the scenario settings, the policy and the pair index, so the same settings always give the same pair ids.
+- **Seed:** the number that sets a flight's starting distance, speed and direction. Each pair's seeds come from a hash of the project seed (50) and the pair id, folded into a range: from `R2P_SEED_MIN` (0 unless set) to `R2P_SEED_MAX` (2147483647 unless set). Changing either end of the range changes the scenario, so the pair ids and every seed change too; leaving both alone keeps every earlier pair id and seed.
+- **Held-out seeds:** seeds no development flight has used, so a result on them is a fair test (G3-12). Development (R01, G01) stays at or below 1073741823; G3-12 sets `R2P_SEED_MIN=1073741824` and also checks its seeds against the list of seeds earlier attempts really flew, because some development runs at the default range already used seeds above 1073741823 (D-jwei-083).
 - **Arm:** one of the two flights of a pair, named `rasterized` or `path_traced` after the pictures a future visual policy would see. Both flights take both kinds of picture.
 - **Attempt:** one planned batch of pairs, with its own folder of outputs.
 - **Closed loop:** the policy flies and reacts as it goes, so a visual policy may act differently on the two arms and the flights may drift apart.
@@ -44,15 +46,18 @@ Run from `autonomous/src` with the Isaac Lab interpreter `/data/shared/env/Isaac
 5. **`srun -p interactive --gres=shard:3 --cpus-per-task=10 --mem=32G --time=01:00:00 bash ../sbatch/r2p_perception.sbatch <attempt>`** (optional, for the perception pilot): runs Group 2's frozen segmentation model on both pictures of every capture step, and writes how much the rasterized and path-traced predictions agree. It picks up where it stopped if it is interrupted, and writes nothing citable if the GPU memory counters show a fault.
 6. **Gated dwell (version 1.4):** `cli gate-calibrate` fixes the threshold from a scored scripted run flown under the same conditions with other seeds (a run under other conditions needs `R2P_GATE_ALLOW_CROSS_CONDITION=1`); `cli plan --policy scripted_gated_dwell` with `R2P_GATE_CALIBRATION` set plans the treatment, and `R2P_GATE_ENFORCE=0` or `R2P_GATE_STREAMS=rasterized` or `path_traced` plan the shadow and the two same-picture runs; after flying and scoring them, `cli validate` and `cli gate-report` give the verdict and the comparison (`README.md` section 9).
 
+For a held-out run (G3-12), first write the list of seeds development already flew, then plan above the development range against it: `cli seed-registry --scan /data/scratch/$USER/jwst_output/r2p_harness --out <folder>/flown_seeds.csv`, then `R2P_SEED_MIN=1073741824 R2P_SEED_EXCLUDE_FILE=<folder>/flown_seeds.csv cli plan ...`. The plan stops and names the seed if any of its seeds is on the list, and otherwise keeps a copy of the list beside `plan.json` so anyone can check later what it was compared with. Write the list again before each held-out plan, because flights keep adding to it (`README.md` sections 3 and 5).
+
 Every limit is an environment knob with a default (`R2P_MAX_STEPS`, `R2P_CAPTURE_EVERY`, `R2P_SURVEY_MODE`, `R2P_LAUNCH_MODE`, `R2P_ARM_WORKERS` and the rest); `README.md` section 3 lists them all. Knobs that change how a flight is launched are set when you plan, because the plan is what the base checked.
 
 ## 4. What Each File Does
 
-- **`cli.py`:** the commands above: doctor, plan, run, collect, receipt, validate.
+- **`cli.py`:** the commands above: doctor, plan, run, collect, receipt, validate, seed-registry.
 - **`base.py`:** what the harness knows about the base: which modules and flags to use, where outputs land, which columns mean what, how to close a session. Each fact carries the file and line it came from. A few file-format constants live next to their only reader (`records.py`, `divergence.py`, `streams.py`, `identity.py`), also with their source lines.
 - **`base_probe.py`:** runs inside the base's own Python, without starting Isaac Sim, and reports what the base really offers: flags, columns, pins, scenes, seed range, and its validator's verdict on each planned command.
 - **`pairs.py`:** turns the knobs into a plan of pairs and arms and writes or reads `plan.json`.
-- **`streams.py`:** derives pair ids and seeds; the same inputs always give the same seeds, and seeds stay inside the range the base accepts.
+- **`streams.py`:** derives pair ids and seeds; the same inputs always give the same seeds, and seeds stay inside `[R2P_SEED_MIN, R2P_SEED_MAX]`, which must lie inside the range the base accepts.
+- **`seed_registry.py`:** lists every seed the attempts under some folders already flew (a pair counts once any of its arms left a receipt or a launch record), and stops a plan whose seeds are on that list.
 - **`arms.py`:** launches one arm, watches it on a stall window, closes its session, reads the GPU memory counters before and after, and accepts the arm only if the launcher exited 0, memory stayed clean and its outputs pass every check. A clean exit alone is never enough. It also decides which worker flies which arm and takes the launch settings from the plan.
 - **`identity.py`:** hashes everything that can change a run: the base code, the scene and its layers, the inspector vehicle, the Group 2 capture code, renderer settings.
 - **`records.py`:** turns an arm's raw outputs into step, episode and frame rows.
