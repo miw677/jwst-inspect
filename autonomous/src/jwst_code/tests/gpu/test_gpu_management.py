@@ -1033,3 +1033,20 @@ def test_stage_jobs_follow_lane_environment_and_cap(tmp_path, monkeypatch):
     launcher.coordinate(gpu / 'request.json')
     assert commands[0]['partition'] == 'interactive' and commands[0]['minutes'] == 180
     assert read_json(task / 'gpu_stage_request.json')['time_budget']['wall_minutes'] == 180
+
+
+@pytest.mark.parametrize('partition,named,accepted', [('cpu', '', True), ('interactive', '', False),
+                                                      ('interactive', 'interactive', True)])
+def test_coordination_runs_only_in_a_cpu_only_job(tmp_path, monkeypatch, partition, named, accepted):
+    from launchers import run_gpu_task as launcher
+    calls = []
+    monkeypatch.setattr(launcher, 'coordinate', lambda request: calls.append(request))
+    monkeypatch.setenv('SLURM_JOB_PARTITION', partition)
+    monkeypatch.setenv('JWST_CPU_ONLY_PARTITIONS', named)
+    if accepted:
+        launcher.main(['coordinate', str(tmp_path / 'request.json')])
+        assert calls == [str(tmp_path / 'request.json')]
+    else:
+        with pytest.raises(SystemExit):
+            launcher.main(['coordinate', str(tmp_path / 'request.json')])
+        assert calls == []

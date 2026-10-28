@@ -16,6 +16,7 @@ from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.environment.definitions import TERMINATION_NAMES, TerminationCode
 from autonomous.behavior_cloning.runtime_dependencies import check_learning_dependencies
 from gpu.gpu_plan import measure_workload, prepare_plan
+from gpu.gpu_limits import cpu_only_partitions
 from gpu.slurm_jobs import SlurmJobs, TERMINAL, clean_job_environment
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -433,8 +434,8 @@ def main(argv=None):
     parser.add_argument('--output')
     args = parser.parse_args(argv)
     if args.mode == 'coordinate':
-        if os.environ.get('SLURM_JOB_PARTITION') != 'cpu':
-            parser.error('Resource coordination must run in its CPU Slurm job')
+        if os.environ.get('SLURM_JOB_PARTITION') not in cpu_only_partitions():
+            parser.error('Resource coordination must run in its CPU-only Slurm job')
         coordinate(args.request)
     elif args.mode == 'measure':
         def unit_command(workload, output):
