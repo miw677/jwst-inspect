@@ -395,8 +395,14 @@ def cmd_run(args) -> int:
     from r2p_harness import arms
     stack = contextlib.ExitStack()
     try:
+        stack.enter_context(attempt_lock(root, "run"))
+    except AttemptLocked as exc:
+        print(f"run refuses attempt={root}: {exc}; nothing was written", flush=True)
+        return EXIT_REFUSED
+    try:
         adopted = stack.enter_context(arms.plan_knobs(plan))
     except ValueError as exc:
+        stack.close()
         print(f"run refuses attempt={root}: {exc}; nothing was written because the plan's knobs are taken before identity.json", flush=True)
         return EXIT_REFUSED
     # the environment returns to the caller's values, and every reserved Kit cache slot is released, when the run ends, whatever the outcome
@@ -683,11 +689,16 @@ class LineAtomicStream:
 
 
 def cmd_collect(args) -> int:
-    """We build every table from accepted arms with one launcher header per pass-through table, validate each against the schema, write the receipt, run the checks and seal the package."""
+    """We build every table from accepted arms under the attempt guards (guarded) and seal the package."""
     loaded = attempt_from(args.attempt, "collect")
     if loaded is None:
         return EXIT_REFUSED
     root, plan = loaded
+    return guarded(root, plan, "collect", _collect, lock=True)
+
+
+def _collect(root: Path, plan: dict) -> int:
+    """We build every table from accepted arms with one launcher header per pass-through table, validate each against the schema, write the receipt, run the checks and seal the package."""
     for table in MODE_KEYED_TABLES:
         require_mode_key(table)
     from r2p_harness import arms, slurm, validate
@@ -714,6 +725,7 @@ def cmd_collect(args) -> int:
     print(f"collect start attempt={root} pairs={len(plan['pairs'])} mode={mode} replay_source_arm={source_arm} tolerance={tolerance} sacct_rows={len(sacct_rows)} base_root_source={block['root_source']} storage_dir_name={block['storage_dir_name']}", flush=True)
     tables = {name: [] for name in schema.tables()}
     tables["identity_records"] = identity_rows_from(identity_doc)
+    cache = collect_cache(root, plan, settings, source_arm, tolerance)
     launcher: dict[str, dict[tuple, object]] = {name: {} for name in PROFILE_HEADER_KEYS}
     joined = []
     for pair in plan["pairs"]:
@@ -738,7 +750,7 @@ def cmd_collect(args) -> int:
                 except (OSError, ValueError) as exc:
                     print(f"collect conditions pair_id={pair_id} arm={label} unavailable: {exc}", flush=True)
             if accepted:
-                built, run, tables_by_name = collect_arm_tables(root, plan, pair, arm, settings, source_arm)
+                built, run, tables_by_name = cached_arm_tables(cache, root, plan, pair, arm, settings, source_arm)
                 for name, rows in built.items():
                     tables[name].extend(rows)
                 for name, table in tables_by_name.items():
@@ -792,6 +804,8 @@ def cmd_collect(args) -> int:
         print(f"collect wrote {path} {detail}", flush=True)
     if not sacct_path.is_file():
         print(f"collect provisional attempt={root}: {sacct_path} is absent, so the clean_headless_export check did not evaluate the scheduler accounting and validation_overall={validation['overall']} is provisional until receipt runs after the job ended and re-evaluates every check", flush=True)
+    if cache is not None:
+        print(f"collect cache summary hits={cache['hits']} misses={cache['misses']} saved_s={cache['saved_s']:.1f} dir={cache['dir']}", flush=True)
     print(f"collect done attempt={root} validation_overall={validation['overall']} files={len(written)} accounting_evaluated={sacct_path.is_file()}", flush=True)
     if validation["overall"] == "pass":
         return EXIT_OK
@@ -802,11 +816,16 @@ def cmd_collect(args) -> int:
 
 
 def cmd_receipt(args) -> int:
-    """We fetch the final sacct rows for the recorded job id, store them, rewrite the run receipt, rerun every check against the accounting and reseal the package."""
+    """We take the final accounting and rerun every check under the attempt guards (guarded)."""
     loaded = attempt_from(args.attempt, "receipt")
     if loaded is None:
         return EXIT_REFUSED
     root, plan = loaded
+    return guarded(root, plan, "receipt", _receipt, lock=True)
+
+
+def _receipt(root: Path, plan: dict) -> int:
+    """We fetch the final sacct rows for the recorded job id, store them, rewrite the run receipt, rerun every check against the accounting and reseal the package."""
     from r2p_harness import arms, slurm, validate
     job_identity = required_json(root / JOB_DIR / JOB_IDENTITY_FILE, root, "receipt", "run writes it once identity.json passed its pin check, so no job of this attempt launched an arm")
     if job_identity is None:
@@ -847,11 +866,16 @@ def cmd_receipt(args) -> int:
 
 
 def cmd_validate(args) -> int:
-    """We rerun the acceptance checks, print each verdict and refresh the package README and manifest when exports exist."""
+    """We rerun the acceptance checks with the collect-time knobs plan.json sealed (guarded)."""
     loaded = attempt_from(args.attempt, "validate")
     if loaded is None:
         return EXIT_REFUSED
     root, plan = loaded
+    return guarded(root, plan, "validate", _validate, lock=False)
+
+
+def _validate(root: Path, plan: dict) -> int:
+    """We rerun the acceptance checks, print each verdict and refresh the package README and manifest when exports exist."""
     from r2p_harness import validate
     print(f"validate start attempt={root}", flush=True)
     report = checks_or_refusal(validate, root, "validate")
@@ -1524,6 +1548,160 @@ def replay_source_arm() -> str:
     if source_arm not in pairs.ARMS:
         raise ValueError(f"R2P_REPLAY_SOURCE_ARM={source_arm!r} is not an arm label; arms are {pairs.ARMS}")
     return source_arm
+
+
+# the knobs collect builds the exports with and the checks judge them with; plan.json seals each (deferred_knobs), so a collect, receipt or validate in a later job applies the planned value
+SEALED_COLLECT_KNOBS = ("R2P_DIVERGENCE_TOLERANCE", "R2P_REPLAY_SOURCE_ARM", "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL")
+# their readers' inline defaults (divergence_tolerance, replay_source_arm, records.frame_records; a test holds the two equal), so a planned default needs no environment change and the knob lines print as before
+SEALED_COLLECT_DEFAULTS = {"R2P_DIVERGENCE_TOLERANCE": 0.0, "R2P_REPLAY_SOURCE_ARM": "rasterized", "R2P_IMAGE_STATS": True, "R2P_SATURATION_LEVEL": 250}
+# off by default: 1 makes run, collect and receipt hold an exclusive flock on the attempt directory, so two of them never work one attempt at once across jobs (README section 3)
+ATTEMPT_LOCK_KNOB = "R2P_ATTEMPT_LOCK"
+# off by default: 1 makes collect keep each accepted arm's built tables under job/collect_cache/ and reuse them on a rerun, so a requeued collect resumes instead of decoding every image again (README section 3)
+COLLECT_CACHE_KNOB = "R2P_COLLECT_CACHE"
+COLLECT_CACHE_DIR = "collect_cache"
+
+
+class AttemptLocked(RuntimeError):
+    """Another process holds the attempt lock."""
+
+
+def collect_knob_values() -> dict:
+    """We read the sealed collect-time knobs with their readers' inline defaults."""
+    return {"R2P_DIVERGENCE_TOLERANCE": divergence_tolerance(), "R2P_REPLAY_SOURCE_ARM": replay_source_arm(),
+            "R2P_IMAGE_STATS": knob_bool("R2P_IMAGE_STATS", True), "R2P_SATURATION_LEVEL": knob_int("R2P_SATURATION_LEVEL", 250)}
+
+
+@contextlib.contextmanager
+def sealed_collect_knobs(plan: dict, label: str):
+    """We apply for the block the collect-time knobs plan.json sealed, refusing an environment that sets another value with both named; a planned value equal to its reader's default with the environment unset changes nothing, another one is set and printed; the environment is restored afterwards, and a plan that never sealed a knob leaves it to the environment."""
+    snapshot = plan.get("knob_snapshot") if isinstance(plan.get("knob_snapshot"), dict) else {}
+    saved = {name: os.environ.get(name) for name in SEALED_COLLECT_KNOBS}
+    conflicts, applied = [], {}
+    for name in SEALED_COLLECT_KNOBS:
+        planned, raw = snapshot.get(name), saved[name]
+        if planned is None:
+            continue
+        if raw not in (None, ""):
+            if knobs.cast_value(name, raw, type(planned)) != planned:
+                conflicts.append(f"{name}: the environment sets {raw!r} but plan.json sealed {planned!r}")
+            continue
+        if planned != SEALED_COLLECT_DEFAULTS[name]:
+            applied[name] = planned
+    if conflicts:
+        raise ValueError(f"the collect-time knobs differ from the plan: {'; '.join(conflicts)}; collect builds and the checks judge the exports with the values plan.json sealed, so unset the variable or set it to the planned value")
+    try:
+        for name, value in applied.items():
+            os.environ[name] = str(value)
+        if applied:
+            print(f"{label} sealed knobs attempt_id={plan.get('attempt_id')} took from plan.json knob_snapshot {({name: {'planned': value, 'default': SEALED_COLLECT_DEFAULTS[name]} for name, value in applied.items()})}", flush=True)
+        yield applied
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def lock_holders(root: Path) -> str:
+    """We name the processes /proc/locks lists as holding a flock on ROOT, with each one's Slurm job and command line where readable."""
+    try:
+        st = os.stat(root)
+        token = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+        with open("/proc/locks", encoding="utf-8") as handle:
+            pids = sorted({line.split()[4] for line in handle if " FLOCK " in f" {line} " and token in line.split() and "->" not in line})
+    except (OSError, IndexError) as exc:
+        return f"holder unknown: {type(exc).__name__}: {exc}"
+    found = []
+    for pid in pids:
+        job, command = "unknown", "unknown"
+        try:
+            environ = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            job = next((entry.split(b"=", 1)[1].decode() for entry in environ if entry.startswith(b"SLURM_JOB_ID=")), "unset")
+            command = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+        except OSError as exc:
+            job = f"unreadable ({type(exc).__name__})"
+        found.append(f"pid={pid} job={job} command={command!r}")
+    return "; ".join(found) if found else "holder not listed in /proc/locks"
+
+
+@contextlib.contextmanager
+def attempt_lock(root: Path, label: str):
+    """With R2P_ATTEMPT_LOCK=1 we hold an exclusive flock on the attempt directory for the block and refuse at once, naming the holder, when another process holds it; with the default 0 we take nothing."""
+    if not knob_bool(ATTEMPT_LOCK_KNOB, False):
+        yield None
+        return
+    import fcntl
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise AttemptLocked(f"another process holds the attempt lock on {root} ({lock_holders(root)}); run, collect and receipt of one attempt never overlap, so wait for it to end ({ATTEMPT_LOCK_KNOB}=1)") from None
+        print(f"{label} attempt lock held path={root} pid={os.getpid()} job_id={os.environ.get('SLURM_JOB_ID', 'unset')} {ATTEMPT_LOCK_KNOB}=1", flush=True)
+        yield root
+    finally:
+        os.close(fd)
+
+
+def guarded(root: Path, plan: dict, label: str, body, lock: bool) -> int:
+    """We run BODY(root, plan) holding the attempt lock when LOCK asks for it (attempt_lock) and with the collect-time knobs plan.json sealed (sealed_collect_knobs), printing one refusal line and writing nothing when either refuses."""
+    with contextlib.ExitStack() as stack:
+        try:
+            if lock:
+                stack.enter_context(attempt_lock(root, label))
+            stack.enter_context(sealed_collect_knobs(plan, label))
+        except (AttemptLocked, ValueError) as exc:
+            print(f"{label} refuses attempt={root}: {exc}; nothing was written", flush=True)
+            return EXIT_REFUSED
+        return body(root, plan)
+
+
+def collect_cache(root: Path, plan: dict, settings: dict, source_arm: str, tolerance: float):
+    """With R2P_COLLECT_CACHE=1 we return the per-arm cache state of this collect, its key base holding every input that changes an arm's tables (the harness source, the collect-time knobs, the settings, the plan mode and the attempt root); with the default 0 None."""
+    if not knob_bool(COLLECT_CACHE_KNOB, False):
+        return None
+    import hashlib
+    digest = hashlib.sha256()
+    for path in sorted(_PACKAGE_DIR.glob("*.py")):
+        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    base_key = {"harness_source_sha256": digest.hexdigest(), "knobs": {**collect_knob_values(), "R2P_REPLAY_SOURCE_ARM": source_arm, "R2P_DIVERGENCE_TOLERANCE": tolerance},
+                "settings": settings, "mode": plan["mode"], "attempt_root": root.as_posix(), "schema_version": schema.SCHEMA_VERSION}
+    folder = root / JOB_DIR / COLLECT_CACHE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    print(f"collect cache on {COLLECT_CACHE_KNOB}=1 dir={folder} harness_source_sha256={base_key['harness_source_sha256'][:16]} knobs={base_key['knobs']}", flush=True)
+    return {"dir": folder, "base_key": base_key, "hits": 0, "misses": 0, "saved_s": 0.0}
+
+
+def cached_arm_tables(cache, root: Path, plan: dict, pair: dict, arm: dict, settings: dict, source_arm: str):
+    """We return collect_arm_tables for one accepted arm, from the cache when its key (base key plus the arm's receipt sha256 and run id) matches a stored entry, otherwise built and stored atomically; without a cache we build."""
+    if cache is None:
+        return collect_arm_tables(root, plan, pair, arm, settings, source_arm)
+    import hashlib
+    import pickle
+    receipt_path = Path(arm["arm_root"]) / RECEIPT_FILE
+    key_doc = {**cache["base_key"], "pair_id": pair["pair_id"], "arm": arm["arm"], "run_id": arm["run_id"], "arm_root": arm["arm_root"], "receipt_sha256": hashlib.sha256(receipt_path.read_bytes()).hexdigest()}
+    key = hashlib.sha256(json.dumps(key_doc, sort_keys=True, default=str).encode()).hexdigest()
+    path = cache["dir"] / f"{arm['run_id']}.{key[:16]}.pkl"
+    if path.is_file():
+        with open(path, "rb") as handle:
+            entry = pickle.load(handle)
+        if entry.get("key") == key:
+            cache["hits"] += 1
+            cache["saved_s"] += entry["elapsed_s"]
+            print(f"collect cache hit pair_id={pair['pair_id']} arm={arm['arm']} key={key[:16]} path={path} age_s={time.time() - path.stat().st_mtime:.0f} saved_s={entry['elapsed_s']:.1f}", flush=True)
+            return entry["built"], entry["run"], entry["launcher"]
+    print(f"collect cache miss pair_id={pair['pair_id']} arm={arm['arm']} key={key[:16]} receipt={receipt_path}", flush=True)
+    started = time.monotonic()
+    built, run, launcher = collect_arm_tables(root, plan, pair, arm, settings, source_arm)
+    elapsed = time.monotonic() - started
+    fd, tmp = tempfile.mkstemp(dir=cache["dir"], prefix=f".{arm['run_id']}.")
+    with os.fdopen(fd, "wb") as handle:
+        pickle.dump({"key": key, "key_doc": key_doc, "elapsed_s": elapsed, "built": built, "run": run, "launcher": launcher}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(tmp, path)
+    cache["misses"] += 1
+    print(f"collect cache stored pair_id={pair['pair_id']} arm={arm['arm']} key={key[:16]} path={path} bytes={path.stat().st_size} elapsed_s={elapsed:.1f}", flush=True)
+    return built, run, launcher
 
 
 def require_mode_key(table: str) -> list[str]:
