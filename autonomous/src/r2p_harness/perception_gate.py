@@ -481,7 +481,9 @@ def arm_renderer_decisions(row: dict, acting_stream: str) -> dict:
 
 
 def attribution(rows: dict[str, dict], streams_of: dict[str, str]) -> str:
-    """We label the first decision difference: renderer when both arms' RealTimePathTracing and PathTracing decisions at that frozen state differ in the same direction, process_noise when each arm's two renderers agree, mixed otherwise."""
+    """We label a decision difference at one frozen state of both arms: process_noise when both arms act on the same stream (one renderer's image of one state, decided twice), renderer when both arms' RealTimePathTracing and PathTracing decisions differ in the same direction, process_noise when each arm's two renderers agree, mixed otherwise, and unattributed when a counterfactual is missing."""
+    if len({streams_of[arm] for arm in rows}) == 1:
+        return "process_noise"
     per_arm = {}
     for arm, row in rows.items():
         decisions = arm_renderer_decisions(row, streams_of[arm])
@@ -874,7 +876,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
             "rt_pt_decision_flip": "at one capture of one arm, the decision labels of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); it also counts proceed against proceed_forced (rt_pt_relabel_flips), which share the acting streak and change no command; counted only where both images were scored (rt_pt_compared)",
             "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms, counted only where both arms scored that renderer (rt_rt_compared, pt_pt_compared)",
             "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)",
-            "attribution": "renderer, process_noise, mixed or unattributed at the capture in force at the first override difference (k_o), unattributed when the two arms hold different captures or streaks there; k_d, the first decision difference, is descriptive; never a pass or fail condition",
+            "attribution": "renderer, process_noise, mixed or unattributed, read at the capture in force at the first override difference (k_o) or, when the arms' dwell streaks differ there, at the latest earlier capture of that episode with equal streaks (method streak_carried, root_capture, carried_through) provided both acting fractions lie on the same side of theta at every capture from there to the capture in force; process_noise whenever both arms act on the same stream; unattributed when the arms hold different captures at k_o, the decisions in force agree, a capture on the way differs in both streak and fraction side, a counterfactual is missing at the labelled capture or the telemetry already differs there; k_d, the first decision difference, is descriptive; never a pass or fail condition",
         },
         "caveats": list(CAVEATS), "flips_file": FLIPS_FILE, "flips_sha256": export.sha256_file(flips_path),
     }

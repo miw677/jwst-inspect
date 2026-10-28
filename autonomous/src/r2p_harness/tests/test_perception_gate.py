@@ -448,9 +448,16 @@ def test_attribution_labels(decisions, expected):
     assert perception_gate.attribution(rows, streams_of) == expected
 
 
-def _ledger_rows(decisions: dict, streaks: dict, stream: str = "realtime") -> list[dict]:
-    """Capture rows at control steps 0 and 50 of episode 1, each (acting, counterfactual) decision and streak_before given per step."""
-    return [{"episode_id": 1, "control_step": step, "streak_before": streaks[step], "acting": {"stream": stream, "decision": acting, "target_fraction": 0.5, "image_sha256": "a" * 64}, "counterfactual": {"decision": other}} for step, (acting, other) in decisions.items()]
+def test_same_stream_divergence_is_process_noise():
+    # both arms act on one renderer's image of one state, so a difference between them cannot be the renderer, whatever the counterfactuals say
+    rows = {"rasterized": {"acting": {"decision": "proceed"}, "counterfactual": {"decision": "dwell"}}, "path_traced": {"acting": {"decision": "dwell"}, "counterfactual": None}}
+    assert perception_gate.attribution(rows, {"rasterized": "pathtraced", "path_traced": "pathtraced"}) == "process_noise"
+    assert perception_gate.attribution(rows, {"rasterized": "realtime", "path_traced": "pathtraced"}) == "unattributed"
+
+
+def _ledger_rows(decisions: dict, streaks: dict, stream: str = "realtime", fractions: dict | None = None) -> list[dict]:
+    """Capture rows of episode 1, each (acting, counterfactual) decision, streak_before and acting target fraction (0.5 unless given) per control step."""
+    return [{"episode_id": 1, "control_step": step, "streak_before": streaks[step], "acting": {"stream": stream, "decision": acting, "target_fraction": (fractions or {}).get(step, 0.5), "image_sha256": "a" * 64}, "counterfactual": {"decision": other}} for step, (acting, other) in decisions.items()]
 
 
 def _policy_rows(evidence: int, overrides: dict) -> list[dict]:
@@ -458,7 +465,7 @@ def _policy_rows(evidence: int, overrides: dict) -> list[dict]:
 
 
 def test_attribution_is_read_at_the_capture_in_force_at_the_first_override_difference():
-    block = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}}
+    block = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}, "theta": 0.3}
     k_o = {"episode_id": 1, "step": 55}
     overrides = {54: False, 55: True}
     # a decision difference at step 0, outside INSPECT, is k_d; the override difference at 55 comes from capture 50
@@ -466,13 +473,35 @@ def test_attribution_is_read_at_the_capture_in_force_at_the_first_override_diffe
     path_traced = {"captures": _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 0}, "pathtraced"), "policy": _policy_rows(50, {54: False, 55: False})}
     label, info = firewall.attribution_at_override(k_o, rasterized, path_traced, block)
     assert label == "renderer" and info["control_step"] == 50 and info["decisions"] == ["dwell", "proceed"]
-    # a streak that differs at the capture in force carries an earlier decision, so the difference is unattributed
-    path_traced["captures"] = _ledger_rows({0: ("dwell", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 1}, "pathtraced")
-    assert firewall.attribution_at_override(k_o, rasterized, path_traced, block)[0] == "unattributed"
+    assert info["method"] == "capture_in_force" and info["root_capture"]["control_step"] == 50 and info["carried_through"] == []
     # equal decisions in force cannot explain an override difference
     path_traced["captures"] = _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "dwell")}, {0: 0, 50: 0}, "pathtraced")
     rasterized["captures"] = _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed", "proceed")}, {0: 0, 50: 0})
     assert firewall.attribution_at_override(k_o, rasterized, path_traced, block)[0] == "unattributed"
+
+
+def test_a_decision_difference_carried_by_the_dwell_streak_is_read_where_the_streaks_were_equal():
+    # cap 1, theta 0.3: at capture 0 the RealTimePathTracing image proceeds and the PathTracing image dwells in both arms; both arms' images stay rich after it,
+    # so the streaks alternate out of step and the capture in force at k_o (100) differs only through the streak
+    block = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}, "theta": 0.3}
+    k_o = {"episode_id": 1, "step": 105}
+    rasterized = {"captures": _ledger_rows({0: ("proceed", "dwell"), 50: ("dwell", "dwell"), 100: ("proceed_forced", "proceed_forced")}, {0: 0, 50: 0, 100: 1}, fractions={0: 0.2}),
+                  "policy": _policy_rows(100, {104: False, 105: False})}
+    path_traced = {"captures": _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed_forced", "proceed_forced"), 100: ("dwell", "dwell")}, {0: 0, 50: 1, 100: 0}, "pathtraced", fractions={0: 0.4}),
+                   "policy": _policy_rows(100, {104: False, 105: True})}
+    label, info = firewall.attribution_at_override(k_o, rasterized, path_traced, block)
+    assert label == "renderer" and info["method"] == "streak_carried" and info["root_capture"]["control_step"] == 0 and info["carried_through"] == [50, 100]
+    assert info["control_step"] == 100 and info["streak_before"] == [1, 0] and info["root_capture"]["decisions"] == ["proceed", "dwell"]
+    # a telemetry divergence at or before the labelled capture means the two arms were not at one state there
+    assert firewall.attribution_at_override(k_o, rasterized, path_traced, block, {"episode_id": 1, "step": 0})[0] == "unattributed"
+    assert firewall.attribution_at_override(k_o, rasterized, path_traced, block, {"episode_id": 1, "step": 106})[0] == "renderer"
+    # in a same-stream null the carried difference is process noise
+    same = {**block, "streams": {"rasterized": "pathtraced", "path_traced": "pathtraced"}}
+    assert firewall.attribution_at_override(k_o, rasterized, path_traced, same)[0] == "process_noise"
+    # an image that falls below theta on the way is a second cause, so the label is not read through it
+    rasterized["captures"] = _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "proceed"), 100: ("proceed_forced", "proceed_forced")}, {0: 0, 50: 0, 100: 1}, fractions={0: 0.2, 50: 0.2})
+    label, info = firewall.attribution_at_override(k_o, rasterized, path_traced, block)
+    assert label == "unattributed" and info["note"] == "streak and fraction side both differ at capture 50"
 
 
 def test_calibration_must_match_the_plan_conditions_unless_allowed(monkeypatch, probed, calibration):
@@ -816,6 +845,26 @@ def test_pilot_sole_channel_holds_over_the_whole_flight(gate_pilot):
     if _is_j3(gate_pilot):
         # J5 review claim1_refute/sole_cause.json: 135 comparisons, 32 with identical override sequences and telemetry, 103 first differing one row after the first override difference
         assert (result["comparisons"], result["identical_override_sequences"]) == (135, 32)
+
+
+def test_pilot_traces_attribute_carried_and_same_stream_divergences(gate_pilot):
+    labels = {}
+    for role in ("treatment", "null_1", "null_2"):
+        inputs = gate_pilot[role]
+        for pair in inputs.plan["pairs"]:
+            trace = firewall.pair_trace(inputs, pair, validate.OWN_RUN_FOUND, 0.0)
+            capture = trace["k_o_capture"]
+            labels[(role, pair["pair_id"][:4])] = None if trace["k_o"] is None else (trace["attribution"], capture["method"], capture["root_capture"]["control_step"] if capture["root_capture"] else None)
+            if role != "treatment" and trace["k_o"] is not None:
+                # a same-stream null can only diverge through process noise
+                assert trace["attribution"] == "process_noise", trace
+    if _is_j3(gate_pilot):
+        # the three treatment pairs were carried from captures 100, 300 and 250 (J5 review); the path-traced null split at capture 1700 with fractions 0.26738 and 0.26844 against theta 0.26771
+        assert labels == {
+            ("treatment", "1cf8"): ("renderer", "streak_carried", 100), ("treatment", "6695"): ("renderer", "streak_carried", 300), ("treatment", "ef28"): ("renderer", "streak_carried", 250),
+            ("null_1", "1cf8"): None, ("null_1", "6695"): None, ("null_1", "ef28"): None,
+            ("null_2", "1cf8"): ("process_noise", "capture_in_force", 1700), ("null_2", "6695"): None, ("null_2", "ef28"): None,
+        }
 
 
 @pytest.fixture(scope="module")

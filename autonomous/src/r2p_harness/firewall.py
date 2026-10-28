@@ -492,7 +492,7 @@ def _f6(inputs, block: dict, records_by_arm: dict, names: list[str], problems: l
 
 
 def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
-    """We trace one gated pair: the first capture whose acting decisions differ (k_d, descriptive), the first step whose overrides differ (k_o), the capture in force at k_o with the renderer attribution there, and the first telemetry divergence at tolerance 0, plus the one at the configured tolerance when that is not 0."""
+    """We trace one gated pair: the first capture whose acting decisions differ (k_d, descriptive), the first step whose overrides differ (k_o), the first telemetry divergence at tolerance 0, plus the one at the configured tolerance when that is not 0, and the capture in force at k_o with the attribution read there or at the capture whose decision difference a dwell streak carried to it."""
     cache = inputs.__dict__.setdefault("_gate_traces", {})
     if pair["pair_id"] in cache:
         return cache[pair["pair_id"]]
@@ -511,8 +511,6 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
     trace["overrides"] = [{(int(row["episode_id"]), int(row["step"])): row["override"] for row in record["policy"]} for record in (record_a, record_b)]
     if k_d is not None:
         trace["k_d"] = {"episode_id": k_d["episode_id"], "control_step": k_d["control_step"], "decisions": k_d["decisions"], "acting_image_sha256": [None if row is None else row["acting"]["image_sha256"] for row in k_d["rows"]], "target_fraction": [None if row is None else row["acting"]["target_fraction"] for row in k_d["rows"]], "theta": block["theta"]}
-    if trace["k_o"] is not None:
-        trace["attribution"], trace["k_o_capture"] = attribution_at_override(trace["k_o"], record_a, record_b, block)
     paths = [inputs.telemetry_path(entries[label]) for label in pairs.ARMS]
     if all(path is not None for path in paths):
         rows_a, rows_b = (records.read_harness_rows("step_records", path) for path in paths)
@@ -521,6 +519,8 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
         trace["first_divergence"] = divergence_point(exact)
         if tolerance != 0.0:
             trace["first_divergence_at_tolerance"] = divergence_point(divergence.compare_steps(rows_a, rows_b, tolerance))
+    if trace["k_o"] is not None:
+        trace["attribution"], trace["k_o_capture"] = attribution_at_override(trace["k_o"], record_a, record_b, block, trace["first_divergence"])
     cache[pair["pair_id"]] = trace
     print(f"pair_trace pair_id={pair['pair_id']} k_d={None if trace['k_d'] is None else (trace['k_d']['episode_id'], trace['k_d']['control_step'])} k_o={None if trace['k_o'] is None else (trace['k_o']['episode_id'], trace['k_o']['step'])} k_o_capture={None if trace['k_o_capture'] is None else trace['k_o_capture']['control_step']} first_divergence_exact={trace['first_divergence']} first_divergence_at_tolerance={trace['first_divergence_at_tolerance']} tolerance={tolerance} attribution={trace['attribution']} arms={arm_a}/{arm_b}", flush=True)
     return trace
@@ -533,21 +533,62 @@ def divergence_point(result: dict) -> dict | None:
     return {"episode_id": result["first_divergence_episode_id"], "step": result["first_divergence_step"], "columns": result["differing_columns_at_first"]}
 
 
-def attribution_at_override(k_o: dict, record_a: dict, record_b: dict, block: dict) -> tuple[str, dict | None]:
-    """We label the override difference at K_O by the capture in force there (each arm's policy-input evidence_step): renderer or process_noise from both arms' in-process counterfactuals at that frozen state, unattributed when the arms hold different captures or streaks there or the decisions in force agree."""
+def _capture_fields(rows: list) -> dict:
+    """We keep both arms' decision, streak, target fraction and image digest at one capture."""
+    return {"decisions": [None if row is None else row["acting"]["decision"] for row in rows], "streak_before": [None if row is None else row["streak_before"] for row in rows], "target_fraction": [None if row is None else row["acting"]["target_fraction"] for row in rows], "acting_image_sha256": [None if row is None else row["acting"]["image_sha256"] for row in rows]}
+
+
+def attribution_at_override(k_o: dict, record_a: dict, record_b: dict, block: dict, first_divergence: dict | None = None) -> tuple[str, dict | None]:
+    """We label the override difference at K_O by the capture in force there (each arm's policy-input evidence_step): when the arms' dwell streaks differ there, a streak carried an earlier decision difference, so we walk back through that episode's captures to the latest one with equal streaks, provided both acting fractions lie on the same side of theta at every capture from there to the capture in force (the streak alone then made each later decision), and read renderer or process_noise from both arms' in-process counterfactuals at that frozen state; unattributed when the arms hold different captures at K_O, the decisions in force agree, a capture on the way differs in both streak and fraction side or is missing, or the telemetry already differs at or before the labelled capture (FIRST_DIVERGENCE)."""
     key = (int(k_o["episode_id"]), int(k_o["step"]))
     rows = [next((row for row in record["policy"] if (int(row["episode_id"]), int(row["step"])) == key), None) for record in (record_a, record_b)]
     if None in rows:
         return "unattributed", None
     evidence = [row.get("evidence_step") for row in rows]
-    captures = [None if step is None else next((row for row in record["captures"] if (int(row["episode_id"]), int(row["control_step"])) == (key[0], int(step))), None) for step, record in zip(evidence, (record_a, record_b))]
-    info = {"episode_id": key[0], "control_step": evidence[0] if evidence[0] == evidence[1] else evidence, "decisions": [None if row is None else row["acting"]["decision"] for row in captures], "streak_before": [None if row is None else row["streak_before"] for row in captures], "target_fraction": [None if row is None else row["acting"]["target_fraction"] for row in captures], "acting_image_sha256": [None if row is None else row["acting"]["image_sha256"] for row in captures]}
+    indexes = [{(int(row["episode_id"]), int(row["control_step"])): row for row in record["captures"]} for record in (record_a, record_b)]
+    captures = [None if step is None else index.get((key[0], int(step))) for step, index in zip(evidence, indexes)]
+    info = {"episode_id": key[0], "control_step": evidence[0] if evidence[0] == evidence[1] else evidence, **_capture_fields(captures), "method": None, "root_capture": None, "carried_through": [], "note": None}
     if None in captures or evidence[0] != evidence[1]:
+        info["note"] = "the arms hold different captures at k_o"
         return "unattributed", info
-    if info["streak_before"][0] != info["streak_before"][1] or info["decisions"][0] == info["decisions"][1]:
-        # a streak that differs carries earlier decisions, and equal decisions in force cannot explain the override difference
+    if info["decisions"][0] == info["decisions"][1]:
+        info["note"] = "equal decisions in force cannot explain the override difference"
         return "unattributed", info
-    return perception_gate.attribution(dict(zip(pairs.ARMS, captures)), block["streams"]), info
+    in_force = int(evidence[0])
+    theta = block["theta"]
+    steps = sorted({step for index in indexes for episode, step in index if episode == key[0] and step <= in_force}, reverse=True)
+    root, carried = None, []
+    for step in steps:
+        pair_rows = [index.get((key[0], step)) for index in indexes]
+        if None in pair_rows:
+            info["note"] = f"capture {step} is missing from one arm's ledger"
+            return "unattributed", info
+        if pair_rows[0]["streak_before"] == pair_rows[1]["streak_before"]:
+            root = (step, pair_rows)
+            break
+        sides = [float(row["acting"]["target_fraction"]) >= theta for row in pair_rows]
+        if sides[0] != sides[1]:
+            info["note"] = f"streak and fraction side both differ at capture {step}"
+            return "unattributed", info
+        carried.append(step)
+    if root is None:
+        info["note"] = "no capture of this episode holds equal streaks"
+        return "unattributed", info
+    root_step, root_rows = root
+    info["root_capture"] = {"control_step": root_step, **_capture_fields(root_rows)}
+    info["carried_through"] = sorted(carried)
+    info["method"] = "capture_in_force" if root_step == in_force else "streak_carried"
+    if root_rows[0]["acting"]["decision"] == root_rows[1]["acting"]["decision"]:
+        info["note"] = f"equal decisions at capture {root_step} with equal streaks cannot start the carried difference"
+        return "unattributed", info
+    if first_divergence is not None and (int(first_divergence["episode_id"]), int(first_divergence["step"])) <= (key[0], root_step):
+        # telemetry row k is the state captured at control step k, so a divergence at or before it means two states, not one
+        info["note"] = f"the telemetry already differs at {(first_divergence['episode_id'], first_divergence['step'])}, at or before capture {root_step}"
+        return "unattributed", info
+    label = perception_gate.attribution(dict(zip(pairs.ARMS, root_rows)), block["streams"])
+    if label == "unattributed":
+        info["note"] = f"a counterfactual is missing at capture {root_step}"
+    return label, info
 
 
 def explained(trace: dict, sha_a: str, sha_b: str, row: dict) -> list[str]:
@@ -583,6 +624,11 @@ def trace_text(trace: dict) -> str:
     decision = "none" if k_d is None else f"({k_d['episode_id']},{k_d['control_step']}) decisions {k_d['decisions']} fractions {k_d['target_fraction']} theta {k_d['theta']} images {[None if sha is None else sha[:12] for sha in k_d['acting_image_sha256']]}"
     override = "none" if k_o is None else f"({k_o['episode_id']},{k_o['step']})"
     in_force = "none" if capture is None else f"({capture['episode_id']},{capture['control_step']}) decisions {capture['decisions']} streaks {capture['streak_before']} fractions {capture['target_fraction']}"
+    if capture is not None and capture.get("method"):
+        root = capture["root_capture"]
+        in_force += f" method {capture['method']} labelled_at ({capture['episode_id']},{root['control_step']}) decisions {root['decisions']} fractions {root['target_fraction']} carried_through {capture['carried_through']}"
+    if capture is not None and capture.get("note"):
+        in_force += f" note {capture['note']!r}"
     divergence_at = "none" if first is None else f"({first['episode_id']},{first['step']}) {first['columns']}"
     knob = trace.get("first_divergence_at_tolerance")
     at_tolerance = "" if trace.get("tolerance", 0.0) == 0.0 else f" first_divergence_at_tolerance_{trace['tolerance']}={'none' if knob is None else (knob['episode_id'], knob['step'])}"
