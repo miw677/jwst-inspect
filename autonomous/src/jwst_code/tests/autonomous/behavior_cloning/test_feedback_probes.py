@@ -313,3 +313,13 @@ def test_row_gains_leave_out_rows_where_the_teacher_barely_reacts():
         if m["responsive"] and m["passed"] is not None:
             assert judged[f"{m['name']} {m['channel']}"]["median"] == pytest.approx(m["gain"]["median"], abs=1e-3)
 
+def test_band_breach_names_the_bound_that_failed():
+    """A tail breach must not be reported as a median breach (seen on job 28120, 2026-10-28)."""
+    band = feedback_probes.GAIN_BANDS["translation"]
+    tail = {"median": 0.62, "p10": 0.226, "p90": 0.925, "rows": 1383}
+    fmt = feedback_probes._fmt
+    assert feedback_probes._band_breach(tail, band) == f"p10 {fmt(0.226)} below 0.3"
+    both = {"median": 0.5, "p10": 0.1, "p90": 2.5, "rows": 10}
+    assert feedback_probes._band_breach(both, band) == (f"median {fmt(0.5)} outside (0.6, 1.4), p10 {fmt(0.1)} below 0.3, "
+                                                        f"p90 {fmt(2.5)} above 2.0")
+    assert feedback_probes._band_breach({"median": None, "p10": None, "p90": None, "rows": 0}, band).startswith("median")
