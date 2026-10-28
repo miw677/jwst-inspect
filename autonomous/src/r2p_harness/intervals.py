@@ -206,8 +206,8 @@ def perception_rows(root: Path, conf: dict) -> list[dict]:
     return out
 
 
-def gate_mission_values(root: Path) -> tuple[dict, dict] | None:
-    """We count, for a gated attempt, each mission's inspect_dwell_fraction and override_steps per arm from the arm's gate ledger, policy-input ledger and step_records phase, as gate-report dwell_rates counts them, with the digest of every ledger read; None for an ungated attempt or one without a plan."""
+def gate_mission_values(root: Path) -> tuple[dict, dict, dict] | None:
+    """We count, for a gated attempt, each mission's inspect_dwell_fraction and override_steps per arm from the arm's gate ledger, policy-input ledger and step_records phase, as gate-report dwell_rates counts them, with the digest of every ledger read and the gate knob values that shaped the counts; None for an ungated attempt or one without a plan."""
     from r2p_harness import firewall, perception_gate, validate
     if not (root / PLAN_FILE).is_file():
         return None
@@ -229,15 +229,15 @@ def gate_mission_values(root: Path) -> tuple[dict, dict] | None:
                 fraction = counts["inspect_dwells"] / counts["inspect_captures"] if counts["inspect_captures"] else math.nan
                 values[(pair["pair_id"], int(episode), arm["arm"])] = {"inspect_dwell_fraction": fraction, "override_steps": float(counts["override_steps"])}
     print(f"intervals gate values attempt={root} arm_missions={len(values)} ledgers={len(digests)} inspect_phase={phase_name}", flush=True)
-    return values, digests
+    return values, digests, {"R2P_GATE_INSPECT_PHASE": phase_name}
 
 
-def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict]:
-    """We build, for a gated attempt, one paired interval row per gate metric over the accepted missions, the path-traced minus rasterized difference with the same bootstrap, exclusions and degeneracy flag as the episode metrics, and return the ledger digests read; no rows for an ungated attempt."""
+def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict, dict]:
+    """We build, for a gated attempt, one paired interval row per gate metric over the accepted missions, the path-traced minus rasterized difference with the same bootstrap, exclusions and degeneracy flag as the episode metrics, and return the ledger digests read and the gate knob values used; no rows for an ungated attempt."""
     found = gate_mission_values(root)
     if found is None:
-        return [], {}
-    values, digests = found
+        return [], {}, {}
+    values, digests, gate_settings = found
     keys = sorted(missions)
     common = {"source": "gate_ledgers", "family": "gate", "level": conf["level"], "resamples": conf["resamples"], "seed": conf["seed"]}
     rows = []
@@ -245,7 +245,7 @@ def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict]
         a = np.array([values.get((key[0], int(key[1]), ARM_A), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
         b = np.array([values.get((key[0], int(key[1]), ARM_B), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
         rows.append(_paired_row({**common, "metric": metric, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)))
-    return rows, digests
+    return rows, digests, gate_settings
 
 
 def run(root: Path) -> Path:
@@ -253,7 +253,7 @@ def run(root: Path) -> Path:
     conf = settings()
     print(f"intervals start attempt={root} resamples={conf['resamples']} level={conf['level']} seed={conf['seed']} perception_model={conf['perception_model']}", flush=True)
     missions, exclusions = mission_rows(root)
-    gated, ledgers = gate_rows(root, missions, conf)
+    gated, ledgers, gate_settings = gate_rows(root, missions, conf)
     rows = gap_rows(missions, conf) + gated + perception_rows(root, conf)
     # beside perception/, outside the validated export, so the export manifest and its checks are unchanged
     folder = root / INTERVALS_DIR
@@ -262,9 +262,10 @@ def run(root: Path) -> Path:
     inputs = [root / EXPORTS_DIR / EPISODES_FILE, root / EXPORTS_DIR / MANIFEST_FILE]
     inputs += [p for p in [root / PERCEPTION_DIR / conf["perception_model"] / "tables" / MISSIONS_FILE] if p.is_file()]
     if gated:
-        inputs.append(root / EXPORTS_DIR / STEP_RECORDS_FILE)
+        # the plan names the pairs and arms whose ledgers are read, and step_records gives the phase of each capture
+        inputs += [root / EXPORTS_DIR / STEP_RECORDS_FILE, root / PLAN_FILE]
     sidecar = {"attempt": root.as_posix(), "settings": conf, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
-               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers}
+               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers, "gate_settings": gate_settings}
     export.atomic_write_json(folder / "intervals.json", sidecar)
     for row in rows:
         if row.get("percentile_degenerate"):

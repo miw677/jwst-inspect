@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import os
@@ -89,7 +90,8 @@ def test_a_real_attempt_pairs_its_arms_and_excludes_an_unaccepted_pair(tmp_path,
     assert rows["final_coverage"]["n_pairs"] == "3" and float(rows["final_coverage"]["estimate"]) == 0.0
     # three equal gaps: both ends are the one pair value by construction, and an ungated attempt has no gate rows
     assert rows["final_coverage"]["percentile_degenerate"] == "true" and "ci_low is the minimum pair value" in rows["final_coverage"]["note"]
-    assert not any(row["family"] == "gate" for row in rows.values()) and json.loads((folder / "intervals.json").read_text())["gate_ledgers"] == {}
+    sidecar = json.loads((folder / "intervals.json").read_text())
+    assert not any(row["family"] == "gate" for row in rows.values()) and sidecar["gate_ledgers"] == {} and sidecar["gate_settings"] == {} and "plan.json" not in sidecar["inputs"]
     assert rows["keepout_violation_count"]["events_a"] == "0" and math.isclose(float(rows["keepout_violation_count"]["rate_upper_a"]), 1 - 0.05 ** (1 / 3))
     assert 0.0 < float(rows["pixel_agreement_mean"]["ci_low"]) <= float(rows["pixel_agreement_mean"]["estimate"]) <= float(rows["pixel_agreement_mean"]["ci_high"]) < 1.0
     manifest = attempt / "exports" / intervals.MANIFEST_FILE
@@ -129,8 +131,9 @@ def test_gate_rows_of_a_gated_attempt_read_its_ledgers_only(monkeypatch):
     monkeypatch.delenv("R2P_GATE_INSPECT_PHASE", raising=False)
     conf = intervals.settings()
     missions, _exclusions = intervals.mission_rows(root)
-    values, digests = intervals.gate_mission_values(root)
-    rows, ledgers = intervals.gate_rows(root, missions, conf)
+    values, digests, gate_settings = intervals.gate_mission_values(root)
+    rows, ledgers, row_settings = intervals.gate_rows(root, missions, conf)
+    assert gate_settings == row_settings == {"R2P_GATE_INSPECT_PHASE": "inspect"}
     assert [row["metric"] for row in rows] == list(intervals.GATE_METRICS) and all(row["family"] == "gate" and row["source"] == "gate_ledgers" for row in rows)
     assert ledgers == digests and len(digests) == 2 * 2 * len({key[0] for key in missions})
     if root.name == J3_TREATMENT:
@@ -140,3 +143,62 @@ def test_gate_rows_of_a_gated_attempt_read_its_ledgers_only(monkeypatch):
         by_metric = {row["metric"]: row for row in rows}
         assert math.isclose(by_metric["override_steps"]["estimate"], 395.0 / 3) and (by_metric["override_steps"]["ci_low"], by_metric["override_steps"]["ci_high"]) == (-11.0, 357.0)
         assert all(row["percentile_degenerate"] for row in rows) and all(row["n_pairs"] == 3 for row in rows)
+
+
+def _guard_writes(monkeypatch, allowed: Path) -> None:
+    # any export write outside ALLOWED fails the test, so the pilot attempts are only read
+    target = intervals.export._target
+
+    def guarded(path):
+        resolved = Path(path).resolve()
+        if not resolved.is_relative_to(allowed.resolve()):
+            raise AssertionError(f"a write outside {allowed}: {resolved}")
+        return target(path)
+
+    monkeypatch.setattr(intervals.export, "_target", guarded)
+
+
+def test_a_gated_attempt_writes_gate_rows_and_their_inputs(tmp_path, monkeypatch, capsys):
+    # read only: the output folder is redirected under tmp_path and every other export write refused
+    root = _gate_treatment()
+    _guard_writes(monkeypatch, tmp_path)
+    for name in ("R2P_GATE_INSPECT_PHASE", "R2P_BOOTSTRAP_N", "R2P_BOOTSTRAP_LEVEL", "R2P_BOOTSTRAP_SEED"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(intervals, "INTERVALS_DIR", str(tmp_path / "intervals"))
+    folder = intervals.run(root)
+    assert folder == tmp_path / "intervals"
+    rows = {row["metric"]: row for row in csv.DictReader(open(folder / "intervals.csv"))}
+    sidecar = json.loads((folder / "intervals.json").read_text())
+    assert {metric for metric, row in rows.items() if row["family"] == "gate"} == set(intervals.GATE_METRICS)
+    assert sidecar["gate_settings"] == {"R2P_GATE_INSPECT_PHASE": "inspect"} and len(sidecar["gate_ledgers"]) == 4 * int(rows["override_steps"]["n_pairs"])
+    assert sidecar["inputs"]["plan.json"] == hashlib.sha256((root / "plan.json").read_bytes()).hexdigest() and "exports/step_records.csv" in sidecar["inputs"]
+    printed = capsys.readouterr().out
+    assert all(f"intervals note metric={metric} " in printed for metric, row in rows.items() if row["percentile_degenerate"] == "true")
+    if root.name == J3_TREATMENT:
+        assert (float(rows["override_steps"]["ci_low"]), float(rows["override_steps"]["ci_high"])) == (-11.0, 357.0) and rows["override_steps"]["percentile_degenerate"] == "true"
+
+
+def test_an_unreadable_gate_ledger_leaves_its_pairs_out(monkeypatch):
+    # one arm whose ledgers cannot be read gives that pair no gate values, so its gate rows count one pair fewer and name it
+    root = _gate_treatment()
+    from r2p_harness import firewall
+    real = firewall.arm_record
+    victim = {}
+
+    def arm_record(inputs, pair, arm, own_found):
+        record = real(inputs, pair, arm, own_found)
+        victim.setdefault("pair_id", pair["pair_id"])
+        if pair["pair_id"] == victim["pair_id"] and arm["arm"] == intervals.ARM_B:
+            return {**record, "policy": None, "problems": ["unreadable in this test"]}
+        return record
+
+    monkeypatch.setattr(firewall, "arm_record", arm_record)
+    for name in ("R2P_GATE_INSPECT_PHASE", "R2P_BOOTSTRAP_N", "R2P_BOOTSTRAP_LEVEL", "R2P_BOOTSTRAP_SEED"):
+        monkeypatch.delenv(name, raising=False)
+    missions, _exclusions = intervals.mission_rows(root)
+    values, digests, _settings = intervals.gate_mission_values(root)
+    assert not any(key[0] == victim["pair_id"] and key[2] == intervals.ARM_B for key in values)
+    rows, _ledgers, _row_settings = intervals.gate_rows(root, missions, intervals.settings())
+    pairs_total = len({key[0] for key in missions})
+    for row in rows:
+        assert row["n_pairs"] == pairs_total - 1 and row["note"].startswith("1 pairs non-finite and left out"), row
