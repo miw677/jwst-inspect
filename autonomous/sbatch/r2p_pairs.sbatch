@@ -7,7 +7,7 @@
 #SBATCH --time=03:00:00
 #SBATCH --signal=B:USR1@60
 #SBATCH --output=/data/scratch/%u/r2p_pairs_%j.log
-# We run every arm of a planned R2P attempt inside one allocation, then collect the exports (README section 9).
+# We run every arm of a planned R2P attempt inside one allocation, then collect the exports in it, or leave the collect to a cpu-partition job with R2P_COLLECT_IN_JOB=0 (README section 9).
 # B: makes Slurm signal only this batch shell before the limit, so the cli run interpreter and the Kit launcher keep running.
 # The --output directive cannot name the attempt root (it is the first argument), so the body also tees every line into job/r2p_pairs.log under it.
 # No -e: a failed arm must still reach collect and the receipt; the harness judges arms by their outputs, not by exit codes.
@@ -162,6 +162,22 @@ EOF
   )
 }
 
+# We print the line a job with R2P_COLLECT_IN_JOB=0 writes instead of collecting, naming the exact collect and receipt commands for the cpu partition.
+collect_deferred_line() {
+  local job_id="$1" harness_src="$2" py="$3" attempt_root="$4"
+  echo "r2p_pairs collect deferred R2P_COLLECT_IN_JOB=0: this job ends after the arms, the probe and the verdict, so no GPU slice waits on the host-only collect; after job ${job_id} has ended run on the cpu partition (no --gres): cd ${harness_src} && ${py} -m r2p_harness.cli collect --attempt ${attempt_root}; ${py} -m r2p_harness.cli receipt --attempt ${attempt_root} (for example inside sbatch -p cpu --dependency=afterany:${job_id} --wrap, with CPUs, memory and time sized for the attempt, README section 9)"
+}
+
+# We print the job's exit code: the run's own when it failed or when the collect was deferred, never a collect that did not happen, otherwise the collect's.
+job_exit_code() {
+  local run_exit="$1" collect_exit="$2"
+  if [[ "${collect_exit}" == deferred || "${run_exit}" -ne 0 ]]; then
+    echo "${run_exit}"
+  else
+    echo "${collect_exit}"
+  fi
+}
+
 main() {
   local attempt_root="${1:-}"
   if [[ -z "${SLURM_JOB_ID:-}" ]]; then
@@ -180,6 +196,12 @@ main() {
   R2P_PROBE_WARMUP_S="${R2P_PROBE_WARMUP_S:-60}"
   R2P_POLL_S="${R2P_POLL_S:-10}"
   export R2P_ISAACLAB_ROOT R2P_GPU_SAMPLE_S R2P_PROBE_SECONDS R2P_PROBE_WARMUP_S R2P_POLL_S
+  # 1 runs cli collect in this job after the arms; 0 ends the job after the arms and leaves collect and receipt to a cpu-partition job, because collect runs no GPU work and slices held 60 minutes without GPU work are reclaimed (job 27570); read only here, never exported, so neither plan.json nor any arm records it
+  R2P_COLLECT_IN_JOB="${R2P_COLLECT_IN_JOB:-1}"
+  if [[ "${R2P_COLLECT_IN_JOB}" != 0 && "${R2P_COLLECT_IN_JOB}" != 1 ]]; then
+    echo "r2p_pairs refuses R2P_COLLECT_IN_JOB='${R2P_COLLECT_IN_JOB}': expected 1 (collect in this job, the documented default) or 0 (defer collect and receipt to a cpu-partition job); nothing was written"
+    exit 64
+  fi
   # plan.json names the base root and cli run's base gate refuses any other, so we neither default nor export R2P_BASE_ROOT here
   local py="${R2P_ISAACLAB_ROOT}/env_isaaclab/bin/python"
   local job_dir="${attempt_root}/job"
@@ -318,13 +340,17 @@ main() {
   local run_exit=$?
   echo "r2p_pairs run exit=${run_exit} elapsed_s=$(( $(date +%s) - run_start ))"
 
-  local collect_start
-  collect_start=$(date +%s)
-  echo "r2p_pairs collect start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  (cd "${harness_src}" && exec "${py}" -m r2p_harness.cli collect --attempt "${attempt_root}") &
-  wait_status $!
-  local collect_exit=$?
-  echo "r2p_pairs collect exit=${collect_exit} elapsed_s=$(( $(date +%s) - collect_start ))"
+  local collect_start collect_exit="deferred"
+  if [[ "${R2P_COLLECT_IN_JOB}" == 1 ]]; then
+    collect_start=$(date +%s)
+    echo "r2p_pairs collect start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    (cd "${harness_src}" && exec "${py}" -m r2p_harness.cli collect --attempt "${attempt_root}") &
+    wait_status $!
+    collect_exit=$?
+    echo "r2p_pairs collect exit=${collect_exit} elapsed_s=$(( $(date +%s) - collect_start ))"
+  else
+    collect_deferred_line "${SLURM_JOB_ID}" "${harness_src}" "${py}" "${attempt_root}"
+  fi
 
   kill "${sampler_pid}" 2>/dev/null
   wait "${sampler_pid}" 2>/dev/null
@@ -348,17 +374,20 @@ main() {
   fi
 
   local report="${attempt_root}/exports/validation_report.json" overall="absent"
-  if [[ -f "${report}" ]]; then
-    overall=$("${py}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["overall"])' "${report}")
-  fi
-  if [[ ! -f "${job_dir}/sacct.json" ]]; then
-    echo "r2p_pairs validation is provisional: ${job_dir}/sacct.json does not exist inside the job, so clean_headless_export has not evaluated the accounting; run python -m r2p_harness.cli receipt --attempt ${attempt_root} after the job ends to re-evaluate every check"
+  if [[ "${collect_exit}" == deferred ]]; then
+    # a report already under exports/ belongs to an earlier collect, not to the arms this job flew
+    overall="deferred"
+  else
+    if [[ -f "${report}" ]]; then
+      overall=$("${py}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["overall"])' "${report}")
+    fi
+    if [[ ! -f "${job_dir}/sacct.json" ]]; then
+      echo "r2p_pairs validation is provisional: ${job_dir}/sacct.json does not exist inside the job, so clean_headless_export has not evaluated the accounting; run python -m r2p_harness.cli receipt --attempt ${attempt_root} after the job ends to re-evaluate every check"
+    fi
   fi
   echo "r2p_pairs done job_id=${SLURM_JOB_ID} attempt=${attempt_root} run_exit=${run_exit} collect_exit=${collect_exit} validation_overall=${overall} total_s=$(( $(date +%s) - run_start ))"
-  local code="${collect_exit}"
-  if [[ "${run_exit}" -ne 0 ]]; then
-    code="${run_exit}"
-  fi
+  local code
+  code="$(job_exit_code "${run_exit}" "${collect_exit}")"
   exec >/dev/null 2>&1
   wait "${tee_pid}" 2>/dev/null
   exit "${code}"
