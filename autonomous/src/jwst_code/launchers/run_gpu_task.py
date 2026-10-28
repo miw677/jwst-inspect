@@ -293,6 +293,13 @@ def coordinate(request_path):
                            request['config']['wall_time_override'])
             minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
                        else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
+            # Stage jobs run on `batch` unless the operator names another lane with JWST_BC_STAGE_PARTITION. A lane
+            # outside the plan gate accepts GPU jobs only up to a site cap (JWST_BC_STAGE_MAX_MINUTES); a stage that
+            # needs longer times out with its receipts and checkpoints kept and continues on the next resume.
+            stage_partition = os.environ.get('JWST_BC_STAGE_PARTITION', 'batch')
+            stage_cap = os.environ.get('JWST_BC_STAGE_MAX_MINUTES')
+            if stage_partition != 'batch' and stage_cap:
+                minutes = max(15, min(minutes, int(stage_cap)))
             if manual_time and remaining_seconds <= 0:
                 raise TimeoutError('The requested GPU task time budget has been exhausted')
             payload = {**request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
@@ -310,7 +317,7 @@ def coordinate(request_path):
                 payload['request_path'] = str(stage_path)
             payload_path = stage_folder / 'worker_request.json'
             atomic_json(payload_path, payload)
-            command = jobs.job_command('jwst-' + stage, partition='batch', slices=request['slices'], minutes=minutes,
+            command = jobs.job_command('jwst-' + stage, partition=stage_partition, slices=request['slices'], minutes=minutes,
                 log_path=stage_folder / 'worker.log', script=jobs.project / 'sbatch/run_gpu.sh',
                 arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64)
             job_id = jobs.submit_recorded(command, {**clean_job_environment(), 'INSPECTION_ROOT': str(jobs.project)},

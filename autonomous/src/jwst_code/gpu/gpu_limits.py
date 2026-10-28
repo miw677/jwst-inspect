@@ -51,9 +51,15 @@ def account_limits(user, *, path=POLICY_PATH):
             'partitions': policy['partitions'], 'limits': policy.get('limits', {})}
 
 
+def cpu_only_partitions():
+    """Partitions where a zero-slice (CPU-only) job is valid: `cpu`, plus any the operator names in JWST_CPU_ONLY_PARTITIONS."""
+    named = {name.strip() for name in os.environ.get('JWST_CPU_ONLY_PARTITIONS', '').split(',') if name.strip()}
+    return {'cpu'} | named
+
+
 def validate_resources(limits, *, partition, slices, minutes):
     """Validate requests before submission; the scheduler remains authoritative for availability."""
-    if type(slices) is not int or slices < (0 if partition == 'cpu' else 1):
+    if type(slices) is not int or slices < (0 if partition in cpu_only_partitions() else 1):
         raise ValueError('GPU slices must be a positive integer (zero for a CPU coordinator)')
     if type(minutes) is not int or minutes < 1:
         raise ValueError('GPU time limit must be a positive integer in minutes')

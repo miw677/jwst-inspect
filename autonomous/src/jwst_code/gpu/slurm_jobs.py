@@ -128,7 +128,10 @@ class SlurmJobs:
                 record.update(gpu_request=str(path), gpu_status=str(directory / 'status.json'))
                 if persist:
                     persist()
-                maximum = self.limits()['partitions'].get('cpu', {}).get('max_wall_minutes')
+                # The coordinator is CPU-only; its lane is `cpu` unless the operator names another with
+                # JWST_BC_COORDINATOR_PARTITION (e.g. `interactive`, which the site offers for CPU-only jobs).
+                coordinator_partition = os.environ.get('JWST_BC_COORDINATOR_PARTITION', 'cpu')
+                maximum = self.limits()['partitions'].get(coordinator_partition, {}).get('max_wall_minutes')
                 # A blanket extra day can prevent even a short task fitting before scheduled maintenance.
                 # Bound queue/profiling allowance to one hour per requested stage; GPU time stays unchanged.
                 stages = (json.loads(Path(preparation['request_path']).read_text()).get('stages', [])
@@ -136,7 +139,7 @@ class SlurmJobs:
                 coordinator_minutes = minutes + 60 * max(1, len(stages))
                 if maximum:
                     coordinator_minutes = min(coordinator_minutes, maximum)
-                command = self.job_command('jwst-gpu-prepare', partition='cpu', slices=0,
+                command = self.job_command('jwst-gpu-prepare', partition=coordinator_partition, slices=0,
                     minutes=coordinator_minutes, log_path=Path(log_path),
                     script=self.project / 'sbatch/run_gpu.sh', arguments=('coordinate', str(path)), cpus=1, memory_gib=2)
                 env = {**env, 'INSPECTION_ROOT': str(self.project)}
@@ -223,7 +226,7 @@ class SlurmJobs:
             memory_gib = min(memory_gib, allowed['max_memory_gib_per_job'])
         command = ['sbatch', '--parsable', '--job-name=' + name, '--partition=' + partition,
                    '--cpus-per-task=' + str(cpus), '--mem=' + str(memory_gib) + 'G', '--time=' + str(minutes),
-                   '--signal=B:USR1@60' if partition == 'cpu' and Path(script).name == 'run_gpu.sh'
+                   '--signal=B:USR1@60' if (partition == 'cpu' or not slices) and Path(script).name == 'run_gpu.sh'
                    else '--signal=USR1@60',
                    '--output=' + str(log_path)]
         if slices:

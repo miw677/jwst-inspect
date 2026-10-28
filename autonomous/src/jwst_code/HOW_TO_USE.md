@@ -625,6 +625,15 @@ optimize; `--run-remaining` starts at the selected stage. Later stages inherit t
 BC playback restores and verifies the trained dynamics/planning contract; changing arbitrary flight
 parameters does not retrain a model.
 
+**Which Slurm lane the pipeline's jobs use (operator setting, 2026-10-28).** By default the pipeline's
+coordinator (`jwst-gpu-prepare`) runs on `cpu` and each GPU stage job on `batch` with a measured plan. Three
+environment variables in the shell that runs `run_cli` (the CLI passes its environment to the jobs it submits)
+move them: `JWST_BC_COORDINATOR_PARTITION` (the coordinator's lane; a lane named in
+`JWST_CPU_ONLY_PARTITIONS` accepts a zero-slice job), `JWST_BC_STAGE_PARTITION` (the stage jobs' lane) and
+`JWST_BC_STAGE_MAX_MINUTES` (a cap on each stage job's wall when the lane is not `batch`; a stage that needs
+longer times out with its receipts and checkpoints kept and continues on the next `--resume-learning`).
+Unset, nothing changes. The site's policy on what each lane is for applies to the operator who sets them.
+
 | CLI option | Meaning / default |
 | --- | --- |
 | `--trials` | Teacher configurations, 1–500; default 200. |

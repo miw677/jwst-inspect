@@ -970,3 +970,66 @@ def test_bc_profile_has_no_hidden_process_assessment(tmp_path, monkeypatch, batc
     assert not (tmp_path / 'cpu_assessment').exists()
     assert receipt['estimated_full_unit_seconds'] == pytest.approx(70 * 4)
     assert len(receipt['flight_samples']) == 1 and receipt['sample_elapsed_seconds'] == 70
+
+
+def test_zero_slices_only_on_cpu_only_partitions(monkeypatch):
+    limits = {'available': False, 'partitions': {}}
+    validate_resources(limits, partition='cpu', slices=0, minutes=5)
+    with pytest.raises(ValueError, match='GPU slices'):
+        validate_resources(limits, partition='interactive', slices=0, minutes=5)
+    monkeypatch.setenv('JWST_CPU_ONLY_PARTITIONS', 'interactive')
+    validate_resources(limits, partition='interactive', slices=0, minutes=5)
+
+
+def test_coordinator_lane_follows_environment(tmp_path, monkeypatch):
+    calls = []
+    jobs = SlurmJobs(tmp_path, tmp_path,
+                     execute=lambda command, **kwargs: calls.append(command) or SimpleNamespace(stdout='123'))
+    monkeypatch.setattr(jobs, 'needs_plan', lambda: True)
+    monkeypatch.setattr(jobs, 'validate_request', lambda *args: None)
+    monkeypatch.setattr(jobs, 'limits', lambda: {'available': True, 'partitions': {
+        'cpu': {'enabled': True, 'max_wall_minutes': 1440}, 'interactive': {'enabled': True, 'max_wall_minutes': 480}}})
+    monkeypatch.setenv('JWST_BC_COORDINATOR_PARTITION', 'interactive')
+    monkeypatch.setenv('JWST_CPU_ONLY_PARTITIONS', 'interactive')
+    jobs.submit_gpu(['sbatch', '--partition=batch'], env={}, record={}, log_path=tmp_path / 'worker.log',
+                    slices=4, minutes=20, preparation={'kind': 'flight'})
+    assert '--partition=interactive' in calls[0] and '--time=80' in calls[0]
+    assert '--signal=B:USR1@60' in calls[0] and not any(value.startswith('--gres') for value in calls[0])
+
+
+def test_stage_jobs_follow_lane_environment_and_cap(tmp_path, monkeypatch):
+    from launchers import run_gpu_task as launcher
+    task = tmp_path / 'task'
+    gpu = task / 'gpu'
+    gpu.mkdir(parents=True)
+    atomic_json(task / 'request.json', {'stages': ['train'], 'settings': {'wall_time_override': False},
+                                      'inputs': {}, 'time_budget': {'wall_minutes': 100}})
+    atomic_json(gpu / 'request.json', {'kind': 'learning', 'root': str(tmp_path), 'project': str(tmp_path),
+        'slices': 4, 'minutes': 100, 'request_path': str(task / 'request.json')})
+    commands = []
+
+    class Scheduler:
+        def __init__(self, root, project):
+            self.project = Path(project)
+        def job_command(self, name, **kwargs):
+            commands.append(kwargs)
+            return [name, *map(str, kwargs['arguments'])]
+        def submit_recorded(self, command, environment, receipt):
+            atomic_json(Path(command[-1]).parent / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 2})
+            atomic_json(task / 'progress.json', {'state': 'completed', 'completed_stages': ['train'],
+                'artifacts': {'model': {'path': 'train'}}, 'stage_artifacts': {'train': {'model': {'path': 'train'}}}})
+            return '1'
+        def query_job(self, job_id):
+            return 'COMPLETED'
+
+    monkeypatch.setattr(launcher, 'SlurmJobs', Scheduler)
+    monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda stages, **kwargs: {'test_only': True})
+    monkeypatch.setattr(launcher, 'describe_workload', lambda request, *, stage, inputs: {})
+    monkeypatch.setattr(launcher.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(launcher, 'prepare_plan', lambda *args, **kwargs:
+                        {'expected_seconds': 36000, 'workers': 1, 'comment': 'fixture', 'path': 'fixture'})
+    monkeypatch.setenv('JWST_BC_STAGE_PARTITION', 'interactive')
+    monkeypatch.setenv('JWST_BC_STAGE_MAX_MINUTES', '180')
+    launcher.coordinate(gpu / 'request.json')
+    assert commands[0]['partition'] == 'interactive' and commands[0]['minutes'] == 180
+    assert read_json(task / 'gpu_stage_request.json')['time_budget']['wall_minutes'] == 180
