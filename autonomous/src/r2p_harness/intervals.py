@@ -1,4 +1,4 @@
-"""We compute paired, mission-level confidence intervals for a collected R2P attempt: the path-traced minus rasterized gap of every episode metric and, for a gated attempt, of the gate's dwell fraction and override steps, exact upper bounds for safety events, and pair-clustered intervals for perception agreement; a percentile interval whose endpoint the number of pairs fixes by construction is flagged."""
+"""We compute paired, mission-level confidence intervals for a collected R2P attempt: the path-traced minus rasterized gap of every episode metric, the primary time to the coverage target censored at the planned mission end in an arm that never reached it, and, for a gated attempt, of the gate's dwell fraction and override steps, exact upper bounds for safety events, and pair-clustered intervals for perception agreement; a percentile interval whose endpoint the number of pairs fixes by construction is flagged."""
 
 from __future__ import annotations
 
@@ -25,17 +25,20 @@ ARM_A, ARM_B = "rasterized", "path_traced"
 # the modes whose two arms fly their own trajectory, so a pair's gap is a mission-level difference; replay rows copy one arm
 PAIRED_MODES = ("closed_loop_null", "closed_loop")
 # episode_records columns by family, schema identifiers of README section 7; the primary outcome is fixed before any result is read
-PRIMARY = ("final_coverage",)
-SECONDARY = ("unique_coverage_fraction", "mirror_coverage_fraction", "sunshield_coverage_fraction", "time_to_coverage_target_s",
+PRIMARY = ("time_to_coverage_target_s",)
+SECONDARY = ("unique_coverage_fraction", "final_coverage", "mirror_coverage_fraction", "sunshield_coverage_fraction",
              "standoff_mae_m", "standoff_max_error_m", "p95_pointing_error_deg", "camera_aligned_fraction", "max_speed_mps",
              "max_angular_speed_radps", "path_length_m", "translation_effort_ns", "attitude_effort_nms", "min_range_m")
+# metrics whose missing value means the target was never reached in the mission: censored at the arm's planned mission end, never left out
+CENSORED = ("time_to_coverage_target_s",)
 EVENTS = ("keepout_violation_count", "corridor_violation_count", "velocity_violation_count", "angular_velocity_violation_count",
           "outside_range_count", "collision_count", "abort_failed_count", "return_failed_count")
 EVENT_FLAGS = ("safety_failed",)
 # a gated attempt's direct outcome per mission and arm, counted from its gate ledgers as gate-report dwell_rates counts them
 GATE_METRICS = ("inspect_dwell_fraction", "override_steps")
 INTERVAL_COLUMNS = ("source", "metric", "family", "unit", "n_pairs", "arm_a_mean", "arm_b_mean", "estimate", "ci_low", "ci_high",
-                    "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate")
+                    "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate",
+                    "censored_a", "censored_b")
 EXCLUSION_COLUMNS = ("pair_id", "reason")
 _TRUE = {"true", "1", "True"}
 # bisection steps for the exact binomial bound: 2^-60 is far below any reported digit
@@ -148,8 +151,84 @@ def mission_rows(root: Path) -> tuple[dict, list[dict]]:
     return complete, exclusions
 
 
-def gap_rows(missions: dict, conf: dict) -> list[dict]:
-    """We build one interval row per episode metric: the path-traced minus rasterized gap for continuous metrics, event counts and exact rate bounds for safety events."""
+def planned_end(max_steps: float, duration_s: float, steps: float) -> float:
+    """We return a mission arm's planned end in seconds, MAX_STEPS control steps at the arm's own control step DURATION_S / STEPS (the base sums one constant dt_s per step), so an arm that flew all its steps ends at its own duration_s; NaN when a value is unreadable or not positive."""
+    if not all(math.isfinite(value) and value > 0 for value in (max_steps, duration_s, steps)):
+        return math.nan
+    return duration_s * (max_steps / steps)
+
+
+def mission_ends(root: Path, missions: dict) -> dict:
+    """We return {(pair_id, episode_id, arm): planned end in seconds} for every paired mission arm, its max_steps read from the arm's pair_manifest row."""
+    planned = {(row["pair_id"], row["arm"]): _float(row.get("max_steps"))
+               for row in csv.DictReader(open(root / EXPORTS_DIR / MANIFEST_FILE, newline="", encoding="utf-8")) if row["mode"] in PAIRED_MODES}
+    ends = {(*key, arm): planned_end(planned.get((key[0], arm), math.nan), _float(row.get("duration_s")), _float(row.get("steps")))
+            for key, arms in missions.items() for arm, row in arms.items()}
+    known = [value for value in ends.values() if math.isfinite(value)]
+    print(f"intervals planned ends attempt={root} arms={len(ends)} unreadable={len(ends) - len(known)} max_steps={sorted({v for v in planned.values() if math.isfinite(v)})} "
+          f"planned_end_s_min={min(known, default=None)} planned_end_s_max={max(known, default=None)}", flush=True)
+    return ends
+
+
+def censoring_record(missions: dict, ends: dict, rows: list[dict]) -> dict:
+    """We record for intervals.json, per censored metric, its row's censored counts and every paired mission arm with a missing value: its planned end, steps, duration, termination reason, whether it was censored and whether its pair entered the interval."""
+    keys = sorted(missions)
+    record = {}
+    for metric in CENSORED:
+        row = next((item for item in rows if item["metric"] == metric and item["source"] == "episode_records"), {})
+        entry = {"rule": "a missing value (target never reached) is censored at the arm's planned mission end, never left out",
+                 "planned_end": "pair_manifest max_steps control steps at the arm's own control step, episode_records duration_s / steps",
+                 "n_pairs": row.get("n_pairs"), "censored_a": row.get("censored_a"), "censored_b": row.get("censored_b"), "missing_arms": []}
+        if keys and metric in missions[keys[0]][ARM_A]:
+            arms = _censored_arms(missions, keys, ends, metric)
+            entered = np.isfinite(arms[ARM_A][0]) & np.isfinite(arms[ARM_B][0])
+            for index, key in enumerate(keys):
+                for arm in (ARM_A, ARM_B):
+                    source = missions[key][arm]
+                    if not math.isfinite(_float(source[metric])):
+                        end = ends.get((*key, arm), math.nan)
+                        entry["missing_arms"].append({"pair_id": key[0], "episode_id": key[1], "arm": arm, "censored": bool(arms[arm][1][index]),
+                                                      "planned_end_s": end if math.isfinite(end) else None, "steps": source.get("steps"),
+                                                      "duration_s": source.get("duration_s"), "termination_reason": source.get("termination_reason"),
+                                                      "pair_in_interval": bool(entered[index])})
+        record[metric] = entry
+    return record
+
+
+def censor(values, ends) -> tuple[np.ndarray, np.ndarray]:
+    """We replace each missing value by its arm's planned mission end where that end is known and return the values with the mask of the arms so censored."""
+    values, ends = np.asarray(values, dtype=np.float64), np.asarray(ends, dtype=np.float64)
+    censored = ~np.isfinite(values) & np.isfinite(ends)
+    return np.where(censored, ends, values), censored
+
+
+def _censored_arms(missions: dict, keys: list, ends: dict, metric: str) -> dict:
+    """We return, per arm, the values of METRIC over KEYS with every missing value censored at the arm's planned end, and the censored mask."""
+    return {arm: censor([_float(missions[key][arm][metric]) for key in keys], [ends.get((*key, arm), math.nan) for key in keys]) for arm in (ARM_A, ARM_B)}
+
+
+def _censored_row(row: dict, arms: dict) -> dict:
+    """We add to a censored metric's paired row the arms censored per arm among the pairs that entered it and, when any was, a note that the estimate is then a bound and in which direction."""
+    (a, mask_a), (b, mask_b) = arms[ARM_A], arms[ARM_B]
+    finite = np.isfinite(a) & np.isfinite(b)
+    count_a, count_b = int((mask_a & finite).sum()), int((mask_b & finite).sum())
+    row = {**row, "censored_a": count_a, "censored_b": count_b}
+    if not count_a and not count_b:
+        return row
+    used = sorted({float(value) for value in np.concatenate([a[mask_a & finite], b[mask_b & finite]])})
+    if count_a and count_b:
+        direction = "in no fixed direction, since censored path_traced arms pull it down and censored rasterized arms pull it up"
+    elif count_b:
+        direction = "from below, since a censored path_traced time is at most its true time"
+    else:
+        direction = "from above, since a censored rasterized time is at most its true time"
+    note = (f"{count_a} {ARM_A} and {count_b} {ARM_B} arms of {int(finite.sum())} pairs never reached the coverage target and are censored at the planned mission end "
+            f"({', '.join(f'{value:.9g}' for value in used)} s): the estimate is exact for the time restricted to that end and only a bound on the unrestricted difference, {direction}")
+    return {**row, "note": "; ".join(part for part in (note, row.get("note")) if part)}
+
+
+def gap_rows(missions: dict, conf: dict, ends: dict) -> list[dict]:
+    """We build one interval row per episode metric: the path-traced minus rasterized gap for continuous metrics, a CENSORED metric's missing value taken as the arm's planned end from ENDS and counted per arm, event counts and exact rate bounds for safety events."""
     rows = []
     keys = sorted(missions)
     columns = set(missions[keys[0]][ARM_A]) if keys else set()
@@ -159,9 +238,14 @@ def gap_rows(missions: dict, conf: dict) -> list[dict]:
             if metric not in columns:
                 rows.append({**common, "metric": metric, "family": family, "n_pairs": 0, "note": "column absent from episode_records"})
                 continue
+            row = {**common, "metric": metric, "family": family, "unit": "pair difference path_traced - rasterized"}
+            if metric in CENSORED:
+                arms = _censored_arms(missions, keys, ends, metric)
+                rows.append(_censored_row(_paired_row(row, arms[ARM_A][0], arms[ARM_B][0], conf, len(keys)), arms))
+                continue
             a = np.array([_float(missions[key][ARM_A][metric]) for key in keys])
             b = np.array([_float(missions[key][ARM_B][metric]) for key in keys])
-            rows.append(_paired_row({**common, "metric": metric, "family": family, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)))
+            rows.append(_paired_row(row, a, b, conf, len(keys)))
     for metric in (*EVENTS, *EVENT_FLAGS):
         if metric not in columns:
             rows.append({**common, "metric": metric, "family": "safety", "n_pairs": 0, "note": "column absent from episode_records"})
@@ -253,8 +337,10 @@ def run(root: Path) -> Path:
     conf = settings()
     print(f"intervals start attempt={root} resamples={conf['resamples']} level={conf['level']} seed={conf['seed']} perception_model={conf['perception_model']}", flush=True)
     missions, exclusions = mission_rows(root)
+    ends = mission_ends(root, missions)
     gated, ledgers, gate_settings = gate_rows(root, missions, conf)
-    rows = gap_rows(missions, conf) + gated + perception_rows(root, conf)
+    rows = gap_rows(missions, conf, ends) + gated + perception_rows(root, conf)
+    censoring = censoring_record(missions, ends, rows)
     # beside perception/, outside the validated export, so the export manifest and its checks are unchanged
     folder = root / INTERVALS_DIR
     export.write_csv(folder / "intervals.csv", rows, INTERVAL_COLUMNS)
@@ -265,11 +351,16 @@ def run(root: Path) -> Path:
         # the plan names the pairs and arms whose ledgers are read, and step_records gives the phase of each capture
         inputs += [root / EXPORTS_DIR / STEP_RECORDS_FILE, root / PLAN_FILE]
     sidecar = {"attempt": root.as_posix(), "settings": conf, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
-               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers, "gate_settings": gate_settings}
+               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers, "gate_settings": gate_settings,
+               "primary": PRIMARY[0], "censoring": censoring}
     export.atomic_write_json(folder / "intervals.json", sidecar)
     for row in rows:
         if row.get("percentile_degenerate"):
             print(f"intervals note metric={row['metric']} n_pairs={row['n_pairs']} percentile interval degenerate: {row['note']}", flush=True)
+    for metric, entry in censoring.items():
+        print(f"intervals censored metric={metric} censored_a={entry['censored_a']} censored_b={entry['censored_b']} n_pairs={entry['n_pairs']} missing_arms={len(entry['missing_arms'])} "
+              f"left_out={sum(not arm['censored'] for arm in entry['missing_arms'])}", flush=True)
     primary = next((row for row in rows if row["metric"] == PRIMARY[0]), {})
-    print(f"intervals done attempt={root} rows={len(rows)} exclusions={len(exclusions)} primary={PRIMARY[0]} estimate={primary.get('estimate')} ci=[{primary.get('ci_low')}, {primary.get('ci_high')}] n_pairs={primary.get('n_pairs')} folder={folder}", flush=True)
+    print(f"intervals done attempt={root} rows={len(rows)} exclusions={len(exclusions)} primary={PRIMARY[0]} estimate={primary.get('estimate')} ci=[{primary.get('ci_low')}, {primary.get('ci_high')}] "
+          f"n_pairs={primary.get('n_pairs')} censored_a={primary.get('censored_a')} censored_b={primary.get('censored_b')} folder={folder}", flush=True)
     return folder

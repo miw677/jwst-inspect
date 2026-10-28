@@ -88,6 +88,13 @@ def test_a_real_attempt_pairs_its_arms_and_excludes_an_unaccepted_pair(tmp_path,
     folder = intervals.run(attempt)
     rows = {row["metric"]: row for row in csv.DictReader(open(folder / "intervals.csv"))}
     assert rows["final_coverage"]["n_pairs"] == "3" and float(rows["final_coverage"]["estimate"]) == 0.0
+    # no arm reached the target in 2400 steps: all six are censored at their own 2400-step duration_s, so the three pairs enter with gap 0
+    primary = rows["time_to_coverage_target_s"]
+    assert primary["family"] == "primary" and primary["n_pairs"] == "3" and float(primary["estimate"]) == 0.0
+    assert (primary["censored_a"], primary["censored_b"]) == ("3", "3") and "never reached the coverage target" in primary["note"]
+    episodes = list(csv.DictReader(open(attempt / "exports" / intervals.EPISODES_FILE, newline="")))
+    durations = {float(row["duration_s"]) for row in episodes if row["mode"] in intervals.PAIRED_MODES}
+    assert len(durations) == 1 and float(primary["arm_a_mean"]) == pytest.approx(durations.pop(), rel=1e-12) == float(primary["arm_b_mean"])
     # three equal gaps: both ends are the one pair value by construction, and an ungated attempt has no gate rows
     assert rows["final_coverage"]["percentile_degenerate"] == "true" and "ci_low is the minimum pair value" in rows["final_coverage"]["note"]
     sidecar = json.loads((folder / "intervals.json").read_text())
@@ -108,6 +115,131 @@ def test_a_real_attempt_pairs_its_arms_and_excludes_an_unaccepted_pair(tmp_path,
     excluded = list(csv.DictReader(open(folder / "exclusions.csv")))
     assert [row["pair_id"] for row in excluded] == [victim]
     assert next(row for row in csv.DictReader(open(folder / "intervals.csv")) if row["metric"] == "final_coverage")["n_pairs"] == "2"
+
+
+TIME = "time_to_coverage_target_s"
+# the columns written before the censored counts were appended (992b6f6); a consumer reading by position keeps them
+COLUMNS_BEFORE_CENSORING = ("source", "metric", "family", "unit", "n_pairs", "arm_a_mean", "arm_b_mean", "estimate", "ci_low", "ci_high",
+                            "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate")
+
+
+def _write_attempt(root: Path, arms: dict, max_steps: int = 8000) -> Path:
+    # one closed-loop pair per key of ARMS {pair_id: {arm: (time, steps, duration_s, termination_reason)}}, both arms accepted, NaN written as the base writes it
+    exports = root / "exports"
+    exports.mkdir(parents=True)
+    with open(exports / intervals.MANIFEST_FILE, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "accepted", "max_steps"])
+        writer.writeheader()
+        writer.writerows({"pair_id": pair, "arm": arm, "mode": "closed_loop", "accepted": "true", "max_steps": max_steps} for pair in arms for arm in arms[pair])
+    with open(exports / intervals.EPISODES_FILE, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "episode_id", "steps", "duration_s", "termination_reason", TIME, "final_coverage", "unique_coverage_fraction"])
+        writer.writeheader()
+        for pair, by_arm in arms.items():
+            for arm, (time, steps, duration, reason) in by_arm.items():
+                writer.writerow({"pair_id": pair, "arm": arm, "mode": "closed_loop", "episode_id": "1", "steps": steps, "duration_s": duration,
+                                 "termination_reason": reason, TIME: time, "final_coverage": 0.9, "unique_coverage_fraction": 0.9})
+    return root
+
+
+def _run(root: Path, monkeypatch) -> tuple[dict, dict]:
+    for name in ("R2P_BOOTSTRAP_N", "R2P_BOOTSTRAP_LEVEL", "R2P_BOOTSTRAP_SEED"):
+        monkeypatch.delenv(name, raising=False)
+    folder = intervals.run(root)
+    rows = {row["metric"]: row for row in csv.DictReader(open(folder / "intervals.csv", newline=""))}
+    return rows, json.loads((folder / "intervals.json").read_text())
+
+
+def test_a_censored_arm_enters_at_its_planned_mission_end(tmp_path, monkeypatch, capsys):
+    # p2's path_traced arm timed out at 800 s and p3's rasterized arm ended at step 4000 without the target: both are censored at 8000 control steps (800 s), not at their own end, and their pairs enter
+    root = _write_attempt(tmp_path, {
+        "p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": ("nan", 8000, 800.0, "timeout")},
+        "p3": {"rasterized": ("nan", 4000, 400.0, "keepout_violation"), "path_traced": (650.0, 8000, 800.0, "timeout")},
+        "p4": {"rasterized": (700.0, 8000, 800.0, "timeout"), "path_traced": (690.0, 8000, 800.0, "timeout")}})
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert row["family"] == "primary" and row["n_pairs"] == "4" and (row["censored_a"], row["censored_b"]) == ("1", "1")
+    assert float(row["arm_a_mean"]) == (600.0 + 600.0 + 800.0 + 700.0) / 4 and float(row["arm_b_mean"]) == (620.0 + 800.0 + 650.0 + 690.0) / 4
+    assert math.isclose(float(row["estimate"]), (20.0 + 200.0 - 150.0 - 10.0) / 4)
+    assert float(row["ci_low"]) <= float(row["estimate"]) <= float(row["ci_high"])
+    assert row["note"].startswith("1 rasterized and 1 path_traced arms of 4 pairs never reached the coverage target and are censored at the planned mission end (800 s)") and "no fixed direction" in row["note"]
+    entry = sidecar["censoring"][TIME]
+    assert sidecar["primary"] == TIME and (entry["censored_a"], entry["censored_b"], entry["n_pairs"]) == (1, 1, 4)
+    assert [(arm["pair_id"], arm["arm"], arm["planned_end_s"], arm["termination_reason"], arm["censored"], arm["pair_in_interval"]) for arm in entry["missing_arms"]] == [
+        ("p2", "path_traced", 800.0, "timeout", True, True), ("p3", "rasterized", 800.0, "keepout_violation", True, True)]
+    printed = capsys.readouterr().out
+    assert f"primary={TIME} " in printed and "censored_a=1 censored_b=1 folder=" in printed and f"intervals censored metric={TIME} censored_a=1 censored_b=1 n_pairs=4 missing_arms=2 left_out=0" in printed
+    # censoring touches the time only: final_coverage has no censored counts
+    assert rows["final_coverage"]["censored_a"] == rows["final_coverage"]["censored_b"] == ""
+
+
+def test_censoring_in_one_arm_only_bounds_the_estimate_in_one_direction(tmp_path, monkeypatch):
+    # censored path_traced arms read at most their true time, so the gap is a lower bound; censored rasterized arms make it an upper bound
+    for censored_arm, word in (("path_traced", "from below"), ("rasterized", "from above")):
+        arms = {f"p{i}": {"rasterized": (600.0 + i, 8000, 800.0, "timeout"), "path_traced": (610.0 + i, 8000, 800.0, "timeout")} for i in range(3)}
+        arms["p0"][censored_arm] = ("nan", 8000, 800.0, "timeout")
+        rows, _sidecar = _run(_write_attempt(tmp_path / censored_arm, arms), monkeypatch)
+        assert word in rows[TIME]["note"] and rows[TIME]["n_pairs"] == "3"
+
+
+def test_both_arms_censored_give_a_zero_difference(tmp_path, monkeypatch):
+    # neither arm reached the target in any pair: every arm is censored at the same 2400-step end, every gap is exactly 0, and so are the estimate and interval
+    duration = 240.0000035762787
+    root = _write_attempt(tmp_path, {f"p{i}": {arm: ("nan", 2400, duration, "timeout") for arm in ("rasterized", "path_traced")} for i in range(5)}, max_steps=2400)
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert (float(row["estimate"]), float(row["ci_low"]), float(row["ci_high"])) == (0.0, 0.0, 0.0) and float(row["arm_a_mean"]) == float(row["arm_b_mean"]) == pytest.approx(duration, rel=1e-12)
+    assert row["n_pairs"] == "5" and (row["censored_a"], row["censored_b"]) == ("5", "5") and row["percentile_degenerate"] == "true"
+    assert len(sidecar["censoring"][TIME]["missing_arms"]) == 10 and all(arm["censored"] for arm in sidecar["censoring"][TIME]["missing_arms"])
+
+
+def test_without_censoring_the_time_row_is_the_uncensored_paired_row(tmp_path, monkeypatch):
+    # every arm reached the target: the row equals what the paired bootstrap gives with no censoring, and the counts read 0
+    times = {"p1": (600.0, 640.0), "p2": (610.0, 605.0), "p3": (700.0, 720.0), "p4": (650.0, 660.0), "p5": (590.0, 600.0)}
+    root = _write_attempt(tmp_path, {pair: {"rasterized": (a, 8000, 800.0, "timeout"), "path_traced": (b, 8000, 800.0, "timeout")} for pair, (a, b) in times.items()})
+    rows, sidecar = _run(root, monkeypatch)
+    conf = intervals.settings()
+    a = np.array([times[pair][0] for pair in sorted(times)])
+    b = np.array([times[pair][1] for pair in sorted(times)])
+    expected = intervals._paired_row({}, a, b, conf, len(times))
+    row = rows[TIME]
+    assert (row["censored_a"], row["censored_b"]) == ("0", "0") and row["note"] == expected["note"] and row["n_pairs"] == str(expected["n_pairs"])
+    for name in ("arm_a_mean", "arm_b_mean", "estimate", "ci_low", "ci_high"):
+        assert float(row[name]) == expected[name], name
+    assert sidecar["censoring"][TIME]["missing_arms"] == []
+
+
+def test_a_missing_time_without_a_planned_end_is_left_out_as_before(tmp_path, monkeypatch):
+    # an arm whose steps read 0 has no control step, so its end is unknown: the pair is left out and named in the note and the sidecar, never given a guessed end
+    root = _write_attempt(tmp_path, {
+        "p1": {"rasterized": ("nan", 0, 0.0, "running"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (640.0, 8000, 800.0, "timeout")},
+        "p3": {"rasterized": (610.0, 8000, 800.0, "timeout"), "path_traced": (630.0, 8000, 800.0, "timeout")}})
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "2" and (row["censored_a"], row["censored_b"]) == ("0", "0") and row["note"].startswith("1 pairs non-finite and left out")
+    assert sidecar["censoring"][TIME]["missing_arms"] == [{"pair_id": "p1", "episode_id": "1", "arm": "rasterized", "censored": False, "planned_end_s": None,
+                                                         "steps": "0", "duration_s": "0.0", "termination_reason": "running", "pair_in_interval": False}]
+    assert math.isnan(intervals.planned_end(8000, 0.0, 0)) and intervals.planned_end(8000, 46.70000069588423, 467) == pytest.approx(800.000011920929, rel=1e-15)
+
+
+def test_the_primary_outcome_is_the_censored_coverage_time():
+    # D-jwei-038 as amended: the time to the coverage target is primary and censored, unique coverage the first secondary, final coverage a secondary, and the metric set is unchanged
+    assert intervals.PRIMARY == (TIME,) and intervals.CENSORED == (TIME,)
+    assert intervals.SECONDARY[0] == "unique_coverage_fraction" and "final_coverage" in intervals.SECONDARY and TIME not in intervals.SECONDARY
+    assert set(intervals.PRIMARY + intervals.SECONDARY) == {"final_coverage", "unique_coverage_fraction", "mirror_coverage_fraction", "sunshield_coverage_fraction", TIME,
+                                                           "standoff_mae_m", "standoff_max_error_m", "p95_pointing_error_deg", "camera_aligned_fraction", "max_speed_mps",
+                                                           "max_angular_speed_radps", "path_length_m", "translation_effort_ns", "attitude_effort_nms", "min_range_m"}
+
+
+def test_the_censored_counts_are_appended_after_every_earlier_column(tmp_path, monkeypatch):
+    # new columns go at the end, as percentile_degenerate did, so every earlier column keeps its position; the written header is the column tuple
+    assert intervals.INTERVAL_COLUMNS[:len(COLUMNS_BEFORE_CENSORING)] == COLUMNS_BEFORE_CENSORING
+    assert intervals.INTERVAL_COLUMNS[len(COLUMNS_BEFORE_CENSORING):] == ("censored_a", "censored_b")
+    root = _write_attempt(tmp_path, {f"p{i}": {"rasterized": (600.0 + i, 8000, 800.0, "timeout"), "path_traced": (610.0, 8000, 800.0, "timeout")} for i in range(2)})
+    _run(root, monkeypatch)
+    with open(root / "intervals" / "intervals.csv", newline="") as fh:
+        assert tuple(next(csv.reader(fh))) == intervals.INTERVAL_COLUMNS
 
 
 def test_cli_registers_the_intervals_command():
