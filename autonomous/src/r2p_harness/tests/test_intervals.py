@@ -230,7 +230,137 @@ def test_an_arm_the_base_ended_early_leaves_its_pair_out_and_is_reported_beside_
     (receipt_root / "arm_receipt.json").write_text(json.dumps(receipt))
     rows, sidecar = _run(tmp_path, monkeypatch)
     assert rows[TIME]["n_pairs"] == "3" and (rows[TIME]["ended_early_a"], rows[TIME]["ended_early_b"]) == ("0", "0") and sidecar["censoring"][TIME]["ended_early"] == []
-    assert [item["reason"] for item in csv.DictReader(open(tmp_path / "intervals" / "exclusions.csv", newline=""))] == ["arms accepted {'path_traced': True, 'rasterized': False}"]
+    assert [item["reason"] for item in csv.DictReader(open(tmp_path / "intervals" / "exclusions.csv", newline=""))] == [
+        "arms accepted {'path_traced': True, 'rasterized': False}; rasterized unaccepted, not ended early by the base, because its flight did not complete (status_state running): "
+        "status_state running, saved_rows 3000 of 8000, termination_reason running"]
+    assert [(arm["pair_id"], arm["arm"], arm["cause"]) for arm in sidecar["censoring"][TIME]["unaccepted_other"]] == [("p3", intervals.ARM_A, "its flight did not complete (status_state running)")]
+
+
+def _plan_receipts(root: Path, pairs_ids, receipts: dict, attempt_root: Path | None = None) -> dict:
+    # a plan naming every arm root under ATTEMPT_ROOT (default ROOT) with its run_id, and one arm_receipt.json per RECEIPTS {(pair_id, arm): receipt}; returns the arm roots under ROOT
+    origin = attempt_root or root
+    plan = {"pairs": [{"pair_id": pair, "arms": [{"arm": arm, "run_id": f"{pair}_{arm}", "arm_root": (origin / "pairs" / pair / arm).as_posix()} for arm in (intervals.ARM_A, intervals.ARM_B)]} for pair in pairs_ids]}
+    if attempt_root is not None:
+        plan["attempt_root"] = attempt_root.as_posix()
+    (root / "plan.json").write_text(json.dumps(plan))
+    for (pair, arm), receipt in receipts.items():
+        (root / "pairs" / pair / arm).mkdir(parents=True, exist_ok=True)
+        (root / "pairs" / pair / arm / "arm_receipt.json").write_text(json.dumps(receipt))
+    return {(pair, arm): root / "pairs" / pair / arm for pair in pairs_ids for arm in (intervals.ARM_A, intervals.ARM_B)}
+
+
+def _receipt(reason, state="completed", saved=None):
+    # an arm receipt as verify_arm writes it: one episode's termination and the counts it read
+    return {"accepted": False, "reasons": ["rejected in this test"], "counts": {"status_state": state, "saved_rows": saved},
+            "conditions": {"episode_termination": [{"episode_id": "1", "episode_status": "completed" if state == "completed" else state, "termination_reason": reason}]}}
+
+
+def _manifest_rows(root: Path, rows) -> None:
+    # append unaccepted pair_manifest rows (pair_id, arm, status_state, saved_rows) of one-episode 8000-step closed-loop arms
+    with open(root / "exports" / intervals.MANIFEST_FILE, "a", newline="") as fh:
+        csv.writer(fh).writerows([pair, arm, "closed_loop", "false", 1, 8000, state, saved] for pair, arm, state, saved in rows)
+
+
+def test_only_a_short_completed_flight_with_a_base_termination_is_ended_early(tmp_path, monkeypatch):
+    # an operator-guarded arm that flew past its planned end (689 of 600 saved rows under recovery_failed in the real guard attempt), a base runtime crash (failed, error)
+    # and a stop the recorder wrote (manual_stop) are unaccepted for other reasons: their pairs are left out, but none is counted or noted as ended early by the base
+    root = _write_attempt(tmp_path, {
+        "p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"path_traced": (640.0, 8000, 800.0, "timeout")},
+        "p3": {"path_traced": (650.0, 8000, 800.0, "timeout")},
+        "p4": {"rasterized": (700.0, 8000, 800.0, "timeout")},
+        "p5": {"rasterized": (710.0, 8000, 800.0, "timeout"), "path_traced": (705.0, 8000, 800.0, "timeout")}})
+    _plan_receipts(tmp_path, ("p1", "p2", "p3", "p4", "p5"), {
+        ("p2", intervals.ARM_A): _receipt("recovery_failed", saved=8689),
+        ("p3", intervals.ARM_A): _receipt("manual_stop", saved=5000),
+        ("p4", intervals.ARM_B): _receipt("error", state="failed", saved=3123)})
+    monkeypatch.setattr(intervals, "gate_mission_values", lambda root: None)
+    _manifest_rows(tmp_path, [("p2", intervals.ARM_A, "completed", 8689), ("p3", intervals.ARM_A, "completed", 5000), ("p4", intervals.ARM_B, "failed", 3123)])
+    rows, sidecar = _run(tmp_path, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "2" and (row["ended_early_a"], row["ended_early_b"]) == ("0", "0") and "ended by the base" not in row["note"]
+    entry = sidecar["censoring"][TIME]
+    assert entry["ended_early"] == [] and (entry["ended_early_a"], entry["ended_early_b"]) == (0, 0)
+    assert [(arm["pair_id"], arm["arm"], arm["cause"], arm["flight"]) for arm in entry["unaccepted_other"]] == [
+        ("p2", intervals.ARM_A, "it saved no fewer rows than its planned end", "live"),
+        ("p3", intervals.ARM_A, "no termination_reason of a base termination", "live"),
+        ("p4", intervals.ARM_B, "its flight did not complete (status_state failed)", "live")]
+    reasons = {item["pair_id"]: item["reason"] for item in csv.DictReader(open(tmp_path / "intervals" / "exclusions.csv", newline=""))}
+    assert reasons["p2"].endswith("rasterized unaccepted, not ended early by the base, because it saved no fewer rows than its planned end: status_state completed, saved_rows 8689 of 8000, termination_reason recovery_failed")
+    assert reasons["p4"].endswith("path_traced unaccepted, not ended early by the base, because its flight did not complete (status_state failed): status_state failed, saved_rows 3123 of 8000, termination_reason error")
+    assert all("ended early by the base:" not in reason for reason in reasons.values())
+    # a short completed flight with a base termination is ended early; without its receipt's termination it is not claimed
+    assert intervals.ended_early_cause("completed", 4000.0, 8000.0, ["propellant_reserve"]) == "" and intervals.ended_early_cause("completed", 4000.0, 8000.0, None).startswith("no arm receipt")
+    assert set(intervals.BASE_END_REASONS) == {"keepout_violation", "outside_max_range", "collision", "invalid_state", "recovery_failed", "propellant_reserve"}
+
+
+def test_an_early_end_that_leaves_no_pair_is_still_reported_beside_the_primary(tmp_path, monkeypatch, capsys):
+    # the one pair loses its rasterized arm to a keep-out end: no pair is left, yet every metric the table carries gets its row, and the primary row counts and notes the early end
+    root = _write_attempt(tmp_path, {"p1": {"path_traced": (650.0, 8000, 800.0, "timeout")}})
+    _plan_receipts(tmp_path, ("p1",), {("p1", intervals.ARM_A): _receipt("keepout_violation", saved=4000)})
+    monkeypatch.setattr(intervals, "gate_mission_values", lambda root: None)
+    _manifest_rows(tmp_path, [("p1", intervals.ARM_A, "completed", 4000)])
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "0" and row["estimate"] == "" and (row["ended_early_a"], row["ended_early_b"]) == ("1", "0") and (row["censored_a"], row["censored_b"]) == ("0", "0")
+    assert "1 rasterized and 0 path_traced arms were ended by the base before the planned mission end (termination_reason keepout_violation)" in row["note"]
+    assert "no pair with both arms accepted in a paired mode" in row["note"] and "column absent" not in row["note"]
+    assert rows["final_coverage"]["note"].startswith("no pair with both arms accepted") and rows["mirror_coverage_fraction"]["note"] == "column absent from episode_records"
+    entry = sidecar["censoring"][TIME]
+    assert (entry["n_pairs"], entry["ended_early_a"], entry["ended_early_b"]) == (0, 1, 0) and len(entry["ended_early"]) == 1
+    assert "ended_early_a=1 ended_early_b=0 folder=" in capsys.readouterr().out
+
+
+def test_early_ends_are_read_from_the_analysed_copy_and_from_an_earlier_flight(tmp_path, monkeypatch, capsys):
+    # a copied attempt reads its own receipts, re-rooted from the plan's attempt_root, never the original's; when the last re-flight was cut (an abandoned receipt with no
+    # termination), the newest retired flight that recorded one is judged, with its own state and rows; an arm root outside the attempt is never read
+    original = tmp_path / "original"
+    _write_attempt(original, {
+        "p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"path_traced": (640.0, 8000, 800.0, "timeout")},
+        "p3": {"rasterized": (700.0, 8000, 800.0, "timeout"), "path_traced": (690.0, 8000, 800.0, "timeout")}})
+    _plan_receipts(original, ("p1", "p2", "p3"), {("p2", intervals.ARM_A): _receipt("collision", saved=2500)}, attempt_root=original)
+    _manifest_rows(original, [("p2", intervals.ARM_A, "completed", 2500)])
+    copy = tmp_path / "records_copy"
+    shutil.copytree(original, copy)
+    shutil.rmtree(original)
+    monkeypatch.setattr(intervals, "gate_mission_values", lambda root: None)
+    rows, sidecar = _run(copy, monkeypatch)
+    arm = sidecar["censoring"][TIME]["ended_early"][0]
+    assert (arm["pair_id"], arm["flight"], arm["receipt"], arm["termination_reasons"]) == ("p2", "live", "pairs/p2/rasterized/arm_receipt.json", ["collision"])
+    assert arm["receipt_sha256"] == hashlib.sha256((copy / "pairs" / "p2" / "rasterized" / "arm_receipt.json").read_bytes()).hexdigest()
+    # cli run retired that flight, flew the arm again and the re-flight was cut: its receipt is abandoned and pair_manifest shows the cut flight
+    retired = copy / "retired_arms"
+    for batch, reason in (("20261028T010000Z_job11", "outside_max_range"), ("20261028T020000Z_job12", "collision")):
+        (retired / batch / "p2_rasterized").mkdir(parents=True)
+        (retired / batch / "p2_rasterized" / "arm_receipt.json").write_text(json.dumps(_receipt(reason, saved=2500)))
+    (copy / "pairs" / "p2" / "rasterized" / "arm_receipt.json").write_text(json.dumps({"accepted": False, "reasons": ["harness supervision raised"], "counts": None, "conditions": None}))
+    manifest = copy / "exports" / intervals.MANIFEST_FILE
+    table = list(csv.DictReader(open(manifest, newline="")))
+    for item in table:
+        if (item["pair_id"], item["arm"]) == ("p2", intervals.ARM_A):
+            item.update({"status_state": "running", "saved_rows": 1200})
+    with open(manifest, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(table[0]))
+        writer.writeheader()
+        writer.writerows(table)
+    rows, sidecar = _run(copy, monkeypatch)
+    arm = sidecar["censoring"][TIME]["ended_early"][0]
+    assert (arm["flight"], arm["receipt"], arm["status_state"], arm["saved_rows"], arm["termination_reasons"]) == ("retired", "retired_arms/20261028T020000Z_job12/p2_rasterized/arm_receipt.json", "completed", 2500, ["collision"])
+    assert rows[TIME]["ended_early_a"] == "1"
+    excluded = next(item["reason"] for item in csv.DictReader(open(copy / "intervals" / "exclusions.csv", newline="")) if item["pair_id"] == "p2")
+    assert excluded.endswith("rasterized ended early by the base: saved_rows 2500 of 8000, termination_reason collision (earlier flight retired_arms/20261028T020000Z_job12/p2_rasterized/arm_receipt.json; the last flight recorded no termination)")
+    # a plan whose arm roots lie outside both the attempt and its attempt_root is not read: the arm is unaccepted with no termination read
+    _plan_receipts(copy, ("p1", "p2", "p3"), {}, attempt_root=tmp_path / "elsewhere")
+    plan = json.loads((copy / "plan.json").read_text())
+    for pair in plan["pairs"]:
+        for item in pair["arms"]:
+            item["arm_root"] = (tmp_path / "foreign" / pair["pair_id"] / item["arm"]).as_posix()
+    (copy / "plan.json").write_text(json.dumps(plan))
+    capsys.readouterr()
+    rows, sidecar = _run(copy, monkeypatch)
+    assert sidecar["censoring"][TIME]["ended_early"] == [] and sidecar["censoring"][TIME]["unaccepted_other"][0]["cause"] == "no arm receipt records its episode termination"
+    assert "intervals early ends notice: p2/rasterized arm_root " in capsys.readouterr().out
 
 
 def test_a_missing_time_the_base_never_sets_is_not_censored(tmp_path, monkeypatch):

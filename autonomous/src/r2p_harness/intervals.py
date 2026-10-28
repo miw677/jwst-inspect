@@ -34,8 +34,8 @@ CENSORED = ("time_to_coverage_target_s",)
 # the base sets the time only for a whole target, and under segment_total_nbv only with fresh-region task semantics (jwst_code/autonomous/evaluation/metrics.py)
 TIME_TARGET_COLUMN, TIME_MODE_COLUMN, TIME_SEMANTICS_COLUMN = "inspection_target", "inspection_mode", "inspection_task_semantics"
 WHOLE_TARGET, SEGMENT_MODE, FRESH_REGION_SEMANTICS = "whole", "segment_total_nbv", "fresh_region_visit_v1"
-# termination reasons of an episode that ran to its planned end or was cut before it ended, so not ended early by the base
-PLANNED_END_REASONS = ("timeout", "running", "")
+# G autonomous/environment/task_rules.py:255-259 and inspection_environment.py:1495-1506, names in definitions.py:117-128: the termination reasons with which the base ends an episode before its planned end; timeout is the planned end, and the recorder's error, manual_stop and completed (evaluation/recorder.py:824-827, 937) mark a stopped or failed flight, not a base termination
+BASE_END_REASONS = ("keepout_violation", "outside_max_range", "collision", "invalid_state", "recovery_failed", "propellant_reserve")
 EVENTS = ("keepout_violation_count", "corridor_violation_count", "velocity_violation_count", "angular_velocity_violation_count",
           "outside_range_count", "collision_count", "abort_failed_count", "return_failed_count")
 EVENT_FLAGS = ("safety_failed",)
@@ -96,6 +96,8 @@ def _paired_row(row: dict, a, b, conf: dict, count: int) -> dict:
     """We complete one paired row from the two arms' values over COUNT missions: the path-traced minus rasterized bootstrap over the pairs finite in both arms, its degeneracy flag, and a note naming the pairs left out."""
     finite = np.isfinite(a) & np.isfinite(b)
     row = {**row, "n_pairs": int(finite.sum())}
+    if count == 0:
+        return {**row, "note": "no pair with both arms accepted in a paired mode (exclusions.csv); no interval below two finite pairs"}
     if finite.sum() < 2:
         return {**row, "note": f"{int((~finite).sum())} of {count} pairs non-finite; no interval below two finite pairs"}
     gaps = b[finite] - a[finite]
@@ -133,6 +135,12 @@ def _float(text) -> float:
         return math.nan
 
 
+def episode_columns(root: Path) -> list[str]:
+    """We read the episode_records header, the metric columns the export carries whether or not any pair is accepted."""
+    with open(root / EXPORTS_DIR / EPISODES_FILE, newline="", encoding="utf-8") as fh:
+        return next(csv.reader(fh), [])
+
+
 def mission_rows(root: Path) -> tuple[dict, list[dict]]:
     """We pair the two arms' episodes of every accepted pair in a paired mode and return {(pair_id, episode_id): {arm: row}} with the exclusion ledger."""
     exports = root / EXPORTS_DIR
@@ -156,44 +164,105 @@ def mission_rows(root: Path) -> tuple[dict, list[dict]]:
     return complete, exclusions
 
 
-def early_ended_arms(root: Path) -> list[dict]:
-    """We list every paired-mode arm left unaccepted because the base ended its episode before the planned end (keep-out, range, collision, invalid state): verify_arm accepts only an arm whose saved rows equal episodes x max_steps, so its pair is left out, never censored; each entry carries the saved and expected rows from pair_manifest and the termination reasons and digest of its arm receipt when the plan names one."""
-    from r2p_harness import arms, base
+def local_arm_roots(root: Path) -> tuple[dict, list[str]]:
+    """We map every planned arm to {(pair_id, arm): (arm root inside the analysed attempt ROOT or None, run_id)}: the plan's absolute arm_root re-rooted from the plan's attempt_root, so a copied attempt reads its own receipts; an arm root outside both is never read and is named in the second return value."""
+    if not (root / PLAN_FILE).is_file():
+        return {}, []
+    plan = json.loads((root / PLAN_FILE).read_text(encoding="utf-8"))
+    here = Path(root).absolute()
+    origins = [here] + ([Path(plan["attempt_root"])] if plan.get("attempt_root") else [])
+    roots, outside = {}, []
+    for pair in plan.get("pairs", []):
+        for arm in pair.get("arms", []):
+            planned, local = Path(arm["arm_root"]), None
+            for origin in origins:
+                try:
+                    local = here / planned.relative_to(origin)
+                    break
+                except ValueError:
+                    continue
+            if local is None:
+                outside.append(f"{pair['pair_id']}/{arm['arm']} arm_root {planned} outside the attempt {here} and its plan attempt_root {plan.get('attempt_root')}")
+            roots[(pair["pair_id"], arm["arm"])] = (local, arm.get("run_id"))
+    return roots, outside
+
+
+def _receipt_flight(path: Path) -> dict | None:
+    """We read one arm receipt as a flight: its digest, its episodes' termination reasons (None when it records none, as an abandoned arm's receipt does) and its counts, or None when the file is absent."""
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    receipt = json.loads(data)
+    episodes = (receipt.get("conditions") or {}).get("episode_termination")
+    reasons = [str(item.get("termination_reason") or "") for item in episodes if isinstance(item, dict)] if isinstance(episodes, list) else None
+    return {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "reasons": reasons, "counts": receipt.get("counts") or {}}
+
+
+def _retired_flights(root: Path, run_id: str | None) -> list[dict]:
+    """We read the receipts of an arm's earlier flights that cli run moved to retired_arms/<utc>_job<job>/<run_id>/ before flying it again, newest first."""
+    from r2p_harness import arms, cli
+    folder = Path(root).absolute() / cli.RETIRED_ARMS_DIR
+    if not run_id or not folder.is_dir():
+        return []
+    flights = (_receipt_flight(batch / run_id / arms.RECEIPT_NAME) for batch in sorted(folder.iterdir(), reverse=True) if batch.is_dir())
+    return [flight for flight in flights if flight is not None]
+
+
+def ended_early_cause(state, saved: float, expected: float, reasons) -> str:
+    """We return why an unaccepted arm's flight is not one the base ended before its planned end, or an empty string when it is: it completed, saved fewer rows than episodes x max_steps, and its receipt records a BASE_END_REASONS termination."""
+    from r2p_harness import base
+    if reasons is None:
+        return "no arm receipt records its episode termination"
+    if state != base.FLIGHT_COMPLETED_STATE:
+        return f"its flight did not complete (status_state {state})"
+    if not (math.isfinite(saved) and math.isfinite(expected) and saved < expected):
+        return "it saved no fewer rows than its planned end"
+    if not any(reason in BASE_END_REASONS for reason in reasons):
+        return "no termination_reason of a base termination"
+    return ""
+
+
+def unaccepted_arms(root: Path) -> list[dict]:
+    """We list every unaccepted paired-mode arm, each marked ended_early when the base ended its episode before the planned end (ended_early_cause): verify_arm accepts only an arm whose saved rows equal episodes x max_steps, so its pair is left out, never censored; the flight judged is the arm's live receipt under the attempt, or, when that records no episode termination (an abandoned re-flight), its newest earlier flight under retired_arms/ that does, with saved rows and state from that receipt; every other unaccepted arm carries its cause."""
+    from r2p_harness import arms
     manifest = list(csv.DictReader(open(root / EXPORTS_DIR / MANIFEST_FILE, newline="", encoding="utf-8")))
-    roots = {}
-    if (root / PLAN_FILE).is_file():
-        plan = json.loads((root / PLAN_FILE).read_text(encoding="utf-8"))
-        roots = {(pair["pair_id"], arm["arm"]): Path(arm["arm_root"]) for pair in plan.get("pairs", []) for arm in pair.get("arms", [])}
+    roots, outside = local_arm_roots(root)
+    for line in outside:
+        print(f"intervals early ends notice: {line}; its receipt is not read", flush=True)
     found = []
     for row in manifest:
         if row["mode"] not in PAIRED_MODES or row["accepted"] in _TRUE:
             continue
-        arm_root = roots.get((row["pair_id"], row["arm"]))
-        receipt_path = None if arm_root is None else arm_root / arms.RECEIPT_NAME
-        reasons, digest = None, None
-        if receipt_path is not None and receipt_path.is_file():
-            data = receipt_path.read_bytes()
-            digest = hashlib.sha256(data).hexdigest()
-            episodes = (json.loads(data).get("conditions") or {}).get("episode_termination")
-            if isinstance(episodes, list):
-                reasons = [str(item.get("termination_reason") or "") for item in episodes if isinstance(item, dict)]
-        saved, expected = _float(row.get("saved_rows")), _float(row.get("episodes")) * _float(row.get("max_steps"))
-        short = math.isfinite(saved) and math.isfinite(expected) and saved < expected and row.get("status_state") == base.FLIGHT_COMPLETED_STATE
-        terminal = [reason for reason in (reasons or []) if reason not in PLANNED_END_REASONS]
-        if not (short or terminal):
-            continue
-        found.append({"pair_id": row["pair_id"], "arm": row["arm"], "status_state": row.get("status_state"), "saved_rows": int(saved) if math.isfinite(saved) else None,
+        local, run_id = roots.get((row["pair_id"], row["arm"]), (None, None))
+        flight, source = (None if local is None else _receipt_flight(local / arms.RECEIPT_NAME)), "live"
+        if local is not None and (flight is None or flight["reasons"] is None):
+            earlier = next((item for item in _retired_flights(root, run_id) if item["reasons"] is not None), None)
+            flight, source = (earlier, "retired") if earlier is not None else (flight, source)
+        if source == "retired":
+            state, saved = flight["counts"].get("status_state"), _float(flight["counts"].get("saved_rows"))
+        else:
+            state, saved = row.get("status_state"), _float(row.get("saved_rows"))
+        expected = _float(row.get("episodes")) * _float(row.get("max_steps"))
+        reasons = None if flight is None else flight["reasons"]
+        cause = ended_early_cause(state, saved, expected, reasons)
+        found.append({"pair_id": row["pair_id"], "arm": row["arm"], "run_id": run_id, "ended_early": not cause, "cause": cause or None,
+                      "flight": None if flight is None else source, "status_state": state, "saved_rows": int(saved) if math.isfinite(saved) else None,
                       "expected_rows": int(expected) if math.isfinite(expected) else None, "termination_reasons": reasons,
-                      "receipt": None if receipt_path is None or digest is None else receipt_path.as_posix(), "receipt_sha256": digest})
-    print(f"intervals early ends attempt={root} unaccepted_paired_arms={sum(1 for row in manifest if row['mode'] in PAIRED_MODES and row['accepted'] not in _TRUE)} "
-          f"ended_early={len(found)} {[(arm['pair_id'], arm['arm'], arm['termination_reasons']) for arm in found]}", flush=True)
+                      "receipt": None if flight is None else flight["path"].relative_to(Path(root).absolute()).as_posix(), "receipt_sha256": None if flight is None else flight["sha256"]})
+    early = [arm for arm in found if arm["ended_early"]]
+    print(f"intervals early ends attempt={root} unaccepted_paired_arms={len(found)} ended_early={len(early)} {[(arm['pair_id'], arm['arm'], arm['flight'], arm['termination_reasons']) for arm in early]} "
+          f"other={[(arm['pair_id'], arm['arm'], arm['cause']) for arm in found if not arm['ended_early']]}", flush=True)
     return found
 
 
-def _early_text(arm: dict) -> str:
-    """We name one early-ended arm for the exclusion ledger: its saved against expected rows and its recorded termination reasons."""
-    reasons = "unread, no arm receipt" if arm["termination_reasons"] is None else ", ".join(arm["termination_reasons"]) or "empty"
-    return f"{arm['arm']} ended early by the base: saved_rows {arm['saved_rows']} of {arm['expected_rows']}, termination_reason {reasons}"
+def _arm_text(arm: dict) -> str:
+    """We name one unaccepted arm for the exclusion ledger: ended early by the base, or unaccepted for its cause, with its state, saved against expected rows, termination reasons and, for an earlier flight, its receipt."""
+    reasons = "unread" if arm["termination_reasons"] is None else ", ".join(arm["termination_reasons"]) or "empty"
+    facts = f"saved_rows {arm['saved_rows']} of {arm['expected_rows']}, termination_reason {reasons}"
+    earlier = f" (earlier flight {arm['receipt']}; the last flight recorded no termination)" if arm["flight"] == "retired" else ""
+    if arm["ended_early"]:
+        return f"{arm['arm']} ended early by the base: {facts}{earlier}"
+    return f"{arm['arm']} unaccepted, not ended early by the base, because {arm['cause']}: status_state {arm['status_state']}, {facts}{earlier}"
 
 
 def time_refusal(row: dict) -> str:
@@ -234,9 +303,9 @@ def mission_ends(root: Path, missions: dict) -> dict:
     return ends
 
 
-def censoring_record(missions: dict, ends: dict, rows: list[dict], refused: dict | None = None, early: list | None = None) -> dict:
-    """We record for intervals.json, per censored metric, its row's censored and early-ended counts, every paired mission arm with a missing value (planned end, steps, duration, termination reason, whether it was censored or why not, whether its pair entered an interval) and every arm the base ended early, whose pair is left out."""
-    keys, refused, early = sorted(missions), refused or {}, early or []
+def censoring_record(missions: dict, ends: dict, rows: list[dict], refused: dict | None = None, early: list | None = None, other: list | None = None) -> dict:
+    """We record for intervals.json, per censored metric, its row's censored counts and the early-ended counts per arm taken from EARLY itself, every paired mission arm with a missing value (planned end, steps, duration, termination reason, whether it was censored or why not, whether its pair entered an interval), every arm the base ended early and every OTHER unaccepted arm with its cause, whose pairs are left out."""
+    keys, refused, early, other = sorted(missions), refused or {}, early or [], other or []
     record = {}
     for metric in CENSORED:
         row = next((item for item in rows if item["metric"] == metric and item["source"] == "episode_records"), {})
@@ -244,10 +313,12 @@ def censoring_record(missions: dict, ends: dict, rows: list[dict], refused: dict
         has_interval = row.get("estimate") is not None
         entry = {"rule": "a missing value of an accepted arm whose time the base defines (inspection_target whole; under segment_total_nbv only with fresh_region_visit_v1) "
                          "is the target never reached and is censored at the arm's planned mission end; any other missing value stays missing and its pair is left out; "
-                         "an arm the base ended before the planned end is not accepted (verify_arm), so its pair is left out and listed under ended_early, never censored",
+                         "an arm the base ended before the planned end (completed, fewer saved rows than episodes x max_steps, a base termination_reason) is not accepted (verify_arm), "
+                         "so its pair is left out and listed under ended_early, never censored; any other unaccepted arm is listed under unaccepted_other with its cause",
                  "planned_end": "pair_manifest max_steps control steps at the arm's own control step, episode_records duration_s / steps",
                  "n_pairs": row.get("n_pairs"), "censored_a": row.get("censored_a"), "censored_b": row.get("censored_b"),
-                 "ended_early_a": row.get("ended_early_a"), "ended_early_b": row.get("ended_early_b"), "missing_arms": [], "ended_early": early}
+                 "ended_early_a": sum(1 for arm in early if arm["arm"] == ARM_A), "ended_early_b": sum(1 for arm in early if arm["arm"] == ARM_B),
+                 "missing_arms": [], "ended_early": early, "unaccepted_other": other}
         if keys and metric in missions[keys[0]][ARM_A]:
             arms = _censored_arms(missions, keys, ends, metric, refused)
             entered = np.isfinite(arms[ARM_A][0]) & np.isfinite(arms[ARM_B][0]) & has_interval
@@ -304,18 +375,18 @@ def _censored_row(row: dict, arms: dict, missions: dict, keys: list, metric: str
         notes.append(f"{sum(1 for _, arm in missing_refused if arm == ARM_A)} {ARM_A} and {sum(1 for _, arm in missing_refused if arm == ARM_B)} {ARM_B} arms with a missing time are not censored, "
                      f"because the base never sets the time for them ({'; '.join(sorted({refused[(*key, arm)] for key, arm in missing_refused}))}), so their pairs are left out")
     if early:
-        reasons = sorted({reason for arm in early for reason in (arm["termination_reasons"] or ["unread"]) if reason not in PLANNED_END_REASONS})
+        reasons = sorted({reason for arm in early for reason in arm["termination_reasons"] if reason in BASE_END_REASONS})
         notes.append(f"{early_a} {ARM_A} and {early_b} {ARM_B} arms were ended by the base before the planned mission end (termination_reason {', '.join(reasons) or 'not recorded'}) "
                      f"and are not accepted, so their {len({arm['pair_id'] for arm in early})} pairs are left out (exclusions.csv), not censored, and the estimate omits those failures")
     return {**row, "note": "; ".join(part for part in (*notes, row.get("note")) if part)}
 
 
-def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None, early: list | None = None) -> list[dict]:
-    """We build one interval row per episode metric: the path-traced minus rasterized gap for continuous metrics, a CENSORED metric's missing value taken as the arm's planned end from ENDS unless REFUSED and counted per arm with the EARLY-ended arms beside it, event counts and exact rate bounds for safety events."""
+def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None, early: list | None = None, columns=None) -> list[dict]:
+    """We build one interval row per episode metric of COLUMNS (the episode_records header, so a metric is absent only when the table lacks it, even when no pair is left): the path-traced minus rasterized gap for continuous metrics, a CENSORED metric's missing value taken as the arm's planned end from ENDS unless REFUSED and counted per arm with the EARLY-ended arms beside it, event counts and exact rate bounds for safety events."""
     rows = []
     keys = sorted(missions)
     refused, early = refused or {}, early or []
-    columns = set(missions[keys[0]][ARM_A]) if keys else set()
+    columns = set(columns) if columns is not None else set(missions[keys[0]][ARM_A]) if keys else set()
     common = {"source": "episode_records", "level": conf["level"], "resamples": conf["resamples"], "seed": conf["seed"]}
     for family, metrics in (("primary", PRIMARY), ("secondary", SECONDARY)):
         for metric in metrics:
@@ -421,14 +492,15 @@ def run(root: Path) -> Path:
     conf = settings()
     print(f"intervals start attempt={root} resamples={conf['resamples']} level={conf['level']} seed={conf['seed']} perception_model={conf['perception_model']}", flush=True)
     missions, exclusions = mission_rows(root)
-    early = early_ended_arms(root)
-    # the exclusion ledger names, beside the acceptance flags, each arm the base ended early
-    exclusions = [{**row, "reason": "; ".join([row["reason"], *(_early_text(arm) for arm in early if arm["pair_id"] == row["pair_id"])])} for row in exclusions]
+    unaccepted = unaccepted_arms(root)
+    early = [arm for arm in unaccepted if arm["ended_early"]]
+    # the exclusion ledger names, beside the acceptance flags, each unaccepted arm: ended early by the base, or unaccepted for its cause
+    exclusions = [{**row, "reason": "; ".join([row["reason"], *(_arm_text(arm) for arm in unaccepted if arm["pair_id"] == row["pair_id"])])} for row in exclusions]
     ends = mission_ends(root, missions)
     refused = censor_refusals(missions)
     gated, ledgers, gate_settings = gate_rows(root, missions, conf)
-    rows = gap_rows(missions, conf, ends, refused, early) + gated + perception_rows(root, conf)
-    censoring = censoring_record(missions, ends, rows, refused, early)
+    rows = gap_rows(missions, conf, ends, refused, early, episode_columns(root)) + gated + perception_rows(root, conf)
+    censoring = censoring_record(missions, ends, rows, refused, early, [arm for arm in unaccepted if not arm["ended_early"]])
     # beside perception/, outside the validated export, so the export manifest and its checks are unchanged
     folder = root / INTERVALS_DIR
     export.write_csv(folder / "intervals.csv", rows, INTERVAL_COLUMNS)
@@ -438,8 +510,8 @@ def run(root: Path) -> Path:
     if gated:
         # the plan names the pairs and arms whose ledgers are read, and step_records gives the phase of each capture
         inputs += [root / EXPORTS_DIR / STEP_RECORDS_FILE, root / PLAN_FILE]
-    elif any(arm["receipt"] for arm in early):
-        # the plan named the arm roots whose receipts gave the early-ended arms' termination reasons
+    elif any(arm["receipt"] for arm in unaccepted):
+        # the plan named the arm roots whose receipts gave the unaccepted arms' termination reasons; each receipt's digest is in its censoring entry
         inputs += [root / PLAN_FILE]
     sidecar = {"attempt": root.as_posix(), "settings": conf, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
                "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers, "gate_settings": gate_settings,
