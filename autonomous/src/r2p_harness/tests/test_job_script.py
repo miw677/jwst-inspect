@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import arms, base, cli, slurm
+from r2p_harness import arms, base, cli, pairs, slurm
 
 SRC = Path(__file__).resolve().parents[2]
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
@@ -328,27 +328,30 @@ def test_main_refuses_a_malformed_collect_knob_inside_an_allocation_and_writes_n
 
 
 def test_a_plan_made_with_the_collect_knob_set_equals_one_made_without(base_root, scratch_tmp_root, monkeypatch, capsys):
-    # cli plan never reads the knob, so two plans of one scenario differ only by their attempt id, root and creation time, and neither snapshot names it
+    # cli plan never reads the knob: two plans of one scenario at one attempt root, the knob unset and then 0, agree in every field but the creation time, and neither snapshot names it
     for name in cli.PLAN_KNOBS:
         if name not in KEPT_KNOBS:
             monkeypatch.delenv(name, raising=False)
-    plans = {}
+    run_root = scratch_tmp_root / "runs"
+    monkeypatch.setenv("R2P_RUN_ROOT", run_root.as_posix())
+    # every arm argv names the attempt root, so both plans are made at one attempt id, the first moved aside before the second is planned
+    attempt_id = pairs.new_attempt_id()
+    monkeypatch.setattr(pairs, "new_attempt_id", lambda now_utc=None: attempt_id)
+    plans, trees = {}, {}
     for label, value in (("unset", None), ("deferred", "0")):
         if value is None:
             monkeypatch.delenv(COLLECT_KNOB, raising=False)
         else:
             monkeypatch.setenv(COLLECT_KNOB, value)
-        run_root = scratch_tmp_root / label
-        run_root.mkdir()
-        monkeypatch.setenv("R2P_RUN_ROOT", run_root.as_posix())
         rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
         out = capsys.readouterr().out
         assert rc == cli.EXIT_OK, out[-3000:]
-        (root,) = sorted(run_root.iterdir())
+        root = run_root / attempt_id
         doc = json.loads((root / cli.PLAN_FILE).read_text(encoding="utf-8"))
-        assert COLLECT_KNOB not in doc["knob_snapshot"]
-        text = (root / cli.PLAN_FILE).read_text(encoding="utf-8").replace(root.as_posix(), "<attempt_root>").replace(doc["attempt_id"], "<attempt_id>")
-        normalized = json.loads(text)
-        normalized.pop("created_utc")
-        plans[label] = json.dumps(normalized, sort_keys=True)
+        assert COLLECT_KNOB not in doc["knob_snapshot"] and doc["attempt_root"] == root.as_posix()
+        doc.pop("created_utc")
+        plans[label] = json.dumps(doc, sort_keys=True)
+        trees[label] = (root / cli.BASE_TREE_FILE).read_bytes()
+        shutil.move(root.as_posix(), (scratch_tmp_root / label).as_posix())
     assert plans["unset"] == plans["deferred"]
+    assert trees["unset"] == trees["deferred"]
