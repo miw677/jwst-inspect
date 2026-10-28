@@ -6,7 +6,7 @@ of the same episode; the rule never reads phase, state, coverage or any truth va
 to the Scripted law only where the environment's own INSPECT flag is set (override below).
 
 The streak counts dwell decisions, not dwells that held: a dwell decided in a shadow arm, on an aborted row or at a
-capture outside INSPECT (approach, abort, return, hover) advances it, so with the default cap of one the next rich
+capture in any phase other than INSPECT (hold included) advances it, so with the default cap of one the next rich
 capture is forced to proceed even if it falls in INSPECT. A decision holds until the next capture whatever phase it
 was decided in: an enforced dwell decided outside INSPECT changes no command on rows the environment does not
 inspect, and it overrides every row the environment inspects before the next capture, so a dwell decided at a hold
