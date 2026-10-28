@@ -492,7 +492,7 @@ def _f6(inputs, block: dict, records_by_arm: dict, names: list[str], problems: l
 
 
 def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
-    """We trace one gated pair: the first capture whose acting decisions differ (k_d, descriptive), the first step whose overrides differ (k_o), the first telemetry divergence at tolerance 0, plus the one at the configured tolerance when that is not 0, and the capture in force at k_o with the attribution read there or at the capture whose decision difference a dwell streak carried to it."""
+    """We trace one gated pair: the first capture whose acting decisions differ (k_d, descriptive), the first step whose overrides differ (k_o), the first telemetry divergence at tolerance 0, plus the one at the configured tolerance when that is not 0, the capture in force at k_o with the attribution read there or at the capture whose decision difference a dwell streak carried to it, and the counts of captures whose decisions differ (all, and before the first telemetry divergence) and of control steps whose overrides differ."""
     cache = inputs.__dict__.setdefault("_gate_traces", {})
     if pair["pair_id"] in cache:
         return cache[pair["pair_id"]]
@@ -501,7 +501,7 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
     arm_a, arm_b = pairs.ARMS
     entries = inputs.arms_of(pair)
     record_a, record_b = (arm_record(inputs, pair, entries[label], own_found) for label in pairs.ARMS)
-    trace = {"pair_id": pair["pair_id"], "problems": record_a["problems"] + record_b["problems"], "notes": [], "k_d": None, "k_o": None, "k_o_capture": None, "first_divergence": None, "first_divergence_at_tolerance": None, "tolerance": tolerance, "attribution": None}
+    trace = {"pair_id": pair["pair_id"], "problems": record_a["problems"] + record_b["problems"], "notes": [], "k_d": None, "k_o": None, "k_o_capture": None, "first_divergence": None, "first_divergence_at_tolerance": None, "tolerance": tolerance, "attribution": None, "decisions_differ": None, "decisions_differ_at_one_state": None, "override_steps_differ": None}
     if record_a["captures"] is None or record_b["captures"] is None or record_a["policy"] is None or record_b["policy"] is None:
         trace["problems"].append(f"pair {pair['pair_id']}: a gate ledger is missing, so no causal trace is possible")
         cache[pair["pair_id"]] = trace
@@ -521,6 +521,13 @@ def pair_trace(inputs, pair: dict, own_found, tolerance: float) -> dict:
             trace["first_divergence_at_tolerance"] = divergence_point(divergence.compare_steps(rows_a, rows_b, tolerance))
     if trace["k_o"] is not None:
         trace["attribution"], trace["k_o_capture"] = attribution_at_override(trace["k_o"], record_a, record_b, block, trace["first_divergence"])
+    # how far the two arms disagree, whatever the verdict: a capture before the first telemetry divergence saw one state in both arms (telemetry row k is the state captured at step k)
+    first = trace["first_divergence"]
+    counts = divergence.decision_difference_counts(record_a["captures"], record_b["captures"], None if first is None else (first["episode_id"], first["step"]))
+    trace["decisions_differ"] = {"differ": counts["differ"], "compared": counts["compared"]}
+    if all(path is not None for path in paths):
+        trace["decisions_differ_at_one_state"] = {"differ": counts["differ_before"], "compared": counts["compared_before"]}
+    trace["override_steps_differ"] = divergence.override_difference_count(record_a["policy"], record_b["policy"])
     cache[pair["pair_id"]] = trace
     print(f"pair_trace pair_id={pair['pair_id']} k_d={None if trace['k_d'] is None else (trace['k_d']['episode_id'], trace['k_d']['control_step'])} k_o={None if trace['k_o'] is None else (trace['k_o']['episode_id'], trace['k_o']['step'])} k_o_capture={None if trace['k_o_capture'] is None else trace['k_o_capture']['control_step']} first_divergence_exact={trace['first_divergence']} first_divergence_at_tolerance={trace['first_divergence_at_tolerance']} tolerance={tolerance} attribution={trace['attribution']} arms={arm_a}/{arm_b}", flush=True)
     return trace
@@ -633,4 +640,11 @@ def trace_text(trace: dict) -> str:
     knob = trace.get("first_divergence_at_tolerance")
     at_tolerance = "" if trace.get("tolerance", 0.0) == 0.0 else f" first_divergence_at_tolerance_{trace['tolerance']}={'none' if knob is None else (knob['episode_id'], knob['step'])}"
     notes = f" notes={trace['notes']}" if trace.get("notes") else ""
-    return f"pair {trace['pair_id']} k_d={decision} k_o={override} capture_in_force_at_k_o={in_force} attribution={trace['attribution']} first_divergence_exact={divergence_at}{at_tolerance}{notes}"
+    return f"pair {trace['pair_id']} k_d={decision} k_o={override} capture_in_force_at_k_o={in_force} attribution={trace['attribution']} first_divergence_exact={divergence_at}{at_tolerance} {disagreement_text(trace)}{notes}"
+
+
+def disagreement_text(trace: dict) -> str:
+    """We render a traced pair's disagreement counts: captures whose decisions differ, those at one state, and control steps whose overrides differ."""
+    def ratio(entry):
+        return "unknown" if entry is None else f"{entry['differ']}/{entry['compared']}"
+    return f"decisions_differ={ratio(trace.get('decisions_differ'))} at_one_state={ratio(trace.get('decisions_differ_at_one_state'))} override_steps_differ={ratio(trace.get('override_steps_differ'))}"

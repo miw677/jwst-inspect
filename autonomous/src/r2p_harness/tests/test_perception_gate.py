@@ -504,6 +504,19 @@ def test_a_decision_difference_carried_by_the_dwell_streak_is_read_where_the_str
     assert label == "unattributed" and info["note"] == "streak and fraction side both differ at capture 50"
 
 
+def test_disagreement_counts_of_two_arms():
+    first = _ledger_rows({0: ("dwell", "proceed"), 50: ("proceed", "proceed"), 100: ("dwell", "dwell")}, {0: 0, 50: 1, 100: 0})
+    second = _ledger_rows({0: ("proceed", "dwell"), 50: ("proceed", "proceed"), 100: ("proceed", "proceed")}, {0: 0, 50: 0, 100: 0}, "pathtraced")
+    assert divergence.decision_difference_counts(first, second) == {"compared": 3, "differ": 2, "compared_before": 3, "differ_before": 2}
+    # a capture at the first divergent row already saw two states, so only earlier captures count at one state
+    assert divergence.decision_difference_counts(first, second, (1, 100)) == {"compared": 3, "differ": 2, "compared_before": 2, "differ_before": 1}
+    overrides = divergence.override_difference_count(_policy_rows(0, {0: False, 1: True, 2: True}), _policy_rows(0, {0: False, 1: False, 2: True, 3: True}))
+    assert overrides == {"compared": 3, "differ": 1}
+    trace = {**_trace(), "decisions_differ": {"differ": 6, "compared": 48}, "decisions_differ_at_one_state": {"differ": 1, "compared": 35}, "override_steps_differ": {"differ": 150, "compared": 2400}}
+    assert "decisions_differ=6/48 at_one_state=1/35 override_steps_differ=150/2400" in firewall.trace_text(trace)
+    assert firewall.disagreement_text(_trace()) == "decisions_differ=unknown at_one_state=unknown override_steps_differ=unknown"
+
+
 def test_calibration_must_match_the_plan_conditions_unless_allowed(monkeypatch, probed, calibration):
     monkeypatch.setenv("R2P_GATE_CALIBRATION", calibration.as_posix())
     # the ladder flew jwst_eval with the production render profile; a plan of the documented defaults flies jwst
@@ -864,6 +877,27 @@ def test_pilot_traces_attribute_carried_and_same_stream_divergences(gate_pilot):
             ("treatment", "1cf8"): ("renderer", "streak_carried", 100), ("treatment", "6695"): ("renderer", "streak_carried", 300), ("treatment", "ef28"): ("renderer", "streak_carried", 250),
             ("null_1", "1cf8"): None, ("null_1", "6695"): None, ("null_1", "ef28"): None,
             ("null_2", "1cf8"): ("process_noise", "capture_in_force", 1700), ("null_2", "6695"): None, ("null_2", "ef28"): None,
+        }
+
+
+def test_pilot_null_control_reports_its_disagreements(gate_pilot):
+    found = {}
+    for role in perception_gate.GATED_ROLES:
+        inputs = gate_pilot[role]
+        result = validate.check_null_control(inputs)
+        assert result["status"] == "pass", result["details"]
+        assert "disagreements: " in result["details"] and result["details"].count("decisions_differ=") == 2 * len(inputs.plan["pairs"])
+        for pair in inputs.plan["pairs"]:
+            trace = firewall.pair_trace(inputs, pair, validate.OWN_RUN_FOUND, 0.0)
+            found[(role, pair["pair_id"][:4])] = (trace["decisions_differ"]["differ"], trace["decisions_differ_at_one_state"]["differ"], trace["override_steps_differ"]["differ"])
+            assert trace["override_steps_differ"]["differ"] == 0 or trace["k_o"] is not None
+    if _is_j3(gate_pilot):
+        # (captures whose decisions differ of 48, of them before the first telemetry divergence, control steps whose overrides differ of 2400)
+        assert found == {
+            ("null_2", "1cf8"): (6, 1, 150), ("null_2", "6695"): (0, 0, 0), ("null_2", "ef28"): (0, 0, 0),
+            ("treatment", "1cf8"): (34, 6, 1043), ("treatment", "6695"): (42, 2, 2011), ("treatment", "ef28"): (43, 3, 2049),
+            ("null_1", "1cf8"): (0, 0, 0), ("null_1", "6695"): (0, 0, 0), ("null_1", "ef28"): (0, 0, 0),
+            ("shadow", "1cf8"): (27, 27, 0), ("shadow", "6695"): (42, 42, 0), ("shadow", "ef28"): (42, 42, 0),
         }
 
 

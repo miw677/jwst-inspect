@@ -375,6 +375,28 @@ def first_override_difference(inputs_a: list[dict], inputs_b: list[dict]) -> dic
     return None
 
 
+def decision_difference_counts(ledger_a: list[dict], ledger_b: list[dict], before=None) -> dict:
+    """We count the captures both gate ledgers hold and those whose acting decisions differ, all of them and those before BEFORE, an (episode, control step) such as the first telemetry divergence; with BEFORE None every capture counts as before."""
+    index_a = {(int(row["episode_id"]), int(row["control_step"])): row["acting"]["decision"] for row in ledger_a}
+    index_b = {(int(row["episode_id"]), int(row["control_step"])): row["acting"]["decision"] for row in ledger_b}
+    shared = sorted(set(index_a) & set(index_b))
+    limit = None if before is None else (int(before[0]), int(before[1]))
+    early = [key for key in shared if limit is None or key < limit]
+    counts = {"compared": len(shared), "differ": sum(index_a[key] != index_b[key] for key in shared), "compared_before": len(early), "differ_before": sum(index_a[key] != index_b[key] for key in early)}
+    print(f"decision_difference_counts compared={counts['compared']} differ={counts['differ']} before={limit} compared_before={counts['compared_before']} differ_before={counts['differ_before']}", flush=True)
+    return counts
+
+
+def override_difference_count(inputs_a: list[dict], inputs_b: list[dict]) -> dict:
+    """We count the control steps both policy-input ledgers hold and those whose overrides differ."""
+    index_a = {(int(row["episode_id"]), int(row["step"])): row["override"] for row in inputs_a}
+    index_b = {(int(row["episode_id"]), int(row["step"])): row["override"] for row in inputs_b}
+    shared = set(index_a) & set(index_b)
+    counts = {"compared": len(shared), "differ": sum(index_a[key] != index_b[key] for key in shared)}
+    print(f"override_difference_count compared={counts['compared']} differ={counts['differ']}", flush=True)
+    return counts
+
+
 def _check_tolerance(tolerance) -> float:
     """We accept only a finite, non-negative tolerance."""
     if isinstance(tolerance, bool):

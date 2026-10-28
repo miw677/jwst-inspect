@@ -521,7 +521,7 @@ def expected_explanation_phrases(columns: list[str]) -> list[str]:
 
 
 def check_null_control(inputs: AttemptInputs) -> dict:
-    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance; a gated plan in either mode passes only with no unexplained divergence (firewall.explained)."""
+    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance; a gated plan in either mode passes only with no unexplained divergence (firewall.explained), and its details give each pair's disagreement counts (captures whose decisions differ, those at one state, control steps whose overrides differ) beside the causal traces."""
     name = "null_control"
     tolerance = divergence.divergence_tolerance()
     missing = _missing_inputs(inputs, plan=True, tables=("divergence",))
@@ -550,6 +550,7 @@ def check_null_control(inputs: AttemptInputs) -> dict:
     rows = {(row["pair_id"], row["arm_a"], row["arm_b"]): row for row in inputs.table("divergence")}
     problems: list[str] = []
     traces: list[str] = []
+    disagreements: list[str] = []
     print(f"{name} start pairs={len(plan['pairs'])} tolerance={tolerance} ({divergence.TOLERANCE_KNOB}) divergence_rows={len(rows)} telemetry_files={len(telemetry)}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
@@ -573,10 +574,12 @@ def check_null_control(inputs: AttemptInputs) -> dict:
             trace = firewall.pair_trace(inputs, pair, OWN_RUN_FOUND, tolerance)
             problems.extend(firewall.explained(trace, sha_a, sha_b, row))
             traces.append(firewall.trace_text(trace))
+            disagreements.append(f"pair {pid} {firewall.disagreement_text(trace)}")
         elif row["divergence_detected"] != FALSE_TEXT:
             problems.append(f"pair {pid}: divergence_detected {row['divergence_detected']} at step {row['first_divergence_step']} in columns {row['differing_columns_at_first']!r} (max_abs_diff {row['max_abs_diff_overall']}, tolerance {row['tolerance']})")
     status = STATUS_FAIL if problems else STATUS_PASS
-    rule = "; rule: no unexplained divergence (gated plan)" + (f"; {'; '.join(traces)}" if traces else "") if gate_plan else ""
+    # the verdict stays no unexplained divergence; the counts show how far the arms disagreed, which a pass alone does not
+    rule = "; rule: no unexplained divergence (gated plan)" + (f"; disagreements: {', '.join(disagreements)}" if disagreements else "") + (f"; {'; '.join(traces)}" if traces else "") if gate_plan else ""
     details = f"pairs={len(plan['pairs'])} tolerance={tolerance} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + rule
     return _result(name, status, details, evidence)
 
