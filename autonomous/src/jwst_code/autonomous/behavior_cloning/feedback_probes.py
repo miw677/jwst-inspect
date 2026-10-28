@@ -8,7 +8,12 @@ expert_relabel (training perturbs the same way with random magnitudes); this mod
 bands and the gate decision. Rows are sampled and judged per stratum (mode bit x phase, STRATA): the Total law
 ignores roll while a target attitude tracks it, so one pooled population would mix two laws. The result gates
 model publication in stage 3 and after each DAgger retraining; a stratum below MINIMUM_ROWS is recorded, not
-applied.
+applied. The per-row gain is a ratio of the model's reaction to the teacher's, so it is judged only on rows where
+the teacher reacts by at least GAIN_ROW_FLOOR of the channel reference (2026-10-28): a teacher that reacts unevenly
+to a probe (the gate's default scripted brain under the goal-arc probes) otherwise yields percentile gains of
+thousands from rows where it barely moved. Each measurement still records the unfloored quantiles (`gain`) for
+comparison with earlier reports; the floored ones, with their row counts, sit in the stratum's `judged_gains` and
+decide the band; the responsive/quiet decision and the excess response still use every unsaturated row.
 """
 from __future__ import annotations
 
@@ -31,6 +36,8 @@ MINIMUM_PROBE_ROWS = 100      # fewer unsaturated rows under one probe: that pro
 PROBE_SEED = 20260904
 RESPONSIVE_FRACTION = 0.2     # the teacher moves at least this share of the channel reference: compare gains
 QUIET_FRACTION = 0.1          # otherwise the model may deviate from the teacher's response by at most this share
+GAIN_ROW_FLOOR = 0.2          # a row enters the gain quantiles only when the teacher's reaction is at least this
+                              # share of the channel reference (the responsive floor applied row by row)
 GAIN_BANDS = {"translation": {"median": (0.6, 1.4), "p10": 0.3, "p90": 2.0},
               "attitude": {"median": (0.5, 1.5), "p10": 0.25, "p90": 2.0}}
 DAMPING_BALANCE = (0.67, 1.5)  # median gain under angular-rate probes over median gain under attitude probes
@@ -147,6 +154,17 @@ def channel_reference(mission, teacher_parameters):
                        * ANGULAR_RATE_PROBES[0] * mission.angular_velocity_limit_radps / mission.max_torque_nm)}
 
 
+def _row_gains(dt, dm, floor):
+    """Per-row gain of the model's reaction on the teacher's, on rows where the teacher reacted by at least `floor`.
+
+    The gain is (dm . dt) / |dt|^2; on a row where |dt| is tiny it is unbounded in either direction, so such rows
+    carry no information about feedback and are left out of the quantiles (they still count in the responsive
+    and quiet decisions, which use medians of the reactions themselves).
+    """
+    judged = dt.norm(dim=1) >= max(float(floor), 1e-9)
+    return ((dm * dt).sum(dim=1) / (dt * dt).sum(dim=1).clamp_min(1e-18))[judged]
+
+
 def _quantiles(values):
     if values.numel() == 0:
         return {"median": None, "p10": None, "p90": None}
@@ -173,7 +191,7 @@ def probe_feedback_sensitivity(model, encoder, teacher_parameters, inputs, phase
     result = {"schema": PROBE_SCHEMA,
               "rows": {"inspection": inspection_rows, "hover": int((phases == int(MissionPhase.HOVER)).sum()),
                        "sampled": 0},
-              "thresholds": {"sample_rows": SAMPLE_ROWS, "minimum_rows": MINIMUM_ROWS,
+              "thresholds": {"sample_rows": SAMPLE_ROWS, "minimum_rows": MINIMUM_ROWS, "gain_row_floor": GAIN_ROW_FLOOR,
                              "minimum_probe_rows": MINIMUM_PROBE_ROWS, "saturation": SATURATION,
                              "responsive_fraction": RESPONSIVE_FRACTION, "quiet_fraction": QUIET_FRACTION,
                              "gain_bands": GAIN_BANDS, "damping_balance": list(DAMPING_BALANCE)},
@@ -225,7 +243,7 @@ def _probe_stratum(name, available, chosen, packed_all, labels, model, encoder, 
         f"{channel}_{who}_mse": float(((commands - labels[chosen])[:, columns] ** 2).mean())
         for channel, columns in CHANNELS.items()
         for who, commands in (("teacher", base_teacher), ("model", base_model))}
-    measurements, skipped, failures = [], [], []
+    measurements, skipped, failures, judged_gains = [], [], [], {}
     for probe, kind, family, perturb in probe_set(name):
         probed = perturb(packed, mission)
         teacher_after, model_after = teacher.act(probed), model_actions(probed)
@@ -234,7 +252,8 @@ def _probe_stratum(name, available, chosen, packed_all, labels, model, encoder, 
             dt = (teacher_after - base_teacher)[valid][:, columns]
             dm = (model_after - base_model)[valid][:, columns]
             moving = dt.norm(dim=1) > 1e-9
-            gain = ((dm * dt).sum(dim=1) / (dt * dt).sum(dim=1).clamp_min(1e-18))[moving]
+            gain = ((dm * dt).sum(dim=1) / (dt * dt).sum(dim=1).clamp_min(1e-18))[moving]   # recorded as before
+            judged_gain = _row_gains(dt, dm, GAIN_ROW_FLOOR * reference[channel])       # judged (2026-10-28)
             measured = {"stratum": name, "name": probe, "kind": kind, "family": family, "channel": channel,
                         "rows": int(valid.sum()),
                         "teacher_response": float(dt.norm(dim=1).median()) if valid.any() else None,
@@ -242,26 +261,31 @@ def _probe_stratum(name, available, chosen, packed_all, labels, model, encoder, 
                         "excess_response": float((dm - dt).norm(dim=1).median()) if valid.any() else None,
                         "gain": _quantiles(gain), "responsive": None, "passed": None}
             measurements.append(measured)
+            judged_gains[f"{probe} {channel}"] = {"rows": int(judged_gain.numel()), **_quantiles(judged_gain)}
             if measured["rows"] < MINIMUM_PROBE_ROWS:
                 skipped.append(f"{probe} {channel} ({measured['rows']} unsaturated rows)")
                 continue
             scale = reference[channel]
             measured["responsive"] = bool(measured["teacher_response"] >= RESPONSIVE_FRACTION * scale)
             if measured["responsive"]:
+                quantiles = judged_gains[f"{probe} {channel}"]
+                if quantiles["rows"] < MINIMUM_PROBE_ROWS:
+                    skipped.append(f"{probe} {channel} ({quantiles['rows']} rows with a teacher reaction above the gain floor)")
+                    continue
                 band = GAIN_BANDS["attitude" if family == "attitude" else "translation"]
-                quantiles = measured["gain"]
                 measured["passed"] = bool(quantiles["median"] is not None
                                           and band["median"][0] <= quantiles["median"] <= band["median"][1]
                                           and quantiles["p10"] >= band["p10"] and quantiles["p90"] <= band["p90"])
                 if not measured["passed"]:
                     failures.append(f"{probe} {channel}: gain median {_fmt(quantiles['median'])} "
-                                    f"(p10 {_fmt(quantiles['p10'])}, p90 {_fmt(quantiles['p90'])}) outside {band['median']}")
+                                    f"(p10 {_fmt(quantiles['p10'])}, p90 {_fmt(quantiles['p90'])}, {quantiles['rows']} rows above "
+                                    f"the gain floor) outside {band['median']}")
             else:
                 measured["passed"] = bool(measured["excess_response"] <= QUIET_FRACTION * scale)
                 if not measured["passed"]:
                     failures.append(f"{probe} {channel}: teacher quiet, model deviates from it by "
                                     f"{_fmt(measured['excess_response'])} (limit {_fmt(QUIET_FRACTION * scale)})")
-    stratum.update(probes=measurements, skipped_probes=skipped)
+    stratum.update(probes=measurements, skipped_probes=skipped, judged_gains=judged_gains)
     judged = [m for m in measurements if m["passed"] is not None]
     if not judged:
         stratum.update(status="not_evaluated", failures=[f"every probe left fewer than {MINIMUM_PROBE_ROWS} "

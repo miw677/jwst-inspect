@@ -16,7 +16,7 @@ Group 3 owns state, flight mathematics, task rules, NBV, controllers, evaluation
 - `behavior_cloning/p3_automl_search.py`: stage 3 dispatch, fixed-split search, pruning and hashed candidate shortlist.
 - `behavior_cloning/p3_train.py`: one-model training, relabelled copies, feedback probes and held-out action evaluation.
 - `behavior_cloning/expert_relabel.py`: perturbation primitives, memoryless teacher labels and relabelled training copies.
-- `behavior_cloning/feedback_probes.py`: fixed feedback-sensitivity probes against the memoryless teacher; publication gate.
+- `behavior_cloning/feedback_probes.py`: fixed feedback-sensitivity probes against the memoryless teacher; publication gate. Per-row gains enter the percentile bands only where the teacher reacts by at least `GAIN_ROW_FLOOR` of the channel reference (2026-10-28).
 - `behavior_cloning/p4_dagger.py`: BC rollout labels, frozen held-out splits and sequential corrective retraining.
 - `behavior_cloning/p5_validate_flight.py`: paired candidate flights, final untouched assessment (qualified when
   Total inspection passed) and the capability verification status shown beside each BC command.
