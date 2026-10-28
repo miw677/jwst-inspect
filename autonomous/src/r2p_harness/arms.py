@@ -1389,7 +1389,7 @@ def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
     modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]), seed_min)
     seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus, seed_min)
     if pair["seeds"] != seeds:
-        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with seed_min {seed_min} and seed_max {plan['seed_max']} derives {seeds}")
+        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with {'' if seed_min == pairs.SEED_MIN_DEFAULT else f'seed_min {seed_min} and '}seed_max {plan['seed_max']} derives {seeds}")
     if pair["launcher_seed"] != seeds["initial_conditions"]:
         raise ValueError(f"pair {pair['pair_id']} records launcher_seed {pair['launcher_seed']} but its initial_conditions seed derives {seeds['initial_conditions']}")
     for arm_entry in pair["arms"]:

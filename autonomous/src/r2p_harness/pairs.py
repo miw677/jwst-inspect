@@ -712,7 +712,7 @@ def load_plan(path: Path) -> dict:
             raise ValueError(f"load_plan {source}: pair_index {position} records pair_id {pair['pair_id']} but derives {expected_pid}")
         expected_seeds = streams.substream_seeds(project_seed, expected_pid, modulus, seed_min)
         if pair["seeds"] != expected_seeds:
-            raise ValueError(f"load_plan {source}: pair {expected_pid} records seeds {pair['seeds']} but project_seed {project_seed} with seed_min {seed_min} and seed_max {seed_max} (modulus {modulus}) derives {expected_seeds}")
+            raise ValueError(f"load_plan {source}: pair {expected_pid} records seeds {pair['seeds']} but project_seed {project_seed} with {'' if seed_min == SEED_MIN_DEFAULT else f'seed_min {seed_min} and '}seed_max {seed_max} (modulus {modulus}) derives {expected_seeds}")
         if pair["launcher_seed"] != expected_seeds["initial_conditions"]:
             raise ValueError(f"load_plan {source}: pair {expected_pid} records launcher_seed {pair['launcher_seed']!r} but its initial_conditions seed is {expected_seeds['initial_conditions']}")
         streams.episode_seeds(expected_seeds["initial_conditions"], settings["episodes"], seed_max)
