@@ -645,9 +645,9 @@ svg.bars .ft{fill:none;stroke:var(--fg);stroke-width:1.5}
 dialog#claim .line{display:block;font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--box);padding:.5rem .7rem;border-radius:8px;overflow-wrap:anywhere;margin:.5rem 0}
 dialog#claim label{display:block;font-size:.86rem;color:var(--muted);margin-top:.6rem}
 dialog#claim input{font:inherit;padding:.35rem .6rem;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);width:100%;max-width:22rem;margin-top:.25rem}
-dialog#claim ol{padding-left:1.2rem}dialog#claim li{margin:.35rem 0}
 dialog#claim .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
 dialog#claim .actions a,dialog#claim .actions button{font:inherit;font-size:.86rem;padding:.4rem .85rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
-dialog#claim .actions a.primary{border-color:var(--click);color:var(--click);font-weight:600}
+dialog#claim .actions a.primary{background:var(--click);border-color:var(--click);color:var(--bg);font-weight:700}
+dialog#claim .actions a.primary:hover{background:var(--click-dim);border-color:var(--click-dim);color:var(--bg)}
 dialog#claim .actions a:hover,dialog#claim .actions button:hover{border-color:var(--click)}
 @media (max-width:560px){.whopanel{left:16px;right:16px;width:auto}.whopanel.closed{left:auto}}

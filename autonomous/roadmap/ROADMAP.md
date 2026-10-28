@@ -13,7 +13,7 @@
 - "Pickable today" means nothing upstream blocks the card.
 - "Next up" marks the cards that serve the agreed order, Option B first: pick these before anything else.
 - "Done <date>" in a card's heading clears the card: the page stamps it, moves it to the end of its stage and keeps its evidence path. A card is done when the repository or a published artifact covers what the card asks for, and the card cites it. Whoever finishes a card edits that one line.
-- Each card shows who is working on it: the card's `*Who:*` line names the people, and the page stamps the date that line last changed. To claim or join a card, press its + and follow the dialog: it opens this file in GitLab's editor, you put your name on that card's Who line and commit to `roadmap`, and the page rebuilds itself within a few minutes. The floating panel at the bottom right lists who is on what. The board issue stays the formal assignment; say so in the group chat as before.
+- Every card carries a `*Who:*` line. While it is empty the page shows nothing for it; once it names people, the card shows them with the date the line last changed, and the floating panel at the bottom right lists who is on what. To claim or join a card, press its +: copy the line the dialog builds from your name, then press the green button, which opens this file in GitLab's editor on that card's Who line; paste over the line, commit to `roadmap`, and the page rebuilds itself within a few minutes. The board issue stays the formal assignment; say so in the group chat as before.
 
 ---
 
@@ -176,22 +176,26 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Video:* media/ppo_63_captures_4x.mp4 | The report's mission replay at four times its speed (22 s, silent): the route with its 63 capture positions, the camera image and the prediction of the package's own recogniser, and the mission numbers. The replay itself states that recognition scores are reported separately and no navigation benefit is shown.
 - *Missing:* G.3 long-partition sbatch with checkpointing (#40), G.4 multi-seed sweep (#41), G.5 curves (#42), G.6 evaluate against the learned-policy floor (#43). And two decisions: whether the fork package merges as a self-contained research package (level 1, with guides), and what, if anything, plugs into the dashboard's PPO option.
 - *Iterate:* the merge request for the fork package (card 2.5; access to the team repository was granted on 2026-10-26) → qualify → the dashboard plays the published checkpoint.
+- *Who:*
 
 ### Card 1.3 — From one paired attempt to the pilot matrix · pickable today
 - *Have:* **harness v1.3 on main since 2026-10-27 (!40, with two review follow-ups merged the same morning as !41)**: two arms per allocation with separate Kit cache slots, the Kit-viewport launch as the default, every flight knob sealed into the plan, ten checks instead of nine, ECC memory windows judged by the job's accounting state, the Kit cache root guarded like every other writer; it still plans the scripted policy only. Qualified from two accounts: the author's level 1, and a second member's level 3 (3,481 tests, CLI, seed-50 flights byte-identical, drift flights, smokes, capture smoke) plus that member's own one- and two-worker paired flights (1 pair, 2,400 steps per arm) passing all ten checks. Guides: `autonomous/src/r2p_harness/README.md` (plain tour `autonomous/src/r2p_harness/FOR_HUMANS.md`). Earlier evidence stands: one validated v1.2 pair published (`/data/groups/autonomous/runs/g3-08_pair_r2p_20261014T003327Z_428d4455/README.md`, nine checks); render cost measured (`/data/groups/autonomous/runs/g3-i5_render_cost_af7e4fb/README.md`, about 9.7 s per path-traced frame against 0.6 s); the resumable campaign runner (`launchers/run_r2p_campaign.py`, `autonomous/evaluation/r2p_campaign.py`); the proposed matrix (`autonomous/evaluation/sweeps/r2p_pilot_v1.json`).
 - *Missing:* unchanged: the `closed_loop` mode is refused until a policy consumes images; H.2 render settings agreed with Group 2; board hygiene on H.1 and H.7.
 - *One measurement to plan with:* the two-worker mode is correct, but on the shared card two concurrent arms took 632 s each where one worker flew them one after the other in 231 s and 211 s, so one worker per pair is the default until a ladder measurement says otherwise. The v1.3 flight evidence sits in a member's scratch until published.
 - *Iterate:* unchanged: dry-run the campaign runner on the proposed matrix with the scripted policy → publish the folder → Group 2's paired image set at scale and the dress rehearsal for Stage 3.
+- *Who:*
 
 ### Card 1.4 — The dashboard and CLI as the face of the project · pickable today
 - *Have:* every scene, delivery option, regional mode and policy family is in the dashboard (`interface/dashboard/dashboard_static/index.html`, policies under `interface/dashboard/dashboard_policy/`); the CLI (`interface/cli_runtime.py`) is flown on every level-3 run; unit tests `tests/interface/dashboard/`. A streamed session now finishes its deliverables before closing (merged 2026-10-19, `code_explain/DASHBOARD_INTRO.md`, "Close session").
 - *Missing:* a thorough front-to-back test of the dashboard on the new code. The merges since 2026-10-15 touched both the browser front end and the server back end, and we still need to verify on the current head that the front end connects correctly to the back end: start a session, stream it, close it, play a policy back. The CLI path is exercised by the capture smoke in every level-3 qualification; the browser path is not. BC and PPO playback from the dashboard also need published checkpoints (cards 1.1, 1.2). GitLab Pages cannot host the dashboard (it is a server bound to localhost that submits Slurm jobs); it stays per-user on the workstation via `HOW_TO_USE.md` section 1.
 - *Iterate:* a written browser checklist run on each head before merge → later a scripted browser smoke in the qualification tool.
+- *Who:*
 
 ### Card 1.5 — Close the constraints set (activity D) · pickable today (a team decision)
 - *Have:* every constraint measured at the gate's scale: `/data/groups/autonomous/runs/qualify/8f0e083_campaign-{valves,delays,cw,propellant-saver,coasting,close-up,all-constraints-with-valves}/`.
 - *Missing:* D.4 fuel and delta-v accounting as the record (#24); D.6 the all-constraints gate green (#26); the stress evidence. Three findings need a team answer: the published valve profile is too slow for the episode budget (question for the sponsor, and for Group 1 through Group 2), the coasting band trips the corridor rule, the close-up does not return to inspection.
 - *Iterate:* decide the recorded set → re-run `--campaign all-constraints-with-valves` → one line in `/data/groups/autonomous/decisions.md`.
+- *Who:*
 
 ---
 
@@ -213,31 +217,37 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
   4. **Option A: position from the camera (image to pose), after Option B.** Add a value to `--observation-source` that calls a position-and-pointing model and fills the six velocities either from the simulator (a small adapter change) or from consecutive estimates, then switch on the R2P harness's `closed_loop` mode. The position model is weeks of work and does not exist yet. Two candidate builders: Group 2, trained on our delivery-format-A frames, which carry position and attitude labels (`interface/group2/GROUP2_DELIVERIES.md`), or the PPO track, which announced it on 2026-10-20 as its next iteration (card 1.2). The only version where the renderer can change where the robot flies.
   5. **Anomaly close-up, parked.** Needs a damage signal the scene does not have and an anomaly detector that no plan includes yet. Parked.
 - *Iterate:* the agreed order goes into `/data/groups/autonomous/decisions.md` and the U1 contract (#70), not yet written → the along-the-path figure (card 3.0) and the PPO merge (cards 2.5, 1.2) run now → the step after Option B, once decided, starts the wiring (card 2.3).
+- *Who:*
 
 ### Card 2.2 — Our loader for Group 2's models, and the live wrapper · pickable today · next up
 - *Have:* the loader, on main since 2026-10-25: `G2_benchmark/models/checkpoints.py` loads Group 2's six original checkpoints by kind and seed, with their network definitions and scorer vendored and listed in `G2_benchmark/VENDORED.md`, and the package can score any of them on our views (`G2_benchmark/eval/score.py`). Group 2's own package, its weights and manifests, all readable (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/`). The interface the live path needs is spelled out by Group 2's first adapter, readable at `/data/groups/benchmark/runs/csiu-pr144-component-recognition-jpskrzsn/source/benchmark/src/perception/observation_adapter.py`: one RGB frame in; a status, per-component hypotheses and a mask out; never the simulator's truth. Think of a vending machine: we now hold the key to every can inside (the loader); what is missing is the slot on the front that takes one coin and hands back one can (the wrapper).
 - *Missing:* the live wrapper, ours to build: that interface on top of our loader, a five-line load-and-predict check on one of Group 2's own delivery-format-B frames (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/step_<n>/rgb_rt.png` against `semantic_segmentation.png`), and a qualification smoke. Nothing is needed from Group 2 for this card any more.
 - *Iterate:* wrapper → check → smoke → card 2.3 wires it behind the observation socket.
+- *Who:*
 ### Card 2.3 — Wire the chosen model behind the observation socket · blocked by 2.1 and 2.2
 - *Have:* the adapter and reader scaffolding, `interface/group2/group2_adapter.py`, `interface/group2/group2_reader.py`; the capture path that already writes fast-render and path-traced frames with ground-truth masks at a cadence (`interface/group2/capture_delivery.py`); the R2P harness's truth-firewall check that will catch a leak of oracle state (`autonomous/src/r2p_harness/README.md` section 8).
 - *Missing:* a new observation source value, the call to Group 2's model at capture cadence, the predicted mask stored beside the ground-truth mask in the capture archive, a qualification smoke that flies it, and guide updates.
 - *Iterate:* a stub first (ground-truth masks with noise, no model) so the plumbing is tested → Group 2's frozen checkpoint → the R2P harness's `closed_loop` mode can be switched on.
+- *Who:*
 
 ### Card 2.4 — Score Group 2's model on our flight views, rasterized against path-traced · done 2026-10-19 by Group 2 · the first open-loop R2P evidence
 - *Have:* Group 2 flew five delivery-format-B flights with our CLI (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/`, 1,100 pairs of fast-render and path-traced frames with masks) and scored all six frozen checkpoints on them the same morning: `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` (frames resized to 1920×1080) and `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md` (1920×1600, closer to our 2464×2056 aspect). Per-capture statistics in `per_capture_stats.npz` beside each report.
 - *What the numbers say (both resizes agree):* on our flight views the recommended Tier 2 checkpoint scores core mIoU 0.35–0.36 on the fast render and 0.38–0.39 on path-traced, against 0.84 on Group 2's own test split. Mirror and sunshield hold at 0.45–0.65; bus collapses to about 0.00; the smaller Tier 1 model does slightly better than Tier 2 here. Path-traced frames score 0.03–0.04 higher than fast-render frames on every checkpoint, and the report's dark-pixel table points at why: in our fast-render frames 19 % of sunshield pixels are nearly black against under 1 % in path-traced.
 - *What it means:* Group 2's model does not transfer from its own rendered dataset to our flight views yet, and the renderer gap on our views is real, small and in path tracing's favour. That is exactly the feedback the loop is for: our views and lighting are what Group 2 should train on next (card 3.2), and the lighting in our fast-render frames is a question for Group 1 (card 2.6). The fine-tuned result in section 05 shows the fix works: trained on our views, the same kind of model reaches 0.86 on these pairs.
 - *Missing:* nothing on this card. Our own 800-pair dense reference can be added when the pool allows.
+- *Who:*
 
 ### Card 2.5 — Bring the fork's PPO + U-Net package into the team repository · pickable today: access granted 2026-10-26, merge request next · our route to a picture-reading brain on main · next up
 - *Have:* the branch on the fork (card 1.2), with its own CPU-only checks (`python autonomous/src/ppo_unet_campaign/perception/verify_sources.py`). Its recogniser is its own; for Group 2's models the team now has `G2_benchmark/` on main (card 2.2).
 - *Missing:* the merge request (access to the team repository for the branch's author was granted on 2026-10-26; the branch is not on the team repository yet); the guide updates the standing rule requires; a decision whether anything in it should run from the shared runtime.
 - *Iterate:* request → level-1 qualification (no shared files touched) → merge → the roadmap links to it as the record of the demo.
+- *Who:*
 
 ### Card 2.6 — What we need from Group 1, through Group 2
 - The sun-vector and lighting change for the training frames, in which solar array, antenna and sensor are unlit in nearly every frame (Group 2's model card, "Known limitations", notes that Group 1 is looking into it). Every Group 1 ask of ours goes through Group 2: they own the perception side and already work with Group 1 on the assets, so one channel carries every scene and lighting request.
 - The render-settings convention for paired runs, H.2 (#45).
 - An answer on the valve profile against the episode budget (card 1.5).
+- *Who:*
 
 ---
 
@@ -252,22 +262,27 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Have:* Group 2's scoring of our 1,100 saved pictures with per-capture counts keyed by our capture ids (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/per_capture_stats.npz`: twelve arrays, 1,100 captures by ten classes, true positives, false positives and false negatives per capture, checked 2026-10-25); our pairs tables with the control step and simulation time of every capture id (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/pairs.csv`, all 1,100 ids match); each flight's telemetry with position and attitude per step (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/scripted/cli/webrtc/<run>/metrics/telemetry.csv`); our own fine-tuned DeepLabV3+ scored on the same pairs (section 01, fourth tile; `/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv`).
 - *Missing:* the figure itself: for each flight, the core score per capture in flight order under both renderers, the gap per capture, and the running sum from take-off; one small script in the team repository that reads the three files and writes the figure and a table beside it to `/data/groups/autonomous/runs/`; the same figure for the fine-tuned copy. Group 2's predicted masks per capture (section 06, question 1) are not needed for this; they are for looking at the failures afterwards (card 3.2).
 - *Iterate:* script → figure published → the first open-loop R2P result on the page (section 05) → the failures by component, renderer and view go back to Group 2 (card 3.2) → when we are satisfied with Option B's performance, the step after it (card 2.1).
+- *Who:*
 
 ### Card 3.1 — The R2P pilot (activity I) · closed loop needs 1.2 or 2.3; the scripted perception-replay part can start after 1.3
 - *Have:* the proposed matrix (`autonomous/evaluation/sweeps/r2p_pilot_v1.json`), the campaign runner, 100-seed scripted evidence from the gate.
 - *Missing:* I.1 policies (#51; scripted now, PPO when 1.2 merges, BC when 1.1 publishes), I.2 matrix agreed (#52), I.3 run (#53), I.4 bootstrap confidence-interval method signed off (#54, waiting since 2026-10-15), I.6 rank dimensions for the full evaluation (#56); the sponsor's evaluation criteria, requested and not answered.
+- *Who:*
 
 ### Card 3.2 — Failures back to Group 2, and through them to Group 1, as a routine · pickable today (2.4 delivered the scores) · next up
 - *Have:* capture archives that hold fast-render and path-traced frames and ground-truth masks per step; Group 2's own view-angle diagnostics (`g2_v2_coverage_report_14891`) showing where recognition drops in rear-low views.
 - *Missing:* a small script that, from a flight archive plus predicted masks, lists the frames where the prediction and the ground truth disagree by component, renderer and view bin, and writes them to a folder Group 2 can read. Then a cadence (weekly) for sending it.
+- *Who:*
 
 ### Card 3.3 — Learned policies on perception (PPO estimated-state track, G3-19 adaptive inspection) · blocked by 1.2 or 2.3
 - *Have:* PPO and BC on main that read oracle state; on the fork, our PPO whose decisions already take image-derived inputs from its own recogniser (card 1.2).
 - *Missing:* the same policies fed the perception-based observation, trained and evaluated under both renderers.
+- *Who:*
 
 ### Card 3.4 — Faults, aborts and degraded operation (G3-20) · partly blocked by Group 2's temporal-fault fixtures (U2 #71)
 - *Have:* abort behaviour measured in every campaign (every abort completes; `/data/groups/autonomous/runs/qualify/8f0e083/summary.md`), the CLI's `abort_return` scenario (`interface/cli_runtime.py`).
 - *Missing:* fault injection and reacquisition; the temporal-fault fixture from Group 2 (#71, sign-off pending).
+- *Who:*
 
 ---
 
@@ -276,15 +291,19 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 ### Card 4.1 — Baseline of record and the freezes
 - *Have:* Phase 4 verification of `8f0e083` in eight self-chaining blocks, all done by 2026-10-20 (full gate GREEN; eight capability campaigns and nine regional campaigns identical to their first measurements; three datasets GREEN; dense capture 800 of 800 pairs; the BC pipeline through validation, no candidate passed); the decisions line of 2026-10-21 naming `8f0e083` the baseline of record (`/data/groups/autonomous/decisions.md`); tag `baseline-2026-10-20`; the pointer `qualify/baseline.json` merged to main on 2026-10-25 after level 3 GREEN (`/data/groups/autonomous/runs/qualify/06c5666/`).
 - *Missing:* the scene and dataset freeze and the checkpoint freeze (plan milestones, dates to be re-set by the team); nightly qualification (five decisions pending); the Roman adapter protocol.
+- *Who:*
 
 ### Card 4.2 — Full R2P evaluation (activity J) · blocked by 3.1 and the freezes
 - J.1 (#57), J.3 (#59), J.4 (#60), J.5 (#61), J.6 every cell traces to an artifact (#62). Milestone due 2026-11-23.
+- *Who:*
 
 ### Card 4.3 — Report, release and evidence-linked assessment (activity K, G3-23, G3-24)
 - K.2 (#64), K.3 every claim cites its source cell (#65), K.4 publish to `/data/shared/checkpoints/` (#66), K.5 reproducibility drill (#67), K.6 lessons and decision log (#68). The qualification folders and campaign folders under `/data/groups/autonomous/runs/` are the traceability this needs.
+- *Who:*
 
 ### Card 4.4 — Stretch decisions (G3-10S vision policy, G3-11S mid-tier baseline, G3-14S Pareto)
 - Note: a vision policy (G3-10S) is by definition "a policy that consumes images", the thing Stage 2 needs. If the team chooses masks for the socket, G3-10S and card 3.3 become the same work.
+- *Who:*
 
 ---
 

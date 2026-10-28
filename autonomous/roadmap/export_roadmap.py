@@ -29,7 +29,7 @@ FORK_BRANCH_DIRS = {"ppo_unet_campaign": "ccoffrant/ppo-unet-source-wrapup-20261
 JWST = "autonomous/src/jwst_code/"
 MISSING_PATHS = []
 
-# Where a teammate edits the words in the browser (the + on a card opens this); GitLab CI rebuilds the page on commit.
+# Where a teammate edits the words in the browser: the + on a card opens EDIT_URL#L<line of that card's Who line>; GitLab CI rebuilds the page on commit.
 EDIT_URL = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/edit/roadmap/autonomous/roadmap/ROADMAP.md"
 BLOB_URL = "https://gitlab.com/gwen-sarapata/jwst_inspect-autonomous/-/blob/roadmap/autonomous/roadmap/ROADMAP.md"
 
@@ -210,8 +210,8 @@ def card_model(card, stage_num):
     # "done <date>" at the start of a state clears the card; "next up" is the priority mark; the evidence is the card's first path.
     done = next((m.group(1) for s in states for m in [re.match(r"^done\s+(\d{4}-\d{2}-\d{2})", s, re.I)] if m), None)
     nxt = any(s.strip().lower() == "next up" for s in states)
-    # "- *Who:* A, B" names who is working on the card; the page stamps the date that line last changed (git blame).
-    wm = re.search(r"^- \*Who:\*\s*(.*)$", raw, re.M)
+    # Every card carries "- *Who:*"; names on it (A, B) are who is working on the card, an empty line renders nothing. The page stamps the date the line last changed (git blame).
+    wm = re.search(r"^- \*Who:\*[ \t]*(.*)$", raw, re.M)  # not \s*: an empty Who line must not swallow the next line
     who = [w.strip() for w in re.split(r"\s*(?:,|;|\band\b)\s*", plain(wm.group(1))) if w.strip()] if wm else []
     body = blocks(card["lines"])
     return {"id": cid, "title": tokens(title), "titleText": plain(title), "states": [tokens(s) for s in states], "state": state_class(states),
@@ -262,7 +262,9 @@ def export_roadmap(md, md_path=None):
     spans = card_spans(md)
     def changed(cid):
         if not dates or cid not in spans: return None
-        a, b = spans[cid]; ts = [t for t in dates[a - 1:b] if t]
+        a, b = spans[cid]
+        # The Who line has its own date (whoSince); it must not make a card look changed when someone claims it.
+        ts = [t for i, t in enumerate(dates[a - 1:b], start=a - 1) if t and not re.match(r"^- \*Who:\*", md_lines[i])]
         if not ts: return None
         f = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
         return {"changed": f(max(ts)), "added": f(min(ts))}
@@ -276,6 +278,7 @@ def export_roadmap(md, md_path=None):
                 since = (datetime.datetime.fromtimestamp(dates[i], datetime.timezone.utc).strftime("%Y-%m-%d")
                          if dates and i < len(dates) and dates[i] else None)
                 return {"whoLine": i + 1, "whoSince": since}
+        print(f"note: card {cid} has no Who line; the + will open the editor at the card heading", file=sys.stderr)
         return {"whoLine": a, "whoSince": None}
     by = {s["title"]: s for s in sections}
     purpose = next((l for l in intro if l.startswith("**Purpose.**")), "")
