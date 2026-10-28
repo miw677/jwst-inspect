@@ -718,6 +718,14 @@ def test_sole_channel_ties_every_telemetry_difference_to_an_override_difference_
     result = perception_gate.sole_channel(loaded(records(overridden), swapped), validate.OWN_RUN_FOUND)
     split = [row for row in result["rows"] if row["first_override_difference"] is not None]
     assert len(split) == 9 and all(row["expected_first_difference"] == (1, 1) and (row["first_difference"]["episode_id"], row["first_difference"]["step"]) == (1, 1) for row in split)
+    # an override difference at step 10 cannot explain telemetry that already differs at row 1: a command changed before the gate acted
+    late = {victim: {"policy": policy((1, 10)), "captures": [], "problems": [], "paths": []}}
+    with pytest.raises(ValueError, match=r"telemetry first differs at \(1, 1\) .* expected \(1, 11\), the row after the first override difference; a command changed before or without the gate"):
+        perception_gate.sole_channel(loaded(records(late), swapped), validate.OWN_RUN_FOUND)
+    # an arm whose policy ledger is missing cannot be compared, and the report is refused naming it
+    missing = {victim: {"policy": None, "captures": None, "problems": ["missing in this test"], "paths": []}}
+    with pytest.raises(ValueError, match="policy inputs missing, telemetry .*; the whole-flight comparison needs both"):
+        perception_gate.sole_channel(loaded(records(missing)), validate.OWN_RUN_FOUND)
 
 
 def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
@@ -960,7 +968,7 @@ def test_pilot_null_control_reports_its_disagreements(gate_pilot):
             found[(role, pair["pair_id"][:4])] = (trace["decisions_differ"]["differ"], trace["decisions_differ_at_one_state"]["differ"], trace["override_steps_differ"]["differ"])
             assert trace["override_steps_differ"]["differ"] == 0 or trace["k_o"] is not None
     if _is_j3(gate_pilot):
-        # (captures whose decisions differ of 48, of them before the first telemetry divergence, control steps whose overrides differ of 2400)
+        # (captures whose decisions differ of 48, of them before the first telemetry divergence, control steps whose overrides differ of 2400): this code's recorded output on J3 (commit abaaf85), which the J5 review does not hold
         assert found == {
             ("null_2", "1cf8"): (6, 1, 150), ("null_2", "6695"): (0, 0, 0), ("null_2", "ef28"): (0, 0, 0),
             ("treatment", "1cf8"): (34, 6, 1043), ("treatment", "6695"): (42, 2, 2011), ("treatment", "ef28"): (43, 3, 2049),
@@ -990,6 +998,49 @@ def test_pilot_firewall_holds_each_attempt_to_the_sources_its_arms_flew(gate_pil
     if _is_j3(gate_pilot):
         recorded = gate_pilot["treatment"].plan[pairs.GATE_KEY]["base_modules"][perception_gate.RULE_MODULE]
         assert recorded.startswith("e7b047ab6d99") and hashlib.sha256(live_rule.read_bytes()).hexdigest() != recorded
+
+
+def test_pilot_gate_report_leads_with_action_flips_and_holds_the_whole_flight(gate_pilot, tmp_path, monkeypatch, capsys):
+    # read only: the report folder is redirected under tmp_path and every other export write refused, so the pilot attempts are untouched
+    target = export._target
+
+    def guarded(path):
+        resolved = Path(path).resolve()
+        if not resolved.is_relative_to(tmp_path.resolve()):
+            raise AssertionError(f"a write outside {tmp_path}: {resolved}")
+        return target(path)
+
+    monkeypatch.setattr(export, "_target", guarded)
+    monkeypatch.setattr(perception_gate, "REPORT_DIR", str(tmp_path / "gate_report"))
+    for name in ("R2P_GATE_BRIGHT_PT_RATIO", "R2P_GATE_INSPECT_PHASE", "R2P_DIVERGENCE_TOLERANCE"):
+        monkeypatch.delenv(name, raising=False)
+    roots = {role: inputs.root for role, inputs in gate_pilot.items()}
+    path = perception_gate.gate_report(roots["treatment"], roots["shadow"], roots["default"], [roots["null_1"], roots["null_2"]])
+    assert path == tmp_path / "gate_report" / perception_gate.REPORT_FILE
+    report = json.loads(path.read_text(encoding="utf-8"))
+    sidecar = json.loads((tmp_path / "gate_report" / perception_gate.SIDECAR_FILE).read_text(encoding="utf-8"))
+    assert sidecar["outputs"][perception_gate.REPORT_FILE] == hashlib.sha256(path.read_bytes()).hexdigest()
+    flips = report["rt_pt_action_flips"]
+    assert sorted(flips) == sorted(perception_gate.GATED_ROLES)
+    for role, entry in flips.items():
+        counts = report["in_process_decision_flips"][role]
+        assert entry["action_flips"] + entry["relabel_flips"] == entry["decision_flips"] == counts["rt_pt_decision_flips"] and entry["compared"] == counts["rt_pt_compared"]
+    # the printed line leads with the action flips over all flips per role
+    line = next(text for text in capsys.readouterr().out.splitlines() if text.startswith("gate-report done "))
+    # report.json sorts its keys, while the line prints the roles in their pilot order
+    headline = {role: f"{flips[role]['action_flips']}/{flips[role]['decision_flips']}" for role in perception_gate.GATED_ROLES}
+    assert line.startswith(f"gate-report done out={tmp_path / 'gate_report'} rt_pt_action_flips={headline} (action/decision flips) ")
+    channel = report["sole_channel"]
+    pair_count = len(report["pair_ids"])
+    assert channel["violations"] == 0 and channel["comparisons"] == channel["consistent"] == 45 * pair_count == len(channel["rows"])
+    assert "sole_channel" in report["definitions"] and "rt_pt_action_flip" in report["definitions"]
+    for role in ("null_1", "null_2"):
+        assert all(trace["attribution"] == "process_noise" for trace in report["traces"][role] if trace["k_o"] is not None)
+    for by_arm in report["dwell_rates"].values():
+        assert all(rate["override_steps"] == rate["inspect_dwell_override_steps"] + rate["carried_override_steps"] for rate in by_arm.values())
+    if _is_j3(gate_pilot):
+        assert {role: (entry["action_flips"], entry["decision_flips"]) for role, entry in flips.items()} == {"treatment": (26, 34), "shadow": (38, 49), "null_1": (30, 32), "null_2": (21, 34)}
+        assert (channel["comparisons"], channel["identical_override_sequences"]) == (135, 32)
 
 
 @pytest.fixture(scope="module")
