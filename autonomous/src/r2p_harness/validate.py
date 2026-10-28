@@ -7,11 +7,13 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
 from r2p_harness import arms, base, divergence, export, firewall, identity, pairs, records, schema, slurm, streams
+from r2p_harness.knobs import knob_str
 
 # README section 8, in order; every report carries all ten names, and clean_memory stands apart from clean_headless_export so a memory fault is never read as job accounting (decision D-jwei-023)
 CHECK_NAMES = (
@@ -98,6 +100,12 @@ OWN_RUN_FOUND = ("manifest", "basename")
 # base facts: telemetry rows start at this control step and episodes count from this id
 FIRST_TELEMETRY_STEP = base.FIRST_TELEMETRY_STEP
 FIRST_EPISODE_ID = base.FIRST_EPISODE_ID
+# off by default: the job whose cut-short accounting clean_headless_export accepts once cli run had finished every arm before the scheduler ended it, and the file that records why the scheduler did (README section 8); job 27570 was cancelled by the idle reclaim during its collect, after its run (D-jwei-089)
+CUT_SHORT_AFTER_RUN_JOB_KNOB = "R2P_CUT_SHORT_AFTER_RUN_JOB"
+CUT_SHORT_AFTER_RUN_NOTICE_KNOB = "R2P_CUT_SHORT_AFTER_RUN_NOTICE"
+RUN_SUMMARY_FILE = "run_summary.json"
+JOB_IDENTITY_FILE = "job_identity.json"
+JOB_ID_KEYS = ("job_id", "slurm_job_id")
 
 
 class AttemptInputs:
@@ -640,11 +648,77 @@ def check_clean_headless_export(inputs: AttemptInputs) -> dict:
     if not isinstance(rows, list):
         raise ValueError(f"{sacct_path} must hold a list of sacct rows, detected {type(rows).__name__}")
     evidence.append(sacct_path.as_posix())
-    problems.extend(sacct_problems(rows))
+    accounting, note, extra = cut_short_after_run(inputs, rows, sacct_problems(rows), receipt_problems=len(problems))
+    problems.extend(accounting)
+    evidence.extend(extra)
     states = sorted({str(row.get(SACCT_STATE_COLUMN, "")) for row in rows})
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"{summary} sacct_rows={len(rows)} states={states} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"{summary} sacct_rows={len(rows)} states={states} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + note
     return _result(name, status, details, evidence)
+
+
+def cut_short_after_run(inputs: AttemptInputs, rows: list, accounting: list[str], receipt_problems: int) -> tuple[list[str], str, list[str]]:
+    """We return the accounting problems that stand, a details note and extra evidence: with R2P_CUT_SHORT_AFTER_RUN_JOB unset nothing changes; set, that job's rows are accepted only when it is the attempt's latest job, every row is COMPLETED or cut short, its run_summary.json shows every planned arm accepted with no failure, interruption or ECC problem, cli run ended before the scheduler ended the job, and the notice file names the job."""
+    job = knob_str(CUT_SHORT_AFTER_RUN_JOB_KNOB, "").strip()
+    if not job or not accounting:
+        return accounting, "", []
+    notice = Path(knob_str(CUT_SHORT_AFTER_RUN_NOTICE_KNOB, "").strip() or ".")
+    reasons: list[str] = []
+    identity_path = inputs.root / JOB_DIR / JOB_IDENTITY_FILE
+    identity_doc = _read_json(identity_path) if identity_path.is_file() else None
+    latest = next((str(identity_doc[key]) for key in JOB_ID_KEYS if isinstance(identity_doc, dict) and identity_doc.get(key)), None)
+    if latest != job:
+        reasons.append(f"{identity_path} names latest job {latest!r}, not {job!r}")
+    if receipt_problems:
+        reasons.append(f"{receipt_problems} arm receipt problem(s) stand")
+    states = {str(row.get(SACCT_ID_COLUMN, "")): (str(row.get(SACCT_STATE_COLUMN) or "").split() or [""])[0] for row in rows if isinstance(row, dict)}
+    foreign = sorted(row_id for row_id in states if row_id != job and not row_id.startswith(f"{job}."))
+    if foreign:
+        reasons.append(f"accounting holds rows of other jobs {foreign}")
+    unexpected = sorted(f"{row_id}={state}" for row_id, state in states.items() if state != SACCT_COMPLETED and state not in JOB_CUT_SHORT_STATES)
+    if unexpected:
+        reasons.append(f"rows {unexpected} are neither {SACCT_COMPLETED} nor cut short {JOB_CUT_SHORT_STATES}")
+    if not any(state in JOB_CUT_SHORT_STATES for state in states.values()):
+        reasons.append("no row was cut short")
+    job_row = next((row for row in rows if isinstance(row, dict) and str(row.get(SACCT_ID_COLUMN, "")) == job), None)
+    ended = None
+    try:
+        # sacct prints End in this process's local zone without an offset
+        ended = datetime.datetime.fromisoformat(str(job_row["End"])).astimezone(datetime.timezone.utc) if job_row is not None else None
+    except (KeyError, ValueError) as exc:
+        reasons.append(f"job row End {job_row.get('End')!r} is not a time: {exc}")
+    if job_row is None:
+        reasons.append(f"accounting holds no job row {job!r}")
+    summary_path = inputs.root / JOB_DIR / RUN_SUMMARY_FILE
+    run_summary = _read_json(summary_path) if summary_path.is_file() else None
+    planned = sum(len(pair["arms"]) for pair in inputs.plan["pairs"])
+    if not isinstance(run_summary, dict):
+        reasons.append(f"{summary_path} is absent, so cli run of job {job} never finished its loop")
+    else:
+        ecc = run_summary.get("ecc") if isinstance(run_summary.get("ecc"), dict) else {}
+        found = {"slurm_job_id": str(run_summary.get("slurm_job_id")), "arms_total": run_summary.get("arms_total"), "arms_accepted": run_summary.get("arms_accepted"), "arms_failed": run_summary.get("arms_failed"), "interrupted": run_summary.get("interrupted"), "ecc_problems": ecc.get("problems")}
+        expected = {"slurm_job_id": job, "arms_total": planned, "arms_accepted": planned, "arms_failed": 0, "interrupted": None, "ecc_problems": []}
+        reasons.extend(f"{summary_path} {key}={found[key]!r}, expected {value!r}" for key, value in expected.items() if found[key] != value)
+        try:
+            run_ended = datetime.datetime.fromisoformat(str(run_summary.get("ended_utc")).replace("Z", "+00:00"))
+        except ValueError as exc:
+            run_ended = None
+            reasons.append(f"{summary_path} ended_utc {run_summary.get('ended_utc')!r} is not a time: {exc}")
+        if run_ended is not None and ended is not None and not run_ended < ended:
+            reasons.append(f"cli run ended {run_ended.isoformat()} at or after the scheduler ended job {job} at {ended.isoformat()}")
+    notice_sha = ""
+    if not notice.is_file():
+        reasons.append(f"{CUT_SHORT_AFTER_RUN_NOTICE_KNOB}={notice.as_posix()!r} is not a file")
+    else:
+        text = notice.read_bytes()
+        notice_sha = hashlib.sha256(text).hexdigest()
+        if not re.search(rf"\bjob {re.escape(job)}\b", text.decode("utf-8", errors="replace")):
+            reasons.append(f"notice {notice} (sha256 {notice_sha[:16]}) does not name job {job}")
+    print(f"cut_short_after_run job={job} latest={latest} states={states} scheduler_end_utc={ended.isoformat() if ended else None} local_zone={datetime.datetime.now().astimezone().tzname()} run_summary={summary_path} notice={notice} notice_sha256={notice_sha[:16]} reasons={len(reasons)}", flush=True)
+    if reasons:
+        return accounting, f"; {CUT_SHORT_AFTER_RUN_JOB_KNOB}={job} not applied: " + "; ".join(reasons), []
+    note = f"; {CUT_SHORT_AFTER_RUN_JOB_KNOB}={job} accepted the cut-short accounting {sorted(f'{row_id}={state}' for row_id, state in states.items())}: cli run ended {run_summary['ended_utc']} with {planned} of {planned} planned arms accepted, no interruption and no ECC problem, before the scheduler ended the job at {ended.isoformat()}; notice {notice} sha256 {notice_sha}; set aside: " + "; ".join(accounting)
+    return [], note, [summary_path.as_posix(), notice.as_posix()]
 
 
 def check_clean_memory(inputs: AttemptInputs) -> dict:
