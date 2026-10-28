@@ -77,7 +77,7 @@ _KNOBS = (
     ("R2P_GATE_DEVICE", knob_str, "cuda"),
     # the telemetry phase value of the INSPECT phase (G autonomous/environment/definitions.py MissionPhase), the captures theta is calibrated on
     ("R2P_GATE_INSPECT_PHASE", knob_str, "inspect"),
-    # README section 12, defect D6: a path-traced image brighter than this multiple of its real-time partner's mean
+    # README section 12: a path-traced image brighter than this multiple of its real-time partner's mean; under capture.pt_wait frames defect D6, under converged a brightness gap at convergence
     ("R2P_GATE_BRIGHT_PT_RATIO", knob_float, 1.25),
     # off by default: theta is fitted under the plan's own flight conditions (CALIBRATION_CONDITION_KEYS); 1 accepts a calibration flown under others, and the plan records which differ
     ("R2P_GATE_ALLOW_CROSS_CONDITION", knob_bool, False),
@@ -875,7 +875,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
             "rt_pt_action_flip": "at one capture of one arm, one image's decision is dwell and the other's proceed or proceed_forced at the same frozen state (same streak); the only difference between the two renderers' decisions that can change a command, and only where the gate is enforced on a row the environment inspects; counted only where both images were scored (rt_pt_compared); rt_pt_action_flips is the headline",
             "rt_pt_decision_flip": "at one capture of one arm, the decision labels of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); it also counts proceed against proceed_forced (rt_pt_relabel_flips), which share the acting streak and change no command; counted only where both images were scored (rt_pt_compared)",
             "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms, counted only where both arms scored that renderer (rt_rt_compared, pt_pt_compared)",
-            "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)",
+            "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture; under capture.pt_wait frames it marks defect D6, a frame saved before its samples converged, and under converged a PathTracing image brighter than its RealTimePathTracing partner at recorded convergence, a confound of the flips whose cause is not established",
             "attribution": "renderer, process_noise, mixed or unattributed, read at the capture in force at the first override difference (k_o) or, when the arms' dwell streaks differ there, at the latest earlier capture of that episode with equal streaks (method streak_carried, root_capture, carried_through) provided both acting fractions lie on the same side of theta at every capture from there to the capture in force; process_noise whenever both arms act on the same stream; unattributed when the arms hold different captures at k_o, the decisions in force agree, a capture on the way differs in both streak and fraction side, a counterfactual is missing at the labelled capture or the telemetry already differs there; k_d, the first decision difference, is descriptive; never a pass or fail condition",
         },
         "caveats": list(CAVEATS), "flips_file": FLIPS_FILE, "flips_sha256": export.sha256_file(flips_path),
