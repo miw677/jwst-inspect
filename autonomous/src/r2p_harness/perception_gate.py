@@ -714,6 +714,41 @@ def dwell_rates(inputs, own_found) -> dict:
     return rates
 
 
+def in_process_flips(role: str, inputs, gate: dict, ratio: float, own_found) -> tuple[dict, list[dict], dict]:
+    """We compare, at every capture of one gated attempt, the RealTimePathTracing and PathTracing images' decisions at the same frozen state and return the role's counts, its decision_flips.csv rows and its ledger digests; an action flip is dwell against proceed or proceed_forced, a relabel flip proceed against proceed_forced, which changes no command."""
+    from r2p_harness import firewall
+    rasterized, path_traced = pairs.ARMS
+    means = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["control_step"]), row["renderer_label"]): float(row["mean_intensity"]) for row in inputs.table("frame_records") if row["mode"] == inputs.plan["mode"] and row.get("mean_intensity") not in (None, "")}
+    counts = dict.fromkeys(("captures", "rt_pt_compared", "rt_pt_decision_flips", "rt_pt_action_flips", "rt_pt_relabel_flips", "bright_pt_captures", "bright_pt_at_flips", "bright_pt_at_action_flips"), 0)
+    flips, ledgers = [], {}
+    for pair in inputs.plan["pairs"]:
+        for arm in pair["arms"]:
+            record = firewall.arm_record(inputs, pair, arm, own_found)
+            if record["captures"] is None:
+                raise ValueError(f"gate-report: {role} pair {pair['pair_id']} arm {arm['arm']} has no readable gate ledger: {record['problems']}")
+            ledgers.update({f"{role}/{path}": export.sha256_file(Path(path)) for path in record["paths"]})
+            for row in record["captures"]:
+                decisions = arm_renderer_decisions(row, gate["streams"][arm["arm"]])
+                key = (pair["pair_id"], arm["arm"], int(row["episode_id"]), int(row["control_step"]))
+                rt_mean, pt_mean = means.get((*key, rasterized)), means.get((*key, path_traced))
+                bright = rt_mean is not None and pt_mean is not None and pt_mean > ratio * rt_mean
+                compared = None not in decisions.values()
+                flip = compared and decisions[rasterized] != decisions[path_traced]
+                action = compared and (decisions[rasterized] == DWELL) != (decisions[path_traced] == DWELL)
+                counts["captures"] += 1
+                counts["rt_pt_compared"] += int(compared)
+                counts["rt_pt_decision_flips"] += int(flip)
+                counts["rt_pt_action_flips"] += int(action)
+                counts["rt_pt_relabel_flips"] += int(flip and not action)
+                counts["bright_pt_captures"] += int(bright)
+                counts["bright_pt_at_flips"] += int(bright and flip)
+                counts["bright_pt_at_action_flips"] += int(bright and action)
+                other = row.get("counterfactual") or {}
+                flips.append({"role": role, "attempt_id": inputs.plan["attempt_id"], "pair_id": key[0], "arm": key[1], "episode_id": key[2], "control_step": key[3], "acting_stream": row["acting"]["stream"], "acting_fraction": row["acting"]["target_fraction"], "counterfactual_fraction": other.get("target_fraction"), "theta": row["theta"], "acting_decision": row["acting"]["decision"], "counterfactual_decision": other.get("decision"), "rt_decision": decisions[rasterized], "pt_decision": decisions[path_traced], "rt_pt_flip": flip, "rt_mean_intensity": rt_mean, "pt_mean_intensity": pt_mean, "bright_pt": bright, "rt_pt_action_flip": action})
+    print(f"gate-report in_process role={role} captures={counts['captures']} compared={counts['rt_pt_compared']} action_flips={counts['rt_pt_action_flips']} relabel_flips={counts['rt_pt_relabel_flips']} decision_flips={counts['rt_pt_decision_flips']} bright_pt_at_action_flips={counts['bright_pt_at_action_flips']}", flush=True)
+    return counts, flips, ledgers
+
+
 def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path]) -> Path:
     """We compare the five pilot attempts (treatment, shadow, default and the two same-stream nulls) of one scenario, calibration, spec and base, hold every gated arm to the default's telemetry up to its first override (sole_actor), and write gate_report/ under the treatment: report.json, decision_flips.csv and a sidecar of every input digest."""
     from r2p_harness import divergence, firewall, validate
@@ -752,30 +787,12 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     flips, in_process, ledgers, rates = [], {}, {}, {}
     for role, gate in gates.items():
         inputs = loaded[role]
-        means = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["control_step"]), row["renderer_label"]): float(row["mean_intensity"]) for row in inputs.table("frame_records") if row["mode"] == inputs.plan["mode"] and row.get("mean_intensity") not in (None, "")}
-        counts = {"captures": 0, "rt_pt_compared": 0, "rt_pt_decision_flips": 0, "bright_pt_captures": 0, "bright_pt_at_flips": 0}
-        for pair in inputs.plan["pairs"]:
-            for arm in pair["arms"]:
-                record = firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)
-                if record["captures"] is None:
-                    raise ValueError(f"gate-report: {role} pair {pair['pair_id']} arm {arm['arm']} has no readable gate ledger: {record['problems']}")
-                ledgers.update({f"{role}/{path}": export.sha256_file(Path(path)) for path in record["paths"]})
-                for row in record["captures"]:
-                    decisions = arm_renderer_decisions(row, gate["streams"][arm["arm"]])
-                    key = (pair["pair_id"], arm["arm"], int(row["episode_id"]), int(row["control_step"]))
-                    rt_mean, pt_mean = means.get((*key, pairs.ARMS[0])), means.get((*key, pairs.ARMS[1]))
-                    bright = rt_mean is not None and pt_mean is not None and pt_mean > ratio * rt_mean
-                    compared = None not in decisions.values()
-                    flip = compared and decisions[pairs.ARMS[0]] != decisions[pairs.ARMS[1]]
-                    counts["captures"] += 1
-                    counts["rt_pt_compared"] += int(compared)
-                    counts["rt_pt_decision_flips"] += int(flip)
-                    counts["bright_pt_captures"] += int(bright)
-                    counts["bright_pt_at_flips"] += int(bright and flip)
-                    other = row.get("counterfactual") or {}
-                    flips.append({"role": role, "attempt_id": inputs.plan["attempt_id"], "pair_id": key[0], "arm": key[1], "episode_id": key[2], "control_step": key[3], "acting_stream": row["acting"]["stream"], "acting_fraction": row["acting"]["target_fraction"], "counterfactual_fraction": other.get("target_fraction"), "theta": row["theta"], "acting_decision": row["acting"]["decision"], "counterfactual_decision": other.get("decision"), "rt_decision": decisions[pairs.ARMS[0]], "pt_decision": decisions[pairs.ARMS[1]], "rt_pt_flip": flip, "rt_mean_intensity": rt_mean, "pt_mean_intensity": pt_mean, "bright_pt": bright})
+        counts, role_flips, role_ledgers = in_process_flips(role, inputs, gate, ratio, validate.OWN_RUN_FOUND)
+        flips.extend(role_flips)
+        ledgers.update(role_ledgers)
         in_process[role] = counts
         rates[role] = dwell_rates(inputs, validate.OWN_RUN_FOUND)
+    action_flips = {role: {"action_flips": counts["rt_pt_action_flips"], "relabel_flips": counts["rt_pt_relabel_flips"], "decision_flips": counts["rt_pt_decision_flips"], "compared": counts["rt_pt_compared"]} for role, counts in in_process.items()}
     floor = _shadow_floor(flips, theta)
     tolerance = divergence.divergence_tolerance()
     traces = {role: [_trace_summary(firewall.pair_trace(loaded[role], pair, validate.OWN_RUN_FOUND, tolerance)) for pair in loaded[role].plan["pairs"]] for role in ("treatment", "null_1", "null_2")}
@@ -794,12 +811,13 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
         "scenario_digest": plans["treatment"]["scenario_digest"], "pair_ids": [pair["pair_id"] for pair in plans["treatment"]["pairs"]],
         "calibration_sha256": gates["treatment"]["calibration"]["sha256"], "calibration_conditions_differing": gates["treatment"]["calibration"]["conditions_differing"], "theta": theta, "bright_pt_ratio": ratio,
         "sole_actor": sole, "dwell_rates": rates,
-        "in_process_decision_flips": in_process, "cross_process_floor_shadow": floor, "traces": traces,
+        "rt_pt_action_flips": action_flips, "in_process_decision_flips": in_process, "cross_process_floor_shadow": floor, "traces": traces,
         "defaults_unchanged": {"pairs_arms": len(unchanged), "equal": sum(entry["equal"] for entry in unchanged), "rows": unchanged},
         "definitions": {
             "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison",
             "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set (override_steps); a decision holds until the next capture whatever phase it was decided in and the wrapper overrides every row the environment inspects while an enforced dwell holds, so override_steps equals inspect_dwell_override_steps (steps of dwells decided in INSPECT) plus carried_override_steps (steps of the carried_dwells, dwells decided outside INSPECT that overrode at least one INSPECT row before the next capture) plus override_steps_unlinked, which F5's linkage of every override to the capture in force keeps at 0; inspect_dwell_fraction counts INSPECT decisions only",
-            "rt_pt_decision_flip": "at one capture of one arm, the decision of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); counted only where both images were scored (rt_pt_compared)",
+            "rt_pt_action_flip": "at one capture of one arm, one image's decision is dwell and the other's proceed or proceed_forced at the same frozen state (same streak); the only difference between the two renderers' decisions that can change a command, and only where the gate is enforced on a row the environment inspects; counted only where both images were scored (rt_pt_compared); rt_pt_action_flips is the headline",
+            "rt_pt_decision_flip": "at one capture of one arm, the decision labels of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); it also counts proceed against proceed_forced (rt_pt_relabel_flips), which share the acting streak and change no command; counted only where both images were scored (rt_pt_compared)",
             "cross_process_floor_shadow": "in the shadow attempt both arms fly one state; a flip is a capture where one renderer's fraction-at-or-above-theta indicator differs between the arms, counted only where both arms scored that renderer (rt_rt_compared, pt_pt_compared)",
             "bright_pt": f"PathTracing mean intensity above {ratio} times the RealTimePathTracing mean of the same capture (defect D6)",
             "attribution": "renderer, process_noise, mixed or unattributed at the capture in force at the first override difference (k_o), unattributed when the two arms hold different captures or streaks there; k_d, the first decision difference, is descriptive; never a pass or fail condition",
@@ -808,7 +826,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     }
     report_path = export.atomic_write_json(out_dir / REPORT_FILE, report)
     export.atomic_write_json(out_dir / SIDECAR_FILE, {"schema": REPORT_SCHEMA, "inputs": digests, "ledgers": ledgers, "calibration": gates["treatment"]["calibration"], "outputs": {REPORT_FILE: export.sha256_file(report_path), FLIPS_FILE: export.sha256_file(flips_path)}})
-    print(f"gate-report done out={out_dir} captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} sole_actor_arms={sole['arms']} dwell_fractions={ {role: {arm: rate['inspect_dwell_fraction'] for arm, rate in by_arm.items()} for role, by_arm in rates.items()} } defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
+    print(f"gate-report done out={out_dir} rt_pt_action_flips={ {role: str(entry['action_flips']) + '/' + str(entry['decision_flips']) for role, entry in action_flips.items()} } (action/decision flips) captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} sole_actor_arms={sole['arms']} dwell_fractions={ {role: {arm: rate['inspect_dwell_fraction'] for arm, rate in by_arm.items()} for role, by_arm in rates.items()} } defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
     return report_path
 
 

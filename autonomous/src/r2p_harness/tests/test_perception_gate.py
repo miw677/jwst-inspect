@@ -609,6 +609,21 @@ def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
     assert (rate["override_steps"], rate["carried_override_steps"], rate["override_steps_unlinked"]) == (6, 3, 1)
 
 
+def test_in_process_flips_count_action_flips_apart_from_relabels():
+    real = validate.AttemptInputs(_require(LADDER))
+    pair = real.plan["pairs"][0]
+    arm = next(leg for leg in pair["arms"] if leg["arm"] == pairs.ARMS[0])
+    # (acting RealTimePathTracing decision, counterfactual PathTracing decision) per capture of the rasterized arm on its own stream
+    decisions = {0: ("dwell", "proceed"), 50: ("proceed", "proceed_forced"), 100: ("proceed_forced", "dwell"), 150: ("dwell", "dwell"), 200: ("proceed", None)}
+    captures = [{"episode_id": 1, "control_step": step, "theta": 0.3, "acting": {"stream": "realtime", "decision": acting, "target_fraction": 0.4}, "counterfactual": None if other is None else {"decision": other, "target_fraction": 0.5}} for step, (acting, other) in decisions.items()]
+    records = {(entry["pair_id"], leg["arm"]): {"policy": [], "captures": captures if (entry["pair_id"], leg["arm"]) == (pair["pair_id"], arm["arm"]) else [], "problems": [], "paths": []} for entry in real.plan["pairs"] for leg in entry["arms"]}
+    gate = {"streams": {"rasterized": "realtime", "path_traced": "pathtraced"}}
+    counts, rows, ledgers = perception_gate.in_process_flips("treatment", _GatedView(real, records), gate, 1.25, validate.OWN_RUN_FOUND)
+    assert (counts["captures"], counts["rt_pt_compared"], counts["rt_pt_decision_flips"], counts["rt_pt_action_flips"], counts["rt_pt_relabel_flips"]) == (5, 4, 3, 2, 1)
+    assert [row["rt_pt_action_flip"] for row in rows] == [True, False, True, False, False] and [row["rt_pt_flip"] for row in rows] == [True, True, True, False, False]
+    assert list(rows[0])[-1] == "rt_pt_action_flip" and ledgers == {}
+
+
 def test_replayed_rule_matches_the_base_definition():
     classes = {"background": 0, "a": 1, "b": 2}
     assert perception_gate.replay_fraction([5, 3, 2], classes, ["a", "b"]) == 0.5
@@ -729,6 +744,30 @@ def test_pilot_dwell_rates_reconcile_override_steps_with_carried_dwells(gate_pil
         }
         found = {(role, arm): (rate["inspect_dwells"], rate["carried_dwells"], rate["carried_override_steps"], rate["inspect_dwell_override_steps"], rate["override_steps"]) for role, by_arm in rates.items() for arm, rate in by_arm.items()}
         assert found == expected
+
+
+def test_pilot_action_flips_are_the_dwell_changing_part_of_the_decision_flips(gate_pilot):
+    labels = {"realtime": pairs.ARMS[0], "pathtraced": pairs.ARMS[1]}
+    found = {}
+    for role in perception_gate.GATED_ROLES:
+        inputs = gate_pilot[role]
+        gate = inputs.plan[pairs.GATE_KEY]
+        counts, rows, _ledgers = perception_gate.in_process_flips(role, inputs, gate, 1.25, validate.OWN_RUN_FOUND)
+        # an independent count from the ledger rows: each capture's two images, labelled by their own stream
+        action = relabel = 0
+        for pair in inputs.plan["pairs"]:
+            for arm in pair["arms"]:
+                for row in firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)["captures"]:
+                    by_label = {labels[image["stream"]]: image["decision"] for image in (row["acting"], row["counterfactual"])}
+                    rt, pt = by_label[pairs.ARMS[0]], by_label[pairs.ARMS[1]]
+                    action += int((rt == "dwell") != (pt == "dwell"))
+                    relabel += int(rt != pt and (rt == "dwell") == (pt == "dwell"))
+        assert (counts["rt_pt_action_flips"], counts["rt_pt_relabel_flips"]) == (action, relabel)
+        assert counts["rt_pt_action_flips"] + counts["rt_pt_relabel_flips"] == counts["rt_pt_decision_flips"] == sum(row["rt_pt_flip"] for row in rows)
+        found[role] = (counts["rt_pt_action_flips"], counts["rt_pt_decision_flips"])
+    if _is_j3(gate_pilot):
+        # J5 review gate_report_recompute: dwell against non-dwell flips over all flips
+        assert found == {"treatment": (26, 34), "shadow": (38, 49), "null_1": (30, 32), "null_2": (21, 34)}
 
 
 @pytest.fixture(scope="module")
