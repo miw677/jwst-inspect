@@ -995,7 +995,7 @@ def test_pilot_firewall_holds_each_attempt_to_the_sources_its_arms_flew(gate_pil
 @pytest.fixture(scope="module")
 def gate_attempt() -> Path:
     if not GATE_ATTEMPT:
-        pytest.skip("R2P_TEST_GATE_ATTEMPT is unset: no gated attempt has been flown and collected yet (proof runs J2 and J3)")
+        pytest.skip("R2P_TEST_GATE_ATTEMPT is unset: no collected gated attempt is named (a copy of a J2 or J3 attempt, since validate rewrites its report)")
     return _require(Path(GATE_ATTEMPT) / "plan.json").parent
 
 
