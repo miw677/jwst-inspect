@@ -1,4 +1,4 @@
-"""We compute paired, mission-level confidence intervals for a collected R2P attempt: the path-traced minus rasterized gap of every episode metric, exact upper bounds for safety events, and pair-clustered intervals for perception agreement."""
+"""We compute paired, mission-level confidence intervals for a collected R2P attempt: the path-traced minus rasterized gap of every episode metric and, for a gated attempt, of the gate's dwell fraction and override steps, exact upper bounds for safety events, and pair-clustered intervals for perception agreement; a percentile interval whose endpoint the number of pairs fixes by construction is flagged."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ EXPORTS_DIR = "exports"
 INTERVALS_DIR = "intervals"
 EPISODES_FILE = "episode_records.csv"
 MANIFEST_FILE = "pair_manifest.csv"
+STEP_RECORDS_FILE = "step_records.csv"
+PLAN_FILE = "plan.json"
 PERCEPTION_DIR = "perception"
 MISSIONS_FILE = "missions.csv"
 ARM_A, ARM_B = "rasterized", "path_traced"
@@ -30,8 +32,10 @@ SECONDARY = ("unique_coverage_fraction", "mirror_coverage_fraction", "sunshield_
 EVENTS = ("keepout_violation_count", "corridor_violation_count", "velocity_violation_count", "angular_velocity_violation_count",
           "outside_range_count", "collision_count", "abort_failed_count", "return_failed_count")
 EVENT_FLAGS = ("safety_failed",)
+# a gated attempt's direct outcome per mission and arm, counted from its gate ledgers as gate-report dwell_rates counts them
+GATE_METRICS = ("inspect_dwell_fraction", "override_steps")
 INTERVAL_COLUMNS = ("source", "metric", "family", "unit", "n_pairs", "arm_a_mean", "arm_b_mean", "estimate", "ci_low", "ci_high",
-                    "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note")
+                    "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate")
 EXCLUSION_COLUMNS = ("pair_id", "reason")
 _TRUE = {"true", "1", "True"}
 # bisection steps for the exact binomial bound: 2^-60 is far below any reported digit
@@ -64,6 +68,35 @@ def paired_bootstrap(values, *, resamples: int, level: float, seed: int) -> tupl
     tail = (1.0 - level) / 2.0
     low, high = np.quantile(means, [tail, 1.0 - tail])
     return float(data.mean()), float(low), float(high)
+
+
+def percentile_degenerate(values, level: float) -> tuple[bool, str]:
+    """We tell whether a percentile bootstrap interval over these pair values has an endpoint fixed by construction: a resample is all k of n pairs tied at an extreme with probability (k/n)^n, and when that reaches alpha/2 (alpha = 1 - level) the tail quantile of the resampled means is that extreme pair value itself, whatever the data; the estimate and interval are unchanged."""
+    data = np.asarray(values, dtype=np.float64)
+    n = int(data.size)
+    tail = (1.0 - level) / 2.0
+    ends = []
+    for end, extreme in (("ci_low", float(data.min())), ("ci_high", float(data.max()))):
+        tied = int(np.sum(data == extreme))
+        probability = (tied / n) ** n
+        if probability >= tail:
+            ends.append(f"{end} is the {'minimum' if end == 'ci_low' else 'maximum'} pair value {extreme!r} by construction ({tied} of {n} pairs drawn alone with probability {probability:.4g} >= alpha/2 {tail:.4g})")
+    return bool(ends), "; ".join(ends)
+
+
+def _paired_row(row: dict, a, b, conf: dict, count: int) -> dict:
+    """We complete one paired row from the two arms' values over COUNT missions: the path-traced minus rasterized bootstrap over the pairs finite in both arms, its degeneracy flag, and a note naming the pairs left out."""
+    finite = np.isfinite(a) & np.isfinite(b)
+    row = {**row, "n_pairs": int(finite.sum())}
+    if finite.sum() < 2:
+        return {**row, "note": f"{int((~finite).sum())} of {count} pairs non-finite; no interval below two finite pairs"}
+    gaps = b[finite] - a[finite]
+    estimate, low, high = paired_bootstrap(gaps, resamples=conf["resamples"], level=conf["level"], seed=conf["seed"])
+    degenerate, why = percentile_degenerate(gaps, conf["level"])
+    notes = [f"{int((~finite).sum())} pairs non-finite and left out"] if (~finite).any() else []
+    notes += [why] if degenerate else []
+    return {**row, "arm_a_mean": float(a[finite].mean()), "arm_b_mean": float(b[finite].mean()), "estimate": estimate,
+            "ci_low": low, "ci_high": high, "method": "paired percentile bootstrap over pairs", "note": "; ".join(notes), "percentile_degenerate": degenerate}
 
 
 def binomial_upper(events: int, trials: int, level: float) -> float:
@@ -128,15 +161,7 @@ def gap_rows(missions: dict, conf: dict) -> list[dict]:
                 continue
             a = np.array([_float(missions[key][ARM_A][metric]) for key in keys])
             b = np.array([_float(missions[key][ARM_B][metric]) for key in keys])
-            finite = np.isfinite(a) & np.isfinite(b)
-            row = {**common, "metric": metric, "family": family, "unit": "pair difference path_traced - rasterized", "n_pairs": int(finite.sum())}
-            if finite.sum() < 2:
-                rows.append({**row, "note": f"{int((~finite).sum())} of {len(keys)} pairs non-finite; no interval below two finite pairs"})
-                continue
-            estimate, low, high = paired_bootstrap(b[finite] - a[finite], resamples=conf["resamples"], level=conf["level"], seed=conf["seed"])
-            rows.append({**row, "arm_a_mean": float(a[finite].mean()), "arm_b_mean": float(b[finite].mean()), "estimate": estimate,
-                         "ci_low": low, "ci_high": high, "method": "paired percentile bootstrap over pairs",
-                         "note": f"{int((~finite).sum())} pairs non-finite and left out" if (~finite).any() else ""})
+            rows.append(_paired_row({**common, "metric": metric, "family": family, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)))
     for metric in (*EVENTS, *EVENT_FLAGS):
         if metric not in columns:
             rows.append({**common, "metric": metric, "family": "safety", "n_pairs": 0, "note": "column absent from episode_records"})
@@ -176,8 +201,51 @@ def perception_rows(root: Path, conf: dict) -> list[dict]:
             out.append({**row, "note": "no interval below two scored pairs"})
             continue
         estimate, low, high = paired_bootstrap(values, resamples=conf["resamples"], level=conf["level"], seed=conf["seed"])
-        out.append({**row, "estimate": estimate, "ci_low": low, "ci_high": high, "method": "percentile bootstrap over pairs"})
+        degenerate, why = percentile_degenerate(values, conf["level"])
+        out.append({**row, "estimate": estimate, "ci_low": low, "ci_high": high, "method": "percentile bootstrap over pairs", "note": why, "percentile_degenerate": degenerate})
     return out
+
+
+def gate_mission_values(root: Path) -> tuple[dict, dict] | None:
+    """We count, for a gated attempt, each mission's inspect_dwell_fraction and override_steps per arm from the arm's gate ledger, policy-input ledger and step_records phase, as gate-report dwell_rates counts them, with the digest of every ledger read; None for an ungated attempt or one without a plan."""
+    from r2p_harness import firewall, perception_gate, validate
+    if not (root / PLAN_FILE).is_file():
+        return None
+    inputs = validate.AttemptInputs(root)
+    if not firewall.gated(inputs.plan):
+        return None
+    phase_name = perception_gate.knob_value("R2P_GATE_INSPECT_PHASE")
+    phases = perception_gate.step_phases(inputs)
+    values, digests = {}, {}
+    for pair in inputs.plan["pairs"]:
+        for arm in pair["arms"]:
+            record = firewall.arm_record(inputs, pair, arm, validate.OWN_RUN_FOUND)
+            if record["captures"] is None or record["policy"] is None:
+                # a missing ledger leaves this arm's missions NaN, so its pairs are left out with a note
+                print(f"intervals gate ledgers unreadable pair_id={pair['pair_id']} arm={arm['arm']} problems={record['problems']}", flush=True)
+                continue
+            digests.update({path: export.sha256_file(Path(path)) for path in record["paths"]})
+            for episode, counts in perception_gate.arm_dwell_counts(record, phases, pair["pair_id"], arm["arm"], phase_name).items():
+                fraction = counts["inspect_dwells"] / counts["inspect_captures"] if counts["inspect_captures"] else math.nan
+                values[(pair["pair_id"], int(episode), arm["arm"])] = {"inspect_dwell_fraction": fraction, "override_steps": float(counts["override_steps"])}
+    print(f"intervals gate values attempt={root} arm_missions={len(values)} ledgers={len(digests)} inspect_phase={phase_name}", flush=True)
+    return values, digests
+
+
+def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict]:
+    """We build, for a gated attempt, one paired interval row per gate metric over the accepted missions, the path-traced minus rasterized difference with the same bootstrap, exclusions and degeneracy flag as the episode metrics, and return the ledger digests read; no rows for an ungated attempt."""
+    found = gate_mission_values(root)
+    if found is None:
+        return [], {}
+    values, digests = found
+    keys = sorted(missions)
+    common = {"source": "gate_ledgers", "family": "gate", "level": conf["level"], "resamples": conf["resamples"], "seed": conf["seed"]}
+    rows = []
+    for metric in GATE_METRICS:
+        a = np.array([values.get((key[0], int(key[1]), ARM_A), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
+        b = np.array([values.get((key[0], int(key[1]), ARM_B), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
+        rows.append(_paired_row({**common, "metric": metric, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)))
+    return rows, digests
 
 
 def run(root: Path) -> Path:
@@ -185,16 +253,22 @@ def run(root: Path) -> Path:
     conf = settings()
     print(f"intervals start attempt={root} resamples={conf['resamples']} level={conf['level']} seed={conf['seed']} perception_model={conf['perception_model']}", flush=True)
     missions, exclusions = mission_rows(root)
-    rows = gap_rows(missions, conf) + perception_rows(root, conf)
+    gated, ledgers = gate_rows(root, missions, conf)
+    rows = gap_rows(missions, conf) + gated + perception_rows(root, conf)
     # beside perception/, outside the validated export, so the export manifest and its checks are unchanged
     folder = root / INTERVALS_DIR
     export.write_csv(folder / "intervals.csv", rows, INTERVAL_COLUMNS)
     export.write_csv(folder / "exclusions.csv", exclusions, EXCLUSION_COLUMNS)
     inputs = [root / EXPORTS_DIR / EPISODES_FILE, root / EXPORTS_DIR / MANIFEST_FILE]
     inputs += [p for p in [root / PERCEPTION_DIR / conf["perception_model"] / "tables" / MISSIONS_FILE] if p.is_file()]
+    if gated:
+        inputs.append(root / EXPORTS_DIR / STEP_RECORDS_FILE)
     sidecar = {"attempt": root.as_posix(), "settings": conf, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
-               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}}
+               "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers}
     export.atomic_write_json(folder / "intervals.json", sidecar)
+    for row in rows:
+        if row.get("percentile_degenerate"):
+            print(f"intervals note metric={row['metric']} n_pairs={row['n_pairs']} percentile interval degenerate: {row['note']}", flush=True)
     primary = next((row for row in rows if row["metric"] == PRIMARY[0]), {})
     print(f"intervals done attempt={root} rows={len(rows)} exclusions={len(exclusions)} primary={PRIMARY[0]} estimate={primary.get('estimate')} ci=[{primary.get('ci_low')}, {primary.get('ci_high')}] n_pairs={primary.get('n_pairs')} folder={folder}", flush=True)
     return folder
