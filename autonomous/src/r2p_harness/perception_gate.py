@@ -646,6 +646,58 @@ def sole_actor(loaded: dict, gated_roles, own_found) -> dict:
     return {"arms": len(rows), "passed": len(rows), "rows": rows}
 
 
+def sole_channel(loaded: dict, own_found) -> dict:
+    """We check the gate as the only channel over the whole flight: for every two arms of one pair across the pilot's attempts (an ungated arm overriding no step), the telemetry is identical at tolerance 0 exactly when the override sequences are identical, and otherwise first differs at the row after the first override difference (the action of step s is telemetry row s+1); a difference elsewhere is a command the gate did not make, an override difference with identical telemetry an override that changed nothing, and gate-report refuses either."""
+    import itertools
+    from r2p_harness import divergence, firewall, records
+    entries_of: dict[str, list[dict]] = {}
+    problems = []
+    for role in REPORT_ROLES:
+        inputs = loaded[role]
+        gated_role = firewall.gated(inputs.plan)
+        ungated_policy = None if gated_role else [{"episode_id": episode, "step": step, "decision": None, "override": [False]} for episode, step in sorted(control_steps(inputs.plan["settings"]))]
+        for pair in inputs.plan["pairs"]:
+            for arm in pair["arms"]:
+                label = f"{role}/{arm['arm']}"
+                policy = firewall.arm_record(inputs, pair, arm, own_found)["policy"] if gated_role else ungated_policy
+                path = inputs.telemetry_path(arm)
+                if policy is None or path is None:
+                    problems.append(f"pair {pair['pair_id']} {label}: policy inputs {'read' if policy is not None else 'missing'}, telemetry {path}; the whole-flight comparison needs both")
+                    continue
+                entries_of.setdefault(pair["pair_id"], []).append({"label": label, "path": Path(path), "policy": policy, "sha256": divergence.telemetry_data_sha256(path), "rows": None})
+    rows = []
+    for pair_id, entries in entries_of.items():
+        for first, second in itertools.combinations(entries, 2):
+            k_o = divergence.first_override_difference(first["policy"], second["policy"])
+            expected = None if k_o is None else (int(k_o["episode_id"]), int(k_o["step"]) + base.FIRST_TELEMETRY_STEP)
+            found = None
+            if first["sha256"] != second["sha256"]:
+                for entry in (first, second):
+                    if entry["rows"] is None:
+                        entry["rows"] = records.read_harness_rows("step_records", entry["path"])
+                found = firewall.divergence_point(divergence.compare_steps(first["rows"], second["rows"], 0.0))
+            at = None if found is None else (int(found["episode_id"]), int(found["step"]))
+            consistent = at == expected
+            rows.append({"pair_id": pair_id, "a": first["label"], "b": second["label"], "first_override_difference": None if k_o is None else (int(k_o["episode_id"]), int(k_o["step"])), "expected_first_difference": expected, "first_difference": found, "consistent": consistent})
+            if consistent:
+                continue
+            if expected is None:
+                kind = f"telemetry first differs at {at} in {found['columns']} while the override sequences are identical; a command changed without the gate"
+            elif found is None:
+                kind = f"override sequences first differ at {rows[-1]['first_override_difference']} while the telemetry stays identical; an override changed no command"
+            else:
+                kind = f"telemetry first differs at {at} in {found['columns']}, expected {expected}, the row after the first override difference; a command changed before or without the gate"
+            problems.append(f"pair {pair_id} {first['label']} against {second['label']}: {kind}")
+        # one pair's rows at a time, so the whole flight of every arm is never held at once
+        for entry in entries:
+            entry["rows"] = None
+    identical = sum(row["first_override_difference"] is None for row in rows)
+    print(f"gate-report sole_channel pairs={len(entries_of)} comparisons={len(rows)} identical_override_sequences={identical} consistent={sum(row['consistent'] for row in rows)} problems={len(problems)}", flush=True)
+    if problems:
+        raise ValueError(f"gate-report refuses: the whole-flight sole-channel comparison failed in {len(problems)} case(s): " + " | ".join(problems[:problems_listed()]))
+    return {"comparisons": len(rows), "identical_override_sequences": identical, "consistent": len(rows), "violations": 0, "rows": rows}
+
+
 # the per-arm counts dwell_rates sums; override_steps is split into the steps of dwells decided in INSPECT, the steps of dwells carried from a capture outside INSPECT, and the rest, which F5's linkage keeps at 0
 DWELL_COUNT_KEYS = ("captures", "inspect_captures", "inspect_dwells", "dwells_outside_inspect", "forced_after_outside_dwell", "phase_unknown_captures",
                     "override_steps", "inspect_dwell_override_steps", "carried_dwells", "carried_override_steps", "override_steps_unlinked")
@@ -750,7 +802,7 @@ def in_process_flips(role: str, inputs, gate: dict, ratio: float, own_found) -> 
 
 
 def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path]) -> Path:
-    """We compare the five pilot attempts (treatment, shadow, default and the two same-stream nulls) of one scenario, calibration, spec and base, hold every gated arm to the default's telemetry up to its first override (sole_actor), and write gate_report/ under the treatment: report.json, decision_flips.csv and a sidecar of every input digest."""
+    """We compare the five pilot attempts (treatment, shadow, default and the two same-stream nulls) of one scenario, calibration, spec and base, hold every gated arm to the default's telemetry up to its first override (sole_actor) and every two arms of a pair to their override sequences over the whole flight (sole_channel), and write gate_report/ under the treatment: report.json, decision_flips.csv and a sidecar of every input digest."""
     from r2p_harness import divergence, firewall, validate
     if len(nulls) != 2:
         raise ValueError(f"gate-report takes two --null attempts, the rasterized and the path_traced same-stream nulls; detected {len(nulls)}")
@@ -782,6 +834,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     if sorted(gates[role]["streams_knob"] for role in ("null_1", "null_2")) != sorted(pairs.ARMS) or not all(gates[role]["enforce"] for role in ("null_1", "null_2")):
         raise ValueError(f"gate-report: the two nulls are enforced same-stream attempts covering {list(pairs.ARMS)}; detected {[(gates[role]['streams_knob'], gates[role]['enforce']) for role in ('null_1', 'null_2')]}")
     sole = sole_actor(loaded, GATED_ROLES, validate.OWN_RUN_FOUND)
+    channel = sole_channel(loaded, validate.OWN_RUN_FOUND)
     ratio = knobs["R2P_GATE_BRIGHT_PT_RATIO"]
     theta = gates["treatment"]["theta"]
     flips, in_process, ledgers, rates = [], {}, {}, {}
@@ -810,11 +863,12 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
         "attempts": {role: {"attempt_id": inputs.plan["attempt_id"], "root": inputs.root.as_posix(), "policy": inputs.plan["policy"]["policy_id"], "mode": inputs.plan["mode"], "streams": (gates.get(role) or {}).get("streams"), "enforce": (gates.get(role) or {}).get("enforce"), "base_tree_sha256": inputs.plan[pairs.BASE_KEY]["tree_sha256"], **digests[role]} for role, inputs in loaded.items()},
         "scenario_digest": plans["treatment"]["scenario_digest"], "pair_ids": [pair["pair_id"] for pair in plans["treatment"]["pairs"]],
         "calibration_sha256": gates["treatment"]["calibration"]["sha256"], "calibration_conditions_differing": gates["treatment"]["calibration"]["conditions_differing"], "theta": theta, "bright_pt_ratio": ratio,
-        "sole_actor": sole, "dwell_rates": rates,
+        "sole_actor": sole, "sole_channel": channel, "dwell_rates": rates,
         "rt_pt_action_flips": action_flips, "in_process_decision_flips": in_process, "cross_process_floor_shadow": floor, "traces": traces,
         "defaults_unchanged": {"pairs_arms": len(unchanged), "equal": sum(entry["equal"] for entry in unchanged), "rows": unchanged},
         "definitions": {
-            "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison",
+            "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison; sole_channel covers the whole flight",
+            "sole_channel": "for every two arms of one pair across the five attempts (an ungated arm overriding no step), the telemetry is identical at tolerance 0 exactly when the two override sequences are identical, and otherwise first differs at the row after the first override difference; telemetry that differs with identical overrides, or overrides that differ with identical telemetry, refuses the report",
             "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set (override_steps); a decision holds until the next capture whatever phase it was decided in and the wrapper overrides every row the environment inspects while an enforced dwell holds, so override_steps equals inspect_dwell_override_steps (steps of dwells decided in INSPECT) plus carried_override_steps (steps of the carried_dwells, dwells decided outside INSPECT that overrode at least one INSPECT row before the next capture) plus override_steps_unlinked, which F5's linkage of every override to the capture in force keeps at 0; inspect_dwell_fraction counts INSPECT decisions only",
             "rt_pt_action_flip": "at one capture of one arm, one image's decision is dwell and the other's proceed or proceed_forced at the same frozen state (same streak); the only difference between the two renderers' decisions that can change a command, and only where the gate is enforced on a row the environment inspects; counted only where both images were scored (rt_pt_compared); rt_pt_action_flips is the headline",
             "rt_pt_decision_flip": "at one capture of one arm, the decision labels of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); it also counts proceed against proceed_forced (rt_pt_relabel_flips), which share the acting streak and change no command; counted only where both images were scored (rt_pt_compared)",
@@ -826,7 +880,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
     }
     report_path = export.atomic_write_json(out_dir / REPORT_FILE, report)
     export.atomic_write_json(out_dir / SIDECAR_FILE, {"schema": REPORT_SCHEMA, "inputs": digests, "ledgers": ledgers, "calibration": gates["treatment"]["calibration"], "outputs": {REPORT_FILE: export.sha256_file(report_path), FLIPS_FILE: export.sha256_file(flips_path)}})
-    print(f"gate-report done out={out_dir} rt_pt_action_flips={ {role: str(entry['action_flips']) + '/' + str(entry['decision_flips']) for role, entry in action_flips.items()} } (action/decision flips) captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} sole_actor_arms={sole['arms']} dwell_fractions={ {role: {arm: rate['inspect_dwell_fraction'] for arm, rate in by_arm.items()} for role, by_arm in rates.items()} } defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
+    print(f"gate-report done out={out_dir} rt_pt_action_flips={ {role: str(entry['action_flips']) + '/' + str(entry['decision_flips']) for role, entry in action_flips.items()} } (action/decision flips) captures={ {role: counts['captures'] for role, counts in in_process.items()} } rt_pt_flips={ {role: counts['rt_pt_decision_flips'] for role, counts in in_process.items()} } shadow_floor={floor} sole_actor_arms={sole['arms']} sole_channel_comparisons={channel['comparisons']} sole_channel_identical_overrides={channel['identical_override_sequences']} sole_channel_violations={channel['violations']} dwell_fractions={ {role: {arm: rate['inspect_dwell_fraction'] for arm, rate in by_arm.items()} for role, by_arm in rates.items()} } defaults_equal={report['defaults_unchanged']['equal']}/{len(unchanged)}", flush=True)
     return report_path
 
 

@@ -535,9 +535,9 @@ def test_one_pilot_shares_spec_counterfactual_and_base(monkeypatch, probed, cali
 class _GatedView:
     """A real ungated attempt's plan, tables and arms with gate records placed in the firewall's per-arm cache, and each arm's telemetry taken from TELEMETRY_OF."""
 
-    def __init__(self, real, records: dict, telemetry_of=None):
+    def __init__(self, real, records: dict, telemetry_of=None, plan=None):
         self._real = real
-        self.plan = real.plan
+        self.plan = plan or real.plan
         self._gate_arms = records
         self._telemetry_of = telemetry_of or real.telemetry_path
 
@@ -569,6 +569,45 @@ def test_sole_actor_holds_each_gated_arm_to_the_default_until_its_first_override
         early[(first["pair_id"], arm["arm"])] = {**no_override[(first["pair_id"], arm["arm"])], "policy": [{"episode_id": 1, "step": 0, "override": [True]}]}
     result = perception_gate.sole_actor({"default": real, "treatment": _GatedView(real, early, swapped)}, ("treatment",), validate.OWN_RUN_FOUND)
     assert result["passed"] == result["arms"] == 2 * len(pairs_list)
+
+
+def test_sole_channel_ties_every_telemetry_difference_to_an_override_difference_over_the_whole_flight():
+    real = validate.AttemptInputs(_require(LADDER))
+    pairs_list = real.plan["pairs"]
+    first, second = pairs_list[0], pairs_list[1]
+    gated_plan = {**real.plan, pairs.GATE_KEY: {}}
+    steps = sorted(perception_gate.control_steps(real.plan["settings"]))
+
+    def policy(override_at=None):
+        return [{"episode_id": episode, "step": step, "decision": None, "override": [(episode, step) == override_at]} for episode, step in steps]
+
+    def records(changed=None):
+        out = {(pair["pair_id"], arm["arm"]): {"policy": policy(), "captures": [], "problems": [], "paths": []} for pair in pairs_list for arm in pair["arms"]}
+        out.update(changed or {})
+        return out
+
+    def loaded(treatment_records, telemetry_of=None):
+        views = {role: _GatedView(real, records(), plan=gated_plan) for role in perception_gate.GATED_ROLES}
+        views["treatment"] = _GatedView(real, treatment_records, telemetry_of, plan=gated_plan)
+        return {"default": real, **views}
+
+    # ten arms per pair, every override sequence empty and every null pair's telemetry equal: all 45 comparisons per pair agree
+    result = perception_gate.sole_channel(loaded(records()), validate.OWN_RUN_FOUND)
+    assert result["comparisons"] == 45 * len(pairs_list) == result["identical_override_sequences"] == result["consistent"] and result["violations"] == 0
+    victim = (first["pair_id"], first["arms"][0]["arm"])
+    other = {arm["arm"]: arm for arm in second["arms"]}
+    swapped = lambda arm: real.telemetry_path(other[arm["arm"]]) if (arm["run_id"].startswith(first["pair_id"]) and arm["arm"] == victim[1]) else real.telemetry_path(arm)
+    # another pair's telemetry with the same overrides is a command the gate did not make
+    with pytest.raises(ValueError, match="while the override sequences are identical"):
+        perception_gate.sole_channel(loaded(records(), swapped), validate.OWN_RUN_FOUND)
+    # an override at step 0 with unchanged telemetry is an override that changed nothing
+    overridden = {victim: {"policy": policy((1, 0)), "captures": [], "problems": [], "paths": []}}
+    with pytest.raises(ValueError, match="while the telemetry stays identical"):
+        perception_gate.sole_channel(loaded(records(overridden)), validate.OWN_RUN_FOUND)
+    # the same override with telemetry that first differs at row 1 is explained in each of its nine comparisons
+    result = perception_gate.sole_channel(loaded(records(overridden), swapped), validate.OWN_RUN_FOUND)
+    split = [row for row in result["rows"] if row["first_override_difference"] is not None]
+    assert len(split) == 9 and all(row["expected_first_difference"] == (1, 1) and (row["first_difference"]["episode_id"], row["first_difference"]["step"]) == (1, 1) for row in split)
 
 
 def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
@@ -768,6 +807,15 @@ def test_pilot_action_flips_are_the_dwell_changing_part_of_the_decision_flips(ga
     if _is_j3(gate_pilot):
         # J5 review gate_report_recompute: dwell against non-dwell flips over all flips
         assert found == {"treatment": (26, 34), "shadow": (38, 49), "null_1": (30, 32), "null_2": (21, 34)}
+
+
+def test_pilot_sole_channel_holds_over_the_whole_flight(gate_pilot):
+    result = perception_gate.sole_channel(gate_pilot, validate.OWN_RUN_FOUND)
+    pair_count = len(gate_pilot["treatment"].plan["pairs"])
+    assert result["comparisons"] == 45 * pair_count and result["violations"] == 0 and result["consistent"] == result["comparisons"]
+    if _is_j3(gate_pilot):
+        # J5 review claim1_refute/sole_cause.json: 135 comparisons, 32 with identical override sequences and telemetry, 103 first differing one row after the first override difference
+        assert (result["comparisons"], result["identical_override_sequences"]) == (135, 32)
 
 
 @pytest.fixture(scope="module")

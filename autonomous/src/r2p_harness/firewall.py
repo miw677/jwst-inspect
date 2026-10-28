@@ -1,4 +1,4 @@
-"""We judge a gated plan from its sealed artifacts alone: truth_firewall F1 to F6 (identity and sealed ledgers, no label or state path, image and mask provenance, decision replay, input linkage and phase cross-check, independent recompute) and the explained-divergence null with its causal trace; the sole-actor comparison with the ungated default attempt lives in perception_gate.gate_report, which has both attempts."""
+"""We judge a gated plan from its sealed artifacts alone: truth_firewall F1 to F6 (identity and sealed ledgers, no label or state path, image and mask provenance, decision replay, input linkage and phase cross-check, independent recompute) and the explained-divergence null with its causal trace; the sole-actor comparison with the ungated default attempt and the whole-flight sole-channel comparison of every two arms of a pair live in perception_gate.gate_report, which has all five attempts."""
 
 from __future__ import annotations
 
