@@ -123,21 +123,27 @@ COLUMNS_BEFORE_CENSORING = ("source", "metric", "family", "unit", "n_pairs", "ar
                             "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate")
 
 
-def _write_attempt(root: Path, arms: dict, max_steps: int = 8000) -> Path:
-    # one closed-loop pair per key of ARMS {pair_id: {arm: (time, steps, duration_s, termination_reason)}}, both arms accepted, NaN written as the base writes it
+WHOLE = {"inspection_target": "whole", "inspection_mode": "total_nbv", "inspection_task_semantics": ""}
+
+
+def _write_attempt(root: Path, arms: dict, max_steps: int = 8000, target: dict | None = None, manifest_max_steps: dict | None = None) -> Path:
+    # one closed-loop pair per key of ARMS {pair_id: {arm: (time, steps, duration_s, termination_reason)}}, every arm accepted with all max_steps saved as verify_arm requires,
+    # NaN written as the base writes it; TARGET {(pair_id, arm): columns} overrides the whole-target columns, MANIFEST_MAX_STEPS {pair_id: cell} a pair_manifest max_steps cell
     exports = root / "exports"
     exports.mkdir(parents=True)
+    target, manifest_max_steps = target or {}, manifest_max_steps or {}
     with open(exports / intervals.MANIFEST_FILE, "w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "accepted", "max_steps"])
+        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "accepted", "episodes", "max_steps", "status_state", "saved_rows"])
         writer.writeheader()
-        writer.writerows({"pair_id": pair, "arm": arm, "mode": "closed_loop", "accepted": "true", "max_steps": max_steps} for pair in arms for arm in arms[pair])
+        writer.writerows({"pair_id": pair, "arm": arm, "mode": "closed_loop", "accepted": "true", "episodes": 1, "max_steps": manifest_max_steps.get(pair, max_steps),
+                          "status_state": "completed", "saved_rows": max_steps} for pair in arms for arm in arms[pair])
     with open(exports / intervals.EPISODES_FILE, "w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "episode_id", "steps", "duration_s", "termination_reason", TIME, "final_coverage", "unique_coverage_fraction"])
+        writer = csv.DictWriter(fh, fieldnames=["pair_id", "arm", "mode", "episode_id", "steps", "duration_s", "termination_reason", TIME, "final_coverage", "unique_coverage_fraction", *WHOLE])
         writer.writeheader()
         for pair, by_arm in arms.items():
             for arm, (time, steps, duration, reason) in by_arm.items():
                 writer.writerow({"pair_id": pair, "arm": arm, "mode": "closed_loop", "episode_id": "1", "steps": steps, "duration_s": duration,
-                                 "termination_reason": reason, TIME: time, "final_coverage": 0.9, "unique_coverage_fraction": 0.9})
+                                 "termination_reason": reason, TIME: time, "final_coverage": 0.9, "unique_coverage_fraction": 0.9, **WHOLE, **target.get((pair, arm), {})})
     return root
 
 
@@ -150,11 +156,11 @@ def _run(root: Path, monkeypatch) -> tuple[dict, dict]:
 
 
 def test_a_censored_arm_enters_at_its_planned_mission_end(tmp_path, monkeypatch, capsys):
-    # p2's path_traced arm timed out at 800 s and p3's rasterized arm ended at step 4000 without the target: both are censored at 8000 control steps (800 s), not at their own end, and their pairs enter
+    # p2's path_traced arm and p3's rasterized arm flew all 8000 steps to the timeout without the target, as every accepted arm does: both are censored at 800 s and their pairs enter
     root = _write_attempt(tmp_path, {
         "p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
         "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": ("nan", 8000, 800.0, "timeout")},
-        "p3": {"rasterized": ("nan", 4000, 400.0, "keepout_violation"), "path_traced": (650.0, 8000, 800.0, "timeout")},
+        "p3": {"rasterized": ("nan", 8000, 800.0, "timeout"), "path_traced": (650.0, 8000, 800.0, "timeout")},
         "p4": {"rasterized": (700.0, 8000, 800.0, "timeout"), "path_traced": (690.0, 8000, 800.0, "timeout")}})
     rows, sidecar = _run(root, monkeypatch)
     row = rows[TIME]
@@ -165,12 +171,102 @@ def test_a_censored_arm_enters_at_its_planned_mission_end(tmp_path, monkeypatch,
     assert row["note"].startswith("1 rasterized and 1 path_traced arms of 4 pairs never reached the coverage target and are censored at the planned mission end (800 s)") and "no fixed direction" in row["note"]
     entry = sidecar["censoring"][TIME]
     assert sidecar["primary"] == TIME and (entry["censored_a"], entry["censored_b"], entry["n_pairs"]) == (1, 1, 4)
-    assert [(arm["pair_id"], arm["arm"], arm["planned_end_s"], arm["termination_reason"], arm["censored"], arm["pair_in_interval"]) for arm in entry["missing_arms"]] == [
-        ("p2", "path_traced", 800.0, "timeout", True, True), ("p3", "rasterized", 800.0, "keepout_violation", True, True)]
+    assert [(arm["pair_id"], arm["arm"], arm["planned_end_s"], arm["termination_reason"], arm["censored"], arm["censor_refused"], arm["pair_in_interval"]) for arm in entry["missing_arms"]] == [
+        ("p2", "path_traced", 800.0, "timeout", True, None, True), ("p3", "rasterized", 800.0, "timeout", True, None, True)]
+    assert (row["ended_early_a"], row["ended_early_b"]) == ("0", "0") and entry["ended_early"] == [] and "ended by the base" not in row["note"]
     printed = capsys.readouterr().out
-    assert f"primary={TIME} " in printed and "censored_a=1 censored_b=1 folder=" in printed and f"intervals censored metric={TIME} censored_a=1 censored_b=1 n_pairs=4 missing_arms=2 left_out=0" in printed
-    # censoring touches the time only: final_coverage has no censored counts
-    assert rows["final_coverage"]["censored_a"] == rows["final_coverage"]["censored_b"] == ""
+    assert f"primary={TIME} " in printed and "censored_a=1 censored_b=1 ended_early_a=0 ended_early_b=0 folder=" in printed
+    assert f"intervals censored metric={TIME} censored_a=1 censored_b=1 n_pairs=4 missing_arms=2 left_out=0 refused=0 ended_early_a=0 ended_early_b=0" in printed
+    # censoring touches the time only: final_coverage has no censored or early-ended counts
+    assert rows["final_coverage"]["censored_a"] == rows["final_coverage"]["censored_b"] == rows["final_coverage"]["ended_early_a"] == ""
+
+
+def test_an_arm_the_base_ended_early_leaves_its_pair_out_and_is_reported_beside_the_primary(tmp_path, monkeypatch, capsys):
+    # p3's rasterized arm hit the keep-out zone at step 4000: the base ended its episode, verify_arm rejected it (saved rows 4000 of 8000) and collect exported its partner only,
+    # so the pair is left out, never censored, and the primary row, the exclusion ledger and the sidecar name the arm with the termination reason of its receipt
+    root = _write_attempt(tmp_path, {
+        "p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": ("nan", 8000, 800.0, "timeout")},
+        "p3": {"path_traced": (650.0, 8000, 800.0, "timeout")},
+        "p4": {"rasterized": (700.0, 8000, 800.0, "timeout"), "path_traced": (690.0, 8000, 800.0, "timeout")}})
+    arm_roots = {(pair, arm): tmp_path / "pairs" / pair / arm for pair in ("p1", "p2", "p3", "p4") for arm in (intervals.ARM_A, intervals.ARM_B)}
+    receipt_root = arm_roots[("p3", intervals.ARM_A)]
+    receipt_root.mkdir(parents=True)
+    receipt = {"accepted": False, "reasons": ["saved_rows detected 4000 expected 8000 (episodes 1 x max_steps 8000)"],
+               "conditions": {"episode_termination": [{"episode_id": "1", "episode_status": "completed", "termination_reason": "keepout_violation"}]}}
+    (receipt_root / "arm_receipt.json").write_text(json.dumps(receipt))
+    plan = {"pairs": [{"pair_id": pair, "arms": [{"arm": arm, "arm_root": arm_roots[(pair, arm)].as_posix()} for arm in (intervals.ARM_A, intervals.ARM_B)]} for pair in ("p1", "p2", "p3", "p4")]}
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    # this plan names the arm roots only, which the plan schema refuses, so the gate reader is told what it finds for an ungated plan
+    monkeypatch.setattr(intervals, "gate_mission_values", lambda root: None)
+    manifest = tmp_path / "exports" / intervals.MANIFEST_FILE
+    with open(manifest, "a", newline="") as fh:
+        csv.writer(fh).writerow(["p3", intervals.ARM_A, "closed_loop", "false", 1, 8000, "completed", 4000])
+    rows, sidecar = _run(tmp_path, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "3" and (row["censored_a"], row["censored_b"]) == ("0", "1") and (row["ended_early_a"], row["ended_early_b"]) == ("1", "0")
+    assert "1 rasterized and 0 path_traced arms were ended by the base before the planned mission end (termination_reason keepout_violation)" in row["note"]
+    assert "their 1 pairs are left out (exclusions.csv), not censored" in row["note"] and "from below" in row["note"]
+    excluded = list(csv.DictReader(open(tmp_path / "intervals" / "exclusions.csv", newline="")))
+    assert [item["pair_id"] for item in excluded] == ["p3"]
+    assert excluded[0]["reason"].endswith("rasterized ended early by the base: saved_rows 4000 of 8000, termination_reason keepout_violation")
+    entry = sidecar["censoring"][TIME]
+    assert (entry["ended_early_a"], entry["ended_early_b"]) == (1, 0) and [(arm["pair_id"], arm["arm"], arm["saved_rows"], arm["expected_rows"], arm["termination_reasons"]) for arm in entry["ended_early"]] == [
+        ("p3", intervals.ARM_A, 4000, 8000, ["keepout_violation"])]
+    assert entry["ended_early"][0]["receipt_sha256"] == hashlib.sha256((receipt_root / "arm_receipt.json").read_bytes()).hexdigest()
+    assert sidecar["inputs"]["plan.json"] == hashlib.sha256((tmp_path / "plan.json").read_bytes()).hexdigest()
+    assert "ended_early_a=1 ended_early_b=0" in capsys.readouterr().out
+    # an unaccepted arm that was cut before its end (preemption: state running, termination running) is left out but not reported as ended early
+    with open(manifest, newline="") as fh:
+        table = list(csv.DictReader(fh))
+    for item in table:
+        if item["pair_id"] == "p3" and item["arm"] == intervals.ARM_A:
+            item.update({"status_state": "running", "saved_rows": 3000})
+    with open(manifest, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(table[0]))
+        writer.writeheader()
+        writer.writerows(table)
+    receipt["conditions"]["episode_termination"][0].update({"episode_status": "running", "termination_reason": "running"})
+    (receipt_root / "arm_receipt.json").write_text(json.dumps(receipt))
+    rows, sidecar = _run(tmp_path, monkeypatch)
+    assert rows[TIME]["n_pairs"] == "3" and (rows[TIME]["ended_early_a"], rows[TIME]["ended_early_b"]) == ("0", "0") and sidecar["censoring"][TIME]["ended_early"] == []
+    assert [item["reason"] for item in csv.DictReader(open(tmp_path / "intervals" / "exclusions.csv", newline=""))] == ["arms accepted {'path_traced': True, 'rasterized': False}"]
+
+
+def test_a_missing_time_the_base_never_sets_is_not_censored(tmp_path, monkeypatch):
+    # metrics.py sets no time for a regional target, nor under segment_total_nbv without fresh-region semantics: such arms stay missing and their pairs are left out with the reason;
+    # under segment_total_nbv with fresh_region_visit_v1 the time is defined and a missing one is censored
+    segment = {"inspection_mode": "segment_total_nbv", "inspection_task_semantics": ""}
+    fresh = {"inspection_mode": "segment_total_nbv", "inspection_task_semantics": "fresh_region_visit_v1"}
+    root = _write_attempt(tmp_path, {
+        "p1": {"rasterized": ("nan", 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": ("nan", 8000, 800.0, "timeout")},
+        "p3": {"rasterized": ("nan", 8000, 800.0, "timeout"), "path_traced": (650.0, 8000, 800.0, "timeout")},
+        "p4": {"rasterized": (700.0, 8000, 800.0, "timeout"), "path_traced": (690.0, 8000, 800.0, "timeout")},
+        "p5": {"rasterized": (710.0, 8000, 800.0, "timeout"), "path_traced": (705.0, 8000, 800.0, "timeout")}},
+        target={("p1", "rasterized"): {"inspection_target": "mirror"}, ("p2", "path_traced"): segment, ("p3", "rasterized"): fresh})
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "3" and (row["censored_a"], row["censored_b"]) == ("1", "0")
+    assert "1 rasterized and 1 path_traced arms with a missing time are not censored, because the base never sets the time for them" in row["note"]
+    assert "inspection_target 'mirror' is not 'whole'" in row["note"] and "inspection_mode 'segment_total_nbv' without inspection_task_semantics 'fresh_region_visit_v1'" in row["note"]
+    missing = {(arm["pair_id"], arm["arm"]): arm for arm in sidecar["censoring"][TIME]["missing_arms"]}
+    assert not missing[("p1", "rasterized")]["censored"] and missing[("p1", "rasterized")]["censor_refused"].startswith("inspection_target 'mirror'")
+    assert not missing[("p2", "path_traced")]["censored"] and not missing[("p2", "path_traced")]["pair_in_interval"]
+    assert missing[("p3", "rasterized")]["censored"] and missing[("p3", "rasterized")]["censor_refused"] is None and missing[("p3", "rasterized")]["pair_in_interval"]
+    # a target column the episode table does not carry leaves the time undefined
+    assert intervals.time_refusal({"inspection_mode": "total_nbv"}).startswith("inspection_target absent") and intervals.time_refusal(WHOLE) == ""
+
+
+def test_a_censored_row_without_an_interval_claims_no_bound(tmp_path, monkeypatch):
+    # one pair with a censored arm: the row has no estimate, so its note names the censoring but no bound or direction, and the sidecar puts the pair in no interval
+    root = _write_attempt(tmp_path, {"p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": ("nan", 8000, 800.0, "timeout")}})
+    rows, sidecar = _run(root, monkeypatch)
+    row = rows[TIME]
+    assert row["n_pairs"] == "1" and row["estimate"] == "" and (row["censored_a"], row["censored_b"]) == ("0", "1")
+    assert row["note"].startswith("0 rasterized and 1 path_traced arms of 1 pairs never reached the coverage target and are censored at the planned mission end (800 s); 0 of 1 pairs non-finite")
+    assert "bound" not in row["note"] and "from below" not in row["note"]
+    assert [arm["pair_in_interval"] for arm in sidecar["censoring"][TIME]["missing_arms"]] == [False]
 
 
 def test_censoring_in_one_arm_only_bounds_the_estimate_in_one_direction(tmp_path, monkeypatch):
@@ -209,18 +305,20 @@ def test_without_censoring_the_time_row_is_the_uncensored_paired_row(tmp_path, m
     assert sidecar["censoring"][TIME]["missing_arms"] == []
 
 
-def test_a_missing_time_without_a_planned_end_is_left_out_as_before(tmp_path, monkeypatch):
-    # an arm whose steps read 0 has no control step, so its end is unknown: the pair is left out and named in the note and the sidecar, never given a guessed end
+def test_a_missing_time_without_a_readable_planned_end_is_left_out(tmp_path, monkeypatch):
+    # a defensive path the harness does not produce: an export whose pair_manifest max_steps cell is empty gives p1 no planned end, so its pair is left out and named, never given a guessed end
     root = _write_attempt(tmp_path, {
-        "p1": {"rasterized": ("nan", 0, 0.0, "running"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+        "p1": {"rasterized": ("nan", 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
         "p2": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (640.0, 8000, 800.0, "timeout")},
-        "p3": {"rasterized": (610.0, 8000, 800.0, "timeout"), "path_traced": (630.0, 8000, 800.0, "timeout")}})
+        "p3": {"rasterized": (610.0, 8000, 800.0, "timeout"), "path_traced": (630.0, 8000, 800.0, "timeout")}}, manifest_max_steps={"p1": ""})
     rows, sidecar = _run(root, monkeypatch)
     row = rows[TIME]
     assert row["n_pairs"] == "2" and (row["censored_a"], row["censored_b"]) == ("0", "0") and row["note"].startswith("1 pairs non-finite and left out")
     assert sidecar["censoring"][TIME]["missing_arms"] == [{"pair_id": "p1", "episode_id": "1", "arm": "rasterized", "censored": False, "planned_end_s": None,
-                                                         "steps": "0", "duration_s": "0.0", "termination_reason": "running", "pair_in_interval": False}]
-    assert math.isnan(intervals.planned_end(8000, 0.0, 0)) and intervals.planned_end(8000, 46.70000069588423, 467) == pytest.approx(800.000011920929, rel=1e-15)
+                                                         "steps": "8000", "duration_s": "800.0", "termination_reason": "timeout", "censor_refused": None, "pair_in_interval": False}]
+    # the end is the arm's own duration_s for an arm that flew all max_steps, and unknown without a positive step count
+    assert math.isnan(intervals.planned_end(8000, 0.0, 0)) and intervals.planned_end(8000, 800.0, 8000) == 800.0
+    assert intervals.planned_end(8000, 46.70000069588423, 467) == pytest.approx(800.000011920929, rel=1e-15)
 
 
 def test_the_primary_outcome_is_the_censored_coverage_time():
@@ -235,7 +333,7 @@ def test_the_primary_outcome_is_the_censored_coverage_time():
 def test_the_censored_counts_are_appended_after_every_earlier_column(tmp_path, monkeypatch):
     # new columns go at the end, as percentile_degenerate did, so every earlier column keeps its position; the written header is the column tuple
     assert intervals.INTERVAL_COLUMNS[:len(COLUMNS_BEFORE_CENSORING)] == COLUMNS_BEFORE_CENSORING
-    assert intervals.INTERVAL_COLUMNS[len(COLUMNS_BEFORE_CENSORING):] == ("censored_a", "censored_b")
+    assert intervals.INTERVAL_COLUMNS[len(COLUMNS_BEFORE_CENSORING):] == ("censored_a", "censored_b", "ended_early_a", "ended_early_b")
     root = _write_attempt(tmp_path, {f"p{i}": {"rasterized": (600.0 + i, 8000, 800.0, "timeout"), "path_traced": (610.0, 8000, 800.0, "timeout")} for i in range(2)})
     _run(root, monkeypatch)
     with open(root / "intervals" / "intervals.csv", newline="") as fh:
