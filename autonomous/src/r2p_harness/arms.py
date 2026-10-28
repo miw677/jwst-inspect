@@ -1385,10 +1385,11 @@ def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
     expected_pid = streams.pair_id(digest, pairs.base_controller(plan["policy"]["policy_id"]), pair["pair_index"])
     if expected_pid != pair["pair_id"]:
         raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} (base controller {pairs.base_controller(plan['policy']['policy_id'])!r}) derives pair_id {expected_pid}, detected {pair['pair_id']}")
-    modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]))
-    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus)
+    seed_min = pairs.plan_seed_min(plan, f"plan {plan.get('attempt_id')!r}")
+    modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]), seed_min)
+    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus, seed_min)
     if pair["seeds"] != seeds:
-        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with seed_max {plan['seed_max']} derives {seeds}")
+        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with seed_min {seed_min} and seed_max {plan['seed_max']} derives {seeds}")
     if pair["launcher_seed"] != seeds["initial_conditions"]:
         raise ValueError(f"pair {pair['pair_id']} records launcher_seed {pair['launcher_seed']} but its initial_conditions seed derives {seeds['initial_conditions']}")
     for arm_entry in pair["arms"]:

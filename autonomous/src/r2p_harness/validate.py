@@ -278,7 +278,8 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
         return _not_run(name, missing, _table_evidence(inputs, "step_records", "frame_records", "seed_records"))
     plan = inputs.plan
     settings = plan["settings"]
-    modulus = streams.seed_modulus(int(plan["seed_max"]), int(settings["episodes"]))
+    seed_min = pairs.plan_seed_min(plan, f"{name} plan")
+    modulus = streams.seed_modulus(int(plan["seed_max"]), int(settings["episodes"]), seed_min)
     step_rows = inputs.table("step_records")
     frame_rows = inputs.table("frame_records")
     seed_rows = {(row["pair_id"], row["stream"]): row for row in inputs.table("seed_records")}
@@ -290,7 +291,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
     manifests_compared = 0
     manifest_keys_differing = 0
     conditions_cells_verified = 0
-    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP} seed_max={plan['seed_max']} seed_modulus={modulus} pair_manifest_rows={len(conditions_cells)}", flush=True)
+    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP} seed_min={seed_min} seed_max={plan['seed_max']} seed_modulus={modulus} pair_manifest_rows={len(conditions_cells)}", flush=True)
     first_rows: dict[tuple[str, str], dict[int, dict]] = {}
     header_problem = _launcher_header_problem(inputs, "step_records")
     if header_problem:
@@ -303,7 +304,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
     print(f"{name} first telemetry rows found for {len(first_rows)} (pair, arm) groups header_readable={header_problem is None}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
-        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"], modulus):
+        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"], modulus, seed_min):
             row = seed_rows.get((pid, expected["stream"]))
             if row is None:
                 problems.append(f"pair {pid}: seed_records.csv lacks stream {expected['stream']}")

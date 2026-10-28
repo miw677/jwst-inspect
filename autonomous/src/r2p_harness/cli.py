@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from r2p_harness import base, export, knobs, pairs, perception_gate, schema
+from r2p_harness import base, export, knobs, pairs, perception_gate, schema, seed_registry
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # README section 3 and change plan section 8: every knob the plan snapshot records, including the arm worker knob this module reads
@@ -35,6 +35,8 @@ PLAN_KNOBS = (
 )
 # version 1.4: the gate knobs and the perception knobs a gated arm shares with the offline scorer, which only a gated plan reads and so only its snapshot records
 GATE_PLAN_KNOBS = (*perception_gate.KNOB_NAMES, *perception_gate.SHARED_PERCEPTION_KNOBS)
+# the seed floor and the seed registry knobs (D-jwei-076, D-jwei-083), recorded only by a plan that set either, so a default plan's snapshot keeps the PLAN_KNOBS keys it had before they existed
+SEED_GUARD_KNOBS = ("R2P_SEED_MIN", seed_registry.KNOB)
 # README section 7: the pair_manifest columns that identity.input_identity publishes in its summary block
 IDENTITY_SUMMARY_COLUMNS = (
     "inspector_profile_sha256", "inspector_spec_sha256", "inspector_asset_sha256", "factory_replicator_sha256",
@@ -169,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     """We parse the subcommand and dispatch to it, returning the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception, "intervals": cmd_intervals, "gate-calibrate": cmd_gate_calibrate, "gate-report": cmd_gate_report}
+    handlers = {"doctor": cmd_doctor, "plan": cmd_plan, "run": cmd_run, "collect": cmd_collect, "receipt": cmd_receipt, "validate": cmd_validate, "perception": cmd_perception, "intervals": cmd_intervals, "gate-calibrate": cmd_gate_calibrate, "gate-report": cmd_gate_report, "seed-registry": cmd_seed_registry}
     return int(handlers[args.command](args))
 
 
@@ -203,6 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--shadow", required=True, help="the R2P_GATE_ENFORCE=0 attempt of the same scenario")
     report.add_argument("--default", required=True, help="the ungated scripted attempt of the same scenario")
     report.add_argument("--null", action="append", required=True, help="a same-stream null (R2P_GATE_STREAMS=rasterized or path_traced); give both")
+    registry = sub.add_parser("seed-registry", help="list every seed the attempts under the scan roots already flew, for R2P_SEED_EXCLUDE_FILE (README section 5)")
+    registry.add_argument("--scan", action="append", required=True, help="a folder whose attempt roots (folders holding plan.json) are read, repeatable; nothing under it is written")
+    registry.add_argument("--out", required=True, help="the registry CSV to write; its sidecar JSON is written beside it")
     return parser
 
 
@@ -346,6 +351,9 @@ def cmd_plan(args) -> int:
         perception_gate.write_spec(plan)
         # the sources truth_firewall F2 and F5 read are copied now, so a later edit or checkout of the base cannot change a validation
         perception_gate.write_source_snapshot(plan, probed["tree"])
+    if pairs.SEED_EXCLUSION_KEY in plan:
+        # the registry the plan was checked against is copied before plan.json, whose loader holds its bytes to the exclusion block
+        seed_registry.write_copy(plan[pairs.SEED_EXCLUSION_KEY], root)
     # plan.json is written last, so an attempt root holding a plan always holds the profile and tree it names
     pairs.write_plan(plan, root / PLAN_FILE)
     block = plan[pairs.BASE_KEY]
@@ -364,7 +372,7 @@ def cmd_plan(args) -> int:
     for pair in plan["pairs"]:
         print(f"plan pair index={pair['pair_index']} pair_id={pair['pair_id']} launcher_seed={pair['launcher_seed']} run_ids={[arm['run_id'] for arm in pair['arms']]}", flush=True)
     warned = [finding.item for finding in findings if finding.status != STATUS_PASS]
-    print(f"plan done attempt_id={plan['attempt_id']} scenario_digest={plan['scenario_digest']} seed_max={plan['seed_max']} pairs={len(plan['pairs'])} arms={sum(len(p['arms']) for p in plan['pairs'])} directories={len(created)} findings={len(findings)} not_pass={warned} profile={root / BASE_PROFILE_FILE} tree={root / BASE_TREE_FILE} plan={root / PLAN_FILE} elapsed_s={time.monotonic() - started:.2f}", flush=True)
+    print(f"plan done attempt_id={plan['attempt_id']} scenario_digest={plan['scenario_digest']} seed_min={pairs.plan_seed_min(plan)} seed_max={plan['seed_max']} seed_exclusion={(plan.get(pairs.SEED_EXCLUSION_KEY) or {}).get('source', 'off')} pairs={len(plan['pairs'])} arms={sum(len(p['arms']) for p in plan['pairs'])} directories={len(created)} findings={len(findings)} not_pass={warned} profile={root / BASE_PROFILE_FILE} tree={root / BASE_TREE_FILE} plan={root / PLAN_FILE} elapsed_s={time.monotonic() - started:.2f}", flush=True)
     print(f"ATTEMPT_ROOT={root}", flush=True)
     return EXIT_OK
 
@@ -902,6 +910,25 @@ def cmd_gate_report(args) -> int:
     return EXIT_OK
 
 
+def cmd_seed_registry(args) -> int:
+    """We scan the --scan folders for attempts whose pairs flew and write the seed registry CSV and its sidecar, printing one refusal line and exiting 3 on a refused input."""
+    started = time.monotonic()
+    roots = [Path(os.path.abspath(os.path.expanduser(text))) for text in args.scan]
+    out = Path(os.path.abspath(os.path.expanduser(args.out)))
+    print(f"seed-registry start scan={[root.as_posix() for root in roots]} out={out}", flush=True)
+    try:
+        from r2p_harness import identity
+        out = pairs.refuse_forbidden_root(out, "seed-registry")
+        rows, summary = seed_registry.scan(roots)
+        csv_path, sidecar = seed_registry.write_registry(rows, summary, out, identity.git_identity(harness_repo()))
+    except REFUSALS as exc:
+        print(f"seed-registry refuses scan={args.scan} out={args.out}: {type(exc).__name__}: {exc}", flush=True)
+        return EXIT_REFUSED
+    print(f"seed-registry done rows={summary['rows']} distinct_seeds={summary['distinct_seeds']} attempts_flown={summary['attempts_flown']} plans_skipped={len(summary['plans_skipped'])} csv={csv_path} sidecar={sidecar} elapsed_s={time.monotonic() - started:.2f}", flush=True)
+    print(f"SEED_REGISTRY={csv_path}", flush=True)
+    return EXIT_OK
+
+
 def awaiting_recompute(validation: dict) -> bool:
     """We report whether a gated attempt's only check short of pass is truth_firewall not_run waiting for the offline recompute."""
     from r2p_harness import perception
@@ -1025,7 +1052,7 @@ def validated_plan(scenario: str, pairs_count: int, policy: str, attempt_root: P
     try:
         draft = pairs.build_plan(scenario, pairs_count, policy, attempt_root, {}, probed["block"], gate_inputs={"tree": probed["tree"], "profile": probed["profile"]})
     except REFUSALS as exc:
-        _add(findings, "plan:build", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a plan whose seeds fit the base seed range", "pairs.build_plan")
+        _add(findings, "plan:build", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "a plan whose seeds fit [R2P_SEED_MIN, R2P_SEED_MAX] inside the base seed range and miss the seed registry R2P_SEED_EXCLUDE_FILE names", "pairs.build_plan")
         return None, None
     _add(findings, "plan:build", STATUS_PASS, {"scenario_digest": draft["scenario_digest"], "seed_max": draft["seed_max"], "pairs": len(draft["pairs"])}, f"seed_max within {probed['block']['seed_range']}", "pairs.build_plan")
     specs = {}
@@ -1037,7 +1064,7 @@ def validated_plan(scenario: str, pairs_count: int, policy: str, attempt_root: P
         _add(findings, "plan:argv", STATUS_FAIL, f"{type(exc).__name__}: {exc}", "an argv for every arm from base.LAUNCH_FLAGS", "arms.launcher_argv")
         return None, None
     # the launch knobs are read by now and plan and doctor read the run, collect and job knobs first, so the snapshot records values; only the base.BASE_READ_ENV names pass through as raw environment entries
-    draft["knob_snapshot"] = knobs.snapshot(list(PLAN_KNOBS) + (list(GATE_PLAN_KNOBS) if pairs.is_gated(policy) else []))
+    draft["knob_snapshot"] = knobs.snapshot(list(PLAN_KNOBS) + (list(GATE_PLAN_KNOBS) if pairs.is_gated(policy) else []) + (list(SEED_GUARD_KNOBS) if pairs.seed_guarded(draft) else []))
     try:
         verdicts = base.run_probe(probed["root"], "validate", {"argvs": {run_id: spec["argv"] for run_id, spec in specs.items()}})
     except REFUSALS as exc:

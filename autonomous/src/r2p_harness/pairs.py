@@ -37,6 +37,10 @@ GATE_BLOCK_DIGEST_KEY = "gate_block_sha256"
 CONFIG_SET_KEY = "config_set"
 # the scenario key holding R2P_SEED_MAX, present only when it differs from SEED_MAX_DEFAULT so default scenarios keep their digests and pair ids while a changed seed ceiling, which changes every seed, gets new ones
 SEED_MAX_KEY = "seed_max"
+# the scenario key and the top-level plan key holding R2P_SEED_MIN, present only when it differs from SEED_MIN_DEFAULT, so default scenarios and plans keep their digests, pair ids, seeds and keys while a raised floor, which changes every seed, gets new ones (D-jwei-076)
+SEED_MIN_KEY = "seed_min"
+# the top-level plan key holding the seed registry check of seed_registry.exclusion_block, present only when R2P_SEED_EXCLUDE_FILE is set (D-jwei-083)
+SEED_EXCLUSION_KEY = "seed_exclusion"
 BASE_KEY = "base"
 DRY_VALIDATION_KEY = "dry_validation"
 # the base block key holding the planned survey pin and condition flags, which build_plan derives from the scenario settings and the capability keys base_block records from the probe profile
@@ -50,6 +54,8 @@ SURVEY_MODE_KEY = base.SURVEY_MODE_FIELD
 BASE_BLOCK_DIGEST_KEY = "base_block_sha256"
 # the seed range both bases reported when v1.1 was planned; build_plan refuses a value above the range the probe discovers
 SEED_MAX_DEFAULT = 2147483647
+# the floor of the r2p-seeds-v2 derivation, under which seeds keep the values they had before the floor existed
+SEED_MIN_DEFAULT = 0
 # the per-arm verdict keys of the validate probe we keep in the plan; the resolved config is kept once, seed tokenized, for the whole plan
 ARM_VERDICT_KEYS = ("ok", "stage", "seed", "config_sha256", "argv_sha256", "device_parsed", "device_effective", "device_resolver", "factory_root_arg", "missing_fields")
 NORMALIZED_DIGEST_KEY = "normalized_config_sha256"
@@ -74,6 +80,7 @@ _SCRATCH_PARENT = "/data/scratch"
 _PROJECT_SEED_KNOB = "JWST_PROJECT_SEED"
 _PROJECT_SEED_DEFAULT = 50
 _SEED_MAX_KNOB = "R2P_SEED_MAX"
+_SEED_MIN_KNOB = "R2P_SEED_MIN"
 _CONFIG_SET_KNOB = "R2P_CONFIG_SET"
 _DEVICE_KNOB = "R2P_DEVICE"
 
@@ -154,6 +161,11 @@ def scenario_settings() -> dict:
     seed_max = knob_int("R2P_SEED_MAX", SEED_MAX_DEFAULT)
     if seed_max != SEED_MAX_DEFAULT:
         settings[SEED_MAX_KEY] = seed_max
+    seed_min = knob_int("R2P_SEED_MIN", SEED_MIN_DEFAULT)
+    if seed_min < 0 or seed_min > seed_max:
+        raise ValueError(f"R2P_SEED_MIN={seed_min} must lie in [0, R2P_SEED_MAX={seed_max}]: seeds are drawn from [R2P_SEED_MIN, R2P_SEED_MAX]")
+    if seed_min != SEED_MIN_DEFAULT:
+        settings[SEED_MIN_KEY] = seed_min
     # the survey pin and the condition flags join the settings, and so the scenario digest, only when they leave the directional navigation and the neutral values, so default scenarios keep their v1 digests
     survey_mode = knob_str("R2P_SURVEY_MODE", "directional")
     if survey_mode != base.SURVEY_MODE_INHERENT:
@@ -176,7 +188,7 @@ def scenario_settings() -> dict:
     _check_config_set_paths(settings, "scenario_settings")
     _check_config_set_survey(settings, "scenario_settings")
     non_neutral = {key: settings[key] for key in base.CONDITION_KEYS if key in settings}
-    print(f"scenario_settings scene={settings['scene_source']}/{settings['group1_scene_mode']} controller={settings['controller']} episodes={settings['episodes']} keep_episodes={settings['keep_episodes']} max_steps={settings['max_steps']} capture_every={settings['capture_every']} resolution={settings['resolution_w']}x{settings['resolution_h']} pt_spp={settings['pt_spp']} save_mode={settings['save_mode']} device={settings['device']!r} config_set={settings.get(CONFIG_SET_KEY, [])} seed_max={settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)} survey_mode={settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT)} non_neutral_conditions={non_neutral}", flush=True)
+    print(f"scenario_settings scene={settings['scene_source']}/{settings['group1_scene_mode']} controller={settings['controller']} episodes={settings['episodes']} keep_episodes={settings['keep_episodes']} max_steps={settings['max_steps']} capture_every={settings['capture_every']} resolution={settings['resolution_w']}x{settings['resolution_h']} pt_spp={settings['pt_spp']} save_mode={settings['save_mode']} device={settings['device']!r} config_set={settings.get(CONFIG_SET_KEY, [])} seed_max={settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)} seed_min={settings.get(SEED_MIN_KEY, SEED_MIN_DEFAULT)} survey_mode={settings.get(SURVEY_MODE_KEY, base.SURVEY_MODE_INHERENT)} non_neutral_conditions={non_neutral}", flush=True)
     return settings
 
 
@@ -341,7 +353,7 @@ def base_block(root, tree: dict, profile: dict, storage: dict, git: dict, profil
 
 
 def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path | None, knob_snapshot: dict, base_block: dict, gate_inputs: dict | None = None) -> dict:
-    """We build the draft plan for PAIRS pairs of POLICY_ID under ATTEMPT_ROOT with seeds derived under R2P_SEED_MAX and the draft base block recorded, plus the gate block of a gated policy from GATE_INPUTS (the probed tree and profile); attach_dry_validation completes it once the base has judged its arm argvs."""
+    """We build the draft plan for PAIRS pairs of POLICY_ID under ATTEMPT_ROOT with seeds derived in [R2P_SEED_MIN, R2P_SEED_MAX], checked against the seed registry R2P_SEED_EXCLUDE_FILE names when set, and the draft base block recorded, plus the gate block of a gated policy from GATE_INPUTS (the probed tree and profile); attach_dry_validation completes it once the base has judged its arm argvs."""
     if not isinstance(scenario_id, str) or not scenario_id.strip():
         raise ValueError(f"build_plan expects a non-empty scenario_id, detected {scenario_id!r}")
     if isinstance(pairs, bool) or not isinstance(pairs, int) or pairs < 1:
@@ -367,10 +379,11 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
         raise ValueError(f"policy_id={policy_id!r} (argument) flies base controller {base_controller(policy_id)!r}, which disagrees with R2P_CONTROLLER={settings['controller']!r} (knob); set R2P_CONTROLLER to the policy's base controller")
     project_seed = knob_int(_PROJECT_SEED_KNOB, _PROJECT_SEED_DEFAULT)
     seed_max = settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)
-    _check_seed_max(seed_max, block["seed_range"], block["root"], "build_plan")
+    seed_min = settings.get(SEED_MIN_KEY, SEED_MIN_DEFAULT)
+    _check_seed_max(seed_max, block["seed_range"], block["root"], "build_plan", seed_min)
     block[CONDITIONS_KEY] = planned_conditions(block, settings)
     block[DIMENSIONS_KEY] = planned_dimensions(block, settings)
-    modulus = streams.seed_modulus(seed_max, settings["episodes"])
+    modulus = streams.seed_modulus(seed_max, settings["episodes"], seed_min)
     if attempt_root is None:
         run_root = check_run_root(default_run_root())
         attempt_id = new_attempt_id()
@@ -379,14 +392,14 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
         root = check_run_root(Path(attempt_root))
         attempt_id = root.name
     digest = streams.scenario_digest(settings)
-    print(f"build_plan scenario_id={scenario_id} scenario_digest={digest} policy={policy_id} base_controller={base_controller(policy_id)} pairs={pairs} project_seed={project_seed} seed_max={seed_max} seed_range={block['seed_range']} modulus={modulus} base_root={block['root']} attempt_root={root}", flush=True)
+    print(f"build_plan scenario_id={scenario_id} scenario_digest={digest} policy={policy_id} base_controller={base_controller(policy_id)} pairs={pairs} project_seed={project_seed} seed_min={seed_min} seed_max={seed_max} seed_range={block['seed_range']} modulus={modulus} base_root={block['root']} attempt_root={root}", flush=True)
     plan_pairs = []
     for pair_index in range(pairs):
         # the pair id names the base controller, so the gated, shadow, null and ungated plans of one scenario fly the same seeds
         pid = streams.pair_id(digest, base_controller(policy_id), pair_index)
-        seeds = streams.substream_seeds(project_seed, pid, modulus)
+        seeds = streams.substream_seeds(project_seed, pid, modulus, seed_min)
         per_episode = streams.episode_seeds(seeds["initial_conditions"], settings["episodes"], seed_max)
-        records = streams.seed_records(project_seed, pid, settings["abort_every"], settings["abort_trigger_step"], modulus)
+        records = streams.seed_records(project_seed, pid, settings["abort_every"], settings["abort_trigger_step"], modulus, seed_min)
         arms = []
         for arm in ARMS:
             arms.append({
@@ -404,6 +417,8 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
             "arms": arms,
         })
         print(f"build_plan pair {pair_index + 1}/{pairs} pair_id={pid} launcher_seed={seeds['initial_conditions']} episode_seeds={per_episode[0]}..{per_episode[-1]} arms={[a['run_id'] for a in arms]}", flush=True)
+    from r2p_harness import seed_registry
+    exclusion = seed_registry.exclusion_block(plan_pairs, settings["episodes"], seed_max)
     gate = None
     if gated:
         from r2p_harness import perception_gate
@@ -431,6 +446,11 @@ def build_plan(scenario_id: str, pairs: int, policy_id: str, attempt_root: Path 
     if gate is not None:
         plan[GATE_KEY] = gate
         plan[GATE_BLOCK_DIGEST_KEY] = _digest(gate)
+    # both keys are written only when their knob leaves the default, so a default plan keeps every key and value it had before they existed
+    if seed_min != SEED_MIN_DEFAULT:
+        plan[SEED_MIN_KEY] = seed_min
+    if exclusion is not None:
+        plan[SEED_EXCLUSION_KEY] = exclusion
     _check_draft(plan, "build_plan")
     print(f"build_plan done attempt_id={attempt_id} pairs={len(plan_pairs)} arms={len(plan_pairs) * len(ARMS)} draft=true awaiting={DRY_VALIDATION_KEY} base_block_sha256={plan[BASE_BLOCK_DIGEST_KEY][:16]}", flush=True)
     return plan
@@ -592,7 +612,7 @@ def write_plan(plan: dict, path: Path) -> Path:
 
 
 def load_plan(path: Path) -> dict:
-    """We read a plan, validate its shape, and refuse one whose digests, ids, seeds, seed ceiling, base block, roots, policy or mode no longer follow from its own record."""
+    """We read a plan, validate its shape, and refuse one whose digests, ids, seeds, seed ceiling or floor, seed registry copy, base block, roots, policy or mode no longer follow from its own record."""
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(f"load_plan: no plan at {source}")
@@ -633,7 +653,8 @@ def load_plan(path: Path) -> dict:
     if snapshot_seed is not None and snapshot_seed != project_seed:
         raise ValueError(f"load_plan {source}: project_seed recorded {project_seed} but the knob snapshot resolves {_PROJECT_SEED_KNOB} to {snapshot_seed}")
     seed_max = plan["seed_max"]
-    _check_seed_max(seed_max, block["seed_range"], block["root"], f"load_plan {source}")
+    seed_min = plan_seed_min(plan, f"load_plan {source}")
+    _check_seed_max(seed_max, block["seed_range"], block["root"], f"load_plan {source}", seed_min)
     snapshot_max = _snapshot_int(snapshot, _SEED_MAX_KNOB, SEED_MAX_DEFAULT, source)
     if snapshot_max is not None and snapshot_max != seed_max:
         raise ValueError(f"load_plan {source}: seed_max recorded {seed_max} but the knob snapshot resolves {_SEED_MAX_KNOB} to {snapshot_max}")
@@ -642,6 +663,14 @@ def load_plan(path: Path) -> dict:
         raise ValueError(f"load_plan {source}: settings carry {SEED_MAX_KEY}={SEED_MAX_DEFAULT}, the default, which scenario_settings leaves out so default scenarios keep their digests")
     if seed_max != settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT):
         raise ValueError(f"load_plan {source}: seed_max recorded {seed_max} but the settings the scenario digest covers give {settings.get(SEED_MAX_KEY, SEED_MAX_DEFAULT)} ({SEED_MAX_KEY} {'present' if SEED_MAX_KEY in settings else 'absent, meaning the default'})")
+    # the seed floor follows the ceiling's rule: the digest covers a floor other than the default, so the recorded floor must be the one the settings carry and the snapshot resolved
+    snapshot_min = _snapshot_int(snapshot, _SEED_MIN_KNOB, SEED_MIN_DEFAULT, source)
+    if snapshot_min is not None and snapshot_min != seed_min:
+        raise ValueError(f"load_plan {source}: seed_min recorded {seed_min} ({SEED_MIN_KEY} {'present' if SEED_MIN_KEY in plan else 'absent, meaning the default'}) but the knob snapshot resolves {_SEED_MIN_KNOB} to {snapshot_min}")
+    if settings.get(SEED_MIN_KEY) == SEED_MIN_DEFAULT:
+        raise ValueError(f"load_plan {source}: settings carry {SEED_MIN_KEY}={SEED_MIN_DEFAULT}, the default, which scenario_settings leaves out so default scenarios keep their digests")
+    if seed_min != settings.get(SEED_MIN_KEY, SEED_MIN_DEFAULT):
+        raise ValueError(f"load_plan {source}: seed_min recorded {seed_min} but the settings the scenario digest covers give {settings.get(SEED_MIN_KEY, SEED_MIN_DEFAULT)} ({SEED_MIN_KEY} {'present' if SEED_MIN_KEY in settings else 'absent, meaning the default'})")
     if isinstance(snapshot, dict) and _CONFIG_SET_KNOB in snapshot:
         snapshot_edits = parse_config_set("" if snapshot[_CONFIG_SET_KNOB] is None else str(snapshot[_CONFIG_SET_KNOB]))
         if snapshot_edits != settings.get(CONFIG_SET_KEY, []):
@@ -669,7 +698,7 @@ def load_plan(path: Path) -> dict:
     if block[DIMENSIONS_KEY] != derived_dimensions:
         differing = sorted(_differing_keys(block[DIMENSIONS_KEY], derived_dimensions))
         raise ValueError(f"load_plan {source}: base block {DIMENSIONS_KEY} differ from the run-config dimensions the settings and the recorded base defaults derive at {differing[:10]}; the plan was edited after it was built, so plan again")
-    modulus = streams.seed_modulus(seed_max, settings["episodes"])
+    modulus = streams.seed_modulus(seed_max, settings["episodes"], seed_min)
     root = check_run_root(Path(plan["attempt_root"]))
     if root.as_posix() != plan["attempt_root"]:
         raise ValueError(f"load_plan {source}: attempt_root {plan['attempt_root']!r} is not the normalized path {root.as_posix()!r}")
@@ -681,13 +710,13 @@ def load_plan(path: Path) -> dict:
         expected_pid = streams.pair_id(expected_digest, base_controller(policy_id), position)
         if pair["pair_id"] != expected_pid:
             raise ValueError(f"load_plan {source}: pair_index {position} records pair_id {pair['pair_id']} but derives {expected_pid}")
-        expected_seeds = streams.substream_seeds(project_seed, expected_pid, modulus)
+        expected_seeds = streams.substream_seeds(project_seed, expected_pid, modulus, seed_min)
         if pair["seeds"] != expected_seeds:
-            raise ValueError(f"load_plan {source}: pair {expected_pid} records seeds {pair['seeds']} but project_seed {project_seed} with seed_max {seed_max} (modulus {modulus}) derives {expected_seeds}")
+            raise ValueError(f"load_plan {source}: pair {expected_pid} records seeds {pair['seeds']} but project_seed {project_seed} with seed_min {seed_min} and seed_max {seed_max} (modulus {modulus}) derives {expected_seeds}")
         if pair["launcher_seed"] != expected_seeds["initial_conditions"]:
             raise ValueError(f"load_plan {source}: pair {expected_pid} records launcher_seed {pair['launcher_seed']!r} but its initial_conditions seed is {expected_seeds['initial_conditions']}")
         streams.episode_seeds(expected_seeds["initial_conditions"], settings["episodes"], seed_max)
-        expected_records = streams.seed_records(project_seed, expected_pid, settings["abort_every"], settings["abort_trigger_step"], modulus)
+        expected_records = streams.seed_records(project_seed, expected_pid, settings["abort_every"], settings["abort_trigger_step"], modulus, seed_min)
         if pair["seed_records"] != expected_records:
             differing = [(index, [c for c in streams.SEED_RECORD_COLUMNS if index >= len(pair["seed_records"]) or pair["seed_records"][index].get(c) != expected[c]]) for index, expected in enumerate(expected_records)]
             raise ValueError(f"load_plan {source}: pair {expected_pid} seed_records differ from the derivation at {[d for d in differing if d[1]]}; recorded {len(pair['seed_records'])} records, derived {len(expected_records)}")
@@ -703,8 +732,9 @@ def load_plan(path: Path) -> dict:
             expected_arm_root = arm_root_for(root, expected_pid, arm["arm"])
             if arm["arm_root"] != expected_arm_root:
                 raise ValueError(f"load_plan {source}: arm {arm['arm']} of pair {expected_pid} records arm_root {arm['arm_root']!r} but the attempt root derives {expected_arm_root!r}")
+    _check_seed_exclusion(plan, snapshot, source, seed_max)
     _check_dry_validation(plan, f"load_plan {source}")
-    print(f"load_plan path={source} attempt_id={plan['attempt_id']} attempt_root={root} scenario_digest={plan['scenario_digest']} policy={policy_id} pairs={len(plan['pairs'])} mode={plan['mode']} project_seed={project_seed} seed_max={seed_max} base_root={block['root']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
+    print(f"load_plan path={source} attempt_id={plan['attempt_id']} attempt_root={root} scenario_digest={plan['scenario_digest']} policy={policy_id} pairs={len(plan['pairs'])} mode={plan['mode']} project_seed={project_seed} seed_min={seed_min} seed_max={seed_max} seed_exclusion={SEED_EXCLUSION_KEY in plan} base_root={block['root']} base_tree_sha256={block['tree_sha256'][:16]}", flush=True)
     return plan
 
 
@@ -748,15 +778,44 @@ def _check_base_block(block, label: str, require_dry: bool) -> dict:
     return block
 
 
-def _check_seed_max(seed_max, seed_range: list, root: str, label: str) -> None:
-    """We refuse a seed ceiling that is not an int, lies above the seed range the base reported, or a base range our derivation cannot start in."""
+def _check_seed_max(seed_max, seed_range: list, root: str, label: str, seed_min: int = SEED_MIN_DEFAULT) -> None:
+    """We refuse a seed ceiling that is not an int or lies above the seed range the base reported, and a seed floor below that range."""
     if isinstance(seed_max, bool) or not isinstance(seed_max, int):
         raise ValueError(f"{label}: seed_max {seed_max!r} is not an int")
     low, high = seed_range
     if seed_max > high:
         raise ValueError(f"{label}: {_SEED_MAX_KNOB} detected {seed_max} against the base's {high}: the base at {root} reports the seed range [{low}, {high}] and turns a launcher seed above it into parser.error before Kit starts; set {_SEED_MAX_KNOB} at or below {high}")
-    if low > 0:
-        raise ValueError(f"{label}: the base at {root} reports the seed range [{low}, {high}], detected low {low} against the derivation's 0; the derivation reduces seeds into 0..modulus-1, so a base whose range starts above 0 needs a new derivation version")
+    if low > seed_min:
+        raise ValueError(f"{label}: the base at {root} reports the seed range [{low}, {high}], detected low {low} against the derivation's {seed_min}; the derivation reduces seeds into [{_SEED_MIN_KNOB}, {_SEED_MAX_KNOB}], so set {_SEED_MIN_KNOB} at or above {low}")
+
+
+def plan_seed_min(plan: dict, label: str = "plan") -> int:
+    """We return the seed floor a plan derived its seeds under: the recorded seed_min, or the default when the key is absent, refusing a recorded default or a value that is not a non-negative int."""
+    if SEED_MIN_KEY not in plan:
+        return SEED_MIN_DEFAULT
+    value = plan[SEED_MIN_KEY]
+    streams.check_seed_min(value, f"{label} {SEED_MIN_KEY}")
+    if value == SEED_MIN_DEFAULT:
+        raise ValueError(f"{label}: plan records {SEED_MIN_KEY}={SEED_MIN_DEFAULT}, the default, which build_plan leaves out so default plans keep their keys")
+    return value
+
+
+def seed_guarded(plan: dict) -> bool:
+    """We tell whether a plan raised the seed floor or checked a seed registry, the plans whose knob snapshot records the seed guard knobs."""
+    return SEED_MIN_KEY in plan or SEED_EXCLUSION_KEY in plan
+
+
+def _check_seed_exclusion(plan: dict, snapshot, source, seed_max: int) -> None:
+    """We hold a plan's seed registry check to its knob snapshot and to the registry copy beside it, refusing a copy that changed or now lists a plan seed."""
+    from r2p_harness import seed_registry
+    block = plan.get(SEED_EXCLUSION_KEY)
+    if isinstance(snapshot, dict) and snapshot.get(seed_registry.KNOB) is not None:
+        recorded = snapshot[seed_registry.KNOB]
+        if bool(recorded) != (block is not None) or (block is not None and block.get("knob_value") != recorded):
+            raise ValueError(f"load_plan {source}: the knob snapshot resolves {seed_registry.KNOB} to {recorded!r} but the plan {'records no' if block is None else 'records the'} {SEED_EXCLUSION_KEY} block{'' if block is None else ' of ' + repr(block.get('knob_value'))}")
+    if block is None:
+        return
+    seed_registry.check_block(block, plan["pairs"], plan["settings"]["episodes"], seed_max, Path(source).parent, f"load_plan {source}")
 
 
 def _check_block_digest(plan: dict, label: str) -> None:

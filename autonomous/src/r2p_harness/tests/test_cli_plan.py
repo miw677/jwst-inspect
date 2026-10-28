@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import base, cli, export, identity, pairs, records, schema, slurm, streams, validate
+from r2p_harness import arms, base, cli, export, identity, pairs, records, schema, seed_registry, slurm, streams, validate
 from r2p_harness.knobs import knob_float
 
 SRC = Path(__file__).resolve().parents[2]
@@ -30,6 +30,8 @@ SCENARIO_KNOBS = [
     "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
     "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
+    # the seed floor and the seed registry check (D-jwei-076, D-jwei-083)
+    *cli.SEED_GUARD_KNOBS,
 ]
 # the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
 DEFERRED_KNOB_READERS = {
@@ -1451,3 +1453,34 @@ def test_plan_asks_for_the_capture_wait_and_render_profile_through_config_set(sc
     monkeypatch.setenv("R2P_PT_SPP", "64")
     out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
     assert "plan refuses item=dry_validation" in out and "128 samples per pixel" in out
+
+
+def test_plan_refuses_a_flown_seed_and_records_the_floor_and_the_registry(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # D-jwei-076 and D-jwei-083 through the command line: a default plan records neither guard knob; a registry made by cli seed-registry from that attempt once a real receipt marks its pair flown refuses the same scenario with nothing written; a raised floor clears it, and the plan keeps a byte copy of the registry and both knobs in its snapshot
+    receipts = sorted(Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7").glob(f"pairs/*/{pairs.ARMS[0]}/{arms.RECEIPT_NAME}"))
+    if not receipts:
+        pytest.skip("no real arm receipt of the v3 ladder attempt; set R2P_TEST_GATE_LADDER_ATTEMPT")
+    first_root, first = _plan_under(scratch_tmp_root / "development", monkeypatch, capsys)
+    assert set(first["knob_snapshot"]) == set(cli.PLAN_KNOBS) and not pairs.seed_guarded(first)
+    flown = first["pairs"][0]
+    shutil.copy2(receipts[0], Path(flown["arms"][0]["arm_root"]) / arms.RECEIPT_NAME)
+    registry = scratch_tmp_root / "registry" / "flown_seeds.csv"
+    rc = cli.main(["seed-registry", "--scan", (scratch_tmp_root / "development").as_posix(), "--out", registry.as_posix()])
+    assert rc == cli.EXIT_OK, capsys.readouterr().out[-2000:]
+    capsys.readouterr()
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    held_out = scratch_tmp_root / "held_out"
+    monkeypatch.setenv("R2P_RUN_ROOT", held_out.as_posix())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, out[-2000:]
+    assert f"seed {flown['launcher_seed']} at pair {flown['pair_id']} stream initial_conditions" in out and not held_out.exists()
+    held_out_min = 1073741824
+    monkeypatch.setenv("R2P_SEED_MIN", str(held_out_min))
+    root, plan = _plan_under(held_out, monkeypatch, capsys)
+    assert plan[pairs.SEED_MIN_KEY] == held_out_min and plan["pairs"][0]["launcher_seed"] >= held_out_min
+    assert (root / seed_registry.COPY_FILE).read_bytes() == registry.read_bytes()
+    assert plan[pairs.SEED_EXCLUSION_KEY]["sha256"] == export.sha256_file(registry)
+    assert set(plan["knob_snapshot"]) == set(cli.PLAN_KNOBS) | set(cli.SEED_GUARD_KNOBS)
+    assert plan["knob_snapshot"]["R2P_SEED_MIN"] == held_out_min and plan["knob_snapshot"][seed_registry.KNOB] == registry.as_posix()
+    assert first_root.parent != root.parent

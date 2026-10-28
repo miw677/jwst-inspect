@@ -16,12 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import arms, base, pairs, schema, streams
+from r2p_harness import arms, base, export, pairs, schema, seed_registry, streams
 
 SCENARIO_KNOBS = [
     "R2P_SCENE_SOURCE", "R2P_GROUP1_SCENE_MODE", "R2P_CONTROLLER", "R2P_CHECKPOINT", "R2P_EPISODES", "R2P_MAX_STEPS",
     "R2P_ABORT_EVERY", "R2P_ABORT_TRIGGER_STEP", "R2P_DISPLAY_SPEED", "R2P_CAPTURE_EVERY", "R2P_RESOLUTION", "R2P_PT_SPP",
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "R2P_RUN_ROOT", "JWST_PROJECT_SEED", "R2P_SEED_MAX", "R2P_CONFIG_SET",
+    # the seed floor and the seed registry check (D-jwei-076, D-jwei-083)
+    "R2P_SEED_MIN", "R2P_SEED_EXCLUDE_FILE",
     # launcher_argv reads these when the tests build the arm argvs the base validator judges
     "R2P_LAUNCH_MODE", "R2P_FACTORY_ROOT",
     # the survey pin and the condition flags of version 1.2
@@ -56,6 +58,10 @@ TARGET_SET = 'inspection_target="whole"'
 KEEP_50_SET = "capture.keep_by_cadence.50=2"
 # the knob values of the non-neutral condition plans; the qualification smokes fly the same values (jwst_code qualify/recipe.py smoke-delays and smoke-cw)
 NON_NEUTRAL_KNOBS = {"R2P_OBSERVATION_DELAY_STEPS": "2", "R2P_COMMAND_DELAY_STEPS": "5", "R2P_RELATIVE_MOTION": "cw", "R2P_CW_ORBIT_PERIOD_S": "5554", "R2P_PUBLISHED_THRUSTERS": "1"}
+# D-jwei-076: G3-12's held-out seeds lie above R01's ceiling 1073741823 and at or below the base range
+HELD_OUT_MIN = 1073741824
+# the v3 ladder attempt (Slurm job 27323) whose real arm receipt marks a copied pair as flown for the registry tests
+LADDER = Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7")
 # O and N run-config validators refuse a --set field the config does not hold with this text (F/compat_evidence/dry_validate_set.out)
 UNKNOWN_FIELD_TEXT = "Unknown configuration field"
 
@@ -1460,3 +1466,179 @@ def test_a_plan_built_before_a_dimension_existed_holds_it_at_neutral():
     asked, _ = base.resolve_dimensions(defaults, [["capture.pt_wait", "converged"]], "test")
     with pytest.raises(ValueError, match=r"records no run-config dimension \['capture_pt_wait'\]"):
         pairs.recorded_dimensions_view(asked, older, "test")
+
+
+def _without_time(plan: dict) -> str:
+    """We render a draft plan as canonical JSON without its creation stamp, the one field two builds of one scenario may differ in."""
+    return streams.canonical_json({key: value for key, value in plan.items() if key != "created_utc"})
+
+
+def test_seed_min_enters_the_digest_and_the_plan_only_when_changed(monkeypatch, block):
+    # D-jwei-076: an unset or default R2P_SEED_MIN leaves the draft plan, its digest, pair ids, seeds and keys as before the floor existed; a raised floor joins the scenario, gives new pair ids and draws every seed inside [floor, ceiling]
+    default = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert pairs.SEED_MIN_KEY not in default["settings"] and pairs.SEED_MIN_KEY not in default and pairs.SEED_EXCLUSION_KEY not in default
+    assert pairs.plan_seed_min(default) == pairs.SEED_MIN_DEFAULT == 0
+    monkeypatch.setenv("R2P_SEED_MIN", str(pairs.SEED_MIN_DEFAULT))
+    assert _without_time(pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)) == _without_time(default)
+    monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
+    floored = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert floored["settings"][pairs.SEED_MIN_KEY] == floored[pairs.SEED_MIN_KEY] == pairs.plan_seed_min(floored) == HELD_OUT_MIN
+    assert floored["scenario_digest"] != default["scenario_digest"]
+    assert not {pair["pair_id"] for pair in floored["pairs"]} & {pair["pair_id"] for pair in default["pairs"]}
+    for pair in floored["pairs"]:
+        assert all(HELD_OUT_MIN <= seed <= pairs.SEED_MAX_DEFAULT for seed in pair["seeds"].values()), pair["seeds"]
+        note = {record["stream"]: record["note"] for record in pair["seed_records"]}["initial_conditions"]
+        assert f"plus the seed floor {HELD_OUT_MIN};" in note
+
+
+def test_build_plan_refuses_a_seed_floor_outside_the_range(monkeypatch, block):
+    # a floor below 0 or above the ceiling, a range too narrow for the episodes and a base range starting above the floor are refused with detected and expected side by side
+    for value in ("-1", str(pairs.SEED_MAX_DEFAULT + 1)):
+        monkeypatch.setenv("R2P_SEED_MIN", value)
+        with pytest.raises(ValueError, match=rf"R2P_SEED_MIN={value} must lie in \[0, R2P_SEED_MAX={pairs.SEED_MAX_DEFAULT}\]"):
+            pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    monkeypatch.setenv("R2P_EPISODES", "5")
+    monkeypatch.setenv("R2P_SEED_MAX", "10")
+    monkeypatch.setenv("R2P_SEED_MIN", "7")
+    with pytest.raises(ValueError, match="seed_modulus refuses seed_max=10 and seed_min=7 with episodes=5: modulus detected 0"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, block)
+    monkeypatch.setenv("R2P_SEED_MIN", "5")
+    narrow = pairs.build_plan("jwst_nominal", 20, "scripted", ATTEMPT, {}, block)
+    assert {pair["launcher_seed"] for pair in narrow["pairs"]} == {5, 6}
+    assert max(streams.episode_seeds(pair["launcher_seed"], 5, 10)[-1] for pair in narrow["pairs"]) == 10
+    for name in ("R2P_EPISODES", "R2P_SEED_MAX", "R2P_SEED_MIN"):
+        monkeypatch.delenv(name)
+    raised_low = {**block, "seed_range": [1, BASE_SEED_RANGE[1]]}
+    with pytest.raises(ValueError, match=r"seed range \[1, 2147483647\], detected low 1 against the derivation's 0; .* set R2P_SEED_MIN at or above 1"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, raised_low)
+    monkeypatch.setenv("R2P_SEED_MIN", "1")
+    assert min(seed for pair in pairs.build_plan("jwst_nominal", 5, "scripted", ATTEMPT, {}, raised_low)["pairs"] for seed in pair["seeds"].values()) >= 1
+
+
+def test_load_plan_holds_the_seed_floor_to_its_settings_and_snapshot(monkeypatch, probed, tmp_path):
+    # the real base validator accepts every floored launcher seed, the floored plan loads, and a floor dropped, changed, recorded at its default or derived away is refused
+    monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
+    draft = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_SEED_MIN": HELD_OUT_MIN, "R2P_SEED_MAX": None}, _block(probed))
+    floored = _complete(draft, probed["root"])
+    for pair in floored["pairs"]:
+        spec = arms.launcher_argv(floored, pair, pairs.ARMS[0], floored["settings"])
+        assert str(pair["launcher_seed"]) in spec["argv"] and pair["launcher_seed"] >= HELD_OUT_MIN
+    path = tmp_path / "plan.json"
+    pairs.write_plan(floored, path)
+    assert pairs.load_plan(path) == floored
+
+    def dropped(doc):
+        del doc[pairs.SEED_MIN_KEY]
+
+    with pytest.raises(ValueError, match=f"seed_min recorded 0 \\(seed_min absent, meaning the default\\) but the knob snapshot resolves R2P_SEED_MIN to {HELD_OUT_MIN}"):
+        pairs.load_plan(_tampered(path, dropped))
+
+    def dropped_with_snapshot(doc):
+        del doc[pairs.SEED_MIN_KEY]
+        del doc["knob_snapshot"]["R2P_SEED_MIN"]
+
+    with pytest.raises(ValueError, match=f"seed_min recorded 0 but the settings the scenario digest covers give {HELD_OUT_MIN}"):
+        pairs.load_plan(_tampered(path, dropped_with_snapshot))
+
+    def recorded_default(doc):
+        doc[pairs.SEED_MIN_KEY] = pairs.SEED_MIN_DEFAULT
+
+    with pytest.raises(ValueError, match="plan records seed_min=0, the default"):
+        pairs.load_plan(_tampered(path, recorded_default))
+
+    def not_int(doc):
+        doc[pairs.SEED_MIN_KEY] = str(HELD_OUT_MIN)
+
+    with pytest.raises(ValueError, match="non-negative int seed_min"):
+        pairs.load_plan(_tampered(path, not_int))
+
+    def derived_without_floor(doc):
+        # the seeds the floor-free derivation gives under the narrower modulus are refused against the recorded floor
+        modulus = streams.seed_modulus(doc["seed_max"], doc["settings"]["episodes"], HELD_OUT_MIN)
+        for pair in doc["pairs"]:
+            pair["seeds"] = streams.substream_seeds(doc["project_seed"], pair["pair_id"], modulus)
+            pair["launcher_seed"] = pair["seeds"]["initial_conditions"]
+
+    with pytest.raises(ValueError, match=f"records seeds .* with seed_min {HELD_OUT_MIN} and seed_max {pairs.SEED_MAX_DEFAULT}"):
+        pairs.load_plan(_tampered(path, derived_without_floor))
+
+    def bad_snapshot(doc):
+        doc["knob_snapshot"]["R2P_SEED_MIN"] = "min"
+
+    with pytest.raises(ValueError, match="R2P_SEED_MIN='min' does not cast to int"):
+        pairs.load_plan(_tampered(path, bad_snapshot))
+
+
+def _flown_registry(plan: dict, root: Path) -> tuple[Path, dict, dict]:
+    """We write PLAN as a copied attempt under ROOT whose first pair holds a real arm receipt of the v3 ladder, scan ROOT and write the registry, returning its path, the flown pair and the scan summary."""
+    receipts = sorted(LADDER.glob(f"pairs/*/{pairs.ARMS[0]}/{arms.RECEIPT_NAME}"))
+    if not receipts:
+        pytest.skip(f"no real arm receipt under {LADDER}; set R2P_TEST_GATE_LADDER_ATTEMPT to a flown attempt")
+    attempt = root / "attempts" / plan["attempt_id"]
+    pairs.write_plan(plan, attempt / "plan.json")
+    flown = plan["pairs"][0]
+    arm_root = attempt / "pairs" / flown["pair_id"] / pairs.ARMS[0]
+    arm_root.mkdir(parents=True)
+    shutil.copy2(receipts[0], arm_root / arms.RECEIPT_NAME)
+    rows, summary = seed_registry.scan([root / "attempts"])
+    registry, _sidecar = seed_registry.write_registry(rows, summary, root / "registry" / "flown_seeds.csv", {"commit": "pytest"})
+    return registry, flown, summary
+
+
+def test_seed_registry_check_refuses_a_flown_seed_and_records_the_registry(monkeypatch, probed, plan, scratch_tmp_root):
+    # D-jwei-083: a plan any of whose seeds a registry lists is refused naming each distinct seed (the flown pair's four substream seeds, its launcher seed also its episode 1 seed), the pair and the stream; a plan clear of it records the registry's path, sha256, rows and the seeds it checked
+    registry, flown, summary = _flown_registry(plan, scratch_tmp_root)
+    assert summary["pairs_flown_receipt"] == 1 and summary["pairs_planned"] == len(plan["pairs"])
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    shown = re.escape(f"seed {flown['launcher_seed']} at pair {flown['pair_id']} stream initial_conditions, pair {flown['pair_id']} episode 1")
+    with pytest.raises(ValueError, match=rf"build_plan: 4 seeds this plan derives appear in the seed registry {re.escape(registry.as_posix())} .*{shown}"):
+        pairs.build_plan("jwst_nominal", len(plan["pairs"]), "scripted", ATTEMPT, {}, _block(probed))
+    monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
+    clear = pairs.build_plan("jwst_nominal", len(plan["pairs"]), "scripted", ATTEMPT, {}, _block(probed))
+    block = clear[pairs.SEED_EXCLUSION_KEY]
+    assert block == {"schema": seed_registry.BLOCK_SCHEMA, "knob_value": registry.as_posix(), "source": registry.as_posix(), "file": seed_registry.COPY_FILE, "sha256": export.sha256_file(registry), "rows": summary["rows"], "distinct_seeds": summary["distinct_seeds"], "plan_seeds": len(seed_registry.plan_seed_origins(clear["pairs"], 1, pairs.SEED_MAX_DEFAULT))}
+    monkeypatch.setenv(seed_registry.KNOB, (scratch_tmp_root / "absent.csv").as_posix())
+    with pytest.raises(ValueError, match="names no file"):
+        pairs.build_plan("jwst_nominal", 1, "scripted", ATTEMPT, {}, _block(probed))
+
+
+def test_load_plan_holds_the_seed_registry_copy_beside_the_plan(monkeypatch, probed, plan, scratch_tmp_root):
+    # the registry copy beside plan.json must exist and keep its recorded bytes, rows and seed count, the snapshot must name the same registry, and a copy resealed to list a plan seed is refused by the check itself
+    registry, _flown, _summary = _flown_registry(plan, scratch_tmp_root)
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    monkeypatch.setenv("R2P_SEED_MIN", str(HELD_OUT_MIN))
+    draft = pairs.build_plan("jwst_nominal", 2, "scripted", ATTEMPT, {"R2P_SEED_MIN": HELD_OUT_MIN, seed_registry.KNOB: registry.as_posix()}, _block(probed))
+    checked = _complete(draft, probed["root"])
+    folder = scratch_tmp_root / "checked"
+    copy_path = seed_registry.write_copy(checked[pairs.SEED_EXCLUSION_KEY], folder)
+    assert copy_path.read_bytes() == registry.read_bytes()
+    path = folder / "plan.json"
+    pairs.write_plan(checked, path)
+    assert pairs.load_plan(path) == checked
+
+    def snapshot_off(doc):
+        doc["knob_snapshot"][seed_registry.KNOB] = ""
+
+    with pytest.raises(ValueError, match="resolves R2P_SEED_EXCLUDE_FILE to '' but the plan records the seed_exclusion block"):
+        pairs.load_plan(_tampered(path, snapshot_off))
+
+    def rows_edited(doc):
+        doc[pairs.SEED_EXCLUSION_KEY]["rows"] += 1
+
+    with pytest.raises(ValueError, match="the copy was edited after the plan was built"):
+        pairs.load_plan(_tampered(path, rows_edited))
+    original = copy_path.read_bytes()
+    listed = checked["pairs"][1]["launcher_seed"]
+    copy_path.write_bytes(original + f"{listed},pytest,{checked['pairs'][1]['pair_id']},initial_conditions,,,,\n".encode("utf-8"))
+    with pytest.raises(ValueError, match="the copy was edited after the plan was built"):
+        pairs.load_plan(path)
+    found = seed_registry.read_exclusion(copy_path)
+
+    def resealed(doc):
+        doc[pairs.SEED_EXCLUSION_KEY].update({"sha256": found["sha256"], "rows": found["rows"], "distinct_seeds": len(found["seeds"])})
+
+    with pytest.raises(ValueError, match=f"1 seeds this plan derives appear in the seed registry {re.escape(copy_path.as_posix())}.*seed {listed} at pair {checked['pairs'][1]['pair_id']} stream initial_conditions"):
+        pairs.load_plan(_tampered(path, resealed))
+    copy_path.unlink()
+    with pytest.raises(ValueError, match=f"keeps {seed_registry.COPY_FILE} beside plan.json"):
+        pairs.load_plan(path)
