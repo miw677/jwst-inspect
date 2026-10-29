@@ -884,6 +884,9 @@ def test_attach_and_write_refuse_drafts_and_edited_blocks(block, plan, tmp_path)
     "/data/groups/digital_twin/notebooks/r2p_x",
     "/data/groups",
     f"/data/scratch/{getpass.getuser()}/records/r2p_x",
+    f"/data/scratch2/{getpass.getuser()}/records/r2p_x",
+    "/data/scratch2/someone_else/r2p_x",
+    "/data/scratch2",
     "/tmp/r2p_x",
 ])
 def test_check_run_root_refuses(bad):
@@ -895,11 +898,13 @@ def test_check_run_root_refuses(bad):
 @pytest.mark.parametrize("good", [
     f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/r2p_x",
     f"/data/scratch/{getpass.getuser()}",
+    f"/data/scratch2/{getpass.getuser()}/jwst_output/r2p_harness/r2p_x",
+    f"/data/scratch2/{getpass.getuser()}",
     "/data/groups/autonomous/runs/r2p_x",
     "/data/groups/autonomous/runs",
 ])
 def test_check_run_root_accepts(good):
-    # the member's private scratch and the team run folder are the allowed roots
+    # the member's two private scratch areas and the team run folder are the allowed roots
     assert pairs.check_run_root(Path(good)) == Path(good)
 
 

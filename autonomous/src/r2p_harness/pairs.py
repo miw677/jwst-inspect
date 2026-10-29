@@ -77,6 +77,8 @@ _GROUP_ROOT_PARENT = "/data/groups"
 _RECORDS_COMPONENT = "records"
 _TEAM_RUNS_ROOT = "/data/groups/autonomous/runs"
 _SCRATCH_PARENT = "/data/scratch"
+# the second private scratch area on its own drive (slurm_policy.md section 21, since 2026-10-28), where a large attempt set goes when /data/scratch is full (D-jwei-095)
+_SCRATCH2_PARENT = "/data/scratch2"
 _PROJECT_SEED_KNOB = "JWST_PROJECT_SEED"
 _PROJECT_SEED_DEFAULT = 50
 _SEED_MAX_KNOB = "R2P_SEED_MAX"
@@ -271,9 +273,9 @@ def refuse_forbidden_root(path: Path, purpose: str) -> Path:
 
 
 def check_run_root(path: Path) -> Path:
-    """We accept a run root only inside the member's private scratch or the team run folder, after the forbidden-tree check."""
+    """We accept a run root only inside the member's private scratch, the member's second scratch area or the team run folder, after the forbidden-tree check."""
     given = refuse_forbidden_root(path, "run root")
-    allowed = (Path(_SCRATCH_PARENT) / getpass.getuser(), Path(_TEAM_RUNS_ROOT))
+    allowed = (Path(_SCRATCH_PARENT) / getpass.getuser(), Path(_SCRATCH2_PARENT) / getpass.getuser(), Path(_TEAM_RUNS_ROOT))
     for root in allowed:
         if given == root or root in given.parents:
             print(f"run root accepted path={given} under={root}", flush=True)

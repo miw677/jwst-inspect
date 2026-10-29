@@ -149,6 +149,9 @@ HOME_TOKEN = "HOME"
 SCRATCH_TOKEN = "SCRATCH"
 # pairs.check_run_root allows attempts under <this>/<account> or the team run folder; a stable workstation path, not a private one
 SCRATCH_PARENT = Path("/data/scratch")
+# pairs.check_run_root also allows attempts under <this>/<account>, the second scratch area, so its paths get their own token
+SCRATCH2_TOKEN = "SCRATCH2"
+SCRATCH2_PARENT = Path("/data/scratch2")
 # sacct MaxRSS cells: a bare number is bytes (sacct --noconvert on job 10138 printed 6441603072 for 6290628K), a suffix names the unit
 SACCT_MAX_RSS_COLUMN = "MaxRSS"
 SACCT_JOB_ID_COLUMN = "JobID"
@@ -1805,12 +1808,13 @@ def tokenize_path(path: str, tokens: list[tuple[str, str]]) -> str:
 
 
 def public_path_tokens(identity_doc: dict) -> list[tuple[str, str]]:
-    """We extend the identity root tokens with the harness repository, the home directory and the member's private scratch, longest root first, so a published document names no private tree."""
+    """We extend the identity root tokens with the harness repository, the home directory and the member's two private scratch areas, longest root first, so a published document names no private tree."""
     tokens = identity_path_tokens(identity_doc)
     repo = identity_doc.get("harness_repo") if isinstance(identity_doc, dict) else None
     tokens.append((Path(repo).as_posix() if isinstance(repo, str) and repo.startswith("/") else harness_repo().as_posix(), HARNESS_REPO_TOKEN))
     tokens.append((Path.home().as_posix(), HOME_TOKEN))
     tokens.append(((SCRATCH_PARENT / getpass.getuser()).as_posix(), SCRATCH_TOKEN))
+    tokens.append(((SCRATCH2_PARENT / getpass.getuser()).as_posix(), SCRATCH2_TOKEN))
     return sorted(tokens, key=lambda item: len(item[0]), reverse=True)
 
 
