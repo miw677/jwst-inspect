@@ -76,6 +76,119 @@ def process_memory_mb() -> dict[str, float]:
     return values
 
 
+def start_memory_watchdog(output: Path, *, jump_mb: float = 1024.0, interval_s: float = 0.5, limit: int = 8):
+    """Diagnostic: report where the worker is when its memory jumps (``JWST_CAPTURE_MEMORY_WATCHDOG=1``).
+
+    A daemon thread samples the resident set every ``interval_s``; when it grew by ``jump_mb`` or more since the previous
+    sample, it appends the time, the two readings, every thread's Python stack (``faulthandler``) and, when the
+    interpreter traces allocations (``PYTHONTRACEMALLOC``), the six largest Python allocation sites to
+    ``output/memory_watchdog.txt``; it stops after ``limit`` reports. Written for the 2026-10-29 kills, where one
+    anonymous mapping grew from 0.15 to 25 GiB in twenty seconds on the main thread.
+    """
+    import faulthandler
+    import threading
+    import tracemalloc
+
+    path = Path(output) / "memory_watchdog.txt"
+
+    def largest_anonymous_mapping():
+        """(start, end, resident bytes) of the anonymous private mapping with the most resident memory, from smaps."""
+        best = None
+        start = end = None
+        anonymous = False
+        with open("/proc/self/smaps", encoding="ascii", errors="replace") as maps:
+            for line in maps:
+                if "-" in line.split(" ", 1)[0] and not line.startswith(("Rss:", "Size:")):
+                    fields = line.split()
+                    anonymous = len(fields) == 5  # named mappings carry a sixth field
+                    start, end = (int(part, 16) for part in fields[0].split("-"))
+                elif line.startswith("Rss:") and anonymous and start is not None:
+                    resident = int(line.split()[1]) * 1024
+                    if best is None or resident > best[2]:
+                        best = (start, end, resident)
+        return best
+
+    def describe(chunk: bytes) -> str:
+        """Rough content classification of a memory sample."""
+        if not chunk:
+            return "unreadable"
+        zeros = chunk.count(0) / len(chunk)
+        printable = sum(32 <= byte < 127 or byte in (9, 10, 13) for byte in chunk) / len(chunk)
+        marks = []
+        if zeros > 0.9:
+            marks.append("mostly zero")
+        if printable > 0.85:
+            marks.append("text: " + chunk[:120].decode("ascii", errors="replace").replace("\n", "\\n"))
+        if b"\x00\x00\x00\x01" in chunk or b"\x00\x00\x01" in chunk[:64]:
+            marks.append("video start codes")
+        if chunk[:4] == b"\x89PNG" or chunk[:2] == b"\xff\xd8":
+            marks.append("image file header")
+        return f"zero {zeros:.2f} printable {printable:.2f} head {chunk[:32].hex()}" + (" | " + "; ".join(marks) if marks else "")
+
+    def region_report(stream):
+        """Append the largest anonymous mapping, four content samples and glibc's heap statistics."""
+        region = largest_anonymous_mapping()
+        if region is None:
+            stream.write("largest resident anonymous mapping: none\n")
+            return
+        start, end, resident = region
+        size = end - start
+        stream.write(f"largest resident anonymous mapping: {start:#x}-{end:#x} size {size / 2**20:.0f} MiB "
+                     f"resident {resident / 2**20:.0f} MiB\n")
+        try:
+            with open("/proc/self/mem", "rb", buffering=0) as memory:
+                spots = [("start", 0), ("start+64K", 65536), ("start+1M", 2**20), ("quarter", size // 4),
+                         ("half", size // 2), ("3/4", 3 * size // 4), ("res-1M", max(0, resident - 2**20)),
+                         ("res-4K", max(0, resident - 4096))]
+                for name, offset in spots:
+                    memory.seek(start + offset)
+                    chunk = memory.read(4096)
+                    ascii_view = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk[:96])
+                    stream.write(f"  sample {name:9} {describe(chunk)} | ascii {ascii_view}\n")
+        except OSError as exc:
+            stream.write(f"  samples unreadable: {exc}\n")
+        try:
+            import ctypes
+            import tempfile
+            libc = ctypes.CDLL("libc.so.6")
+            libc.fdopen.restype = ctypes.c_void_p
+            libc.fdopen.argtypes = [ctypes.c_int, ctypes.c_char_p]
+            libc.malloc_info.argtypes = [ctypes.c_int, ctypes.c_void_p]
+            libc.fflush.argtypes = [ctypes.c_void_p]
+            with tempfile.TemporaryFile("w+b") as handle:
+                cfile = libc.fdopen(handle.fileno(), b"w")
+                libc.malloc_info(0, cfile)
+                libc.fflush(cfile)
+                handle.seek(0)
+                text = handle.read().decode("ascii", errors="replace")
+            totals = [line.strip() for line in text.splitlines() if "<total " in line or "<system " in line]
+            stream.write("  glibc malloc_info totals: " + " ".join(totals[-6:]) + "\n")
+        except Exception as exc:  # diagnostic only; never let it fail the capture
+            stream.write(f"  glibc malloc_info unavailable: {exc}\n")
+
+    def run():
+        last = process_memory_mb().get("rss", 0.0)
+        reports = 0
+        while reports < limit:
+            time.sleep(interval_s)
+            now = process_memory_mb().get("rss", 0.0)
+            if now - last >= jump_mb:
+                reports += 1
+                with path.open("a", encoding="utf-8") as stream:
+                    stream.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} rss {last:.0f} -> {now:.0f} MiB "
+                                 f"(report {reports})\n")
+                    region_report(stream)
+                    stream.flush()
+                    faulthandler.dump_traceback(stream, all_threads=True)
+                    if tracemalloc.is_tracing():
+                        for stat in tracemalloc.take_snapshot().statistics("traceback")[:6]:
+                            stream.write(f"--- {stat.size / 2**20:.1f} MiB in {stat.count} blocks\n")
+                            stream.write("\n".join(stat.traceback.format()) + "\n")
+            last = now
+
+    threading.Thread(target=run, name="capture-memory-watchdog", daemon=True).start()
+
+
 def note_memory(frame_id, phase: str, into: dict) -> dict[str, float]:
     """Store the process memory under ``phase`` in ``into`` and print it flushed, so a killed worker's log ends on it."""
     values = process_memory_mb()
@@ -126,6 +239,8 @@ class Group2Capture:
         self.scene = scene_metadata
         self.output = Path(out_dir).expanduser().resolve() / f"capture_{uuid.uuid4().hex[:12]}"
         self.output.mkdir(parents=True, exist_ok=False)
+        if os.environ.get("JWST_CAPTURE_MEMORY_WATCHDOG"):
+            start_memory_watchdog(self.output)
         self.next_frame_id = 0
         self.source_flight_id = str(source_flight_id) if source_flight_id else ""
 

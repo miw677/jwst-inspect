@@ -499,6 +499,7 @@ jwst_code/
 │  ├─ run_gpu.sh                            # Internal CPU/GPU resource worker environment
 │  ├─ run_dashboard.sh                      # Start/reuse/stop the workstation CPU API job
 │  ├─ run_webrtc.sh                         # Launch a standalone streamed flight in a Slurm allocation
+│  ├─ eintr_shim.c                          # Preloaded into the stream worker: restart epoll waits the GPU share governor interrupts
 │  └─ run_batch.sbatch                      # Launch a headless Slurm flight
 ├─ output/                                  # Default local results; workstation launchers select other roots
 ├─ tests/                                   # Tests organized by source folder/module, plus integration checks

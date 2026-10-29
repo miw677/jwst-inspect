@@ -208,7 +208,10 @@ attitude uses xyzw; linear and angular velocities use m/s and rad/s. Full camera
 calibration, coordinate conventions and provenance remain in each `frame.json`. Since 2026-10-29 `frame.json`
 also carries `process_memory_mb`, the capture worker's resident set and cgroup charge (MiB) at each phase of the
 pair (`pair_begin`, `<renderer>_begin/_rendered/_png`, `semantic_gt`, `guard_released`); the same values print
-to the worker log as `capture memory:` lines, so a worker killed for memory leaves the phase it died in.
+to the worker log as `capture memory:` lines, so a worker killed for memory leaves the phase it died in. With
+`JWST_CAPTURE_MEMORY_WATCHDOG=1` a thread also writes every thread's Python stack, the largest resident block's
+contents and glibc's heap totals to `memory_watchdog.txt` in the capture output whenever the resident set grows by a
+gigabyte between two half-second samples (this is how the 2026-10-29 stream-server run-away was traced).
 
 To rebuild one episode after its writer has stopped, run from `jwst_code`:
 
