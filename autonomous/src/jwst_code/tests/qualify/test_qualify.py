@@ -804,9 +804,11 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     subprocess.run(["git", "init", "-q", str(tree)], check=True)
     wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
     flight = recipe.SMOKES[1]   # delays: two flags with values
+    # a requeued test job carries SLURM_RESTART_COUNT, which the first three wrapper runs must not inherit
+    inherited = {key: value for key, value in os.environ.items() if key != "SLURM_RESTART_COUNT"}
     argv, env = slurm.flight_job(wrapper, tree, flight, tmp_path / "out", log_path=tmp_path / "l.log",
                                  partition="interactive", time_limit="01:00:00")
-    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     (tmp_path / "bin").mkdir(); (tmp_path / "bin" / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n"); (tmp_path / "bin" / "nvidia-smi").chmod(0o755)
     completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -815,13 +817,13 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     # The regions smoke: the same wrapper, a different survey mode from the environment.
     argv, env = slurm.flight_job(wrapper, tree, recipe.SMOKES[3], tmp_path / "out2", log_path=tmp_path / "l2.log",
                                  partition="interactive", time_limit="01:00:00")
-    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
     # The gate smoke: its trailing --viz kit comes after the wrapper's --viz none, so the launcher keeps it.
     argv, env = slurm.flight_job(wrapper, tree, recipe.GATE_SMOKE, tmp_path / "gate", log_path=tmp_path / "lg.log",
                                  partition="interactive", time_limit="01:00:00")
-    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "gate" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.GATE_SMOKE.extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
