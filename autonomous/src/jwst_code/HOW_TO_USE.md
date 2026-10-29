@@ -1716,7 +1716,8 @@ Solar continues using the pinned v3 background; optional external orbital forces
 
 Images are captured only on a streamed flight. One command flies, captures both options and the U2 package, asks the
 worker to close once the flight's deliverables are finalised and returns when it has left; the exporter then makes the
-portable copy and ships a validator with it (every level-3 qualification flies this path once as the capture smoke):
+portable copy and ships a validator with it (every level-3 qualification flies this path once as the capture smoke,
+giving the CLI an output root of its own so a running learning job does not block the flight):
 
 ```bash
 python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait
