@@ -63,7 +63,7 @@ falls back to `<project>/output` on a Linux machine without `/data/scratch`. Gro
 Also on `main` since 2026-10-14 and not indexed until now: the scheduled close-up (`--close-up-at-step`, `mission.close_up_trigger_step` in
 `autonomous/environment/definitions.py`; measured by the `close-up` campaign), the coasting orbit (`scripted.standoff_hold_band_m`,
 `scripted.pointing_rate_feedforward`, same file; the `coasting` campaign), the per-capture render cost (`group2_capture.render_cost_record`,
-`render_cost` in `frame.json`), the run report (`launchers/run_report.py`, `autonomous/evaluation/run_report.py`), and the resumable R2P and PPO
+`render_cost` in `frame.json`) and, since 2026-10-29, the worker's memory at each capture phase (`group2_capture.process_memory_mb`, `process_memory_mb` in `frame.json`, `capture memory:` lines in the worker log), the run report (`launchers/run_report.py`, `autonomous/evaluation/run_report.py`), and the resumable R2P and PPO
 campaign drivers (`launchers/run_r2p_campaign.py`, `launchers/run_ppo_campaign.py`; rows in §1 and §6).
 
 ## Configuration parity correction — 2026-10-15

@@ -13,6 +13,7 @@ from datetime import datetime
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import time
 import uuid
@@ -40,6 +41,48 @@ GROUP2_SCHEMA_REFERENCE = runtime_asset_path("group2_schema").as_posix()
 GROUP2_SCHEMA_SHA256 = "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b"
 CAPTURE_MAX_UPDATES = 2000
 PNG_WRITE_TIMEOUT_S = 30.0
+
+
+# ========================================================================================================
+# PROCESS MEMORY AT EACH CAPTURE PHASE
+# ========================================================================================================
+def process_memory_mb() -> dict[str, float]:
+    """This process's resident set and its cgroup's charged memory in MiB; keys are omitted where a file is unreadable.
+
+    ``rss`` comes from ``/proc/self/statm``. ``cgroup`` is ``memory.current`` of the process's cgroup (the figure Slurm's
+    limit and the kernel's OOM killer act on; it includes page cache and shared memory), with its ``anon``, ``file`` and
+    ``shmem`` parts from ``memory.stat``. Three capture flights on 2026-10-29 were killed at the worker's 32 GiB limit
+    within one 30-second accounting sample after sitting near 7 GiB, so the flight record and the worker log carry
+    these values at every phase of a pair (``note_memory``).
+    """
+    values: dict[str, float] = {}
+    mib = float(2**20)
+    try:
+        with open("/proc/self/statm", encoding="ascii") as stream:
+            values["rss"] = round(int(stream.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / mib, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        with open("/proc/self/cgroup", encoding="ascii") as stream:
+            group = next(line.split(":", 2)[2].strip() for line in stream if line.startswith("0::"))
+        base = Path("/sys/fs/cgroup") / group.lstrip("/")
+        values["cgroup"] = round(int((base / "memory.current").read_text(encoding="ascii")) / mib, 1)
+        stat = dict(line.split(" ", 1) for line in (base / "memory.stat").read_text(encoding="ascii").splitlines() if " " in line)
+        for key in ("anon", "file", "shmem"):
+            if key in stat:
+                values["cgroup_" + key] = round(int(stat[key]) / mib, 1)
+    except (OSError, ValueError, StopIteration):
+        pass
+    return values
+
+
+def note_memory(frame_id, phase: str, into: dict) -> dict[str, float]:
+    """Store the process memory under ``phase`` in ``into`` and print it flushed, so a killed worker's log ends on it."""
+    values = process_memory_mb()
+    into[phase] = values
+    print(f"capture memory: frame {frame_id} {phase} " + " ".join(f"{key}={value}" for key, value in values.items()) + " MiB",
+          flush=True)
+    return values
 
 
 # ========================================================================================================
@@ -240,7 +283,9 @@ class Group2Capture:
         storage = self.manual_storage if manual else self.storage
         if storage is None:
             raise RuntimeError("Automatic capture is disabled")
+        memory: dict = {}
         try:
+            note_memory(frame_id, "pair_begin", memory)
             with self._freeze_physics() as paused:
                 with hide_flight_guides(self.viewport.stage):
                     self._prepare_sensor_frame(record, true_state, paused.physical_snapshot["pose"][0], storage=storage)
@@ -254,6 +299,8 @@ class Group2Capture:
 
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
+            note_memory(frame_id, "guard_released", memory)
+            record["process_memory_mb"] = self._memory_marks(memory)
             gt_files = {}
             if getattr(self, "semantic_gt", False):
                 gt_files = {key: Path(self.factory.output_dir) / filename for key, filename in GT_FIELDS.items()}
@@ -276,11 +323,19 @@ class Group2Capture:
             return record
         except Exception as exc:
             record.setdefault("freeze_check", "failed_or_incomplete")
-            record.update(capture_status="failed", error=str(exc))
+            record.update(capture_status="failed", error=str(exc), process_memory_mb=self._memory_marks(memory))
             (self.output / f"failed_{frame_id:04d}.json").write_text(
                 json.dumps(record, indent=2, allow_nan=False), encoding="utf-8",
             )
             raise
+
+    def _memory_marks(self, outer: dict) -> dict:
+        """The pair's memory marks in capture order: before the freeze, each renderer phase, after the guard."""
+        inner = getattr(self.factory, "last_memory_mb", None) or {}
+        marks = {key: value for key, value in outer.items() if key == "pair_begin"}
+        marks.update(inner)
+        marks.update((key, value) for key, value in outer.items() if key != "pair_begin")
+        return marks
 
     def _build_frame_record(self, *, frame_id: int, episode: int, seed: int, step: int, dt_s: float, true_state):
         """Build the pre-render record with capture identity and an isolated single-Inspector truth snapshot."""
@@ -462,19 +517,30 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             in `last_render_s` so the frame record can carry the per-frame cost at the configured settings (H.4).
             """
             self.last_render_s = {}
+            self.last_memory_mb = {}
+            self._memory_frame_id = frame_id
             for label, mode, name, spp in (
                 ("realtime", self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
                 ("pathtraced", self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
                 started = time.perf_counter()
+                self._note_memory(f"{label}_begin")
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                self._note_memory(f"{label}_png")
                 if label == "realtime" and getattr(self, "seg_annotator", None) is not None:
                     data = self.seg_annotator.get_data()
                     pixels, mapping = self.canonicalize_semantic_mask(data["data"], data["info"]["idToLabels"])
                     semantic = write_component_gt(self.output_dir, pixels, mapping, frame_id=frame_id,
                                                   resolution=(self.width, self.height))
                     self.last_semantic_metadata = {key: value for key, value in semantic.items() if key != "files"}
+                    self._note_memory("semantic_gt")
                 self.last_render_s[label] = time.perf_counter() - started
+
+        def _note_memory(self, phase):
+            """Record the process memory for the pair in flight under ``phase`` (see ``note_memory``)."""
+            if not hasattr(self, "last_memory_mb"):
+                self.last_memory_mb = {}
+            note_memory(getattr(self, "_memory_frame_id", None), phase, self.last_memory_mb)
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
             """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG."""
@@ -496,6 +562,8 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             self._validate_render_product(camera_path)
             if validate_view is not None:
                 validate_view(viewport)
+            self._note_memory(("realtime" if renderer_mode == getattr(self, "realtime_renderer", None) else "pathtraced")
+                              + "_rendered")
             path = Path(self.output_dir) / f"{output_name}.png"
             return (yield from _write_viewport_png_steps(
                 viewport, path, (self.width, self.height), capture_to_file,

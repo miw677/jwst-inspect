@@ -205,7 +205,10 @@ header is `CSV_COLUMNS` in `group2_storage.py`. Read columns by name, including 
 Paths are relative to the episode, and each row describes both renderers at
 the same pre-action state. Positions use the mission target frame in metres;
 attitude uses xyzw; linear and angular velocities use m/s and rad/s. Full camera
-calibration, coordinate conventions and provenance remain in each `frame.json`.
+calibration, coordinate conventions and provenance remain in each `frame.json`. Since 2026-10-29 `frame.json`
+also carries `process_memory_mb`, the capture worker's resident set and cgroup charge (MiB) at each phase of the
+pair (`pair_begin`, `<renderer>_begin/_rendered/_png`, `semantic_gt`, `guard_released`); the same values print
+to the worker log as `capture memory:` lines, so a worker killed for memory leaves the phase it died in.
 
 To rebuild one episode after its writer has stopped, run from `jwst_code`:
 

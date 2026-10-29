@@ -200,6 +200,35 @@ def test_pair_records_each_renderer_wall_time(monkeypatch):
     factory.last_render_s = {"realtime": 0.25}
     assert capture_module.render_cost_record(factory) is None
 
+
+def test_pair_marks_process_memory_at_each_phase(monkeypatch, capsys):
+    """Each phase of a pair records the worker's memory in order and prints it flushed (2026-10-29 OOM kills)."""
+    base = type("FactoryBase", (), {
+        "settings": Settings({}), "realtime_renderer": "RealtimeCapture", "pathtraced_renderer": "PathTracing",
+        "pathtracing_spp": 128, "width": 2464, "height": 2056,
+    })
+    factory = build_viewport_factory_class(base, viewport=Viewport(), capture_to_file=None)()
+    real_reader = capture_module.process_memory_mb
+    readings = iter([{"rss": 100.0, "cgroup": 150.0}, {"rss": 101.0}, {"rss": 102.0}, {"rss": 103.5}])
+    monkeypatch.setattr(capture_module, "process_memory_mb", lambda: next(readings))
+
+    def capture_renderer(camera, mode, name, spp):
+        """Stand in for one renderer capture; the real one adds a `<renderer>_rendered` mark after validation."""
+        yield
+
+    monkeypatch.setattr(factory, "_capture_renderer_steps", capture_renderer)
+    list(factory.capture_pair_steps(5, "/SensorCamera"))
+    assert list(factory.last_memory_mb) == ["realtime_begin", "realtime_png", "pathtraced_begin", "pathtraced_png"]
+    assert factory.last_memory_mb["realtime_begin"] == {"rss": 100.0, "cgroup": 150.0}
+    assert factory.last_memory_mb["pathtraced_png"] == {"rss": 103.5}
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("capture memory:")]
+    assert lines[0] == "capture memory: frame 5 realtime_begin rss=100.0 cgroup=150.0 MiB"
+    assert len(lines) == 4
+    # The real reading names at least the resident set on Linux and never raises.
+    real = real_reader()
+    assert isinstance(real, dict) and all(isinstance(value, float) for value in real.values())
+    assert real.get("rss", 1.0) > 0
+
 def test_transition_uses_original_episode_even_after_simulator_auto_reset(tmp_path):
     """Keep transition identity tied to the captured episode rather than the next auto-reset episode."""
     capture = object.__new__(Group2Capture)
@@ -289,6 +318,9 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
     assert frames[0]["render_cost"]["samples_per_pixel"] == 128 and frames[0]["render_cost"]["resolution"] == [2464, 2056]
     saved = [json.loads(line) for line in (tmp_path / "frames.jsonl").read_text().splitlines()]
     assert [s["render_cost"]["realtime_s"] for s in saved] == [.5, .5]
+    # Memory marks: the outer flow brackets the pair; a fake factory without marks of its own contributes none.
+    assert list(frames[0]["process_memory_mb"]) == ["pair_begin", "guard_released"]
+    assert set(saved[0]["process_memory_mb"]["pair_begin"]) >= {"rss"}
     def fail(*args):
         """Inject a capture failure before any pair can be published."""
         raise RuntimeError("capture rejected")
@@ -297,7 +329,9 @@ def test_pair_ids_span_episodes_and_failure_is_not_committed(tmp_path, monkeypat
         take(episode=2, seed=12, step=1, dt_s=.1, true_state=state())
     assert capture.next_frame_id == 2
     assert len((tmp_path / "frames.jsonl").read_text().splitlines()) == 2
-    assert json.loads((tmp_path / "failed_0002.json").read_text())["freeze_check"] == "failed_or_incomplete"
+    failed = json.loads((tmp_path / "failed_0002.json").read_text())
+    assert failed["freeze_check"] == "failed_or_incomplete"
+    assert list(failed["process_memory_mb"]) == ["pair_begin"]
     assert read_latest(capture.storage.root)["record"]["frame_id"] == 1
     capture.storage.close()
 
