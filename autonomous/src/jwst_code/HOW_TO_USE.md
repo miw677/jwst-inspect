@@ -1139,6 +1139,16 @@ schedule or `REQUIRE_GREEN=1`. A positive `ABORT_EVERY` cannot be combined with 
 because the experiment plan owns maneuver timing.
 
 Inside an appropriate existing GPU allocation, `bash sbatch/run_webrtc.sh` accepts the same settings.
+
+The launcher builds `sbatch/eintr_shim.c` beside the run's metrics and preloads it into the Isaac worker.
+The workstation's power governor applies a GPU share to every job on the shared card by freezing and
+thawing the job's step cgroups once a second; each thaw interrupts every blocked wait of every thread, and
+NVIDIA's stream server doubled its poll buffer on each interruption until the worker was killed at its
+memory limit (2026-10-29, 22 diagnostic flights). The shim restarts interrupted epoll waits on worker
+threads; `JWST_EINTR_SHIM=0` runs without it. Three diagnostic hooks stay available: `JWST_KIT_EXTRA_ARGS`
+appends Kit settings to the worker, `JWST_WORKER_PREFIX` prefixes its command (an `env LD_PRELOAD=...`
+for example), and `JWST_CAPTURE_MEMORY_WATCHDOG=1` makes a Group 2 capture write every thread's stack and
+the largest resident block to `memory_watchdog.txt` whenever the worker's memory jumps by a gigabyte.
 With `REQUIRE_GREEN=1`, WebRTC renders the bounded batch, disables manual takeover and closes Isaac
 after the gate result, without waiting for another Start. Ordinary Dashboard/CLI Live flights retain
 their reusable session and next-flight controls.
@@ -1716,7 +1726,8 @@ Solar continues using the pinned v3 background; optional external orbital forces
 
 Images are captured only on a streamed flight. One command flies, captures both options and the U2 package, asks the
 worker to close once the flight's deliverables are finalised and returns when it has left; the exporter then makes the
-portable copy and ships a validator with it (every level-3 qualification flies this path once as the capture smoke):
+portable copy and ships a validator with it (every level-3 qualification flies this path once as the capture smoke,
+giving the CLI an output root of its own so a running learning job does not block the flight):
 
 ```bash
 python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait

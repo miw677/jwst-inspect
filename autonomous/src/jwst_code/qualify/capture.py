@@ -136,23 +136,34 @@ def counts(text: str) -> dict[str, int] | None:
     return {"pass": int(match.group(1)), "fail": int(match.group(2)), "skip": int(match.group(3))} if match else None
 
 
-def cli_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
-    """The CLI's environment without the driver's Slurm variables.
+def cli_environment(environ: dict[str, str] | None = None, *, output_root: Path | None = None) -> dict[str, str]:
+    """The CLI's environment without the driver's Slurm variables, and with an output root of its own when one is given.
 
     Inside a GPU-partition allocation the CLI insists on reusing that allocation and refuses one without a verified
     shard budget ("Current allocation has no verified GPU shard budget", the first real run, 2026-10-19); the
     qualification driver holds no shards, and the smoke wants the CLI to submit its own stream worker exactly as a
     member's login shell does.
+
+    The CLI also refuses to fly while the account has an active learning job, which it looks for under its output root
+    (``JWST_OUTPUT_ROOT``, else the account's default root and the history roots). A level 3 run during the member's own
+    BC training therefore ended incomplete ("Finish or cancel the current learning job before starting a flight", jobs
+    28142 and 28144, 2026-10-28). With ``output_root`` the smoke hands the CLI a root inside its own folder, where no
+    learning job is recorded; the other root variables are dropped so none of them can point the CLI elsewhere.
     """
     source = os.environ if environ is None else environ
-    return {key: value for key, value in source.items() if not key.startswith("SLURM_")}
+    environment = {key: value for key, value in source.items() if not key.startswith("SLURM_")}
+    if output_root is not None:
+        for name in ("JWST_DASHBOARD_ROOT", "JWST_CLI_ROOT", "JWST_LEARNING_HISTORY_ROOTS"):
+            environment.pop(name, None)
+        environment["JWST_OUTPUT_ROOT"] = str(output_root)
+    return environment
 
 
 def run(smoke: recipe.CaptureSmoke, root: Path, tree: Path, *, execute: Callable | None, log_dir: Path) -> dict[str, Any]:
     """Fly, export, validate and read; the record goes under ``levels.capture`` and is judged by ``judge``."""
     code_dir = str(tree / "autonomous/src/jwst_code")
     root.mkdir(parents=True, exist_ok=True)
-    result = run_command(cli_argv(smoke, root), execute=execute, cwd=code_dir, env=cli_environment())
+    result = run_command(cli_argv(smoke, root), execute=execute, cwd=code_dir, env=cli_environment(output_root=root / "cli_root"))
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / f"{smoke.directory}.log").write_text((result.stdout or "") + (result.stderr or ""), encoding="utf-8")
     run_id = run_id_from_output(result.stdout or "")
