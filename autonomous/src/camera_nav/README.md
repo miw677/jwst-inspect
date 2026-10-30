@@ -108,13 +108,15 @@ The kit carries the three detector stages: `detector-fl-v1` (fine-tuned from the
 `detector-dr-v2` (adds randomization v2, the detector flown in the demo). Training frames are FAST renders from
 random poses, never from study routes and never path-traced. Image names carry the shard seed: the shards behind
 the shipped detector used seeds 4 to 6 (plain, made before the randomization options existed), 21 to 24 (`--dr`)
-and 31 to 32 (`--dr --dr-v2`). The current generator draws from the same distributions but not the same images,
-so a rebuilt shard is equivalent rather than identical. The last stage is rebuilt like this:
+and 31 to 32 (`--dr --dr-v2`).
+
+Retraining from scratch is not packaged yet. The generator's default landmark catalog, `landmarks-v5.json`, extends
+`landmarks-v4.json` with dark-side corners chosen by `tools/landmarks_v5.py` from an iteration-2 truth route, and
+neither that catalog nor its input route is in the kit; the original training shards are not published either. The
+tools themselves run on the workstation, and the last stage's recipe is:
 
 ```bash
-for s in 4 5 6; do autonomous/sbatch/camera_nav/cnav.sh dataset /work/ds/shard$s --n 4000 --seed $s; done
-for s in 21 22 23 24; do autonomous/sbatch/camera_nav/cnav.sh dataset /work/ds-dr/shard$s --n 3000 --seed $s --dr; done
-for s in 31 32; do autonomous/sbatch/camera_nav/cnav.sh dataset /work/ds-drv2/shard$s --n 4000 --seed $s --dr --dr-v2; done
+autonomous/sbatch/camera_nav/cnav.sh dataset /work/ds-drv2/shard31 --n 4000 --seed 31 --dr --dr-v2 --landmarks /root/v3/data/landmarks-v5.json
 autonomous/sbatch/camera_nav/cnav.sh train /work/det-dr-v2 /work/ds/shard4 /work/ds/shard5 /work/ds/shard6 \
   /work/ds-dr/shard21 /work/ds-dr/shard22 /work/ds-dr/shard23 /work/ds-dr/shard24 /work/ds-drv2/shard31 /work/ds-drv2/shard32 \
   --finetune-ts --init data/detector-dr-v1.ts --minutes 90 --batch 8 --workers 32 --lr 3e-4 --aug-shadow 0.5 --big-glow
@@ -122,3 +124,14 @@ autonomous/sbatch/camera_nav/cnav.sh train /work/det-dr-v2 /work/ds/shard4 /work
 
 Training stops on wall time, so a retrained detector is close to, not identical with, the shipped one. Fly it by
 passing its `detector.ts` as `--nav-detector`.
+
+## Check A Reproduction
+
+`tools/check_repro.py` compares a reproduction with the demo on the host, without a GPU: `frames` reports the pixel
+difference of every navigation and chase frame present in both folders, and `flight` compares a flight log with
+the recorded one over the first `--t1` simulated seconds (true and estimated position, and the decision sequence).
+
+```bash
+python3 autonomous/src/camera_nav/tools/check_repro.py frames $CNAV_WORK/frames/check <reference_frames_dir> --out $CNAV_WORK/frames-check.json
+python3 autonomous/src/camera_nav/tools/check_repro.py flight $CNAV_WORK/mission/runs/<name> $CNAV_KIT/missions/pt-dev000-g1 --t1 120
+```
