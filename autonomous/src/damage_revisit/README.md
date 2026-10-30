@@ -38,8 +38,9 @@ resolved by any capture or revisit) and delta-v split into coverage and revisit.
   - `fit_travel.py`: travel model from flown legs;
   - `cues.py`: Stage 2 stand-in;
   - `train_revisit.py`: Stage 3 environment, PPO and evaluation;
-  - `summarize.py`: mission table.
-- `configs/`: `queue-stage1.txt` (Stage 1 missions) and `queue-stage3.txt` (Stage 3 matched pairs).
+  - `summarize.py`: mission table;
+  - `pairs.py`: Stage 3 matched-pair gain.
+- `configs/`: `queue-stage1.txt` (Stage 1 missions) and `queue-stage3.txt` (Stage 3 matched missions: S1, S2, PPO).
 - `../../sbatch/damage_revisit/`: `dmg.sh` (the entry point), `env.sh` and one Slurm job script per step under
   `jobs/`.
 
@@ -65,8 +66,9 @@ $DMG fit                        # travel model, p_confirm, start states, leg mat
 $DMG cues 13 0.80               # cue files for the Stage 3 missions -> /work/cues
 for s in 50 51 52 53 54; do $DMG train $s; done                           # 5 PPO seeds -> /work/policies
 $DMG eval                       # seeds vs scripted baselines, held-out starts and decoys -> /work/policies/eval.json
-$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage3.txt     # 13 matched pairs, S1 vs PPO seed 50
+$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage3.txt     # 13 starts x S1, S2, PPO seed 50
 $DMG summary                    # one row per mission -> /work/summary.csv
+$DMG pairs                      # PPO vs S1 and vs S2 per start, gain and paired 95 % CI -> /work/pairs-s1.json, pairs-s2.json
 ```
 
 A camera mission takes about 35 min on one 6-shard slice; training takes one 3-shard slice per seed. Stay within the

@@ -1,28 +1,42 @@
-# Stage 3 learned revisit, camera arm: matched pairs on the same start and cue file (15 targets + 15 test decoys, AUC 0.80),
-# 30-min revisit window; scripted nearest-first (S1) vs the PPO chooser (seed 50, fixed before evaluation)
+# Stage 3 learned revisit, camera arm: matched missions on the same start and cue file (15 targets + 15 test decoys,
+# AUC 0.80), 30-min revisit window; scripted nearest-first (S1), scripted cue threshold 0.4 (S2, tuned in development)
+# and the PPO chooser (seed 50, fixed before evaluation)
 s3-s1-dev000 --arm camera --start dev000 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-0.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev000 --arm camera --start dev000 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-0.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev000 --arm camera --start dev000 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-0.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev001 --arm camera --start dev001 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-1.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev001 --arm camera --start dev001 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-1.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev001 --arm camera --start dev001 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-1.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev002 --arm camera --start dev002 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-2.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev002 --arm camera --start dev002 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-2.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev002 --arm camera --start dev002 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-2.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev003 --arm camera --start dev003 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-3.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev003 --arm camera --start dev003 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-3.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev003 --arm camera --start dev003 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-3.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev004 --arm camera --start dev004 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-4.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev004 --arm camera --start dev004 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-4.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev004 --arm camera --start dev004 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-4.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev005 --arm camera --start dev005 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-5.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev005 --arm camera --start dev005 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-5.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev005 --arm camera --start dev005 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-5.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev006 --arm camera --start dev006 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-6.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev006 --arm camera --start dev006 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-6.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev006 --arm camera --start dev006 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-6.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev007 --arm camera --start dev007 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-7.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev007 --arm camera --start dev007 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-7.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev007 --arm camera --start dev007 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-7.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev008 --arm camera --start dev008 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-8.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev008 --arm camera --start dev008 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-8.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev008 --arm camera --start dev008 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-8.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev009 --arm camera --start dev009 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-9.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev009 --arm camera --start dev009 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-9.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev009 --arm camera --start dev009 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-9.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev010 --arm camera --start dev010 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-10.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev010 --arm camera --start dev010 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-10.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev010 --arm camera --start dev010 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-10.json --revisit-window-s 1800 --floods 3e6
 s3-s1-dev011 --arm camera --start dev011 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-11.json --revisit-window-s 1800 --floods 3e6
+s3-s2-dev011 --arm camera --start dev011 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-11.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-dev011 --arm camera --start dev011 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-11.json --revisit-window-s 1800 --floods 3e6
 s3-s1-final000 --arm camera --start final000 --chooser nearest --targets /work/stage1/targets.json --candidates /work/cues/cue-12.json --revisit-window-s 1800 --floods 3e6
+s3-s2-final000 --arm camera --start final000 --chooser threshold:0.4 --targets /work/stage1/targets.json --candidates /work/cues/cue-12.json --revisit-window-s 1800 --floods 3e6
 s3-ppo-final000 --arm camera --start final000 --chooser learned:/work/policies/policy-seed50.pt --targets /work/stage1/targets.json --candidates /work/cues/cue-12.json --revisit-window-s 1800 --floods 3e6
