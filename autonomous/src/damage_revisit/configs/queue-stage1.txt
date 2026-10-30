@@ -1,0 +1,14 @@
+# Stage 1 known-target checks, camera arm (FAST, dr-v2): coverage mission, then nearest-first revisit of all 15 targets
+s1-dev000 --arm camera --start dev000 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev001 --arm camera --start dev001 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev002 --arm camera --start dev002 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev003 --arm camera --start dev003 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev004 --arm camera --start dev004 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev005 --arm camera --start dev005 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev006 --arm camera --start dev006 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev007 --arm camera --start dev007 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev008 --arm camera --start dev008 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev009 --arm camera --start dev009 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev010 --arm camera --start dev010 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev011 --arm camera --start dev011 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-final000 --arm camera --start final000 --chooser nearest --targets /work/stage1/targets.json --floods 3e6

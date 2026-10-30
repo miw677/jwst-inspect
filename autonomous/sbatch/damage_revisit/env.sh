@@ -1,0 +1,28 @@
+# Shared settings for the damage-revisit launchers, sourced by dmg.sh and every job script. Builds on the camera
+# navigation runtime (sbatch/camera_nav/env.sh): same container, same runtime root, same mission code at /root/v3.
+#   DMG_CODE   this package, mounted at /root/dmg
+#   DMG_WORK   per-attempt work folder, mounted at /work (Stage 1 tables, targets, missions, policies, logs)
+#   DMG_PACK   Group 1's fault pack (published, read-only), mounted at /pack
+DMG_HERE="${DMG_HERE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+DMG_CODE="${DMG_CODE:-$(cd "$DMG_HERE/../../src/damage_revisit" && pwd)}"
+DMG_PACK="${DMG_PACK:-/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3}"
+DMG_WORK="${DMG_WORK:-/data/groups/autonomous/runs/damage-revisit-$USER}"
+CNAV_WORK="$DMG_WORK"
+source "$DMG_HERE/../camera_nav/env.sh"
+export DMG_HERE DMG_CODE DMG_PACK DMG_WORK
+DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack"
+
+dmg_check() {
+  cnav_check || return 1
+  [ -e "$DMG_PACK/labels/damage_labels.csv" ] || { echo "missing $DMG_PACK/labels/damage_labels.csv"; return 1; }
+  mkdir -p "$DMG_WORK/stage1" "$DMG_WORK/missions" "$DMG_WORK/policies" "$DMG_WORK/cues" "$DMG_WORK/logs"
+}
+
+# Run python inside the Isaac Sim container from /root/v3 with the mission code and this package on the path.
+dmg_py() {
+  srun --container-image="$CNAV_IMAGE" --container-mounts="$DMG_MOUNTS" \
+    bash -c 'export HOME=/root; cd /root/v3 || exit 1
+      export PYTHONPATH=/root/o2/native-raster-deps:/root/o2:/isaac-sim/exts/isaacsim.pip.nv/pip_prebundle:/isaac-sim/extsDeprecated/omni.isaac.ml_archive/pip_prebundle:/root/pydeps:/root/v3:/root/dmg
+      nvidia-smi --query-gpu=name,uuid,memory.total --format=csv,noheader
+      /isaac-sim/python.sh "$@"' _ "$@"
+}
