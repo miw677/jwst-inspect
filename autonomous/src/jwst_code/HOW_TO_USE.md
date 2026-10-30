@@ -634,6 +634,16 @@ move them: `JWST_BC_COORDINATOR_PARTITION` (the coordinator's lane; a lane named
 longer times out with its receipts and checkpoints kept and continues on the next `--resume-learning`).
 Unset, nothing changes. The site's policy on what each lane is for applies to the operator who sets them.
 
+**Whole-card stages on the admin card (operator setting, 2026-10-30).** Since 2026-10-29 the workstation's second
+card is open to every member for a job that takes all of its 32 slices for more than 24 hours on `batch` or `long`,
+with an explicit time and a measured plan naming the pool (policy section 25). `JWST_BC_ADMIN_STAGES` (a comma list,
+e.g. `dagger`) sends those stages there as one job each: partition `JWST_BC_ADMIN_PARTITION` (default `long`), pool
+`JWST_BC_ADMIN_POOL` (default `admin`), `JWST_BC_ADMIN_SLICES` (default 32), the time from the plan's expected wall,
+no `JWST_BC_STAGE_MAX_MINUTES` cap. The measurement still runs on the shared card with the task's own slices; the plan
+is sized for the pool and the site checker verifies it against the account's published grant
+(`/data/shared/docs/slurm-policy.json`, `grants`). Stages not named keep their lane. A stage under 24 hours is
+accepted there with the site's reminder, so name only the long ones.
+
 | CLI option | Meaning / default |
 | --- | --- |
 | `--trials` | Teacher configurations, 1–500; default 200. |

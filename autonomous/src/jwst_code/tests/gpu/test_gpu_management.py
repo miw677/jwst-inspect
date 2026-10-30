@@ -1050,3 +1050,138 @@ def test_coordination_runs_only_in_a_cpu_only_job(tmp_path, monkeypatch, partiti
         with pytest.raises(SystemExit):
             launcher.main(['coordinate', str(tmp_path / 'request.json')])
         assert calls == []
+
+
+def test_account_limits_publish_the_user_grants(tmp_path):
+    path = tmp_path / 'policy.json'
+    grant = {'id': 'grant-fixture', 'pool': 'admin', 'partitions': ['batch', 'long'], 'slices': 32}
+    atomic_json(path, {'revision': 'fixture', 'accounts': {'autonomous': {'users': {
+        'tester': {'policy': {'partitions': {'long': {'enabled': True}}, 'limits': {}}, 'grants': [grant, 'junk']},
+        'other': {'policy': {'partitions': {'long': {'enabled': True}}, 'limits': {}}}}}}})
+    assert account_limits('tester', path=path)['grants'] == [grant]
+    assert account_limits('other', path=path)['grants'] == []
+
+
+def test_granted_pool_requests_follow_the_published_grant():
+    limits = {'available': True,
+              'partitions': {'long': {'enabled': True, 'max_slices_per_job': 12, 'max_wall_minutes': 40320},
+                             'interactive': {'enabled': True, 'max_slices_per_job': 12, 'max_wall_minutes': 480}},
+              'limits': {'max_concurrent_slices': {'user': 12}},
+              'grants': [{'pool': 'admin', 'partitions': ['batch', 'long'], 'slices': 32}]}
+    validate_resources(limits, partition='long', slices=32, minutes=4000, pool='admin')
+    validate_resources(limits, partition='long', slices=6, minutes=4000, pool='user')
+    with pytest.raises(ValueError, match='admin grant allows at most 32'):
+        validate_resources(limits, partition='long', slices=33, minutes=4000, pool='admin')
+    with pytest.raises(ValueError, match='No published grant'):
+        validate_resources(limits, partition='interactive', slices=32, minutes=400, pool='admin')
+    with pytest.raises(ValueError, match='allows at most 12 GPU slices'):
+        validate_resources(limits, partition='long', slices=32, minutes=4000)
+    with pytest.raises(ValueError, match='allows at most 40320 minutes'):
+        validate_resources(limits, partition='long', slices=32, minutes=40321, pool='admin')
+
+
+def test_job_command_names_the_granted_pool_in_gres(tmp_path, monkeypatch):
+    jobs = SlurmJobs(tmp_path, tmp_path, execute=lambda command, **kwargs: SimpleNamespace(stdout='123'))
+    monkeypatch.setattr(jobs, 'limits', lambda: {'available': True, 'limits': {},
+        'partitions': {'long': {'enabled': True, 'max_slices_per_job': 12, 'max_wall_minutes': 40320}},
+        'grants': [{'pool': 'admin', 'partitions': ['batch', 'long'], 'slices': 32}]})
+    shared = jobs.job_command('jwst-train', partition='long', slices=6, minutes=100, log_path=tmp_path / 'w.log',
+                              script=tmp_path / 'run_gpu.sh')
+    assert '--gres=shard:6' in shared and '--signal=USR1@60' in shared
+    pooled = jobs.job_command('jwst-dagger', partition='long', slices=32, minutes=7000, log_path=tmp_path / 'w.log',
+                              script=tmp_path / 'run_gpu.sh', pool='admin')
+    assert '--gres=shard:admin:32' in pooled and '--partition=long' in pooled and '--time=7000' in pooled
+    with pytest.raises(ValueError, match='allows at most 12 GPU slices'):
+        jobs.job_command('jwst-dagger', partition='long', slices=32, minutes=7000, log_path=tmp_path / 'w.log',
+                         script=tmp_path / 'run_gpu.sh')
+
+
+def test_admin_stages_take_the_granted_lane_without_the_cap(tmp_path, monkeypatch):
+    from launchers import run_gpu_task as launcher
+    task = tmp_path / 'task'
+    gpu = task / 'gpu'
+    gpu.mkdir(parents=True)
+    atomic_json(task / 'request.json', {'stages': ['train'], 'settings': {'wall_time_override': False},
+                                      'inputs': {}, 'time_budget': {'wall_minutes': 100}})
+    atomic_json(gpu / 'request.json', {'kind': 'learning', 'root': str(tmp_path), 'project': str(tmp_path),
+        'slices': 6, 'minutes': 100, 'request_path': str(task / 'request.json')})
+    commands, planned = [], []
+
+    class Scheduler:
+        def __init__(self, root, project):
+            self.project = Path(project)
+        def job_command(self, name, **kwargs):
+            commands.append(kwargs)
+            return [name, *map(str, kwargs['arguments'])]
+        def submit_recorded(self, command, environment, receipt):
+            atomic_json(Path(command[-1]).parent / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 2})
+            atomic_json(task / 'progress.json', {'state': 'completed', 'completed_stages': ['train'],
+                'artifacts': {'model': {'path': 'train'}}, 'stage_artifacts': {'train': {'model': {'path': 'train'}}}})
+            return '1'
+        def query_job(self, job_id):
+            return 'COMPLETED'
+
+    def fake_plan(workload, request, folder, jobs, **kwargs):
+        planned.append(request)
+        return {'expected_seconds': 240000, 'workers': 1, 'comment': 'fixture', 'path': 'fixture'}
+
+    monkeypatch.setattr(launcher, 'SlurmJobs', Scheduler)
+    monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda stages, **kwargs: {'test_only': True})
+    monkeypatch.setattr(launcher, 'describe_workload', lambda request, *, stage, inputs: {})
+    monkeypatch.setattr(launcher.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(launcher, 'prepare_plan', fake_plan)
+    monkeypatch.setenv('JWST_BC_STAGE_PARTITION', 'interactive')
+    monkeypatch.setenv('JWST_BC_STAGE_MAX_MINUTES', '420')
+    monkeypatch.setenv('JWST_BC_ADMIN_STAGES', 'dagger, train')
+    launcher.coordinate(gpu / 'request.json')
+    assert commands[0]['partition'] == 'long' and commands[0]['pool'] == 'admin' and commands[0]['slices'] == 32
+    assert commands[0]['minutes'] == 7010   # 240000 s * 1.75 + 600 s, in minutes; the interactive cap does not apply
+    assert planned[0]['pool'] == 'admin' and planned[0]['pool_slices'] == 32 and planned[0]['slices'] == 6
+    assert read_json(gpu / 'train/worker_request.json')['pool'] == 'admin'
+    assert read_json(task / 'gpu_stage_request.json')['time_budget']['wall_minutes'] == 7010
+
+
+def test_prepare_plan_measures_on_the_shared_card_and_plans_for_the_granted_pool(tmp_path, monkeypatch):
+    from gpu import gpu_plan as module
+    workload = {'description': 'fixture', 'independent_units': 1, 'max_workers': 1}
+    rules = site_plan_rules(shard_path=tmp_path / 'none', config_path=tmp_path / 'none')
+    cache = tmp_path / 'tester/gpu/profiles/fixture'
+    previous = cache / 'old'
+    previous.mkdir(parents=True)
+    samples = previous / 'samples.json'
+    atomic_json(samples, {'test_only': True})
+    profile = measured_fixture(previous, [(1, 36, 80)])
+    profile.update(schema=module.PROFILE_SCHEMA, identity='fixture', measured_at=99990,
+                   evidence_path=str(previous / 'profile.json'))
+    profile['points'][0].update(samples_path=str(samples), samples_sha256=hashlib.sha256(samples.read_bytes()).hexdigest())
+    atomic_json(previous / 'profile.json', profile)
+    identities, comments = [], []
+
+    class Scheduler:
+        project, root = tmp_path, tmp_path
+        def limits(self):
+            return {}
+        def job_command(self, *args, **kwargs):
+            raise AssertionError('a fresh profile needs no measurement')
+        def submit_recorded(self, command, env, path):
+            raise AssertionError('a fresh profile needs no measurement')
+
+    def fake_comment(path, *, jobs, slices, units, max_workers):
+        comments.append(slices)
+        return 'gpu_plan:v1 fixture', 1
+
+    monkeypatch.setattr(module, 'SCRATCH_ROOT', tmp_path)
+    monkeypatch.setattr(module, 'current_user', lambda: 'tester')
+    monkeypatch.setattr(module, 'workload_identity', lambda project, workload, limits, slices: identities.append(slices) or 'fixture')
+    monkeypatch.setattr(module, 'site_plan_rules', lambda: rules)
+    monkeypatch.setattr(module.time, 'time', lambda: 100000)
+    monkeypatch.setattr(module, 'official_plan_comment', fake_comment)
+    result = module.prepare_plan(workload, {'slices': 6, 'pool': 'admin', 'pool_slices': 32}, tmp_path / 'task',
+                                 Scheduler(), update=lambda **kwargs: None, wait_job=lambda *args, **kwargs: None)
+    plan = read_json(result['path'])
+    assert identities == [6] and comments == [32]
+    assert list(plan)[:3] == ['job', 'gres_pool', 'gres_shards'] and plan['gres_pool'] == 'admin'
+    assert plan['gres_shards'] == 32 and plan['workers'] == 1
+    shared = module.prepare_plan(workload, {'slices': 6}, tmp_path / 'task2', Scheduler(),
+                                 update=lambda **kwargs: None, wait_job=lambda *args, **kwargs: None)
+    assert 'gres_pool' not in read_json(shared['path']) and comments[-1] == 6

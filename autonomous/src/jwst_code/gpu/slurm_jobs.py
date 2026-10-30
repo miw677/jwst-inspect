@@ -203,9 +203,9 @@ class SlurmJobs:
         """Read this account's effective policy on each new request rather than cache stale grants."""
         return account_limits(current_user())
 
-    def validate_request(self, partition, slices, minutes):
+    def validate_request(self, partition, slices, minutes, pool=None):
         """Apply account and borrowed-allocation checks shared by every user-facing entry."""
-        validate_resources(self.limits(), partition=partition, slices=slices, minutes=minutes)
+        validate_resources(self.limits(), partition=partition, slices=slices, minutes=minutes, pool=pool)
         self.validate_allocation(slices, minutes)
 
     @staticmethod
@@ -214,10 +214,14 @@ class SlurmJobs:
         return bool(shutil.which('jwst-gpu-plan') or os.environ.get('JWST_GPU_PLAN'))
 
     def job_command(self, name, *, partition, slices, minutes, log_path, script, arguments=(),
-                    comment=None, cpus=8, memory_gib=32):
-        """Build one validated argument vector for CPU preparation, measurements or production workers."""
+                    comment=None, cpus=8, memory_gib=32, pool=None):
+        """Build one validated argument vector for CPU preparation, measurements or production workers.
+
+        `pool` (e.g. `admin`) requests slices of a reserved card through the account's published grant; the
+        scheduler types a plain `shard:N` request onto the shared card.
+        """
         limits = self.limits()
-        validate_resources(limits, partition=partition, slices=slices, minutes=minutes)
+        validate_resources(limits, partition=partition, slices=slices, minutes=minutes, pool=pool)
         self.validate_allocation(slices, minutes)
         allowed = limits['partitions'].get(partition, {})
         if allowed.get('max_cpus_per_job'):
@@ -230,7 +234,7 @@ class SlurmJobs:
                    else '--signal=USR1@60',
                    '--output=' + str(log_path)]
         if slices:
-            command.append('--gres=shard:' + str(slices))
+            command.append('--gres=shard:' + (pool + ':' if pool and pool != 'user' else '') + str(slices))
         if comment:
             command.append('--comment=' + comment)
         return [*command, str(script), *map(str, arguments)]

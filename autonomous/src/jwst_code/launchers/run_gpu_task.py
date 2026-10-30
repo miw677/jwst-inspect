@@ -286,7 +286,24 @@ def coordinate(request_path):
             stage_folder.mkdir()
             update(stage=stage, state='preparing', active_job_id=None, message='Preparing GPU resources')
             workload = describe_workload(request, stage=stage, inputs=inputs)
-            plan = prepare_plan(workload, request, stage_folder, jobs, update=update, wait_job=wait_job)
+            # Stage jobs run on `batch` unless the operator names another lane with JWST_BC_STAGE_PARTITION. A lane
+            # outside the plan gate accepts GPU jobs only up to a site cap (JWST_BC_STAGE_MAX_MINUTES); a stage that
+            # needs longer times out with its receipts and checkpoints kept and continues on the next resume.
+            # Stages named in JWST_BC_ADMIN_STAGES instead run as whole-card jobs on a reserved pool the account holds
+            # a grant for (the site's admin card: `batch` or `long`, every slice, an explicit time, a plan naming the
+            # pool); JWST_BC_ADMIN_PARTITION (default `long`), JWST_BC_ADMIN_POOL (`admin`) and JWST_BC_ADMIN_SLICES
+            # (32) shape that job, and no cap applies, so a multi-day stage runs as one job.
+            stage_partition = os.environ.get('JWST_BC_STAGE_PARTITION', 'batch')
+            stage_cap = os.environ.get('JWST_BC_STAGE_MAX_MINUTES')
+            admin_stages = {name.strip() for name in os.environ.get('JWST_BC_ADMIN_STAGES', '').split(',') if name.strip()}
+            stage_pool, stage_slices = None, request['slices']
+            stage_request = request
+            if stage in admin_stages:
+                stage_partition = os.environ.get('JWST_BC_ADMIN_PARTITION', 'long')
+                stage_pool = os.environ.get('JWST_BC_ADMIN_POOL', 'admin')
+                stage_slices = int(os.environ.get('JWST_BC_ADMIN_SLICES', '32'))
+                stage_request = {**request, 'pool': stage_pool, 'pool_slices': stage_slices}
+            plan = prepare_plan(workload, stage_request, stage_folder, jobs, update=update, wait_job=wait_job)
             if cancelled():
                 raise InterruptedError('Task cancelled after GPU preparation')
             manual_time = (task['settings']['wall_time_override'] if task else
@@ -294,16 +311,11 @@ def coordinate(request_path):
                            request['config']['wall_time_override'])
             minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
                        else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
-            # Stage jobs run on `batch` unless the operator names another lane with JWST_BC_STAGE_PARTITION. A lane
-            # outside the plan gate accepts GPU jobs only up to a site cap (JWST_BC_STAGE_MAX_MINUTES); a stage that
-            # needs longer times out with its receipts and checkpoints kept and continues on the next resume.
-            stage_partition = os.environ.get('JWST_BC_STAGE_PARTITION', 'batch')
-            stage_cap = os.environ.get('JWST_BC_STAGE_MAX_MINUTES')
-            if stage_partition != 'batch' and stage_cap:
+            if stage_partition != 'batch' and stage_cap and not stage_pool:
                 minutes = max(15, min(minutes, int(stage_cap)))
             if manual_time and remaining_seconds <= 0:
                 raise TimeoutError('The requested GPU task time budget has been exhausted')
-            payload = {**request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
+            payload = {**stage_request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
             if task:
                 previous_progress = read_json(task_folder / 'progress.json', {})
                 prior_progress = {key: deepcopy(previous_progress[key])
@@ -318,13 +330,14 @@ def coordinate(request_path):
                 payload['request_path'] = str(stage_path)
             payload_path = stage_folder / 'worker_request.json'
             atomic_json(payload_path, payload)
-            command = jobs.job_command('jwst-' + stage, partition=stage_partition, slices=request['slices'], minutes=minutes,
+            command = jobs.job_command('jwst-' + stage, partition=stage_partition, slices=stage_slices, minutes=minutes,
                 log_path=stage_folder / 'worker.log', script=jobs.project / 'sbatch/run_gpu.sh',
-                arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64)
+                arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64,
+                pool=stage_pool)
             job_id = jobs.submit_recorded(command, {**clean_job_environment(), 'INSPECTION_ROOT': str(jobs.project)},
                                           stage_folder / 'production_job.json')
             update(state='queued', active_job_id=job_id, selected_workers=plan['workers'],
-                   requested_slices=request['slices'], wall_minutes=minutes, plan=plan['path'])
+                   requested_slices=stage_slices, requested_pool=stage_pool, wall_minutes=minutes, plan=plan['path'])
             wait_job(job_id)
             receipt = read_json(stage_folder / 'worker_receipt.json', {})
             if receipt.get('state') != 'completed':
