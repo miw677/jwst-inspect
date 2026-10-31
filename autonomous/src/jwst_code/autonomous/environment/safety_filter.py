@@ -3,10 +3,12 @@
 Before a command reaches the actuators, check that it keeps the inspector outside the keep-out sphere, inside the
 allowed range, below the speed limit and below the spin-rate limit; when it does not, replace it with the closest
 command that does. This is an active-set invariance filter: each limit is a barrier function h(x) >= 0 whose rate
-must satisfy dh/dt >= -gain * h, which is linear in the command, and the closest admissible command is found by
-projecting onto the half-spaces and the actuator limits (Dykstra's alternating projections, a fixed number of
-passes). The two distance barriers are braking barriers, sqrt(2 a_brake (distance to the boundary)) + the speed
-toward it, so the inspector can always stop in time with a fraction of its thrust.
+must satisfy dh/dt >= -gain * h, which is linear in the command, and the closest admissible command is the exact
+projection onto the half-spaces and the actuator limit. That projection lies on one face of the admissible set, where
+at most three constraints hold with equality, so every such set gives a candidate in closed form and the closest
+candidate that meets every constraint is the projection: a fixed amount of work on every step, with no iteration.
+The two distance barriers are braking barriers, sqrt(2 a_brake (distance to the boundary)) + the speed toward it, so
+the inspector can always stop in time with a fraction of its thrust.
 
 The filter is policy-independent: Scripted, BC, PPO and manual commands pass through the same check, in the
 environment, at the actuator boundary. It reads the inspector's own navigation state (position, velocity, attitude,
@@ -18,6 +20,8 @@ geometry and prediction, the four barriers, the projection, then the per-step re
 
 from __future__ import annotations
 
+import functools
+import itertools
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,9 +32,11 @@ from autonomous.environment.definitions import (
 )
 
 
-# A fixed numerical choice of the projection, not a tuning knob: enough alternating passes for three half-spaces and
-# the actuator limit to converge well below the 1e-6 feasibility tolerance.
-PROJECTION_PASSES = 60
+# Fixed numerical choices of the projection, not tuning knobs: a candidate meets a constraint when it lies within
+# PROJECTION_TOLERANCE of it (normalized command units), and a set of constraints whose unit normals have a Gram
+# determinant below SINGULAR_GRAM is linearly dependent, so its smaller subsets give its candidates.
+PROJECTION_TOLERANCE = 1e-6
+SINGULAR_GRAM = 1e-12
 # The barrier's square root needs a positive distance; inside it the barrier asks for the strongest braking.
 MIN_BOUNDARY_DISTANCE_M = 0.01
 
@@ -67,6 +73,48 @@ def _rotation_matrices(quaternion_xyzw: torch.Tensor) -> torch.Tensor:
         torch.stack((2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)), dim=1),
         torch.stack((2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)), dim=1),
     ), dim=1)
+
+
+@functools.lru_cache(maxsize=None)
+def _active_sets(half_spaces: int, box: bool, size: int, device: torch.device) -> torch.Tensor:
+    """Indices (S, size) of every set of `size` constraints that can hold together with equality.
+
+    The half-spaces come first, then (box only) the faces +x, +y, +z, -x, -y, -z; no set holds both faces of an axis.
+    """
+    count = half_spaces + (6 if box else 0)
+    opposite = [(half_spaces + axis, half_spaces + 3 + axis) for axis in range(3)] if box else []
+    sets = [chosen for chosen in itertools.combinations(range(count), size)
+            if not any(face in chosen and other in chosen for face, other in opposite)]
+    return torch.tensor(sets, dtype=torch.long, device=device).reshape(len(sets), size)
+
+
+def _inverse(gram: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Inverse and determinant of (..., k, k) matrices, k <= 3, in closed form (no solver, no device sync).
+
+    The inverse is meaningful only where the determinant exceeds SINGULAR_GRAM.
+    """
+    g = gram
+    if g.shape[-1] == 1:
+        determinant = g[..., 0, 0]
+        adjugate = torch.ones_like(g)
+    elif g.shape[-1] == 2:
+        determinant = g[..., 0, 0] * g[..., 1, 1] - g[..., 0, 1] * g[..., 1, 0]
+        adjugate = torch.stack((torch.stack((g[..., 1, 1], -g[..., 0, 1]), dim=-1),
+                                torch.stack((-g[..., 1, 0], g[..., 0, 0]), dim=-1)), dim=-2)
+    else:
+        c00 = g[..., 1, 1] * g[..., 2, 2] - g[..., 1, 2] * g[..., 2, 1]
+        c01 = g[..., 0, 2] * g[..., 2, 1] - g[..., 0, 1] * g[..., 2, 2]
+        c02 = g[..., 0, 1] * g[..., 1, 2] - g[..., 0, 2] * g[..., 1, 1]
+        c10 = g[..., 1, 2] * g[..., 2, 0] - g[..., 1, 0] * g[..., 2, 2]
+        c11 = g[..., 0, 0] * g[..., 2, 2] - g[..., 0, 2] * g[..., 2, 0]
+        c12 = g[..., 0, 2] * g[..., 1, 0] - g[..., 0, 0] * g[..., 1, 2]
+        c20 = g[..., 1, 0] * g[..., 2, 1] - g[..., 1, 1] * g[..., 2, 0]
+        c21 = g[..., 0, 1] * g[..., 2, 0] - g[..., 0, 0] * g[..., 2, 1]
+        c22 = g[..., 0, 0] * g[..., 1, 1] - g[..., 0, 1] * g[..., 1, 0]
+        determinant = g[..., 0, 0] * c00 + g[..., 0, 1] * c10 + g[..., 0, 2] * c20
+        adjugate = torch.stack((torch.stack((c00, c01, c02), dim=-1), torch.stack((c10, c11, c12), dim=-1),
+                                torch.stack((c20, c21, c22), dim=-1)), dim=-2)
+    return adjugate / determinant.clamp_min(SINGULAR_GRAM)[..., None, None], determinant
 
 
 class RuntimeAssuranceFilter:
@@ -227,30 +275,70 @@ class RuntimeAssuranceFilter:
         backup = torch.zeros_like(active)
         if not bool(active.any()):
             return command, violated, backup
-        sets = [("half", g, b) for g, b in zip(normals, bounds)] + [("limit", None, None)]
-        x = command.clone()
-        increments = [torch.zeros_like(command) for _ in sets]
-        for _ in range(PROJECTION_PASSES):
-            for index, (kind, normal, bound) in enumerate(sets):
-                y = x + increments[index]
-                if kind == "half":
-                    magnitude = (normal * normal).sum(dim=1).clamp_min(1e-18)
-                    excess = ((normal * y).sum(dim=1) - bound).clamp_min(0.0)
-                    projected = y - (excess / magnitude)[:, None] * normal
-                else:
-                    projected = self._limit(y)
-                increments[index] = y - projected
-                x = projected
-        x = self._limit(x)
-        tolerance = 1e-6
-        feasible = torch.ones_like(active)
-        for normal, bound in zip(normals, bounds):
-            scale = torch.linalg.norm(normal, dim=1).clamp_min(1e-12)
-            feasible = feasible & (((normal * x).sum(dim=1) - bound) <= tolerance * scale + tolerance)
-        backup = active & ~feasible
+        x, admissible = self._closest(command, torch.stack(normals, dim=1), torch.stack(bounds, dim=1))
+        backup = active & ~admissible
         if bool(backup.any()):
             x = torch.where(backup[:, None], self._backup(command, radial, velocity, violated), x)
         return torch.where(active[:, None], x, command), violated, backup
+
+    def _closest(self, command, normals, bounds):
+        """Exact closest point (N, 3) of the half-spaces normals . u <= bounds (N, M, 3), (N, M) and the actuator
+        limit, and the rows where one exists.
+
+        Candidates, each the closest point of one face: for every set of up to three constraints holding with
+        equality (half-spaces, and the box faces for ideal thrusters), the closest point of their plane, line or
+        vertex; and for the valves' ball, the closest point of the sphere and of its circles and point pairs with one
+        or two half-spaces. Computed in float64.
+        """
+        c = command.double()
+        n, device = c.shape[0], c.device
+        length = torch.linalg.norm(normals.double(), dim=2)
+        unit = normals.double() / length.clamp_min(1e-300)[:, :, None]  # unusable constraints stay 0 . u <= 1
+        level = torch.where(length > 0, bounds.double() / length.clamp_min(1e-300), torch.ones_like(length))
+        box = not self.vector_limited
+        candidates, valid = [], []
+        if box:
+            eye = torch.eye(3, dtype=c.dtype, device=device).expand(n, 3, 3)
+            rows = torch.cat((unit, eye, -eye), dim=1)
+            levels = torch.cat((level, torch.ones(n, 6, dtype=c.dtype, device=device)), dim=1)
+        else:  # the ball: the closest point of the sphere itself is a candidate too
+            rows, levels = unit, level
+            request = torch.linalg.norm(c, dim=1, keepdim=True)
+            candidates.append((c / request.clamp_min(1e-300))[:, None, :])
+            valid.append(request > 1e-12)
+        for size in (1, 2, 3):
+            index = _active_sets(unit.shape[1], box, size, device)
+            if index.shape[0] == 0:
+                continue
+            a, d = rows[:, index], levels[:, index]  # (N, S, size, 3), (N, S, size)
+            inverse, determinant = _inverse(a @ a.transpose(-1, -2))
+            independent = determinant > SINGULAR_GRAM
+            # Closest point of the flat where these constraints hold with equality: c - A^T (A A^T)^-1 (A c - d).
+            residual = (a @ c[:, None, :, None])[..., 0] - d
+            flat = c[:, None, :] - (a.transpose(-1, -2) @ (inverse @ residual[..., None]))[..., 0]
+            candidates.append(flat)
+            valid.append(independent)
+            if not box and size <= 2:
+                # On the sphere too: the flat meets it in a circle or two points around the flat's point nearest the
+                # origin; the closest of those lies toward the request's own closest point of the flat.
+                center = (a.transpose(-1, -2) @ (inverse @ d[..., None]))[..., 0]
+                radius_sq = 1.0 - (center * center).sum(dim=2)
+                offset = flat - center
+                spread = torch.linalg.norm(offset, dim=2)
+                candidates.append(center + radius_sq.clamp_min(0.0).sqrt()[..., None]
+                                  * offset / spread.clamp_min(1e-300)[..., None])
+                valid.append(independent & (radius_sq >= 0) & (spread > 1e-12))
+        u = torch.cat(candidates, dim=1)  # (N, C, 3)
+        meets = torch.cat(valid, dim=1)
+        meets = meets & ((u @ unit.transpose(1, 2) - level[:, None, :]) <= PROJECTION_TOLERANCE).all(dim=2)
+        if box:
+            meets = meets & (u.abs() <= 1.0 + PROJECTION_TOLERANCE).all(dim=2)
+        else:
+            meets = meets & (torch.linalg.norm(u, dim=2) <= 1.0 + PROJECTION_TOLERANCE)
+        distance = ((u - c[:, None, :]) ** 2).sum(dim=2)
+        distance = torch.where(meets, distance, torch.full_like(distance, torch.inf))
+        closest = u[torch.arange(n, device=device), distance.argmin(dim=1)]
+        return self._limit(closest).to(command.dtype), meets.any(dim=1)
 
     def _limit(self, value: torch.Tensor) -> torch.Tensor:
         """Project onto the actuator limit: the unit box per axis (ideal), or the unit ball (valve vector limit)."""

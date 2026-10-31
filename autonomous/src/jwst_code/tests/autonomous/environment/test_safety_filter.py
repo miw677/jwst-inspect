@@ -1,6 +1,7 @@
-"""Runtime-assurance safety filter: closed-loop flights against deliberately unsafe commands, nominal pass-through,
-configuration, recording and launcher wiring. The plant integrates the environment's own actuator output (latency
-queue included) in physics-like substeps, so the filter is judged on the state it does not predict exactly."""
+"""Runtime-assurance safety filter: closed-loop flights against deliberately unsafe commands (ideal thrusters and the
+valve vehicle), the exactness of the projection, nominal pass-through, configuration, recording and launcher wiring.
+The plant integrates the environment's own actuator output (latency queue included) in physics-like substeps, so the
+filter is judged on the state it does not predict exactly."""
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.environment.definitions import MissionPhase
@@ -21,6 +22,7 @@ from types import SimpleNamespace
 import csv
 import json
 import math
+import numpy as np
 import pytest
 import torch
 
@@ -31,6 +33,12 @@ JWST = replace(inspector_mission(FreeFlyerConfig()), keepout_m=19.69035665813916
                max_range_m=41.092918243073036, abort_clearance_m=32.0, velocity_limit_mps=0.8,
                angular_velocity_limit_radps=math.radians(10), episode_length_steps=20_000)
 FILTERED = replace(JWST, safety_filter="cbf")
+# The valve vehicle in the same zones: 0.0125 N on 162 kg, its force limited to a ball, its speed and spin limits
+# derived from that authority.
+VALVES = replace(inspector_mission(FreeFlyerConfig(), use_published_thrusters=True), keepout_m=JWST.keepout_m,
+                 standoff_m=JWST.standoff_m, max_range_m=JWST.max_range_m, abort_clearance_m=JWST.abort_clearance_m,
+                 episode_length_steps=20_000)
+VALVES_FILTERED = replace(VALVES, safety_filter="cbf")
 
 
 def _state(position, velocity, spin=(0.0, 0.0, 0.0)):
@@ -58,7 +66,7 @@ def _fly(cfg, policy, position, velocity, *, spin=(0.0, 0.0, 0.0), steps=900, su
     for k in range(1, steps + 1):
         current = _state(p.tolist(), v.tolist(), w.tolist())
         command = torch.tensor([policy(p, v, w)], dtype=torch.float32)
-        force, torque = env.prepare_action(command, state=current)
+        force, torque = env.prepare_action(command, current.quaternion_xyzw, state=current)  # valves need attitude
         if env.safety_filter is not None:
             trace["interventions"] += int(env.safety_filter.last["safety_filter_active"][0])
         for _ in range(substeps):
@@ -161,6 +169,44 @@ def test_the_guarantee_holds_across_actuation_latency(latency):
     assert trace["min_range"] > cfg.keepout_m, trace
 
 
+# --- the same guarantee on the valve vehicle: the force limit is a ball and the authority is tiny ------------------
+@pytest.mark.parametrize("start_range, inward_speed", [(20.6, 0.004), (21.0, 0.0), (21.0, 0.008), (23.0, 0.012)])
+def test_the_valve_vehicle_ramming_the_telescope_never_enters_keepout(start_range, inward_speed):
+    clearance = start_range - VALVES.keepout_m - VALVES_FILTERED.safety_filter_margin_m
+    assert _braking_reachable(VALVES_FILTERED, clearance, inward_speed)  # every start is inside the safe set
+    trace = _fly(VALVES_FILTERED, ram, (start_range, 0.0, 0.0), (-inward_speed, 0.001, 0.0), steps=2500)
+    assert trace["min_range"] > VALVES.keepout_m, trace
+    assert trace["interventions"] > 0
+
+
+def test_the_unfiltered_valve_vehicle_does_enter_keepout():
+    trace = _fly(VALVES, ram, (21.0, 0.0, 0.0), (-0.008, 0.001, 0.0), steps=2500)
+    assert trace["min_range"] < VALVES.keepout_m and trace["interventions"] == 0
+
+
+def test_the_valve_vehicle_fleeing_outward_never_leaves_the_allowed_range():
+    start, speed = VALVES.max_range_m - 1.1, 0.006
+    assert _braking_reachable(VALVES_FILTERED, VALVES.max_range_m - VALVES_FILTERED.safety_filter_margin_m - start,
+                              speed)
+    assert _fly(VALVES_FILTERED, flee, (start, 0.0, 0.0), (speed, 0.0, 0.0), steps=2500)["max_range"] \
+        < VALVES.max_range_m
+    assert _fly(VALVES, flee, (start, 0.0, 0.0), (speed, 0.0, 0.0), steps=2500)["max_range"] > VALVES.max_range_m
+
+
+def test_the_valve_vehicle_accelerating_never_exceeds_the_speed_limit():
+    limit = VALVES.velocity_limit_mps
+    start = (30.0, 0.0, 0.0), (0.0, 0.9 * limit, 0.0)
+    assert _fly(VALVES_FILTERED, speed_up, *start, steps=1500)["max_speed"] <= limit
+    assert _fly(VALVES, speed_up, *start, steps=1500)["max_speed"] > limit
+
+
+def test_the_valve_vehicle_spinning_up_never_exceeds_the_spin_limit():
+    limit = VALVES.angular_velocity_limit_radps
+    spin = (0.0, 0.0, 0.9 * limit)
+    assert _fly(VALVES_FILTERED, spin_up, (30.0, 0.0, 0.0), (0.0, 0.0, 0.0), spin=spin, steps=600)["max_spin"] <= limit
+    assert _fly(VALVES, spin_up, (30.0, 0.0, 0.0), (0.0, 0.0, 0.0), spin=spin, steps=600)["max_spin"] > limit
+
+
 # --- nominal flight: the filter leaves safe commands exactly as they are ---------------------------------------
 def test_safe_commands_pass_unchanged_and_record_no_intervention():
     filter_ = RuntimeAssuranceFilter(FILTERED)
@@ -259,6 +305,77 @@ def test_the_projection_is_the_closest_admissible_command():
     admissible = ~checker.filter(candidates, states, torch.zeros(1, 20_000, 6)).ne(candidates).any(dim=1)
     distances = (candidates[admissible] - command).norm(dim=1)
     assert admissible.any() and (result - command).norm() <= distances.min() + 1e-4
+
+
+def _admissible(optimize, normals, bounds, ball, shift):
+    """Whether a command meets every half-space moved outward by `shift` (inward if negative) inside the actuator
+    limit grown by `shift`, from scipy's LP and QP solvers; None where a solver cannot tell."""
+    lengths = np.linalg.norm(normals, axis=1)
+    limit = 1.0 + shift
+    if not ball:
+        found = optimize.linprog(np.zeros(3), A_ub=normals, b_ub=bounds + shift * lengths,
+                                 bounds=[(-limit, limit)] * 3, method="highs")
+        return {0: True, 2: False}.get(found.status)
+    polyhedron = optimize.linprog(np.zeros(3), A_ub=normals, b_ub=bounds + shift * lengths,
+                                  bounds=[(None, None)] * 3, method="highs")
+    if polyhedron.status != 0:
+        return {2: False}.get(polyhedron.status)
+    nearest = optimize.minimize(lambda u: u @ u, polyhedron.x, jac=lambda u: 2 * u, method="SLSQP",
+                                constraints=[{"type": "ineq", "fun": lambda u: bounds + shift * lengths - normals @ u,
+                                              "jac": lambda u: -normals}], options={"ftol": 1e-14, "maxiter": 500})
+    return bool(np.linalg.norm(nearest.x) <= limit) if nearest.success else None
+
+
+def _optimal(optimize, request, result, normals, bounds, ball):
+    """Independent optimality certificate: the result meets every constraint, and request - result is a nonnegative
+    combination of the normals of the constraints that hold at the result (KKT; nonnegative least squares)."""
+    lengths = np.linalg.norm(normals, axis=1)
+    slack = (normals @ result - bounds) / lengths
+    magnitude = np.linalg.norm(result) if ball else np.abs(result).max()
+    if slack.max() > 1e-5 or magnitude > 1.0 + 1e-5:
+        return False
+    holding = [normals[i] / lengths[i] for i in np.flatnonzero(slack > -1e-5)]
+    if ball and magnitude > 1.0 - 1e-5:
+        holding.append(result / magnitude)
+    if not ball:
+        holding += [np.sign(result[axis]) * np.eye(3)[axis] for axis in range(3) if abs(result[axis]) > 1.0 - 1e-5]
+    gap = request - result
+    if not holding:
+        return bool(np.linalg.norm(gap) <= 1e-5)
+    _, residual = optimize.nnls(np.stack(holding, axis=1), gap)
+    return bool(residual <= 1e-5 * (1.0 + np.linalg.norm(gap)))
+
+
+@pytest.mark.parametrize("ball", [False, True], ids=["box_ideal_thrusters", "ball_valves"])
+def test_the_projection_is_the_exact_closest_command_or_the_backup(ball):
+    """Random half-spaces with the actuator limit, judged independently of the filter's method: every returned
+    command is admissible and the closest (KKT certificate), every request that already meets the half-spaces comes
+    back unchanged, and the backup brake appears where no command is admissible and never where one clearly is."""
+    optimize = pytest.importorskip("scipy.optimize")
+    torch.manual_seed(3)
+    n = 200
+    command = torch.rand(n, 3) * 2 - 1
+    normals = torch.randn(n, 3, 3)
+    bounds = (normals * (torch.rand(n, 3, 3) * 2.4 - 1.2)).sum(dim=2)  # planes through points near the limit
+    names = ("keepout", "keepin", "speed")
+    constraints = tuple((name, normals[:, i], bounds[:, i]) for i, name in enumerate(names))
+    filter_ = RuntimeAssuranceFilter(VALVES_FILTERED if ball else FILTERED)
+    result, violated, backup = filter_._project(command, constraints, torch.randn(n, 3), torch.randn(n, 3))
+    clearly_admissible = clearly_empty = 0
+    for row in range(n):
+        g, b, c = normals[row].double().numpy(), bounds[row].double().numpy(), command[row].double().numpy()
+        if int(violated[row]) == 0:
+            assert torch.equal(result[row], command[row]), row
+            continue
+        inner = _admissible(optimize, g, b, ball, -1e-3)
+        outer = _admissible(optimize, g, b, ball, 1e-3)
+        clearly_admissible += inner is True
+        clearly_empty += outer is False
+        if bool(backup[row]):
+            assert inner is not True, row
+        else:
+            assert outer is not False and _optimal(optimize, c, result[row].double().numpy(), g, b, ball), row
+    assert clearly_admissible > n // 4 and clearly_empty > 0, (clearly_admissible, clearly_empty)
 
 
 def test_launcher_flag_and_run_config_reach_the_mission():
