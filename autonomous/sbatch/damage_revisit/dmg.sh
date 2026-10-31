@@ -17,16 +17,19 @@
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 mkdir -p "$DMG_WORK/logs"
+OPTS=()   # per-step sbatch options (an array, so a plan comment keeps its spaces)
 submit() {
   # shellcheck disable=SC2086
-  sbatch --parsable --export=ALL --output="$DMG_WORK/logs/%x-%j.out" ${DMG_SBATCH_OPTS:-} "$DMG_HERE/jobs/$1" "${@:2}"
+  sbatch --parsable --export=ALL --output="$DMG_WORK/logs/%x-%j.out" "${OPTS[@]}" ${DMG_SBATCH_OPTS:-} "$DMG_HERE/jobs/$1" "${@:2}"
 }
 fly() {   # fly <name> <args...>: camera missions carry the measured GPU plan
-  local opts=
+  local plan
+  OPTS=()
   if [[ " ${*:2} " == *" --arm camera "* ]]; then
-    opts="--partition=batch --time=07:00:00 --gres=shard:user:4 --comment=$(jwst-gpu-plan comment "$DMG_HERE/plans/fly-camera.json")" || return 1
+    plan=$(jwst-gpu-plan comment "$DMG_HERE/plans/fly-camera.json") || return 1
+    OPTS=(--partition=batch --time=07:00:00 --gres=shard:user:4 "--comment=$plan")
   fi
-  DMG_SBATCH_OPTS="$opts ${DMG_SBATCH_OPTS:-}" submit fly.sbatch "$@"
+  submit fly.sbatch "$@"
 }
 step="${1:-}"; shift || true
 case "$step" in
