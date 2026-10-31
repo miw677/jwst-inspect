@@ -319,3 +319,35 @@ def write_originals(g2_root, kinds=("unet",), seeds=(1, 2, 3)):
     manifest = g2_root / ORIGINAL_MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps({"schema": "group2-original-models-v1", "models": entries}), encoding="utf-8")
+
+
+def write_variant_runs(dataset_dir, out_root, variants: int = 2, *, shift: int = 40) -> list:
+    """Randomized Raster runs (G2_benchmark.raster.randomize's layout), one folder per capture run, for every training
+    view of a built dataset. Variant k is the view's nominal Raster image with every value shifted by k x shift
+    (mod 256), so a training crop shows which image it came from. Returns the run folders."""
+    from G2_benchmark.dataset.images import decode_rgb
+    from G2_benchmark.dataset.tables import read_dataset, roots
+
+    rows, meta = read_dataset(dataset_dir)
+    data_roots, runs = roots(meta), {}
+    for row in rows:
+        if row["split"] != "train" or row["renderer"] != "raster":
+            continue
+        capture, frame_id = row["physical_view_id"].rsplit(":", 1)
+        folder = out_root / capture
+        nominal = decode_rgb(data_roots[row["image_root"]] / row["image_path"]).astype(np.int64)
+        for variant in range(1, variants + 1):
+            relative = f"frame_{int(frame_id):06d}/rgb_raster_dr{variant:02d}.png"
+            path = folder / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(png_bytes((nominal + variant * shift) % 256))
+            runs.setdefault(folder, []).append({
+                "schema": "g3-raster-randomized-index-v1", "capture_run_id": capture, "frame_id": int(frame_id),
+                "variant": variant, "file": relative, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    for folder, index in runs.items():
+        (folder / "randomization_index.jsonl").write_text("".join(json.dumps(row) + "\n" for row in index),
+                                                          encoding="utf-8")
+        (folder / "report.json").write_text(json.dumps({
+            "schema": "g3-raster-randomized-report-v1", "status": "complete", "images": len(index), "seed": 50,
+            "randomization": {"sha256": "f" * 64}}), encoding="utf-8")
+    return sorted(runs)

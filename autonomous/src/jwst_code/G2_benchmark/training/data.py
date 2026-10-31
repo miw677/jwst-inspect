@@ -7,17 +7,25 @@ uniform; otherwise a present class c is drawn with weight w_c ~ (A_c / sum A)^-0
 a random pixel of c (from the RT GT subsampled by 8) is the centre, jittered by up to JITTER_PX and clamped. RT and PT
 share the frame's GT; the Raster row has its own mask, and its loss target also ignores the RT ignore pixels. Images
 travel as uint8 (cast to float /255 on the GPU by models.infer.to_tensor). Augmentation is off by default
-(geo_photo: one rot90/flip for the whole view, brightness/gamma/noise per image). With a cache root every training
-image must have its cache entry (a PNG decode costs about 120 ms and starves the GPU), unless allow_uncached.
+(geo_photo: one rot90/flip for the whole view, brightness/gamma/noise per image; sensor: the camera randomization
+of SENSOR_RANDOMIZATION per image, no geometry). With a cache root every training image must have its cache entry
+(a PNG decode costs about 120 ms and starves the GPU), unless allow_uncached.
+
+Domain randomization (all off by default, so the default item is unchanged): train_renderers names the renderers
+whose crops are trained (the RT row still sets the window and the ignore band); raster_variants (from
+dataset.variants.read_variants) swaps the Raster crop for one of the view's randomized renders or the nominal one,
+chosen uniformly by np.random.default_rng([seed, epoch, view, VARIANT_STREAM]), so the choice is as reproducible as
+the window and does not move it; aug "sensor" then randomizes gain, white balance, gamma, blur and noise per image.
 """
 from __future__ import annotations
 
 from collections import defaultdict
+import math
 
 import numpy as np
 import torch
 
-from G2_benchmark.dataset.images import decode_mask, decode_worker_init, open_rgb, uncached_rows
+from G2_benchmark.dataset.images import decode_mask, decode_rgb, decode_worker_init, open_rgb, uncached_rows
 from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots
 from G2_benchmark.models.taxonomy import class_table, loss_target
 
@@ -28,7 +36,39 @@ JITTER_PX = 256
 MIN_CLASS_PX = 64
 SUBSAMPLE = 8
 MIN_WORKERS = 4
-AUGMENTATIONS = ("none", "geo_photo")
+AUGMENTATIONS = ("none", "geo_photo", "sensor")
+VARIANT_STREAM = 1
+# Camera randomization per training image (aug "sensor"): gain log-uniform, white balance per channel
+# 1 + U(-w, w), gamma uniform, a Gaussian blur with probability blur_p, then read noise and signal-dependent shot noise
+# with standard deviation sqrt(read^2 + shot^2 x value) on the [0, 1] scale.
+SENSOR_RANDOMIZATION = {"gain": [0.5, 2.0], "white_balance": 0.1, "gamma": [0.8, 1.25], "blur_p": 0.3,
+                        "blur_sigma_px": [0.3, 1.2], "read_noise": [0.0, 0.02], "shot_noise": [0.0, 0.05]}
+
+
+def load_sensor(config=None) -> dict:
+    """SENSOR_RANDOMIZATION with the given mapping's values, each checked; unknown keys are refused."""
+    config = dict(config or {})
+    unknown = sorted(set(config) - set(SENSOR_RANDOMIZATION))
+    if unknown:
+        raise ValueError(f"unknown sensor randomization keys: {unknown}")
+    values = {**SENSOR_RANDOMIZATION, **config}
+    for key in ("gain", "gamma", "blur_sigma_px", "read_noise", "shot_noise"):
+        pair = values[key]
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in pair)):
+            raise ValueError(f"{key} must be a [low, high] pair, not {pair!r}")
+        low, high = float(pair[0]), float(pair[1])
+        positive = key in ("gain", "gamma", "blur_sigma_px")
+        if not (0 < low if positive else 0 <= low) or low > high:
+            raise ValueError(f"{key} must satisfy {'0 <' if positive else '0 <='} low <= high, not {pair!r}")
+        values[key] = [low, high]
+    for key, closed in (("white_balance", False), ("blur_p", True)):
+        value = values[key]
+        if (not isinstance(value, (int, float)) or not math.isfinite(value)
+                or not (0 <= value <= 1 if closed else 0 <= value < 1)):
+            raise ValueError(f"{key} must be a number in [0, 1{']' if closed else ')'}, not {value!r}")
+        values[key] = float(value)
+    return values
 
 
 # ========================================================================================================
@@ -97,19 +137,24 @@ class ViewDataset(torch.utils.data.Dataset):
     """Deduplicated views of one split; item (i, epoch) -> crops of every renderer of view i.
 
     Returns {"images": uint8 [R,3,c,c], "targets": uint8 [R,c,c] (loss_target, 255 ignore), "same_label": uint8
-    [c,c] (Raster GT == RT GT; all ones without Raster), "renderers": list, "view_id": str}. late_crop (> 0) is
-    used from epoch late_start on. Both crop sizes are checked against the first view's frame here, so a late crop
-    that does not fit fails at start rather than hours in.
+    [c,c] (Raster GT == RT GT; all ones without Raster), "renderers": list, "view_id": str}, R being the trained
+    renderers (train_renderers, default every renderer present). late_crop (> 0) is used from epoch late_start on.
+    Both crop sizes are checked against the first view's frame here, so a late crop that does not fit fails at start
+    rather than hours in; so do train_renderers outside renderers and a view without randomized variants.
     """
 
     def __init__(self, dataset_dir, *, split: str = "train", cache_root=None, crop: int = CROP, seed: int = 50,
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
-                 allow_uncached: bool = False):
+                 allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
+                 sensor: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
+        if sensor is not None and aug != "sensor":
+            raise ValueError("a sensor randomization needs aug 'sensor'")
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
         self.crop, self.seed, self.late_crop, self.late_start, self.aug = crop, seed, late_crop, late_start, aug
+        self.sensor = load_sensor(sensor) if aug == "sensor" else None
         by_view = defaultdict(dict)
         for row in rows:
             if row["split"] == split and row["duplicate_of"] is None and row["renderer"] in renderers:
@@ -117,13 +162,28 @@ class ViewDataset(torch.utils.data.Dataset):
         self.views = [(view, [by[r] for r in RENDERERS if r in by]) for view, by in sorted(by_view.items())]
         if not self.views or any(view_rows[0]["renderer"] != "rt" for _, view_rows in self.views):
             raise ValueError(f"Split {split!r} needs views that each hold an RT row (the crop window reads its GT)")
+        present = [name for name in RENDERERS if any(name in {row["renderer"] for row in view_rows}
+                                                     for _, view_rows in self.views)]
+        self.train_renderers = tuple(present if train_renderers is None else
+                                     [name for name in RENDERERS if name in set(train_renderers)])
+        if not self.train_renderers or set(train_renderers or ()) - set(present):
+            raise ValueError(f"train_renderers {train_renderers} must name renderers of split {split!r}: {present}")
+        self.raster_variants = raster_variants
+        if raster_variants is not None:
+            if "raster" not in self.train_renderers:
+                raise ValueError("Raster variants need 'raster' among the trained renderers")
+            missing = [view for view, view_rows in self.views
+                       if any(row["renderer"] == "raster" for row in view_rows) and not raster_variants.get(view)]
+            if missing:
+                raise ValueError(f"{len(missing)} {split} views have no randomized Raster variants, e.g. {missing[0]}")
         self.weights = centre_weights([view_rows[0] for _, view_rows in self.views], self.table)
         first = self.views[0][1][0]
         height, width = decode_mask(self.roots[first["image_root"]] / first["gt_path"]).shape
         if too_big := [size for size in (crop, late_crop) if size > min(height, width)]:
             raise ValueError(f"Crop {too_big[0]} does not fit the {width}x{height} frames of split {split!r}")
         if cache_root is not None:
-            missing = uncached_rows([row for _, view_rows in self.views for row in view_rows], cache_root)
+            missing = uncached_rows([row for _, view_rows in self.views for row in view_rows
+                                     if row["renderer"] in self.train_renderers], cache_root)
             if missing and not allow_uncached:
                 raise ValueError(f"{len(missing)} {split} images have no entry in the RGB cache {cache_root}; fill it "
                                  "with python -m G2_benchmark.dataset.images --dataset <dataset>, or allow uncached")
@@ -150,8 +210,12 @@ class ViewDataset(torch.utils.data.Dataset):
         rt_crop = gt_rt[window]
         inspector = self.table["inspector_id"]
         crops, targets, raster_gt = [], [], None
-        for row in view_rows:
-            crops.append(np.array(open_rgb(row, self.roots, self.cache_root)[window], dtype=np.uint8))
+        trained = [row for row in view_rows if row["renderer"] in self.train_renderers]
+        for row in trained:
+            image = (self._raster_image(row, view_id, epoch, index)
+                     if row["renderer"] == "raster" and self.raster_variants is not None
+                     else open_rgb(row, self.roots, self.cache_root))
+            crops.append(np.array(image[window], dtype=np.uint8))
             if row["renderer"] == "raster":
                 raster_gt = decode_mask(self.roots[row["image_root"]] / row["gt_path"])[window]
                 targets.append(loss_target(raster_gt, rt_crop, inspector))
@@ -164,10 +228,23 @@ class ViewDataset(torch.utils.data.Dataset):
         images, targets, same = np.stack(crops), np.stack(targets), same.astype(np.uint8)
         if self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
+        elif self.aug == "sensor":
+            images = np.stack([_sensor(image, rng, self.sensor) for image in images])
         return {"images": torch.from_numpy(np.ascontiguousarray(images.transpose(0, 3, 1, 2))),
                 "targets": torch.from_numpy(np.ascontiguousarray(targets)),
                 "same_label": torch.from_numpy(np.ascontiguousarray(same)),
-                "renderers": [row["renderer"] for row in view_rows], "view_id": view_id}
+                "renderers": [row["renderer"] for row in trained], "view_id": view_id}
+
+    def raster_choice(self, view_id: str, epoch: int, index: int) -> int:
+        """0 for the nominal Raster render, k for randomized variant k (uniform over the nominal and the variants)."""
+        options = len(self.raster_variants[view_id])
+        return int(np.random.default_rng([self.seed, int(epoch), int(index), VARIANT_STREAM]).integers(options + 1))
+
+    def _raster_image(self, row: dict, view_id: str, epoch: int, index: int) -> np.ndarray:
+        choice = self.raster_choice(view_id, epoch, index)
+        if choice == 0:
+            return open_rgb(row, self.roots, self.cache_root)
+        return decode_rgb(self.raster_variants[view_id][choice - 1]["path"])
 
 
 def make_loader(dataset: ViewDataset, sampler: EpochSampler, workers: int = 8) -> torch.utils.data.DataLoader:
@@ -201,3 +278,21 @@ def _augment(images: np.ndarray, targets: np.ndarray, same: np.ndarray, rng: np.
         value = value + rng.normal(0.0, rng.uniform(0.0, 3.0) / 255.0, size=value.shape)
         out[k] = np.clip(np.rint(value * 255.0), 0, 255).astype(np.uint8)
     return out, np.ascontiguousarray(targets), np.ascontiguousarray(same)
+
+
+def _sensor(image: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """Camera randomization of one uint8 HxWx3 image (SENSOR_RANDOMIZATION); the same count of draws every call."""
+    from scipy.ndimage import gaussian_filter
+
+    gain = math.exp(rng.uniform(math.log(config["gain"][0]), math.log(config["gain"][1])))
+    balance = 1.0 + config["white_balance"] * (2.0 * rng.random(3) - 1.0)
+    gamma = rng.uniform(*config["gamma"])
+    blur, sigma = rng.random(), rng.uniform(*config["blur_sigma_px"])
+    read, shot = rng.uniform(*config["read_noise"]), rng.uniform(*config["shot_noise"])
+    noise = rng.standard_normal(image.shape, dtype=np.float32)
+    value = np.clip(image.astype(np.float32) / 255.0 * np.float32(gain) * balance.astype(np.float32), 0.0, 1.0)
+    value = value ** np.float32(gamma)
+    if blur < config["blur_p"]:
+        value = gaussian_filter(value, sigma=(sigma, sigma, 0.0), mode="nearest")
+    value = value + noise * np.sqrt(np.float32(read * read) + np.float32(shot * shot) * value)
+    return np.clip(np.rint(value * 255.0), 0, 255).astype(np.uint8)

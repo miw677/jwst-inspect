@@ -102,3 +102,98 @@ def test_geo_photo_augmentation_moves_images_and_masks_together(dataset):
     augmented = D.ViewDataset(dataset, crop=32, seed=50, aug="geo_photo")[(3, 1)]
     assert augmented["images"].shape == plain["images"].shape
     assert sorted(augmented["targets"].reshape(-1).tolist()) == sorted(plain["targets"].reshape(-1).tolist())
+
+
+# ========================================================================================================
+# DOMAIN RANDOMIZATION: TRAINED RENDERERS, RANDOMIZED RASTER VARIANTS, SENSOR RANDOMIZATION
+# ========================================================================================================
+SENSOR_IDENTITY = {"gain": [1.0, 1.0], "white_balance": 0.0, "gamma": [1.0, 1.0], "blur_p": 0.0,
+                   "blur_sigma_px": [0.5, 0.5], "read_noise": [0.0, 0.0], "shot_noise": [0.0, 0.0]}
+KEYS = ((0, 0), (5, 3), (12, 7), (3, 1), (8, 2))
+
+
+@pytest.fixture(scope="module")
+def variants(dataset, tmp_path_factory):
+    from G2_benchmark.dataset.variants import read_variants
+    from tests.G2_benchmark.dataset_fixtures import write_variant_runs
+
+    runs = write_variant_runs(dataset, tmp_path_factory.mktemp("variants"), variants=3)
+    return read_variants(runs)[0]
+
+
+def test_the_default_item_is_unchanged_when_every_renderer_is_named(dataset):
+    plain, named = D.ViewDataset(dataset, crop=32, seed=50), D.ViewDataset(dataset, crop=32, seed=50,
+                                                                         train_renderers=["raster", "rt", "pt"])
+    assert named.train_renderers == ("rt", "pt", "raster")
+    for key in KEYS:
+        assert _same(plain[key], named[key])
+
+
+def test_training_on_one_renderer_keeps_the_window_target_and_ignore_band(dataset):
+    full, raster = D.ViewDataset(dataset, crop=32, seed=50), D.ViewDataset(dataset, crop=32, seed=50,
+                                                                          train_renderers=["raster"])
+    for key in KEYS:
+        a, b = full[key], raster[key]
+        assert b["renderers"] == ["raster"] and b["images"].shape == (1, 3, 32, 32)
+        assert torch.equal(b["images"][0], a["images"][2]) and torch.equal(b["targets"][0], a["targets"][2])
+        assert torch.equal(b["same_label"], a["same_label"])
+    pt = D.ViewDataset(dataset, crop=64, seed=1, train_renderers=["pt"])
+    index = next(i for i, (view, _) in enumerate(pt.views) if view == "capture_aaaa00000002:1")
+    assert (pt[(index, 0)]["targets"][:, 56:60, :] == 255).all()       # the RT band still reaches a PT-only item
+    with pytest.raises(ValueError, match="train_renderers"):
+        D.ViewDataset(dataset, crop=32, train_renderers=["raster"], renderers=("rt", "pt"))
+
+
+def test_raster_variants_swap_only_the_raster_crop_reproducibly(dataset, variants):
+    full = D.ViewDataset(dataset, crop=32, seed=50)
+    randomized = D.ViewDataset(dataset, crop=32, seed=50, train_renderers=["raster"], raster_variants=variants)
+    again = D.ViewDataset(dataset, crop=32, seed=50, train_renderers=["raster"], raster_variants=variants)
+    seen = set()
+    for index in range(len(full)):
+        for epoch in range(6):
+            nominal, item = full[(index, epoch)], randomized[(index, epoch)]
+            choice = randomized.raster_choice(full.views[index][0], epoch, index)
+            seen.add(choice)
+            expected = (nominal["images"][2].long() + 40 * choice) % 256       # write_variant_runs' shift
+            assert torch.equal(item["images"][0].long(), expected), (index, epoch, choice)
+            assert torch.equal(item["targets"][0], nominal["targets"][2])
+            assert _same(item, again[(index, epoch)])
+    assert seen == {0, 1, 2, 3}                                              # the nominal render and every variant
+
+
+def test_raster_variants_must_cover_every_view_and_need_the_raster_lane(dataset, variants):
+    partial = dict(variants)
+    partial.pop(sorted(partial)[0])
+    with pytest.raises(ValueError, match="no randomized Raster variants"):
+        D.ViewDataset(dataset, crop=32, train_renderers=["raster"], raster_variants=partial)
+    with pytest.raises(ValueError, match="'raster' among"):
+        D.ViewDataset(dataset, crop=32, train_renderers=["rt"], raster_variants=variants)
+
+
+def test_sensor_randomization_changes_images_only_and_repeats(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    identity = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=SENSOR_IDENTITY)
+    sensor, again = (D.ViewDataset(dataset, crop=32, seed=50, aug="sensor") for _ in range(2))
+    changed = 0
+    for key in KEYS:
+        assert _same(identity[key], plain[key])
+        item = sensor[key]
+        assert _same(item, again[key]) and torch.equal(item["targets"], plain[key]["targets"])
+        changed += not torch.equal(item["images"], plain[key]["images"])
+    assert changed == len(KEYS)
+    assert sensor.sensor == D.SENSOR_RANDOMIZATION
+    with pytest.raises(ValueError, match="aug 'sensor'"):
+        D.ViewDataset(dataset, crop=32, sensor=SENSOR_IDENTITY)
+
+
+def test_sensor_draws_stay_in_range():
+    rng = np.random.default_rng(0)
+    image = np.full((48, 48, 3), 128, dtype=np.uint8)
+    means = [D._sensor(image, rng, D.load_sensor()).mean() for _ in range(200)]
+    # gain 0.5-2 and gamma 0.8-1.25 move a mid-grey anywhere from dark to clipped, and both ends occur
+    assert min(means) < 90 and max(means) > 200
+    for bad, match in (({"gain": [0.0, 1.0]}, "0 < low"), ({"read_noise": [0.1, 0.0]}, "low <="),
+                       ({"white_balance": 1.0}, r"\[0, 1\)"), ({"blur_p": 1.5}, r"\[0, 1\]"),
+                       ({"exposure": [1, 2]}, "unknown"), ({"gamma": [1.0]}, "pair")):
+        with pytest.raises(ValueError, match=match):
+            D.load_sensor(bad)

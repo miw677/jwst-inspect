@@ -22,6 +22,12 @@ columns score 48 fixed training views at full frame: they track fit and catch bu
 A SIGTERM during the end-of-epoch scoring stops it between frames and exits 75 with the epoch already saved; a CUDA
 out-of-memory error there skips that score and training goes on.
 
+Domain randomization, all off by default: --train-renderers trains on the named renderers only (the probe and val
+screens then score those renderers only, so a Raster-trained run never looks at RT or PT images while it trains);
+--raster-variants takes randomized Raster runs (G2_benchmark.raster.randomize) and draws each view's Raster crop
+from its nominal render and its variants; --aug sensor with an optional --sensor-config JSON randomizes the camera
+per image (training.data.SENSOR_RANDOMIZATION). config.json records all three, the variant runs by their index digests.
+
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
 """
@@ -29,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import nullcontext
+import json
 import math
 import os
 from pathlib import Path
@@ -44,6 +51,7 @@ import torch
 from torch.optim.swa_utils import AveragedModel
 
 from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots, write_csv, write_json
+from G2_benchmark.dataset.variants import read_variants
 from G2_benchmark.eval import summary as S
 from G2_benchmark.eval.score import SCREEN_FRAME_STRIDE, ModelSpec, ScoringInterrupted, eval_rows, score_frames
 from G2_benchmark.models import checkpoints, infer
@@ -70,7 +78,8 @@ CROP_MULTIPLE = 8
 MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
-               "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs")
+               "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
+               "raster_variants", "sensor")
 
 
 # ========================================================================================================
@@ -104,9 +113,22 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="CUDA: deterministic cuDNN and algorithms, no benchmarking (slower; the CPU always is)")
     parser.add_argument("--min-slices", type=int, help="fewest GPU slices the job may hold (default: the recipe's)")
     parser.add_argument("--allow-uncached", action="store_true", help="train on images missing from the RGB cache")
+    parser.add_argument("--train-renderers", nargs="+", choices=RENDERERS,
+                        help="train on these renderers only (default every renderer of the dataset)")
+    parser.add_argument("--raster-variants", type=Path, nargs="+", metavar="RUN",
+                        help="randomized Raster runs (G2_benchmark.raster.randomize) to draw the Raster crops from")
+    parser.add_argument("--sensor-config", type=Path, help="JSON overriding SENSOR_RANDOMIZATION (needs --aug sensor)")
     args = parser.parse_args(argv)
     if args.bn == "train" and args.model != "unet_ft":
         parser.error("--bn train is the UNet-only ablation")
+    if args.sensor_config is not None and args.aug != "sensor":
+        parser.error("--sensor-config needs --aug sensor")
+    if args.raster_variants and args.train_renderers and "raster" not in args.train_renderers:
+        parser.error("--raster-variants needs raster among --train-renderers")
+    if args.train_renderers and len(set(args.train_renderers)) != len(args.train_renderers):
+        parser.error("--train-renderers names a renderer twice")
+    if args.consistency != "off" and args.train_renderers and len(args.train_renderers) < 2:
+        parser.error("the consistency term compares renderers; train on at least two")
     for flag, value in (("--crop", args.crop), ("--late-crop", args.late_crop or CROP_MULTIPLE)):
         if value % CROP_MULTIPLE or not CROP_MULTIPLE <= value <= MAX_CROP:
             parser.error(f"{flag} must be a multiple of {CROP_MULTIPLE} from {CROP_MULTIPLE} to {MAX_CROP}")
@@ -296,7 +318,12 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     set_determinism(args.deterministic or device.type != "cuda")
     rows, meta = read_dataset(args.dataset)
     table = class_table(meta["classes"])
-    config = _config(args, meta)
+    variants, variant_summary = read_variants(args.raster_variants) if args.raster_variants else (None, None)
+    sensor = None
+    if args.aug == "sensor":
+        sensor = D.load_sensor(json.loads(args.sensor_config.read_text(encoding="utf-8"))
+                               if args.sensor_config is not None else None)
+    config = _config(args, meta, variant_summary, sensor)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -329,16 +356,20 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     dataset = D.ViewDataset(args.dataset, split="train", cache_root=config["cache_root"], crop=args.crop,
                             seed=args.seed, late_crop=args.late_crop,
                             late_start=args.epochs - args.late_epochs if args.late_epochs else None, aug=args.aug,
-                            allow_uncached=args.allow_uncached)
+                            allow_uncached=args.allow_uncached, train_renderers=args.train_renderers,
+                            raster_variants=variants, sensor=sensor)
     sampler = D.EpochSampler(len(dataset), args.seed)
     steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
     run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
     loader = D.make_loader(dataset, sampler, args.workers)
+    scored = set(dataset.train_renderers)
     probe_views = set(meta["probe_views"])
-    probe_rows = [row for row in rows if row["split"] == "train" and row["physical_view_id"] in probe_views]
+    probe_rows = [row for row in rows if row["split"] == "train" and row["physical_view_id"] in probe_views
+                  and row["renderer"] in scored]
     val_final = meta["splits"].get("val", {}).get("status") == "final"
-    val_rows = eval_rows(rows, "val", SCREEN_FRAME_STRIDE) if val_final else []
-    fields = epoch_fields(table, meta["renderers"])
+    val_rows = ([row for row in eval_rows(rows, "val", SCREEN_FRAME_STRIDE) if row["renderer"] in scored]
+                if val_final else [])
+    fields = epoch_fields(table, [name for name in meta["renderers"] if name in scored])
     step_times = []
     for epoch in range(start_epoch, args.epochs):
         state = run_epoch(run, loader, sampler, epoch, start_view, stop_event,
@@ -538,9 +569,10 @@ def _provenance(run: Run, epoch: int) -> dict:
             "code_sha256": run.config["code_sha256"]}
 
 
-def _config(args, meta: dict) -> dict:
+def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None) -> dict:
     g2_root = Path(meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
+    train_renderers = getattr(args, "train_renderers", None)
     return {"schema": "g3-seg-train-config-v1", "model": args.model, "dataset": str(args.dataset),
             "dataset_id": meta.get("dataset_id"), "train_fingerprint": meta["train_fingerprint"],
             "train_seeds": [int(seed) for seed in meta["splits"]["train"]["seeds"]],
@@ -549,7 +581,10 @@ def _config(args, meta: dict) -> dict:
             "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
-            "args": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
+            "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
+            "raster_variants": variant_summary, "sensor": sensor,
+            "args": {key: [str(item) for item in value] if isinstance(value, list) and key == "raster_variants"
+                     else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
             "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
             "environment": _environment()}
 

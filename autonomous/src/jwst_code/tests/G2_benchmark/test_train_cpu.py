@@ -198,3 +198,42 @@ def test_param_groups_and_schedule():
     assert lrs["aspp/decay"][0] == 3e-4 and lrs["decoder/decay"][0] == 1e-3 and lrs["decoder/no_decay"][1] == 0.0
     assert train.lr_scale(0, 10, 100) == pytest.approx(0.1) and train.lr_scale(9, 10, 100) == 1.0
     assert train.lr_scale(55, 10, 100) == pytest.approx(0.5) and train.lr_scale(100, 10, 100) == pytest.approx(0.0)
+
+
+def test_a_raster_only_randomized_run_records_its_settings_and_scores_only_raster(dataset, tmp_path):
+    from tests.G2_benchmark.dataset_fixtures import write_variant_runs
+
+    runs = write_variant_runs(dataset, tmp_path / "variants", variants=2)
+    sensor = tmp_path / "sensor.json"
+    sensor.write_text(json.dumps({"gain": [0.8, 1.25], "blur_p": 0.0}), encoding="utf-8")
+    out = tmp_path / "run"
+    extra = ["--train-renderers", "raster", "--raster-variants", *map(str, runs), "--aug", "sensor",
+             "--sensor-config", str(sensor), "--val-every", "1"]
+    assert train.train(_args(dataset, out, *extra)) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["train_renderers"] == ["raster"] and config["aug"] == "sensor"
+    assert config["sensor"]["gain"] == [0.8, 1.25] and config["sensor"]["blur_p"] == 0.0
+    assert config["raster_variants"]["dirs"] == [str(run) for run in runs]
+    assert config["raster_variants"]["variants_per_view"] == 2 and len(config["raster_variants"]["index_sha256"]) == 3
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        header, row = reader.fieldnames, next(reader)
+    assert row["probe_mIoU_8class_raster"] and row["val_mIoU_8class_raster"]
+    assert not [name for name in header if name.endswith(("_rt", "_pt"))]       # RT and PT never scored in training
+    assert _state(out)["step"] == 7
+    with pytest.raises(ValueError, match="cannot resume"):
+        train.train(_args(dataset, out, "--train-renderers", "raster", "pt", "--raster-variants", *map(str, runs),
+                          "--aug", "sensor", "--sensor-config", str(sensor)))
+    with pytest.raises(ValueError, match="cannot resume"):
+        train.train(_args(dataset, out, "--train-renderers", "raster", "--aug", "sensor", "--sensor-config",
+                          str(sensor)))
+
+
+def test_parse_args_refuses_inconsistent_randomization(dataset, tmp_path):
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    for extra in (["--sensor-config", "s.json"], ["--train-renderers", "rt", "--raster-variants", "run"],
+                  ["--train-renderers", "rt", "rt"], ["--train-renderers", "raster", "--consistency", "js"]):
+        with pytest.raises(SystemExit):
+            train.parse_args([*base, *extra])
+    args = train.parse_args([*base, "--train-renderers", "raster", "--raster-variants", "a", "b", "--aug", "sensor"])
+    assert args.train_renderers == ["raster"] and [path.name for path in args.raster_variants] == ["a", "b"]

@@ -10,9 +10,10 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 CLI_MODULES = (
     "G2_benchmark.capture.check_source", "G2_benchmark.capture.collect_flight", "G2_benchmark.capture.material_stage",
     "G2_benchmark.dataset.build", "G2_benchmark.dataset.images", "G2_benchmark.eval.check_22900",
-    "G2_benchmark.eval.compare", "G2_benchmark.eval.score", "G2_benchmark.models.checkpoints",
-    "G2_benchmark.raster.compare_renders", "G2_benchmark.raster.fit_light_calibration",
-    "G2_benchmark.raster.render_flight", "G2_benchmark.training.select", "G2_benchmark.training.train",
+    "G2_benchmark.eval.compare", "G2_benchmark.eval.r2p_gap", "G2_benchmark.eval.score",
+    "G2_benchmark.models.checkpoints", "G2_benchmark.raster.compare_renders", "G2_benchmark.raster.fit_light_calibration",
+    "G2_benchmark.raster.randomize", "G2_benchmark.raster.render_flight", "G2_benchmark.training.select",
+    "G2_benchmark.training.train",
 )
 
 
