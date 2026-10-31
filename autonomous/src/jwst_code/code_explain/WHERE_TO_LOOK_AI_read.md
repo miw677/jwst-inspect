@@ -35,6 +35,18 @@ values, render-product records and the L0 lighting hash that `G2_benchmark/raste
   `G2_benchmark/eval/check_22900.py`.
 - Fixtures for these tests: `tests/G2_benchmark/dataset_fixtures.py`.
 
+## Domain randomization of the Raster and the perception R2P gap — 2026-10-31
+
+- Randomized Raster renders: `G2_benchmark/raster/randomize.py` (`DEFAULT_RANDOMIZATION`, `Randomizer`,
+  `render_randomized`), job script `G2_benchmark/sbatch/render_randomized.sbatch`.
+- Training on one renderer, on randomized variants and with camera randomization: `G2_benchmark/training/train.py`
+  (`--train-renderers`, `--raster-variants`, `--aug sensor`, `--sensor-config`), `G2_benchmark/training/data.py`
+  (`SENSOR_RANDOMIZATION`), `G2_benchmark/dataset/variants.py` (`read_variants`).
+- The perception R2P gap with paired intervals: `G2_benchmark/eval/r2p_gap.py`.
+- Usage: `G2_benchmark/README.md` ("Domain randomization and the perception R2P gap"). Tests:
+  `tests/G2_benchmark/test_randomize.py`, `tests/G2_benchmark/test_r2p_gap.py`, and the randomization tests at the
+  end of `tests/G2_benchmark/test_training_data.py` and `tests/G2_benchmark/test_train_cpu.py`.
+
 
 ## Qualification and the Group 2 path — 2026-10-19
 

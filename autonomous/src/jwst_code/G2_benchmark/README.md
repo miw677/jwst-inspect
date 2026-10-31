@@ -247,3 +247,55 @@ The report also gives the exact-match rate and the largest per-capture |dIoU|.
 | `G2_MODEL_INPUTS=<G2>/inputs` | the six originals load strictly, with the manifest's and the golden file's bytes and sha256 |
 | `G2_REFERENCE_TRAINER=<release>/benchmark/src/perception/perception_baseline.py` (optionally `G2_REFERENCE_CONTRACT`) | the extracted classes equal the imported trainer's on seed-1 weights |
 | `G2_GOLDEN_LOGITS=<json from python -m G2_benchmark.models.checkpoints --logits <G2>>` | probe logits reproduce across environments |
+
+## Domain randomization and the perception R2P gap
+
+All of it is off by default: with every option off, renders, training items and scores are unchanged.
+
+**Randomized Raster renders** (`raster/randomize.py`, `sbatch/render_randomized.sbatch`). K more renders of every
+recorded view under randomized lights and materials (`DEFAULT_RANDOMIZATION`; a `g3-raster-randomization-v1` JSON
+overrides any range):
+- the Sun's direction and intensity, the fills' and lamps' intensities and the fills' specular weight;
+- light colours and an ambient term;
+- material roughness, metallic and base colour;
+- the exposure.
+
+Geometry and masks never change, so the nominal frame's `component_ids.png` is every variant's GT. Each image's draw is
+seeded by (seed, capture, frame, variant). With nothing randomized the output is the nominal `rgb_raster.png` byte for
+byte (checked on the workstation against `g3_raster_v1_full_d_nm`, 3 of 3 frames). Output per capture:
+`frame_<id>/rgb_raster_dr<k>.png`, `randomization_index.jsonl` (each image's draw, file, sha256 and image checks) and
+`report.json`. Measured on 2026-10-31: 0.4 s per image at 2464x2056 with SSAA 2, a device peak of 13.8 to 14.7 GB
+(6 slices) and 1.8 GB resident.
+
+```
+RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50 CALIBRATION=<light_calibration.json> \
+  sbatch --export=ALL -o <log> G2_benchmark/sbatch/render_randomized.sbatch
+```
+
+**Training options** (`training/train.py`, `training/data.py`):
+- `--train-renderers raster` trains on the Raster images only, the rasterized arm of an R2P study. The RT row still
+  sets the crop window and the ignore band, and the in-training probe and val screens score the trained renderers
+  only.
+- `--raster-variants RUN...` draws each view's Raster crop from its nominal render and its randomized variants,
+  uniformly per seed, epoch and view. `dataset/variants.py` reads the runs and refuses mixed variant counts or a view
+  from two runs.
+- `--aug sensor` (optionally with `--sensor-config JSON`) randomizes the camera per image: gain, white balance,
+  gamma, blur, read and shot noise (`SENSOR_RANDOMIZATION`).
+- `config.json` records all three (the variant runs by their index digests), and a resume with other settings is
+  refused.
+- Measured for `unet_ft` with `--train-renderers raster` (probe 30136): a device peak of 2.0 GB (2 slices) and
+  0.043 s per step.
+
+`training/select.py` scores every renderer of the val split. A run whose RT and PT images must stay unseen is scored
+at its final epoch instead.
+
+**The perception R2P gap** (`eval/r2p_gap.py`). From `eval.score`'s `per_frame.csv`, per eval set:
+- each model's score per renderer and its gaps PT − Raster, RT − Raster and PT − RT;
+- arm means over training seeds, and each arm minus a reference arm;
+- intervals from `eval.summary`'s cluster block bootstrap with the same draws for every renderer, model and arm, so
+  every difference is paired, plus each seed pair's own difference.
+
+```
+python -m G2_benchmark.eval.r2p_gap --per-frame <eval>/unet_ft/test/per_frame.csv \
+  --arm baseline=unet_ft/base_s50,unet_ft/base_s51 --arm dr=unet_ft/dr_s50,unet_ft/dr_s51 --reference baseline --out <new>
+```
