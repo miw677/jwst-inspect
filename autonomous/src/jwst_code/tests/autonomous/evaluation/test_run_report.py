@@ -316,3 +316,197 @@ def test_cli_writes_report_and_reports_bad_labels(tmp_path, capsys):
     with pytest.raises(SystemExit) as stop:
         cli.main(["--run", "bc", "raytraced", str(root), "--out", str(tmp_path / "out2")])
     assert stop.value.code == 2 and "condition must be one of" in capsys.readouterr().err
+
+
+# =============================================================================
+# PAIRED ANALYSIS: ROBUST SUMMARIES, WILCOXON SIGNED-RANK, HOLM, H0/H1 DECISION
+# =============================================================================
+from autonomous.evaluation.metrics import bootstrap_statistic_ci
+from autonomous.evaluation.metrics import holm_adjust
+from autonomous.evaluation.metrics import interquartile_mean
+from autonomous.evaluation.metrics import wilcoxon_signed_rank
+import numpy as np
+
+# The worked example of scipy.stats.wilcoxon's documentation: 15 paired differences, no ties.
+REFERENCE_DIFFERENCES = [6, 8, 14, 16, 23, 24, 28, 29, 41, -48, 49, 56, 60, -67, 75]
+
+
+def test_interquartile_mean_drops_a_quarter_at_each_end():
+    assert interquartile_mean(range(1, 9)) == pytest.approx(4.5)  # mean of 3, 4, 5, 6
+    assert interquartile_mean([1, 2, 3, 4, 100]) == pytest.approx(3.0)  # one value cut at each end
+    assert interquartile_mean([5.0, math.nan]) == 5.0 and math.isnan(interquartile_mean([]))
+
+
+def test_wilcoxon_exact_matches_the_reference_example():
+    result = wilcoxon_signed_rank(REFERENCE_DIFFERENCES)
+    assert result["method"] == "exact" and result["n_nonzero"] == 15
+    assert result["statistic"] == 24.0 and result["w_minus"] == 24.0 and result["w_plus"] == 96.0
+    assert result["p_value"] == pytest.approx(0.041259765625, abs=1e-15)
+    flipped = wilcoxon_signed_rank([-d for d in REFERENCE_DIFFERENCES])
+    assert flipped["p_value"] == result["p_value"] and flipped["w_plus"] == 24.0
+
+
+def test_wilcoxon_small_samples_zeros_and_ties():
+    assert wilcoxon_signed_rank([1, 2, 3, 4, 5])["p_value"] == pytest.approx(0.0625)  # 2 / 2**5
+    assert wilcoxon_signed_rank([-0.1] * 3 + [-0.2, -0.3])["method"].startswith("normal")  # tied magnitudes
+    zeros = wilcoxon_signed_rank([0.0, 0.0, math.nan])
+    assert zeros["p_value"] == 1.0 and zeros["n_pairs"] == 2 and zeros["method"] == "all differences zero"
+    assert math.isnan(wilcoxon_signed_rank([])["p_value"])
+    one = wilcoxon_signed_rank([0.0, -0.07])
+    assert one["n_nonzero"] == 1 and one["p_value"] == 1.0
+
+
+def test_wilcoxon_agrees_with_scipy_where_scipy_is_installed():
+    stats = pytest.importorskip("scipy.stats")
+    rng = np.random.default_rng(3)
+    exact = rng.normal(0.3, 1.0, 20).tolist()
+    tied = [round(v, 1) for v in rng.normal(0.2, 0.5, 60)]
+    for data, method in ((exact, "exact"), (tied, "approx"), (REFERENCE_DIFFERENCES, "exact")):
+        try:
+            reference = stats.wilcoxon(data, zero_method="wilcox", correction=False, method=method)
+        except TypeError:  # scipy before 1.9 names the argument mode
+            reference = stats.wilcoxon(data, zero_method="wilcox", correction=False, mode=method)
+        ours = wilcoxon_signed_rank(data)
+        assert ours["statistic"] == pytest.approx(reference.statistic)
+        assert ours["p_value"] == pytest.approx(reference.pvalue, rel=1e-9, abs=1e-12)
+
+
+def test_holm_adjustment_is_step_down_and_monotone():
+    adjusted = holm_adjust([0.01, 0.04, 0.03, 0.005, math.nan])
+    assert adjusted[:4] == pytest.approx([0.03, 0.06, 0.06, 0.02]) and math.isnan(adjusted[4])
+    assert holm_adjust([0.5, 0.9]) == pytest.approx([1.0, 1.0])  # capped at one, order kept
+    assert holm_adjust([]) == []
+
+
+def test_bootstrap_of_a_statistic_is_deterministic_and_brackets_it():
+    values = [0.1, -0.2, 0.05, 0.3, 0.0, 0.15, -0.05, 0.2]
+    first = bootstrap_statistic_ci(values, np.median, seed=4)
+    assert first == bootstrap_statistic_ci(values, np.median, seed=4)
+    assert first[1] <= first[0] <= first[2]
+    point, low, high = bootstrap_statistic_ci([0.2] * 6, interquartile_mean)
+    assert point == low == high == pytest.approx(0.2)
+    assert math.isnan(bootstrap_statistic_ci([1.0], np.median)[1])
+
+
+def test_settings_check_alpha_and_read_the_new_knobs(monkeypatch):
+    for bad in ({"alpha": 0.0}, {"alpha": 1.0}, {"min_aligned_fraction": 1.5}, {"practical_coverage_diff": -0.1}):
+        with pytest.raises(ValueError):
+            ReportSettings(**bad)
+    monkeypatch.setenv("REPORT_ALPHA", "0.01")
+    monkeypatch.setenv("REPORT_MIN_ALIGNED_FRACTION", "0.8")
+    settings = ReportSettings.from_env()
+    assert settings.alpha == 0.01 and settings.min_aligned_fraction == 0.8
+
+
+def test_path_tracing_that_degrades_every_seed_rejects_h0_and_supports_h1(tmp_path):
+    raster = [_episode(i, seed=i) for i in range(1, 13)]
+    traced = [_episode(i, seed=i, unique_coverage_fraction=0.6 + 0.01 * i, final_coverage=0.6 + 0.01 * i,
+                       task_success=False) for i in range(1, 13)]
+    specs = [RunSpec("bc", "rasterized", _write_run(tmp_path / "r", "bc", raster)),
+             RunSpec("bc", "path_traced", _write_run(tmp_path / "p", "bc", traced))]
+    paths = write_report(specs, tmp_path / "out", SETTINGS)
+    gaps = {row["metric"]: row for row in csv.DictReader(paths["gaps"].open(encoding="utf-8"))}
+    coverage = gaps["coverage"]
+    # Twelve distinct negative differences: exact two-sided p = 2 / 2**12.
+    assert coverage["wilcoxon_method"] == "exact" and float(coverage["wilcoxon_p"]) == pytest.approx(2 / 4096)
+    assert float(coverage["median_gap"]) == pytest.approx(-0.305)  # differences -0.36 ... -0.25
+    assert float(coverage["iqm_gap"]) == pytest.approx(-0.305)  # mean of the middle six
+    assert gaps["task_success"]["wilcoxon_method"] == "normal approximation with tie correction"
+    # Six H1 metrics have data (closing speed needs telemetry); two degrade on every seed.
+    assert coverage["h1_family_size"] == "6" and float(coverage["holm_p"]) == pytest.approx(6 * 2 / 4096)
+    assert coverage["test_reading"] == "H0 rejected: degraded" and gaps["task_success"]["h0_rejected"] == "True"
+    assert gaps["keepout_violation_steps"]["wilcoxon_method"] == "all differences zero"
+    assert gaps["min_range_m"]["h1_family"] == "False" and gaps["min_range_m"]["holm_p"] == ""
+    sidecar = json.loads(paths["sidecar"].read_text(encoding="utf-8"))
+    [test] = sidecar["hypothesis_tests"]
+    assert test["decision"] == "H1 supported (degradation)" and set(test["degraded"]) == {"coverage", "task_success"}
+    assert test["tests"] == 6 and test["correction"] == "Holm"
+    text = paths["report"].read_text(encoding="utf-8")
+    assert "## Hypothesis test (H0: no R2P difference)" in text and "**H1 supported (degradation)**" in text
+    assert "Paired test of the H1 metrics" in text and "6 tests, Holm" in text
+
+
+def test_a_null_control_never_rejects_h0(tmp_path):
+    episodes = [_episode(i, seed=i) for i in range(1, 21)]
+    specs = [RunSpec("scripted", c, _write_run(tmp_path / c, "scripted", episodes))
+             for c in ("rasterized", "path_traced")]
+    paths = write_report(specs, tmp_path / "out", SETTINGS)
+    [test] = json.loads(paths["sidecar"].read_text(encoding="utf-8"))["hypothesis_tests"]
+    assert test["decision"] == "H0 not rejected" and test["rejected"] == []
+    gaps = list(csv.DictReader(paths["gaps"].open(encoding="utf-8")))
+    assert {row["wilcoxon_method"] for row in gaps} == {"all differences zero"}
+
+
+def test_pooled_checkpoints_are_not_signed_rank_tested(tmp_path):
+    specs = []
+    for index in range(2):
+        for condition in ("rasterized", "path_traced"):
+            episodes = [_episode(i, seed=i) for i in range(1, 6)]
+            specs.append(RunSpec("ppo", condition, _write_run(tmp_path / f"{condition}{index}", "ppo", episodes)))
+    paths = write_report(specs, tmp_path / "out", SETTINGS)
+    gaps = {row["metric"]: row for row in csv.DictReader(paths["gaps"].open(encoding="utf-8"))}
+    assert gaps["coverage"]["test_reading"] == "not tested (unpaired)" and gaps["coverage"]["wilcoxon_p"] == ""
+    [test] = json.loads(paths["sidecar"].read_text(encoding="utf-8"))["hypothesis_tests"]
+    assert test["decision"] == "not tested (no paired seeds)"
+
+
+def test_failure_modes_are_labelled_and_paired_across_conditions(tmp_path):
+    raster = [_episode(i, seed=i) for i in range(1, 11)]
+    raster[3] = _episode(4, seed=4, unique_coverage_fraction=0.5, final_coverage=0.5)
+    traced = [_episode(i, seed=i, **({"keepout_violation_count": 2, "min_range_m": 19.5} if i == 7 else {}))
+              for i in range(1, 11)]
+    specs = [RunSpec("ppo", "rasterized", _write_run(tmp_path / "r", "ppo", raster)),
+             RunSpec("ppo", "path_traced", _write_run(tmp_path / "p", "ppo", traced))]
+    paths = write_report(specs, tmp_path / "out", SETTINGS)
+    episodes = list(csv.DictReader(paths["episodes"].open(encoding="utf-8")))
+    labels = {(row["condition"], row["seed"]): row["failure_mode"] for row in episodes}
+    assert labels[("rasterized", "4")] == "coverage_shortfall" and labels[("path_traced", "7")] == "keepout_entry"
+    assert labels[("path_traced", "4")] == "none"
+    counts = {row["condition"]: row for row in csv.DictReader(paths["failure_modes"].open(encoding="utf-8"))}
+    assert counts["path_traced"]["keepout_entry"] == "1" and counts["path_traced"]["failed_episodes"] == "1"
+    transitions = {(row["rasterized_mode"], row["path_traced_mode"]): row["episodes"]
+                   for row in csv.DictReader(paths["failure_transitions"].open(encoding="utf-8"))}
+    assert transitions == {("coverage_shortfall", "none"): "1", ("none", "keepout_entry"): "1", ("none", "none"): "8"}
+    text = paths["report"].read_text(encoding="utf-8")
+    assert "1 episode(s) failed only under path tracing (seeds 7)" in text
+    assert "1 only under rasterized rendering (seeds 4)" in text
+    interface = list(csv.DictReader(paths["interface_rows"].open(encoding="utf-8")))
+    assert interface and all(row["notes"].endswith("; 1 episode(s)") for row in interface)
+
+
+def test_closing_speed_at_standoff_is_reported_beside_the_unchanged_relative_velocity_column(tmp_path):
+    def step(s, vx, phase):
+        return {"episode_id": 1, "seed": 101, "step": s, "dt_s": 0.1, "phase": phase, "range_m": 25.0,
+                "position_x_m": 25.0, "linear_velocity_x_mps": vx, "speed_mps": abs(vx),
+                "standoff_error_m": 0.0, "abort_requested": False, "new_coverage": 0.0}
+    steps = [step(0, -0.5, "approach"), step(1, -0.02, "inspect"), step(2, 0.01, "inspect"), step(3, -0.04, "hold")]
+    root = _write_run(tmp_path / "r", "bc", [_episode(1, seed=101)], telemetry=steps)
+    report = summarize_run(load_run(RunSpec("bc", "rasterized", root)), SETTINGS)
+    episode = report.episodes[0]
+    assert episode["standoff_closing_speed_mps"] == pytest.approx(0.02)  # (0.02 + 0 + 0.04) / 3; approach excluded
+    assert episode["max_standoff_closing_speed_mps"] == pytest.approx(0.04)
+    paths = write_report([RunSpec("bc", "rasterized", root)], tmp_path / "out", SETTINGS)
+    [scores] = list(csv.DictReader(paths["episodes"].open(encoding="utf-8")))
+    assert float(scores["standoff_closing_speed_mps"]) == pytest.approx(0.02)
+    [row] = list(csv.DictReader(paths["interface_rows"].open(encoding="utf-8")))
+    assert float(row["mean_rel_velocity_ms"]) == pytest.approx(0.1425)  # the whole-episode mean speed, as published
+
+
+def test_policy_ranking_puts_safety_first_then_coverage_then_the_smaller_gap(tmp_path):
+    def run(name, policy, condition, coverage, **overrides):
+        episodes = [_episode(i, seed=i, unique_coverage_fraction=coverage, final_coverage=coverage,
+                             **(overrides if i == 3 else {})) for i in range(1, 11)]
+        return RunSpec(policy, condition, _write_run(tmp_path / name, policy, episodes))
+    specs = [run("s_r", "scripted", "rasterized", 0.97), run("s_p", "scripted", "path_traced", 0.97),
+             run("b_r", "bc", "rasterized", 0.98), run("b_p", "bc", "path_traced", 0.975),
+             run("p_r", "ppo", "rasterized", 0.99),
+             run("p_p", "ppo", "path_traced", 0.99, keepout_violation_count=1, min_range_m=19.0)]
+    paths = write_report(specs, tmp_path / "out", SETTINGS)
+    ranking = list(csv.DictReader(paths["ranking"].open(encoding="utf-8")))
+    assert [(row["rank"], row["policy"]) for row in ranking] == [("1", "scripted"), ("2", "bc"), ("", "ppo")]
+    assert ranking[2]["eligible"] == "False" and "vetoed" in ranking[2]["reason"]
+    assert float(ranking[1]["r2p_coverage_gap"]) == pytest.approx(-0.005)
+    strict = write_report(specs, tmp_path / "strict", ReportSettings(practical_coverage_diff=0.0))
+    ordered = [row["policy"] for row in csv.DictReader(strict["ranking"].open(encoding="utf-8"))]
+    assert ordered == ["bc", "scripted", "ppo"]  # without a practical tie, higher coverage ranks first
+    assert "## Policy ranking" in paths["report"].read_text(encoding="utf-8")

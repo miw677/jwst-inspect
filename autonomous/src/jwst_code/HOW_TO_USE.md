@@ -1465,14 +1465,36 @@ python -m launchers.run_report \
 
 | Output | Contents |
 | --- | --- |
-| `report.md` | At-a-glance table, training environment and seed hygiene, R2P gap per policy (overall and per mission phase), consistency across checkpoints, per-run detail, score method and provenance. |
-| `run_summary.csv` | One row per run with bootstrap CI columns, tail, near-miss and training-relation fields. |
-| `episode_scores.csv` | One row per episode: safety score, its four components, distance, near misses, time to contact, standoff, coverage and abort fields. |
-| `r2p_gap.csv` | Per policy and metric: rasterized, path-traced, gap, 95% CI, pairing and reading. |
+| `report.md` | At-a-glance table, training environment and seed hygiene, R2P gap per policy (overall and per mission phase) with the paired H0 test, the hypothesis decision per policy, failure modes, policy ranking, consistency across checkpoints, per-run detail, score method and provenance. |
+| `run_summary.csv` | One row per run with bootstrap CI columns, robust summaries (median, IQM), tail, near-miss, closing speed at standoff, failed-episode and training-relation fields. |
+| `episode_scores.csv` | One row per episode: safety score, its four components, distance, near misses, time to contact, standoff, closing speed at standoff, coverage and abort fields, primary `failure_mode` and every mode met (`failure_modes`). |
+| `r2p_gap.csv` | Per policy and metric: rasterized, path-traced, gap, 95% CI, pairing and reading; for paired runs the median and IQM of the per-seed differences with CIs, the Wilcoxon signed-rank statistic, p and method, and for the H1 metrics the Holm-adjusted p and the decision. |
 | `r2p_phase_gap.csv` | Per policy and mission phase: step share, standoff MAE, violations and coverage gained in each condition (needs telemetry). |
 | `checkpoint_consistency.csv` | Spread of per-checkpoint means when one policy/condition has several runs. |
+| `failure_modes.csv` | Per run: failed episodes and the count of each primary failure mode. |
+| `failure_mode_transitions.csv` | Per policy flown in both conditions on the same seeds: how many episodes moved from each rasterized mode to each path-traced mode. |
+| `policy_ranking.csv` | The model-selection order with each policy's eligibility, coverage IQM and R2P coverage gap. |
 | `r2p_eval_rows.csv` | Rows in the `interface/raster_vs_path_traced_eval.csv` layout. |
-| `report.json` | Settings, input SHA-256 hashes and every summary. |
+| `report.json` | Settings, input SHA-256 hashes, every summary, the hypothesis decisions, the failure taxonomy and the ranking. |
+
+**Paired test and decision.** For a policy flown in both conditions on the same seeds, each
+metric's per-seed difference (path-traced − rasterized) is summarized by its median and interquartile mean with
+the same bootstrap, and tested with the two-sided Wilcoxon signed-rank test (exact up to 50 nonzero pairs without
+tied magnitudes, otherwise the normal approximation with the tie correction). The H1 metrics (coverage, standoff
+MAE, keep-out steps, speed/spin/corridor/range steps, closing speed at standoff, unfinished aborts, task success)
+form one family per policy, Holm-corrected at `REPORT_ALPHA` (default 0.05); the report prints the number of tests.
+The decision per policy is *H1 supported* when a test rejects H0 in the degrading direction, *H0 rejected
+(improvement only)*, or *H0 not rejected*. Pooled checkpoints are compared unpaired and not tested.
+
+**Failure modes.** Every episode that failed gets one primary mode by the fixed precedence in
+`autonomous/interface/failure_taxonomy.md` (collision, keep-out entry, left the allowed range, unfinished abort,
+speed, spin, corridor, unstable standoff, lost target visibility below `REPORT_MIN_ALIGNED_FRACTION` of aligned
+steps, fuel-limited, runtime failure, coverage shortfall). Paired seeds show which failures appear only under path
+tracing.
+
+**Policy ranking.** A policy with a vetoed episode or an episode over the standoff bar is not eligible. Eligible
+policies are ordered by coverage IQM (path-traced when flown); within `REPORT_PRACTICAL_COVERAGE_DIFF` (default
+0.01) of each other the smaller absolute R2P coverage gap ranks first.
 
 The **safety score** (0–100) is zero for any episode that enters the keep-out sphere or leaves an abort
 unfinished. Otherwise it is a weighted mean of coverage (0.50), clearance from the keep-out sphere (0.20),

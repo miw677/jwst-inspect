@@ -528,6 +528,119 @@ def bootstrap_gap_ci(baseline, treatment, *, paired: bool, resamples: int = 1000
 
 
 # ========================================================================================================
+# ROBUST PAIRED STATISTICS: MEDIAN, INTERQUARTILE MEAN, WILCOXON SIGNED-RANK, HOLM CORRECTION
+# ========================================================================================================
+# Per-seed paired differences are summarized by the median and the interquartile mean with bootstrap intervals; H0 is
+# tested with the Wilcoxon signed-rank test, and the number of comparisons and the multiple-comparison correction are
+# reported with the result.
+def interquartile_mean(values) -> float:
+    """Mean of the middle half: floor(n/4) values are dropped at each end (scipy trim_mean with 0.25).
+
+    For n < 4 nothing is trimmed and the result is the plain mean. Non-finite values are ignored.
+    """
+    finite = np.sort(np.asarray([v for v in values if math.isfinite(float(v))], dtype=float))
+    if not finite.size:
+        return math.nan
+    cut = finite.size // 4
+    return float(finite[cut:finite.size - cut].mean())
+
+
+def bootstrap_statistic_ci(values, statistic, *, resamples: int = 1000, level: float = 0.95, seed: int = 0):
+    """Return (statistic, low, high) from a percentile bootstrap of any one-sample statistic.
+
+    values are per-pair differences (or per-episode values); the resampling unit is the pair. Bounds are NaN
+    below two samples, as in bootstrap_mean_ci.
+    """
+    values = np.asarray([v for v in values if math.isfinite(float(v))], dtype=float)
+    if not values.size:
+        return math.nan, math.nan, math.nan
+    point = float(statistic(values))
+    if values.size < 2:
+        return point, math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    draws = values[rng.integers(0, values.size, (resamples, values.size))]
+    estimates = np.asarray([statistic(row) for row in draws], dtype=float)
+    tail = (1.0 - level) / 2.0 * 100.0
+    return point, float(np.percentile(estimates, tail)), float(np.percentile(estimates, 100.0 - tail))
+
+
+def _average_ranks(values: np.ndarray) -> np.ndarray:
+    """Ranks 1..n of values in ascending order, ties sharing their average rank."""
+    order = np.argsort(values, kind="mergesort")
+    ranks = np.empty(values.size, dtype=float)
+    sorted_values = values[order]
+    start = 0
+    while start < values.size:
+        stop = start
+        while stop + 1 < values.size and sorted_values[stop + 1] == sorted_values[start]:
+            stop += 1
+        ranks[order[start:stop + 1]] = (start + stop) / 2.0 + 1.0
+        start = stop + 1
+    return ranks
+
+
+def wilcoxon_signed_rank(differences, *, exact_max_pairs: int = 50) -> dict[str, Any]:
+    """Two-sided Wilcoxon signed-rank test of H0: the paired differences are symmetric about zero.
+
+    Zero differences are dropped before ranking (Wilcoxon's convention, scipy's zero_method="wilcox"); tied
+    magnitudes share their average rank. With at most exact_max_pairs nonzero pairs and no tied magnitudes the
+    p-value is exact (the null distribution of W+ by enumeration of rank sums); otherwise it is the normal
+    approximation with the tie correction of the variance and no continuity correction. The statistic is
+    min(W+, W-). Returns n_pairs, n_nonzero, w_plus, w_minus, statistic, z (NaN when exact), p_value, method.
+    """
+    finite = np.asarray([v for v in differences if math.isfinite(float(v))], dtype=float)
+    nonzero = finite[finite != 0]
+    n = int(nonzero.size)
+    result = {"n_pairs": int(finite.size), "n_nonzero": n, "w_plus": 0.0, "w_minus": 0.0, "statistic": 0.0,
+              "z": math.nan, "p_value": math.nan, "method": "no pairs"}
+    if not finite.size:
+        return result
+    if n == 0:
+        return {**result, "p_value": 1.0, "method": "all differences zero"}
+    magnitudes = np.abs(nonzero)
+    ranks = _average_ranks(magnitudes)
+    w_plus, w_minus = float(ranks[nonzero > 0].sum()), float(ranks[nonzero < 0].sum())
+    statistic = min(w_plus, w_minus)
+    _, tie_counts = np.unique(magnitudes, return_counts=True)
+    tied = bool((tie_counts > 1).any())
+    if n <= exact_max_pairs and not tied:
+        # counts[s] = number of sign assignments whose positive ranks sum to s (subset sums of 1..n).
+        total = n * (n + 1) // 2
+        counts = [1] + [0] * total
+        for rank in range(1, n + 1):
+            for value in range(total, rank - 1, -1):
+                counts[value] += counts[value - rank]
+        observed = int(round(w_plus))
+        lower = sum(counts[:observed + 1])
+        upper = sum(counts[observed:])
+        p_value = min(1.0, 2.0 * min(lower, upper) / float(2 ** n))
+        return {**result, "w_plus": w_plus, "w_minus": w_minus, "statistic": statistic, "p_value": p_value,
+                "method": "exact"}
+    mean = n * (n + 1) / 4.0
+    variance = n * (n + 1) * (2 * n + 1) / 24.0 - float(((tie_counts ** 3) - tie_counts).sum()) / 48.0
+    z = (w_plus - mean) / math.sqrt(variance) if variance > 0 else 0.0
+    p_value = min(1.0, math.erfc(abs(z) / math.sqrt(2.0)))
+    return {**result, "w_plus": w_plus, "w_minus": w_minus, "statistic": statistic, "z": z, "p_value": p_value,
+            "method": "normal approximation" + (" with tie correction" if tied else "")}
+
+
+def holm_adjust(p_values) -> list[float]:
+    """Holm-Bonferroni step-down adjusted p-values in the input order; NaN entries stay NaN and do not count.
+
+    With m finite p-values sorted ascending, the k-th (1-based) is multiplied by m - k + 1, capped at 1 and made
+    non-decreasing. A hypothesis is rejected at family-wise level alpha when its adjusted p-value is <= alpha.
+    """
+    values = [float(p) for p in p_values]
+    finite = sorted((p, index) for index, p in enumerate(values) if math.isfinite(p))
+    adjusted = [math.nan] * len(values)
+    m, running = len(finite), 0.0
+    for k, (p, index) in enumerate(finite):
+        running = max(running, min(1.0, (m - k) * p))
+        adjusted[index] = running
+    return adjusted
+
+
+# ========================================================================================================
 # COMPARISON OF SUPPLIED ACTIONS
 # ========================================================================================================
 def compare_actions(realtime, pathtraced, ground_truth):

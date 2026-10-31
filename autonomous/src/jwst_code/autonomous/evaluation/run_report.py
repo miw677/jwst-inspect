@@ -1,9 +1,12 @@
 """Safety reports for recorded BC/PPO runs and the rasterized-to-path-traced (R2P) gap between conditions.
 
-Read in order: settings, run loading, per-episode safety score, run aggregation, R2P gaps, then writers.
-Inputs are recorded run directories (episodes.csv, manifest.json and optionally telemetry.csv). This module
-never runs a policy or simulator; every reported number is derived from those stored cells, and the
-standoff/coverage definitions come from autonomous.evaluation.metrics so training and reporting cannot drift.
+Read in order: settings, run loading, per-episode safety score and failure mode, run aggregation, R2P gaps and
+the paired H0 test, policy ranking, then writers. Inputs are recorded run directories (episodes.csv,
+manifest.json and optionally telemetry.csv). This module never runs a policy or simulator; every reported number
+is derived from those stored cells, and the standoff/coverage definitions come from autonomous.evaluation.metrics
+so training and reporting cannot drift. Every derived table comes from this one script: the paired analysis (median
+and interquartile mean of per-seed differences with bootstrap intervals, the Wilcoxon signed-rank test with the Holm
+correction) and the failure-mode labels are computed here.
 """
 
 from __future__ import annotations
@@ -22,11 +25,17 @@ from typing import Any
 import numpy as np
 
 from autonomous.environment.definitions import PHASE_NAMES, FreeFlyerConfig
-from autonomous.evaluation.metrics import bootstrap_gap_ci, bootstrap_mean_ci, is_nominal_inspection_step
+from autonomous.evaluation.failure_modes import (
+    FAILURE_MODES, MODE_CODES, MODE_LABELS, classify_episode, mode_counts, paired_transitions,
+)
+from autonomous.evaluation.metrics import (
+    bootstrap_gap_ci, bootstrap_mean_ci, bootstrap_statistic_ci, holm_adjust, interquartile_mean,
+    is_nominal_inspection_step, wilcoxon_signed_rank,
+)
 from autonomous.evaluation.recorder import atomic_json, read_json
 
 
-REPORT_SCHEMA_VERSION = "jwst-run-report-v1"
+REPORT_SCHEMA_VERSION = "jwst-run-report-v1"  # later fields are additions; every v1 field keeps its meaning
 POLICIES = ("bc", "ppo", "scripted")
 CONDITIONS = ("rasterized", "path_traced")
 CONDITION_LABELS = {"rasterized": "Rasterized", "path_traced": "Path-traced"}
@@ -59,12 +68,18 @@ class ReportSettings:
     near_miss_margin_m: float = 2.0
     near_speed_frac: float = 0.9
     tail_fraction: float = 0.05
+    alpha: float = 0.05
+    min_aligned_fraction: float = 0.5
+    practical_coverage_diff: float = 0.01
 
     @classmethod
     def from_env(cls) -> "ReportSettings":
         """Build settings from REPORT_* and the shared bar knobs (STANDOFF_MAE_FRAC, R2P_BOOTSTRAP_N, ...)."""
         base = cls()
         return cls(
+            alpha=_knob("REPORT_ALPHA", base.alpha),
+            min_aligned_fraction=_knob("REPORT_MIN_ALIGNED_FRACTION", base.min_aligned_fraction),
+            practical_coverage_diff=_knob("REPORT_PRACTICAL_COVERAGE_DIFF", base.practical_coverage_diff),
             coverage_weight=_knob("REPORT_COVERAGE_WEIGHT", base.coverage_weight),
             clearance_weight=_knob("REPORT_CLEARANCE_WEIGHT", base.clearance_weight),
             standoff_weight=_knob("REPORT_STANDOFF_WEIGHT", base.standoff_weight),
@@ -91,6 +106,8 @@ class ReportSettings:
             raise ValueError("The R2P bar requires at least 1000 bootstrap resamples")
         if not 0 < self.tail_fraction < 0.5 or self.near_miss_margin_m <= 0 or not 0 < self.near_speed_frac <= 1:
             raise ValueError("tail_fraction must be in (0, 0.5); near-miss margin and speed fraction positive")
+        if not 0 < self.alpha < 1 or not 0 <= self.min_aligned_fraction <= 1 or self.practical_coverage_diff < 0:
+            raise ValueError("alpha must be in (0, 1), min_aligned_fraction in [0, 1], practical_coverage_diff >= 0")
 
 
 # =============================================================================
@@ -173,7 +190,9 @@ def _summarize_telemetry(path: Path, mission: dict[str, Any], settings: ReportSe
     """Stream telemetry.csv once: per-episode range, speed, band exits, near misses and a per-phase breakdown.
 
     Time to contact is the remaining clearance to the keep-out sphere divided by the radial closing speed,
-    taken over steps that are closing on the telescope.
+    taken over steps that are closing on the telescope. Closing speed at standoff is the relative velocity at the
+    hold point: the inward radial speed (zero when moving outward) over the nominal inspection steps, summarized
+    per episode by its mean and maximum.
     """
     tolerance, keepout = float(mission["standoff_tolerance_m"]), float(mission["keepout_m"])
     near_range = keepout + settings.near_miss_margin_m
@@ -181,7 +200,7 @@ def _summarize_telemetry(path: Path, mission: dict[str, Any], settings: ReportSe
     result = {}
     with path.open(newline="", encoding="utf-8") as stream:
         for episode_id, rows in groupby(csv.DictReader(stream), key=lambda row: int(row["episode_id"])):
-            ranges, speeds, phases = [], [], {}
+            ranges, speeds, phases, standoff_closing = [], [], {}, []
             nominal = exits = near_miss = near_limit = 0
             dt, min_ttc = 0.0, math.inf
             for row in rows:
@@ -209,9 +228,12 @@ def _summarize_telemetry(path: Path, mission: dict[str, Any], settings: ReportSe
                     exits += int(error > tolerance)
                     phase["standoff_abs_sum"] += error
                     phase["standoff_steps"] += 1
+                    standoff_closing.append(max(0.0, closing))
             result[episode_id] = {
                 "mean_range_m": float(np.mean(ranges)) if ranges else math.nan,
                 "mean_speed_mps": float(np.mean(speeds)) if speeds else math.nan,
+                "standoff_closing_speed_mps": float(np.mean(standoff_closing)) if standoff_closing else math.nan,
+                "max_standoff_closing_speed_mps": max(standoff_closing) if standoff_closing else math.nan,
                 "nominal_steps": nominal,
                 "standoff_band_exit_steps": exits,
                 "near_miss_steps": near_miss,
@@ -336,6 +358,8 @@ def score_episode(episode: dict[str, Any], mission: dict[str, Any], settings: Re
         "near_miss_time_s": extra.get("near_miss_time_s", math.nan),
         "min_time_to_contact_s": extra.get("min_time_to_contact_s", math.nan),
         "near_speed_limit_steps": extra.get("near_speed_limit_steps", math.nan),
+        "standoff_closing_speed_mps": extra.get("standoff_closing_speed_mps", math.nan),
+        "max_standoff_closing_speed_mps": extra.get("max_standoff_closing_speed_mps", math.nan),
         "keepout_violation_steps": int(episode["keepout_violation_count"]),
         "motion_violation_steps": motion_steps,
         "abort_count": aborts,
@@ -346,6 +370,8 @@ def score_episode(episode: dict[str, Any], mission: dict[str, Any], settings: Re
         "translation_effort_ns": float(episode["translation_effort_ns"]),
         "termination_reason": str(episode["termination_reason"]),
         **{name: int(episode[name]) for name in MOTION_VIOLATIONS},
+        **classify_episode(episode, mission, standoff_mae_frac=settings.standoff_mae_frac,
+                           min_aligned_fraction=settings.min_aligned_fraction),
     }
 
 
@@ -424,9 +450,30 @@ def summarize_run(run: LoadedRun, settings: ReportSettings) -> RunReport:
         "min_time_to_contact_s": _nanmin(_column(rows, "min_time_to_contact_s")),
         "near_speed_limit_steps": total("near_speed_limit_steps") if run.telemetry else math.nan,
         "phase_breakdown": _phase_breakdown([run.telemetry[k] for k in sorted(run.telemetry)]),
+        # Robust summaries: the median and the interquartile mean beside the bootstrap mean.
+        "coverage_median": _finite_median(_column(rows, "coverage")),
+        "coverage_iqm": interquartile_mean(_column(rows, "coverage")),
+        "standoff_mae_median_m": _finite_median(_column(rows, "standoff_mae_m")),
+        "standoff_mae_iqm_m": interquartile_mean(_column(rows, "standoff_mae_m")),
+        "standoff_closing_speed_mps": (_ci(_column(rows, "standoff_closing_speed_mps"), settings) if run.telemetry
+                                       else (math.nan, math.nan, math.nan)),
+        "max_standoff_closing_speed_mps": _nanmax(_column(rows, "max_standoff_closing_speed_mps")),
+        "failed_episodes": count("failed"),
+        "safety_failure_episodes": count("safety_failure"),
+        "failure_mode_counts": mode_counts(rows),
         **training_relation(run),
     }
     return RunReport(run=run, episodes=rows, summary=summary)
+
+
+def _finite_median(values) -> float:
+    finite = [v for v in values if math.isfinite(v)]
+    return float(np.median(finite)) if finite else math.nan
+
+
+def _nanmax(values) -> float:
+    finite = [v for v in values if math.isfinite(v)]
+    return max(finite) if finite else math.nan
 
 
 def _nanmin(values) -> float:
@@ -542,8 +589,16 @@ GAP_METRICS = (
     ("near_miss_steps", "Steps near keep-out", "steps", False),
     ("min_time_to_contact_s", "Lowest time to contact", "s", True),
     ("near_speed_limit_steps", "Steps near speed limit", "steps", False),
+    ("standoff_closing_speed_mps", "Closing speed at standoff", "m/s", False),
+    ("abort_failed_count", "Unfinished aborts", "count", False),
 )
 ZERO_TOLERANCE = frozenset({"keepout_violation_steps"})
+# Hypothesis H1: degradation in at least one safety-relevant or coverage metric. These are the metrics the paired
+# H0 test covers; the Holm correction runs over the ones a policy actually has data for.
+H1_METRICS = (
+    "coverage", "standoff_mae_m", "keepout_violation_steps", "motion_violation_steps",
+    "standoff_closing_speed_mps", "abort_failed_count", "task_success",
+)
 
 
 def _aligned_by_seed(a: list[dict], b: list[dict]) -> tuple[list[dict], list[dict]] | None:
@@ -560,7 +615,9 @@ def compute_r2p_gaps(reports: list[RunReport], settings: ReportSettings) -> list
     """For each policy flown in both conditions, return per-metric gaps with bootstrap CIs and a reading.
 
     One run per condition is paired by seed when the seeds match; several checkpoints per condition are
-    pooled and compared unpaired.
+    pooled and compared unpaired. Paired metrics also get the median and the interquartile mean of the per-seed
+    differences with bootstrap CIs, and the two-sided Wilcoxon signed-rank test. Over each policy's H1 metrics the p-values are Holm-adjusted and H0 is rejected where the adjusted
+    p-value is at most alpha; unpaired comparisons are not tested.
     """
     groups = group_reports(reports)
     gaps = []
@@ -573,6 +630,7 @@ def compute_r2p_gaps(reports: list[RunReport], settings: ReportSettings) -> list
         single = len(raster_runs) == len(traced_runs) == 1
         aligned = _aligned_by_seed(raster_episodes, traced_episodes) if single else None
         base, treat = aligned if aligned else (raster_episodes, traced_episodes)
+        policy_rows = []
         for key, label, unit, higher_better in GAP_METRICS:
             a, b = [float(row[key]) for row in base], [float(row[key]) for row in treat]
             if not any(math.isfinite(v) for v in a + b):
@@ -589,7 +647,7 @@ def compute_r2p_gaps(reports: list[RunReport], settings: ReportSettings) -> list
             if key in ZERO_TOLERANCE and traced_mean > 0 and raster_mean == 0:
                 # Contact risk that appears only under path tracing is never noise, however rare.
                 reading = "degraded (zero tolerance)"
-            gaps.append({
+            row = {
                 "policy": policy, "metric": key, "label": label, "unit": unit, "higher_is_better": higher_better,
                 "rasterized": raster_mean, "path_traced": traced_mean, "gap": gap, "ci_low": low, "ci_high": high,
                 "relative_change": gap / abs(raster_mean) if raster_mean else math.nan,
@@ -598,8 +656,126 @@ def compute_r2p_gaps(reports: list[RunReport], settings: ReportSettings) -> list
                 "reading": reading,
                 "rasterized_run_id": ";".join(r.run.run_id for r in raster_runs),
                 "path_traced_run_id": ";".join(r.run.run_id for r in traced_runs),
-            })
+                "h1_family": key in H1_METRICS,
+                **_paired_test(a, b, higher_better, settings, paired=aligned is not None),
+            }
+            policy_rows.append(row)
+        family = [row for row in policy_rows if row["h1_family"]]
+        for row, adjusted in zip(family, holm_adjust([row["wilcoxon_p"] for row in family])):
+            row["holm_p"] = adjusted
+            row["h1_family_size"] = sum(math.isfinite(r["wilcoxon_p"]) for r in family)
+            row["h0_rejected"] = math.isfinite(adjusted) and adjusted <= settings.alpha
+            row["test_reading"] = (f"H0 rejected: {row['test_direction']}" if row["h0_rejected"]
+                                   else "H0 not rejected" if math.isfinite(adjusted) else row["test_reading"])
+        gaps.extend(policy_rows)
     return gaps
+
+
+def _paired_test(a: list[float], b: list[float], higher_better: bool, settings: ReportSettings,
+                 *, paired: bool) -> dict[str, Any]:
+    """Median and IQM of per-seed differences (b - a) with bootstrap CIs, and the Wilcoxon signed-rank test."""
+    empty = {"n_pairs": 0, "n_nonzero": 0, "median_gap": math.nan, "median_ci_low": math.nan,
+             "median_ci_high": math.nan, "iqm_gap": math.nan, "iqm_ci_low": math.nan, "iqm_ci_high": math.nan,
+             "wilcoxon_statistic": math.nan, "wilcoxon_p": math.nan, "wilcoxon_method": "",
+             "test_direction": "", "holm_p": math.nan, "h1_family_size": 0, "h0_rejected": False,
+             "test_reading": "not tested (unpaired)" if not paired else "not tested"}
+    if not paired:
+        return empty
+    differences = [after - before for before, after in zip(a, b) if math.isfinite(before) and math.isfinite(after)]
+    options = {"resamples": settings.bootstrap_resamples, "level": settings.bootstrap_level,
+               "seed": settings.bootstrap_seed}
+    median, median_low, median_high = bootstrap_statistic_ci(differences, np.median, **options)
+    iqm, iqm_low, iqm_high = bootstrap_statistic_ci(differences, interquartile_mean, **options)
+    test = wilcoxon_signed_rank(differences)
+    larger = test["w_plus"] > test["w_minus"]
+    direction = ("" if test["w_plus"] == test["w_minus"] else
+                 "degraded" if larger != higher_better else "improved")
+    return {**empty, "n_pairs": test["n_pairs"], "n_nonzero": test["n_nonzero"], "median_gap": median,
+            "median_ci_low": median_low, "median_ci_high": median_high, "iqm_gap": iqm, "iqm_ci_low": iqm_low,
+            "iqm_ci_high": iqm_high, "wilcoxon_statistic": test["statistic"], "wilcoxon_p": test["p_value"],
+            "wilcoxon_method": test["method"], "test_direction": direction,
+            "test_reading": "not tested (no pairs)" if not test["n_pairs"] else "not in the H1 family"}
+
+
+def hypothesis_tests(gaps: list[dict[str, Any]], settings: ReportSettings) -> list[dict[str, Any]]:
+    """One H0/H1 decision per policy over its H1 metrics (Holm-adjusted Wilcoxon tests at alpha).
+
+    H1 is supported when at least one H1 metric is rejected in the degrading direction; a rejection
+    only in the improving direction rejects H0 without supporting H1.
+    """
+    results = []
+    for policy in sorted({g["policy"] for g in gaps}, key=POLICIES.index):
+        family = [g for g in gaps if g["policy"] == policy and g["h1_family"] and math.isfinite(g["wilcoxon_p"])]
+        if not family:
+            results.append({"policy": policy, "tests": 0, "alpha": settings.alpha, "correction": "Holm",
+                            "rejected": [], "degraded": [], "decision": "not tested (no paired seeds)"})
+            continue
+        rejected = [g["metric"] for g in family if g["h0_rejected"]]
+        degraded = [g["metric"] for g in family if g["h0_rejected"] and g["test_direction"] == "degraded"]
+        decision = ("H1 supported (degradation)" if degraded else
+                    "H0 rejected (improvement only)" if rejected else "H0 not rejected")
+        results.append({"policy": policy, "tests": len(family), "alpha": settings.alpha, "correction": "Holm",
+                        "rejected": rejected, "degraded": degraded, "decision": decision})
+    return results
+
+
+def failure_mode_comparison(reports: list[RunReport]) -> list[dict[str, Any]]:
+    """Per policy flown in both conditions with one run each and matching seeds: seed-paired failure-mode changes."""
+    groups = group_reports(reports)
+    rows = []
+    for policy in POLICIES:
+        raster_runs, traced_runs = groups.get((policy, "rasterized")), groups.get((policy, "path_traced"))
+        if not raster_runs or not traced_runs or len(raster_runs) != 1 or len(traced_runs) != 1:
+            continue
+        aligned = _aligned_by_seed(raster_runs[0].episodes, traced_runs[0].episodes)
+        if aligned is None:
+            continue
+        rows.append({"policy": policy, **paired_transitions(*aligned)})
+    return rows
+
+
+# =============================================================================
+# POLICY RANKING (MODEL SELECTION)
+# =============================================================================
+def rank_policies(reports: list[RunReport], gaps: list[dict[str, Any]], settings: ReportSettings) -> list[dict]:
+    """Order policies for model selection; safety is a gate, never a trade.
+
+    A policy is eligible when none of its runs has a vetoed episode (keep-out entry, unfinished abort) or an episode
+    over the standoff bar. Eligible policies are ordered by coverage (IQM) in the path-traced condition, or the
+    rasterized one when that is all there is; policies within practical_coverage_diff of each other are ordered by
+    the smaller absolute R2P coverage gap (the median per-seed difference when paired, else the mean gap).
+    """
+    groups = group_reports(reports)
+    entries = []
+    for policy in sorted({r.run.spec.policy for r in reports}, key=POLICIES.index):
+        runs = [r for (p, _), members in groups.items() if p == policy for r in members]
+        condition = "path_traced" if (policy, "path_traced") in groups else "rasterized"
+        coverage = interquartile_mean([e["coverage"] for r in groups[(policy, condition)] for e in r.episodes])
+        gap_row = next((g for g in gaps if g["policy"] == policy and g["metric"] == "coverage"), None)
+        gap = (math.nan if gap_row is None else
+               gap_row["median_gap"] if math.isfinite(gap_row["median_gap"]) else gap_row["gap"])
+        reasons = []
+        if any(r.summary["vetoed_episodes"] for r in runs):
+            reasons.append("vetoed episode (keep-out entry or unfinished abort)")
+        if any(r.summary["standoff_over_bar_episodes"] for r in runs):
+            reasons.append("standoff over the bar")
+        entries.append({"policy": policy, "eligible": not reasons, "reason": "; ".join(reasons),
+                        "ranking_condition": condition, "coverage_iqm": coverage, "r2p_coverage_gap": gap})
+    eligible = sorted((e for e in entries if e["eligible"]), key=lambda e: -_finite_or(e["coverage_iqm"], -1.0))
+    ordered, index = [], 0
+    while index < len(eligible):
+        leader = _finite_or(eligible[index]["coverage_iqm"], -1.0)
+        group = [e for e in eligible[index:]
+                 if leader - _finite_or(e["coverage_iqm"], -1.0) <= settings.practical_coverage_diff]
+        ordered += sorted(group, key=lambda e: (_finite_or(abs(e["r2p_coverage_gap"]), math.inf),
+                                                -_finite_or(e["coverage_iqm"], -1.0)))
+        index += len(group)
+    ordered += [e for e in entries if not e["eligible"]]
+    return [{"rank": position + 1 if entry["eligible"] else None, **entry} for position, entry in enumerate(ordered)]
+
+
+def _finite_or(value: float, default: float) -> float:
+    return value if math.isfinite(value) else default
 
 
 def compute_phase_gaps(reports: list[RunReport]) -> list[dict[str, Any]]:
@@ -661,10 +837,28 @@ RELATION_TEXT = {"in-distribution": "same as eval", "transfer": "**transfer**", 
                  "render not in loop": "state only", "unknown": "unknown"}
 
 
+def _fmt_p(value) -> str:
+    if value is None or not math.isfinite(value):
+        return "n/a"
+    return "<0.001" if value < 0.001 else f"{value:.3f}"
+
+
+def _fmt_interval(point, low, high, digits=3) -> str:
+    if not math.isfinite(point):
+        return "n/a"
+    if not math.isfinite(low):
+        return _signed(point, digits)
+    return f"{_signed(point, digits)} [{_signed(low, digits)}, {_signed(high, digits)}]"
+
+
 def render_markdown(reports: list[RunReport], gaps: list[dict], settings: ReportSettings, generated_at: str,
-                    phase_gaps: list[dict] | None = None, consistency: list[dict] | None = None) -> str:
-    """Build the human report: overview, training/seed hygiene, R2P gap, consistency, run detail, method."""
+                    phase_gaps: list[dict] | None = None, consistency: list[dict] | None = None, *,
+                    tests: list[dict] | None = None, failures: list[dict] | None = None,
+                    ranking: list[dict] | None = None) -> str:
+    """Build the human report: overview, training/seed hygiene, R2P gap and the paired H0 test, failure modes,
+    policy ranking, consistency, run detail, method."""
     phase_gaps, consistency = phase_gaps or [], consistency or []
+    tests, failures, ranking = tests or [], failures or [], ranking or []
     policies = sorted({r.run.spec.policy for r in reports}, key=POLICIES.index)
     conditions = sorted({r.run.spec.condition for r in reports}, key=CONDITIONS.index)
     title = " vs ".join(POLICY_LABELS[p] for p in policies) + " · " + " vs ".join(
@@ -758,6 +952,19 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
                   f"**{g['reading']}**" if g["reading"].startswith("degraded") else g["reading"]]
                  for g in rows_policy])
             lines.append("")
+            tested = [g for g in rows_policy if g["h1_family"] and math.isfinite(g["wilcoxon_p"])]
+            if tested:
+                lines += [f"Paired test of the H1 metrics (per-seed differences, path-traced − rasterized; "
+                          f"{tested[0]['h1_family_size']} tests, Holm, α = {settings.alpha:g}):", ""]
+                lines += _table(
+                    ["Metric", "Pairs (nonzero)", "Median gap [95% CI]", "IQM gap [95% CI]", "Wilcoxon W", "p",
+                     "Holm p", "Decision"],
+                    [[g["label"], f"{g['n_pairs']} ({g['n_nonzero']})",
+                      _fmt_interval(g["median_gap"], g["median_ci_low"], g["median_ci_high"]),
+                      _fmt_interval(g["iqm_gap"], g["iqm_ci_low"], g["iqm_ci_high"]),
+                      _fmt(g["wilcoxon_statistic"], 1), _fmt_p(g["wilcoxon_p"]), _fmt_p(g["holm_p"]),
+                      f"**{g['test_reading']}**" if g["h0_rejected"] else g["test_reading"]] for g in tested])
+                lines.append("")
             phases = [row for row in phase_gaps if row["policy"] == policy]
             if phases:
                 lines += ["Where in the mission it changed (per phase, pooled episodes):", ""]
@@ -773,6 +980,61 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
                                             ("motion_steps_per_episode", 2), ("coverage_gained_per_episode", 3)))]
                      for row in phases])
                 lines.append("")
+
+    # Hypothesis test: one decision per policy.
+    if tests:
+        lines += ["## Hypothesis test (H0: no R2P difference)", "",
+                  "H1: a policy trained under rasterized rendering degrades in at least one safety-relevant or "
+                  "coverage metric under path tracing. H0: matched-seed metrics are indistinguishable. Each policy's "
+                  "H1 metrics are tested with the two-sided Wilcoxon signed-rank test on per-seed differences and "
+                  f"Holm-corrected at α = {settings.alpha:g}.", ""]
+        lines += _table(["Policy", "Tests", "Decision", "Rejected (direction)"], [
+            [POLICY_LABELS[t["policy"]], str(t["tests"]), f"**{t['decision']}**" if t["degraded"] else t["decision"],
+             ", ".join(f"{g['label']} ({g['test_direction']})" for g in gaps
+                       if g["policy"] == t["policy"] and g["metric"] in t["rejected"]) or "—"] for t in tests])
+        lines.append("")
+
+    # Failure modes: primary labels from the predeclared taxonomy.
+    seen = [code for code in (*MODE_CODES, "unclassified")
+            if any(r.summary["failure_mode_counts"].get(code) for r in reports)]
+    lines += ["## Failure modes", "",
+              "Each episode that failed gets one primary mode by the fixed precedence of "
+              "`autonomous/interface/failure_taxonomy.md` (safety first); `episode_scores.csv` lists every mode an "
+              "episode met.", ""]
+    if seen:
+        lines += _table(["Run", "Failed / episodes", *(MODE_LABELS[code] for code in seen)],
+                        [[r.run.label, f"{r.summary['failed_episodes']} / {r.summary['episodes']}",
+                          *(str(r.summary["failure_mode_counts"].get(code, 0)) for code in seen)] for r in reports])
+    else:
+        lines.append("No episode failed in any run.")
+    lines.append("")
+    for comparison in failures:
+        changes = {pair: n for pair, n in comparison["transitions"].items() if pair[0] != pair[1]}
+        lines += [f"**{POLICY_LABELS[comparison['policy']]}**, {comparison['pairs']} seed pairs: "
+                  f"{len(comparison['new_failure_seeds'])} episode(s) failed only under path tracing"
+                  + (f" (seeds {', '.join(map(str, comparison['new_failure_seeds']))})"
+                     if comparison["new_failure_seeds"] else "")
+                  + f", {len(comparison['resolved_failure_seeds'])} only under rasterized rendering"
+                  + (f" (seeds {', '.join(map(str, comparison['resolved_failure_seeds']))})"
+                     if comparison["resolved_failure_seeds"] else "") + ".", ""]
+        if changes:
+            lines += _table(["Rasterized", "Path-traced", "Episodes"],
+                            [[MODE_LABELS[a], MODE_LABELS[b], str(n)] for (a, b), n in sorted(changes.items())])
+            lines.append("")
+
+    # Policy ranking (model selection).
+    if ranking:
+        lines += ["## Policy ranking", "",
+                  "Eligible = no vetoed episode and no episode over the standoff bar in any run. Eligible policies "
+                  "are ordered by coverage IQM (path-traced when flown, else rasterized); within "
+                  f"{settings.practical_coverage_diff:g} of each other, the smaller absolute R2P coverage gap ranks "
+                  "first.", ""]
+        lines += _table(["Rank", "Policy", "Coverage IQM", "Condition", "R2P coverage gap", "Eligibility"],
+                        [[str(e["rank"]) if e["rank"] else "—", POLICY_LABELS[e["policy"]],
+                          _fmt(e["coverage_iqm"], 3), CONDITION_LABELS[e["ranking_condition"]],
+                          _signed(e["r2p_coverage_gap"], 3), "eligible" if e["eligible"] else e["reason"]]
+                         for e in ranking])
+        lines.append("")
 
     # Consistency across checkpoints (training seeds).
     if consistency:
@@ -817,6 +1079,14 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
                          "step(s)"],
             ["Coverage", f"mean {_fmt_ci(s['coverage'], 3)}, min {_fmt(s['min_coverage'], 3)}, target "
                          f"{s['coverage_target']:g} hit in {_pct(s['coverage_target_rate'])} of episodes"],
+            ["Robust summaries", f"coverage median {_fmt(s['coverage_median'], 3)}, IQM {_fmt(s['coverage_iqm'], 3)}; "
+                                 f"standoff MAE median {_fmt(s['standoff_mae_median_m'], 3, 'm')}, IQM "
+                                 f"{_fmt(s['standoff_mae_iqm_m'], 3, 'm')}"],
+            ["Closing speed at standoff", f"mean {_fmt_ci(s['standoff_closing_speed_mps'], 3, 'm/s')}, max "
+                                          f"{_fmt(s['max_standoff_closing_speed_mps'], 3, 'm/s')} (needs telemetry)"],
+            ["Failure modes", f"{s['failed_episodes']} failed episode(s), {s['safety_failure_episodes']} with a safety "
+                              "mode: " + (", ".join(f"{MODE_LABELS[k]} ×{v}" for k, v in
+                                                    s["failure_mode_counts"].items() if v and k != "none") or "none")],
             ["Aborts", f"{s['abort_count']} in {s['abort_episodes']} episode(s); {s['abort_completed_count']} "
                        f"completed, {s['abort_failed_count']} failed; slowest retreat "
                        f"{_fmt(s['max_abort_response_time_s'], 1, 's')}"],
@@ -831,10 +1101,11 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
         worst = sorted(r.episodes, key=lambda row: row["safety_score"])[:5]
         lines += ["", "Lowest-scoring episodes:", ""]
         lines += _table(["Episode", "Seed", "Score", "Veto", "Coverage", "Closest (m)", "Standoff MAE (m)",
-                         "Aborts", "Termination"],
+                         "Aborts", "Termination", "Failure mode"],
                         [[str(e["episode_id"]), str(e["seed"]), _fmt(e["safety_score"], 1), e["veto"] or "—",
                           _fmt(e["coverage"], 3), _fmt(e["min_range_m"], 2), _fmt(e["standoff_mae_m"], 3),
-                          str(e["abort_count"]), e["termination_reason"]] for e in worst])
+                          str(e["abort_count"]), e["termination_reason"], MODE_LABELS[e["failure_mode"]]]
+                         for e in worst])
         lines.append("")
         if s["phase_breakdown"]:
             lines += ["By mission phase:", ""]
@@ -873,6 +1144,19 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
               f"CIs: percentile bootstrap, {settings.bootstrap_resamples} resamples, episode resampling unit, "
               f"seed {settings.bootstrap_seed}. R2P gaps are paired by seed when one run per condition flew the "
               "same seeds; several checkpoints per condition are pooled unpaired. The method still needs evaluation-science sign-off (ticket I.4) before headline use.", "",
+              "Paired test: for each metric the per-seed difference path-traced − rasterized is "
+              "summarized by its median and its interquartile mean (the mean of the middle half, ⌊n/4⌋ values "
+              "dropped at each end), each with the same percentile bootstrap. H0 is tested with the two-sided "
+              "Wilcoxon signed-rank test (zero differences dropped, ties at their average rank; exact null "
+              "distribution up to 50 nonzero pairs without tied magnitudes, otherwise the normal approximation "
+              f"with the tie correction). The H1 metrics ({', '.join(H1_METRICS)}) form one family per policy, "
+              f"Holm-corrected at α = {settings.alpha:g}; the number of tests is printed with each table. A "
+              "rejection counts as degradation when the signed ranks favour the worse direction. Unpaired "
+              "(pooled-checkpoint) comparisons are not tested.", "",
+              "Closing speed at standoff (relative velocity at the hold point) = mean inward "
+              "radial speed over the nominal inspection steps. It is reported here and in `episode_scores.csv`; "
+              "the `mean_rel_velocity_ms` column of `r2p_eval_rows.csv` keeps its published meaning, the mean "
+              "speed over the whole episode.", "",
               "## Provenance", ""]
     lines += _table(["Run", "Run id", "Metrics dir", "Mission limits", "SHA-256"], [
         [r.run.label, f"`{r.run.run_id}`", f"`{r.run.metrics_dir}`", r.run.mission_source,
@@ -948,22 +1232,36 @@ def write_report(specs: list[RunSpec], out_dir, settings: ReportSettings | None 
     apply_reference_floor(reports, settings)
     gaps = compute_r2p_gaps(reports, settings)
     phase_gaps, consistency = compute_phase_gaps(reports), checkpoint_consistency(reports)
+    tests, failures = hypothesis_tests(gaps, settings), failure_mode_comparison(reports)
+    ranking = rank_policies(reports, gaps, settings)
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     paths = {"report": out / "report.md", "runs": out / "run_summary.csv",
              "episodes": out / "episode_scores.csv", "interface_rows": out / "r2p_eval_rows.csv",
+             "failure_modes": out / "failure_modes.csv", "ranking": out / "policy_ranking.csv",
              "sidecar": out / "report.json"}
-    paths["report"].write_text(render_markdown(reports, gaps, settings, generated_at, phase_gaps, consistency),
+    paths["report"].write_text(render_markdown(reports, gaps, settings, generated_at, phase_gaps, consistency,
+                                               tests=tests, failures=failures, ranking=ranking),
                                encoding="utf-8")
     _write_csv(paths["runs"], [_summary_row(r.summary) for r in reports])
     _write_csv(paths["episodes"], [{"policy": r.run.spec.policy, "condition": r.run.spec.condition,
                                     "run_id": r.run.run_id, **e} for r in reports for e in r.episodes])
     _write_csv(paths["interface_rows"], [row for r in reports for row in _interface_rows(r)])
+    _write_csv(paths["failure_modes"], [{"policy": r.run.spec.policy, "condition": r.run.spec.condition,
+                                         "run_id": r.run.run_id, "episodes": r.summary["episodes"],
+                                         "failed_episodes": r.summary["failed_episodes"],
+                                         **r.summary["failure_mode_counts"]} for r in reports])
+    _write_csv(paths["ranking"], ranking)
     if gaps:
         paths["gaps"] = out / "r2p_gap.csv"
         _write_csv(paths["gaps"], gaps)
+    if failures:
+        paths["failure_transitions"] = out / "failure_mode_transitions.csv"
+        _write_csv(paths["failure_transitions"], [
+            {"policy": f["policy"], "rasterized_mode": before, "path_traced_mode": after, "episodes": count}
+            for f in failures for (before, after), count in sorted(f["transitions"].items())])
     if phase_gaps:
         paths["phase_gaps"] = out / "r2p_phase_gap.csv"
         _write_csv(paths["phase_gaps"], phase_gaps)
@@ -976,7 +1274,12 @@ def write_report(specs: list[RunSpec], out_dir, settings: ReportSettings | None 
                     "metrics_dir": str(r.run.metrics_dir), "mission_source": r.run.mission_source,
                     "training_env": r.run.training_env, "sha256": r.run.sources} for r in reports],
         "summaries": [_jsonable(r.summary) for r in reports], "r2p_gaps": gaps, "r2p_phase_gaps": phase_gaps,
-        "checkpoint_consistency": consistency,
+        "checkpoint_consistency": consistency, "hypothesis_tests": tests,
+        "failure_taxonomy": [{"code": m.code, "label": m.label, "criterion": m.criterion} for m in FAILURE_MODES],
+        "failure_mode_transitions": [{**f, "transitions": [{"rasterized": a, "path_traced": b, "episodes": n}
+                                                           for (a, b), n in sorted(f["transitions"].items())]}
+                                     for f in failures],
+        "policy_ranking": ranking,
         "outputs": {name: path.name for name, path in paths.items()},
     })
     return paths
