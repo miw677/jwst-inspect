@@ -61,18 +61,21 @@ wait for one step to finish before starting the next, or chain the steps with
 
 ```bash
 $DMG stage1                     # triangles, revisit sweep (60° cone), targets.json, 60 decoys -> /work/stage1
-$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage1.txt     # 13 Stage 1 missions
+$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage1.txt     # 13 starts, camera (s1-*) and truth (t1-*)
 $DMG fit                        # travel model, p_confirm, start states, leg matrix -> /work/stage1
 $DMG cues 13 0.80               # cue files for the Stage 3 missions -> /work/cues
 for s in 50 51 52 53 54; do $DMG train $s; done                           # 5 PPO seeds -> /work/policies
 $DMG eval                       # seeds vs scripted baselines, held-out starts and decoys -> /work/policies/eval.json
-$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage3.txt     # 13 starts x S1, S2, PPO seed 50
+$DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage3.txt     # 13 starts x S1, S2, PPO seed 50, both arms
 $DMG summary                    # one row per mission -> /work/summary.csv
-$DMG pairs                      # PPO vs S1 and vs S2 per start, gain and paired 95 % CI -> /work/pairs-s1.json, pairs-s2.json
+$DMG pairs                      # PPO vs S1 and vs S2 per start, gain and paired 95 % CI -> /work/pairs-{s,t}{1,2}.json
 ```
 
-A camera mission takes about 35 min on one 6-shard slice; training takes one 3-shard slice per seed. Stay within the
-member slice ceiling.
+`fit` uses the camera Stage 1 missions (`s1-*`). On the shared card a camera mission takes about 5.2 h (2.16 wall s per
+simulated s, 11.1 GB VRAM), so `dmg.sh fly` sends camera missions to the batch partition on 4 shards with the measured
+plan `../../sbatch/damage_revisit/plans/fly-camera.json` (`jwst-gpu-plan check` passes). Truth missions take about
+6 min and PPO training about a minute per seed; they stay on the interactive partition. Stay within the member quota
+(20 shards, 24 submitted jobs): submit the queues a few lines at a time if other work shares it.
 
 ## Stage 3 Environment
 
