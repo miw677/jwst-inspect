@@ -9,11 +9,11 @@ DMG_PACK="${DMG_PACK:-/data/shared/assets/digital_twin/jwst_anomaly_scenes/versi
 DMG_WORK="${DMG_WORK:-/data/groups/autonomous/runs/damage-revisit-$USER}"
 # Group 1's damage-detection run of record (job 26085): paired telephoto renders and verdicts, the Stage 2 training data
 DMG_G1_RUN="${DMG_G1_RUN:-/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/tables}"
-DMG_G1_FRAMES="${DMG_G1_FRAMES:-/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d__frames/directory/pairs}"
+DMG_G1_FRAMES="${DMG_G1_FRAMES:-/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d__frames/directory}"   # pairs/ links into renders/, so mount the whole directory
 CNAV_WORK="$DMG_WORK"
 source "$DMG_HERE/../camera_nav/env.sh"
 export DMG_HERE DMG_CODE DMG_PACK DMG_WORK DMG_G1_RUN DMG_G1_FRAMES
-DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack,$DMG_G1_RUN:/g1/tables:ro,$DMG_G1_FRAMES:/g1/pairs:ro"
+DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack,$DMG_G1_RUN:/g1/tables:ro,$DMG_G1_FRAMES:/g1/frames:ro"
 
 dmg_check() {
   cnav_check || return 1
