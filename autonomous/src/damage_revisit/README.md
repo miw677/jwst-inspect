@@ -76,9 +76,11 @@ $DMG summary                    # one row per mission -> /work/summary.csv
 $DMG pairs                      # PPO vs S1 and vs S2 per start, gain and paired 95 % CI -> /work/pairs-{s,t}{1,2}.json
 ```
 
-`fit` uses the camera Stage 1 missions (`s1-*`). On the shared card a camera mission takes about 5.2 h (2.16 wall s per
-simulated s, 11.1 GB VRAM), so `dmg.sh fly` sends camera missions to the batch partition on 4 shards with the measured
-plan `../../sbatch/damage_revisit/plans/fly-camera.json` (`jwst-gpu-plan check` passes). Truth missions take about
+`fit` uses the camera Stage 1 missions (`s1-*`). A camera mission takes 20-50 min on a quiet card and up to about
+4 h when the card is shared (1.67 wall s per simulated s measured under load, 19.2 GB VRAM peak), so `dmg.sh fly`
+sends camera missions to the batch partition on 7 shards with the measured plan
+`../../sbatch/damage_revisit/plans/fly-camera.json` (`jwst-gpu-plan check` passes). The scheduler refuses a plan file
+older than 12 h: measure a mission again and rewrite the plan before a new batch. Truth missions take about
 6 min and PPO training about a minute per seed; they stay on the interactive partition. Stay within the member quota
 (20 shards, 24 submitted jobs): submit the queues a few lines at a time if other work shares it.
 

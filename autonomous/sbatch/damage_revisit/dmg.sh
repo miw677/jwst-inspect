@@ -4,7 +4,7 @@
 # /pack the fault pack, /root/dmg this package). Needs the camera-navigation runtime (sbatch/camera_nav/cnav.sh setup).
 #   dmg.sh stage1                       scene triangles, revisit sweep, target list, decoys   -> /work/stage1
 #   dmg.sh audit <run_dir>...           Stage 1 audit of flown missions (instruments, captures) -> /work/stage1/flights.json
-#   dmg.sh fly <name> <dmg.mission args...>   one mission into /work/missions/<name>; a camera mission (about 5 h on
+#   dmg.sh fly <name> <dmg.mission args...>   one mission into /work/missions/<name>; a camera mission (up to 4 h on
 #                                       the shared card) goes to the batch partition with the measured plan plans/fly-camera.json
 #   dmg.sh fly-queue <queue.txt>        one fly job per queue line (configs/queue-*.txt)
 #   dmg.sh fit [run_dir...]             travel model from flown revisit legs, start states, leg matrix -> /work/stage1
@@ -29,7 +29,7 @@ fly() {   # fly <name> <args...>: camera missions carry the measured GPU plan
   OPTS=()
   if [[ " ${*:2} " == *" --arm camera "* ]]; then
     plan=$(jwst-gpu-plan comment "$DMG_HERE/plans/fly-camera.json") || return 1
-    OPTS=(--partition=batch --time=07:00:00 --gres=shard:user:4 "--comment=$plan")
+    OPTS=(--partition=batch --time=07:00:00 --gres=shard:user:7 "--comment=$plan")
   fi
   submit fly.sbatch "$@"
 }
