@@ -1,7 +1,7 @@
 """Stage 3 revisit environment, scripted baselines and PPO training (plan M3).
 
-  python tools/train_revisit.py train <legs.npz> <travel.json> <out_dir> --seed 50 [--iters 400]
-  python tools/train_revisit.py eval  <legs.npz> <travel.json> <out.json> <policy.pt>... [--episodes 4000]
+  python tools/train_revisit.py train <legs.npz> <travel.json> <out_dir> --seed 50 [--iters 400] [--detector <cue_table.json> <looks.json> <targets.json> <decoys.json>]
+  python tools/train_revisit.py eval  <legs.npz> <travel.json> <out.json> <policy.pt>... [--episodes 4000] [--detector ...]
 
 Environment (one episode = the revisit window after the coverage mission):
   start: a coverage end position (flown); time left T ~ U(1200, 2400) s (about a 30-minute inspection window).
@@ -9,6 +9,9 @@ Environment (one episode = the revisit window after the coverage mission):
   cue: Stage 2 detector stand-in, equal-prior posterior of a Gaussian score with separation set by AUC ~ U(0.6, 0.95)
        per episode; tears carry the wide-LWIR survey flag (cue 0.97: resolved during coverage on every audited
        flight, plan M1). The policy never sees health, family or AUC.
+       With --detector the cue is instead the Stage 2 detector's: each candidate draws a coverage look (range bin and
+       LWIR flag) from the flown coverage missions (tools/looks.py) and a score from the detector's out-of-fold pool
+       for that site or healthy region and bin (tools/detector.py), exactly as dmg/detect.py does in a mission.
   step: fly to a candidate (travel model from flown legs: t = a + b * shell-route path), dwell and capture;
         a damaged target is confirmed with probability p_confirm (flown camera-arm rate), a decoy never is.
   constraint: a candidate is allowed only if its leg + 1.2 x its return leg fits in the time left (20 % reserve).
@@ -33,15 +36,32 @@ N_DECOY_EP = 15
 TEAR_CUE = 0.97
 
 
+def detector_pool(table_json, looks_json, targets_json, decoys_json, m=4096, seed=0):
+    """(n_candidates, m) cue samples per legs node (targets then decoys, legs.npz order), as dmg/detect.py draws them."""
+    from dmg import detect as D
+    table = json.loads(Path(table_json).read_text()); looks = json.loads(Path(looks_json).read_text())['per_key']
+    nodes = json.loads(Path(targets_json).read_text()) + json.loads(Path(decoys_json).read_text())
+    rng = np.random.default_rng(seed); out = np.zeros((len(nodes), m))
+    for j, c in enumerate(nodes):
+        L = looks[c['key']]; dmg = c['key'] in table['site']
+        region = c.get('region') or D.REGION.get(c.get('family'), 'sunshield')
+        for i, k in enumerate(rng.integers(0, len(L), m)):
+            b, lw = L[k]
+            pool = (table['site'][c['key']] if dmg else table['healthy'][region]).get(b) if b != 'unseen' else None
+            cue = float(rng.choice(pool)) if pool else D.UNSEEN_CUE
+            out[j, i] = max(cue, D.TEAR_LWIR_CUE) if lw else cue
+    return out
+
+
 class Env:
-    def __init__(self, legs, travel, split, rng):
+    def __init__(self, legs, travel, split, rng, cue_pool=None):
         z = np.load(legs); self.D = z['D']; self.nt = int(z['n_targets']); self.nn = self.D.shape[1]; self.home = self.nn - 1
         self.nd = self.nn - 1 - self.nt; starts = np.arange(self.nn, self.D.shape[0])
         cut_s = max(1, int(.6 * len(starts))); cut_d = int(.7 * self.nd)
         self.starts = starts[:cut_s] if split == 'train' else starts[cut_s:]
         self.decoys = np.arange(self.nt, self.nt + cut_d) if split == 'train' else np.arange(self.nt + cut_d, self.nt + self.nd)
         self.a, self.b, self.pc = travel['a'], travel['b'], travel['p_confirm']
-        self.tear = np.array(travel['tear_mask'], bool); self.rng = rng
+        self.tear = np.array(travel['tear_mask'], bool); self.rng = rng; self.cue_pool = cue_pool
 
     def reset(self, B, auc=None, T=None):
         r = self.rng; K = self.nt + N_DECOY_EP
@@ -53,6 +73,8 @@ class Env:
         zz = r.normal(size=(B, K)) + mu[:, None] * self.y
         self.cue = 1 / (1 + np.exp(-(mu[:, None] * zz - mu[:, None] ** 2 / 2)))
         self.cue[:, :self.nt][:, self.tear] = TEAR_CUE
+        if self.cue_pool is not None:
+            self.cue = self.cue_pool[self.nodes, r.integers(0, self.cue_pool.shape[1], self.nodes.shape)]
         self.t_left = r.uniform(1200, 2400, B) if T is None else np.full(B, float(T))
         self.visited = np.zeros((B, K), bool); self.done = np.zeros(B, bool); self.confirmed = np.zeros(B)
         return self.obs()
@@ -122,7 +144,8 @@ def run(env, policy, B, seed, auc=None, T=None, device='cpu'):
 def train(a):
     torch.manual_seed(a.seed); dev = 'cuda' if torch.cuda.is_available() else 'cpu'
     travel = json.loads(Path(a.travel).read_text())
-    env = Env(a.legs, travel, 'train', np.random.default_rng(a.seed))
+    pool = detector_pool(*a.detector, seed=a.seed) if a.detector else None
+    env = Env(a.legs, travel, 'train', np.random.default_rng(a.seed), pool)
     net = RevisitNet(a.hidden).to(dev); opt = torch.optim.Adam(net.parameters(), lr=a.lr)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True); log = []
     for it in range(a.iters):
@@ -161,19 +184,21 @@ def train(a):
                 loss = pl + .5 * ((v - RET[j]) ** 2).mean() - a.ent * dist.entropy().mean()
                 opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(net.parameters(), .5); opt.step()
         if it % 20 == 0 or it == a.iters - 1:
-            net.eval(); ev = run(Env(a.legs, travel, 'train', None), net, 2000, 10_000 + it, device=dev).mean(); net.train()
+            net.eval(); ev = run(Env(a.legs, travel, 'train', None, pool), net, 2000, 10_000 + it, device=dev).mean(); net.train()
             log.append(dict(it=it, train_return=float(env.confirmed.mean()), greedy_eval=float(ev)))
             print(json.dumps(log[-1]), flush=True)
     sd = {k: v.cpu() for k, v in net.state_dict().items()}
     blob = json.dumps({k: v.numpy().round(6).tolist() for k, v in sd.items()}).encode()
     ck = dict(state_dict=sd, hidden=a.hidden, travel=dict(a=travel['a'], b=travel['b'], dv_a=travel.get('dv_a', 0), dv_b=travel.get('dv_b', 0)),
-              seed=a.seed, args=vars(a), sha256=hashlib.sha256(blob).hexdigest(), log=log)
+              seed=a.seed, args=vars(a), sha256=hashlib.sha256(blob).hexdigest(), log=log, cue='detector' if a.detector else 'auc')
     torch.save(ck, out / f'policy-seed{a.seed}.pt'); print('saved', out / f'policy-seed{a.seed}.pt', ck['sha256'][:16])
 
 
 def evaluate(a):
     travel = json.loads(Path(a.travel).read_text()); res = {}
-    tr = Env(a.legs, travel, 'train', None)
+    pool_tr = detector_pool(*a.detector, seed=1) if a.detector else None
+    pool_te = detector_pool(*a.detector, seed=2) if a.detector else None
+    tr = Env(a.legs, travel, 'train', None, pool_tr)
     taus = [.2, .3, .4, .5, .6, .7, .8]
     tau_score = {t: run(tr, lambda e, t=t: act_nearest(e, t), 4000, 777).mean() for t in taus}
     tau = max(tau_score, key=tau_score.get)
@@ -181,9 +206,10 @@ def evaluate(a):
     for p in a.policies:
         ck = torch.load(p, map_location='cpu', weights_only=False); net = RevisitNet(ck['hidden']); net.load_state_dict(ck['state_dict']); net.eval()
         pols[f"PPO_seed{ck['seed']}"] = net
-    for cond in (dict(name='test_mixed'), dict(name='test_auc0.70', auc=.70), dict(name='test_auc0.85', auc=.85),
-                 dict(name='test_T1800_auc0.80', auc=.80, T=1800.)):
-        te = Env(a.legs, travel, 'test', None)
+    conds = ((dict(name='test_detector'), dict(name='test_T1800_detector', T=1800.)) if a.detector else
+             (dict(name='test_mixed'), dict(name='test_auc0.70', auc=.70), dict(name='test_auc0.85', auc=.85), dict(name='test_T1800_auc0.80', auc=.80, T=1800.)))
+    for cond in conds:
+        te = Env(a.legs, travel, 'test', None, pool_te)
         scores = {k: run(te, pol, a.episodes, 4242, cond.get('auc'), cond.get('T')) for k, pol in pols.items()}
         res[cond['name']] = {k: dict(mean=float(v.mean()), sd=float(v.std())) for k, v in scores.items()}
         ppo = [k for k in scores if k.startswith('PPO')]
@@ -206,7 +232,9 @@ if __name__ == '__main__':
     t.add_argument('--hidden', type=int, default=64); t.add_argument('--lr', type=float, default=3e-4); t.add_argument('--epochs', type=int, default=4)
     t.add_argument('--minibatch', type=int, default=4096); t.add_argument('--clip', type=float, default=.2); t.add_argument('--ent', type=float, default=.01)
     t.add_argument('--lam', type=float, default=.95)
+    t.add_argument('--detector', nargs=4, default=None, metavar=('CUE_TABLE', 'LOOKS', 'TARGETS', 'DECOYS'))
     e = sp.add_parser('eval'); e.add_argument('legs'); e.add_argument('travel'); e.add_argument('out'); e.add_argument('policies', nargs='*')
     e.add_argument('--episodes', type=int, default=4000)
+    e.add_argument('--detector', nargs=4, default=None, metavar=('CUE_TABLE', 'LOOKS', 'TARGETS', 'DECOYS'))
     a = ap.parse_args()
     train(a) if a.cmd == 'train' else evaluate(a)

@@ -7,15 +7,18 @@ DMG_HERE="${DMG_HERE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 DMG_CODE="${DMG_CODE:-$(cd "$DMG_HERE/../../src/damage_revisit" && pwd)}"
 DMG_PACK="${DMG_PACK:-/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3}"
 DMG_WORK="${DMG_WORK:-/data/groups/autonomous/runs/damage-revisit-$USER}"
+# Group 1's damage-detection run of record (job 26085): paired telephoto renders and verdicts, the Stage 2 training data
+DMG_G1_RUN="${DMG_G1_RUN:-/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/tables}"
+DMG_G1_FRAMES="${DMG_G1_FRAMES:-/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d__frames/directory/pairs}"
 CNAV_WORK="$DMG_WORK"
 source "$DMG_HERE/../camera_nav/env.sh"
-export DMG_HERE DMG_CODE DMG_PACK DMG_WORK
-DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack"
+export DMG_HERE DMG_CODE DMG_PACK DMG_WORK DMG_G1_RUN DMG_G1_FRAMES
+DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack,$DMG_G1_RUN:/g1/tables:ro,$DMG_G1_FRAMES:/g1/pairs:ro"
 
 dmg_check() {
   cnav_check || return 1
   [ -e "$DMG_PACK/labels/damage_labels.csv" ] || { echo "missing $DMG_PACK/labels/damage_labels.csv"; return 1; }
-  mkdir -p "$DMG_WORK/stage1" "$DMG_WORK/missions" "$DMG_WORK/policies" "$DMG_WORK/cues" "$DMG_WORK/logs"
+  mkdir -p "$DMG_WORK/stage1" "$DMG_WORK/missions" "$DMG_WORK/policies" "$DMG_WORK/cues" "$DMG_WORK/detector" "$DMG_WORK/logs"
 }
 
 # Run python inside the Isaac Sim container from /root/v3 with the mission code and this package on the path.

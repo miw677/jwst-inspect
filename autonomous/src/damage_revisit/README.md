@@ -2,7 +2,8 @@
 
 Group 3's part of the three-stage anomaly concept for the JWST inspector: known-target damage checks at flight
 poses (Stage 1) and a learned decision about which suspected sites to revisit before returning home (Stage 3).
-Stage 2, the detector, belongs to Group 2. A cue file stands in for it here (see "Stage 2 stand-in").
+Stage 2, the detector, is Group 2's area; until their model is wired in, this package carries its own Stage 2
+detector, trained on Group 1's paired damage renders (see "Stage 2 Detector").
 
 The coverage mission is the camera-navigation mission in `../camera_nav` (frozen iteration-2 coverage PPO,
 camera-only estimate, fail-soft supervisor). When the coverage policy dispatches RETURN, a revisit phase takes over
@@ -29,14 +30,16 @@ resolved by any capture or revisit) and delta-v split into coverage and revisit.
 ## Layout
 
 - `dmg/`: instruments and the observability rule, scene triangles and occlusion, the revisit phase, scripted
-  choosers, the Stage 3 policy network, and `dmg/mission.py` (the camera-navigation mission loop with the revisit
+  choosers, the Stage 3 policy network, the Stage 2 cue at RETURN (`dmg/detect.py`), and `dmg/mission.py` (the camera-navigation mission loop with the revisit
   phase).
 - `tools/`:
   - `audit.py`: triangles, revisit feasibility sweep, audit of flown missions;
   - `plan_targets.py`: one revisit pose per resolvable site;
   - `candidates.py`: healthy decoys and the leg matrix;
   - `fit_travel.py`: travel model from flown legs;
-  - `cues.py`: Stage 2 stand-in;
+  - `cues.py`: candidate files (targets + test decoys);
+  - `patches.py`, `detector.py`: Stage 2 detector data and training;
+  - `looks.py`: coverage looks per candidate over flown missions;
   - `train_revisit.py`: Stage 3 environment, PPO and evaluation;
   - `summarize.py`: mission table;
   - `pairs.py`: Stage 3 matched-pair gain.
@@ -63,8 +66,10 @@ wait for one step to finish before starting the next, or chain the steps with
 $DMG stage1                     # triangles, revisit sweep (60° cone), targets.json, 60 decoys -> /work/stage1
 $DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage1.txt     # 13 starts, camera (s1-*) and truth (t1-*)
 $DMG fit                        # travel model, p_confirm, start states, leg matrix -> /work/stage1
-$DMG cues 13 0.80               # cue files for the Stage 3 missions -> /work/cues
-for s in 50 51 52 53 54; do $DMG train $s; done                           # 5 PPO seeds -> /work/policies
+$DMG cues 13 0.80               # candidate files for the Stage 3 missions -> /work/cues
+$DMG detector                   # Stage 2 detector from Group 1's renders -> /work/detector/v1 (cue_table.json, metrics.json)
+$DMG looks                      # coverage looks of every candidate in the truth Stage 1 missions -> /work/detector/looks.json
+for s in 50 51 52 53 54; do $DMG train $s; done                           # 5 PPO seeds on detector cues -> /work/policies
 $DMG eval                       # seeds vs scripted baselines, held-out starts and decoys -> /work/policies/eval.json
 $DMG fly-queue autonomous/src/damage_revisit/configs/queue-stage3.txt     # 13 starts x S1, S2, PPO seed 50, both arms
 $DMG summary                    # one row per mission -> /work/summary.csv
@@ -99,18 +104,33 @@ Baselines:
 - S2: nearest with cue ≥ τ, τ tuned on the training split;
 - S3: best cue per metre.
 
-Starts and decoys are split 60/40 and 70/30 between training and evaluation. The test cue AUC is drawn per
-episode from U(0.6, 0.95), and evaluation also covers fixed AUCs and a short window.
+Starts and decoys are split 60/40 and 70/30 between training and evaluation. Cues come from the Stage 2 detector:
+each candidate draws a coverage look from the flown missions (`looks.json`) and a detector score for that look
+(below). Without `--detector` the environment falls back to a Gaussian cue with AUC ~ U(0.6, 0.95).
 
 The success measure is from the alignment (l.1908): ≥ 10 % more confirmed damage events than the matched scripted
 policy, with a paired 95 % CI above zero.
 
-## Stage 2 Stand-In
+## Stage 2 Detector
 
-Until Group 2's detector is wired in, each candidate carries a cue: the posterior of a Gaussian detection score
-with a stated AUC. Tears are visible in the wide LWIR and get a cue of 0.97. Swapping in the real detector means
-writing its per-site confidence into the same cue file (`tools/cues.py` format). The chooser and the scorer do not
-change.
+Group 1's damage-detection run of record (job 26085) rendered every fault-pack site through the inspector v3
+150 mm telephoto, damaged and healthy, at the 21.6 m site range and the 36-48 m survey range, under two lighting
+presets and five conditions, with damage masks and Group 1's verdict per frame (visible, below resolution,
+unresolved). `tools/patches.py` cuts 48 px patches from the linear HDR buffer at each site's projected centre (with
+pointing jitter) and from healthy structure elsewhere. `tools/detector.py` trains a small CNN on an exposure-free
+input: positives are damaged-frame patches Group 1 judged visible, negatives are healthy patches (the same pixel in
+the healthy frame and random structure). Damaged patches below resolution are neither, per the fault pack's guide;
+labels never come from difference images. Folds hold out whole sites, so each site's score comes from a model that
+never saw it; scores are Platt-calibrated. Out-of-fold AUC at 21.6 m: 0.985 for visible damage against healthy
+surface, 0.78 for any drawn damage, 0.76 for damaged against the same healthy pixel.
+
+In a mission (`dmg/detect.py`, at RETURN), each candidate's closest telephoto look during coverage (in frame, clear
+line of sight, incidence ≤ 60°) selects a range bin: site (≤ 30 m), survey (≤ 50 m) or unseen. The cue is a draw
+from the detector's out-of-fold scores for that site (a target) or for healthy structure of the same host region (a
+decoy); unseen candidates get 0.5, and a tear seen by the wide LWIR at ≤ 25 m gets 0.97. During coverage the
+telephoto sees only a few of the 15 targets within 30 m, so most cues stay uninformative and the learned chooser has
+to weigh a cue against travel time. Swapping in Group 2's detector means replacing the score pools in
+`cue_table.json` with its scores on the same looks; the chooser and the scorer do not change.
 
 ## Known Limits
 
@@ -120,4 +140,5 @@ change.
 - Only one FINAL start (final000) ships with the camera-navigation package. The workstation runs use the 12
   development starts plus final000. The held-out parts of Stage 3 are the decoys, the cue seeds and the start
   split.
-- The Stage 2 cue is a stand-in, not a detector result.
+- The Stage 2 detector is trained and scored on Group 1's renders at two fixed ranges (21.6 m and 36-48 m); a
+  mission look maps to the nearer range bin rather than being rendered at its own pose.

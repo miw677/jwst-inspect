@@ -56,6 +56,8 @@ def main(argv=None):
     ap.add_argument('--revisit-window-s', type=float, default=None, help='revisit time window from the revisit start (Stage 3: 1800)')
     ap.add_argument('--candidates', default=None, help='cue file (tools/cues.py): targets + decoys with cue scores; replaces --targets list')
     ap.add_argument('--revisit-at-s', type=float, default=None, help='debug/interleave: start revisits at this time even before RETURN')
+    ap.add_argument('--cue-table', default=None, help='Stage 2 detector cue table (tools/detector.py): cues come from the coverage looks at RETURN')
+    ap.add_argument('--cue-seed', type=int, default=0, help='detector-draw seed (combined with the start name)')
     args = ap.parse_args(argv)
     import torch
     torch.set_num_threads(4)
@@ -69,6 +71,7 @@ def main(argv=None):
     from control import shell_route
     from dmg.scene import Occluder, load_sites
     from dmg.revisit import RevisitPhase
+    from dmg import detect as D
     from dmg import choosers as C
     out = Path(args.out); out.mkdir(parents=True, exist_ok=False)
     start = L.load_start(args.start)
@@ -103,12 +106,14 @@ def main(argv=None):
         chooser = LearnedChooser(args.chooser.split(':', 1)[1])
     else:
         chooser = C.CHOOSERS[args.chooser]
-    rv = None if args.no_revisit else RevisitPhase(targets, chooser, load_sites(args.labels), Occluder(np.load(args.tris)['tris']),
+    tris = np.load(args.tris)['tris']
+    cue_table = None if args.cue_table is None else D.load_table(args.cue_table); coverage_poses = []; stage2 = None
+    rv = None if args.no_revisit else RevisitPhase(targets, chooser, load_sites(args.labels), Occluder(tris),
                                                    lambda *a: [tuple(float(v) for v in p) for p in shell_route(*a)], atlas.center,
                                                    plant.safe_radius, L.HOME, args.revisit_end_s, lambda r: emit('events', r),
                                                    window_s=args.revisit_window_s)
     meta = dict(arm=args.arm, start=start, argv=sys.argv, targets=args.targets, candidates=args.candidates, chooser=args.chooser,
-                revisit_end_s=args.revisit_end_s, revisit_window_s=args.revisit_window_s,
+                revisit_end_s=args.revisit_end_s, revisit_window_s=args.revisit_window_s, cue_table=args.cue_table, cue_seed=args.cue_seed,
                 no_revisit=args.no_revisit, nav=None if args.arm == 'truth' else dict(detector=args.nav_detector, detector_sha256=nav.nav_source.detector_sha,
                 floods=args.floods, guard_k=args.guard_k, hold_aim=args.hold_aim, nav_period_ticks=args.nav_period))
     (out/'config.json').write_text(json.dumps(L.plain(meta), indent=1))
@@ -135,6 +140,8 @@ def main(argv=None):
                 if after['hard_events']:
                     stop = 'hard_event:'+','.join(after['hard_events']); emit('events', dict(tick=tick, event=stop, body=st)); break
             now = tick/10
+            if cue_table is not None and tick % 10 == 0 and (rv is None or rv.started is None):
+                s_ = plant.state(); coverage_poses.append((np.asarray(s_['actual_position_m'], float), np.asarray(s_['actual_quaternion_wxyz'], float)))
             frame = None
             if args.arm == 'camera' and tick % args.nav_period == 0:
                 frame = dict(t_s=now, rgb=raster.nav(plant.state()), K=S.NAV_K)
@@ -158,6 +165,13 @@ def main(argv=None):
             in_revisit = rv is not None and (rv.started is not None or (nav.active is not None and nav.active['proposed_action_index'] == L.RETURN_ACTION)
                                              or (args.revisit_at_s is not None and now >= args.revisit_at_s))
             if in_revisit and mode == 'NOMINAL' and o['stop_reason'] is None and n is not None and n.valid and tick >= 100:
+                if rv.started is None and cue_table is not None:      # Stage 2: detector cues from the coverage looks
+                    geo = D.candidates_geometry(rv.targets, rv.sites, tris)
+                    best, lwir = D.looks(coverage_poses, geo, rv.occ)
+                    stage2 = D.draw(cue_table, geo, best, lwir, D.seed_for(args.start, args.cue_seed))
+                    for t, c in zip(rv.targets, stage2):
+                        t['cue'] = c['cue']
+                    emit('events', dict(t=now, event='stage2_cues', poses=len(coverage_poses), cues=stage2))
                 cg, fg, aim, ph = rv.step(now, n, plant.state(), sig)
                 o['selected_command'] = full_command(n, cg, fg, aim, body, phase='approach', active_action=0)
                 o['public_goal'] = dict(o['public_goal'], phase=ph, view_id=None, action_index=None)
@@ -216,7 +230,7 @@ def main(argv=None):
                   delta_v_mps=dict(dv), score=score,
                   revisit=dict(started_s=None if rv is None else rv.started, targets=len(targets), attempted=len(rres),
                                confirmed_targets=sorted(r['key'] for r in rres if r.get('outcome') == 'confirmed'),
-                               confirmed_any=confirmed, results=rres))
+                               confirmed_any=confirmed, results=rres, stage2_cues=stage2))
     (out/'score.json').write_text(json.dumps(L.plain(result), indent=1))
     for f in files.values(): f.close()
     print(json.dumps(L.plain({k: v for k, v in result.items() if k not in ('score', 'revisit')}), indent=1))

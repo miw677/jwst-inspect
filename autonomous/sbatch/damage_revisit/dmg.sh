@@ -8,8 +8,10 @@
 #                                       the shared card) goes to the batch partition with the measured plan plans/fly-camera.json
 #   dmg.sh fly-queue <queue.txt>        one fly job per queue line (configs/queue-*.txt)
 #   dmg.sh fit [run_dir...]             travel model from flown revisit legs, start states, leg matrix -> /work/stage1
-#   dmg.sh cues <n> <auc>               n cue files (Stage 2 stand-in) on test decoys -> /work/cues
-#   dmg.sh train <seed> [args...]       one PPO seed on the revisit environment -> /work/policies
+#   dmg.sh cues <n> <auc>               n candidate files (15 targets + 15 test decoys) -> /work/cues
+#   dmg.sh detector                     Stage 2 detector: patches from Group 1's renders, leave-sites-out CNN -> /work/detector/v1
+#   dmg.sh looks [run_dir...]           coverage looks per candidate from flown missions (default t1-*) -> /work/detector/looks.json
+#   dmg.sh train <seed> [args...]       one PPO seed on the revisit environment, detector cues -> /work/policies
 #   dmg.sh eval                         PPO seeds vs scripted baselines on held-out starts and decoys -> /work/policies/eval.json
 #   dmg.sh summary                      mission table (coverage, confirmed damage, delta-v, safety) -> /work/summary.csv
 #   dmg.sh pairs                        Stage 3 matched pairs, PPO vs S1 and vs S2, both arms -> /work/pairs-{s,t}{1,2}.json
@@ -43,10 +45,13 @@ case "$step" in
     done ;;
   fit)     submit fit.sbatch "$@" ;;
   cues)    submit cues.sbatch "$@" ;;
-  train)   submit py.sbatch tools/train_revisit.py train /work/stage1/legs.npz /work/stage1/travel.json /work/policies --seed "$@" ;;
-  eval)    submit py.sbatch tools/train_revisit.py eval /work/stage1/legs.npz /work/stage1/travel.json /work/policies/eval.json $(cd "$DMG_WORK/policies" && ls policy-seed*.pt | sed 's#^#/work/policies/#') ;;
+  detector) submit detector.sbatch ;;
+  looks)   runs=("$@"); [ ${#runs[@]} -gt 0 ] || mapfile -t runs < <(cd "$DMG_WORK" && ls -d missions/t1-* | sed "s#^#/work/#")
+           submit py.sbatch tools/looks.py /pack/labels/damage_labels.csv /work/stage1/tris.npz /work/stage1/targets.json /work/stage1/decoys.json /work/detector/looks.json "${runs[@]}" ;;
+  train)   submit py.sbatch tools/train_revisit.py train /work/stage1/legs.npz /work/stage1/travel.json /work/policies --seed "$@" --detector /work/detector/v1/cue_table.json /work/detector/looks.json /work/stage1/targets.json /work/stage1/decoys.json ;;
+  eval)    submit py.sbatch tools/train_revisit.py eval /work/stage1/legs.npz /work/stage1/travel.json /work/policies/eval.json $(cd "$DMG_WORK/policies" && ls policy-seed*.pt | sed 's#^#/work/policies/#') --detector /work/detector/v1/cue_table.json /work/detector/looks.json /work/stage1/targets.json /work/stage1/decoys.json ;;
   summary) submit py.sbatch tools/summarize.py /work/missions /work/summary.csv ;;
   pairs)   for arm in s t; do for a in s1 s2; do
              submit py.sbatch tools/pairs.py /work/missions /work/pairs-$arm${a#s}.json --a ${arm}3-$a --b ${arm}3-ppo; done; done ;;
-  *) sed -n '2,16p' "$0"; exit 1 ;;
+  *) sed -n '2,18p' "$0"; exit 1 ;;
 esac
