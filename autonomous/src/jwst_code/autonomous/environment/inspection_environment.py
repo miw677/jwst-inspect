@@ -14,8 +14,9 @@ import torch
 
 from autonomous.environment.definitions import (
     ACTION_SIZE, HOVER_SUPERSEDING_COMMANDS, MANEUVER_EVENT_PREFIXES, MANEUVER_NAMES, MAX_EPISODE_STEPS,
-    OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY, OBS_POSITION, OBS_QUATERNION, PHASE_NAMES, FreeFlyerConfig, Maneuver,
-    MissionEvaluation, MissionPhase, MissionProgress, TargetRelativeState, TerminationCode, build_telemetry,
+    OBS_ABORT_REQUESTED, OBS_LINEAR_VELOCITY, OBS_POSITION, OBS_QUATERNION, PHASE_NAMES, SAFETY_FILTER_STEP_FIELDS,
+    FreeFlyerConfig, Maneuver, MissionEvaluation, MissionPhase, MissionProgress, TargetRelativeState, TerminationCode,
+    build_telemetry,
 )
 from autonomous.environment.flight_math import (
     applied_action_effort, compute_camera_pointing, direction_to_target, fibonacci_sphere,
@@ -212,6 +213,21 @@ class InspectionEnvironment:
         if runtime_config is not None:
             self.mission_cfg = runtime_config
             self.planner.cfg = runtime_config
+
+        # Runtime assurance: with the filter on, every command passes the control-barrier-function filter before
+        # it enters the actuator queue. Off by default; nothing is constructed then. An engine adapter may supply
+        # control_state_reader() for the state at the control step; prepare_action(state=...) takes precedence.
+        self.control_state_reader = None
+        self.safety_filter = None
+        if self.mission_cfg.safety_filter != "off":
+            from types import SimpleNamespace
+            from autonomous.environment.safety_filter import RuntimeAssuranceFilter
+            external = None
+            if self.mission_cfg.relative_motion_model != "none":
+                def external(position, velocity):
+                    return self.relative_motion_acceleration(
+                        SimpleNamespace(position_m=position, linear_velocity_mps=velocity))
+            self.safety_filter = RuntimeAssuranceFilter(self.mission_cfg, external_acceleration=external)
 
     # ====================================================================================================
     # EPISODE RESET
@@ -934,16 +950,27 @@ class InspectionEnvironment:
     # ACTUATOR PROCESSING
     # ====================================================================================================
     def prepare_action(
-        self, actions: torch.Tensor, quaternion_xyzw: torch.Tensor | None = None,
+        self, actions: torch.Tensor, quaternion_xyzw: torch.Tensor | None = None, *,
+        state: TargetRelativeState | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Clamp and delay normalized actions (N, 6), then return world-frame force in N and torque in N*m.
 
         The queue has latency_steps + 1 entries. After shifting in this command, its oldest entry is applied.
-        This method prepares the wrench; the engine bridge applies it and advances physics.
+        This method prepares the wrench; the engine bridge applies it and advances physics. With the safety filter
+        on, state (the inspector's kinematics at this control step) is required, and the filter's admissible command
+        replaces the clamped one before it enters the queue; the commands already queued are the filter's prediction
+        horizon.
         """
         if not torch.isfinite(actions).all():
             raise ValueError("Actuator commands must be finite")
         self._commanded_actions = actions.clone().clamp(-1.0, 1.0)
+        if self.safety_filter is not None:
+            if state is None and self.control_state_reader is not None:
+                state = self.control_state_reader()
+            if state is None:
+                raise ValueError("The safety filter needs the inspector state at the control step")
+            self._commanded_actions = self.safety_filter.filter(
+                self._commanded_actions, state, self._action_buffer[1:])
         self._action_buffer[:-1] = self._action_buffer[1:].clone()
         self._action_buffer[-1] = self._commanded_actions
         self._applied_actions = self._action_buffer[0].clone()
@@ -1586,7 +1613,22 @@ class InspectionEnvironment:
             **self._close_up_telemetry(),
             "hover_superseded_event": self._hover_superseded_event.clone(),
             "hover_superseded_command": self._hover_superseded_command.clone(),
+            **self._safety_filter_telemetry(),
         }
+
+    def _safety_filter_telemetry(self) -> dict[str, torch.Tensor]:
+        """This step's filter record for telemetry.jsonl; empty while the filter is off, so default records keep
+        their fields. Before the first filtered command every row reads inactive with no barrier values."""
+        if self.safety_filter is None:
+            return {}
+        last = self.safety_filter.last
+        if last is None:
+            zeros = torch.zeros(self.num_envs, device=self.device)
+            return {name: (zeros.bool() if name == "safety_filter_active" else
+                           zeros.long() if name == "safety_filter_constraints" else
+                           torch.full_like(zeros, float("nan")) if name.endswith("_barrier") else zeros.clone())
+                    for name in SAFETY_FILTER_STEP_FIELDS}
+        return {name: value.clone() for name, value in last.items()}
 
     def _update_coverage_cycles(
         self, radial_direction: torch.Tensor, cycle_completed: torch.Tensor,

@@ -107,6 +107,8 @@ SMOKES = (
     ), compare_with_baseline=False),
     # C.4 close-up: scheduled at step 900, holds, then retreats to the outer orbit; zero events throughout.
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
+    # Runtime-assurance filter on the gate flight: it must never need to act, so the flight is the gate flight.
+    Flight("smoke-safety-filter", "jwst", 50, extra_args=("--safety-filter", "cbf"), compare_with_baseline=False),
 )
 
 # What each smoke must show in its recorded output (manifest mission fields and files).
@@ -123,6 +125,8 @@ SMOKE_EXPECTATIONS = {
     # The close-up holds with the Hover maneuver and retreats with the Abort maneuver: both must have completed once.
     "smoke-close-up": {"mission": {"close_up_trigger_step": 900}, "episode": {"hover_completed_count": 1, "abort_completed_count": 1},
                        "abort_success": True},
+    # The nominal Scripted flight stays inside every barrier, so the filter records the flight and changes nothing.
+    "smoke-safety-filter": {"mission": {"safety_filter": "cbf"}, "interventions": {"intervention_steps": 0}},
 }
 
 

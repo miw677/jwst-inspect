@@ -354,6 +354,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Target-relative direction of the designated surface point (default: line of sight).")
     parser.add_argument("--close-up-hold-steps", type=int, default=None, metavar="STEPS",
                         help="Settled steps to hold at the close-up point before retreating (default 50).")
+    parser.add_argument("--safety-filter", choices=("off", "cbf"), default=None,
+                        help="Runtime assurance: 'cbf' passes every command through the control-barrier-function "
+                             "filter (keep-out, range, speed, spin); 'off' (default) leaves commands untouched.")
     parser.add_argument(
         "--published-thrusters", action=argparse.BooleanOptionalAction, default=False,
         help="Group 1 only: fly the published cold-gas valves (minimum impulse, saturation, valve delay, "

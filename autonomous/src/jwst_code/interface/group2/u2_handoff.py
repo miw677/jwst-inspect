@@ -168,7 +168,7 @@ def simulate(*, seed: int, max_steps: int, fault: dict | None) -> dict:
             add_event(k, "fault_onset", f"fault_id={fault['fault_id']};channel={fault['affected_channel']}")
 
         action = controller.act(**held_inputs)
-        force_n, torque_nm = core.prepare_action(action)
+        force_n, torque_nm = core.prepare_action(action, state=state)
         state = body.advance(state, force_n, torque_nm)
         reward, terminated, time_out = core.step(state, torch.tensor([k + 1]), step_id=k)
         row = build_telemetry_row(core.get_last_telemetry(), backend=FIXTURE_KIND)

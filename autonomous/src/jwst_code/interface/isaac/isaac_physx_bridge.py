@@ -159,6 +159,8 @@ class IsaacInspectionEnv(DirectRLEnv):
             for visual_center, mission_origin in zip(self._visual_target_center_offset_m, self._mission_origin_offset_m)
         ]
         self.task = self._create_task(visual_target_relative_m)
+        # With the safety filter on, the core reads the inspector's state at each control step through this reader.
+        self.task.control_state_reader = self._read_inspector_state
 
         # Buffers are (environment, rigid body, XYZ), expressed in world axes and physical N / N*m units.
         self._body_ids = self._inspector.find_bodies(".*")[0]

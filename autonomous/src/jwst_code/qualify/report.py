@@ -14,7 +14,8 @@ from qualify.slurm import run_command
 STATUS_SCHEMA = "g3-qualification-status-v1"
 TEAM_ROOT = Path("/data/groups/autonomous/runs/qualify")
 TEAM_GROUP = "jwst-autonomous"
-SMALL_FILES = ("status.json", "gate.json", "episodes.csv", "manifest.json", "propellant_ledger.csv", "drift.json",
+SMALL_FILES = ("status.json", "gate.json", "episodes.csv", "manifest.json", "propellant_ledger.csv", "safety_filter.csv",
+               "drift.json",
                "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz", "capture.json")
 
 

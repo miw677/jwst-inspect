@@ -92,7 +92,7 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                 action = learning.before_action(inputs, action, active, scheduler.total_steps,
                                                 polar_cap=task.attitude_polar_cap)
             action = torch.where(active[:, None], action, 0.)
-            forces, torques = task.prepare_action(action)
+            forces, torques = task.prepare_action(action, state=state)
             forces, torques = forces * active[:, None], torques * active[:, None]
             next_state, contact = physics_step(forces, torques)
             # Completed rows retain their final observed state; other rows never inherit their resets or clocks.

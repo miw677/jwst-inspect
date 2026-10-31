@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+import math
 from typing import Any
 
 import numpy as np
@@ -99,6 +100,34 @@ VIEWPOINT_EVENT_FIELDS = (
 # the index in HOVER_SUPERSEDING_COMMANDS plus one; 0 means no replacement on that step.
 HOVER_SUPERSEDING_COMMANDS = ("continue_inspection", "abort")
 SUPERSEDED_STEP_FIELDS = ("hover_superseded_event", "hover_superseded_command")
+
+# Runtime assurance: the control-barrier-function filter between every policy and the actuators.
+SAFETY_FILTER_MODES = ("off", "cbf")
+# Bit per constraint in the recorded constraint mask; "backup" marks a command no admissible projection existed for.
+SAFETY_FILTER_CONSTRAINT_BITS = {"keepout": 1, "keepin": 2, "speed": 4, "spin": 8, "backup": 16}
+# Per-step fields in telemetry.jsonl while the filter is on; telemetry.csv keeps its published columns.
+SAFETY_FILTER_STEP_FIELDS = (
+    "safety_filter_active", "safety_filter_constraints", "safety_filter_correction",
+    "safety_filter_keepout_barrier", "safety_filter_keepin_barrier", "safety_filter_speed_barrier",
+    "safety_filter_spin_barrier",
+)
+
+
+def validate_safety_filter_settings(mode, margin_m, speed_fraction, spin_fraction, gain_per_s, braking_fraction):
+    """Reject safety-filter settings the barrier math cannot honour (shared by the mission and run configuration)."""
+    if mode not in SAFETY_FILTER_MODES:
+        raise ValueError(f"safety_filter must be one of {SAFETY_FILTER_MODES}")
+    values = (margin_m, speed_fraction, spin_fraction, gain_per_s, braking_fraction)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+        raise ValueError("safety_filter settings must be finite numbers")
+    if not 0 <= margin_m <= 5:
+        raise ValueError("safety_filter margin_m must be between 0 and 5 m")
+    if not 0 < speed_fraction <= 1 or not 0 < spin_fraction <= 1:
+        raise ValueError("safety_filter speed_fraction and spin_fraction must be in (0, 1]")
+    if not 0 < gain_per_s <= 10:
+        raise ValueError("safety_filter gain_per_s must be in (0, 10]")
+    if not 0 < braking_fraction <= 1:
+        raise ValueError("safety_filter braking_fraction must be in (0, 1]")
 
 
 class TerminationCode(IntEnum):
@@ -268,6 +297,18 @@ class FreeFlyerConfig:
     close_up_fuel_margin: float = 2.0
     close_up_min_speed_mps: float = 0.01
 
+    # Runtime assurance. "cbf" passes every command (Scripted, BC, PPO, manual) through a
+    # control-barrier-function filter that keeps the predicted state outside keep-out + margin, inside max range -
+    # margin, below speed_fraction x the speed limit and spin_fraction x the spin limit, assuming braking_fraction of
+    # the thrust; gain_per_s is the barrier decay rate. "off" leaves commands untouched. The spin cap and the gain are
+    # set so that recorded compliant flights (component inspection slews to 94% of the spin limit) are never changed.
+    safety_filter: str = "off"
+    safety_filter_margin_m: float = 0.5
+    safety_filter_speed_fraction: float = 0.95
+    safety_filter_spin_fraction: float = 0.98
+    safety_filter_gain_per_s: float = 5.0
+    safety_filter_braking_fraction: float = 0.8
+
     # Component planning is opt-in. Legacy observation/action shapes and Total NBV remain unchanged.
     inspection_mode: str = "total_nbv"
     region_history_enabled: bool = False
@@ -374,6 +415,9 @@ class FreeFlyerConfig:
             raise ValueError("close_up_fuel_margin must be finite and at least 1")
         if not np.isfinite(self.close_up_min_speed_mps) or self.close_up_min_speed_mps <= 0:
             raise ValueError("close_up_min_speed_mps must be finite and positive")
+        validate_safety_filter_settings(
+            self.safety_filter, self.safety_filter_margin_m, self.safety_filter_speed_fraction,
+            self.safety_filter_spin_fraction, self.safety_filter_gain_per_s, self.safety_filter_braking_fraction)
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:

@@ -33,6 +33,7 @@ from autonomous.evaluation.metrics import (
     is_nominal_inspection_step, wilcoxon_signed_rank,
 )
 from autonomous.evaluation.recorder import atomic_json, read_json
+from autonomous.evaluation.safety_interventions import INTERVENTIONS_FILE, read_interventions
 
 
 REPORT_SCHEMA_VERSION = "jwst-run-report-v1"  # later fields are additions; every v1 field keeps its meaning
@@ -142,6 +143,7 @@ class LoadedRun:
     telemetry: dict[int, dict[str, Any]]
     sources: dict[str, str] = field(default_factory=dict)
     training_env: dict[str, Any] | None = None
+    interventions: dict[int, int] = field(default_factory=dict)  # episode -> safety-filter intervention steps
 
     @property
     def label(self) -> str:
@@ -277,12 +279,17 @@ def load_run(spec: RunSpec, settings: ReportSettings | None = None) -> LoadedRun
         sources["telemetry.csv"] = _sha256(telemetry_path)
     if (metrics_dir / "manifest.json").is_file():
         sources["manifest.json"] = _sha256(metrics_dir / "manifest.json")
+    interventions = {}
+    if (metrics_dir / INTERVENTIONS_FILE).is_file():
+        interventions = {int(row["episode_id"]): int(row["intervention_steps"])
+                         for row in read_interventions(metrics_dir / INTERVENTIONS_FILE)}
+        sources[INTERVENTIONS_FILE] = _sha256(metrics_dir / INTERVENTIONS_FILE)
 
     return LoadedRun(
         spec=spec, run_id=str(manifest.get("run_id") or metrics_dir.parent.name), metrics_dir=metrics_dir,
         mission=mission, mission_source=mission_source, episodes=complete,
         partial_excluded=len(rows) - len(complete), telemetry=telemetry, sources=sources,
-        training_env=runtime.get("training_env"),
+        training_env=runtime.get("training_env"), interventions=interventions,
     )
 
 
@@ -400,6 +407,10 @@ def summarize_run(run: LoadedRun, settings: ReportSettings) -> RunReport:
     """Score every completed episode and aggregate the run; the verdict flags the worst safety outcome."""
     rows = [score_episode(e, run.mission, settings, run.telemetry.get(int(e["episode_id"])))
             for e in run.episodes]
+    for row in rows:
+        # Steps whose command the safety filter changed; empty when the run flew without the filter.
+        row["safety_filter_intervention_steps"] = (run.interventions.get(row["episode_id"], math.nan)
+                                                   if run.interventions else math.nan)
     n = len(rows)
     count = lambda key: sum(bool(row[key]) for row in rows)
     total = lambda key: float(np.nansum(_column(rows, key)))
@@ -460,6 +471,10 @@ def summarize_run(run: LoadedRun, settings: ReportSettings) -> RunReport:
         "max_standoff_closing_speed_mps": _nanmax(_column(rows, "max_standoff_closing_speed_mps")),
         "failed_episodes": count("failed"),
         "safety_failure_episodes": count("safety_failure"),
+        "safety_filter": "on" if run.interventions else "off",
+        "safety_filter_intervention_steps": int(sum(run.interventions.values())) if run.interventions else math.nan,
+        "safety_filter_episodes": sum(steps > 0 for steps in run.interventions.values()) if run.interventions
+        else math.nan,
         "failure_mode_counts": mode_counts(rows),
         **training_relation(run),
     }
@@ -591,6 +606,7 @@ GAP_METRICS = (
     ("near_speed_limit_steps", "Steps near speed limit", "steps", False),
     ("standoff_closing_speed_mps", "Closing speed at standoff", "m/s", False),
     ("abort_failed_count", "Unfinished aborts", "count", False),
+    ("safety_filter_intervention_steps", "Safety-filter intervention steps", "steps", False),
 )
 ZERO_TOLERANCE = frozenset({"keepout_violation_steps"})
 # Hypothesis H1: degradation in at least one safety-relevant or coverage metric. These are the metrics the paired
@@ -1084,6 +1100,9 @@ def render_markdown(reports: list[RunReport], gaps: list[dict], settings: Report
                                  f"{_fmt(s['standoff_mae_iqm_m'], 3, 'm')}"],
             ["Closing speed at standoff", f"mean {_fmt_ci(s['standoff_closing_speed_mps'], 3, 'm/s')}, max "
                                           f"{_fmt(s['max_standoff_closing_speed_mps'], 3, 'm/s')} (needs telemetry)"],
+            ["Safety filter", (f"on: {s['safety_filter_intervention_steps']} intervention step(s) in "
+                               f"{s['safety_filter_episodes']} episode(s); violations above are measured on the "
+                               "physical state either way") if s["safety_filter"] == "on" else "off"],
             ["Failure modes", f"{s['failed_episodes']} failed episode(s), {s['safety_failure_episodes']} with a safety "
                               "mode: " + (", ".join(f"{MODE_LABELS[k]} ×{v}" for k, v in
                                                     s["failure_mode_counts"].items() if v and k != "none") or "none")],

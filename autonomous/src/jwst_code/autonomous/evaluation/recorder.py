@@ -31,6 +31,10 @@ from autonomous.environment.segment_nbv_planner import REGION_SAMPLE_COLUMNS, SE
 from autonomous.evaluation.propellant_ledger import (
     LEDGER_FILE, LEDGER_STEP_FIELDS, EpisodeLedger, ledger_manifest, read_ledger, write_ledger,
 )
+from autonomous.environment.definitions import SAFETY_FILTER_STEP_FIELDS
+from autonomous.evaluation.safety_interventions import (
+    INTERVENTIONS_FILE, EpisodeInterventions, interventions_manifest, read_interventions, write_interventions,
+)
 
 
 # =============================================================================
@@ -193,6 +197,7 @@ def build_telemetry_row(telemetry: dict[str, Any], *, backend: str, index: int =
         "abort_id", "return_trigger_event", *MANEUVER_EVENT_FIELDS, "maneuver_reward", "hover_position_error_m",
         *LEDGER_STEP_FIELDS, *RESERVE_STEP_FIELDS,
         *CLOSE_UP_STEP_FIELDS, *VIEWPOINT_STEP_FIELDS, *VIEWPOINT_EVENT_FIELDS, *SUPERSEDED_STEP_FIELDS,
+        *SAFETY_FILTER_STEP_FIELDS,
     ):
         if key in telemetry:
             row[key] = _extract_env_value(telemetry[key], index)
@@ -513,6 +518,18 @@ def merge_episode_recordings(sources, output, *, run_id=None, allow_variable_bud
                             for row in read_ledger(source / LEDGER_FILE) if row['episode_id'] in remap]
     if ledger_rows:
         write_ledger(output / LEDGER_FILE, ledger_rows)
+    intervention_rows, number = [], 0
+    for source, status in zip(sources, statuses, strict=True):
+        remap = {}
+        for summary in status.get('summaries', []):
+            number += 1
+            remap[str(int(summary['episode_id']))] = number
+        if (source / INTERVENTIONS_FILE).is_file():
+            intervention_rows += [{**row, 'episode_id': remap[row['episode_id']]}
+                                  for row in read_interventions(source / INTERVENTIONS_FILE)
+                                  if row['episode_id'] in remap]
+    if intervention_rows:
+        write_interventions(output / INTERVENTIONS_FILE, intervention_rows)
     complete = all(status.get('state') == 'completed' for status in statuses)
     state = 'completed' if complete else 'stopped'
     manifest = {**first, 'run_id': run_id or output.parent.name, 'parallel_sources': list(map(str, sources)),
@@ -617,6 +634,7 @@ class FlightRunRecorder:
         self.inspection_histories = {}
         self.episode_metrics = None
         self.ledger = EpisodeLedger(cfg)
+        self.interventions = EpisodeInterventions(cfg)
         self.closed = False
         self.last_flush = time.monotonic()
 
@@ -772,6 +790,7 @@ class FlightRunRecorder:
         # Metrics selects eligible camera errors; SQLite retains them for the episode's exact P95.
         pointing_error = self.episode_metrics.append(row)
         self.ledger.observe(row)
+        self.interventions.observe(row)
         row["manual_assisted"] = self.episode_metrics.values["manual_assisted"]
         row["manual_steps"] = self.episode_metrics.values["manual_steps"]
         row["automatic_steps"] = self.episode_metrics.values["automatic_steps"]
@@ -831,6 +850,7 @@ class FlightRunRecorder:
         self.telemetry_csv.truncate()
         self.episode_metrics.set_outcome(outcome, self.latest["termination_reason"])
         self.ledger.end_episode(partial=partial)
+        self.interventions.end_episode(partial=partial)
         summary = self.episode_metrics.summary(pointing_p95=self._compute_pointing_p95(episode_id))
         self.summaries.append(summary)
         self.episode_metrics = None
@@ -876,6 +896,11 @@ class FlightRunRecorder:
                   if ledger_path.is_file() else [])
         if ledger:
             write_ledger(output / LEDGER_FILE, ledger)
+        interventions_path = self.root / INTERVENTIONS_FILE
+        interventions = ([row for row in read_interventions(interventions_path) if int(row["episode_id"]) == episode]
+                         if interventions_path.is_file() else [])
+        if interventions:
+            write_interventions(output / INTERVENTIONS_FILE, interventions)
         metadata = {**self.metadata, "arguments": {**self.metadata["arguments"], "episodes": 1},
                     "episode_source": {"metrics": str(self.root), "episode_id": episode},
                     "telemetry_path": str(output / "telemetry.csv"),
@@ -914,6 +939,7 @@ class FlightRunRecorder:
         self._write_episode_metrics(summaries)
         self._write_inspection_tasks(summaries)
         self.ledger.write(self.root)
+        self.interventions.write(self.root)
 
         atomic_json(self.root / "status.json", {
             "run_id": self.run_id,
@@ -965,6 +991,9 @@ class FlightRunRecorder:
             "propellant_ledger": {**ledger_manifest(self.cfg), "path": str(self.root / LEDGER_FILE)},
             **self.paths,
         }
+        safety_filter = interventions_manifest(self.cfg)
+        if safety_filter is not None:
+            metadata["safety_filter"] = {**safety_filter, "path": str(self.root / INTERVENTIONS_FILE)}
         project = Path(__file__).resolve().parents[2]
         sources = [
             path for package in ("autonomous", "interface", "launchers") for path in (project / package).rglob("*.py")

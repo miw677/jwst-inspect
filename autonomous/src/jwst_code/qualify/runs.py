@@ -76,6 +76,7 @@ class RunReading:
     source_table_entries: int = 0
     hashes: dict[str, str] = field(default_factory=dict)
     ledger: dict[str, Any] | None = None
+    interventions: dict[str, Any] | None = None   # last row of safety_filter.csv, when the filter flew
     drift: dict[str, Any] | None = None
     gate_sections: dict[str, Any] = field(default_factory=dict)
     inspection_tasks: list[dict[str, Any]] = field(default_factory=list)
@@ -151,6 +152,14 @@ def read_run(directory: Path) -> RunReading:
             reading.ledger = ledger_rows[-1] if ledger_rows else {}
         except OSError:
             reading.ledger = None
+    interventions_path = directory / "safety_filter.csv"
+    if interventions_path.is_file():
+        try:
+            with interventions_path.open(newline="", encoding="utf-8") as handle:
+                intervention_rows = list(csv.DictReader(handle))
+            reading.interventions = intervention_rows[-1] if intervention_rows else {}
+        except OSError:
+            reading.interventions = None
     reading.drift = _read_json(directory / "drift.json")
     return reading
 
@@ -289,6 +298,13 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
         used = _as_float((reading.ledger or {}).get("propellant_used_kg"))
         if not (used > 0):
             reasons.append("propellant ledger shows no propellant used")
+    if "interventions" in expectation:
+        if not reading.interventions:
+            reasons.append("safety_filter.csv missing or empty (the filter did not record the flight)")
+        else:
+            for key, value in expectation["interventions"].items():
+                if _as_float(reading.interventions.get(key)) != float(value):
+                    reasons.append(f"safety_filter.csv {key} = {reading.interventions.get(key)!r}, expected {value!r}")
     for key, value in expectation.get("episode", {}).items():
         if _as_float(reading.episode.get(key)) != float(value):
             reasons.append(f"episodes.csv {key} = {reading.episode.get(key)!r}, expected {value!r}")

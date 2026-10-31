@@ -12,7 +12,9 @@ import math
 import os
 from pathlib import Path
 
-from autonomous.environment.definitions import MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig
+from autonomous.environment.definitions import (
+    MANEUVER_NAMES, FreeFlyerConfig, RewardWeights, ScriptedControllerConfig, validate_safety_filter_settings,
+)
 from autonomous.environment.flight_math import compute_torque_and_braking
 from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS, SegmentTask
 from autonomous.environment.parameter_settings import (
@@ -173,6 +175,7 @@ def validate_config(raw, *, check_files=False):
 
     _validate_run_settings(config)
     _validate_close_up(config)
+    _validate_safety_filter(config)
     _validate_parameter_sections(config, legacy=legacy)
     if not legacy:
         # Recompute after supplied values pass validation, even when their derived fields are stale.
@@ -273,7 +276,8 @@ def mission_config(base, config):
     if regional:
         region_values["segment_regions"] = tuple(region_values["segment_regions"])
     return replace(
-        base, **parameters, **close_up_settings(config), continuous_inspection=config["continuous"],
+        base, **parameters, **close_up_settings(config), **safety_filter_settings(config),
+        continuous_inspection=config["continuous"],
         survey_mode=config["survey_mode"], inspection_target=config["inspection_target"],
         inspection_mode=config["inspection_mode"], region_history_enabled=config["region_history_enabled"], **region_values,
         coverage_target=0.95,
@@ -296,6 +300,22 @@ def close_up_settings(config):
         "close_up_min_speed_mps": float(section.get("min_speed_mps", 0.01)),
         "close_up_direction_xyz": None if direction is None else tuple(float(v) for v in direction),
     }
+
+
+# Run-config keys of the `safety_filter` section and the mission fields they set.
+SAFETY_FILTER_FIELDS = {
+    "mode": "safety_filter", "margin_m": "safety_filter_margin_m", "speed_fraction": "safety_filter_speed_fraction",
+    "spin_fraction": "safety_filter_spin_fraction", "gain_per_s": "safety_filter_gain_per_s",
+    "braking_fraction": "safety_filter_braking_fraction",
+}
+
+
+def safety_filter_settings(config):
+    """Return the mission fields of the validated `safety_filter` section; empty when it is absent."""
+    section = config.get("safety_filter")
+    if section is None:
+        return {}
+    return {field: section[key] for key, field in SAFETY_FILTER_FIELDS.items()}
 
 
 def _close_up_from_args(args, config):
@@ -433,6 +453,8 @@ def apply_to_args(args, *, raw_config=None, scene_overrides=None):
         if value is not None:
             config["reward"][name] = value
     _close_up_from_args(args, config)
+    if getattr(args, "safety_filter", None) is not None:
+        config["safety_filter"]["mode"] = args.safety_filter
     for edit in getattr(args, "config_edits", []):
         field, separator, encoded = edit.partition("=")
         if not separator:
@@ -559,6 +581,8 @@ def _build_default_config(*, legacy, scene="group1"):
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
         "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
                      "fuel_margin": 2.0, "min_speed_mps": 0.01},
+        # Runtime-assurance filter between every policy and the actuators: mode "off" or "cbf".
+        "safety_filter": {key: mission[field] for key, field in SAFETY_FILTER_FIELDS.items()},
         "mission": {key: mission[key] for key in MISSION_RANGES},
         "reward": asdict(RewardWeights()),
         "capture": {
@@ -760,6 +784,18 @@ def _validate_close_up(config):
                 or not any(direction)):
             raise ValueError("close_up.direction_xyz must be null or three finite numbers, not all zero")
         section["direction_xyz"] = [float(v) for v in direction]
+
+
+def _validate_safety_filter(config):
+    """Check the `safety_filter` section's keys and ranges with the mission's own rule."""
+    section = config["safety_filter"]
+    if not isinstance(section, dict) or set(section) != set(SAFETY_FILTER_FIELDS):
+        raise ValueError(f"safety_filter must be an object with exactly {sorted(SAFETY_FILTER_FIELDS)}")
+    for key in SAFETY_FILTER_FIELDS:
+        if key != "mode" and type(section[key]) is int:
+            section[key] = float(section[key])
+    validate_safety_filter_settings(section["mode"], section["margin_m"], section["speed_fraction"],
+                                    section["spin_fraction"], section["gain_per_s"], section["braking_fraction"])
 
 
 def _validate_parameter_sections(config, *, legacy):
