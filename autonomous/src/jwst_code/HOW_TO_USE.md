@@ -1541,6 +1541,53 @@ Outputs land in `/data/scratch/<you>/jwst_output/test/<UTC time>_qualify_<head>_
 The verdict is GREEN, RED or INCOMPLETE (exit code 0, 1, 2). Open a merge request only with a green run of its
 head, and link the published folder. Details and the baseline rule: `qualify/README.md`.
 
+### 2.11 Runtime-assurance safety filter (off by default)
+
+`--safety-filter cbf` (or the `safety_filter` section of the run configuration, `--set 'safety_filter={...}'`) passes
+every command, from Scripted, BC, PPO or manual control, through a control-barrier-function check before it reaches the
+actuators. Each command is judged on the state predicted for the moment it acts: the commands already queued by
+actuation latency are the prediction horizon, and Clohessy-Wiltshire forces are included when they are on. Four
+barriers are checked:
+
+- keep-out plus `margin_m`, as a braking barrier: the inspector can always stop with `braking_fraction` of its thrust;
+- maximum range minus `margin_m`, the same kind of barrier;
+- speed below `speed_fraction` of the speed limit;
+- spin below `spin_fraction` of the spin limit, with the real inertia tensor.
+
+A command inside every barrier passes unchanged, bit for bit. Otherwise the closest admissible command replaces it, and
+when none exists a full-authority brake does. The approach corridor is a mission-phase rule, not a barrier, and is
+measured as before.
+
+```bash
+python -m launchers.run_autonomous --safety-filter cbf ...                      # defaults below
+python -m launchers.run_autonomous --set 'safety_filter={"mode": "cbf", "margin_m": 0.5, "speed_fraction": 0.95, "spin_fraction": 0.98, "gain_per_s": 5.0, "braking_fraction": 0.8}' ...
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `mode` | `off` | `off` builds nothing and changes nothing; `cbf` turns the filter on |
+| `margin_m` | 0.5 | Clearance kept inside the keep-out and maximum-range boundaries |
+| `speed_fraction` | 0.95 | Fraction of the speed limit the speed barrier holds |
+| `spin_fraction` | 0.98 | Fraction of the spin limit the spin barrier holds |
+| `gain_per_s` | 5.0 | Barrier decay rate: how close to a boundary a command may bring the state per second |
+| `braking_fraction` | 0.8 | Share of the thrust the braking barriers may count on |
+
+The spin cap and gain were chosen so that recorded compliant flights are never changed: component inspection slews to
+94% of the spin limit, and the first defaults (0.95, 1/s) would have slowed those slews.
+
+**What is recorded:**
+
+- Safety statistics are still measured on the physical state at every step, whatever the filter did.
+- The filter's own actions are recorded per step in `telemetry.jsonl` (`safety_filter_*` fields).
+- Per episode they go to `safety_filter.csv` beside `episodes.csv`: intervention steps, interventions, steps per
+  constraint, the largest and mean correction, and the smallest barrier values.
+- `manifest.json` gains a `safety_filter` section.
+- `telemetry.csv` and `episodes.csv` keep their columns.
+- With the filter off there is no file, no section and no field.
+
+The run report (§2.9) counts intervention steps per episode and their R2P gap. The qualification smoke
+`smoke-safety-filter` flies the gate flight with the filter on, and it must record zero interventions.
+
 ## Independent coverage and trajectory checks
 
 Run this in a Linux/Bash shell from the intended package directory using the project's Python environment.
