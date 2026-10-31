@@ -210,7 +210,8 @@ for the separate format and native runtime results.
 `python -m launchers.run_qualify --level 3` runs the team's acceptance recipe on this checkout (the test suite,
 the unified CLI driven as a member would, the nine gate flights compared with the recorded baseline hashes in
 `qualify/baseline.json`, one smoke per optional capability or alternative configuration, and the capture smoke that
-flies the Group 2 image path once) and writes `latest.json` and a summary; the small files are published to
+flies the Group 2 image path once under an output root of its own, so a running learning job does not block it) and
+writes `latest.json` and a summary; the small files are published to
 `/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder. `--campaign <name>` measures one
 capability at the gate's scale and `--u2-export <scene>` assembles a trajectory dataset for Group 2.
 See `qualify/README.md` and HOW_TO_USE.md section 2.10.
@@ -511,6 +512,7 @@ jwst_code/
 │  ├─ run_gpu.sh                            # Internal CPU/GPU resource worker environment
 │  ├─ run_dashboard.sh                      # Start/reuse/stop the workstation CPU API job
 │  ├─ run_webrtc.sh                         # Launch a standalone streamed flight in a Slurm allocation
+│  ├─ eintr_shim.c                          # Preloaded into the stream worker: restart epoll waits the GPU share governor interrupts
 │  └─ run_batch.sbatch                      # Launch a headless Slurm flight
 ├─ output/                                  # Default local results; workstation launchers select other roots
 ├─ tests/                                   # Tests organized by source folder/module, plus integration checks

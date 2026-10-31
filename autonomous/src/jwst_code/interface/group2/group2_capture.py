@@ -53,6 +53,161 @@ PNG_CHECK_MODES = ("crc", "decode")
 
 
 # ========================================================================================================
+# PROCESS MEMORY AT EACH CAPTURE PHASE
+# ========================================================================================================
+def process_memory_mb() -> dict[str, float]:
+    """This process's resident set and its cgroup's charged memory in MiB; keys are omitted where a file is unreadable.
+
+    ``rss`` comes from ``/proc/self/statm``. ``cgroup`` is ``memory.current`` of the process's cgroup (the figure Slurm's
+    limit and the kernel's OOM killer act on; it includes page cache and shared memory), with its ``anon``, ``file`` and
+    ``shmem`` parts from ``memory.stat``. Three capture flights on 2026-10-29 were killed at the worker's 32 GiB limit
+    within one 30-second accounting sample after sitting near 7 GiB, so the flight record and the worker log carry
+    these values at every phase of a pair (``note_memory``).
+    """
+    values: dict[str, float] = {}
+    mib = float(2**20)
+    try:
+        with open("/proc/self/statm", encoding="ascii") as stream:
+            values["rss"] = round(int(stream.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / mib, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        with open("/proc/self/cgroup", encoding="ascii") as stream:
+            group = next(line.split(":", 2)[2].strip() for line in stream if line.startswith("0::"))
+        base = Path("/sys/fs/cgroup") / group.lstrip("/")
+        values["cgroup"] = round(int((base / "memory.current").read_text(encoding="ascii")) / mib, 1)
+        stat = dict(line.split(" ", 1) for line in (base / "memory.stat").read_text(encoding="ascii").splitlines() if " " in line)
+        for key in ("anon", "file", "shmem"):
+            if key in stat:
+                values["cgroup_" + key] = round(int(stat[key]) / mib, 1)
+    except (OSError, ValueError, StopIteration):
+        pass
+    return values
+
+
+def start_memory_watchdog(output: Path, *, jump_mb: float = 1024.0, interval_s: float = 0.5, limit: int = 8):
+    """Diagnostic: report where the worker is when its memory jumps (``JWST_CAPTURE_MEMORY_WATCHDOG=1``).
+
+    A daemon thread samples the resident set every ``interval_s``; when it grew by ``jump_mb`` or more since the previous
+    sample, it appends the time, the two readings, every thread's Python stack (``faulthandler``) and, when the
+    interpreter traces allocations (``PYTHONTRACEMALLOC``), the six largest Python allocation sites to
+    ``output/memory_watchdog.txt``; it stops after ``limit`` reports. Written for the 2026-10-29 kills, where one
+    anonymous mapping grew from 0.15 to 25 GiB in twenty seconds on the main thread.
+    """
+    import faulthandler
+    import threading
+    import tracemalloc
+
+    path = Path(output) / "memory_watchdog.txt"
+
+    def largest_anonymous_mapping():
+        """(start, end, resident bytes) of the anonymous private mapping with the most resident memory, from smaps."""
+        best = None
+        start = end = None
+        anonymous = False
+        with open("/proc/self/smaps", encoding="ascii", errors="replace") as maps:
+            for line in maps:
+                if "-" in line.split(" ", 1)[0] and not line.startswith(("Rss:", "Size:")):
+                    fields = line.split()
+                    anonymous = len(fields) == 5  # named mappings carry a sixth field
+                    start, end = (int(part, 16) for part in fields[0].split("-"))
+                elif line.startswith("Rss:") and anonymous and start is not None:
+                    resident = int(line.split()[1]) * 1024
+                    if best is None or resident > best[2]:
+                        best = (start, end, resident)
+        return best
+
+    def describe(chunk: bytes) -> str:
+        """Rough content classification of a memory sample."""
+        if not chunk:
+            return "unreadable"
+        zeros = chunk.count(0) / len(chunk)
+        printable = sum(32 <= byte < 127 or byte in (9, 10, 13) for byte in chunk) / len(chunk)
+        marks = []
+        if zeros > 0.9:
+            marks.append("mostly zero")
+        if printable > 0.85:
+            marks.append("text: " + chunk[:120].decode("ascii", errors="replace").replace("\n", "\\n"))
+        if b"\x00\x00\x00\x01" in chunk or b"\x00\x00\x01" in chunk[:64]:
+            marks.append("video start codes")
+        if chunk[:4] == b"\x89PNG" or chunk[:2] == b"\xff\xd8":
+            marks.append("image file header")
+        return f"zero {zeros:.2f} printable {printable:.2f} head {chunk[:32].hex()}" + (" | " + "; ".join(marks) if marks else "")
+
+    def region_report(stream):
+        """Append the largest anonymous mapping, four content samples and glibc's heap statistics."""
+        region = largest_anonymous_mapping()
+        if region is None:
+            stream.write("largest resident anonymous mapping: none\n")
+            return
+        start, end, resident = region
+        size = end - start
+        stream.write(f"largest resident anonymous mapping: {start:#x}-{end:#x} size {size / 2**20:.0f} MiB "
+                     f"resident {resident / 2**20:.0f} MiB\n")
+        try:
+            with open("/proc/self/mem", "rb", buffering=0) as memory:
+                spots = [("start", 0), ("start+64K", 65536), ("start+1M", 2**20), ("quarter", size // 4),
+                         ("half", size // 2), ("3/4", 3 * size // 4), ("res-1M", max(0, resident - 2**20)),
+                         ("res-4K", max(0, resident - 4096))]
+                for name, offset in spots:
+                    memory.seek(start + offset)
+                    chunk = memory.read(4096)
+                    ascii_view = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk[:96])
+                    stream.write(f"  sample {name:9} {describe(chunk)} | ascii {ascii_view}\n")
+        except OSError as exc:
+            stream.write(f"  samples unreadable: {exc}\n")
+        try:
+            import ctypes
+            import tempfile
+            libc = ctypes.CDLL("libc.so.6")
+            libc.fdopen.restype = ctypes.c_void_p
+            libc.fdopen.argtypes = [ctypes.c_int, ctypes.c_char_p]
+            libc.malloc_info.argtypes = [ctypes.c_int, ctypes.c_void_p]
+            libc.fflush.argtypes = [ctypes.c_void_p]
+            with tempfile.TemporaryFile("w+b") as handle:
+                cfile = libc.fdopen(handle.fileno(), b"w")
+                libc.malloc_info(0, cfile)
+                libc.fflush(cfile)
+                handle.seek(0)
+                text = handle.read().decode("ascii", errors="replace")
+            totals = [line.strip() for line in text.splitlines() if "<total " in line or "<system " in line]
+            stream.write("  glibc malloc_info totals: " + " ".join(totals[-6:]) + "\n")
+        except Exception as exc:  # diagnostic only; never let it fail the capture
+            stream.write(f"  glibc malloc_info unavailable: {exc}\n")
+
+    def run():
+        last = process_memory_mb().get("rss", 0.0)
+        reports = 0
+        while reports < limit:
+            time.sleep(interval_s)
+            now = process_memory_mb().get("rss", 0.0)
+            if now - last >= jump_mb:
+                reports += 1
+                with path.open("a", encoding="utf-8") as stream:
+                    stream.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} rss {last:.0f} -> {now:.0f} MiB "
+                                 f"(report {reports})\n")
+                    region_report(stream)
+                    stream.flush()
+                    faulthandler.dump_traceback(stream, all_threads=True)
+                    if tracemalloc.is_tracing():
+                        for stat in tracemalloc.take_snapshot().statistics("traceback")[:6]:
+                            stream.write(f"--- {stat.size / 2**20:.1f} MiB in {stat.count} blocks\n")
+                            stream.write("\n".join(stat.traceback.format()) + "\n")
+            last = now
+
+    threading.Thread(target=run, name="capture-memory-watchdog", daemon=True).start()
+
+
+def note_memory(frame_id, phase: str, into: dict) -> dict[str, float]:
+    """Store the process memory under ``phase`` in ``into`` and print it flushed, so a killed worker's log ends on it."""
+    values = process_memory_mb()
+    into[phase] = values
+    print(f"capture memory: frame {frame_id} {phase} " + " ".join(f"{key}={value}" for key, value in values.items()) + " MiB",
+          flush=True)
+    return values
+
+
+# ========================================================================================================
 # CAPTURE LIFECYCLE: INITIALIZE, BEGIN, CAPTURE, LINK TRANSITION, END AND CLOSE
 # ========================================================================================================
 class Group2Capture:
@@ -95,6 +250,8 @@ class Group2Capture:
         self.scene = scene_metadata
         self.output = Path(out_dir).expanduser().resolve() / f"capture_{uuid.uuid4().hex[:12]}"
         self.output.mkdir(parents=True, exist_ok=False)
+        if os.environ.get("JWST_CAPTURE_MEMORY_WATCHDOG"):
+            start_memory_watchdog(self.output)
         self.next_frame_id = 0
         self.source_flight_id = str(source_flight_id) if source_flight_id else ""
 
@@ -274,7 +431,9 @@ class Group2Capture:
         storage = self.manual_storage if manual else self.storage
         if storage is None:
             raise RuntimeError("Automatic capture is disabled")
+        memory: dict = {}
         try:
+            note_memory(frame_id, "pair_begin", memory)
             with self._freeze_physics() as paused:
                 with hide_flight_guides(self.viewport.stage):
                     self._prepare_sensor_frame(record, true_state, paused.physical_snapshot["pose"][0], storage=storage)
@@ -288,6 +447,8 @@ class Group2Capture:
 
             # Exiting the Isaac guard proves frozen physics and restores the overview before publication.
             record["freeze_check"] = "passed"
+            note_memory(frame_id, "guard_released", memory)
+            record["process_memory_mb"] = self._memory_marks(memory)
             gt_files = {}
             if getattr(self, "semantic_gt", False):
                 gt_files = {key: Path(self.factory.output_dir) / filename for key, filename in GT_FIELDS.items()}
@@ -313,11 +474,19 @@ class Group2Capture:
             return record
         except Exception as exc:
             record.setdefault("freeze_check", "failed_or_incomplete")
-            record.update(capture_status="failed", error=str(exc))
+            record.update(capture_status="failed", error=str(exc), process_memory_mb=self._memory_marks(memory))
             (self.output / f"failed_{frame_id:04d}.json").write_text(
                 json.dumps(record, indent=2, allow_nan=False), encoding="utf-8",
             )
             raise
+
+    def _memory_marks(self, outer: dict) -> dict:
+        """The pair's memory marks in capture order: before the freeze, each renderer phase, after the guard."""
+        inner = getattr(self.factory, "last_memory_mb", None) or {}
+        marks = {key: value for key, value in outer.items() if key == "pair_begin"}
+        marks.update(inner)
+        marks.update((key, value) for key, value in outer.items() if key != "pair_begin")
+        return marks
 
     def _build_frame_record(self, *, frame_id: int, episode: int, seed: int, step: int, dt_s: float, true_state):
         """Build the pre-render record with capture identity and an isolated single-Inspector truth snapshot."""
@@ -538,21 +707,32 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             """
             self.last_render_s = {}
             self.last_capture_evidence = {}
+            self.last_memory_mb = {}
+            self._memory_frame_id = frame_id
             for label, mode, name, spp in (
                 ("realtime", self.realtime_renderer, f"rgb_rt_{frame_id:04d}", None),
                 ("pathtraced", self.pathtraced_renderer, f"rgb_pt_{frame_id:04d}", self.pathtracing_spp),
             ):
                 started = time.perf_counter()
                 self.last_wait_evidence = None
+                self._note_memory(f"{label}_begin")
                 yield from self._capture_renderer_steps(camera_path, mode, name, spp)
+                self._note_memory(f"{label}_png")
                 if label == "realtime" and getattr(self, "seg_annotator", None) is not None:
                     data = self.seg_annotator.get_data()
                     pixels, mapping = self.canonicalize_semantic_mask(data["data"], data["info"]["idToLabels"])
                     semantic = write_component_gt(self.output_dir, pixels, mapping, frame_id=frame_id,
                                                   resolution=(self.width, self.height))
                     self.last_semantic_metadata = {key: value for key, value in semantic.items() if key != "files"}
+                    self._note_memory("semantic_gt")
                 self.last_render_s[label] = time.perf_counter() - started
                 self.last_capture_evidence[label] = self.last_wait_evidence
+
+        def _note_memory(self, phase):
+            """Record the process memory for the pair in flight under ``phase`` (see ``note_memory``)."""
+            if not hasattr(self, "last_memory_mb"):
+                self.last_memory_mb = {}
+            note_memory(getattr(self, "_memory_frame_id", None), phase, self.last_memory_mb)
 
         def _capture_renderer_steps(self, camera_path, renderer_mode, output_name, path_trace_spp=None):
             """Apply one renderer's parameters, wait for its actual camera view and save a complete PNG.
@@ -592,6 +772,8 @@ def build_viewport_factory_class(base, *, viewport, capture_to_file, validate_vi
             self._validate_render_product(camera_path)
             if validate_view is not None:
                 validate_view(viewport)
+            self._note_memory(("realtime" if renderer_mode == getattr(self, "realtime_renderer", None) else "pathtraced")
+                              + "_rendered")
             path = Path(self.output_dir) / f"{output_name}.png"
             report = {}
             written = yield from _write_viewport_png_steps(

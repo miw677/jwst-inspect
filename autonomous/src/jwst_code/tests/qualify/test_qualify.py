@@ -1345,6 +1345,11 @@ def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(
     # The CLI runs as from a login shell: the driver's own Slurm allocation must not be offered to it.
     assert site.cli_environment is not None and not any(key.startswith("SLURM_") for key in site.cli_environment)
     assert capture.cli_environment({"SLURM_JOB_ID": "7", "SLURM_JOB_PARTITION": "interactive", "PATH": "/bin"}) == {"PATH": "/bin"}
+    # The CLI looks for an active learning job under its output root; the smoke gives it a root of its own, so the member's
+    # training elsewhere cannot turn the smoke incomplete (jobs 28142 and 28144, 2026-10-28). Other root variables are dropped.
+    assert site.cli_environment["JWST_OUTPUT_ROOT"] == str(tmp_path / "run1" / "cli_root")
+    assert capture.cli_environment({"JWST_DASHBOARD_ROOT": "/d", "JWST_LEARNING_HISTORY_ROOTS": "/h", "PATH": "/bin"},
+                                   output_root=Path("/r")) == {"PATH": "/bin", "JWST_OUTPUT_ROOT": "/r"}
     # A failed check in a shipped validator is red; an archive manifest that grows with every pair is red; a flight that never
     # started is incomplete.
     site.validator_failures = 2
