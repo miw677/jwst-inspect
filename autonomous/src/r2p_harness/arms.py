@@ -318,7 +318,7 @@ def archived_steps(max_steps: int, capture_every: int, save_mode: int, save_inte
 
 
 def expected_frame_pairs(plan: dict) -> int:
-    """We count the frame pairs one arm of PLAN must archive, from its settings and the save intervals the plan recorded from the base."""
+    """We count the frame pairs one arm of PLAN archives at most, from its settings and the save intervals the plan recorded from the base: the planned maximum, which an arm stopped at its coverage target undercuts and verify_arm counts from its flown steps."""
     settings = plan["settings"]
     block = plan_base(plan, ("save_intervals",))
     steps = archived_steps(int(settings["max_steps"]), int(settings["capture_every"]), int(settings["save_mode"]), block["save_intervals"])
@@ -706,7 +706,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
 
 
 def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None, gate=None) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions, its resolved config to the planned DIMENSIONS of the plan base block when given and a gated arm's gate record and ledgers to the plan's GATE block, and return the verdict with every reason, path, count and condition."""
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions, its resolved config to the planned DIMENSIONS of the plan base block when given and a gated arm's gate record and ledgers to the plan's GATE block, counting rows and frame pairs from each episode's flown steps when the DIMENSIONS pin stop_on_coverage_target on, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
@@ -759,6 +759,15 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
     if episode_rows is not None:
         counts["episode_rows"] = len(episode_rows)
         conditions["episode_termination"] = _episode_termination(episode_header, episode_rows, reasons)
+    # a plan that stops at the coverage target expects each episode's own flown steps; with the stop off the counts stay the planned budget and no stop column is read
+    flown = None
+    if base.stop_on_target(dimensions):
+        flown = _stop_flown_steps(episode_header, episode_rows, max_steps, reasons)
+        episode_ids = range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + episodes)
+        expected_rows = sum(flown.get(episode, max_steps) for episode in episode_ids)
+        expected_pairs = sum(len(archived_steps(flown.get(episode, max_steps), capture_every, save_mode, intervals)) for episode in episode_ids)
+        counts.update({"expected_rows": expected_rows, "expected_frame_pairs": expected_pairs, "flown_steps": {str(episode): steps for episode, steps in sorted(flown.items())}})
+        print(f"verify_arm stop_on_coverage_target run_id={run_id} flown_steps={counts['flown_steps']} expected_rows={expected_rows} expected_frame_pairs={expected_pairs} planned_max_steps={max_steps}", flush=True)
     if status is None:
         reasons.append(f"status.json missing or unreadable under {paths['out_dir']} (found {outputs['found'].get('status')})")
     else:
@@ -769,7 +778,8 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
             reasons.append(f"status state detected {counts['status_state']!r} expected {COMPLETED_STATE!r} (error={base.status_field(status, 'error')!r})")
         if counts["saved_rows"] != expected_rows:
             ended = conditions["episode_termination"]
-            reasons.append(f"saved_rows detected {counts['saved_rows']} expected {expected_rows} (episodes {episodes} x max_steps {max_steps}); episode termination detected {ended if ended is not None else 'unreadable'}")
+            basis = f"episodes {episodes} x max_steps {max_steps}" if flown is None else f"the flown steps {counts['flown_steps']} of {episodes} episodes under {base.STOP_DIMENSION_KEY}, each at most max_steps {max_steps}"
+            reasons.append(f"saved_rows detected {counts['saved_rows']} expected {expected_rows} ({basis}); episode termination detected {ended if ended is not None else 'unreadable'}")
     if outputs["episodes"] is None:
         reasons.append(f"episodes table missing under {paths['out_dir']} (found {outputs['found'].get('episodes')})")
     elif episode_rows is None:
@@ -793,10 +803,12 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         counts["telemetry_rows"] = None if telemetry_rows is None else len(telemetry_rows)
         if telemetry_header is None:
             reasons.append(f"telemetry table has no header row: {outputs['telemetry']}")
+        elif flown is not None:
+            _check_flown_telemetry(telemetry_header, telemetry_rows, flown, episodes, max_steps, reasons)
     control = _control_ownership(manifest, telemetry_header, telemetry_rows, reasons)
     gate_record = None
     if gate is not None:
-        gate_record = perception_gate.verify_arm_gate(manifest, outputs, gate, root.name, settings, reasons)
+        gate_record = perception_gate.verify_arm_gate(manifest, outputs, gate, root.name, settings, reasons, flown=flown)
     image_root = outputs["image_root"]
     step_dirs: list[Path] = []
     if image_root is None:
@@ -805,7 +817,8 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         step_dirs = base.archived_step_dirs(image_root)
         counts["frame_pairs"] = len(step_dirs)
         if len(step_dirs) != expected_pairs:
-            reasons.append(f"frame pairs detected {len(step_dirs)} expected {expected_pairs} (episodes {episodes} x archived steps {len(archived)} at capture_every {capture_every} save_mode {save_mode})")
+            basis = f"episodes {episodes} x archived steps {len(archived)}" if flown is None else f"the archived steps below each episode's flown steps {counts['flown_steps']} under {base.STOP_DIMENSION_KEY}"
+            reasons.append(f"frame pairs detected {len(step_dirs)} expected {expected_pairs} ({basis} at capture_every {capture_every} save_mode {save_mode})")
         checked = 0
         for step_dir in tqdm(step_dirs, desc=f"verify {run_id} frames", unit="pair"):
             label = f"{step_dir.parent.name}/{step_dir.name}"
@@ -1301,6 +1314,46 @@ def _episode_termination(header, rows, reasons: list):
         reasons.append(f"episodes table roles unresolved: {exc}")
         return None
     return [{role: row.get(column) for role, column in roles.items()} for row in rows]
+
+
+def _stop_flown_steps(header, rows, max_steps: int, reasons: list) -> dict[int, int]:
+    """We read each episode's flown steps under stop_on_coverage_target from the episodes table's stop columns through base.flown_steps, adding a named reason for every problem and an empty map, so every episode is held to max_steps, when the table or its columns are unreadable."""
+    if header is None or rows is None:
+        # the missing or headerless table is already a reason
+        return {}
+    try:
+        roles = base.resolve_roles(header, base.STOP_EPISODE_ROLES)
+    except ValueError as exc:
+        reasons.append(f"episodes table stop columns unresolved under {base.STOP_DIMENSION_KEY}: {exc}")
+        return {}
+    flown, problems = base.flown_steps([{role: row.get(column) for role, column in roles.items()} for row in rows], max_steps, True)
+    reasons.extend(f"{base.STOP_DIMENSION_KEY}: {problem}" for problem in problems)
+    return flown
+
+
+def _check_flown_telemetry(header, rows, flown: dict, episodes: int, max_steps: int, reasons: list) -> None:
+    """We hold the telemetry of a plan that stops at the coverage target to one row per flown step of each episode, the last at the episode's flown step, adding a named reason for each episode that departs."""
+    try:
+        keys = base.resolve_roles(header, {role: base.TELEMETRY_ROLES[role] for role in ("episode_id", "step")})
+    except ValueError as exc:
+        reasons.append(f"telemetry key columns unresolved under {base.STOP_DIMENSION_KEY}: {exc}")
+        return
+    by_episode: dict[int, list[int]] = {}
+    for row in rows or []:
+        try:
+            by_episode.setdefault(int(row[keys["episode_id"]]), []).append(int(row[keys["step"]]))
+        except (TypeError, ValueError):
+            reasons.append(f"telemetry row episode_id {row.get(keys['episode_id'])!r} step {row.get(keys['step'])!r} is not an integer pair under {base.STOP_DIMENSION_KEY}")
+            return
+    expected = range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + episodes)
+    for episode in expected:
+        steps = by_episode.get(episode, [])
+        target = flown.get(episode, max_steps)
+        if len(steps) != target or not steps or steps[-1] != target:
+            reasons.append(f"telemetry episode {episode} rows detected {len(steps)} ending at step {steps[-1] if steps else None}, expected {target} rows ending at step {target}, its flown steps under {base.STOP_DIMENSION_KEY}")
+    extra = sorted(set(by_episode) - set(expected))
+    if extra:
+        reasons.append(f"telemetry rows name episodes {extra} outside the planned {list(expected)}")
 
 
 def _read_table(path: Path, keep=None):

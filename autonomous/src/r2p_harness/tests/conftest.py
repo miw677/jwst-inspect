@@ -51,6 +51,8 @@ V13_INTERRUPT_ATTEMPTS = {
     "workers2": Path(os.environ.get("R2P_TEST_V13_INTERRUPT2_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T071109Z_61027c01"),
     "workers1": Path(os.environ.get("R2P_TEST_V13_INTERRUPT1_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_probe_v13/r2p_20261026T071111Z_e4ea1717"),
 }
+# a collected ungated attempt flown with R2P_CONFIG_SET='stop_on_coverage_target=true' (design item 3, version 1.5), absent until one is flown and named here
+STOP_ATTEMPT = os.environ.get("R2P_TEST_STOP_ATTEMPT", "")
 # the Group 2 Factory files each base pins by hash, as (identity record name, path under the Factory root, capture pin attribute)
 FACTORY_PINNED_FILES = (
     (identity.RECORD_FACTORY_REPLICATOR, identity.FACTORY_REPLICATOR, identity.FACTORY_PIN),
@@ -235,3 +237,11 @@ def probe_arm_roots() -> dict:
             pytest.skip(f"real artifact absent or ambiguous: {len(found)} {V11_PROBE_ARM} arm roots under {V11_PROBE_ROOT / route}")
         roots[route] = found[0]
     return roots
+
+
+@pytest.fixture(scope="session")
+def stop_attempt() -> Path:
+    """We point at the collected attempt R2P_TEST_STOP_ATTEMPT names, flown with stop_on_coverage_target on, skipping by name until one is flown, since its arms are the only evidence an accepted stop arm may come from."""
+    if not STOP_ATTEMPT:
+        pytest.skip("R2P_TEST_STOP_ATTEMPT is unset: no collected attempt flown with R2P_CONFIG_SET='stop_on_coverage_target=true' is named")
+    return _require(Path(STOP_ATTEMPT) / "exports" / "pair_manifest.csv").parents[1]

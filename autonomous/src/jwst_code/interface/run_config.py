@@ -176,6 +176,7 @@ def validate_config(raw, *, check_files=False):
 
     _validate_run_settings(config)
     _validate_close_up(config)
+    _validate_stop_on_target(config)
     _validate_parameter_sections(config, legacy=legacy)
     if not legacy:
         # Recompute after supplied values pass validation, even when their derived fields are stale.
@@ -283,7 +284,14 @@ def mission_config(base, config):
         episode_length_steps=config["episode_length_steps"],
         reward_weights=RewardWeights(**config["reward"]),
         maneuver_cruise_speed_mps=cruise_speed,
+        stop_on_coverage_target=config["stop_on_coverage_target"],
     )
+
+
+def refuse_stop_on_target(config, use):
+    """Refuse a configuration that stops on the coverage target where ``use`` (a learning path) needs full flights."""
+    if config.get("stop_on_coverage_target"):
+        raise ValueError(f"stop_on_coverage_target is a flight option; {use} flies the full step budget")
 
 
 def close_up_settings(config):
@@ -398,7 +406,7 @@ def apply_to_args(args, *, raw_config=None, scene_overrides=None):
     # These parser values stay None until explicitly supplied, so defaults cannot erase a saved run.
     for field, argument in (("episodes", "episodes"), ("seed", "seed"),
                             ("episode_length_steps", "max_steps"), ("continuous", "continuous"),
-                            ("u2_handoff", "u2_handoff")):
+                            ("u2_handoff", "u2_handoff"), ("stop_on_coverage_target", "stop_on_coverage_target")):
         value = getattr(args, argument, None)
         if value is not None:
             config[field] = value
@@ -559,6 +567,8 @@ def _build_default_config(*, legacy, scene="group1"):
         "segment_coverage_target": .95,
         "solar_dynamics": False,
         "u2_handoff": False,
+        # End the flight at the step the whole-target mission succeeds instead of flying the full budget (off).
+        "stop_on_coverage_target": False,
         # C.4 close-up: trigger_step -1 disables the schedule; radius 0 = midway; direction null = line of sight.
         "close_up": {"trigger_step": -1, "radius_m": 0.0, "direction_xyz": None, "hold_steps": 50,
                      "fuel_margin": 2.0, "min_speed_mps": 0.01},
@@ -694,7 +704,7 @@ def _validate_run_settings(config):
     get_policy(config["controller"])
     for name, minimum, maximum in RUN_INTEGER_RANGES:
         config[name] = _validate_number(config[name], minimum, maximum, name, integer=True)
-    for name in ("continuous", "stream", "u2_handoff", "region_history_enabled"):
+    for name in ("continuous", "stream", "u2_handoff", "region_history_enabled", "stop_on_coverage_target"):
         if type(config[name]) is not bool:
             raise ValueError(f"{name} must be boolean")
     if config["inspection_target"] in ("mirror", "sunshield"):
@@ -765,6 +775,19 @@ def _validate_close_up(config):
                 or not any(direction)):
             raise ValueError("close_up.direction_xyz must be null or three finite numbers, not all zero")
         section["direction_xyz"] = [float(v) for v in direction]
+
+
+def _validate_stop_on_target(config):
+    """The stop on the coverage target ends only whole-target Total NBV success, never a scheduled close-up (C.4)."""
+    if not config["stop_on_coverage_target"]:
+        return
+    if config["inspection_mode"] != "total_nbv":
+        raise ValueError("stop_on_coverage_target requires Total NBV; Segment NBV success is regional")
+    if config["inspection_target"] != "whole":
+        raise ValueError("stop_on_coverage_target requires inspection_target=whole")
+    if config["close_up"]["trigger_step"] >= 0:
+        raise ValueError("stop_on_coverage_target cannot be combined with a scheduled close-up (close_up.trigger_step); "
+                         "the close-up never returns to inspection")
 
 
 def _validate_parameter_sections(config, *, legacy):

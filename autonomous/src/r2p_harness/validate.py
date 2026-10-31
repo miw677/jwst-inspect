@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
-from r2p_harness import arms, base, divergence, export, firewall, identity, pairs, records, schema, slurm, streams
+from r2p_harness import arms, base, divergence, export, firewall, identity, pairs, perception_gate, records, schema, slurm, streams
 from r2p_harness.knobs import knob_str
 
 # README section 8, in order; every report carries all ten names, and clean_memory stands apart from clean_headless_export so a memory fault is never read as job accounting (decision D-jwei-023)
@@ -379,10 +379,12 @@ def manifest_differences(left, right, prefix: str = "") -> list[tuple]:
 
 
 def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
-    """We require plan-mode step rows (closed_loop_null, or closed_loop for a gated treatment) for every step of every arm and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
+    """We require plan-mode step rows (closed_loop_null, or closed_loop for a gated treatment) for every step of every arm, steps 1..max_steps or, when the plan stops at the coverage target, 1..N of each episode's flown steps N read from episode_records, and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
     name = "modes_distinguishable"
-    missing = _missing_inputs(inputs, plan=True, tables=("step_records", "frame_records"), non_empty=("step_records",))
-    evidence = _table_evidence(inputs, "step_records", "frame_records")
+    # a plan that stops at the coverage target needs episode_records for each episode's flown steps; with the stop off the inputs are those of every earlier version
+    stop_tables = ("episode_records",) if inputs.plan is not None and base.stop_on_target((inputs.plan.get(pairs.BASE_KEY) or {}).get(pairs.DIMENSIONS_KEY)) else ()
+    missing = _missing_inputs(inputs, plan=True, tables=("step_records", "frame_records", *stop_tables), non_empty=("step_records",))
+    evidence = _table_evidence(inputs, "step_records", "frame_records", *stop_tables)
     if missing:
         return _not_run(name, missing, evidence)
     plan = inputs.plan
@@ -426,12 +428,17 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     expected_groups = len(plan["pairs"]) * len(pairs.ARMS) * episodes
     if len(null_groups) != expected_groups:
         problems.append(f"{plan_mode} step rows cover {len(null_groups)} (pair, arm, episode) groups, expected {expected_groups} ({len(plan['pairs'])} pairs x {len(pairs.ARMS)} arms x {episodes} episodes)")
-    expected_steps = set(range(FIRST_TELEMETRY_STEP, max_steps + 1))
+    flown_by_arm = perception_gate.attempt_flown_steps(inputs) if stop_tables else None
+    if flown_by_arm is not None:
+        problems.extend(problem for _flown, arm_problems in flown_by_arm.values() for problem in arm_problems)
     for key, steps in sorted(null_groups.items()):
+        last = max_steps if flown_by_arm is None else (flown_by_arm.get(key[:2], ({}, []))[0]).get(key[2], max_steps)
+        expected_steps = set(range(FIRST_TELEMETRY_STEP, last + 1))
         if steps != expected_steps:
             absent = sorted(expected_steps - steps)
             extra = sorted(steps - expected_steps)
-            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {plan_mode} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{max_steps}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
+            ending = "" if flown_by_arm is None else f", the episode's flown steps under {base.STOP_DIMENSION_KEY}"
+            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {plan_mode} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{last}{ending}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
     for key, steps in sorted(replay_steps.items()):
         off_cadence = sorted(s for s in steps if s % capture_every != 0)
         if off_cadence:

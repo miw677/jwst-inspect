@@ -30,7 +30,7 @@ from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.behavior_cloning.automl_settings import initial_exploration_sets, require_optuna, suggest_parameters
 from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping, run_lock
-from interface.run_config import VERSION as RUN_CONFIG_SCHEMA, mission_config, validate_config
+from interface.run_config import VERSION as RUN_CONFIG_SCHEMA, mission_config, refuse_stop_on_target, validate_config
 from interface.group1.group1_inspector import PHYSICS_PROFILE, VALVE_MOMENT_ARM_M
 
 
@@ -191,6 +191,7 @@ def validate_settings(raw: dict) -> dict:
         raise ValueError("New teacher studies require a current run configuration; preserve historical studies separately")
     if config["inspection_target"] != "whole" or config["inspection_mode"] != "total_nbv":
         raise ValueError("Teacher search currently qualifies whole-target inspection only")
+    refuse_stop_on_target(config, "BC learning")
     if config["controller"] != "scripted" or config["capture"]["enabled"] or config["stream"]:
         raise ValueError("Tuning requires Scripted, headless numerical flights with capture disabled")
     settings["base_config"] = config

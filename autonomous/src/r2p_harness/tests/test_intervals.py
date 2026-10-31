@@ -562,3 +562,111 @@ def test_an_unreadable_gate_ledger_leaves_its_pairs_out(monkeypatch):
     pairs_total = len({key[0] for key in missions})
     for row in rows:
         assert row["n_pairs"] == pairs_total - 1 and row["note"].startswith("1 pairs non-finite and left out"), row
+
+
+def _stop_column(root: Path, cells: dict) -> None:
+    # write the pair_manifest stop_on_coverage_target column, {pair_id: cell}, as cli collect writes it for a plan of version 1.5
+    path = root / "exports" / intervals.MANIFEST_FILE
+    with open(path, newline="") as fh:
+        table = list(csv.DictReader(fh))
+    with open(path, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=[*table[0], intervals.STOP_COLUMN])
+        writer.writeheader()
+        writer.writerows({**row, intervals.STOP_COLUMN: cells[row["pair_id"]]} for row in table)
+
+
+def test_a_stop_on_attempt_where_no_arm_stopped_claims_no_exposure_difference(tmp_path, monkeypatch):
+    # every arm of these pairs flew to its timeout, the expected case at G01's 8000 steps (D-jwei-108): under a stop-on plan the primary and every estimate are unchanged, every secondary and safety row
+    # says that no mission stopped and makes no exposure claim, and the sidecar settings record the stop
+    arms = {"p1": {"rasterized": (600.0, 8000, 800.0, "timeout"), "path_traced": (620.0, 8000, 800.0, "timeout")},
+            "p2": {"rasterized": (640.0, 8000, 800.0, "timeout"), "path_traced": (650.0, 8000, 800.0, "timeout")}}
+    plain_rows, plain_sidecar = _run(_write_attempt(tmp_path / "plain", arms), monkeypatch)
+    assert plain_sidecar["settings"][intervals.STOP_COLUMN] is None and all(intervals.STOP_NOTE not in (row["note"] or "") for row in plain_rows.values())
+    off = _write_attempt(tmp_path / "off", arms)
+    _stop_column(off, {"p1": "false", "p2": "false"})
+    off_rows, off_sidecar = _run(off, monkeypatch)
+    assert off_sidecar["settings"][intervals.STOP_COLUMN] is False and off_rows == plain_rows
+    on = _write_attempt(tmp_path / "on", arms)
+    _stop_column(on, {"p1": "true", "p2": "true"})
+    rows, sidecar = _run(on, monkeypatch)
+    assert sidecar["settings"][intervals.STOP_COLUMN] is True
+    assert rows[TIME] == plain_rows[TIME]
+    none_stopped = "under stop_on_coverage_target 0 rasterized and 0 path_traced of 2 paired missions stopped at the coverage target (mission_success), so every arm flew the planned end as without the stop"
+    noted = [metric for metric, row in rows.items() if none_stopped in (row["note"] or "")]
+    expected = [metric for metric, row in rows.items() if row["family"] in ("secondary", "safety") and row["note"] != "column absent from episode_records"]
+    assert noted == expected and "final_coverage" in noted and "keepout_violation_count" not in noted
+    assert all(intervals.STOP_NOTE not in (row["note"] or "") for row in rows.values())
+    assert rows["final_coverage"]["note"].endswith(none_stopped) and {key: value for key, value in rows["final_coverage"].items() if key != "note"} == {key: value for key, value in plain_rows["final_coverage"].items() if key != "note"}
+    mixed = _write_attempt(tmp_path / "mixed", arms)
+    _stop_column(mixed, {"p1": "true", "p2": "false"})
+    with pytest.raises(ValueError, match=r"pair_manifest stop_on_coverage_target cells detected \['false', 'true'\]"):
+        intervals.stop_setting(mixed)
+
+
+def test_stop_notes_name_the_stopped_missions_per_arm_and_the_effect_only_when_some_stopped():
+    # the counting rule on literal episode_records rows: only mission_success counts, per arm; the stop off gives no note, none stopped gives no effect, and the gate metrics carry their own effect
+    missions = {("p1", "1"): {intervals.ARM_A: {"termination_reason": "mission_success"}, intervals.ARM_B: {"termination_reason": "timeout"}},
+                ("p2", "1"): {intervals.ARM_A: {"termination_reason": "mission_success"}, intervals.ARM_B: {"termination_reason": "mission_success"}},
+                ("p3", "1"): {intervals.ARM_A: {"termination_reason": "timeout"}, intervals.ARM_B: {"termination_reason": "timeout"}}}
+    assert intervals.stop_counts(missions, None) is None and intervals.stop_counts(missions, False) is None
+    stopped = intervals.stop_counts(missions, True)
+    assert stopped == {intervals.ARM_A: 2, intervals.ARM_B: 1, "missions": 3}
+    head = "under stop_on_coverage_target 2 rasterized and 1 path_traced of 3 paired missions stopped at the coverage target (mission_success)"
+    assert intervals.stop_note(stopped, intervals.STOP_NOTE) == f"{head}: {intervals.STOP_NOTE}" and intervals.stop_note(None, intervals.STOP_NOTE) == ""
+    assert intervals._stop_noted({"note": "earlier"}, stopped, intervals.STOP_GATE_NOTES["override_steps"])["note"] == f"earlier; {head}: {intervals.STOP_GATE_NOTES['override_steps']}"
+    assert intervals._stop_noted({"note": None}, None, intervals.STOP_NOTE) == {"note": None}
+    assert set(intervals.STOP_GATE_NOTES) == set(intervals.GATE_METRICS)
+
+
+def test_a_mission_success_row_without_a_time_is_never_censored_and_its_cause_is_named():
+    # a mission_success end is reached only by crossing the target, so a missing time there is an inconsistent record, refused rather than censored; a finite time needs no refusal,
+    # and an unaccepted arm that ended at its target is never named as ended early by the base: its cause says the plan did not pin the stop on, or that the end broke the stop rule, or that
+    # the end is one verify_arm accepts so another reason rejected it; BASE_END_REASONS is unchanged
+    stopped = {**WHOLE, "termination_reason": "mission_success", TIME: "594.0000088512897"}
+    assert intervals.time_refusal(stopped) == ""
+    assert intervals.time_refusal({**stopped, TIME: "nan"}).startswith("termination_reason 'mission_success' with no time: the base stops there only once the target is reached")
+    assert intervals.time_refusal({**WHOLE, "termination_reason": "timeout", TIME: "nan"}) == ""
+    cause = intervals.ended_early_cause("completed", 5940.0, 8000.0, ["mission_success"], True, ["frame pairs detected 59 expected 60"])
+    assert cause == "its episode ended at the coverage target (mission_success), an end verify_arm accepts under stop_on_coverage_target, so it was unaccepted for another reason its receipt names"
+    for stop in (False, None):
+        assert intervals.ended_early_cause("completed", 5940.0, 8000.0, ["mission_success"], stop, []) == (
+            f"its episode ended at the coverage target (mission_success) although the plan does not pin stop_on_coverage_target on (stop_on_coverage_target {stop}), an end verify_arm refuses")
+    broken = "stop_on_coverage_target: episode 1 ended mission_success at steps 5940 with time_to_coverage_target_s '600.0' and duration_s '594.0', expected a finite time no later than the duration"
+    assert intervals.ended_early_cause("completed", 5940.0, 8000.0, ["mission_success"], True, ["saved_rows detected 5940 expected 8000", broken]) == (
+        f"its mission_success end broke the stop rule verify_arm holds under stop_on_coverage_target ({broken})")
+    assert intervals.ended_early_cause("completed", 5000.0, 8000.0, ["mission_success", "collision"], True, []) == ""
+    assert "mission_success" not in intervals.BASE_END_REASONS
+
+
+def test_a_real_stop_on_attempt_enters_every_stopped_arm_at_its_own_time(stop_attempt, tmp_path, monkeypatch):
+    # design item 3: on a copy of the collected stop-on attempt's exports, every mission arm that ended mission_success enters the primary at its own finite time, equal to its duration when the
+    # stop came at the crossing step, is never censored, and the sidecar records the stop; the secondary and safety rows carry the stop note
+    attempt = tmp_path / "attempt"
+    shutil.copytree(stop_attempt / "exports", attempt / "exports")
+    monkeypatch.setattr(intervals, "gate_mission_values", lambda root: None)
+    rows, sidecar = _run(attempt, monkeypatch)
+    assert sidecar["settings"][intervals.STOP_COLUMN] is True
+    episodes = [row for row in csv.DictReader(open(attempt / "exports" / intervals.EPISODES_FILE, newline="")) if row["mode"] in intervals.PAIRED_MODES]
+    stopped = [row for row in episodes if row["termination_reason"] == "mission_success"]
+    assert stopped and all(math.isfinite(float(row[TIME])) and float(row[TIME]) <= float(row["duration_s"]) for row in stopped)
+    missing = {(arm["pair_id"], arm["arm"]) for arm in sidecar["censoring"][TIME]["missing_arms"]}
+    assert not missing & {(row["pair_id"], row["arm"]) for row in stopped}
+    counts = {arm: sum(1 for row in stopped if row["arm"] == arm) for arm in (intervals.ARM_A, intervals.ARM_B)}
+    assert rows["final_coverage"]["note"].endswith(f"under stop_on_coverage_target {counts[intervals.ARM_A]} rasterized and {counts[intervals.ARM_B]} path_traced of {sidecar['paired_missions']} paired missions "
+                                                   f"stopped at the coverage target (mission_success): {intervals.STOP_NOTE}")
+    assert intervals.STOP_NOTE not in rows[TIME]["note"]
+
+
+def test_gate_rows_under_a_stop_note_their_metrics_and_keep_their_values(monkeypatch):
+    # read only: the J3 treatment's gate rows built as under a stop-on plan carry each metric's own stop effect after their notes, while every estimate and interval stays the J3 value
+    root = _gate_treatment()
+    monkeypatch.delenv("R2P_GATE_INSPECT_PHASE", raising=False)
+    conf = intervals.settings()
+    missions, _exclusions = intervals.mission_rows(root)
+    plain, _ledgers, _settings = intervals.gate_rows(root, missions, conf)
+    for stopped in (intervals.stop_counts(missions, True), {intervals.ARM_A: 1, intervals.ARM_B: 0, "missions": len(missions)}):
+        rows, _ledgers, _settings = intervals.gate_rows(root, missions, conf, stopped)
+        for before, after in zip(plain, rows):
+            note = intervals.stop_note(stopped, intervals.STOP_GATE_NOTES[after["metric"]])
+            assert after == {**before, "note": "; ".join(part for part in (before.get("note"), note) if part)}
+            assert (intervals.STOP_GATE_NOTES[after["metric"]] in after["note"]) == bool(stopped[intervals.ARM_A] or stopped[intervals.ARM_B])

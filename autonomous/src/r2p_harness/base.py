@@ -8,6 +8,7 @@ import dataclasses
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 import signal
@@ -161,9 +162,16 @@ CONFIG_DIMENSIONS = (
     # G interface/run_config.py capture.pt_wait and capture.render_profile (interface/group2/render_profiles.py), absent on O and on bases before them: the path-traced wait (D6) and the render profile (G1-27); frames and legacy capture as every earlier base does
     ("capture_pt_wait", "capture.pt_wait", "frames"),
     ("capture_render_profile", "capture.render_profile", "legacy"),
+    # G interface/run_config.py stop_on_coverage_target and autonomous/environment/definitions.py FreeFlyerConfig.stop_on_coverage_target, version 1.5, absent on O and on bases before it: true ends a flight at the step its mission succeeds instead of flying the whole step budget, which every earlier base does
+    ("stop_on_coverage_target", "stop_on_coverage_target", False),
 )
 # the dimensions that change how a captured frame renders; at their neutral values a frame renders as on every earlier base, so identity.renderer_settings digests them only when a plan departs from neutral
 RENDER_DIMENSION_KEYS = ("capture_pt_wait", "capture_render_profile")
+# the dimension that lets an episode end before max_steps, and the termination name of that end, G autonomous/environment/definitions.py:106,119 TerminationCode.MISSION_SUCCESS; every other early end stays unaccepted (D-jwei-080, D-jwei-085)
+STOP_DIMENSION_KEY = "stop_on_coverage_target"
+STOP_END_REASON = "mission_success"
+# G autonomous/evaluation/recorder.py:127-139: the episodes.csv columns the stop rule reads, by name; flown_steps reads them only when a plan pins the stop on
+STOP_EPISODE_ROLES = {role: (role,) for role in ("episode_id", "termination_reason", "steps", "duration_s", "time_to_coverage_target_s")}
 DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
 DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
 DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}
@@ -333,7 +341,7 @@ CONFIG_FIELDS = tuple(name for name, path in MANIFEST_FIELDS.items() if path[0] 
 # the fields the plan gate cannot judge without, written by both bases (V1 and v1.1 probe manifests); survey_mode, inspection_target and u2_handoff are absent on O
 REQUIRED_CONFIG_FIELDS = ("config_schema", "stream", "capture_enabled", "factory_root_effective", "continuous", "seed", "episodes")
 
-# O autonomous/environment/inspection_environment.py:785 and interface/isaac/isaac_simulation_adapter.py:242 / N autonomous/environment/flight_loop.py:162 and interface/isaac/isaac_simulation_adapter.py:359: the states status.json ends in, completed being the state of a flight that ran its whole budget
+# O autonomous/environment/inspection_environment.py:785 and interface/isaac/isaac_simulation_adapter.py:242 / N autonomous/environment/flight_loop.py:162 and interface/isaac/isaac_simulation_adapter.py:359: the states status.json ends in, completed being the state of a flight that ran its whole budget or, under stop_on_coverage_target, ended at mission_success
 FLIGHT_COMPLETED_STATE = "completed"
 FLIGHT_TERMINAL_STATES = (FLIGHT_COMPLETED_STATE, "stopped", "failed")
 # N interface/flight_session.py:26,39-40,56,90,104 and interface/isaac/isaac_simulation_adapter.py:421,431,456,460; absent on O
@@ -1158,8 +1166,62 @@ def archived_steps(max_steps: int, capture_every: int, interval) -> list[int]:
     """We list the control steps whose frame pair the base archives in one episode at archive INTERVAL, none when the save mode archives nothing."""
     if interval is None:
         return []
-    # agent1.md section 4.2: capture runs at on_step_start for control steps 0 .. max_steps-1, so the step equal to max_steps never renders
+    # agent1.md section 4.2: capture runs at on_step_start for control steps 0 .. max_steps-1, so the step equal to max_steps never renders; an episode stopped at its coverage target passes its flown steps N and captures at 0 .. N-1
     return [step for step in range(0, int(max_steps), int(capture_every)) if step % int(interval) == 0]
+
+
+def stop_on_target(dimensions) -> bool:
+    """We tell whether a plan's DIMENSIONS record pins stop_on_coverage_target on; a record without the key, or no record, as in a plan built before the dimension existed, flies the whole step budget."""
+    items = dimensions.get("items") if isinstance(dimensions, dict) else None
+    entry = items.get(STOP_DIMENSION_KEY) if isinstance(items, dict) else None
+    return isinstance(entry, dict) and entry.get("value") is True
+
+
+def flown_steps(rows, max_steps: int, stop_on: bool) -> tuple[dict[int, int], list[str]]:
+    """We return the control steps each episode row flew, keyed by episode id, with one named problem per row that departs from the stop rule: max_steps unless STOP_ON and the row ended at mission_success, then its own steps, which must lie in 1 .. max_steps-1 with a finite time to the coverage target no later than its duration; a row that breaks the rule is held to max_steps."""
+    planned = int(max_steps)
+    flown: dict[int, int] = {}
+    problems: list[str] = []
+    for row in rows or []:
+        text = row.get("episode_id")
+        try:
+            episode = int(text)
+        except (TypeError, ValueError):
+            problems.append(f"episode row with episode_id {text!r}, expected an integer")
+            continue
+        if episode in flown:
+            problems.append(f"episode {episode} has more than one episode row")
+            continue
+        flown[episode] = planned
+        reason = row.get("termination_reason")
+        if reason != STOP_END_REASON:
+            continue
+        if not stop_on:
+            problems.append(f"episode {episode} ended {STOP_END_REASON} at steps {row.get('steps')!r} although the plan pins {STOP_DIMENSION_KEY} off, so the base stopped a flight the plan asked to fly its whole {planned} steps")
+            continue
+        try:
+            steps = int(row.get("steps"))
+        except (TypeError, ValueError):
+            problems.append(f"episode {episode} ended {STOP_END_REASON} with steps {row.get('steps')!r}, expected an integer")
+            continue
+        duration, reached = _finite_or_nan(row.get("duration_s")), _finite_or_nan(row.get("time_to_coverage_target_s"))
+        if not 1 <= steps < planned:
+            problems.append(f"episode {episode} ended {STOP_END_REASON} at steps {steps}, expected 1 .. {planned - 1}: a target reached on the last step of the budget ends as timeout")
+        elif not (math.isfinite(reached) and math.isfinite(duration)) or reached > duration:
+            problems.append(f"episode {episode} ended {STOP_END_REASON} at steps {steps} with time_to_coverage_target_s {row.get('time_to_coverage_target_s')!r} and duration_s {row.get('duration_s')!r}, expected a finite time no later than the duration")
+        else:
+            flown[episode] = steps
+    stopped = {episode: steps for episode, steps in flown.items() if steps != planned}
+    print(f"flown_steps stop_on={stop_on} max_steps={planned} episodes={len(flown)} stopped={stopped} problems={len(problems)}", flush=True)
+    return flown, problems
+
+
+def _finite_or_nan(text) -> float:
+    """We read one cell as a float, NaN when it is empty or unreadable, so a missing value is judged and never guessed."""
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return math.nan
 
 
 def archived_step_dirs(storage_root) -> list[Path]:

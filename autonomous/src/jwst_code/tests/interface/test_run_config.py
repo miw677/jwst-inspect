@@ -748,6 +748,36 @@ def test_capture_pt_wait_and_render_profile_default_to_the_existing_capture_and_
         validate_config({'capture': {'render_profile': 'fast'}})
 
 
+def test_stop_on_coverage_target_is_an_off_by_default_switch_without_a_schema_change():
+    from interface.run_config import VERSION, refuse_stop_on_target
+    from launchers.run_autonomous import build_parser
+
+    assert VERSION == 'jwst-run-config-v11' and defaults()['stop_on_coverage_target'] is False
+    saved = defaults()
+    saved.pop('stop_on_coverage_target')   # saved before the switch existed
+    for older in (saved, {'schema': 'jwst-run-config-v10'}):
+        config = validate_config(older)
+        assert config['stop_on_coverage_target'] is False and config['schema'] == VERSION
+        assert mission_config(FreeFlyerConfig(), config).stop_on_coverage_target is False
+    current = validate_config({'stop_on_coverage_target': True})
+    assert mission_config(FreeFlyerConfig(), current).stop_on_coverage_target is True
+    for invalid in (0, 1, None, 'true'):
+        with pytest.raises(ValueError, match='stop_on_coverage_target must be boolean'):
+            validate_config({'stop_on_coverage_target': invalid})
+    parser = build_parser()
+    assert apply_to_args(parser.parse_args(['--set', 'stop_on_coverage_target=true']))['stop_on_coverage_target'] is True
+    assert apply_to_args(parser.parse_args([]))['stop_on_coverage_target'] is False
+    for other, message in (({'inspection_mode': 'segment_total_nbv'}, 'requires Total NBV'),
+                           ({'inspection_target': 'mirror'}, 'requires Total NBV'),
+                           ({'close_up': {'trigger_step': 900}}, 'scheduled close-up')):
+        assert validate_config(other)['stop_on_coverage_target'] is False
+        with pytest.raises(ValueError, match=message):
+            validate_config({**other, 'stop_on_coverage_target': True})
+    refuse_stop_on_target(defaults(), 'PPO training')
+    with pytest.raises(ValueError, match='is a flight option; PPO training flies the full step budget'):
+        refuse_stop_on_target(current, 'PPO training')
+
+
 def test_render_profile_production_v1_is_refused_off_a_jwst_composition():
     """production_v1 carries JWST v3's exposure, so the Roman, Solar and simple scenes are refused before any flight."""
     production = {'capture': {'render_profile': 'production_v1'}}

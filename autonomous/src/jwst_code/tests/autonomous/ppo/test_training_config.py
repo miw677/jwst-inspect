@@ -47,6 +47,13 @@ def test_solar_gravity_is_not_silently_discarded():
         normalize_request({"run_config": config}, environ={})
 
 
+def test_the_flight_only_stop_on_the_coverage_target_is_refused_before_submission():
+    config = {**defaults(), "stop_on_coverage_target": True}
+    with pytest.raises(ValueError, match="stop_on_coverage_target is a flight option; PPO training flies the full"):
+        normalize_request({"run_config": config}, environ={})
+    assert normalize_request({"run_config": defaults()}, environ={})["run_config"]["stop_on_coverage_target"] is False
+
+
 def test_native_recipe_keeps_state_and_normalized_wrench_inputs():
     recipe = build_runner_config(normalize_request({}, environ={}))
     assert recipe["class_name"] == "OnPolicyRunner"

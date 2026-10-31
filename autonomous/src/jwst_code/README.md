@@ -323,6 +323,17 @@ qualification smoke and a `cmp` of `jwst_eval-050` against `jwst-050` decide it.
 inputs differ in images. The Dashboard launch form does not offer the mode; the in-flight Kit panel can switch the
 next flight to it. Details: [Group 1 interface](interface/group1/README.md).
 
+## Stop on the coverage target (2026-10-30)
+
+Every flight used to fly its full step budget after reaching the coverage target, because success never ended a
+flight. `--stop-on-coverage-target` (top-level `stop_on_coverage_target` in the run configuration, `--set` and
+`run_cli` too; off by default) ends it at the step where the whole-target mission succeeds, on station under
+automatic control with no request, component task, scheduled abort or close-up still to come, as `mission_success`; no retreat is
+flown. Segment NBV, a regional target and a scheduled close-up are refused with it; the Dashboard always flies it
+off; BC learning and PPO training refuse it. With it off the flight CSVs are byte-identical to before (the schema
+stays `jwst-run-config-v11`; the manifest records the new key). Qualification flies it as `smoke-stop-on-target`
+against the same session's `jwst-050`. Details: [HOW_TO_USE.md](HOW_TO_USE.md) section 2.5.
+
 ## 2. Code structure and responsibilities
 
 ### Native Flight controls (local implementation, 2026-10-02)
