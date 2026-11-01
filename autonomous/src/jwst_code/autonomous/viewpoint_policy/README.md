@@ -1,0 +1,62 @@
+# Viewpoint policy: an inspection policy that reads the camera
+
+The flight policies on `main` (Scripted, BC, PPO) act on the state vector, so no rendering change can move them and
+every R2P harness pair is a null control. This package adds a high-level inspection policy that chooses the next
+viewpoint from what its camera has seen, so the rasterized-to-path-traced (R2P) question can be asked of a policy:
+does a policy trained on Raster images keep its coverage when its images are path traced, and does domain
+randomization keep it closer?
+
+It follows the structure of the team's earlier viewpoint PPO (a viewpoint choice from image features and geometric
+state) and changes what made the camera irrelevant there: each episode hides the target's attitude and draws its own
+candidate views, so only the images say where the components are, and a blind control (images blanked) measures how
+much they help.
+
+## The pieces
+
+| Module | What it does | Runs in |
+|---|---|---|
+| `atlas_truth.py` | uniform poses on the standoff shell, camera aimed at the mission origin; what the survey geometry sees from each | a python with pxr, CPU |
+| `atlas_raster.py` | the nominal and randomized Raster images of every pose (template capture's mounts) | Raster environment, GPU |
+| `atlas_rtx.py` | the RTX real-time and path-traced images of every pose, after a parity check | Isaac Lab, Kit, GPU |
+| `atlas_features.py` | every segmentation model on every image: 24 features per image (class fractions and centroids) | jwst-base, GPU |
+| `atlas.py` | the atlas format and the feature contract (`mask_features`) | |
+| `env.py` | batched episodes: the candidates, the hidden attitude, the travel budget, observations, the truth-informed expert | torch |
+| `policy.py` | a set policy over the candidates (shared encoder, masked choice, value head) | torch |
+| `learn.py` | BC with DAgger, PPO from BC, paired evaluation under any image condition | torch |
+| `study.py` | the domain-randomization study: every arm, perception seed and policy seed, resumable | torch |
+| `analysis.py` | coverage, R2P gaps, effects and divergence with paired bootstrap intervals; the plan's verdict | numpy |
+
+## One episode
+
+- 96 candidate poses drawn from the atlas; the episode starts at the first.
+- A random rotation of everything the policy observes: the target's attitude is unknown.
+- A travel budget (400 m; each move costs its arc on the shell plus 3 m per view); visited and unreachable candidates
+  are masked.
+- Each candidate's image comes from the episode's image condition: `raster`, `rt`, `pt`, or a draw among the
+  randomized training images `dr0` to `dr4`.
+- Reward: the new true coverage, the mean over the eight families of the share of samples seen.
+- Observation, never the truth: budget, views taken, the current image's features, what has been seen and from
+  where; per candidate its direction, distance, reachability, the classes seen around it and the image direction
+  evidence (in the views around it, how far each family's mask centroid lies toward the candidate).
+
+## Running the study
+
+From the package root, each step through Slurm in its environment:
+
+```bash
+python -m autonomous.viewpoint_policy.atlas_truth ATLAS/truth.npz --directions 512
+python -m autonomous.viewpoint_policy.atlas_raster ATLAS --template SOURCE --stage STAGE --calibration CALIBRATION
+python -m autonomous.viewpoint_policy.atlas_rtx ATLAS --template SOURCE --parity-only     # check, then without
+python -m autonomous.viewpoint_policy.atlas_features ATLAS base_s50 ... dr_s52 --models-dir MODELS
+python -m autonomous.viewpoint_policy.study ATLAS/atlas.npz STUDY --workers 3
+python -m autonomous.viewpoint_policy.analysis STUDY
+```
+
+`STUDY/analysis/summary.md` holds the tables and the verdict; `policy_results.csv` and `.json` every number with its
+interval and inputs (with their sha256).
+
+## Tests
+
+`tests/autonomous/viewpoint_policy/`: the atlas format and features, reproducible episodes that hide the attitude,
+observations that never carry the truth, the direction evidence, BC and PPO on a synthetic atlas, the study driver
+end to end (resume, failures) and the analysis arithmetic and verdicts.

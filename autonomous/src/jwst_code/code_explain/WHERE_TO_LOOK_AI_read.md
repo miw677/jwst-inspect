@@ -61,6 +61,20 @@ values, render-product records and the L0 lighting hash that `G2_benchmark/raste
   and the randomization tests at the end of `tests/G2_benchmark/test_training_data.py` and
   `tests/G2_benchmark/test_train_cpu.py`.
 
+## Image-reading viewpoint policy and the policy-level R2P gap — 2026-10-31
+
+- The package and its README: `autonomous/viewpoint_policy/` (a policy that picks the next viewpoint from
+  segmentation features of what its camera has seen plus its state; the hidden target attitude makes the images
+  necessary, the blind control measures how much they help).
+- The viewpoint atlas: `atlas_truth.py` (shell poses and true visibility, pxr), `atlas_raster.py` (Raster images on
+  a template capture, built on `G2_benchmark/capture/pose_rows.py` and `render_randomized(source_rows=...)`),
+  `atlas_rtx.py` (RTX real-time and path-traced images, parity-checked), `atlas_features.py` (every model on every
+  image), `atlas.py` (format, `mask_features`, camera axes).
+- Episodes, observation and the expert: `env.py`; the policy: `policy.py`; BC with DAgger, PPO and evaluation:
+  `learn.py`; the domain-randomization study and its paired analysis: `study.py`, `analysis.py`.
+- Tests: `tests/autonomous/viewpoint_policy/`, `tests/G2_benchmark/test_pose_rows.py` and the source-rows test in
+  `tests/G2_benchmark/test_randomize.py`.
+
 
 ## Qualification and the Group 2 path — 2026-10-19
 
