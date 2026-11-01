@@ -153,6 +153,7 @@ $DMG final-starts               # 100 FINAL starts dfin000-099 -> configs/final/
 $DMG final-registry             # candidate files, queues, registry.json with the sha256 of every input (CPU)
 $DMG fly-final truth            # 300 truth missions, 20 per job, each job submits the next (4 shards)
 $DMG fly-final camera           # 300 camera missions, one batch job each with the measured plan, DMG_MAXQ at a time
+$DMG fly-final camera-card      # or: the camera arm as one whole-card job on the admin GPU, 3 missions at once
 python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detector/v1/oof.json out.json <DMG_WORK>/missions/[ts]3-*
 ```
 
@@ -170,7 +171,14 @@ python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detec
   G2-20/G2-21.
 - **Camera arm.** `fly-final camera` refuses a GPU plan older than 10 h; `sbatch/damage_revisit/replan.sh` measures a
   running camera mission and rewrites `plans/fly-camera.json`. A camera mission takes 22-170 min on 7 shards
-  depending on how busy the shared card is; a truth mission about 9 min on 4 shards.
+  depending on how busy the shared card is; a truth mission about 9 min on 4 shards. `fly-final camera-card` runs
+  the arm as one job on the admin GPU (all 32 slices, over 24 h). `tools/camera_ladder.py` builds its plan from
+  camera missions already flown: wall time per simulated second against how many camera missions shared the card
+  (on the shared card, about 4 missions per hour at 2 or 3 at once). `DMG_DRYRUN=1` checks the plan and the job
+  without submitting it.
+- **Parallel chains.** Every mission a pack or worker flies is claimed under `/work/claims` and released when it
+  ends, so a second truth chain (`fly-final truth 20 <first>`, or `chain-when <regex>` to start it once other work
+  has left the queue) never flies a mission another chain is flying. A claim of an ended job is taken over.
 - **Tests.** `tests/test_firewall.py` removes or perturbs every truth-only channel (candidate truth fields, fault-pack
   sites, true pose) and checks that the actor's commands and decisions do not change; `tests/test_abort.py` injects
   100 retreat, back-off and deadline triggers and checks each response.
@@ -178,7 +186,7 @@ python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detec
 **Without Slurm** (any approved machine with the container image): start the container with the mounts of `env.sh`
 (`DMG_MOUNTS`), then inside it run `DMG_RUNNER=direct DMG_WORK=/work DMG_CODE=/root/dmg DMG_HERE=<this sbatch dir> bash
 jobs/fly-pack.sbatch <queue> <first line> <count>`. Several such runs can share one card; each skips missions that
-already have a score.json.
+already have a score.json or a live claim.
 
 ## Known Limits
 

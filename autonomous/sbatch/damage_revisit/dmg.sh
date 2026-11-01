@@ -18,8 +18,12 @@
 #   dmg.sh env-draws [sens]            environment across the draws, flown-mission replay, delta-v cap (CPU) -> /work/draws
 #   dmg.sh final-starts                FINAL start configs dfin000-099 -> configs/final/starts (CPU)
 #   dmg.sh final-registry              FINAL candidate files, queues and registry.json with input hashes (CPU)
-#   dmg.sh fly-final <arm> [per_pack]  FINAL missions of one arm: truth as self-chaining packs (one at a time);
-#                                       camera as one batch job per mission with the measured plan, at most DMG_MAXQ queued
+#   dmg.sh fly-final <arm> [per_pack] [first]  FINAL missions of one arm: truth as self-chaining packs from line first
+#                                       (one at a time per chain; a second chain may run, claims keep them apart);
+#                                       camera as one batch job per mission with the measured plan, at most DMG_MAXQ queued;
+#                                       camera-card as one whole-card job on the admin GPU, DMG_WORKERS missions at once
+#                                       (default 3); DMG_DRYRUN=1 builds and checks its plan and runs sbatch --test-only
+#   dmg.sh chain-when <regex> [per_pack]  start a second truth chain once no job of yours matches the regex
 #   dmg.sh tests [policy.pt...]         truth-firewall and injected-abort tests of the revisit actor (CPU)
 #   dmg.sh pairs                        Stage 3 matched pairs, PPO vs S1 and vs S2, both arms -> /work/pairs-{s,t}{1,2}.json
 # Extra sbatch options go in DMG_SBATCH_OPTS (a --dependency, or a longer --time with its measured plan in --comment).
@@ -63,12 +67,22 @@ case "$step" in
   final-starts)   submit cpu.sbatch tools/final_starts.py /root/v3/configs/start-final000-private-environment.json /root/dmg/configs/final/starts ;;
   final-registry) submit cpu.sbatch tools/final_registry.py build /work /root/dmg ;;
   fly-final)
-    arm=${1:?truth or camera}; per=${2:-20}; q="$DMG_CODE/configs/final/queue-final-$arm.txt"
+    arm=${1:?truth, camera or camera-card}; per=${2:-20}; first=${3:-1}; q="$DMG_CODE/configs/final/queue-final-${arm%-card}.txt"
     python3 "$DMG_CODE/tools/final_registry.py" check "$DMG_WORK" "$DMG_CODE" || exit 1
     n=$(grep -c -v -E "^\s*(#|$)" "$q")
     if [ "$arm" = truth ]; then
-      OPTS=(--job-name=dfin-truth); export DMG_CHAIN=1      # each pack submits the next one when it ends
-      echo "pack 1-$per of $n: job $(submit fly-pack.sbatch "$q" 1 "$per")"
+      OPTS=(--job-name="${DMG_JOBNAME:-dfin-truth}"); export DMG_CHAIN=1      # each pack submits the next one when it ends
+      echo "pack $first-$(( first + per - 1 )) of $n: job $(submit fly-pack.sbatch "$q" "$first" "$per")"
+    elif [ "$arm" = camera-card ]; then
+      plan="$DMG_HERE/plans/fly-camera-card.json"; w=${DMG_WORKERS:-3}
+      python3 "$DMG_CODE/tools/camera_ladder.py" "$DMG_WORK" "$q" "$plan" "$w"
+      jwst-gpu-plan check "$plan"
+      h=$(python3 -c "import json, math; print(max(25, math.ceil(json.load(open('$plan'))['expected_wall_s']['value'] * 1.25 / 3600) + 2))")
+      OPTS=(--time="$h:00:00" "--comment=$(jwst-gpu-plan comment "$plan")")
+      if [ "${DMG_DRYRUN:-0}" = 1 ]; then
+        sbatch --test-only --export=ALL "${OPTS[@]}" "$DMG_HERE/jobs/fly-card.sbatch" "$q" "$w"; exit
+      fi
+      echo "camera arm on the admin GPU, $w missions at once, --time $h h: job $(submit fly-card.sbatch "$q" "$w")"
     else
       [ $(( $(date +%s) - $(stat -c %Y "$DMG_HERE/plans/fly-camera.json") )) -lt 36000 ] || {
         echo "plans/fly-camera.json is over 10 h old: run sbatch/damage_revisit/replan.sh while a camera mission runs"; exit 1; }
@@ -79,6 +93,7 @@ case "$step" in
         echo "$name $(fly "$name" $args </dev/null)"
       done
     fi ;;
+  chain-when) submit chain-when.sbatch "$@" ;;
   tests)   submit tests.sbatch "$@" ;;
   pairs)   for arm in s t; do for a in s1 s2; do
              submit py.sbatch tools/pairs.py /work/missions /work/pairs-$arm${a#s}.json --a ${arm}3-$a --b ${arm}3-ppo; done; done ;;

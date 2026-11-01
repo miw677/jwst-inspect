@@ -10,11 +10,13 @@
 # (score.json present) are skipped, so a pack can be resubmitted after a stop. Without Slurm, run it with bash inside
 # the container with DMG_RUNNER=direct (see the README, "FINAL run"). With DMG_CHAIN=1 the job submits the next pack
 # of the same size when it ends, so one pack at a time is queued (the member job limit is shared by all your work).
+# Missions another pack or chain is flying (a live claim, env.sh dmg_claim) are skipped, so chains may overlap.
 source "$DMG_HERE/env.sh"; dmg_check || exit 1
 python3 "$DMG_CODE/tools/final_registry.py" check "$DMG_WORK" "$DMG_CODE" || exit 1
 tried=0; done_ok=0
 while read -r name args; do
   [ -e "$DMG_WORK/missions/$name/score.json" ] && { echo "$name already finished"; continue; }
+  dmg_claim "$name" || { echo "$name is being flown by $(cat "$DMG_WORK/claims/$name/owner" 2>/dev/null)"; continue; }
   tried=$((tried + 1))
   rm -rf "$DMG_WORK/missions/$name"; t0=$(date +%s)
   # shellcheck disable=SC2086
@@ -22,6 +24,7 @@ while read -r name args; do
     > "$DMG_WORK/logs/$name.out" 2>&1 </dev/null; rc=$?
   echo "$(date -u +%m-%dT%H:%M) $name rc=$rc $(( $(date +%s) - t0 )) s"
   [ -e "$DMG_WORK/missions/$name/score.json" ] && done_ok=$((done_ok + 1))
+  dmg_release "$name"
 done < <(grep -v -E '^\s*(#|$)' "$1" | tail -n +"$2" | head -n "$3")
 if [ "$tried" -gt 0 ] && [ "$done_ok" -eq 0 ]; then echo "no mission of this pack finished: chain stopped"; exit 1; fi
 if [ "${DMG_CHAIN:-0}" = 1 ] && [ -n "${SLURM_JOB_ID:-}" ]; then

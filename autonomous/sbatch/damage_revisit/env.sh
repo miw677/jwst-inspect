@@ -32,9 +32,37 @@ dmg_py() {
      nvidia-smi --query-gpu=name,uuid,memory.total --format=csv,noheader; /isaac-sim/python.sh "$@")
     return
   fi
-  srun --container-image="$CNAV_IMAGE" --container-mounts="$DMG_MOUNTS" \
+  # shellcheck disable=SC2086
+  srun ${DMG_SRUN_OPTS:-} --container-image="$CNAV_IMAGE" --container-mounts="$DMG_MOUNTS" \
     bash -c 'export HOME=/root; cd /root/v3 || exit 1
       export PYTHONPATH=/root/o2/native-raster-deps:/root/o2:/isaac-sim/exts/isaacsim.pip.nv/pip_prebundle:/isaac-sim/extsDeprecated/omni.isaac.ml_archive/pip_prebundle:/root/pydeps:/root/v3:/root/dmg
       nvidia-smi --query-gpu=name,uuid,memory.total --format=csv,noheader
       /isaac-sim/python.sh "$@"' _ "$@"
 }
+
+# Mission claims, so several packs, chains or workers can share one queue. dmg_claim <name> succeeds when this worker
+# now owns the mission; a claim whose job has ended (or was requeued, or whose process is gone) is taken over.
+# dmg_release <name> drops it. Owner: <job id>:<restart count>:<worker>@<host>, or pid<pid> without Slurm.
+dmg_owner() { echo "${SLURM_JOB_ID:-pid$$}:${SLURM_RESTART_COUNT:-0}:${DMG_WORKER:-0}@$(hostname)"; }
+dmg_alive() {
+  local o=$1 id rs
+  [ -n "$o" ] || return 1
+  id=${o%%:*}; rs=${o#*:}; rs=${rs%%:*}
+  case $id in
+    pid*) [ "${o#*@}" = "$(hostname)" ] && kill -0 "${id#pid}" 2>/dev/null ;;
+    *) [ -n "$(squeue -h -j "$id" -o %i 2>/dev/null)" ] || return 1
+       [ "$id" != "${SLURM_JOB_ID:-}" ] || [ "$rs" = "${SLURM_RESTART_COUNT:-0}" ] ;;
+  esac
+}
+dmg_claim() {
+  local c="$DMG_WORK/claims/$1" o
+  mkdir -p "$DMG_WORK/claims"
+  if ! mkdir "$c" 2>/dev/null; then
+    o=$(cat "$c/owner" 2>/dev/null || true)
+    [ -z "$o" ] && [ $(( $(date +%s) - $(stat -c %Y "$c" 2>/dev/null || echo 0) )) -lt 60 ] && return 1   # being claimed
+    dmg_alive "$o" && return 1
+    rm -rf "$c"; mkdir "$c" 2>/dev/null || return 1
+  fi
+  dmg_owner > "$c/owner"
+}
+dmg_release() { rm -rf "${DMG_WORK:?}/claims/$1"; }
