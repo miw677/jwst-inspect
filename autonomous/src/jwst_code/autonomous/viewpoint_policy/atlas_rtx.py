@@ -89,25 +89,31 @@ class ViewportCapture:
                                      viewport_api=f"atlas-sensor-{uuid.uuid4().hex}", visible=False)
         self.viewport = self.widget.viewport_api
         self.viewport.lock_to_render_result = True
-        self.viewport.updates_enabled = True
+        self.viewport.updates_enabled = False
         self.viewport.set_texture_resolution(tuple(resolution))
 
     def grab(self, path, mode):
+        """As the flights capture: updates on only for this picture, so the frames waited for show the current pose
+        (left on, the delivered frames can predate the pose change and the picture shows the previous pose)."""
         from interface.isaac.isaac_camera_display import drive_updates, wait_for_viewport_frames_steps
 
         started = time.monotonic()
         self.viewport.camera_path = self.camera_path
-        drive_updates(wait_for_viewport_frames_steps(self.viewport), self.session.app.update)
-        capture = self.capture_to_file(self.viewport, str(path))
-        future = asyncio.ensure_future(capture.wait_for_result())
-        for _ in range(CAPTURE_MAX_UPDATES):
-            if future.done():
-                break
-            self.session.app.update()
-        else:
-            future.cancel()
-            raise TimeoutError(f"Viewport capture did not complete: {path}")
-        future.result()
+        self.viewport.updates_enabled = True
+        try:
+            drive_updates(wait_for_viewport_frames_steps(self.viewport), self.session.app.update)
+            capture = self.capture_to_file(self.viewport, str(path))
+            future = asyncio.ensure_future(capture.wait_for_result())
+            for _ in range(CAPTURE_MAX_UPDATES):
+                if future.done():
+                    break
+                self.session.app.update()
+            else:
+                future.cancel()
+                raise TimeoutError(f"Viewport capture did not complete: {path}")
+            future.result()
+        finally:
+            self.viewport.updates_enabled = False
         _wait_for_png(path)
         return time.monotonic() - started
 
