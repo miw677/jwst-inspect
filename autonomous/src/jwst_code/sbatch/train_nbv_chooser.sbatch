@@ -4,7 +4,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=16G
 #SBATCH --time=03:00:00
-#SBATCH --output=/data/scratch/%u/nbv_chooser_train_%j.log
+#SBATCH --output=/data/scratch2/%u/nbv_chooser_train_%j.log
 # Train (or resume) one PPO viewpoint chooser run root on the CPU lane; resubmitting the same root resumes it
 # from checkpoints/latest.pt. Usage, from autonomous/src/jwst_code:
 #   sbatch sbatch/train_nbv_chooser.sbatch <run root> [train options: --seed N --track oracle|estimated --start cloned|random ...]

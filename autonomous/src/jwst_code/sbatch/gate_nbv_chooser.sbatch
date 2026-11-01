@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --time=00:40:00
-#SBATCH --output=/data/scratch/%u/nbv_chooser_gate_%A_%a.log
+#SBATCH --output=/data/scratch2/%u/nbv_chooser_gate_%A_%a.log
 # One bounded gate flight per array task, the qualification recipe's flight (CONTINUOUS=0, EPISODES=1,
 # MAX_STEPS=8000, directional survey, an abort injected at step 600 on seeds 54, 59, ..., 149), flown by the
 # PPO viewpoint chooser or, for a reference, by Scripted. The array index is the scenario seed.

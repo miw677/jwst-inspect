@@ -4,7 +4,7 @@
 #SBATCH --cpus-per-task=30
 #SBATCH --mem=48G
 #SBATCH --time=03:00:00
-#SBATCH --output=/data/scratch/%u/nbv_chooser_matrix_%j.log
+#SBATCH --output=/data/scratch2/%u/nbv_chooser_matrix_%j.log
 # Train (or resume) several chooser run roots side by side in one CPU allocation, CPUs split evenly.
 # MATRIX is a text file with one run per line: <run root> <train options...>. Resubmitting resumes every root.
 #   sbatch sbatch/train_nbv_chooser_matrix.sbatch <matrix file>
