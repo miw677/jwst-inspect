@@ -68,6 +68,9 @@ def gain(b, a, boot, seed=0):
     rng = np.random.default_rng(seed); idx = rng.integers(0, len(a), (boot, len(a)))
     g = b[idx].sum(1) / np.maximum(a[idx].sum(1), 1e-9) - 1
     lo, hi = float(np.percentile(g, 2.5)), float(np.percentile(g, 97.5))
+    if a.sum() == 0:                                  # nothing confirmed by the comparator: the ratio is undefined
+        return dict(n=len(a), mean_a=0.0, mean_b=float(b.mean()), gain=None, ci95=None, meets_bar=False,
+                    wins_ties_losses=[int((b > a).sum()), int((b == a).sum()), int((b < a).sum())])
     return dict(n=len(a), mean_a=float(a.mean()), mean_b=float(b.mean()), gain=float(b.sum() / max(a.sum(), 1e-9) - 1), ci95=[lo, hi],
                 wins_ties_losses=[int((b > a).sum()), int((b == a).sum()), int((b < a).sum())], meets_bar=bool(b.sum() / max(a.sum(), 1e-9) - 1 >= .10 and lo > 0))
 
@@ -118,11 +121,11 @@ def main():
     pv = [res['comparisons'][f'ppo_vs_{b}']['all'] for b in ('s1', 's2')]
     res['decision'] = None if any(x is None for x in pv) else dict(
         passes=[b for b, x in zip(('S1', 'S2'), pv) if x['meets_bar']],
-        headline=min(pv, key=lambda x: x['gain']), complete=res['missions_flown'] == res['missions_registered'])
+        headline=min(pv, key=lambda x: x['gain'] if x['gain'] is not None else float('inf')), complete=res['missions_flown'] == res['missions_registered'])
     Path(a.out).write_text(json.dumps(res, indent=1))
     for b in ('s1', 's2'):
         x = res['comparisons'][f'ppo_vs_{b}']['all']
-        if x:
+        if x and x['gain'] is not None:
             print(f"PPO vs {b.upper()}: n={x['n']} {x['mean_a']:.2f} -> {x['mean_b']:.2f} gain {x['gain']:+.1%} CI [{x['ci95'][0]:+.1%}, {x['ci95'][1]:+.1%}] W/T/L {x['wins_ties_losses']} bar {x['meets_bar']}")
     print('flown', res['missions_flown'], 'of', res['missions_registered'])
 

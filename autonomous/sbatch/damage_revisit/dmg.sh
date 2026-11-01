@@ -70,6 +70,8 @@ case "$step" in
       OPTS=(--job-name=dfin-truth); export DMG_CHAIN=1      # each pack submits the next one when it ends
       echo "pack 1-$per of $n: job $(submit fly-pack.sbatch "$q" 1 "$per")"
     else
+      [ $(( $(date +%s) - $(stat -c %Y "$DMG_HERE/plans/fly-camera.json") )) -lt 36000 ] || {
+        echo "plans/fly-camera.json is over 10 h old: run sbatch/damage_revisit/replan.sh while a camera mission runs"; exit 1; }
       grep -v -E "^\s*(#|$)" "$q" | while read -r name args; do
         [ -e "$DMG_WORK/missions/$name/score.json" ] && continue
         while [ "$(squeue -u "$USER" -h -o %j | grep -c "^dmg-fly")" -ge "${DMG_MAXQ:-1}" ]; do sleep 60; done

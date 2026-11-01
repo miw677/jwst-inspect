@@ -47,7 +47,7 @@ resolved by any capture or revisit) and delta-v split into coverage and revisit.
   - `final_starts.py`, `final_registry.py`: FINAL starts and the frozen FINAL registry;
   - `detector_metrics.py`: detector against the plan's damage-detection bars.
 - `tests/`: truth firewall and injected-abort tests of the revisit actor.
-- `prereg/`: the pre-registration.
+- `prereg/`: the pre-registration; `REPRODUCE.json`: entry points, tags and input hashes.
 - `configs/`: `queue-stage1.txt` (Stage 1 missions), `queue-stage3.txt` (Stage 3 matched missions: S1, S2, PPO) and `final/`
   (FINAL starts, candidate files, queues, registry).
 - `../../sbatch/damage_revisit/`: `dmg.sh` (the entry point), `env.sh` and one Slurm job script per step under
@@ -168,6 +168,9 @@ python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detec
 - **Detector metrics.** `tools/detector_metrics.py` scores the out-of-fold detector against the plan bars (event recall
   lower bound, per-class F1, false alerts per mission-hour, ECE). The detector is Group 3's stand-in for Group 2's
   G2-20/G2-21.
+- **Camera arm.** `fly-final camera` refuses a GPU plan older than 10 h; `sbatch/damage_revisit/replan.sh` measures a
+  running camera mission and rewrites `plans/fly-camera.json`. A camera mission takes 22-170 min on 7 shards
+  depending on how busy the shared card is; a truth mission about 9 min on 4 shards.
 - **Tests.** `tests/test_firewall.py` removes or perturbs every truth-only channel (candidate truth fields, fault-pack
   sites, true pose) and checks that the actor's commands and decisions do not change; `tests/test_abort.py` injects
   100 retreat, back-off and deadline triggers and checks each response.
