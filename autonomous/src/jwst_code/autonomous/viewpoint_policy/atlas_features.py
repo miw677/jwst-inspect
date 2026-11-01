@@ -14,6 +14,7 @@ The jwst-base python (torch and the segmentation models), GPU.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import time
@@ -49,8 +50,12 @@ def atlas_image(atlas_dir: Path, variant: str, pose: int, *, sensor: dict, seed:
 
 def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: int = 4, seed: int = 50,
           keep_masks_suffix: str = "_s50", keep_images: int = 16, snapshot: str = "snapshots/epoch_020_ema.pt",
-          device: str = "cuda", segmenter=None, log=print) -> dict:
-    """segmenter(checkpoint path, device) -> callable(rgb) -> {"mask": (H, W) uint8}; default the trained models'."""
+          device: str = "cuda", segmenter=None, workers: int = 6, prefetch: int = 2, log=print) -> dict:
+    """segmenter(checkpoint path, device) -> callable(rgb) -> {"mask": (H, W) uint8}; default the trained models'.
+
+    workers threads decode (and camera-randomize) the images of the next prefetch poses while the models segment the
+    current one; every draw is seeded per pose and image, so the result does not depend on the threads.
+    """
     from PIL import Image
 
     from G2_benchmark.training.data import load_sensor
@@ -72,22 +77,31 @@ def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: i
     features = {name: {v: np.zeros((count, FEATURE_SIZE), dtype=np.float32) for v in variants} for name in models}
     keep_masks = {name for name in models if name.endswith(keep_masks_suffix)}
     started = time.perf_counter()
-    for pose in range(count):
-        for variant in variants:
-            rgb = atlas_image(atlas_dir, variant, pose, sensor=sensor, seed=seed)
-            if variant.startswith("dr") and pose < keep_images:
-                out = atlas_dir / "dr_images" / variant / f"pose_{pose:04d}.png"
-                out.parent.mkdir(parents=True, exist_ok=True)
-                Image.fromarray(rgb).save(out, compress_level=1)
-            for name, segment in segmenters.items():
-                mask = segment(rgb)["mask"]
-                features[name][variant][pose] = mask_features(mask)
-                if name in keep_masks:
-                    out = atlas_dir / "pred" / name / variant / f"pose_{pose:04d}.png"
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        def images(pose):
+            return [pool.submit(atlas_image, atlas_dir, variant, pose, sensor=sensor, seed=seed)
+                    for variant in variants]
+
+        ahead = [images(pose) for pose in range(min(max(1, prefetch), count))]
+        for pose in range(count):
+            pending = ahead.pop(0)
+            if pose + len(ahead) + 1 < count:
+                ahead.append(images(pose + len(ahead) + 1))
+            for variant, future in zip(variants, pending):
+                rgb = future.result()
+                if variant.startswith("dr") and pose < keep_images:
+                    out = atlas_dir / "dr_images" / variant / f"pose_{pose:04d}.png"
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    Image.fromarray(mask).save(out, compress_level=1)
-        if pose % 32 == 0:
-            log(f"[atlas features] {pose + 1}/{count} poses, {time.perf_counter() - started:.0f} s")
+                    Image.fromarray(rgb).save(out, compress_level=1)
+                for name, segment in segmenters.items():
+                    mask = segment(rgb)["mask"]
+                    features[name][variant][pose] = mask_features(mask)
+                    if name in keep_masks:
+                        out = atlas_dir / "pred" / name / variant / f"pose_{pose:04d}.png"
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        Image.fromarray(mask).save(out, compress_level=1)
+            if pose % 32 == 0:
+                log(f"[atlas features] {pose + 1}/{count} poses, {time.perf_counter() - started:.0f} s")
     axes = truth_camera_axes(truth["rotations"], truth["camera_rotation"]) if "rotations" in truth.files else None
     atlas = Atlas(truth["directions"], float(truth["standoff_m"]), truth["visible"], truth["sample_region"], features,
                   {"truth": str(atlas_dir / "truth.npz"), "models": {name: str(models_dir / name) for name in models},
@@ -114,10 +128,11 @@ def main(argv=None) -> int:
     parser.add_argument("--keep-masks-suffix", default="_s50", help="keep the masks of models ending with this")
     parser.add_argument("--keep-images", type=int, default=16, help="randomized training images kept (first poses)")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--workers", type=int, default=6, help="threads decoding the next poses' images")
     args = parser.parse_args(argv)
     result = build(args.atlas, args.models_dir, args.models, randomized=args.randomized, seed=args.seed,
                    keep_masks_suffix=args.keep_masks_suffix, keep_images=args.keep_images, snapshot=args.snapshot,
-                   device=args.device, log=lambda line: print(line, flush=True))
+                   device=args.device, workers=args.workers, log=lambda line: print(line, flush=True))
     import torch
 
     if torch.cuda.is_available():
