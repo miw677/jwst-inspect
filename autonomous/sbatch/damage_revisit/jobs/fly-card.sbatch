@@ -2,13 +2,14 @@
 #SBATCH --job-name=dfin-camera
 #SBATCH --partition=long
 #SBATCH --gres=shard:admin:32
-#SBATCH --cpus-per-task=24
-#SBATCH --mem=48G
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=16G
 #SBATCH --time=4-00:00:00
 # A queue of missions on one whole card: fly-card.sbatch <queue.txt> [workers] (host path; default 3 workers, the
 # measured best point of plans/fly-camera-card.json). Each worker flies the next queue line that has no score.json and
 # no live claim, until none is left. Submitted by `dmg.sh fly-final camera-card`, which rebuilds and checks the plan
-# first. A stopped job can be resubmitted: finished missions are skipped and the claims of ended jobs are taken over.
+# first. CPU and memory: a camera mission averages 1.0 core and peaks at 2.9 GB RSS (sacct of 29 flown missions),
+# so 3 at once ask for 8 cores and 16 GB. A stopped job can be resubmitted: finished missions are skipped and the claims of ended jobs are taken over.
 source "$DMG_HERE/env.sh"; dmg_check || exit 1
 python3 "$DMG_CODE/tools/final_registry.py" check "$DMG_WORK" "$DMG_CODE" || exit 1
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
