@@ -641,8 +641,10 @@ e.g. `dagger`) sends those stages there as one job each: partition `JWST_BC_ADMI
 `JWST_BC_ADMIN_POOL` (default `admin`), `JWST_BC_ADMIN_SLICES` (default 32), the time from the plan's expected wall,
 no `JWST_BC_STAGE_MAX_MINUTES` cap. The measurement still runs on the shared card with the task's own slices; the plan
 is sized for the pool and the site checker verifies it against the account's published grant
-(`/data/shared/docs/slurm-policy.json`, `grants`). Stages not named keep their lane. A stage under 24 hours is
-accepted there with the site's reminder, so name only the long ones.
+(`/data/shared/docs/slurm-policy.json`, `grants`). Stages not named keep their lane. Since 2026-10-31 the site refuses
+an admin-card job whose plan is under 24 hours, lacks `expected_wall_s` over 24 hours, or whose workers' summed measured
+GPU use is under 70 percent while their VRAM fits in 12 shared slices, so name only a stage that needs the whole card for
+more than a day.
 
 | CLI option | Meaning / default |
 | --- | --- |
