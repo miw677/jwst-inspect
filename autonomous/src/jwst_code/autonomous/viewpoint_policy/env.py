@@ -1,0 +1,210 @@
+"""Batched inspection episodes on a viewpoint atlas: a policy picks the next viewpoint from what its camera has seen
+(segmentation features) and its own state, under a travel budget; the reward is the true new component coverage.
+
+One episode, fully determined by its seed:
+- K candidate poses, a random subset of the atlas directions, so the candidate layout carries no information about
+  the target's attitude; the start pose is the first of them.
+- A random rotation R of the frame the policy observes, standing in for an unknown target attitude: every direction
+  the policy sees is R d. Poses, images and truth do not change, so a flight can fly the same episode physically.
+- The image variant observed at each candidate, drawn once from the configured variants ("raster" for nominal
+  training, "raster" plus "raster_dr<k>" for randomized training, "rt" or "pt" to evaluate under another renderer).
+- A travel budget: a move costs the arc between the two poses on the shell plus a fixed cost per view (settling,
+  dwell and capture). Unreachable and visited candidates are masked; the episode ends when no candidate is left.
+- blind (a control): every image feature is zero, so the policy has only its state; a camera-reading policy must
+  beat it.
+
+Observation, image plus state and no truth (global_size and candidate_size give the widths):
+- global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
+  the summed fraction (log scale) and the fraction-weighted mean direction it was seen from, in the rotated frame;
+- per candidate: its rotated direction, its arc distance from the current pose, whether it is reachable and
+  whether it was visited, and the class fractions of the visited views around it (Gaussian kernel in angle).
+
+Reward: the increase of coverage, the mean over the eight families of the fraction of the family's samples seen.
+The expert (expert_actions) knows the truth and picks the reachable candidate with the most new coverage per metre.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+import torch
+
+from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas
+
+
+FAMILIES = len(CLASSES)
+GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
+CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1
+
+
+@dataclass(frozen=True)
+class EpisodeSettings:
+    """Every episode knob in one place; the defaults are the study's settings."""
+
+    candidates: int = 96
+    travel_budget_m: float = 400.0
+    view_cost_m: float = 3.0
+    kernel_deg: float = 20.0
+    rotate: bool = True
+    variants: tuple[str, ...] = ("raster",)
+    blind: bool = False
+
+    def __post_init__(self):
+        if self.candidates < 2 or self.travel_budget_m <= 0 or self.view_cost_m < 0 or self.kernel_deg <= 0:
+            raise ValueError("Invalid episode settings")
+        if not self.variants:
+            raise ValueError("Give at least one image variant")
+
+
+def random_rotation(rng: np.random.Generator) -> np.ndarray:
+    """A rotation matrix uniform on SO(3) (normalized Gaussian quaternion)."""
+    q = rng.normal(size=4)
+    q /= np.linalg.norm(q)
+    w, x, y, z = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+class ViewpointEpisodes:
+    """N episodes in parallel on one atlas and one perception model's features (torch, any device)."""
+
+    def __init__(self, atlas: Atlas, model: str, settings: EpisodeSettings, device="cpu"):
+        if model not in atlas.features:
+            raise ValueError(f"The atlas holds no features of perception model {model!r}")
+        missing = [v for v in settings.variants if v not in atlas.features[model]]
+        if missing:
+            raise ValueError(f"The atlas holds no {missing} features of {model!r}")
+        if settings.candidates > atlas.size:
+            raise ValueError(f"{settings.candidates} candidates requested from an atlas of {atlas.size} poses")
+        self.atlas, self.model, self.settings = atlas, model, settings
+        self.device = torch.device(device)
+        t = lambda value, dtype=torch.float32: torch.as_tensor(np.asarray(value), dtype=dtype, device=self.device)
+        self.directions = t(atlas.directions)
+        self.visible = t(atlas.visible)
+        onehot = np.zeros((atlas.visible.shape[1], FAMILIES), dtype=np.float32)
+        onehot[np.arange(len(atlas.sample_region)), atlas.sample_region] = 1.0
+        self.onehot = t(onehot)
+        self.counts = t(atlas.region_counts())
+        self.features = torch.stack([t(atlas.features[model][v]) for v in settings.variants])   # (V, D, F)
+        self.kernel_rad = math.radians(settings.kernel_deg)
+
+    # ----------------------------------------------------------------------------------------------------
+    # Reset, step and the truth
+    # ----------------------------------------------------------------------------------------------------
+    def reset(self, seeds) -> None:
+        settings, k = self.settings, self.settings.candidates
+        subsets, rotations, variants = [], [], []
+        for seed in seeds:
+            rng = np.random.default_rng([int(seed), 7_011])
+            subsets.append(rng.choice(self.atlas.size, size=k, replace=False))
+            rotations.append(random_rotation(rng) if settings.rotate else np.eye(3))
+            variants.append(rng.integers(len(settings.variants), size=k))
+        self.seeds = np.asarray(seeds)
+        self.n = len(self.seeds)
+        self.subset = torch.as_tensor(np.stack(subsets), device=self.device)
+        self.rotation = torch.as_tensor(np.stack(rotations), dtype=torch.float32, device=self.device)
+        variant = torch.as_tensor(np.stack(variants), device=self.device)
+        self.cand_features = self.features[variant, self.subset]                          # (N, K, F)
+        if settings.blind:                      # the control: the same policy and state with every image blanked
+            self.cand_features = torch.zeros_like(self.cand_features)
+        directions = self.directions[self.subset]                                          # (N, K, 3)
+        self.cand_directions = directions
+        self.rotated = torch.einsum("nij,nkj->nki", self.rotation, directions)
+        cosine = torch.einsum("nki,nli->nkl", directions, directions).clamp(-1.0, 1.0)
+        self.angle = torch.arccos(cosine)                                                  # (N, K, K)
+        self.weight = torch.exp(-(self.angle / self.kernel_rad) ** 2)
+        self.visited = torch.zeros(self.n, k, dtype=torch.bool, device=self.device)
+        self.covered = torch.zeros(self.n, self.visible.shape[1], device=self.device)
+        self.budget = torch.full((self.n,), float(settings.travel_budget_m), device=self.device)
+        self.steps = torch.zeros(self.n, dtype=torch.long, device=self.device)
+        self.travel = torch.zeros(self.n, device=self.device)
+        self.done = torch.zeros(self.n, dtype=torch.bool, device=self.device)
+        self.current = torch.zeros(self.n, dtype=torch.long, device=self.device)
+        self.path = [[0] for _ in range(self.n)]
+        self._arrive(torch.ones(self.n, dtype=torch.bool, device=self.device), self.current)
+        self.done = ~self.mask().any(1)
+
+    def step(self, actions) -> tuple[torch.Tensor, torch.Tensor]:
+        """Move every running episode to its chosen candidate; return (reward, done). Finished episodes ignore it."""
+        actions = torch.as_tensor(actions, device=self.device).long()
+        running = ~self.done
+        mask = self.mask()
+        chosen = mask[torch.arange(self.n, device=self.device), actions]
+        if bool((running & ~chosen).any()):
+            raise ValueError("An action chose a visited or unreachable candidate")
+        before = self.coverage()
+        cost = self.move_cost()[torch.arange(self.n, device=self.device), actions]
+        self.budget = torch.where(running, self.budget - cost, self.budget)
+        self.travel = torch.where(running, self.travel + cost, self.travel)
+        self._arrive(running, torch.where(running, actions, self.current))
+        for n in torch.nonzero(running).flatten().tolist():
+            self.path[n].append(int(actions[n]))
+        reward = torch.where(running, self.coverage() - before, torch.zeros_like(before))
+        self.done = self.done | ~self.mask().any(1)
+        return reward, self.done.clone()
+
+    def _arrive(self, rows, index) -> None:
+        arange = torch.arange(self.n, device=self.device)
+        self.current = torch.where(rows, index, self.current)
+        self.visited[arange[rows], index[rows]] = True
+        pose = self.subset[arange, index]
+        self.covered = torch.where(rows[:, None], torch.maximum(self.covered, self.visible[pose]), self.covered)
+        self.steps = self.steps + rows.long()
+
+    def move_cost(self) -> torch.Tensor:
+        """(N, K) metres from the current pose to each candidate, view cost included."""
+        arange = torch.arange(self.n, device=self.device)
+        return self.angle[arange, self.current] * self.atlas.standoff_m + self.settings.view_cost_m
+
+    def mask(self) -> torch.Tensor:
+        """(N, K) candidates that are unvisited and reachable within the budget left."""
+        return (~self.visited) & (self.move_cost() <= self.budget[:, None])
+
+    def region_coverage(self) -> torch.Tensor:
+        return (self.covered @ self.onehot) / self.counts
+
+    def coverage(self) -> torch.Tensor:
+        return self.region_coverage().mean(1)
+
+    def candidate_gain(self) -> torch.Tensor:
+        """(N, K) the true new coverage each candidate would add (the truth: the expert's, never observed)."""
+        share = (self.onehot @ (1.0 / self.counts)) / FAMILIES                            # (S,): a sample's coverage
+        every = ((1.0 - self.covered) * share) @ self.visible.T                           # (N, D): every atlas pose
+        return torch.gather(every, 1, self.subset)
+
+    def expert_actions(self) -> torch.Tensor:
+        """The truth-informed greedy choice: most new coverage per metre, the nearest when nothing new is in reach."""
+        gain = self.candidate_gain()
+        cost = self.move_cost()
+        mask = self.mask()
+        score = torch.where(mask, gain / cost.clamp_min(1e-6), torch.full_like(gain, -1.0))
+        nearest = torch.where(mask, -cost, torch.full_like(cost, -1e9)).argmax(1)
+        best = score.argmax(1)
+        useful = score.max(1).values > 0
+        return torch.where(useful, best, nearest)
+
+    # ----------------------------------------------------------------------------------------------------
+    # Observation
+    # ----------------------------------------------------------------------------------------------------
+    def observe(self) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """(global (N, G), candidates (N, K, C), mask (N, K)) from images and state only."""
+        arange = torch.arange(self.n, device=self.device)
+        fractions = self.cand_features[:, :, 0::3]                                         # (N, K, 8)
+        seen = fractions * self.visited[:, :, None]
+        seen_max = seen.max(1).values
+        seen_sum = seen.sum(1)
+        seen_dir = torch.einsum("nkc,nki->nci", seen, self.rotated) / (seen_sum[:, :, None] + 1e-6)
+        current = self.cand_features[arange, self.current]
+        glob = torch.cat([(self.budget / self.settings.travel_budget_m)[:, None],
+                          (self.steps.float() / 32.0)[:, None], current, seen_max,
+                          torch.log1p(10.0 * seen_sum), seen_dir.reshape(self.n, -1)], 1)
+        weight = self.weight * self.visited[:, None, :]                                    # (N, K, K): candidate, view
+        weight_sum = weight.sum(2)
+        nearby = torch.einsum("nkj,njc->nkc", weight, fractions) / (weight_sum[:, :, None] + 1e-6)
+        distance = self.angle[arange, self.current] / math.pi
+        mask = self.mask()
+        cand = torch.cat([self.rotated, distance[:, :, None], mask[:, :, None].float(),
+                          self.visited[:, :, None].float(), nearby, torch.log1p(weight_sum)[:, :, None]], 2)
+        return glob, cand, mask
