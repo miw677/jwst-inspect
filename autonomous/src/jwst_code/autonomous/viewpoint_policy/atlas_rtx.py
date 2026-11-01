@@ -41,8 +41,9 @@ def parity(image: np.ndarray, original: np.ndarray) -> dict:
             "mean_render": float(image.mean()), "mean_original": float(original.mean())}
 
 
-def set_mode(session, mode, calibration):
-    """Switch the global and the render product's render mode; path tracing takes the Factory's quality settings."""
+def set_mode(session, mode, calibration, product=True):
+    """Switch the global (and, with product, the Replicator render product's) render mode; path tracing takes the
+    Factory's quality settings."""
     from pxr import Sdf
 
     session.settings.set_string("/rtx/rendermode", mode)
@@ -52,10 +53,11 @@ def set_mode(session, mode, calibration):
                 session.settings.set_bool(key, value)
             else:
                 session.settings.set_int(key, value)
-    prim = session.stage.GetPrimAtPath(session.render_product.path)
-    attribute = prim.GetAttribute(calibration.RENDER_PRODUCT_MODE_ATTRIBUTE) or prim.CreateAttribute(
-        calibration.RENDER_PRODUCT_MODE_ATTRIBUTE, Sdf.ValueTypeNames.Token)
-    attribute.Set(mode)
+    if product:
+        prim = session.stage.GetPrimAtPath(session.render_product.path)
+        attribute = prim.GetAttribute(calibration.RENDER_PRODUCT_MODE_ATTRIBUTE) or prim.CreateAttribute(
+            calibration.RENDER_PRODUCT_MODE_ATTRIBUTE, Sdf.ValueTypeNames.Token)
+        attribute.Set(mode)
     for _ in range(session.args.settle_updates):
         session.app.update()
 
@@ -175,7 +177,11 @@ def main(argv=None) -> int:
         session = C.RtxSession(app, session_args, manifest)
         session.prepare(args.template / manifest["scene_file"], camera_path, runtime)
         session.warm_up()
-        if args.capture == "viewport":
+        released = args.capture == "viewport"
+        if released:
+            # The viewport takes the pictures: the session's Replicator product would render every frame a second
+            # time at full resolution for nothing, so it goes before the first one.
+            session.release()
             grabber = ViewportCapture(session, camera_path, manifest["resolution"],
                                       {"RealTimePathTracing": args.rt_frames, "PathTracing": args.pt_frames})
         else:
@@ -183,7 +189,7 @@ def main(argv=None) -> int:
                                                  "PathTracing": args.pt_subframes})
         raw_root = args.template.parent.parent / "raw"
         for mode, key, folder_name in MODES:
-            set_mode(session, mode, C)
+            set_mode(session, mode, C, product=not released)
             if args.capture == "annotator":
                 session.render(grabber.subframes[mode])     # one throw-away render after a mode switch
             checks = []
@@ -216,7 +222,8 @@ def main(argv=None) -> int:
                     print(f"[atlas rtx] {mode} {len(walls)}/{len(rows)} poses, median {np.median(walls):.2f} s",
                           flush=True)
             report[f"{mode}_median_s"] = float(np.median(walls)) if walls else None
-        session.release()
+        if not released:
+            session.release()
         report.update(status="complete", wall_s=time.monotonic() - started, peak_host_rss_mib=C.peak_host_rss_mib())
         atomic_json(out / "report.json", report)
         exit_code = 0
