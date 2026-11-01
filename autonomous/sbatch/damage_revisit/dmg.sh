@@ -18,8 +18,9 @@
 #   dmg.sh env-draws [sens]            environment across the draws, flown-mission replay, delta-v cap (CPU) -> /work/draws
 #   dmg.sh final-starts                FINAL start configs dfin000-099 -> configs/final/starts (CPU)
 #   dmg.sh final-registry              FINAL candidate files, queues and registry.json with input hashes (CPU)
-#   dmg.sh fly-final <arm> [per_pack] [first]  FINAL missions of one arm: truth as self-chaining packs from line first
-#                                       (one at a time per chain; a second chain may run, claims keep them apart);
+#   dmg.sh fly-final <arm> [per_pack] [first]  FINAL missions of one arm: truth as self-chaining packs of per_pack
+#                                       (default 16) unflown missions from line first (each pack queues the next when
+#                                       it starts; a second chain may run, claims keep them apart);
 #                                       camera as one batch job per mission with the measured plan, at most DMG_MAXQ queued;
 #                                       camera-card as one whole-card job on the admin GPU, DMG_WORKERS missions at once
 #                                       (default 3); DMG_DRYRUN=1 builds and checks its plan and runs sbatch --test-only
@@ -67,12 +68,12 @@ case "$step" in
   final-starts)   submit cpu.sbatch tools/final_starts.py /root/v3/configs/start-final000-private-environment.json /root/dmg/configs/final/starts ;;
   final-registry) submit cpu.sbatch tools/final_registry.py build /work /root/dmg ;;
   fly-final)
-    arm=${1:?truth, camera or camera-card}; per=${2:-20}; first=${3:-1}; q="$DMG_CODE/configs/final/queue-final-${arm%-card}.txt"
+    arm=${1:?truth, camera or camera-card}; per=${2:-16}; first=${3:-1}; q="$DMG_CODE/configs/final/queue-final-${arm%-card}.txt"
     python3 "$DMG_CODE/tools/final_registry.py" check "$DMG_WORK" "$DMG_CODE" || exit 1
     n=$(grep -c -v -E "^\s*(#|$)" "$q")
     if [ "$arm" = truth ]; then
-      OPTS=(--job-name="${DMG_JOBNAME:-dfin-truth}"); export DMG_CHAIN=1      # each pack submits the next one when it ends
-      echo "pack $first-$(( first + per - 1 )) of $n: job $(submit fly-pack.sbatch "$q" "$first" "$per")"
+      OPTS=(--job-name="${DMG_JOBNAME:-dfin-truth}"); export DMG_CHAIN=1      # each pack queues the next one when it starts
+      echo "$per of the unflown missions from line $first of $n: job $(submit fly-pack.sbatch "$q" "$first" "$per")"
     elif [ "$arm" = camera-card ]; then
       plan="$DMG_HERE/plans/fly-camera-card.json"; w=${DMG_WORKERS:-3}
       python3 "$DMG_CODE/tools/camera_ladder.py" "$DMG_WORK" "$q" "$plan" "$w"

@@ -151,7 +151,7 @@ $DMG env-draws                  # replay of flown missions, delta-v fit, env eva
 $DMG tests /work/policies/policy-seed50.pt    # truth-firewall and injected-abort tests of the revisit actor (CPU)
 $DMG final-starts               # 100 FINAL starts dfin000-099 -> configs/final/starts (CPU)
 $DMG final-registry             # candidate files, queues, registry.json with the sha256 of every input (CPU)
-$DMG fly-final truth            # 300 truth missions, 20 per job, each job submits the next (4 shards)
+$DMG fly-final truth            # 300 truth missions, 16 per job, each job queues the next when it starts (4 shards)
 $DMG fly-final camera           # 300 camera missions, one batch job each with the measured plan, DMG_MAXQ at a time
 $DMG fly-final camera-card      # or: the camera arm as one whole-card job on the admin GPU, 3 missions at once
 python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detector/v1/oof.json out.json <DMG_WORK>/missions/[ts]3-*
@@ -177,9 +177,11 @@ python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detec
   (on the shared card, about 4 missions per hour at 2 or 3 at once). `DMG_DRYRUN=1` checks the plan and the job
   without submitting it.
 - **Parallel chains.** Every mission a pack or worker flies is claimed under `/work/claims` and released when it
-  ends, so a second truth chain (`fly-final truth 20 <first>`) never flies a mission another chain is flying. A claim
-  of an ended job is taken over. To start the second chain once other work has left the queue, write a job-name
-  regex to `<DMG_WORK>/chain-spawn`: the running chain starts it at its next handover (or `chain-when <regex>`, a
+  ends, so a second truth chain (`fly-final truth 16 <first>`) never flies a mission another chain is flying. A claim
+  of an ended job is taken over. Each pack flies the next 16 unflown missions from its first line and queues its
+  successor when it starts (held with `afterany`), so a pack that hits its time limit does not end the chain; the
+  mission it cut off is flown by a later pack. To start the second chain once other work has left the queue, write a
+  job-name regex to `<DMG_WORK>/chain-spawn`: the next chain pack to start also starts it (or `chain-when <regex>`, a
   waiting CPU job).
 - **Tests.** `tests/test_firewall.py` removes or perturbs every truth-only channel (candidate truth fields, fault-pack
   sites, true pose) and checks that the actor's commands and decisions do not change; `tests/test_abort.py` injects
