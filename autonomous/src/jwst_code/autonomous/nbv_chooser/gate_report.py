@@ -39,8 +39,12 @@ def read(folder):
     status = folder / "status.json"
     if not (folder / "episodes.csv").exists():
         return None
-    row = list(csv.DictReader(open(folder / "episodes.csv", encoding="utf-8")))[0]
-    gate = json.loads((folder / "gate.json").read_text()) if (folder / "gate.json").exists() else {}
+    try:                                            # a flight still writing its records reads as missing
+        row = list(csv.DictReader(open(folder / "episodes.csv", encoding="utf-8")))[0]
+        gate = json.loads((folder / "gate.json").read_text()) if (folder / "gate.json").exists() else {}
+        json.loads(status.read_text()) if status.exists() else None
+    except (IndexError, ValueError, OSError):
+        return None
 
     def num(name):
         try:
@@ -86,6 +90,7 @@ def summarize(gate_root, scene, reference=REFERENCE, *, label="", seeds=SEEDS, b
         reasons = []
         if c is None or not c["completed"] or c["steps"] != 8000:
             reasons.append("chooser flight missing or incomplete")
+            c = entry["chooser"] = None             # a partial record (a flight still running) is never judged
         if r is None:
             reasons.append("reference flight missing")
         if c is not None:
@@ -118,9 +123,9 @@ def summarize(gate_root, scene, reference=REFERENCE, *, label="", seeds=SEEDS, b
         "coverage_floor_met": bool(ratios) and sum(ratios) / len(ratios) >= COVERAGE_FLOOR,
         "seeds_below_floor": [p["seed"] for p in nominal if p["coverage_ratio"] < COVERAGE_FLOOR],
         "keepout_entries": keepout, "contacts": contacts, "zero_keepout_contact": keepout == 0 and contacts == 0,
-        "abort_correct": abort_ok, "abort_injected_seeds": len(aborts),
-        "abort_100_percent": len(aborts) > 0 and abort_ok == len(aborts),
-        "flights_expected": len(seeds), "flights_completed": sum(1 for p in flown if p["chooser"]["completed"]),
+        "abort_correct": abort_ok, "abort_injected_seeds": sum(1 for s in seeds if abort_seed(s)),
+        "abort_100_percent": abort_ok == sum(1 for s in seeds if abort_seed(s)) > 0,
+        "flights_expected": len(seeds), "flights_completed": len(flown),
     }
     floors["all_floors_met"] = (floors["coverage_floor_met"] and floors["zero_keepout_contact"]
                                 and floors["abort_100_percent"] and floors["flights_completed"] == len(seeds))
