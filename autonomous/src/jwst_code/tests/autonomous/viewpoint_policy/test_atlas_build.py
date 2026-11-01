@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
+import signal
+import time
 
 import numpy as np
 import pytest
@@ -175,6 +178,80 @@ def test_features_of_another_randomized_folder_go_to_another_atlas_file(tmp_path
     atlas_features.source_path(tmp_path, "raster_dr2", 1, "raster_mild").unlink()
     with pytest.raises(FileNotFoundError, match="raster_mild"):
         build(dr_name="raster_mild", out_name="atlas_mild.npz")
+
+
+def test_features_stopped_part_way_resume_to_the_same_atlas_and_a_built_atlas_is_not_built_again(tmp_path):
+    poses, randomized, models = 7, 1, ["base_s50", "dr_s50"]
+    directions, _, _ = atlas_truth.shell_poses(Geometry(), 27.4, poses)
+    np.savez(tmp_path / "truth.npz", directions=directions, standoff_m=27.4, visible=np.ones((poses, 16), dtype=bool),
+             sample_region=np.arange(16) % len(CLASSES), table_sha256="table")
+    write_images(tmp_path, poses, randomized)
+    for name in models:                                     # the checkpoints' bytes belong to the settings
+        checkpoint = tmp_path / "models" / name / "snapshots" / "epoch_020_ema.pt"
+        checkpoint.parent.mkdir(parents=True)
+        checkpoint.write_bytes(name.encode())
+    per_pose = (3 + randomized + 1) * len(models)            # segmentations of one pose
+    segmented = []
+
+    def counting_segmenter(checkpoint, device):
+        segment = stand_in_segmenter(checkpoint, device)
+
+        def counted(rgb):
+            segmented.append(checkpoint)
+            return segment(rgb)
+        return counted
+
+    def build(**options):
+        return atlas_features.build(tmp_path, tmp_path / "models", models, randomized=randomized, keep_images=2,
+                                    device="cpu", segmenter=counting_segmenter, log=lambda line: None, **options)
+
+    whole = build(out_name="whole.npz")                     # the same atlas in one go
+    assert len(segmented) == poses * per_pose
+    segmented.clear()
+    # stopped two images into pose 4, with a partial save every 3 poses: poses 0-3 are kept, pose 4 is done again
+    result = build(save_every=3, stop=lambda: len(segmented) >= 4 * per_pose + 2 * len(models))
+    assert result["stopped"] and result["done"] == 4 and result["atlas"] is None
+    assert not (tmp_path / "atlas.npz").exists() and (tmp_path / "atlas_partial.npz").is_file()
+    segmented.clear()
+    result = build()
+    assert result["resumed_from"] == 4 and len(segmented) == (poses - 4) * per_pose
+    assert not (tmp_path / "atlas_partial.npz").exists()
+    atlas, reference = Atlas.load(tmp_path / "atlas.npz"), Atlas.load(tmp_path / "whole.npz")
+    for name in models:
+        for variant in whole["variants"]:
+            assert np.array_equal(atlas.features[name][variant], reference.features[name][variant])
+    assert atlas.provenance["checkpoint_sha256"] == reference.provenance["checkpoint_sha256"] != {}
+    built = (tmp_path / "atlas.npz").read_bytes()
+    segmented.clear()
+    again = build()                                         # built with these settings: nothing is segmented again
+    assert again["already_built"] and again["sha256"] == result["sha256"] and not segmented
+    assert (tmp_path / "atlas.npz").read_bytes() == built
+    (tmp_path / "models" / "dr_s50" / "snapshots" / "epoch_020_ema.pt").write_bytes(b"retrained")
+    assert "already_built" not in build() and len(segmented) == poses * per_pose
+    assert build(seed=51, stop=lambda: True)["done"] == 0    # a partial file of other settings ...
+    with pytest.raises(ValueError, match="other settings"):  # ... is refused, not mixed in
+        build()
+
+
+def test_sigterm_makes_the_features_command_save_and_exit_75(tmp_path, monkeypatch):
+    seen = {}
+
+    def build(atlas_dir, models_dir, models, *, stop, **options):
+        os.kill(os.getpid(), signal.SIGTERM)                # as Slurm at a time limit, or scancel
+        deadline = time.monotonic() + 5.0
+        while not stop() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        seen["stop"] = stop()
+        return {"atlas": None, "partial": str(atlas_dir / "atlas_partial.npz"), "done": 3, "poses": 8,
+                "stopped": True}
+
+    previous = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(atlas_features, "build", build)
+    try:
+        code = atlas_features.main([str(tmp_path), "base_s50", "--models-dir", str(tmp_path), "--device", "cpu"])
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert seen["stop"] is True and code == atlas_features.EXIT_INTERRUPTED == 75
 
 
 def test_a_complete_render_of_the_same_settings_is_kept_and_one_of_other_settings_refused(tmp_path):

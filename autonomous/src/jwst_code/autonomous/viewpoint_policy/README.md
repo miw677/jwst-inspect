@@ -18,7 +18,7 @@ much they help.
 | `atlas_truth.py` | uniform poses on the standoff shell, camera aimed at the mission origin; what the survey geometry sees from each | a python with pxr, CPU |
 | `atlas_raster.py` | the nominal and randomized Raster images of every pose (template capture's mounts) | Raster environment, GPU |
 | `atlas_rtx.py` | the RTX real-time and path-traced images of every pose, after a parity check | Isaac Lab, Kit, GPU |
-| `atlas_features.py` | every segmentation model on every image: 24 features per image (class fractions and centroids) | jwst-base, GPU |
+| `atlas_features.py` | every segmentation model on every image: 24 features per image (class fractions and centroids), resumable | jwst-base, GPU |
 | `atlas.py` | the atlas format and the feature contract (`mask_features`) | |
 | `env.py` | batched episodes: the candidates, the hidden attitude, the travel budget, observations, the truth-informed expert | torch |
 | `policy.py` | a set policy over the candidates (shared encoder, masked choice, value head) | torch |
@@ -55,6 +55,11 @@ python -m autonomous.viewpoint_policy.analysis STUDY
 `STUDY/analysis/summary.md` holds the tables and the verdict; `policy_results.csv` and `.json` every number with its
 interval and inputs (with their sha256).
 
+`atlas_features` takes hours on a shared card (nine models, eight images per pose, 512 poses: about 26 s per pose on
+2026-11-01). It saves the finished poses to `ATLAS/atlas_partial.npz` every `--save-every` poses and on SIGTERM (a
+Slurm time limit or `scancel`; it then exits 75), so the same command in a following job continues after them, and
+one that finds the atlas built with the same settings, checkpoints included, exits at once.
+
 Another randomization (other randomized renders and other perception models) shares the atlas's poses, nominal and
 RTX images, and gets its own folder, atlas file and study. `atlas_raster` keeps a complete folder rendered with the
 same settings and refuses one rendered with others:
@@ -69,6 +74,6 @@ python -m autonomous.viewpoint_policy.study ATLAS/atlas_mild.npz STUDY_MILD --ar
 
 ## Tests
 
-`tests/autonomous/viewpoint_policy/`: the atlas format and features, reproducible episodes that hide the attitude,
-observations that never carry the truth, the direction evidence, BC and PPO on a synthetic atlas, the study driver
-end to end (resume, failures) and the analysis arithmetic and verdicts.
+`tests/autonomous/viewpoint_policy/`: the atlas format and features (stopped and resumed), reproducible episodes
+that hide the attitude, observations that never carry the truth, the direction evidence, BC and PPO on a synthetic
+atlas, the study driver end to end (resume, failures) and the analysis arithmetic and verdicts.
