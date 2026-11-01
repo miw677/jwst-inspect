@@ -258,10 +258,11 @@ def mission_config(base, config):
         for name in ("velocity_limit_mps", "angular_velocity_limit_radps"):
             if name in parameters:
                 parameters[name] = min(parameters[name], getattr(base, name))
-    # BC retains the teacher's cruise context; PPO's explicit maneuvers use default Scripted settings.
+    # BC retains the teacher's cruise context and the PPO viewpoint chooser is flown by Scripted; PPO's explicit
+    # maneuvers use default Scripted settings.
     controller = (
         ScriptedControllerConfig(**config["scripted"])
-        if config["controller"] in ("scripted", "bc") else ScriptedControllerConfig()
+        if config["controller"] in ("scripted", "bc", "ppo_nbv") else ScriptedControllerConfig()
     )
     speed_limit = parameters.get("velocity_limit_mps", base.velocity_limit_mps)
     cruise_speed = min(controller.orbit_speed_mps, controller.safety_speed_fraction * speed_limit)

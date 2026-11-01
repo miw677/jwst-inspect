@@ -12,7 +12,7 @@ from interface import policy_registry as registry
 
 def test_unknown_or_unimplemented_policy_never_falls_back_to_scripted():
     """Discover BC explicitly and reject arbitrary import-looking names without a baseline fallback."""
-    assert registry.available_policy_names() == ("scripted", "ppo", "bc")
+    assert registry.available_policy_names() == ("scripted", "ppo", "bc", "ppo_nbv")
     for name in ("missing", "os", "../scripted", None):
         with pytest.raises(ValueError):
             registry.get_policy(name)
@@ -38,7 +38,7 @@ def test_api_policy_discovery_does_not_import_native_or_learning_runtimes():
 import sys
 from interface.run_config import defaults, describe_policies, validate_config
 assert defaults()['controller'] == 'scripted'
-assert len(describe_policies()) == 3
+assert len(describe_policies()) == 4
 validate_config({'controller': 'ppo', 'checkpoint': 'example/model.pt'}, check_files=False)
 blocked = ('omni', 'isaaclab', 'isaaclab_rl', 'rsl_rl', 'tensordict')
 assert not any(name.split('.')[0] in blocked for name in sys.modules)
