@@ -14,7 +14,8 @@ torch = pytest.importorskip("torch")
 from PIL import Image  # noqa: E402
 
 from autonomous.viewpoint_policy import atlas_features, atlas_raster, atlas_rtx, atlas_truth  # noqa: E402
-from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas, mask_features  # noqa: E402
+from autonomous.viewpoint_policy.atlas import (  # noqa: E402
+    CLASSES, FEATURE_SIZE, Atlas, default_camera_axes, mask_features, truth_camera_axes)
 from G2_benchmark.capture.pose_restore import frame_pose  # noqa: E402
 from tests.G2_benchmark.test_render_flight_cpu import CAMERA_IN_BODY, _row  # noqa: E402
 
@@ -46,6 +47,10 @@ def test_shell_poses_are_uniform_on_the_standoff_and_aim_the_camera_at_the_origi
         centre = position + rotation @ geometry.camera_offset_m
         towards = -centre / np.linalg.norm(centre)
         assert np.allclose(-optical[:, 2], towards, atol=1e-6)        # the optical axis looks at the origin
+    # the axes of the solved rotations; without the mount offset (default_camera_axes) they differ by about a degree
+    axes = truth_camera_axes(rotations, geometry.camera_rotation)
+    assert np.allclose(axes, default_camera_axes(directions), atol=0.03)
+    assert Atlas(directions, 27.4, np.ones((64, 2), dtype=bool), np.zeros(2, dtype=int), camera_axes=axes) is not None
     visible = atlas_truth.visibility(geometry, positions, rotations, log=lambda line: None)
     assert visible.shape == (64, 40) and visible.dtype == bool and visible.any(0).all()
 

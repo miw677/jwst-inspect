@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-from autonomous.viewpoint_policy.atlas import FEATURE_SIZE, Atlas, mask_features
+from autonomous.viewpoint_policy.atlas import FEATURE_SIZE, Atlas, mask_features, truth_camera_axes
 
 SENSOR_STREAM = 2
 EVALUATION = ("raster", "rt", "pt")
@@ -88,11 +88,12 @@ def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: i
                     Image.fromarray(mask).save(out, compress_level=1)
         if pose % 32 == 0:
             log(f"[atlas features] {pose + 1}/{count} poses, {time.perf_counter() - started:.0f} s")
+    axes = truth_camera_axes(truth["rotations"], truth["camera_rotation"]) if "rotations" in truth.files else None
     atlas = Atlas(truth["directions"], float(truth["standoff_m"]), truth["visible"], truth["sample_region"], features,
                   {"truth": str(atlas_dir / "truth.npz"), "models": {name: str(models_dir / name) for name in models},
                    "variants": variants, "sensor_randomization": sensor, "sensor_seed": [seed, SENSOR_STREAM],
                    "table_sha256": str(truth["table_sha256"]),
-                   "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                   "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, axes)
     digest = atlas.save(atlas_dir / "atlas.npz")
     summary = {name: {v: {"mean_fraction_by_class": features[name][v][:, 0::3].mean(0).round(4).tolist()}
                       for v in variants} for name in models}

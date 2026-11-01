@@ -13,7 +13,7 @@ from autonomous.environment.flight_math import fibonacci_sphere  # noqa: E402
 from autonomous.viewpoint_policy import learn  # noqa: E402
 from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas, mask_features  # noqa: E402
 from autonomous.viewpoint_policy.env import (  # noqa: E402
-    CANDIDATE_SIZE, GLOBAL_SIZE, EpisodeSettings, ViewpointEpisodes, random_rotation)
+    CANDIDATE_SIZE, FAMILIES, GLOBAL_SIZE, EpisodeSettings, ViewpointEpisodes, random_rotation)
 from autonomous.viewpoint_policy.policy import SetPolicy  # noqa: E402
 
 
@@ -69,6 +69,9 @@ def test_atlas_round_trips_and_validates(tmp_path):
     assert again.provenance["sha256"] == digest and again.provenance["kind"] == "synthetic"
     assert np.array_equal(again.visible, atlas.visible) and np.array_equal(again.features["m"]["pt"],
                                                                            atlas.features["m"]["pt"])
+    assert np.allclose(again.camera_axes, atlas.camera_axes)
+    with pytest.raises(ValueError, match="camera axes"):
+        Atlas(atlas.directions, 27.4, atlas.visible, atlas.sample_region, camera_axes=atlas.camera_axes[:, ::-1] * 2)
     assert 0 < atlas.ceiling().min() and atlas.ceiling().max() <= 1
     with pytest.raises(ValueError, match="unit"):
         Atlas(atlas.directions * 2, 27.4, atlas.visible, atlas.sample_region)
@@ -184,6 +187,28 @@ def test_a_blind_episode_observes_no_image_and_the_same_state():
     assert torch.equal(blind.cand_features, torch.zeros_like(blind.cand_features))
     assert torch.equal(seeing.subset, blind.subset) and torch.equal(seeing.mask(), blind.mask())
     assert not torch.equal(seeing.observe()[0], blind.observe()[0])
+    assert torch.all(blind.observe()[1][..., -FAMILIES:] == 0)          # no image, no direction evidence
+
+
+def test_the_image_direction_evidence_points_where_a_family_appears():
+    """Every view shows the mirror at the right of its image: candidates to the right of the start view (along its
+    camera right) get positive mirror evidence, candidates to its left negative, and no other family any."""
+    atlas = synthetic_atlas()
+    features = np.zeros_like(atlas.features["m"]["raster"])
+    features[:, 0], features[:, 1] = 0.2, 0.8
+    shown = Atlas(atlas.directions, atlas.standoff_m, atlas.visible, atlas.sample_region, {"m": {"raster": features}})
+    for rotate in (False, True):                         # the evidence is the same in any observed frame
+        env = ViewpointEpisodes(shown, "m", settings(rotate=rotate))
+        env.reset([2])
+        evidence = env.observe()[1][0, :, -FAMILIES:]
+        right = torch.as_tensor(shown.camera_axes[int(env.subset[0, 0]), 0], dtype=torch.float32)
+        side = (env.cand_directions[0] - env.cand_directions[0, 0]) @ right
+        near = env.weight[0, :, 0] > 0.05
+        assert (evidence[near & (side > 0.05), 0] > 0).all() and (evidence[near & (side < -0.05), 0] < 0).all()
+        assert bool((near & (side.abs() > 0.05)).any()) and torch.all(evidence[:, 1:] == 0)
+        if rotate:
+            assert torch.allclose(evidence, unrotated, atol=1e-6)
+        unrotated = evidence
 
 
 def test_the_expert_beats_a_fixed_order_and_variants_change_only_the_images():

@@ -17,7 +17,10 @@ Observation, image plus state and no truth (global_size and candidate_size give 
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
   the summed fraction (log scale) and the fraction-weighted mean direction it was seen from, in the rotated frame;
 - per candidate: its rotated direction, its arc distance from the current pose, whether it is reachable and
-  whether it was visited, and the class fractions of the visited views around it (Gaussian kernel in angle).
+  whether it was visited, the class fractions of the visited views around it (Gaussian kernel in angle), and per
+  family the image direction evidence: in those views, how far the family's mask centroid lies toward the candidate
+  (the candidate's direction in each view's image, from the view's camera right and up, dotted with the centroid).
+  Only dot products enter it, so it carries no more of the hidden attitude than the images do.
 
 Reward: the increase of coverage, the mean over the eight families of the fraction of the family's samples seen.
 The expert (expert_actions) knows the truth and picks the reachable candidate with the most new coverage per metre.
@@ -35,7 +38,7 @@ from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas
 
 FAMILIES = len(CLASSES)
 GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
-CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1
+CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1 + FAMILIES
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,7 @@ class ViewpointEpisodes:
         self.onehot = t(onehot)
         self.counts = t(atlas.region_counts())
         self.features = torch.stack([t(atlas.features[model][v]) for v in settings.variants])   # (V, D, F)
+        self.axes = t(atlas.camera_axes)                                                   # (D, 2, 3)
         self.kernel_rad = math.radians(settings.kernel_deg)
 
     # ----------------------------------------------------------------------------------------------------
@@ -115,6 +119,14 @@ class ViewpointEpisodes:
         cosine = torch.einsum("nki,nli->nkl", directions, directions).clamp(-1.0, 1.0)
         self.angle = torch.arccos(cosine)                                                  # (N, K, K)
         self.weight = torch.exp(-(self.angle / self.kernel_rad) ** 2)
+        # Where candidate j lies in the image of view k: its offset projected on k's camera right and down.
+        axes = self.axes[self.subset]                                                      # (N, K, 2, 3)
+        offset = directions[:, :, None, :] - directions[:, None, :, :]                     # (N, j, k, 3)
+        image_x = torch.einsum("njki,nki->njk", offset, axes[:, :, 0])
+        image_y = -torch.einsum("njki,nki->njk", offset, axes[:, :, 1])
+        length = torch.sqrt(image_x * image_x + image_y * image_y)
+        scale = torch.where(length > 1e-6, 1.0 / length.clamp_min(1e-6), torch.zeros_like(length))
+        self.toward = torch.stack([image_x * scale, image_y * scale], -1)                 # (N, j, k, 2) unit or 0
         self.visited = torch.zeros(self.n, k, dtype=torch.bool, device=self.device)
         self.covered = torch.zeros(self.n, self.visible.shape[1], device=self.device)
         self.budget = torch.full((self.n,), float(settings.travel_budget_m), device=self.device)
@@ -203,8 +215,12 @@ class ViewpointEpisodes:
         weight = self.weight * self.visited[:, None, :]                                    # (N, K, K): candidate, view
         weight_sum = weight.sum(2)
         nearby = torch.einsum("nkj,njc->nkc", weight, fractions) / (weight_sum[:, :, None] + 1e-6)
+        centroid_x, centroid_y = self.cand_features[:, :, 1::3], self.cand_features[:, :, 2::3]
+        evidence = (torch.einsum("nkj,njc->nkc", weight * self.toward[..., 0], fractions * centroid_x)
+                    + torch.einsum("nkj,njc->nkc", weight * self.toward[..., 1], fractions * centroid_y))
+        evidence = evidence / (weight_sum[:, :, None] + 1e-6)
         distance = self.angle[arange, self.current] / math.pi
         mask = self.mask()
         cand = torch.cat([self.rotated, distance[:, :, None], mask[:, :, None].float(),
-                          self.visited[:, :, None].float(), nearby, torch.log1p(weight_sum)[:, :, None]], 2)
+                          self.visited[:, :, None].float(), nearby, torch.log1p(weight_sum)[:, :, None], evidence], 2)
         return glob, cand, mask

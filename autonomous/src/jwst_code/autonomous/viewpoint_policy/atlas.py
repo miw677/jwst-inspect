@@ -6,8 +6,10 @@ Raster (nominal and randomized), RTX real-time and path-traced renderers, the fe
 Training and evaluation read it through this module; nothing in this package renders, segments or reads USD.
 
 Feature contract (mask_features, the single owner): for each of the eight scored component families, the fraction of
-the frame's pixels the model labels with it and the normalized centroid (x, y in [-1, 1], 0 when absent). Variant
-names: "raster" (the nominal Raster render), "raster_dr<k>" (randomized Raster renders), "rt" and "pt".
+the frame's pixels the model labels with it and the normalized centroid (x, y in [-1, 1], 0 when absent; x grows to
+the image's right, y downward). Variant names: "raster" (the nominal Raster render), "rt", "pt" and the randomized
+training images "dr<k>". camera_axes holds each pose's camera right and up (target frame), which place an image
+centroid in the world: image x along right, image y along minus up.
 """
 from __future__ import annotations
 
@@ -45,6 +47,23 @@ def mask_features(mask) -> np.ndarray:
     return out
 
 
+def default_camera_axes(directions) -> np.ndarray:
+    """(D, 2, 3) camera right and up of views aimed at the origin with the aim solver's default up (target z, or y
+    near the poles), ignoring the small camera-mount offset: the axes of an atlas built without its body rotations."""
+    directions = np.asarray(directions, dtype=float)
+    forward = -directions
+    reference = np.where((np.abs(forward[:, 2]) < .9)[:, None], [0., 0., 1.], [0., 1., 0.])
+    right = np.cross(forward, reference)
+    right /= np.linalg.norm(right, axis=1, keepdims=True)
+    return np.stack([right, np.cross(right, forward)], axis=1)
+
+
+def truth_camera_axes(rotations, camera_rotation) -> np.ndarray:
+    """(D, 2, 3) camera right and up of body rotations with the survey camera mount (optical = body @ mount)."""
+    optical = np.asarray(rotations, dtype=float) @ np.asarray(camera_rotation, dtype=float)
+    return np.stack([optical[:, :, 0], optical[:, :, 1]], axis=1)
+
+
 @dataclass(frozen=True)
 class Atlas:
     """D candidate poses, S surface samples and the image features of every (model, variant, pose)."""
@@ -55,12 +74,19 @@ class Atlas:
     sample_region: np.ndarray         # (S,) family index of each sample
     features: dict = field(default_factory=dict)   # {model: {variant: (D, FEATURE_SIZE) float32}}
     provenance: dict = field(default_factory=dict)
+    camera_axes: np.ndarray | None = None          # (D, 2, 3) camera right and up; default_camera_axes when None
 
     def __post_init__(self):
         directions, visible = np.asarray(self.directions), np.asarray(self.visible)
         if directions.ndim != 2 or directions.shape[1] != 3 or not np.allclose(np.linalg.norm(directions, axis=1), 1,
                                                                                  atol=1e-6):
             raise ValueError("Atlas directions must be (D, 3) unit vectors")
+        if self.camera_axes is None:
+            object.__setattr__(self, "camera_axes", default_camera_axes(directions))
+        axes = np.asarray(self.camera_axes, dtype=float)
+        if (axes.shape != (len(directions), 2, 3) or not np.allclose(np.linalg.norm(axes, axis=2), 1, atol=1e-6)
+                or not np.allclose((axes[:, 0] * axes[:, 1]).sum(1), 0, atol=1e-6)):
+            raise ValueError("Atlas camera axes must be (D, 2, 3) orthonormal right and up vectors")
         if visible.dtype != bool or visible.shape[0] != len(directions):
             raise ValueError("Atlas visibility must be a (D, S) boolean array")
         regions = np.asarray(self.sample_region)
@@ -87,7 +113,7 @@ class Atlas:
 
     def save(self, path) -> str:
         arrays = {"directions": self.directions, "standoff_m": np.float64(self.standoff_m), "visible": self.visible,
-                  "sample_region": self.sample_region}
+                  "sample_region": self.sample_region, "camera_axes": np.asarray(self.camera_axes, dtype=float)}
         for model, variants in self.features.items():
             for variant, values in variants.items():
                 arrays[f"features__{model}__{variant}"] = np.asarray(values, dtype=np.float32)
@@ -108,7 +134,8 @@ class Atlas:
                     _, model, variant = key.split("__")
                     features.setdefault(model, {})[variant] = data[key]
             return cls(data["directions"], float(data["standoff_m"]), data["visible"], data["sample_region"],
-                       features, {**meta["provenance"], "file": str(path), "sha256": file_sha256(path)})
+                       features, {**meta["provenance"], "file": str(path), "sha256": file_sha256(path)},
+                       data["camera_axes"] if "camera_axes" in data.files else None)
 
 
 def file_sha256(path) -> str:
