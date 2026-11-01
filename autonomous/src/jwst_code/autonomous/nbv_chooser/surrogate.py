@@ -183,13 +183,15 @@ class SurveySurrogate:
         self.target_time_s = torch.where(reached, self.time_s, self.target_time_s)
         self.pending_reward["target_bonus"] += self.rewards.target_bonus * reached.float() * discount
 
-        # The chooser's own view and NBVPlanner's replanning triggers (INSPECT only).
+        # NBVPlanner's replanning triggers (INSPECT only). Arrival is the flight controller's own report of reaching
+        # its goal (truth-state Scripted); goal exhaustion is judged on the chooser's coverage map (its belief on the
+        # estimated track), so a biased estimate cannot hold the inspector at a goal it has already reached.
         if self.estimator is not None:
             self.estimator.advance(self.u * self.standoff[:, None], dt)
             self.belief |= self.geometry.visible(self.estimator.direction()) & observing[:, None]
-        direction, covered = self.chooser_view()
+        _, covered = self.chooser_view()
         goal = self.geometry.candidates[self.goal_index.clamp_min(0)]
-        arrived = (direction * goal).sum(1) >= self.cos_tolerance
+        arrived = (self.u * goal).sum(1) >= self.cos_tolerance
         exhausted = ~(self.geometry.candidate_visible[self.goal_index.clamp_min(0)] & ~covered).any(1)
         self.pending |= inspecting & (arrived | exhausted)
         self.done |= active & ((self.time_s >= t.episode_s - 1e-6) | self.covered.all(1))

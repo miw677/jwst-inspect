@@ -4,8 +4,8 @@ install_chooser(task, bundle) replaces task.planner. Every replanning trigger (a
 a goal with no uncovered patches, the completed-survey patrol map) is the inherited NBVPlanner code; only
 select_and_lock_goal changes. On the oracle track the policy reads the direction and coverage map the Scripted
 planner reads. On the estimated-state track it reads only the declared position estimate (estimated_state.py) and
-its own coverage belief, never the truth direction or the truth map; the replanning triggers then use the same
-estimate and belief. Inference is deterministic (highest score) and draws no random numbers from the global
+its own coverage belief, never the truth direction or the truth map; goal exhaustion is judged on the belief, and
+arrival is the flight controller's own report of reaching its goal (Scripted flies on truth state). Inference is deterministic (highest score) and draws no random numbers from the global
 stream, so scenario sampling matches the Scripted flight of the same seed.
 """
 from __future__ import annotations
@@ -109,7 +109,13 @@ class LearnedNBVPlanner(NBVPlanner):
         return self.goal_index.shape[0]
 
     def update_locked_goal(self, radial, covered, phase, exclude=None):
-        """Estimated track: advance the estimate and belief, then apply the inherited triggers to them."""
+        """Estimated track: advance the estimate and belief, then apply the inherited triggers.
+
+        The inherited code judges goal exhaustion on the belief (the chooser's map) and arrival on the supplied
+        direction, which is the flight controller's own report of reaching its goal (Scripted flies on truth
+        state; a biased estimate would otherwise never 'arrive' at a goal the vehicle holds). The policy's
+        inputs at every re-plan are the estimate and the belief only (select_and_lock_goal).
+        """
         if not self.estimated:
             return super().update_locked_goal(radial, covered, phase, exclude)
         self._start_estimates(torch.arange(self.n_envs, device=radial.device), radial)
@@ -121,7 +127,7 @@ class LearnedNBVPlanner(NBVPlanner):
         self.belief |= self.geometry.visible(estimate) & observing[:, None]
         self._inside_update = True
         try:
-            return super().update_locked_goal(estimate, self.belief, phase, exclude)
+            return super().update_locked_goal(radial, self.belief, phase, exclude)
         finally:
             self._inside_update = False
 
@@ -130,9 +136,9 @@ class LearnedNBVPlanner(NBVPlanner):
         planning = covered[env_ids]
         if self.estimated:
             if not self._inside_update:
-                # Reset-time choice: the estimate replaces the supplied truth direction, the belief the map.
-                self._start_estimates(env_ids, radial)
-                radial = self.estimator.direction()[env_ids]
+                self._start_estimates(env_ids, radial)      # reset-time choice: start this episode's estimate
+            # The estimate replaces the supplied direction, the belief the supplied map.
+            radial = self.estimator.direction()[env_ids]
             planning = self.belief[env_ids]
         if not self.cfg.continuous_inspection:
             planning = torch.where(self._patrol_active[env_ids, None], self._patrol_covered[env_ids], planning)
