@@ -110,7 +110,8 @@ def main(argv=None):
     cue_table = None if args.cue_table is None else D.load_table(args.cue_table); coverage_poses = []; stage2 = None
     rv = None if args.no_revisit else RevisitPhase(targets, chooser, load_sites(args.labels), Occluder(tris),
                                                    lambda *a: [tuple(float(v) for v in p) for p in shell_route(*a)], atlas.center,
-                                                   plant.safe_radius, L.HOME, args.revisit_end_s, lambda r: emit('events', r),
+                                                   plant.safe_radius, L.HOME, args.revisit_end_s,
+                                                   lambda r: emit('events', dict(r, dv_revisit_mps=dv['revisit'])),
                                                    window_s=args.revisit_window_s)
     meta = dict(arm=args.arm, start=start, argv=sys.argv, targets=args.targets, candidates=args.candidates, chooser=args.chooser,
                 revisit_end_s=args.revisit_end_s, revisit_window_s=args.revisit_window_s, cue_table=args.cue_table, cue_seed=args.cue_seed,

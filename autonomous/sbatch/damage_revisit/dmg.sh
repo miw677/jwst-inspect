@@ -14,6 +14,8 @@
 #   dmg.sh train <seed> [args...]       one PPO seed on the revisit environment, detector cues -> /work/policies
 #   dmg.sh eval                         PPO seeds vs scripted baselines on held-out starts and decoys -> /work/policies/eval.json
 #   dmg.sh summary                      mission table (coverage, confirmed damage, delta-v, safety) -> /work/summary.csv
+#   dmg.sh draws                       pre-registered decoy draws, their coverage looks, start points, legs -> /work/draws
+#   dmg.sh env-draws                   environment across the draws, flown-mission replay, delta-v cap (CPU) -> /work/draws
 #   dmg.sh pairs                        Stage 3 matched pairs, PPO vs S1 and vs S2, both arms -> /work/pairs-{s,t}{1,2}.json
 # Extra sbatch options go in DMG_SBATCH_OPTS (a --dependency, or a longer --time with its measured plan in --comment).
 set -euo pipefail
@@ -51,7 +53,9 @@ case "$step" in
   train)   submit py.sbatch tools/train_revisit.py train /work/stage1/legs.npz /work/stage1/travel.json /work/policies --seed "$@" --detector /work/detector/v1/cue_table.json /work/detector/looks.json /work/stage1/targets.json /work/stage1/decoys.json ;;
   eval)    submit py.sbatch tools/train_revisit.py eval /work/stage1/legs.npz /work/stage1/travel.json /work/policies/eval.json $(cd "$DMG_WORK/policies" && ls policy-seed*.pt | sed 's#^#/work/policies/#') --detector /work/detector/v1/cue_table.json /work/detector/looks.json /work/stage1/targets.json /work/stage1/decoys.json ;;
   summary) submit py.sbatch tools/summarize.py /work/missions /work/summary.csv ;;
+  draws)   submit draws.sbatch ;;
+  env-draws) submit env-draws.sbatch ;;
   pairs)   for arm in s t; do for a in s1 s2; do
              submit py.sbatch tools/pairs.py /work/missions /work/pairs-$arm${a#s}.json --a ${arm}3-$a --b ${arm}3-ppo; done; done ;;
-  *) sed -n '2,18p' "$0"; exit 1 ;;
+  *) sed -n '2,20p' "$0"; exit 1 ;;
 esac
