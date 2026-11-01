@@ -177,8 +177,10 @@ python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detec
   (on the shared card, about 4 missions per hour at 2 or 3 at once). `DMG_DRYRUN=1` checks the plan and the job
   without submitting it.
 - **Parallel chains.** Every mission a pack or worker flies is claimed under `/work/claims` and released when it
-  ends, so a second truth chain (`fly-final truth 20 <first>`, or `chain-when <regex>` to start it once other work
-  has left the queue) never flies a mission another chain is flying. A claim of an ended job is taken over.
+  ends, so a second truth chain (`fly-final truth 20 <first>`) never flies a mission another chain is flying. A claim
+  of an ended job is taken over. To start the second chain once other work has left the queue, write a job-name
+  regex to `<DMG_WORK>/chain-spawn`: the running chain starts it at its next handover (or `chain-when <regex>`, a
+  waiting CPU job).
 - **Tests.** `tests/test_firewall.py` removes or perturbs every truth-only channel (candidate truth fields, fault-pack
   sites, true pose) and checks that the actor's commands and decisions do not change; `tests/test_abort.py` injects
   100 retreat, back-off and deadline triggers and checks each response.

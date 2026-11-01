@@ -66,3 +66,12 @@ dmg_claim() {
   dmg_owner > "$c/owner"
 }
 dmg_release() { rm -rf "${DMG_WORK:?}/claims/$1"; }
+
+# dmg_mid_line <queue.txt>: queue line (1-based, comments skipped) in the middle of the missions with neither a
+# score.json nor a claim, so a second chain started there splits what is left with the running one. Empty when none.
+dmg_mid_line() {
+  local left
+  mapfile -t left < <(grep -v -E '^\s*(#|$)' "$1" | awk '{print NR, $1}' | while read -r i name; do
+    [ -e "$DMG_WORK/missions/$name/score.json" ] || [ -d "$DMG_WORK/claims/$name" ] || echo "$i"; done)
+  [ ${#left[@]} -gt 0 ] && echo "${left[$(( ${#left[@]} / 2 ))]}"
+}

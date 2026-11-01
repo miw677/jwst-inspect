@@ -11,6 +11,9 @@
 # the container with DMG_RUNNER=direct (see the README, "FINAL run"). With DMG_CHAIN=1 the job submits the next pack
 # of the same size when it ends, so one pack at a time is queued (the member job limit is shared by all your work).
 # Missions another pack or chain is flying (a live claim, env.sh dmg_claim) are skipped, so chains may overlap.
+# A second chain: write a job-name regex to $DMG_WORK/chain-spawn. At its handover a chain pack checks it; when no job
+# of yours matches and fewer than 2 other chain jobs are queued, it also starts <job name>-b from the middle of what is left
+# (env.sh dmg_mid_line) and removes the file. This adds no waiting job, so it works when the submit limit is full.
 source "$DMG_HERE/env.sh"; dmg_check || exit 1
 python3 "$DMG_CODE/tools/final_registry.py" check "$DMG_WORK" "$DMG_CODE" || exit 1
 tried=0; done_ok=0
@@ -34,5 +37,11 @@ if [ "${DMG_CHAIN:-0}" = 1 ] && [ -n "${SLURM_JOB_ID:-}" ]; then
       id=$(sbatch --parsable --export=ALL --job-name="$SLURM_JOB_NAME" --output="$DMG_WORK/logs/%x-%j.out" ${DMG_SBATCH_OPTS:-} "$DMG_HERE/jobs/fly-pack.sbatch" "$1" "$next" "$3") && { echo "next pack $next: job $id"; break; }
       sleep 60
     done
+  fi
+  spawn="$DMG_WORK/chain-spawn"
+  if [ -s "$spawn" ] && ! squeue -u "$USER" -h -o %j | grep -q -E "$(cat "$spawn")" \
+     && [ "$(squeue -u "$USER" -h -o '%i %j' | awk -v me="$SLURM_JOB_ID" '$1 != me && $2 ~ /^dfin-truth/' | wc -l)" -lt 2 ] && first=$(dmg_mid_line "$1") && [ -n "$first" ]; then
+    id=$(sbatch --parsable --export=ALL --job-name="${SLURM_JOB_NAME%-b}-b" --output="$DMG_WORK/logs/%x-%j.out" ${DMG_SBATCH_OPTS:-} "$DMG_HERE/jobs/fly-pack.sbatch" "$1" "$first" "$3") \
+      && { rm -f "$spawn"; echo "second chain from line $first: job $id"; }
   fi
 fi
