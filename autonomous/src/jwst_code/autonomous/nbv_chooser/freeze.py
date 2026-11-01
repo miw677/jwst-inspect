@@ -54,14 +54,19 @@ def freeze_run(root, out):
     name = f"{config['track']}-{config['start']}-s{config['seed']}"
     target = out / "runs" / name
     (target / "checkpoints").mkdir(parents=True, exist_ok=True)
+    existing = target / "bundle" / "bundle.json"
+    if existing.exists() and json.loads(existing.read_text())["training_checkpoint_sha256"] != _sha(
+            root / "checkpoints" / "best.pt"):
+        raise ValueError(f"{target} was frozen from a different best.pt; freeze into a new folder")
     for file in ("best.pt", "final.pt"):
         shutil.copy2(root / "checkpoints" / file, target / "checkpoints" / file)
     for file in ("config.json", "progress.jsonl", "validation.jsonl", "greedy_validation.json", "state.json",
                  "clone.jsonl", "events.jsonl", "jobs.log"):
         if (root / file).exists():
             (target / file).write_text(scrub((root / file).read_text(encoding="utf-8")), encoding="utf-8")
-    bundle = export_bundle(target / "checkpoints" / "best.pt", target / "bundle",
-                           checkpoint_label=f"runs/{name}/checkpoints/best.pt")
+    # A bundle already flown keeps its bytes (flight manifests record its hash); only a new run is exported.
+    bundle = json.loads(existing.read_text()) if existing.exists() else export_bundle(
+        target / "checkpoints" / "best.pt", target / "bundle", checkpoint_label=f"runs/{name}/checkpoints/best.pt")
     state = json.loads((root / "state.json").read_text())
     validation = _jsonl(root / "validation.jsonl")
     greedy = json.loads((root / "greedy_validation.json").read_text())
