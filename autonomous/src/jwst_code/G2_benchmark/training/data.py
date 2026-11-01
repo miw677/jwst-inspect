@@ -16,6 +16,11 @@ whose crops are trained (the RT row still sets the window and the ignore band); 
 dataset.variants.read_variants) swaps the Raster crop for one of the view's randomized renders or the nominal one,
 chosen uniformly by np.random.default_rng([seed, epoch, view, VARIANT_STREAM]), so the choice is as reproducible as
 the window and does not move it; aug "sensor" then randomizes gain, white balance, gamma, blur and noise per image.
+aug "strong" is non-realistic on purpose (random textures after Tobin et al. 2017; sun flare and texture randomization
+after spacecraft pose estimation across the lab domain gap, Park et al. 2023): per image, each component's pixels
+(ids 1..8 of the crop's GT) get, with probability texture_p, a random colour or a random two-colour pattern that keeps
+the rendered shading at a random brightness; the background gets speckle; one glare blob may be added; then the camera
+randomization of STRONG_SENSOR, wider than SENSOR_RANDOMIZATION. Masks and targets never change.
 """
 from __future__ import annotations
 
@@ -36,13 +41,54 @@ JITTER_PX = 256
 MIN_CLASS_PX = 64
 SUBSAMPLE = 8
 MIN_WORKERS = 4
-AUGMENTATIONS = ("none", "geo_photo", "sensor")
+AUGMENTATIONS = ("none", "geo_photo", "sensor", "strong")
 VARIANT_STREAM = 1
 # Camera randomization per training image (aug "sensor"): gain log-uniform, white balance per channel
 # 1 + U(-w, w), gamma uniform, a Gaussian blur with probability blur_p, then read noise and signal-dependent shot noise
 # with standard deviation sqrt(read^2 + shot^2 x value) on the [0, 1] scale.
 SENSOR_RANDOMIZATION = {"gain": [0.5, 2.0], "white_balance": 0.1, "gamma": [0.8, 1.25], "blur_p": 0.3,
                         "blur_sigma_px": [0.3, 1.2], "read_noise": [0.0, 0.02], "shot_noise": [0.0, 0.05]}
+
+
+# aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
+# texture_p per component, its colour or pattern blended at alpha from texture_alpha, a pattern (stripes or checks of
+# period pattern_period_px, log-uniform) with probability pattern_p, the shading's brightness times a log-uniform
+# factor from texture_brightness; background speckle with probability background_p, amplitude from
+# background_speckle; a glare blob with probability flare_p, radius from flare_radius_frac (of the longer side) and
+# peak from flare_gain, centred on a random component pixel.
+STRONG_SENSOR = {"gain": [0.25, 4.0], "white_balance": 0.3, "gamma": [0.5, 2.0], "blur_p": 0.5,
+                 "blur_sigma_px": [0.3, 2.5], "read_noise": [0.0, 0.05], "shot_noise": [0.0, 0.1]}
+STRONG_RANDOMIZATION = {"texture_p": 0.5, "texture_alpha": [0.5, 1.0], "texture_brightness": [0.3, 3.0],
+                        "pattern_p": 0.5, "pattern_period_px": [8.0, 96.0], "background_p": 0.5,
+                        "background_speckle": [0.0, 0.05], "flare_p": 0.3, "flare_radius_frac": [0.05, 0.35],
+                        "flare_gain": [0.3, 1.0]}
+COMPONENT_IDS = range(1, 9)
+
+
+def load_appearance(config=None) -> dict:
+    """STRONG_RANDOMIZATION with the given mapping's values, each checked; unknown keys are refused."""
+    config = dict(config or {})
+    unknown = sorted(set(config) - set(STRONG_RANDOMIZATION))
+    if unknown:
+        raise ValueError(f"unknown appearance randomization keys: {unknown}")
+    values = {**STRONG_RANDOMIZATION, **config}
+    for key in ("texture_alpha", "texture_brightness", "pattern_period_px", "background_speckle",
+                "flare_radius_frac", "flare_gain"):
+        pair = values[key]
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in pair)):
+            raise ValueError(f"{key} must be a [low, high] pair, not {pair!r}")
+        low, high = float(pair[0]), float(pair[1])
+        positive = key in ("texture_brightness", "pattern_period_px", "flare_radius_frac")
+        if not (0 < low if positive else 0 <= low) or low > high or (key == "texture_alpha" and high > 1):
+            raise ValueError(f"{key} must satisfy {'0 <' if positive else '0 <='} low <= high, not {pair!r}")
+        values[key] = [low, high]
+    for key in ("texture_p", "pattern_p", "background_p", "flare_p"):
+        value = values[key]
+        if not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError(f"{key} must be a number in [0, 1], not {value!r}")
+        values[key] = float(value)
+    return values
 
 
 def load_sensor(config=None) -> dict:
@@ -146,15 +192,19 @@ class ViewDataset(torch.utils.data.Dataset):
     def __init__(self, dataset_dir, *, split: str = "train", cache_root=None, crop: int = CROP, seed: int = 50,
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
-                 sensor: dict | None = None):
+                 sensor: dict | None = None, appearance: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
-        if sensor is not None and aug != "sensor":
-            raise ValueError("a sensor randomization needs aug 'sensor'")
+        if sensor is not None and aug not in ("sensor", "strong"):
+            raise ValueError("a sensor randomization needs aug 'sensor' or 'strong'")
+        if appearance is not None and aug != "strong":
+            raise ValueError("an appearance randomization needs aug 'strong'")
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
         self.crop, self.seed, self.late_crop, self.late_start, self.aug = crop, seed, late_crop, late_start, aug
-        self.sensor = load_sensor(sensor) if aug == "sensor" else None
+        self.sensor = (load_sensor(sensor) if aug == "sensor" else
+                       load_sensor({**STRONG_SENSOR, **(sensor or {})}) if aug == "strong" else None)
+        self.appearance = load_appearance(appearance) if aug == "strong" else None
         by_view = defaultdict(dict)
         for row in rows:
             if row["split"] == split and row["duplicate_of"] is None and row["renderer"] in renderers:
@@ -230,6 +280,10 @@ class ViewDataset(torch.utils.data.Dataset):
             images, targets, same = _augment(images, targets, same, rng)
         elif self.aug == "sensor":
             images = np.stack([_sensor(image, rng, self.sensor) for image in images])
+        elif self.aug == "strong":
+            ids = raster_gt if raster_gt is not None else rt_crop
+            images = np.stack([_sensor(_appearance(image, ids, rng, self.appearance), rng, self.sensor)
+                               for image in images])
         return {"images": torch.from_numpy(np.ascontiguousarray(images.transpose(0, 3, 1, 2))),
                 "targets": torch.from_numpy(np.ascontiguousarray(targets)),
                 "same_label": torch.from_numpy(np.ascontiguousarray(same)),
@@ -278,6 +332,59 @@ def _augment(images: np.ndarray, targets: np.ndarray, same: np.ndarray, rng: np.
         value = value + rng.normal(0.0, rng.uniform(0.0, 3.0) / 255.0, size=value.shape)
         out[k] = np.clip(np.rint(value * 255.0), 0, 255).astype(np.uint8)
     return out, np.ascontiguousarray(targets), np.ascontiguousarray(same)
+
+
+def _appearance(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """Non-realistic appearance randomization of one uint8 HxWx3 crop given its component ids (STRONG_RANDOMIZATION).
+
+    The same count of draws on rng every call (every component slot draws, used or not; per-pixel noise comes from a
+    child generator), so the camera randomization drawn after it does not depend on the crop's content.
+    """
+    value = image.astype(np.float32) / 255.0
+    luminance = value @ np.float32([0.299, 0.587, 0.114])
+    noise_rng = np.random.default_rng(int(rng.integers(1 << 62)))
+    out = value.copy()
+    for component in COMPONENT_IDS:
+        textured, patterned = rng.random() < config["texture_p"], rng.random() < config["pattern_p"]
+        colours = rng.random((2, 3)).astype(np.float32)
+        alpha = rng.uniform(*config["texture_alpha"])
+        brightness = math.exp(rng.uniform(*np.log(config["texture_brightness"])))
+        period = math.exp(rng.uniform(*np.log(config["pattern_period_px"])))
+        angle, checks = rng.uniform(0.0, math.pi), rng.random() < 0.5
+        region = ids == component
+        if not textured or not region.any():
+            continue
+        ys, xs = np.nonzero(region)
+        if patterned:
+            u = (xs * math.cos(angle) + ys * math.sin(angle)) / period
+            w = (ys * math.cos(angle) - xs * math.sin(angle)) / period
+            first = (np.floor(u) + (np.floor(w) if checks else 0)) % 2 == 0
+            colour = np.where(first[:, None], colours[0], colours[1])
+        else:
+            colour = np.broadcast_to(colours[0], (len(ys), 3))
+        target = np.clip(luminance[ys, xs] * np.float32(brightness), 0.0, 1.0)
+        chroma = colour / (colour @ np.float32([0.299, 0.587, 0.114]) + np.float32(1e-3))[:, None]
+        out[ys, xs] = (1 - alpha) * value[ys, xs] + alpha * np.clip(chroma * target[:, None], 0.0, 1.0)
+    speckled = rng.random() < config["background_p"]
+    amplitude = rng.uniform(*config["background_speckle"])
+    flared = rng.random() < config["flare_p"]
+    radius_frac, gain = rng.uniform(*config["flare_radius_frac"]), rng.uniform(*config["flare_gain"])
+    pick, tint = rng.random(), 0.85 + 0.15 * rng.random(3).astype(np.float32)
+    if speckled:
+        background = ~np.isin(ids, list(COMPONENT_IDS))
+        count = int(background.sum())
+        out[background] += np.float32(amplitude) * noise_rng.standard_normal((count, 3), dtype=np.float32) ** 2
+    if flared:
+        ys, xs = np.nonzero(np.isin(ids, list(COMPONENT_IDS)))
+        if len(ys):
+            cy, cx = ys[int(pick * len(ys))], xs[int(pick * len(ys))]
+        else:
+            cy, cx = int(pick * ids.shape[0]), int(pick * ids.shape[1])
+        radius = radius_frac * max(ids.shape)
+        grid_y, grid_x = np.ogrid[0:ids.shape[0], 0:ids.shape[1]]
+        glare = np.float32(gain) * np.exp(-((grid_y - cy) ** 2 + (grid_x - cx) ** 2) / np.float32(radius * radius))
+        out = 1.0 - (1.0 - out) * (1.0 - glare[..., None] * tint)
+    return np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
 
 
 def _sensor(image: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:

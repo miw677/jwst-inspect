@@ -10,7 +10,7 @@ import torch
 from G2_benchmark.dataset.build import build_dataset, load_split_spec, write_dataset
 from G2_benchmark.dataset.images import build_cache
 from G2_benchmark.models.checkpoints import load_checkpoint
-from G2_benchmark.training import select, train
+from G2_benchmark.training import data as D, select, train
 from tests.G2_benchmark.dataset_fixtures import write_g2_root, write_originals
 
 
@@ -229,9 +229,23 @@ def test_a_raster_only_randomized_run_records_its_settings_and_scores_only_raste
                           str(sensor)))
 
 
+def test_a_strong_randomized_run_records_its_appearance_and_wider_camera_settings(dataset, tmp_path):
+    appearance = tmp_path / "appearance.json"
+    appearance.write_text(json.dumps({"flare_p": 0.0}), encoding="utf-8")
+    out = tmp_path / "strong"
+    assert train.train(_args(dataset, out, "--train-renderers", "raster", "--aug", "strong", "--appearance-config",
+                             str(appearance), "--val-every", "1")) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["aug"] == "strong" and config["sensor"] == D.load_sensor(D.STRONG_SENSOR)
+    assert config["appearance"] == D.load_appearance({"flare_p": 0.0})
+    with pytest.raises(ValueError, match="cannot resume"):
+        train.train(_args(dataset, out, "--train-renderers", "raster", "--aug", "strong"))
+
+
 def test_parse_args_refuses_inconsistent_randomization(dataset, tmp_path):
     base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
-    for extra in (["--sensor-config", "s.json"], ["--train-renderers", "rt", "--raster-variants", "run"],
+    for extra in (["--sensor-config", "s.json"], ["--appearance-config", "a.json", "--aug", "sensor"],
+                  ["--train-renderers", "rt", "--raster-variants", "run"],
                   ["--train-renderers", "rt", "rt"], ["--train-renderers", "raster", "--consistency", "js"]):
         with pytest.raises(SystemExit):
             train.parse_args([*base, *extra])

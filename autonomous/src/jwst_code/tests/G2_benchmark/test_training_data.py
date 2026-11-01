@@ -186,6 +186,77 @@ def test_sensor_randomization_changes_images_only_and_repeats(dataset):
         D.ViewDataset(dataset, crop=32, sensor=SENSOR_IDENTITY)
 
 
+def test_strong_randomization_changes_images_only_and_repeats(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    strong, again = (D.ViewDataset(dataset, crop=32, seed=50, aug="strong") for _ in range(2))
+    off = D.ViewDataset(dataset, crop=32, seed=50, aug="strong", sensor=SENSOR_IDENTITY, appearance=APPEARANCE_OFF)
+    changed = 0
+    for key in KEYS:
+        item = strong[key]
+        assert _same(item, again[key]) and torch.equal(item["targets"], plain[key]["targets"])
+        assert torch.equal(item["same_label"], plain[key]["same_label"])
+        assert torch.equal(off[key]["images"], plain[key]["images"])           # everything off: the plain item
+        changed += not torch.equal(item["images"], plain[key]["images"])
+    assert changed == len(KEYS)
+    assert strong.sensor == D.load_sensor(D.STRONG_SENSOR) and strong.appearance == D.STRONG_RANDOMIZATION
+    with pytest.raises(ValueError, match="aug 'strong'"):
+        D.ViewDataset(dataset, crop=32, aug="sensor", appearance=APPEARANCE_OFF)
+
+
+APPEARANCE_OFF = {"texture_p": 0.0, "background_p": 0.0, "flare_p": 0.0}
+
+
+def _scene():
+    """A 40 x 40 crop: a shaded sunshield (id 3) on the left, empty background on the right."""
+    ids = np.zeros((40, 40), dtype=np.uint8)
+    ids[:, :20] = 3
+    image = np.zeros((40, 40, 3), dtype=np.uint8)
+    image[:, :20] = np.linspace(40, 220, 40, dtype=np.uint8)[:, None, None] * np.array([1, 1, 1], dtype=np.uint8)
+    image[:, 20:] = 3
+    return image, ids
+
+
+def test_appearance_recolours_each_component_keeping_its_shading_and_leaves_the_background():
+    image, ids = _scene()
+    assert np.array_equal(D._appearance(image, ids, np.random.default_rng(1), D.load_appearance(APPEARANCE_OFF)),
+                          image)
+    solid = D.load_appearance({**APPEARANCE_OFF, "texture_p": 1.0, "pattern_p": 0.0, "texture_alpha": [1.0, 1.0],
+                               "texture_brightness": [1.0, 1.0]})
+    out = D._appearance(image, ids, np.random.default_rng(2), solid)
+    assert np.array_equal(out[:, 20:], image[:, 20:])                          # background untouched
+    region = out[:, :20].reshape(-1, 3).astype(np.float64)
+    luma = region @ [0.299, 0.587, 0.114]
+    source = image[:, :20].reshape(-1, 3).astype(np.float64) @ [0.299, 0.587, 0.114]
+    lit = (source > 60) & (region.max(1) < 250)                                 # away from clipping and rounding
+    assert lit.sum() > 20
+    assert np.allclose(luma[lit], source[lit], atol=12)                         # the shading is kept
+    chroma = region[lit] / region[lit].sum(1, keepdims=True)
+    assert np.ptp(chroma, axis=0).max() < 0.05 and not np.allclose(chroma[0], 1 / 3, atol=0.02)   # one new hue
+    patterned = D.load_appearance({**APPEARANCE_OFF, "texture_p": 1.0, "pattern_p": 1.0, "texture_alpha": [1.0, 1.0],
+                                   "pattern_period_px": [4.0, 4.0]})
+    hues = D._appearance(image, ids, np.random.default_rng(3), patterned)[:, :20].reshape(-1, 3).astype(np.float64)
+    shown = (source > 60) & (hues.max(1) < 250)
+    assert np.ptp(hues[shown] / hues[shown].sum(1, keepdims=True), axis=0).max() > 0.05       # two colours
+    speckle = D.load_appearance({**APPEARANCE_OFF, "background_p": 1.0, "background_speckle": [0.05, 0.05]})
+    noisy = D._appearance(image, ids, np.random.default_rng(4), speckle)
+    assert np.array_equal(noisy[:, :20], image[:, :20]) and (noisy[:, 20:] != image[:, 20:]).any()
+    glare = D.load_appearance({**APPEARANCE_OFF, "flare_p": 1.0, "flare_gain": [1.0, 1.0]})
+    assert (D._appearance(image, ids, np.random.default_rng(5), glare).astype(int) >= image).all()
+
+
+def test_appearance_draws_do_not_depend_on_the_crop():
+    image, ids = _scene()
+    other_ids = np.full_like(ids, 7)
+    first, second = np.random.default_rng(9), np.random.default_rng(9)
+    D._appearance(image, ids, first, D.load_appearance())
+    D._appearance(255 - image, other_ids, second, D.load_appearance())
+    assert first.random() == second.random()
+    for bad, match in (({"texture_p": 1.5}, r"\[0, 1\]"), ({"texture_alpha": [0.5, 1.5]}, "low <= high"),
+                       ({"pattern_period_px": [0.0, 4.0]}, "0 < low"), ({"style": 1}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_appearance(bad)
+
+
 def test_sensor_draws_stay_in_range():
     rng = np.random.default_rng(0)
     image = np.full((48, 48, 3), 128, dtype=np.uint8)

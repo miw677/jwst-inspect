@@ -26,7 +26,10 @@ Domain randomization, all off by default: --train-renderers trains on the named 
 screens then score those renderers only, so a Raster-trained run never looks at RT or PT images while it trains);
 --raster-variants takes randomized Raster runs (G2_benchmark.raster.randomize) and draws each view's Raster crop
 from its nominal render and its variants; --aug sensor with an optional --sensor-config JSON randomizes the camera
-per image (training.data.SENSOR_RANDOMIZATION). config.json records all three, the variant runs by their index digests.
+per image (training.data.SENSOR_RANDOMIZATION); --aug strong adds the non-realistic appearance randomization (random
+textures, background speckle, glare; training.data.STRONG_RANDOMIZATION, --appearance-config overrides it) before a
+wider camera randomization (STRONG_SENSOR, --sensor-config overrides it). config.json records all of them, the variant
+runs by their index digests.
 
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
@@ -79,7 +82,7 @@ MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
                "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
-               "raster_variants", "sensor")
+               "raster_variants", "sensor", "appearance")
 
 
 # ========================================================================================================
@@ -117,12 +120,17 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="train on these renderers only (default every renderer of the dataset)")
     parser.add_argument("--raster-variants", type=Path, nargs="+", metavar="RUN",
                         help="randomized Raster runs (G2_benchmark.raster.randomize) to draw the Raster crops from")
-    parser.add_argument("--sensor-config", type=Path, help="JSON overriding SENSOR_RANDOMIZATION (needs --aug sensor)")
+    parser.add_argument("--sensor-config", type=Path,
+                        help="JSON overriding the camera randomization (needs --aug sensor or strong)")
+    parser.add_argument("--appearance-config", type=Path,
+                        help="JSON overriding STRONG_RANDOMIZATION (needs --aug strong)")
     args = parser.parse_args(argv)
     if args.bn == "train" and args.model != "unet_ft":
         parser.error("--bn train is the UNet-only ablation")
-    if args.sensor_config is not None and args.aug != "sensor":
-        parser.error("--sensor-config needs --aug sensor")
+    if args.sensor_config is not None and args.aug not in ("sensor", "strong"):
+        parser.error("--sensor-config needs --aug sensor or strong")
+    if args.appearance_config is not None and args.aug != "strong":
+        parser.error("--appearance-config needs --aug strong")
     if args.raster_variants and args.train_renderers and "raster" not in args.train_renderers:
         parser.error("--raster-variants needs raster among --train-renderers")
     if args.train_renderers and len(set(args.train_renderers)) != len(args.train_renderers):
@@ -319,11 +327,14 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     rows, meta = read_dataset(args.dataset)
     table = class_table(meta["classes"])
     variants, variant_summary = read_variants(args.raster_variants) if args.raster_variants else (None, None)
-    sensor = None
-    if args.aug == "sensor":
-        sensor = D.load_sensor(json.loads(args.sensor_config.read_text(encoding="utf-8"))
-                               if args.sensor_config is not None else None)
-    config = _config(args, meta, variant_summary, sensor)
+    sensor = appearance = None
+    if args.aug in ("sensor", "strong"):
+        given = json.loads(args.sensor_config.read_text(encoding="utf-8")) if args.sensor_config is not None else {}
+        sensor = D.load_sensor({**(D.STRONG_SENSOR if args.aug == "strong" else {}), **given})
+    if args.aug == "strong":
+        appearance = D.load_appearance(json.loads(args.appearance_config.read_text(encoding="utf-8"))
+                                       if args.appearance_config is not None else None)
+    config = _config(args, meta, variant_summary, sensor, appearance)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -357,7 +368,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
                             seed=args.seed, late_crop=args.late_crop,
                             late_start=args.epochs - args.late_epochs if args.late_epochs else None, aug=args.aug,
                             allow_uncached=args.allow_uncached, train_renderers=args.train_renderers,
-                            raster_variants=variants, sensor=sensor)
+                            raster_variants=variants, sensor=sensor, appearance=appearance)
     sampler = D.EpochSampler(len(dataset), args.seed)
     steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
     run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
@@ -569,7 +580,8 @@ def _provenance(run: Run, epoch: int) -> dict:
             "code_sha256": run.config["code_sha256"]}
 
 
-def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None) -> dict:
+def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None,
+            appearance: dict | None = None) -> dict:
     g2_root = Path(meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -582,7 +594,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
             "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
-            "raster_variants": variant_summary, "sensor": sensor,
+            "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance,
             "args": {key: [str(item) for item in value] if isinstance(value, list) and key == "raster_variants"
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
             "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
