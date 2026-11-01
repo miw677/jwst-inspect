@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=dmgt-tests
-#SBATCH --partition=cpu
+#SBATCH --partition=interactive
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --time=00:30:00

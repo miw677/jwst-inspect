@@ -14,7 +14,8 @@ every policy meets the same starts, decoys, cues and confirmation draws.
 dvfit: revisit delta-v per leg, dv = c0 + c1 x L (shell-route metres), least squares over flown missions. Missions
 logging dv_revisit_mps at each capture give per-leg rows; older ones give one row per mission (sum over legs + HOME).
 eval --dv: the delta-v budget mask (leg dv + 1.2 x HOME dv <= dv left) on top of the time rule; the frozen policies
-were trained without a budget and still see delta-v used = 0.
+were trained without a budget and still see delta-v used = 0. eval --scripted-rule flight: S1/S2 decide with the
+in-flight rule of dmg/choosers.py (no per-leg intercept), a sensitivity next to the pre-registered environment rule.
 replay: each flown mission's own start, 30 candidates, flown Stage 2 cues and window, chooser rules as in flight
 (dmg/choosers.py for S1/S2, dmg/policy.py for PPO); time advances by the travel model. Predicted confirmed = sum over
 visited targets of that target's flown confirmation rate in the same arm.
@@ -89,6 +90,17 @@ class DvEnv(TR.Env):
         return super().step(act)
 
 
+def act_flight(env, tau=-1.0):
+    """S1/S2 with the in-flight feasibility rule of dmg/choosers.py: S_PER_M x (leg + 1.2 x HOME leg) <= time left."""
+    L_go = env.D[env.cur[:, None], env.nodes]; L_back = env.D[env.nodes, env.home]
+    ok = ~env.visited & ~env.done[:, None] & (S_PER_M * (L_go + RESERVE * L_back) <= env.t_left[:, None]) & (env.cue >= tau)
+    if hasattr(env, 'dv_left'):
+        ok &= env.dv0 + env.dv1 * L_go + RESERVE * (env.dv0 + env.dv1 * L_back) <= env.dv_left[:, None]
+    a = np.where(ok, L_go, np.inf).argmin(1); a[~ok.any(1)] = env.nodes.shape[1]
+    env.mask = env.mask | ok          # the flight rule may allow a leg the environment's rule does not
+    return a
+
+
 def load_ppo(paths):
     out = {}
     for p in paths:
@@ -117,10 +129,13 @@ def evaluate(a):
     dv = None
     if a.dv:
         dv = dict(json.loads(Path(a.dv).read_text())['fit'], budget=a.dv_budget)
-    pols = dict(S1_nearest=lambda e: TR.act_nearest(e), S2_threshold=lambda e: TR.act_nearest(e, a.tau), S3_ratio=TR.act_ratio)
+    if a.scripted_rule == 'flight':
+        pols = dict(S1_nearest=lambda e: act_flight(e), S2_threshold=lambda e: act_flight(e, a.tau), S3_ratio=TR.act_ratio)
+    else:
+        pols = dict(S1_nearest=lambda e: TR.act_nearest(e), S2_threshold=lambda e: TR.act_nearest(e, a.tau), S3_ratio=TR.act_ratio)
     pols.update(load_ppo(a.policies)); ppo = [k for k in pols if k.startswith('PPO')]
     windows = [('T1800', 1800.), ('Tmixed', None)] if not dv else [('T1800_dv%.1f' % a.dv_budget, 1800.)]
-    res = dict(tau=a.tau, episodes=a.episodes, dv=dv, draws={})
+    res = dict(tau=a.tau, episodes=a.episodes, dv=dv, scripted_rule=a.scripted_rule, draws={})
     for name in DRAWS + REFS:
         dk = draw_keys(a.draws_dir, name); pool = pool_all[[prow[k] for k in tkeys + dk]]
         res['draws'][name] = {}
@@ -153,6 +168,8 @@ def evaluate(a):
 
 # ---- flown missions -----------------------------------------------------------------------------------------------
 def flown(rd):
+    if not (rd / 'score.json').exists():          # still flying
+        return None
     s = json.loads((rd / 'score.json').read_text()); r = s.get('revisit') or {}
     if not r.get('started_s') or not r.get('stage2_cues'):
         return None
@@ -306,6 +323,8 @@ if __name__ == '__main__':
         p.add_argument(k)
     p.add_argument('policies', nargs='+'); p.add_argument('--episodes', type=int, default=4000); p.add_argument('--tau', type=float, default=.2)
     p.add_argument('--dv', default=None); p.add_argument('--dv-budget', type=float, default=1.0)
+    p.add_argument('--scripted-rule', choices=('env', 'flight'), default='env',
+                   help='S1/S2 feasibility: the environment rule (pre-registered) or the in-flight rule (sensitivity)')
     p = sp.add_parser('replay'); p.add_argument('draws_dir'); p.add_argument('travel'); p.add_argument('out'); p.add_argument('policy', nargs='+')
     p.add_argument('--runs', nargs='+', required=True); p.add_argument('--tau', type=float, default=.2)
     a = ap.parse_args()

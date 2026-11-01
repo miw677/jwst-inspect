@@ -15,7 +15,7 @@
 #   dmg.sh eval                         PPO seeds vs scripted baselines on held-out starts and decoys -> /work/policies/eval.json
 #   dmg.sh summary                      mission table (coverage, confirmed damage, delta-v, safety) -> /work/summary.csv
 #   dmg.sh draws                       pre-registered decoy draws, their coverage looks, start points, legs -> /work/draws
-#   dmg.sh env-draws                   environment across the draws, flown-mission replay, delta-v cap (CPU) -> /work/draws
+#   dmg.sh env-draws [sens]            environment across the draws, flown-mission replay, delta-v cap (CPU) -> /work/draws
 #   dmg.sh final-starts                FINAL start configs dfin000-099 -> configs/final/starts (CPU)
 #   dmg.sh final-registry              FINAL candidate files, queues and registry.json with input hashes (CPU)
 #   dmg.sh fly-final <arm> [per_pack]  FINAL missions of one arm: truth as self-chaining packs (one at a time);
@@ -59,7 +59,7 @@ case "$step" in
   eval)    submit py.sbatch tools/train_revisit.py eval /work/stage1/legs.npz /work/stage1/travel.json /work/policies/eval.json $(cd "$DMG_WORK/policies" && ls policy-seed*.pt | sed 's#^#/work/policies/#') --detector /work/detector/v1/cue_table.json /work/detector/looks.json /work/stage1/targets.json /work/stage1/decoys.json ;;
   summary) submit py.sbatch tools/summarize.py /work/missions /work/summary.csv ;;
   draws)   submit draws.sbatch ;;
-  env-draws) submit env-draws.sbatch ;;
+  env-draws) submit env-draws.sbatch "$@" ;;
   final-starts)   submit cpu.sbatch tools/final_starts.py /root/v3/configs/start-final000-private-environment.json /root/dmg/configs/final/starts ;;
   final-registry) submit cpu.sbatch tools/final_registry.py build /work /root/dmg ;;
   fly-final)

@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=dmgt-cpu
-#SBATCH --partition=cpu
+#SBATCH --partition=interactive
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
 #SBATCH --time=02:00:00

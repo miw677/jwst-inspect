@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=dmg-draws
-#SBATCH --partition=cpu
+#SBATCH --partition=interactive
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=32G
 #SBATCH --time=02:30:00
