@@ -19,9 +19,11 @@ POLICIES = {
     "scripted": {"policy_kind": "scripted", "consumes_images": False},
     "bc": {"policy_kind": "learned", "consumes_images": False},
     "ppo": {"policy_kind": "learned", "consumes_images": False},
+    "ppo_nbv": {"policy_kind": "learned", "consumes_images": False},
 }
 # change plan B15 and section 13: on the in-tree base the adapter creates no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531), so its arms would archive no frame pairs, and ppo is unverified; version 1.1 plans Scripted only
-SUPPORTED_POLICIES = ("scripted",)
+# G3-07: ppo_nbv is the PPO viewpoint chooser, a state-only learned NBV choice that Scripted flies; the base captures its flights as it captures Scripted ones (only bc is excluded, interface/isaac/isaac_simulation_adapter.py _create_group2_capture), so its arms archive frame pairs and it is planned beside Scripted
+SUPPORTED_POLICIES = ("scripted", "ppo_nbv")
 ARMS = ("rasterized", "path_traced")
 # README section 5: the renderer tokens frame.json records beside the protocol labels, a base fact held in base.RENDERERS
 RENDERER_CODE_NAMES = base.RENDERER_CODE_NAMES

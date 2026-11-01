@@ -608,7 +608,7 @@ def test_validate_document_plan_shape():
         schema.validate_document("plan", bad)
     bad = json.loads(json.dumps(plan))
     bad["policy"]["policy_id"] = "random"
-    with pytest.raises(ValueError, match="policy\\[0\\].policy_id is 'random', allowed \\['scripted', 'bc', 'ppo'\\]"):
+    with pytest.raises(ValueError, match="policy\\[0\\].policy_id is 'random', allowed \\['scripted', 'bc', 'ppo', 'ppo_nbv'\\]"):
         schema.validate_document("plan", bad)
 
 

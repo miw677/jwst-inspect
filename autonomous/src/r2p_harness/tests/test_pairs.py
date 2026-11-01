@@ -161,7 +161,7 @@ def _reseal(doc: dict) -> None:
 
 def test_policies_and_arms_match_contract():
     # README section 6 fixes the policy table and the arm labels; no version one policy consumes images
-    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo"}
+    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo", "ppo_nbv"}
     assert pairs.POLICIES["scripted"] == {"policy_kind": "scripted", "consumes_images": False}
     assert all(p["consumes_images"] is False for p in pairs.POLICIES.values())
     assert pairs.ARMS == ("rasterized", "path_traced")
@@ -544,7 +544,10 @@ def test_build_plan_refuses_bad_arguments(monkeypatch, block):
         with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in version 1.1"):
             pairs.build_plan("jwst_nominal", 1, learned, ATTEMPT, {}, block)
     monkeypatch.delenv("R2P_CONTROLLER")
-    assert pairs.SUPPORTED_POLICIES == ("scripted",)
+    assert pairs.SUPPORTED_POLICIES == ("scripted", "ppo_nbv")
+    # G3-07: the state-only viewpoint chooser is Scripted-flown and captured, so it plans in closed_loop_null
+    assert pairs.plan_mode(pairs.POLICIES["ppo_nbv"]) == "closed_loop_null"
+    pairs._check_supported("ppo_nbv", "build_plan policy_id")
 
 
 def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys, block):
