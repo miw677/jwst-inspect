@@ -12,6 +12,8 @@ import pytest
 torch = pytest.importorskip("torch")
 from PIL import Image  # noqa: E402
 
+from G2_benchmark.capture.pose_restore import frame_pose  # noqa: E402
+from G2_benchmark.capture.pose_rows import pose_rows  # noqa: E402
 from G2_benchmark.dataset.variants import read_variants  # noqa: E402
 from G2_benchmark.raster import nvdiffrast_capture as arm  # noqa: E402
 from G2_benchmark.raster import randomize as R  # noqa: E402
@@ -385,6 +387,29 @@ def test_random_variants_are_written_indexed_reproducible_and_readable_for_train
     assert sorted(views) == ["capture_test:0", "capture_test:1"]
     assert [entry["variant"] for entry in views["capture_test:0"]] == [1, 2, 3]
     assert summary["variants_per_view"] == 3 and summary["images"] == 6 and summary["seeds"] == [50]
+
+
+def test_source_rows_render_poses_that_were_never_flown(flight):
+    """A viewpoint atlas renders rows built on a template capture (capture.pose_rows): the source's own rows given as
+    source_rows render exactly as the source, and new poses render their own views, numbered as the rows say."""
+    tmp = flight["tmp"]
+    template = [_row(0), _row(1)]
+    settings = dict(variants=1, seed=50, randomization=IDENTITY, calibration=flight["calibration"], ssaa=1)
+    R.render_randomized(flight["stage"], flight["source"], tmp / "source", **settings)
+    R.render_randomized(flight["stage"], flight["source"], tmp / "given", source_rows=(MANIFEST, template), **settings)
+    for frame in (0, 1):
+        name = f"frame_{frame:06d}/rgb_raster_dr01.png"
+        assert np.array_equal(_png(tmp / "given" / name), _png(tmp / "source" / name))
+    body = frame_pose(template[0])["body_world"]
+    position, rotation = body[3, :3], body[:3, :3].T
+    atlas = pose_rows(template, np.stack([position + [0.0, 3.0, 0.0], position]), np.stack([rotation, rotation]),
+                      capture_run_id="atlas_test")
+    report = R.render_randomized(flight["stage"], flight["source"], tmp / "atlas", source_rows=(MANIFEST, atlas),
+                                 **settings)
+    assert report["status"] == "complete" and report["images"] == 2
+    moved, same = (_png(tmp / "atlas" / f"frame_{k:06d}" / "rgb_raster_dr01.png") for k in (0, 1))
+    assert moved.max() > 0 and not np.array_equal(moved, same)            # the plate is seen from elsewhere
+    assert np.array_equal(same, _png(tmp / "source" / "frame_000000" / "rgb_raster_dr01.png"))
 
 
 def test_the_driver_refuses_a_used_output_and_records_a_failure(flight, monkeypatch):

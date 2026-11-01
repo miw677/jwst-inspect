@@ -321,12 +321,14 @@ MAX_PENDING = 2 * WRITER_THREADS
 
 def render_randomized(material_stage, source_dir, out_dir, *, variants: int, seed: int, randomization=None,
                       calibration=None, frames=None, ssaa: int = 2, near_m: float = 0.1,
-                      allow_calibration_normal_maps_mismatch: bool = False) -> dict:
+                      allow_calibration_normal_maps_mismatch: bool = False, source_rows=None) -> dict:
     """Render variants 1..variants of the selected frames (default all) of one capture source into a new out_dir.
 
     The source, material stage and calibration are read and checked exactly as render_flight does, so the nominal
-    frame of the same settings is this run with randomization switched off. If the loop fails, report.json records
-    the failure and the variants finished so far before the error is re-raised.
+    frame of the same settings is this run with randomization switched off. source_rows, a (manifest, rows) pair,
+    renders those rows instead of the source's recorded frames: poses that were never flown, such as a viewpoint
+    atlas built on a template capture (the manifest still binds the material stage and the calibration checks). If
+    the loop fails, report.json records the failure and the variants finished so far before the error is re-raised.
     """
     started_utc, started = rf._utc_now(), time.perf_counter()
     if int(variants) < 1:
@@ -336,7 +338,7 @@ def render_randomized(material_stage, source_dir, out_dir, *, variants: int, see
         raise FileExistsError(f"Randomized Raster output directory is not empty: {out_dir}")
     config = load_randomization(randomization)
     resolved = rf.load_calibration(calibration)
-    manifest, rows = rf.load_source(source_dir)
+    manifest, rows = rf.load_source(source_dir) if source_rows is None else source_rows
     rows = rf._select_frames(rows, frames)
     poses, inspector_prim = rf.flight_inputs(rows, source_dir)
     receipt = rf.material_receipt(material_stage, manifest)
