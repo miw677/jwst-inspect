@@ -71,15 +71,16 @@ python -m launchers.run_nbv_chooser status --root <root>
 python -m launchers.run_nbv_chooser exploit --checkpoint <root>/checkpoints/best.pt --out probes.json
 # freeze: checkpoints, bundles, model cards, cloned-vs-random table, REPRODUCE.json, MANIFEST.sha256
 python -m autonomous.nbv_chooser.freeze --out <folder> <root> [...]
-# gate: seeds 50-149, 20 per training seed, injected abort on 54, 59, ..., 149
-GATE_ROOT=<dir> SCENE=jwst BUNDLES=<b0>:<b1>:<b2>:<b3>:<b4> sbatch --array=50-149%2 sbatch/gate_nbv_chooser.sbatch
+# gate: seeds 50-149, 20 per training seed, injected abort on 54, 59, ..., 149; the driver keeps WINDOW flights
+# of this set queued, within the member QOS submit cap, and resumes where it stopped
+GATE_ROOT=<dir> SCENE=jwst LABEL=oracle WINDOW=2 BUNDLES=<b0>:<b1>:<b2>:<b3>:<b4> sbatch sbatch/gate_nbv_chooser_driver.sh
 python -m autonomous.nbv_chooser.gate_report --gate <dir> --scene jwst --label oracle
 # kill/resume drill
 bash sbatch/drill_nbv_chooser.sh <dir>
 ```
 
 Measured costs on the workstation:
-- a gate flight takes about 100 s of wall on 2 shards (peak RSS 2.1 GB);
+- a gate flight takes about 100 s of wall on 1 shard (peak VRAM 0.7 GB, peak RSS 2.1 GB);
 - a 300-update training run takes about 50 min on one CPU thread.
 
 `gate_report` applies the learned-policy floors (alignment 5.3): coverage at least 90 % of the matched Scripted flight, zero keep-out or contact entries, and 100 % correct abort. The reference is the baseline-of-record gate. It lists failed seeds, and reports paired time-to-0.95 and coverage differences with a hierarchical bootstrap (training seed, then scenario) of 2,000 resamples.

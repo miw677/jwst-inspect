@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=nbv-chooser-gate
 #SBATCH --partition=interactive
-#SBATCH --gres=shard:2
+#SBATCH --gres=shard:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=8G
 #SBATCH --time=00:40:00
@@ -11,11 +11,13 @@
 # PPO viewpoint chooser or, for a reference, by Scripted. The array index is the scenario seed.
 #
 #   GATE_ROOT=<dir> SCENE=jwst|simple BUNDLES=<b0>:<b1>:<b2>:<b3>:<b4> \
-#     sbatch --array=50-149%2 sbatch/gate_nbv_chooser.sbatch
+#     sbatch --array=50-55%2 sbatch/gate_nbv_chooser.sbatch          # a few seeds
+#   (all 100 seeds: sbatch/gate_nbv_chooser_driver.sh, which stays within the member QOS submit cap)
 #
 # BUNDLES lists one chooser.pt per training seed; seed block k (50+20k ... 69+20k) flies bundle k, so 100 seeds
 # give 20 held-out episodes per training seed. CONTROLLER=scripted (no BUNDLES) flies the matched reference.
-# Submit from autonomous/src/jwst_code. Measured: about 2 min of wall per flight on 2 shards; peak RSS 2.1 GB.
+# Submit from autonomous/src/jwst_code. Measured: about 100 s of wall per flight on 1 shard (peak VRAM 0.7 GB of
+# a 2.9 GB slice, peak RSS 2.1 GB); the same as on 2 shards.
 set -uo pipefail
 SEED="${SEED:-${SLURM_ARRAY_TASK_ID:?array index is the seed}}"
 SCENE="${SCENE:?jwst or simple}"
