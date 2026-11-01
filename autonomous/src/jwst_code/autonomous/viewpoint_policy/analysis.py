@@ -47,7 +47,7 @@ STAGES = ("ppo", "bc")
 CONDITIONS = ("raster", "rt", "pt")
 GAPS = (("pt", "raster"), ("pt", "rt"), ("rt", "raster"))
 CONTRASTS = (("full", "none"), ("perception", "none"), ("policy", "none"), ("full", "perception"),
-             ("full", "policy"))
+             ("full", "policy"), ("strong", "none"), ("strong", "full"))
 PRIMARY = ("ppo", ("full", "none"))
 N_BOOT = 2000
 FIELDS = ("kind", "stage", "arm", "reference", "metric", "estimate", "lo", "hi", "run_min", "run_max", "n_runs",
@@ -289,7 +289,7 @@ def _pp(row, signed=False) -> str:
 
 def summary_markdown(rows: list[dict], decision: dict) -> str:
     index = {(r["kind"], r["stage"], r["arm"], r["reference"], r["metric"]): r for r in rows}
-    arms = [arm for arm in ("none", "full", "perception", "policy", "blind")
+    arms = [arm for arm in ("none", "full", "perception", "policy", "strong", "blind")
             if any(r["arm"] == arm for r in rows if r["kind"] == "coverage")]
     lines = ["# Viewpoint policies: domain randomization and the R2P gap", "",
              f"Verdict ({decision.get('stage', '')}, {decision.get('contrast', '')}): **{decision['verdict']}**", "",

@@ -23,7 +23,7 @@ much they help.
 | `env.py` | batched episodes: the candidates, the hidden attitude, the travel budget, observations, the truth-informed expert | torch |
 | `policy.py` | a set policy over the candidates (shared encoder, masked choice, value head) | torch |
 | `learn.py` | BC with DAgger, PPO from BC, paired evaluation under any image condition | torch |
-| `study.py` | the domain-randomization study: every arm, perception seed and policy seed, resumable | torch |
+| `study.py` | the domain-randomization study (arms none, full, perception, policy, strong and the blind control), every perception and policy seed, resumable | torch |
 | `analysis.py` | coverage, R2P gaps, effects and divergence with paired bootstrap intervals; the plan's verdict | numpy |
 
 ## One episode

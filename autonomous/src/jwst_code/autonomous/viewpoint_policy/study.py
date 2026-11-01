@@ -7,6 +7,7 @@ Arms (the perception model that turns images into features, and the images the p
     full        <dr>_s<s>    randomized images       randomized perception and randomized policy training
     perception  <dr>_s<s>    nominal Raster          randomized perception only
     policy      <base>_s<s>  randomized images       randomized policy training only
+    strong      <strong>_s<s> randomized images      strong, non-realistic randomized perception (--aug strong)
     blind       <base>_s<s0> nominal Raster, blank   every image feature zero (one run per policy seed)
 Conditions (evaluation images): "raster" (nominal Raster), "rt" (RTX real time, the R2P harness's rasterized arm) and
 "pt" (path traced). A run is named <arm>/s<s>_p<p> (blind/p<p>); runs with the same name in two arms share the
@@ -33,7 +34,7 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json
 
-ARMS = ("none", "full", "perception", "policy", "blind")
+ARMS = ("none", "full", "perception", "policy", "strong", "blind")
 CONDITIONS = ("raster", "rt", "pt")
 STAGES = ("bc", "ppo")
 DR_VARIANTS = tuple(f"dr{k}" for k in range(5))
@@ -49,6 +50,7 @@ def parse(argv=None) -> argparse.Namespace:
                         default=list(range(int(os.environ.get("POLICY_SEEDS", "5")))))
     parser.add_argument("--base-prefix", default="base", help="perception models trained without randomization")
     parser.add_argument("--dr-prefix", default="dr", help="perception models trained with randomization")
+    parser.add_argument("--strong-prefix", default="strong", help="perception models trained with --aug strong")
     parser.add_argument("--nominal-variants", nargs="+", default=["raster"])
     parser.add_argument("--dr-variants", nargs="+", default=list(DR_VARIANTS))
     parser.add_argument("--conditions", nargs="+", default=list(CONDITIONS))
@@ -65,7 +67,8 @@ def parse(argv=None) -> argparse.Namespace:
 def plan(args) -> list[dict]:
     """Every run as {"name", "steps"}; a step is (its output files, learn.py arguments)."""
     arms = {"none": (args.base_prefix, args.nominal_variants), "full": (args.dr_prefix, args.dr_variants),
-            "perception": (args.dr_prefix, args.nominal_variants), "policy": (args.base_prefix, args.dr_variants)}
+            "perception": (args.dr_prefix, args.nominal_variants), "policy": (args.base_prefix, args.dr_variants),
+            "strong": (args.strong_prefix, args.dr_variants)}
     runs = []
 
     def run(name, model, variants, seed, blind):
