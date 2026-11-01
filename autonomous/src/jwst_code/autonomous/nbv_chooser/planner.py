@@ -32,8 +32,12 @@ def _sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def export_bundle(checkpoint, out_dir):
-    """Write chooser.pt (inference-only weights, normalization and the declared inputs) and bundle.json."""
+def export_bundle(checkpoint, out_dir, *, checkpoint_label=None):
+    """Write chooser.pt (inference-only weights, normalization and the declared inputs) and bundle.json.
+
+    checkpoint_label replaces the training checkpoint's absolute path in the record (a published folder names
+    its own relative path instead of a member's scratch).
+    """
     payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -43,7 +47,8 @@ def export_bundle(checkpoint, out_dir):
         "model": payload["model"], "track": config["track"], "start": config["start"], "seed": config["seed"],
         "estimated_state": config["estimated"] if config["track"] == "estimated" else None,
         "iteration": payload["iteration"], "transitions": payload["transitions"],
-        "demo_transitions": payload["demo_transitions"], "training_checkpoint": str(Path(checkpoint).resolve()),
+        "demo_transitions": payload["demo_transitions"],
+        "training_checkpoint": checkpoint_label or str(Path(checkpoint).resolve()),
         "training_checkpoint_sha256": _sha256(checkpoint), "validation": payload["best"],
     }
     path = out / "chooser.pt"

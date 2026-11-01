@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -39,6 +40,14 @@ def _git(*args):
         return ""
 
 
+PRIVATE = re.compile(r"/(?:data/scratch2?|home)/[A-Za-z0-9_.][A-Za-z0-9_.-]*")
+
+
+def scrub(text):
+    """Replace member-private roots (scratch, home) so a published folder names no private path."""
+    return PRIVATE.sub(lambda m: "<member " + ("home>" if m.group(0).startswith("/home") else "scratch>"), text)
+
+
 def freeze_run(root, out):
     root, out = Path(root), Path(out)
     config = json.loads((root / "config.json").read_text())["config"]
@@ -50,8 +59,9 @@ def freeze_run(root, out):
     for file in ("config.json", "progress.jsonl", "validation.jsonl", "greedy_validation.json", "state.json",
                  "clone.jsonl", "events.jsonl", "jobs.log"):
         if (root / file).exists():
-            shutil.copy2(root / file, target / file)
-    bundle = export_bundle(target / "checkpoints" / "best.pt", target / "bundle")
+            (target / file).write_text(scrub((root / file).read_text(encoding="utf-8")), encoding="utf-8")
+    bundle = export_bundle(target / "checkpoints" / "best.pt", target / "bundle",
+                           checkpoint_label=f"runs/{name}/checkpoints/best.pt")
     state = json.loads((root / "state.json").read_text())
     validation = _jsonl(root / "validation.jsonl")
     greedy = json.loads((root / "greedy_validation.json").read_text())
@@ -60,7 +70,7 @@ def freeze_run(root, out):
     return {"name": name, "track": config["track"], "start": config["start"], "seed": config["seed"],
             "state": state["state"], "iterations": state["iteration"], "transitions": state["transitions"],
             "demo_transitions": state["demo_transitions"], "best": best, "greedy_validation": greedy,
-            "bundle": str(target / "bundle" / "chooser.pt"), "bundle_sha256": bundle["bundle_sha256"],
+            "bundle": f"runs/{name}/bundle/chooser.pt", "bundle_sha256": bundle["bundle_sha256"],
             "curve": [(v["iteration"], v["transitions"], v["mean_time_to_target_s"], v["mean_final_coverage"])
                       for v in validation]}
 
@@ -161,6 +171,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("roots", nargs="+")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--repository", default="git@gitlab.com:nvidia-harvard/jwst_inspect-autonomous.git")
+    parser.add_argument("--slurm-jobs", default="", help="comma-separated training/gate job ids for the record")
     args = parser.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -168,16 +180,23 @@ def main(argv=None):
     summary = {"schema": "nbv-chooser-freeze-v1", "selection_rule": SELECTION_RULE, "runs": runs,
                "cloned_vs_random_at_matched_transitions": compare_starts(runs)}
     (out / "training_summary.json").write_text(json.dumps(summary, indent=1, default=float) + "\n", encoding="utf-8")
+    jobs = [j for j in args.slurm_jobs.split(",") if j]
     reproduce = {
-        "schema": "nbv-chooser-reproduce-v1", "commit": _git("rev-parse", "HEAD"),
+        # The asset gate's record (jwst-asset-publish): repository, commit, entry point, environment, run record.
+        "schema": "jwst-asset-reproduce-v1", "repository": args.repository, "commit": _git("rev-parse", "HEAD"),
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD"), "dirty": bool(_git("status", "--porcelain")),
+        "entry_point": ("cd autonomous/src/jwst_code && sbatch -c 14 --mem=24G "
+                        "sbatch/train_nbv_chooser_matrix.sbatch <matrix>, one line per run: <root> --seed S "
+                        "--track oracle|estimated --start cloned|random --iterations 300 --config "
+                        "{\"validation_episodes\":512[,\"num_envs\":128 on the estimated track]}; then "
+                        "python -m autonomous.nbv_chooser.freeze --out <folder> <run roots>"),
         "environment": "/data/shared/env/IsaacLab/env_isaaclab (python -B, from autonomous/src/jwst_code)",
-        "train": "sbatch sbatch/train_nbv_chooser_matrix.sbatch <matrix>; one line per run: <root> --seed S "
-                 "--track oracle|estimated --start cloned|random --iterations 300 --config {\"validation_episodes\":512}",
-        "freeze": "python -m autonomous.nbv_chooser.freeze --out <folder> <run roots>",
-        "gate": "GATE_ROOT=<dir> SCENE=jwst|simple BUNDLES=<s0>:<s1>:<s2>:<s3>:<s4> "
-                "sbatch --array=50-149%2 sbatch/gate_nbv_chooser.sbatch; then python -m "
-                "autonomous.nbv_chooser.gate_report --gate <dir> --scene <scene> --label <track>",
+        "run_record": f"slurm:{jobs[0]}" if jobs else "",
+        "slurm_jobs": jobs,
+        "inputs": [],
+        "gate": ("GATE_ROOT=<dir> SCENE=jwst|simple LABEL=<track> BUNDLES=<s0>:<s1>:<s2>:<s3>:<s4> "
+                 "sbatch sbatch/gate_nbv_chooser_driver.sh; then python -m autonomous.nbv_chooser.gate_report "
+                 "--gate <dir> --scene <scene> --label <track>"),
         "drill": "bash sbatch/drill_nbv_chooser.sh <dir>",
         "probes": "python -m launchers.run_nbv_chooser exploit --checkpoint <run>/checkpoints/best.pt --out <json>",
         "runs": {r["name"]: {"bundle_sha256": r["bundle_sha256"], "seed": r["seed"]} for r in runs},
