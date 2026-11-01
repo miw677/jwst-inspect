@@ -113,4 +113,15 @@ missions from one draw cannot say how much.
 
 ## 6. Changes after tagging
 
-None yet.
+Recorded before the FINAL tag `dmg-final-v1`; none changes an analysis or a decision rule.
+
+- 1 Nov. **Candidate rows carry the decoy's host region.** The candidate files of the earlier Stage 3 flights
+  (`tools/cues.py`) had no `region`, so `dmg/detect.py` drew every decoy's cue from the sunshield healthy pool,
+  mirror decoys included, while the environment (`train_revisit.detector_pool`) used each decoy's own region. FINAL
+  candidate files (`tools/final_registry.py`) include `region`, so flight and environment draw from the same pool.
+  The replay of section 3 uses the cues as flown, so it is unaffected.
+- 1 Nov. **Delta-v model.** The environment's leg time is linear in L (t = a + b L), so the c2 x leg-time term of
+  section 4 cannot be separated from c1 and is dropped: dv = c0 + c1 x L.
+- 1 Nov. **Draws run on the CPU lane** (`DMG_DEVICE=cpu` for the occlusion test). Same computation.
+- 1 Nov. **Retreat path.** `RevisitPhase.abort` and `dmg.mission --inject-abort-s` were added for the injected-trigger
+  test. No FINAL mission sets the flag; nominal flights are unchanged (`tests/test_abort.py`, `tests/test_firewall.py`).

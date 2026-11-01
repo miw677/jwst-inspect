@@ -31,6 +31,8 @@ def draws(a):
     import candidates as C
     out = Path(a.out_dir); out.mkdir(parents=True, exist_ok=True)
     for k in a.k:
+        if (out / f'draw-K{k}.json').exists():         # a requeued job keeps finished draws
+            print(f'draw K{k}: kept'); continue
         tmp = out / f'.draw-K{k}.raw.json'
         C.decoys(a.tris, a.targets, tmp, n=a.n, seed=a.seed0 + k)
         rows = json.loads(tmp.read_text())

@@ -10,6 +10,7 @@ legs: shell-route path length (control.shell_route, the planner the vehicle flie
 candidate poses, HOME and the start points (coverage end positions) -> the environment's travel model.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def cone_dirs(n, half_angle_deg, k, rng):
 
 
 def decoys(tris_npz, targets_json, out, n=40, seed=51):
-    T = np.load(tris_npz)['tris'].astype(float); occ = Occluder(T); rng = np.random.default_rng(seed)
+    T = np.load(tris_npz)['tris'].astype(float); occ = Occluder(T, device=os.environ.get('DMG_DEVICE', 'cuda')); rng = np.random.default_rng(seed)
     targets = json.loads(Path(targets_json).read_text()); sites = np.array([t['aim'] for t in targets])
     t_ranges = [t['range_m'] for t in targets]
     c = T.mean(1); area = .5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)

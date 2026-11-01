@@ -42,8 +42,14 @@ resolved by any capture or revisit) and delta-v split into coverage and revisit.
   - `looks.py`: coverage looks per candidate over flown missions;
   - `train_revisit.py`: Stage 3 environment, PPO and evaluation;
   - `summarize.py`: mission table;
-  - `pairs.py`: Stage 3 matched-pair gain.
-- `configs/`: `queue-stage1.txt` (Stage 1 missions) and `queue-stage3.txt` (Stage 3 matched missions: S1, S2, PPO).
+  - `pairs.py`: Stage 3 matched-pair gain;
+  - `decoy_draws.py`, `env_draws.py`: pre-registered decoy draws, environment across draws, replay, delta-v cap;
+  - `final_starts.py`, `final_registry.py`: FINAL starts and the frozen FINAL registry;
+  - `detector_metrics.py`: detector against the plan's damage-detection bars.
+- `tests/`: truth firewall and injected-abort tests of the revisit actor.
+- `prereg/`: the pre-registration.
+- `configs/`: `queue-stage1.txt` (Stage 1 missions), `queue-stage3.txt` (Stage 3 matched missions: S1, S2, PPO) and `final/`
+  (FINAL starts, candidate files, queues, registry).
 - `../../sbatch/damage_revisit/`: `dmg.sh` (the entry point), `env.sh` and one Slurm job script per step under
   `jobs/`.
 
@@ -134,13 +140,53 @@ telephoto sees only a few of the 15 targets within 30 m, so most cues stay uninf
 to weigh a cue against travel time. Swapping in Group 2's detector means replacing the score pools in
 `cue_table.json` with its scores on the same looks; the chooser and the scorer do not change.
 
+## Pre-Registered Evaluation (Decoy Draws, Delta-v Cap, FINAL Run)
+
+`prereg/PREREG-v1.md` fixes the evaluation before it runs (tag `dmg-prereg-v1`). The FINAL registry
+(`configs/final/`) is frozen by the tag `dmg-final-v1`.
+
+```bash
+$DMG draws                      # decoy draws K1-K5 (+ reference draws W, R), their looks, start points, legs -> /work/draws (CPU)
+$DMG env-draws                  # replay of flown missions, delta-v fit, env evaluation across draws, delta-v cap (CPU)
+$DMG tests /work/policies/policy-seed50.pt    # truth-firewall and injected-abort tests of the revisit actor (CPU)
+$DMG final-starts               # 100 FINAL starts dfin000-099 -> configs/final/starts (CPU)
+$DMG final-registry             # candidate files, queues, registry.json with the sha256 of every input (CPU)
+$DMG fly-final truth            # 300 truth missions, 20 per job, each job submits the next (4 shards)
+$DMG fly-final camera           # 300 camera missions, one batch job each with the measured plan, DMG_MAXQ at a time
+python3 autonomous/src/damage_revisit/tools/detector_metrics.py <DMG_WORK>/detector/v1/oof.json out.json <DMG_WORK>/missions/[ts]3-*
+```
+
+- **Decoy draws.** The gain over nearest-first depends on which healthy decoys lie on its path, so the environment is
+  evaluated on 5 fresh decoy draws that no policy or threshold has seen (`tools/decoy_draws.py`,
+  `tools/env_draws.py`). `env-draws` also replays every flown Stage 3 mission in the environment with its own start,
+  candidates, cues and window, to check that the environment predicts what was flown.
+- **Delta-v cap.** `env_draws.py eval --dv` adds a 1 m/s revisit budget with a 20 % reserve; the per-leg delta-v model is
+  fitted on flown missions (`dvfit`). Missions log cumulative revisit delta-v at every revisit event.
+- **FINAL registry.** 100 new starts (`tools/final_starts.py`: the option-a stream functions under the family names
+  dmg-final-mission-NNN). S1 and S2 fly all 100; PPO seed 50 + j flies starts 20j to 20j + 19; start i uses decoy draw
+  1 + (i mod 5). Every launcher runs `final_registry.py check` first and stops if any input hash differs.
+- **Detector metrics.** `tools/detector_metrics.py` scores the out-of-fold detector against the plan bars (event recall
+  lower bound, per-class F1, false alerts per mission-hour, ECE). The detector is Group 3's stand-in for Group 2's
+  G2-20/G2-21.
+- **Tests.** `tests/test_firewall.py` removes or perturbs every truth-only channel (candidate truth fields, fault-pack
+  sites, true pose) and checks that the actor's commands and decisions do not change; `tests/test_abort.py` injects
+  100 retreat, back-off and deadline triggers and checks each response.
+
+**Without Slurm** (any approved machine with the container image): start the container with the mounts of `env.sh`
+(`DMG_MOUNTS`), then inside it run `DMG_RUNNER=direct DMG_WORK=/work DMG_CODE=/root/dmg DMG_HERE=<this sbatch dir> bash
+jobs/fly-pack.sbatch <queue> <first line> <count>`. Several such runs can share one card; each skips missions that
+already have a score.json.
+
 ## Known Limits
 
 - Delta-v is well above the 1 m/s mission budget. The coverage mission alone uses about 14 m/s; revisits add about
   6.5 m/s for 14 sites. Results are reported against time, not delta-v.
 - One crater (A0503) is not resolved from its planned pose: a secondary-mirror strut blocks the line of sight.
-- Only one FINAL start (final000) ships with the camera-navigation package. The workstation runs use the 12
-  development starts plus final000. The held-out parts of Stage 3 are the decoys, the cue seeds and the start
-  split.
+- Only one FINAL start (final000) ships with the camera-navigation package; the development runs use the 12
+  development starts plus final000. The FINAL run uses its own 100 starts (above).
+- In the truth arm the coverage mission ends in one of two places, so truth-arm revisits start from two points;
+  their variety comes from the decoy draws and cue seeds.
+- Candidate files written by `tools/cues.py` carry no decoy region, so the development flights drew every decoy
+  cue from the sunshield healthy pool. The FINAL candidate files carry the region.
 - The Stage 2 detector is trained and scored on Group 1's renders at two fixed ranges (21.6 m and 36-48 m); a
   mission look maps to the nearer range bin rather than being rendered at its own pose.

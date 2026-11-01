@@ -57,6 +57,7 @@ def main(argv=None):
     ap.add_argument('--candidates', default=None, help='cue file (tools/cues.py): targets + decoys with cue scores; replaces --targets list')
     ap.add_argument('--revisit-at-s', type=float, default=None, help='debug/interleave: start revisits at this time even before RETURN')
     ap.add_argument('--cue-table', default=None, help='Stage 2 detector cue table (tools/detector.py): cues come from the coverage looks at RETURN')
+    ap.add_argument('--inject-abort-s', type=float, default=None, help='test: retreat trigger at this time during the revisit phase')
     ap.add_argument('--cue-seed', type=int, default=0, help='detector-draw seed (combined with the start name)')
     args = ap.parse_args(argv)
     import torch
@@ -173,6 +174,8 @@ def main(argv=None):
                     for t, c in zip(rv.targets, stage2):
                         t['cue'] = c['cue']
                     emit('events', dict(t=now, event='stage2_cues', poses=len(coverage_poses), cues=stage2))
+                if args.inject_abort_s is not None and now >= args.inject_abort_s and rv.started is not None:
+                    rv.abort(now, 'injected')
                 cg, fg, aim, ph = rv.step(now, n, plant.state(), sig)
                 o['selected_command'] = full_command(n, cg, fg, aim, body, phase='approach', active_action=0)
                 o['public_goal'] = dict(o['public_goal'], phase=ph, view_id=None, action_index=None)

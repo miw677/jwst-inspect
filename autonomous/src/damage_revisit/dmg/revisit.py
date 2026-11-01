@@ -47,6 +47,16 @@ class RevisitPhase:
             self.results.append(dict(key=self.cur['key'], t=now, outcome='dropped_backoff'))
             self.done_keys.append(self.cur['key']); self.cur = None
 
+    def abort(self, now, reason):
+        """Retreat trigger (injected, or a supervisor rule): drop the current target and fly HOME now; no further targets."""
+        if self.started is None or self.going_home:
+            return
+        if self.cur is not None:
+            self.results.append(dict(key=self.cur['key'], t=now, outcome='dropped_abort')); self.done_keys.append(self.cur['key'])
+        self.budget_end_s = min(self.budget_end_s, now); self.going_home = True
+        self.cur = dict(key='HOME', goal=self.home, aim=self.center); self.route = None
+        self.emit(dict(t=now, event='revisit_abort', reason=reason, done=list(self.done_keys)))
+
     # --- per tick -------------------------------------------------------------------------------------------
     def step(self, now, n, truth_state, sig_pos):
         """Returns (control_goal, final_goal, aim, phase) for a valid NOMINAL estimate."""
@@ -57,6 +67,8 @@ class RevisitPhase:
             self.emit(dict(t=now, event='revisit_start', budget_end_s=self.budget_end_s, targets=[t['key'] for t in self.targets]))
         if self.cur is None:
             self._next(now, n)
+        elif self.route is None:
+            self._start_leg(now, np.asarray(n.position_J_m, float), self.cur['goal'])
         p = np.asarray(n.position_J_m, float); v = np.asarray(n.velocity_J_mps, float); goal = np.asarray(self.cur['goal'], float)
         while self.route and np.linalg.norm(p - self.route[0]) < .5:
             self.route.pop(0)

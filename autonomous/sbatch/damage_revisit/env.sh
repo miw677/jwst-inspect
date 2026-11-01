@@ -16,13 +16,22 @@ export DMG_HERE DMG_CODE DMG_PACK DMG_WORK DMG_G1_RUN DMG_G1_FRAMES
 DMG_MOUNTS="$CNAV_MOUNTS,$DMG_CODE:/root/dmg,$DMG_PACK:/pack,$DMG_G1_RUN:/g1/tables:ro,$DMG_G1_FRAMES:/g1/frames:ro"
 
 dmg_check() {
+  [ "${DMG_RUNNER:-srun}" = direct ] && return 0      # already inside the container (no Slurm): nothing to check
   cnav_check || return 1
   [ -e "$DMG_PACK/labels/damage_labels.csv" ] || { echo "missing $DMG_PACK/labels/damage_labels.csv"; return 1; }
   mkdir -p "$DMG_WORK/stage1" "$DMG_WORK/missions" "$DMG_WORK/policies" "$DMG_WORK/cues" "$DMG_WORK/detector" "$DMG_WORK/logs"
 }
 
 # Run python inside the Isaac Sim container from /root/v3 with the mission code and this package on the path.
+# DMG_RUNNER=direct: run in this shell, for a machine without Slurm where this script already runs inside the container
+# with the mounts above (DMG_WORK=/work, DMG_CODE=/root/dmg).
 dmg_py() {
+  if [ "${DMG_RUNNER:-srun}" = direct ]; then
+    (export HOME=/root; cd /root/v3 || exit 1
+     export PYTHONPATH=/root/o2/native-raster-deps:/root/o2:/isaac-sim/exts/isaacsim.pip.nv/pip_prebundle:/isaac-sim/extsDeprecated/omni.isaac.ml_archive/pip_prebundle:/root/pydeps:/root/v3:/root/dmg
+     nvidia-smi --query-gpu=name,uuid,memory.total --format=csv,noheader; /isaac-sim/python.sh "$@")
+    return
+  fi
   srun --container-image="$CNAV_IMAGE" --container-mounts="$DMG_MOUNTS" \
     bash -c 'export HOME=/root; cd /root/v3 || exit 1
       export PYTHONPATH=/root/o2/native-raster-deps:/root/o2:/isaac-sim/exts/isaacsim.pip.nv/pip_prebundle:/isaac-sim/extsDeprecated/omni.isaac.ml_archive/pip_prebundle:/root/pydeps:/root/v3:/root/dmg
