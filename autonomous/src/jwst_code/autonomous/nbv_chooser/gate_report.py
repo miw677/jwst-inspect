@@ -191,6 +191,24 @@ def markdown(s):
     return "\n".join(lines) + "\n"
 
 
+PUBLISHED_FILES = ("episodes.csv", "gate.json", "chooser_decisions.jsonl", "gate_measure.json", "status.json")
+
+
+def publish(gate_root, scene, seeds, target):
+    """Copy each flight's small records, private paths scrubbed, to target/<scene>-<seed>/ (telemetry stays put)."""
+    from autonomous.nbv_chooser.freeze import scrub
+
+    for seed in seeds:
+        source = Path(gate_root) / f"{scene}-{seed:03d}"
+        if not source.is_dir():
+            continue
+        folder = Path(target) / source.name
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in PUBLISHED_FILES:
+            if (source / name).exists():
+                (folder / name).write_text(scrub((source / name).read_text(encoding="utf-8")), encoding="utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gate", required=True)
@@ -199,14 +217,24 @@ def main(argv=None):
     parser.add_argument("--label", default="")
     parser.add_argument("--out", default="")
     parser.add_argument("--seeds", default="50-149")
+    parser.add_argument("--publish", default="", help="also copy per-flight records and summaries to this folder")
     args = parser.parse_args(argv)
     low, high = (int(x) for x in args.seeds.split("-"))
-    s = summarize(args.gate, args.scene, args.reference, label=args.label, seeds=tuple(range(low, high + 1)))
-    out = Path(args.out or args.gate)
-    out.mkdir(parents=True, exist_ok=True)
+    seeds = tuple(range(low, high + 1))
+    s = summarize(args.gate, args.scene, args.reference, label=args.label, seeds=seeds)
+    outs = [Path(args.out or args.gate)] + ([Path(args.publish)] if args.publish else [])
     stem = f"gate_summary_{args.scene}"
-    (out / f"{stem}.json").write_text(json.dumps(s, indent=1, default=float) + "\n", encoding="utf-8")
-    (out / f"{stem}.md").write_text(markdown(s), encoding="utf-8")
+    for out in outs:
+        out.mkdir(parents=True, exist_ok=True)
+        texts = {".json": json.dumps(s, indent=1, default=float) + "\n", ".md": markdown(s)}
+        for suffix, text in texts.items():
+            if out != outs[0]:                      # the published copy names no member-private path
+                from autonomous.nbv_chooser.freeze import scrub
+
+                text = scrub(text)
+            (out / f"{stem}{suffix}").write_text(text, encoding="utf-8")
+    if args.publish:
+        publish(args.gate, args.scene, seeds, Path(args.publish) / "flights")
     print(markdown(s))
 
 
