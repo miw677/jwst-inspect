@@ -2,7 +2,7 @@
 #SBATCH --job-name=nbv-chooser-gate
 #SBATCH --partition=interactive
 #SBATCH --gres=shard:1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --time=00:40:00
 #SBATCH --output=/data/scratch/%u/nbv_chooser_gate_%A_%a.log
@@ -17,7 +17,8 @@
 # BUNDLES lists one chooser.pt per training seed; seed block k (50+20k ... 69+20k) flies bundle k, so 100 seeds
 # give 20 held-out episodes per training seed. CONTROLLER=scripted (no BUNDLES) flies the matched reference.
 # Submit from autonomous/src/jwst_code. Measured: about 100 s of wall per flight on 1 shard (peak VRAM 0.7 GB of
-# a 2.9 GB slice, peak RSS 2.1 GB); the same as on 2 shards.
+# a 2.9 GB slice, peak RSS 2.1 GB, about 1.2 cores busy); a Scripted flight on 1 shard and 4 CPUs is byte-identical to
+# the baseline-of-record flight.
 set -uo pipefail
 SEED="${SEED:-${SLURM_ARRAY_TASK_ID:?array index is the seed}}"
 SCENE="${SCENE:?jwst or simple}"
