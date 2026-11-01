@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -125,6 +126,100 @@ def test_features_cover_every_model_and_image_and_reproduce_the_camera_draws(tmp
     with pytest.raises(FileNotFoundError, match="1 atlas images are missing"):
         atlas_features.build(tmp_path, tmp_path / "models", ["base_s50"], randomized=randomized, device="cpu",
                              segmenter=stand_in_segmenter, log=lambda line: None)
+
+
+def test_features_of_another_randomized_folder_go_to_another_atlas_file(tmp_path):
+    poses, randomized, models = 4, 2, ["base60_s50", "mild60_s50"]
+    directions, _, _ = atlas_truth.shell_poses(Geometry(), 27.4, poses)
+    np.savez(tmp_path / "truth.npz", directions=directions, standoff_m=27.4, visible=np.ones((poses, 16), dtype=bool),
+             sample_region=np.arange(16) % len(CLASSES), table_sha256="table")
+    write_images(tmp_path, poses, randomized)
+    rng = np.random.default_rng(9)
+    for pose in range(poses):
+        for k in range(1, randomized + 1):
+            path = atlas_features.source_path(tmp_path, f"raster_dr{k}", pose, "raster_mild")
+            assert path.parts[-3] == "raster_mild"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(rng.integers(0, 256, size=(16, 20, 3), dtype=np.uint8)).save(path)
+
+    def build(**options):
+        return atlas_features.build(tmp_path, tmp_path / "models", models, randomized=randomized, keep_images=2,
+                                    device="cpu", segmenter=stand_in_segmenter, log=lambda line: None, **options)
+
+    build()
+    kept = {p: p.read_bytes() for p in (tmp_path / "dr_images").rglob("*.png")}
+    first = (tmp_path / "atlas.npz").read_bytes()
+    result = build(dr_name="raster_mild", out_name="atlas_mild.npz", snapshot="snapshots/epoch_060_ema.pt")
+    assert result["atlas"] == str(tmp_path / "atlas_mild.npz")
+    assert (tmp_path / "atlas.npz").read_bytes() == first                   # the default atlas is left as it was
+    assert {p: p.read_bytes() for p in (tmp_path / "dr_images").rglob("*.png")} == kept
+    assert sorted(p.name for p in (tmp_path / "dr_images_raster_mild" / "dr1").iterdir()) == \
+        ["pose_0000.png", "pose_0001.png"]
+    summary = json.loads((tmp_path / "atlas_mild_features_summary.json").read_text(encoding="utf-8"))
+    assert summary["sha256"] == result["sha256"] and (tmp_path / "atlas_features_summary.json").is_file()
+    default, mild = Atlas.load(tmp_path / "atlas.npz"), Atlas.load(tmp_path / "atlas_mild.npz")
+    assert mild.provenance["randomized_renders"] == "raster_mild"
+    assert mild.provenance["snapshot"] == "snapshots/epoch_060_ema.pt"
+    assert default.provenance["randomized_renders"] == "raster_dr"
+    sensor = json.loads(json.dumps(mild.provenance["sensor_randomization"]))
+    for model in models:
+        segment = stand_in_segmenter(model, "cpu")
+        for variant in ("raster", "rt", "pt", "dr0"):                     # the same images in both atlases
+            assert np.array_equal(mild.features[model][variant], default.features[model][variant])
+        for variant in ("dr1", "dr2"):                                    # the mild folder's renders
+            assert not np.array_equal(mild.features[model][variant], default.features[model][variant])
+            for pose in range(poses):
+                image = atlas_features.atlas_image(tmp_path, variant, pose, sensor=sensor, seed=50,
+                                                   dr_name="raster_mild")
+                assert np.array_equal(mild.features[model][variant][pose], mask_features(segment(image)["mask"]))
+    atlas_features.source_path(tmp_path, "raster_dr2", 1, "raster_mild").unlink()
+    with pytest.raises(FileNotFoundError, match="raster_mild"):
+        build(dr_name="raster_mild", out_name="atlas_mild.npz")
+
+
+def test_a_complete_render_of_the_same_settings_is_kept_and_one_of_other_settings_refused(tmp_path):
+    from G2_benchmark.raster import randomize as R
+
+    defaults, nominal = R.load_randomization(None), R.load_randomization(atlas_raster.NOMINAL)
+    mild = R.load_randomization({"base_color_scale": [0.8, 1.25], "base_color_jitter": 0.03,
+                                 "metallic_resample_p": 0.0})
+    folder = tmp_path / "raster_dr"
+    assert not atlas_raster.complete_render(folder, defaults, 4, 50)        # nothing rendered yet
+    folder.mkdir()
+
+    def report(status, randomization, variants, seed):
+        (folder / "report.json").write_text(json.dumps({"status": status, "randomization": randomization,
+                                                        "variants": variants, "seed": seed}), encoding="utf-8")
+
+    report("failed", defaults, 4, 50)
+    assert not atlas_raster.complete_render(folder, defaults, 4, 50)        # the renderer refuses it and says so
+    report("complete", defaults, 4, 50)
+    assert atlas_raster.complete_render(folder, defaults, 4, 50)
+    for other in ((mild, 4, 50), (defaults, 2, 50), (defaults, 4, 51)):
+        with pytest.raises(ValueError, match="other settings"):
+            atlas_raster.complete_render(folder, *other)
+    report("complete", nominal, 1, 50)
+    assert atlas_raster.complete_render(folder, nominal, 1, 50)
+    assert nominal["sha256"] != defaults["sha256"] != mild["sha256"]
+
+
+def test_pose_rows_are_written_once_and_a_second_run_must_compute_the_same_poses(tmp_path):
+    geometry = Geometry()
+    _, positions, rotations = atlas_truth.shell_poses(geometry, 27.4, 5)
+    truth = {"camera_rotation": geometry.camera_rotation, "camera_offset_m": geometry.camera_offset_m,
+             "mission_origin_m": np.array([1.0, -2.0, 0.5]), "positions_m": positions, "rotations": rotations}
+    rows = atlas_raster.atlas_rows(truth, [_row(0), _row(1)], capture_run_id="atlas_shell5")
+    atlas_raster.write_pose_rows(tmp_path, Path("template"), rows)
+    written = (tmp_path / "pose_rows.json").read_bytes()
+    assert json.loads(written)["rows"] == json.loads(json.dumps(rows))
+    atlas_raster.write_pose_rows(tmp_path, Path("template"), atlas_raster.atlas_rows(
+        truth, [_row(0), _row(1)], capture_run_id="atlas_shell5"))         # the same poses again: kept
+    assert (tmp_path / "pose_rows.json").read_bytes() == written
+    for template, other in ((Path("template"), atlas_raster.atlas_rows(truth, [_row(0)], capture_run_id="other")),
+                            (Path("another"), rows)):
+        with pytest.raises(ValueError, match="other poses"):
+            atlas_raster.write_pose_rows(tmp_path, template, other)
+    assert (tmp_path / "pose_rows.json").read_bytes() == written
 
 
 def test_parity_measures_noise_and_shift_and_refuses_another_size():

@@ -55,6 +55,18 @@ python -m autonomous.viewpoint_policy.analysis STUDY
 `STUDY/analysis/summary.md` holds the tables and the verdict; `policy_results.csv` and `.json` every number with its
 interval and inputs (with their sha256).
 
+Another randomization (other randomized renders and other perception models) shares the atlas's poses, nominal and
+RTX images, and gets its own folder, atlas file and study. `atlas_raster` keeps a complete folder rendered with the
+same settings and refuses one rendered with others:
+
+```bash
+python -m autonomous.viewpoint_policy.atlas_raster ATLAS ... --randomization MILD.json --dr-name raster_mild
+python -m autonomous.viewpoint_policy.atlas_features ATLAS base60_s50 ... mild60_s52 --models-dir MODELS \
+    --snapshot snapshots/epoch_060_ema.pt --dr-name raster_mild --out atlas_mild.npz
+python -m autonomous.viewpoint_policy.study ATLAS/atlas_mild.npz STUDY_MILD --arms none full perception policy blind \
+    --base-prefix base60 --dr-prefix mild60
+```
+
 ## Tests
 
 `tests/autonomous/viewpoint_policy/`: the atlas format and features, reproducible episodes that hide the attitude,
