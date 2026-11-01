@@ -78,12 +78,13 @@ class AnnotatorCapture:
 class ViewportCapture:
     """The flights' capture path: a hidden sensor viewport on the camera, locked to its render result."""
 
-    def __init__(self, session, camera_path, resolution):
+    def __init__(self, session, camera_path, resolution, frames):
         import omni.kit.viewport.utility as vp
         from omni.kit.widget.viewport import ViewportWidget
 
         active = vp.get_active_viewport()
         self.session, self.camera_path, self.capture_to_file = session, camera_path, vp.capture_viewport_to_file
+        self.frames = frames                # {mode: viewport notifications to wait for; the flights wait for 3}
         self.widget = ViewportWidget(usd_context_name=active.usd_context_name if active else "",
                                      camera_path=camera_path, resolution=tuple(resolution),
                                      viewport_api=f"atlas-sensor-{uuid.uuid4().hex}", visible=False)
@@ -101,7 +102,8 @@ class ViewportCapture:
         self.viewport.camera_path = self.camera_path
         self.viewport.updates_enabled = True
         try:
-            drive_updates(wait_for_viewport_frames_steps(self.viewport), self.session.app.update)
+            drive_updates(wait_for_viewport_frames_steps(self.viewport, frames=self.frames[mode]),
+                          self.session.app.update)
             capture = self.capture_to_file(self.viewport, str(path))
             future = asyncio.ensure_future(capture.wait_for_result())
             for _ in range(CAPTURE_MAX_UPDATES):
@@ -148,6 +150,8 @@ def main(argv=None) -> int:
     parser.add_argument("--parity-only", action="store_true")
     parser.add_argument("--parity-frames", type=int, nargs="+", default=[0, 31, 63])
     parser.add_argument("--capture", choices=("viewport", "annotator"), default="viewport")
+    parser.add_argument("--rt-frames", type=int, default=3, help="viewport notifications waited for in real time")
+    parser.add_argument("--pt-frames", type=int, default=3, help="viewport notifications waited for path tracing")
     parser.add_argument("--rt-subframes", type=int, default=4, help="annotator capture only")
     parser.add_argument("--pt-subframes", type=int, default=1, help="annotator capture only")
     parser.add_argument("--output-name", default="rtx")
@@ -164,15 +168,19 @@ def main(argv=None) -> int:
     app, runtime = C.start_app()
     exit_code = 1
     report = {"template": str(args.template), "capture": args.capture, "pt_settings": PT_SETTINGS,
+              "viewport_frames": {"rt": args.rt_frames, "pt": args.pt_frames},
               "rt_subframes": args.rt_subframes, "pt_subframes": args.pt_subframes, "parity": {}, "poses": len(rows)}
     try:
         camera_path = template_rows[0]["frame"]["camera_prim"]
         session = C.RtxSession(app, session_args, manifest)
         session.prepare(args.template / manifest["scene_file"], camera_path, runtime)
         session.warm_up()
-        grabber = (ViewportCapture(session, camera_path, manifest["resolution"]) if args.capture == "viewport" else
-                   AnnotatorCapture(session, {"RealTimePathTracing": args.rt_subframes,
-                                              "PathTracing": args.pt_subframes}))
+        if args.capture == "viewport":
+            grabber = ViewportCapture(session, camera_path, manifest["resolution"],
+                                      {"RealTimePathTracing": args.rt_frames, "PathTracing": args.pt_frames})
+        else:
+            grabber = AnnotatorCapture(session, {"RealTimePathTracing": args.rt_subframes,
+                                                 "PathTracing": args.pt_subframes})
         raw_root = args.template.parent.parent / "raw"
         for mode, key, folder_name in MODES:
             set_mode(session, mode, C)
