@@ -1,6 +1,7 @@
 """PPO viewpoint chooser: Scripted equivalence, the truth firewall, exact resume and the flight bundle."""
 from dataclasses import asdict
 import json
+from pathlib import Path
 
 import pytest
 import torch
@@ -139,3 +140,35 @@ def test_a_root_refuses_a_changed_configuration(tmp_path):
     ChooserRun(tmp_path / "r", _tiny())
     with pytest.raises(ValueError, match="different configuration"):
         ChooserRun(tmp_path / "r", _tiny(seed=5))
+
+
+def test_evidence_on_a_frozen_run(tmp_path):
+    """Curves, the safety pairing, the ledger and the clean-interpreter export check on a frozen tiny run."""
+    import csv
+
+    from autonomous.nbv_chooser import evidence
+    from autonomous.nbv_chooser.freeze import freeze_run
+
+    root = tmp_path / "root"
+    assert ChooserRun(root, _tiny()).train() == "completed"
+    freeze = tmp_path / "freeze"
+    freeze_run(root, freeze)
+    out = freeze / "evidence"
+    out.mkdir()
+    assert evidence.learning_curves(freeze, out) and list(out.glob("curves_*.png"))
+    columns = list(evidence.INTERVENTIONS + evidence.VIOLATIONS) + ["abort_injected"]
+    for folder, recoveries in ((freeze / "gate" / "set" / "flights" / "jwst-054", 2), (tmp_path / "ref" / "jwst-054", 1)):
+        folder.mkdir(parents=True)
+        with open(folder / "episodes.csv", "w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=columns)
+            writer.writeheader()
+            writer.writerow({**{c: 0 for c in columns}, "recovery_count": recoveries, "abort_count": 1,
+                             "abort_injected": "True"})
+    totals = evidence.safety_interventions(freeze, tmp_path / "ref", out)["set/jwst"]
+    assert (totals["flights"], totals["paired"]) == (1, 1)
+    assert (totals["chooser_recovery_count"], totals["scripted_recovery_count"]) == (2, 1)
+    record = evidence.ledger(freeze, out)
+    assert record["runs"][0]["ppo_decisions"] == record["totals"]["ppo_decisions"] > 0
+    check = evidence.export_check(freeze, out, Path(evidence.__file__).resolve().parents[2])
+    assert check["passed"] == check["bundles"] == 1, check
+    assert check["results"][0]["summary_matches_recorded"]
