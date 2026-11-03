@@ -1,0 +1,51 @@
+{
+  "predeclared_utc": "2026-10-19T11:10:00.333702+00:00",
+  "state": "PREDECLARED_PENDING_RENDERER_QUALIFICATION_NOT_TRAINING_AUTHORIZATION",
+  "qualified_scene_SHA256": null,
+  "split_sha256": "8bdc13d05c6899167b1db81a0144a20652613955fcd87427453c5be0f187c707",
+  "seeds": [
+    50,
+    51,
+    52
+  ],
+  "primary_contrast": "On shared FINAL PT target: PT-trained minus raster-trained pooled core IoU, per paired seed; report all four cells and component/background errors",
+  "architecture": {
+    "UNet_channels": [
+      32,
+      64,
+      128,
+      256
+    ],
+    "norm": "GN8",
+    "classes": 10,
+    "random_initialization": true
+  },
+  "paired_initial_state_exact_within_seed": true,
+  "paired_minibatch_order_exact_within_seed": true,
+  "augmentation": "none",
+  "input": {
+    "width": 1920,
+    "height": 1080,
+    "resize": "Aspect-preserving letterbox, PIL bicubic RGB; nearest TRAIN GT,255padding ignored; native evaluation crop padding then bilinear logits align_corners_false before argmax",
+    "padding_RGB": 0
+  },
+  "loss": "WeightedCE; identical median-frequency weights from full pooled shared TRAIN native geometry labels only; clip0.1..10",
+  "optimizer": "AdamW",
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "batch_size": 1,
+  "precision": "FP32",
+  "AMP": false,
+  "TF32": false,
+  "max_epochs": 30,
+  "updates_per_model": 1950,
+  "early_stopping": false,
+  "stopping": "All arms/allseeds fixed30epochs65updates each. If deadline interrupts a model pair, retain it as incomplete; never compare unequal update budgets as confirmatory.",
+  "checkpoint_selection": "Each model own-domain DEV pooled core IoU, then bus, then earliest epoch; same30candidate budget. No cross-domain or FINAL selection.",
+  "all_six_models_and_render_configs_frozen_before_any_FINAL_scores": true,
+  "all_declared_seeds_reported_no_winning_seed_selection": true,
+  "no_extra_data_or_mixed_model_initially": true,
+  "operational_default_if_qualified": "Fixed seed50PT-trained model only, never the winning seed; any deployment gate uses DEV only and separately pinned runtime checks; replay not a flight",
+  "no_independent_pixels_or_frames_inference": true,
+  "no_positive_outcome_requirement": true
+}

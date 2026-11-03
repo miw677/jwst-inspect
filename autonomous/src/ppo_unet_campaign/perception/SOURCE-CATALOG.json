@@ -1,0 +1,181 @@
+{
+  "schema": "ppo-unet-source-catalog-v1",
+  "policy": "Exact historical algorithm bytes; only CPU entrypoints/docs around them are new. No experiment is executed by this export.",
+  "files": [
+    {
+      "path": "frozen/portable/infer.py",
+      "original": "work/ppo-unet-integration-20h/perception/portable-native020-001/bundle/infer.py",
+      "bytes": 1309,
+      "sha256": "434a561f064acdd51fe23f86d6dd109c604556d070abf3962c98e11712c09c9b",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/portable/inference.py",
+      "original": "work/ppo-unet-integration-20h/perception/portable-native020-001/bundle/inference.py",
+      "bytes": 9173,
+      "sha256": "02e02498a67f75ddc5d07fbc8594f1208074b708b29d4004ed0643475217a699",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/portable/unet_model.py",
+      "original": "work/ppo-unet-integration-20h/perception/portable-native020-001/bundle/unet_model.py",
+      "bytes": 2615,
+      "sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/perception_baseline.py",
+      "original": "work/unet-r2p-24h/trainer/perception_baseline.py",
+      "bytes": 83937,
+      "sha256": "5b7dab53b58d1e60bfb8794ba29d5179876e83899ead76a74fb111acbf564310",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/pr187_perception_baseline.py",
+      "original": "work/unet-r2p-24h/trainer/pr187_perception_baseline.py",
+      "bytes": 72853,
+      "sha256": "4b9bc533c866a9d120f05a1c310aa0702968978bc369149402c5e2a26bf85b4b",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/build_campaign_trainer.py",
+      "original": "work/unet-r2p-24h/trainer/build_campaign_trainer.py",
+      "bytes": 18209,
+      "sha256": "2b716da2a2d232d8051a9797cc8c07179a2cc5e5af24b46eecfcd2f9a6914b98",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/verify_checkpoint_validation.py",
+      "original": "work/unet-r2p-24h/trainer/verify_checkpoint_validation.py",
+      "bytes": 5223,
+      "sha256": "5f503857704c007d3a34ba419496b1e60d060ee28fa323e9027bf2da7dce28d6",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/freeze_validation.py",
+      "original": "work/unet-r2p-24h/trainer/freeze_validation.py",
+      "bytes": 15322,
+      "sha256": "a6e47a495a7159a26fc8af4fdd290520aa3445ffb79446e253d041d70c3c4cfd",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/evaluate_frozen_test.py",
+      "original": "work/unet-r2p-24h/trainer/evaluate_frozen_test.py",
+      "bytes": 15987,
+      "sha256": "09d7e8ebf54ca4e04e3474e3b8b776615109672faf491c9f33652ee8c778e5c3",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/report_full_confirmation.py",
+      "original": "work/unet-r2p-24h/trainer/report_full_confirmation.py",
+      "bytes": 33157,
+      "sha256": "b4e9346d144e59b1addf09a02038eedec21dc7860d92a59bf9f9b1c7119db8aa",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/report_stability_screen.py",
+      "original": "work/unet-r2p-24h/trainer/report_stability_screen.py",
+      "bytes": 13590,
+      "sha256": "b741ff074545ddbe50cb9a91f0f68a36d4397e22500d180d0d00f276c5deebc7",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/metrics.py",
+      "original": "work/unet-r2p-24h/trainer/pr187_metrics.py",
+      "bytes": 8023,
+      "sha256": "ca0274b8654876d510a3ac5f8b9a0e5533d96f3c2f9a59603f55298fd33655d9",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/unet_stability.md",
+      "original": "work/unet-r2p-24h/trainer/unet_stability.md",
+      "bytes": 5392,
+      "sha256": "08719b5a75116fd76d2c02d92f795dad4e8a10fdb8f80e60a8165e1a5dd4d3ec",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/frozen_test_protocol.md",
+      "original": "work/unet-r2p-24h/trainer/frozen_test_protocol.md",
+      "bytes": 10494,
+      "sha256": "511d4ec9c7602e16d1d58a5433f44b058dde0a20738a0b60dcc26a22c4544158",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/full_confirmation_reporting.md",
+      "original": "work/unet-r2p-24h/trainer/full_confirmation_reporting.md",
+      "bytes": 6485,
+      "sha256": "4c6fbd119ee07939a2f9b208602002aca217a115a36033a37c55a4e518521027",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/full_training/PRECISION_AUDIT.md",
+      "original": "work/unet-r2p-24h/trainer/PRECISION_AUDIT.md",
+      "bytes": 2492,
+      "sha256": "2f194c931db56bc54fc3d9d6f0fca6e5dbd498a668576b0e9b0be2ebc6858be9",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/appearance_state_008.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/appearance_state_008.py",
+      "bytes": 3167,
+      "sha256": "cca2d616a1aabe537c9dab54b45cb3c142c78763cedcdb9d47ace8092563f24e",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/case_eval_gate_sameflight037.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/case_eval_gate_sameflight037.py",
+      "bytes": 2558,
+      "sha256": "3cd7701f9d26833c6a1e78e7cc2e5100cd7f58fa9f63a9e8d28a911575686996",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/evaluate_sameflight63_037.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/evaluate_sameflight63_037.py",
+      "bytes": 14510,
+      "sha256": "eb84651b8cf637d649ddad5ebfe40f080d72f354c51755b538c84eebf80452b1",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/lighting_pose_invariant_024.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/lighting_pose_invariant_024.py",
+      "bytes": 1558,
+      "sha256": "1f004acd90c757c23eecd19439d82611380dc05f4c30478f70de0ecde3ad3336",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/render_sameflight63_037.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/render_sameflight63_037.py",
+      "bytes": 23093,
+      "sha256": "7453b16001e5413f97f385431668161d4655b9d3c8ea6b0ec013a223b4f6e895",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/replay/score_actual_onboard63_037.py",
+      "original": "work/ppo-unet-integration-20h/perception/sameflight63-runtime037/score_actual_onboard63_037.py",
+      "bytes": 6448,
+      "sha256": "b045bdc8528ca3fc5a40b44aa76b86ba456db00ff16386c56c8ebd4b6ce5d4e2",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/native_adaptation/train_native_adaptation_025.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/train_native_adaptation_025.remote.py",
+      "bytes": 15867,
+      "sha256": "be2f98e172a9395154d9e478f0f3d5c5cc205a49d11ff43a32d45ae84691c546",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/native_adaptation/run_sameflight63_037.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/run_sameflight63_037.remote.py",
+      "bytes": 9157,
+      "sha256": "c7549efb46cdb55461285406d76dfc3f1dadb3da137ea6f807a91d1634d6b10a",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/native_adaptation/unet_model.py",
+      "original": "work/ppo-unet-integration-20h/perception/adaptation-001/unet_model.py",
+      "bytes": 2615,
+      "sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0",
+      "byte_preserved": true
+    }
+  ]
+}

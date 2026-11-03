@@ -1,0 +1,10 @@
+__pycache__/
+outputs/
+final/
+diagnostic/
+HANDOFF.json
+*.mp4
+*.png
+*.jpg
+*.npz
+*.jsonl

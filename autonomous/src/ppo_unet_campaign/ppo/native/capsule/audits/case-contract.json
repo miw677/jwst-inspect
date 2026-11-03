@@ -1,0 +1,29 @@
+{
+  "case_id": "native-adaptation-eval016-geometric-offset-001",
+  "home_m": [
+    4.063208754722529,
+    -16.080085626968252,
+    13.283687289421016
+  ],
+  "start_view": 139,
+  "initial_aim_m": [
+    0.44266116160560903,
+    -0.8916631012191647,
+    8.661714986638101
+  ],
+  "seed": 2026101802,
+  "initial_known_fraction": 0.0,
+  "initial_history": "empty",
+  "zero_prior_sha256": "80a5e76fa07b82fbfb496c316f575cc950db57de281ac5ed66b501c5ef5d4f4a",
+  "selection": "Fixed normalized direction [1,-2,1] at existing atlas center and radius+0.75m; nearest atlas start/aim, lowest index tie. No actor/atlas/safety change.",
+  "initial_clearance_provisional": true,
+  "full_native_safety_and_actual_pose_checks_required": true,
+  "all_actual_mission_captures_required": true,
+  "future_trajectory_disjointness_not_guaranteed": true,
+  "old_consumed_home_distance_m": 34.111023893436766,
+  "schema": "native-followthrough-eval016-case-v1",
+  "parent_geometry_contract_sha256": "7acbef545c6f14b234e6968bda45bc0b1a5a5d5f40789ca23ab5df423520f1ee",
+  "initial_geometric_and_accepted_ledgers": "All false; zero initial history/time/decisions/captures",
+  "checkpoint_sha256": "5ef0bfa87c957cf8e1d98958e0cac323424f398635dd88279bad4c3b874d70e8",
+  "baseline_case_not_replaced": true
+}

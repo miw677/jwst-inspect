@@ -1,0 +1,22 @@
+{
+  "frozen_utc": "2026-10-19T19:53:03.986778+00:00",
+  "all_models_freeze_sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3",
+  "model_count": 4,
+  "selected_seed_prefix": [
+    50,
+    51
+  ],
+  "all_updates1950": true,
+  "PT_producer_contract_sha256": "96b5a77eda4bfe4280f54cc93df635978e2b635442b3c83872a2b06d567d13a3",
+  "raster_producer_contract_sha256": "0c7e41f4ebaede3d3e612d7217a01e1f144c06b7aa4db83b070f3587d1f2f29e",
+  "training_protocol_sha256": "c25ace87435923e69c720ecaa203f5027033d21a859af21dc0bc0e1a99a04238",
+  "training_data_sha256": "761a890faa38b5ea1162e68b8d1077754c9957b8b9ab1b5931e3460f175d1b80",
+  "analysis_predeclaration_sha256": "89aaca5b8f92133c4cf06478b05db682764221004a9029f53ffef348a8381075",
+  "portable_index_sha256": "5b331b0919e729e0709b03acbbb25a1c8bd4566072f5739bfa790acd6a5cdaa2",
+  "all_ownDEV_exact_native_ID_parity": true,
+  "CPU_and_CUDA_synthetic_CLI_pass": true,
+  "models_and_all_settings_frozen_before_FINAL": true,
+  "no_recipe_or_model_selection_using_FINAL": true,
+  "all20_unchanged": true,
+  "FINAL_outputs_previously_opened": 0
+}

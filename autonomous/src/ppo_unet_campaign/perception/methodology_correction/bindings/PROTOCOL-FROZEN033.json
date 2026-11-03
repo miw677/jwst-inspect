@@ -1,0 +1,42 @@
+{
+  "frozen_utc": "2026-10-19T19:31:14.445857+00:00",
+  "main_training_qualified": true,
+  "predeclared_protocol_sha256": "e229d12b1593417dd40b971c81761c2978bca9c6939d10ac962a3121c0c4dd66",
+  "qualification": {
+    "path": "TRAINING-ACCEPTED-124.json",
+    "sha256": "664dede1a4b8a12760ee6cc185f9aef75f6837a2813a52dcbeb56ef5a8afe1d8"
+  },
+  "split_sha256": "8bdc13d05c6899167b1db81a0144a20652613955fcd87427453c5be0f187c707",
+  "training_source_sha256": "e7ce209b3495c7bca7ce66c48fd2967afbcfbae976239c7e1316910d6bd31dbe",
+  "constructor_sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0",
+  "scope_amendment": {
+    "path": "SPLIT-PROTOCOL-SCOPE-AMENDMENT-056.json",
+    "sha256": "edcb498e658ef4db770e0ca4e231070cff220c9accf1440abd3511fcbd793f29"
+  },
+  "clock_only_prefix_policy": {
+    "path": "TRAINING-TIME-PREFIX-AMENDMENT-120.json",
+    "sha256": "af83551fa9b8d66e8de45e2f6b70ea3666c8ca291120091e26b38c733b77b06e",
+    "review_path": "work\\ppo-unet-integration-20h\\r2p-methodology-correction\\review\\TRAINING-PREFIX-REVIEW-015.md",
+    "review_sha256": "be86762370f85859a1d8bebb0bcd0c270c6685d11339c03df1d57e281b1ceced"
+  },
+  "all_model_and_recipe_freeze_latest_utc": "2026-10-19T20:00:00Z",
+  "FINAL_images_GT_predictions_scores_opened": 0,
+  "primary_contrast": "PTtarget PTtrained minus rastertrained;all4cells/allcompletepairedseeds;no positive outcome requirement",
+  "all_selected_models_frozen_before_FINAL": true,
+  "analysis_predeclaration": {
+    "path": "ANALYSIS-PREDECLARATION-131.json",
+    "sha256": "89aaca5b8f92133c4cf06478b05db682764221004a9029f53ffef348a8381075"
+  },
+  "inference_source_sha256": "8a7de9b72c84cb7d44ce792b085da16c2a81b0fb074a294b320fd1b544511552",
+  "all_selected_models_same_runtime_role": "raster",
+  "offline_mission_analysis": {
+    "cohort_path": "MISSION-COHORT-134.json",
+    "cohort_sha256": "355c3bfe3de4899b9435a3725b5c989f055879dcf0c25cd9533665a22cf73825",
+    "prediction_source_sha256": "edd9229ae26c9761c296c3592f001196373a968f9173f23ad69864046d8c3ca5",
+    "all63_exact_original_cameras": true,
+    "all_selected_models_both_renderers": true,
+    "never_used_for_checkpoint_or_recipe_selection": true,
+    "no_GT_or_accuracy_input_to_actor": true,
+    "original_actor_quality_thresholds_and_trajectory_frozen": true
+  }
+}

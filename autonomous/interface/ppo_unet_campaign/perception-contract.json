@@ -1,0 +1,93 @@
+{
+  "schema": "ppo-unet-perception-interface-v1",
+  "selected_weights_sha256": "5eb346a8df1013a319d7eacef62c4b02be38e2f34e4b2688d80098dd29753dee",
+  "selected_manifest_sha256": "626e3f3920924b360b56d0a353a79e40abdc5fe6276767bcd09a669cdc9ccce9",
+  "complete_bundle_archive_sha256": "699f901350b6de8eb19f31d8aa541181ba317327395c4cbbe3b3157e36b94ae0",
+  "model_id": "native-appearance-adaptation020-epoch19-development-selected",
+  "architecture": {
+    "id": "unet-32-64-128-256-transpose-v1",
+    "channels": [
+      32,
+      64,
+      128,
+      256
+    ],
+    "input_channels": 3,
+    "num_classes": 10,
+    "norm": "batch",
+    "groups": null
+  },
+  "class_ids": {
+    "background": 0,
+    "mirror": 1,
+    "structure": 2,
+    "sunshield": 3,
+    "bus": 4,
+    "solar_array": 5,
+    "antenna": 6,
+    "sensor": 7,
+    "mli": 8,
+    "inspector": 9
+  },
+  "core_classes": [
+    "sunshield",
+    "mirror",
+    "bus"
+  ],
+  "preprocessing": {
+    "input_width": 1920,
+    "input_height": 1080,
+    "color": "RGB",
+    "dtype": "float32",
+    "scale": "divide_by_255",
+    "RGB_resize": "PIL_default_RGB_bicubic",
+    "layout": "NCHW",
+    "AMP": false,
+    "TF32": false,
+    "model_memory_format": "contiguous; CHANNELS_LAST=0",
+    "input_memory_format": "HWC-derived NCHW strides, matching paired evaluator; no channels_last conversion",
+    "native_logits_resize": "bilinear_align_corners_false_before_argmax"
+  },
+  "ignore": {
+    "target_id": 255,
+    "model_emits_ignore": false,
+    "meaning": "GT-only unlabelled pixels excluded from scoring; predictions emit only class IDs 0..9"
+  },
+  "complete_bundle_files": {
+    "weights": {
+      "path": "unet_weights.pt",
+      "sha256": "5eb346a8df1013a319d7eacef62c4b02be38e2f34e4b2688d80098dd29753dee"
+    },
+    "trainer_source": {
+      "path": "provenance/trainer_source.py",
+      "sha256": "4b9bc533c866a9d120f05a1c310aa0702968978bc369149402c5e2a26bf85b4b"
+    },
+    "taxonomy": {
+      "path": "semantic_contract.json",
+      "sha256": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0"
+    },
+    "selection_record": {
+      "path": "provenance/selection.json",
+      "sha256": "8668c85d2cd32e69e3efcfc5e12a33045ae9c809e25759311cd25bd7b170a17b"
+    },
+    "parity_receipt": {
+      "path": "provenance/synthetic_parity.json",
+      "sha256": "0e77b7640e018d1622453c7d2e8f7a7da491206367e2929ba5cf06f9dc6e90ef"
+    },
+    "model_code": {
+      "path": "unet_model.py",
+      "sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0"
+    },
+    "inference_code": {
+      "path": "inference.py",
+      "sha256": "02e02498a67f75ddc5d07fbc8594f1208074b708b29d4004ed0643475217a699"
+    },
+    "cli_code": {
+      "path": "infer.py",
+      "sha256": "434a561f064acdd51fe23f86d6dd109c604556d070abf3962c98e11712c09c9b"
+    }
+  },
+  "artifact_policy": "Full bundle is external. All eight manifest files are mandatory, including historical trainer_source; no weights or run outputs are committed.",
+  "GT_policy": "Evaluation only; never actor or foreground-gate input.",
+  "reference_source": "See SOURCE-CATALOG.json and autonomous/docs/ppo_unet_campaign/perception.md"
+}

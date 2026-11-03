@@ -113,3 +113,9 @@ learned policy (BC + PPO) are trained and checkpointed; the paired R2P runner
 exports the metrics and the R2P gap under identical seeds; the report and
 failure taxonomy are published with every number traced to a stored artifact;
 the scripted credibility gate passes before any headline claim.
+
+## October 2026 PPO and R2P first iteration
+
+The completed mission, corrected raster/PT recognition study, final report and video
+are collected in the [campaign handoff](docs/ppo_unet_campaign/README.md).
+This research package preserves the shared runtime and baseline.

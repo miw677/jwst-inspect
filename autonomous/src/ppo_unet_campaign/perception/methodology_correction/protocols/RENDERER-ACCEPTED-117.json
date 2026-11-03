@@ -1,0 +1,34 @@
+{
+  "utc": "2026-10-19T16:34:30.657252+00:00",
+  "renderer_qualified": true,
+  "main_training_qualified": false,
+  "scope": "PostdiagnosticsharedPreview_sourceSun_OptiX_actualAA3_segmentationInput2048",
+  "accepted_criteria_source": "review/MODEL-INPUT-ACCEPTANCE-012.json",
+  "accepted_criteria_sha256": "feac38ad5bb89cacd48f5ac5c2b1959309771782892e6e8e582b1682b81d3764",
+  "all18_actual_frame_profile_unit_camera_GT_checks_pass": true,
+  "all8_native_and_exact_model_input_RGB_bodyHDR_comparisons_pass": true,
+  "all_fixed_fixtures_pass": true,
+  "unchanged_old_classifier_core_stability_pass": true,
+  "all_visible_classes_included": true,
+  "component_HDR_diagnostic_only": true,
+  "old10percent_failures_and_rejected15proposal_preserved": true,
+  "independent_reviewer": {
+    "path": "work\\ppo-unet-integration-20h\\r2p-methodology-correction\\review\\ACTUAL-PANEL-DECISION-016.md",
+    "sha256": "9a3406348640a9c4251f2d92fc540208b2382b4878d5ea53512fff7ef424efc4",
+    "disposition": "ACCEPT_NUMERICAL_AND_FEATURE_EVIDENCE_NAMED_SCOPE"
+  },
+  "independent_I4": {
+    "path": "work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\I4-PT-INPUT-PANEL-ACCEPTANCE-013.json",
+    "sha256": "f9f3624db40d4589e1210eb1f6f94957ee3a5c0dd5964a01c76c1de192e4deca",
+    "actual_review_text": "{\n  \"reviewed_utc\": \"2026-10-19T16:30:00Z\",\n  \"reviewer\": \"Iteration4 independent CPU recount and actual image review\",\n  \"decision\": \"ACCEPT_FIXED_PANEL_FOR_NAMED_RGB_MODEL_INPUT_STABILITY_SCOPE\",\n  \"design_authority\": \"work/ppo-unet-integration-20h/r2p-methodology-correction/review/ENGINEERING-TOLERANCE-DECISION-011.md\",\n  \"scope\": \"Shared Preview materials, source Sun, PathTracing configured cap2048, OptiX enabled with AOV, blend0, temporalfalse, invocation0 and actual effective postAA3; fixed encoding and camera. Controlled synthetic RGB/model-input stability only.\",\n  \"compact_recount\": {\n    \"path\": \"PT-INPUT122-COMPACT-CHECK-013.json\",\n    \"sha256\": \"36b92d8567957f5bf30c1cd458d32c64bd6dffbe872ca9adabc8a188f18e383a\",\n    \"manifest_members_verified\": 115,\n    \"subject_camera_frames\": 12,\n    \"native_and_exact_model_input_comparisons\": 8,\n    \"prediction_confusions_independently_recounted\": 12\n  },\n  \"raw_recount\": {\n    \"path\": \"PT-PANEL123-RAW-CHECK-013.json\",\n    \"sha256\": \"6a60a8537ae64980fdce8596111eb62844ec6317f2ce2ad781d91a7711102447\",\n    \"HDR_frames\": 18,\n    \"HDR_and_depth_arrays_hash_verified\": 36,\n    \"all8_body_HDR_5percent_gates_pass\": true,\n    \"all4_fixture_comparisons_pass\": true,\n    \"all18_full_fixed_RGB_encoding_checks_pass\": true,\n    \"note\": \"Supersedes compact-record raw independence limitation: all actual new and reused panel HDR was now independently recomputed from raw123 and retained103 archives, without duplicating raw files on disk.\"\n  },\n  \"fixed_capture_indices\": [0, 10, 31, 62],\n  \"all4_1024to2048_and_independent2048reset_pass\": true,\n  \"every_visible_foreground_ID1to9_native_AND_modelinput_RGB_pass\": true,\n  \"body_RGB_thresholds_unchanged\": \"MAE<=2 counts and P99<=20; each visible foreground family MAE<=3, all support/P99 and lost-at-resize counts reported\",\n  \"all_visible_component_HDR_diagnostics_retained\": true,\n  \"all12_effective_profiles_camera_and_GT_alignment_checks_pass\": true,\n  \"classifier_pooled_core_and_each_mirror_sunshield_bus_change_le1pp\": true,\n  \"classifier_accuracy_scope\": \"Auxiliary stability only. Absolute diagnostic bus recognition remains poor; this is not a new trained-model result.\",\n  \"visual_review\": {\n    \"full12_subject_panel\": \"inputs/PT-review122/PT-input114/SHARED-PREVIEW-ALL12.png\",\n    \"eight_predetermined_plain_RGB_crops\": \"panel122-eight-fixed-crops-013.png\",\n    \"all6_fixture_RGB_images\": \"panel122-fixtures-013.png\",\n    \"accepted\": true,\n    \"observations\": \"Mirror borders, thin struts, boom detail, membrane edge, tower and bus boundaries remain present at their fixed locations across low/high/reset. Small shading/highlight changes remain visible. Dark bus and boom views remain dark; no contrast adjustment or mask overpaint was used. No gross feature loss, geometry shift or label shift was observed. This does not establish defect readability.\"\n  },\n  \"original10percent_component_failures_preserved\": true,\n  \"rejected15percent_all_component_proposal_remains_rejected\": true,\n  \"radiometric_or_raw_MC_convergence_established\": false,\n  \"isolated_denoiser_or_AA0_claim\": false,\n  \"actual_MC_sample_count_independently_observed\": false,\n  \"sample_label\": \"Configured cap; independent current/accumulated/numSamples counters unavailable, extra-four-step HDR stability retained\",\n  \"render_condition_panel_accepted_for_TRAINDEV_generation\": true,\n  \"all85_data_accepted\": false,\n  \"main_training_qualified\": false,\n  \"FINAL_access_authorized_by_this_record\": false,\n  \"next\": \"Node/reviewer bind actual accepted producer, generate all85 fixed TRAIN/DEV pairs and overlap incremental QA. Preserve labels, every dark frame and all failures. Fit only after full data/source/recipe acceptance; selected models frozen before FINAL.\",\n  \"I4_remote_mutations\": 0\n}\n",
+    "disposition": "ACCEPT_ACTUAL_PIPELINE"
+  },
+  "actual_panel_archive_sha256": "e704eb56d05ddb86248a42115133b9e67561a18cabe5c225596d9c802573b0de",
+  "image_report_sha256": "e704e243e90ec1b4042a7e3f3e97c8311881f0863f9cd562f3d24a388aebb304",
+  "classifier_report_sha256": "e48980a7232fd7d62fd115723aefaa42c8ba8cef18b3fabf031dd9f4ac026d34",
+  "source_renderer_sha256": "e4df909cd0a4e6396614197cbd5254423a3ee035a17f825318d10235a0024253",
+  "production_source_sha256": "1c24339dfa954186f3b729c7c49f7b77bdf1c6973f4c838e11cd874b529d6da5",
+  "data_generation_permitted_fixed2048": true,
+  "fitting_requires_all85_QA_independent_semantic_acceptance_and_protocolfreeze": true,
+  "FINAL_access": false
+}
