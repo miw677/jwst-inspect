@@ -1,9 +1,12 @@
-"""Training losses, all at fp32: cross-entropy plus soft Dice on the scored classes, and renderer consistency.
+"""Training losses, all at fp32: cross-entropy plus soft Dice on the scored classes, renderer consistency, and
+distillation toward teachers.
 
 Targets carry 255 for ignore (and for the Inspector, whose GT never becomes a positive; see models.taxonomy), so both
 terms skip those pixels. The softmax runs over all 10 channels, so channel 9 is only ever pushed down, as in the
 originals. The consistency term is the Jensen-Shannon divergence between the renderers of one view, mean_r KL(p_r ||
-p_mean), on pixels whose Raster and RT labels agree (every pixel for an RT/PT-only view).
+p_mean), on pixels whose Raster and RT labels agree (every pixel for an RT/PT-only view). The distillation term is
+T^2 x KL(p_teachers || p_student) at temperature T, p_teachers being the teachers' mean softmax at T, on the pixels
+the cross-entropy sees.
 """
 from __future__ import annotations
 
@@ -57,3 +60,30 @@ def renderer_consistency(logits: torch.Tensor, same_label: torch.Tensor) -> torc
     log_mean = torch.logsumexp(log_p, 0, keepdim=True) - math.log(renderers)
     divergence = (log_p.exp() * (log_p - log_mean)).sum(1).mean(0)           # [h, w]
     return divergence[mask].mean()
+
+
+def teacher_probabilities(teacher_logits, temperature: float = 1.0) -> torch.Tensor:
+    """The teachers' mean softmax at temperature T: mean_k softmax(z_k / T). teacher_logits: tensors [R, C, h, w]."""
+    total = None
+    for logits in teacher_logits:
+        probs = torch.softmax(logits.float() / temperature, 1)
+        total = probs if total is None else total + probs
+    return total / len(teacher_logits)
+
+
+def distillation(logits: torch.Tensor, teacher_probs: torch.Tensor, target: torch.Tensor,
+                 temperature: float = 1.0) -> torch.Tensor:
+    """T^2 x KL(teacher_probs || softmax(logits / T)) per pixel, averaged over the target's valid pixels (not 255).
+
+    logits [R, C, h, w] (the student's); teacher_probs [R, C, h, w] from teacher_probabilities at the same T, without
+    gradient; target [R, h, w]. T^2 keeps the gradient's size comparable across temperatures. A micro-batch without
+    valid pixels gives a zero loss that still back-propagates.
+    """
+    logits, target = logits.float(), target.long()
+    valid = target != IGNORE_ID
+    if not bool(valid.any()):
+        return logits.sum() * 0.0
+    teacher = teacher_probs.float()
+    log_student = torch.log_softmax(logits / temperature, 1)
+    per_pixel = (torch.xlogy(teacher, teacher) - teacher * log_student).sum(1)        # [R, h, w]; 0 log 0 = 0
+    return temperature ** 2 * per_pixel[valid].mean()

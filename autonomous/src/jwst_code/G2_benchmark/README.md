@@ -293,8 +293,13 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
   continues it exactly.
 - `--copy-paste-p P` (with `--train-renderers raster`) pastes up to `--copy-paste-max-parts` components of another
   training view's Raster crop, with their labels, into the crop before any randomization.
-- `config.json` records all three (the variant runs by their index digests), and a resume with other settings is
-  refused.
+- `--teacher SNAPSHOT...` distils the teachers' mean softmax into the student. Each teacher, one of our snapshots
+  trained on this dataset's training split (any other is refused), sees the student's own crop after every
+  randomization, and the loss adds `--kd-weight` × T² × KL(teachers ‖ student) at `--kd-temperature` T (defaults 1
+  and 1) on the pixels the cross-entropy sees (`training/losses.py`, `distillation`). `loss_kd` in `epochs.csv`
+  tracks it.
+- `config.json` records all of them (the variant runs by their index digests, the teachers by their sha256), and a
+  resume with other settings is refused.
 - Measured for `unet_ft` with `--train-renderers raster` (probe 30136): a device peak of 2.0 GB (2 slices) and
   0.043 s per step.
 

@@ -33,7 +33,10 @@ effects of training.data.SENSOR_EXTRAS (motion blur, vignetting, stray light, bl
 and --aug sensor takes a --part-config JSON (training.data.PART_RANDOMIZATION: per-part brightness, contrast and
 shadow) and a ramp (--ramp-epochs, --ramp-start: every randomization grows from that strength to full strength). With
 --train-renderers raster, --copy-paste-p pastes parts of another view's Raster crop, with their labels, into the crop.
-config.json records all of them, the variant runs by their index digests.
+Distillation, off by default: --teacher takes EMA snapshots (ours, trained on this dataset's training split) that see
+the student's own crops, and adds --kd-weight x T^2 x KL(teachers' mean softmax || student) at --kd-temperature T on
+the pixels the cross-entropy sees (training.losses.distillation; loss_kd in epochs.csv). config.json records all of
+them, the variant runs by their index digests and the teachers by their sha256.
 
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
@@ -57,6 +60,7 @@ import numpy as np
 import torch
 from torch.optim.swa_utils import AveragedModel
 
+from G2_benchmark.capture.source_index import file_sha256
 from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots, write_csv, write_json
 from G2_benchmark.dataset.variants import read_variants
 from G2_benchmark.eval import summary as S
@@ -64,7 +68,7 @@ from G2_benchmark.eval.score import SCREEN_FRAME_STRIDE, ModelSpec, ScoringInter
 from G2_benchmark.models import checkpoints, infer
 from G2_benchmark.models.taxonomy import class_table
 from G2_benchmark.training import data as D
-from G2_benchmark.training.losses import ce_dice, renderer_consistency
+from G2_benchmark.training.losses import ce_dice, distillation, renderer_consistency, teacher_probabilities
 
 
 RECIPES = {
@@ -86,7 +90,9 @@ MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
                "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
-               "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste")
+               "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill")
+# Distillation weight and temperature when --teacher is given without them.
+KD_DEFAULTS = {"weight": 1.0, "temperature": 1.0}
 
 
 # ========================================================================================================
@@ -136,7 +142,21 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--copy-paste-p", type=float, default=0.0,
                         help="paste parts of another view's Raster crop with this probability (0: off)")
     parser.add_argument("--copy-paste-max-parts", type=int, default=D.COPY_PASTE_DEFAULTS["max_parts"])
+    parser.add_argument("--teacher", type=Path, nargs="+", metavar="SNAPSHOT",
+                        help="EMA snapshots whose mean softmax on the student's crops the student is pulled toward")
+    parser.add_argument("--kd-weight", type=float, help=f"distillation weight (default {KD_DEFAULTS['weight']})")
+    parser.add_argument("--kd-temperature", type=float,
+                        help=f"distillation temperature (default {KD_DEFAULTS['temperature']})")
     args = parser.parse_args(argv)
+    if (args.kd_weight is not None or args.kd_temperature is not None) and not args.teacher:
+        parser.error("--kd-weight and --kd-temperature need --teacher")
+    if args.teacher:
+        args.kd_weight = KD_DEFAULTS["weight"] if args.kd_weight is None else args.kd_weight
+        args.kd_temperature = KD_DEFAULTS["temperature"] if args.kd_temperature is None else args.kd_temperature
+        if not (math.isfinite(args.kd_weight) and args.kd_weight > 0):
+            parser.error("--kd-weight must be a positive number")
+        if not (math.isfinite(args.kd_temperature) and args.kd_temperature > 0):
+            parser.error("--kd-temperature must be a positive number")
     if args.bn == "train" and args.model != "unet_ft":
         parser.error("--bn train is the UNet-only ablation")
     if args.sensor_config is not None and args.aug not in ("sensor", "strong"):
@@ -232,6 +252,28 @@ def require_slices(min_slices: int, environ=os.environ) -> None:
         raise SystemExit(EXIT_CONFIG)
 
 
+def load_teachers(paths, meta: dict, device: torch.device, weight: float, temperature: float
+                  ) -> tuple[dict, list]:
+    """The distillation teachers on the device (eval mode, no gradients) and config.json's record of them.
+
+    Each must be one of our snapshots trained on this dataset's training split (its provenance fingerprint) with the
+    same classes, so no teacher has seen a val or test image; anything else is refused.
+    """
+    record, nets = [], []
+    for path in paths:
+        net, blob = checkpoints.load_checkpoint(path)
+        provenance = blob.get("provenance") or {}
+        if provenance.get("train_fingerprint") != meta["train_fingerprint"]:
+            raise ValueError(f"{path}: teacher trained on another split ({provenance.get('train_fingerprint')}, "
+                             f"this dataset's is {meta['train_fingerprint']})")
+        if blob.get("classes") != meta["classes"]:
+            raise ValueError(f"{path}: teacher scores other classes")
+        nets.append(net.to(device).to(memory_format=torch.channels_last).eval().requires_grad_(False))
+        record.append({"path": str(path), "sha256": file_sha256(path), "run_dir": provenance.get("run_dir"),
+                       "epoch": provenance.get("epoch")})
+    return {"teachers": record, "weight": weight, "temperature": temperature}, nets
+
+
 # ========================================================================================================
 # ONE RUN: STATE, MICRO-STEPS, OPTIMIZER STEPS AND EPOCHS
 # ========================================================================================================
@@ -246,6 +288,7 @@ class Run:
         self.optimizer = torch.optim.AdamW(param_groups(self.model, args.model, RECIPES[args.model]),
                                            betas=SHARED["betas"])
         self.ema = make_ema(self.model)
+        self.teachers: list = []                         # distillation teachers (eval mode, no gradients)
         self.step, self.skipped, self.nonfinite_run = 0, 0, 0
         self.schedule = (1, 1)                           # (warm-up steps, total steps), set once the data is known
         self.epoch_rows: list[dict] = []
@@ -358,7 +401,10 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
             if getattr(args, "ramp_epochs", 0) else None)
     copy_paste = (D.load_copy_paste({"p": args.copy_paste_p, "max_parts": args.copy_paste_max_parts})
                   if getattr(args, "copy_paste_p", 0.0) else None)
-    config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste)
+    # Loaded before Run, whose torch.manual_seed then gives the student the same start as without teachers.
+    distill, teachers = (load_teachers(args.teacher, meta, device, args.kd_weight, args.kd_temperature)
+                         if getattr(args, "teacher", None) else (None, []))
+    config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -370,6 +416,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     args.out.mkdir(parents=True, exist_ok=True)
 
     run = Run(args, config, table, device)
+    run.teachers = teachers
     start_epoch, start_view = 0, 0
     if previous is not None:
         run.model.load_state_dict(previous["model"])
@@ -449,9 +496,9 @@ def epoch_fields(table: dict, renderers) -> list[str]:
     probe = [*(f"probe_mIoU_8class_{r}" for r in renderers), "probe_macro_8x3"]
     val = [*(f"val_mIoU_8class_{r}" for r in renderers), *(f"val_mIoU_core_{r}" for r in renderers),
            "val_macro_8x3", *(f"val_IoU_{name}_{r}" for name in table["scored_names"] for r in renderers)]
-    return ["epoch", "step", "wall_s", "lr_max", "loss", "loss_ce", "loss_dice", "loss_consistency", "skipped_steps",
-            "crops", "crops_per_s", "loader_stall_frac", "peak_reserved_mib", "snapshot", *probe, "val_set",
-            "val_status", "scored_by", *val]
+    return ["epoch", "step", "wall_s", "lr_max", "loss", "loss_ce", "loss_dice", "loss_consistency", "loss_kd",
+            "skipped_steps", "crops", "crops_per_s", "loader_stall_frac", "peak_reserved_mib", "snapshot", *probe,
+            "val_set", "val_status", "scored_by", *val]
 
 
 def score_columns(prefix: str, scores: dict, *, per_class: bool = True) -> dict:
@@ -489,8 +536,8 @@ def _part(model_name: str, name: str) -> str:
 
 
 def _new_acc() -> dict:
-    return {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0, "views": 0, "crops": 0, "wall_s": 0.0,
-            "stall_s": 0.0}
+    return {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0, "kd": 0.0, "views": 0, "crops": 0,
+            "wall_s": 0.0, "stall_s": 0.0}
 
 
 def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
@@ -501,9 +548,17 @@ def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
     same = item["same_label"].to(device, non_blocking=True)
     chunks = [slice(r, r + 1) for r in range(images.shape[0])] if run.late(epoch) else [slice(0, images.shape[0])]
     scale = 1.0 / (SHARED["views_per_step"] * len(chunks))
-    totals = {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0}
+    totals = {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0, "kd": 0.0}
     autocast = torch.autocast("cuda", dtype=torch.bfloat16) if device.type == "cuda" else nullcontext()
+    distill = run.config.get("distill")
     for chunk in chunks:
+        teacher_probs = None
+        if run.teachers:                                 # first, so their activations are freed before the student's
+            with torch.no_grad():
+                with autocast:
+                    teacher_logits = [teacher(images[chunk]) for teacher in run.teachers]
+                teacher_probs = teacher_probabilities(teacher_logits, distill["temperature"])
+            del teacher_logits
         with autocast:
             logits = run.model(images[chunk])
         logits = logits.float()
@@ -511,6 +566,10 @@ def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
         consistency = renderer_consistency(logits, same) if args.consistency == "js" else None
         if consistency is not None:
             loss = loss + args.consistency_weight * consistency
+        kd = None
+        if teacher_probs is not None:
+            kd = distillation(logits, teacher_probs, targets[chunk], distill["temperature"])
+            loss = loss + distill["weight"] * kd
         if not bool(torch.isfinite(loss)):
             return None
         (loss * scale).backward()
@@ -518,6 +577,7 @@ def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
         totals["ce"] += float(parts["ce"]) / len(chunks)
         totals["dice"] += float(parts["dice"]) / len(chunks)
         totals["consistency"] += (float(consistency) if consistency is not None else 0.0) / len(chunks)
+        totals["kd"] += (float(kd) if kd is not None else 0.0) / len(chunks)
     return totals
 
 
@@ -593,7 +653,8 @@ def _epoch_row(run: Run, epoch: int) -> dict:
     return {"epoch": epoch + 1, "step": run.step, "wall_s": round(acc["wall_s"], 3),
             "lr_max": max(group["lr"] for group in run.optimizer.param_groups),
             "loss": acc["loss"] / views, "loss_ce": acc["ce"] / views, "loss_dice": acc["dice"] / views,
-            "loss_consistency": acc["consistency"] / views, "skipped_steps": run.skipped, "crops": acc["crops"],
+            "loss_consistency": acc["consistency"] / views, "loss_kd": acc["kd"] / views,
+            "skipped_steps": run.skipped, "crops": acc["crops"],
             "crops_per_s": round(acc["crops"] / acc["wall_s"], 4) if acc["wall_s"] else None,
             "loader_stall_frac": round(acc["stall_s"] / acc["wall_s"], 4) if acc["wall_s"] else None,
             "peak_reserved_mib": peak}
@@ -607,7 +668,7 @@ def _provenance(run: Run, epoch: int) -> dict:
 
 def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None,
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
-            copy_paste: dict | None = None) -> dict:
+            copy_paste: dict | None = None, distill: dict | None = None) -> dict:
     g2_root = Path(meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -621,8 +682,9 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
             "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
             "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance, "parts": parts,
-            "ramp": ramp, "copy_paste": copy_paste,
-            "args": {key: [str(item) for item in value] if isinstance(value, list) and key == "raster_variants"
+            "ramp": ramp, "copy_paste": copy_paste, "distill": distill,
+            "args": {key: [str(item) for item in value] if isinstance(value, list) and key in ("raster_variants",
+                                                                                                "teacher")
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
             "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
             "environment": _environment()}

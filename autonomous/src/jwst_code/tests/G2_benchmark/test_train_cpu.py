@@ -1,5 +1,5 @@
 """The trainer on a tiny synthetic dataset (UNet, CPU): bitwise resume, a stop during epoch scoring, outputs, probe
-mode, argument and slice checks, and selection."""
+mode, argument and slice checks, selection, the randomization options and distillation."""
 import csv
 import json
 import threading
@@ -287,3 +287,116 @@ def test_parse_args_refuses_the_targeted_options_out_of_place(dataset, tmp_path)
                   ["--train-renderers", "raster", "pt", "--copy-paste-p", "0.5"]):
         with pytest.raises(SystemExit):
             train.parse_args([*base, *extra])
+
+
+def _teacher(dataset, path, fingerprint=None):
+    """Group 2's UNet at init seed 3, the student's own start, saved as one of our snapshots (a teacher)."""
+    from G2_benchmark.dataset.tables import read_dataset
+    from G2_benchmark.models import checkpoints
+
+    _, meta = read_dataset(dataset)
+    model, init = checkpoints.build_contender("unet_ft", meta["roots"]["g2"], 3)
+    provenance = {**init, "train_fingerprint": fingerprint or meta["train_fingerprint"]}
+    checkpoints.save_checkpoint(path, "unet_ft", model.state_dict(), classes=meta["classes"], provenance=provenance)
+    return path
+
+
+def _first_step_kd(record):
+    """An on_step hook keeping the distillation loss summed over the two views before the first update."""
+    def on_step(run):
+        if run.step == 1:
+            record.append(run.acc["kd"])
+    return on_step
+
+
+def test_a_distilled_run_pulls_toward_teachers_that_see_its_own_crops(dataset, tmp_path):
+    from G2_benchmark.capture.source_index import file_sha256
+
+    teacher = _teacher(dataset, tmp_path / "teacher.pt")
+    first = []
+    out = tmp_path / "distilled"
+    extra = ["--init-seed", "3", "--teacher", str(teacher), "--kd-weight", "2", "--kd-temperature", "2"]
+    assert train.train(_args(dataset, out, *extra), on_step=_first_step_kd(first)) == 0
+    # The teacher is the student's own start, so the two views before the first update cost nothing only if the
+    # teacher saw exactly the student's crops.
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["distill"] == {"teachers": [{"path": str(teacher), "sha256": file_sha256(teacher), "run_dir": None,
+                                               "epoch": None}], "weight": 2.0, "temperature": 2.0}
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        assert float(next(csv.DictReader(stream))["loss_kd"]) > 0
+    # Without the teacher, the same seed records no distillation and ends with other weights.
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, "--init-seed", "3")) == 0
+    assert json.loads((plain / train.CONFIG_NAME).read_text(encoding="utf-8"))["distill"] is None
+    with (plain / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        assert float(next(csv.DictReader(stream))["loss_kd"]) == 0.0
+    a, b = _state(out)["model"], _state(plain)["model"]
+    assert not all(torch.equal(a[key], b[key]) for key in a)
+    # A teacher trained on another split is refused before anything trains.
+    foreign = _teacher(dataset, tmp_path / "foreign.pt", fingerprint="another split")
+    with pytest.raises(ValueError, match="another split"):
+        train.train(_args(dataset, tmp_path / "foreign_run", "--teacher", str(foreign)))
+    assert not (tmp_path / "foreign_run").exists()
+
+
+def test_a_distilled_run_resumes_bitwise_and_refuses_other_teachers(dataset, tmp_path):
+    teacher = _teacher(dataset, tmp_path / "teacher.pt")
+    extra = ["--probe-every", "0", "--teacher", str(teacher)]
+    straight = tmp_path / "straight"
+    assert train.train(_args(dataset, straight, *extra)) == 0
+    stop = threading.Event()
+
+    def on_step(run):
+        if run.step == 2:
+            stop.set()
+
+    resumed = tmp_path / "resumed"
+    assert train.train(_args(dataset, resumed, *extra), stop_event=stop, on_step=on_step) == train.EXIT_INTERRUPTED
+    assert train.train(_args(dataset, resumed, *extra)) == 0
+    a, b = _state(straight), _state(resumed)
+    for part in ("model", "ema"):
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part]), part
+    assert a["epoch_rows"][0]["loss_kd"] == b["epoch_rows"][0]["loss_kd"] > 0
+    other = straight / "snapshots" / "epoch_001_ema.pt"            # trained on the same split, other weights
+    for changed in (["--teacher", str(other)], ["--teacher", str(teacher), "--kd-weight", "2"],
+                    ["--teacher", str(teacher), "--kd-temperature", "2"], ["--teacher", str(teacher), str(teacher)],
+                    []):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, resumed, "--probe-every", "0", *changed))
+
+
+def test_distillation_with_every_targeted_option_still_sees_the_students_crops(dataset, tmp_path):
+    sensor, parts = tmp_path / "sensor.json", tmp_path / "parts.json"
+    sensor.write_text(json.dumps({"gain": [0.8, 1.25], "haze_p": 1.0, "haze": [0.02, 0.05], "bloom_p": 1.0,
+                                  "motion_blur_p": 1.0, "jpeg_p": 1.0}), encoding="utf-8")
+    parts.write_text(json.dumps({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5}), encoding="utf-8")
+    one, two = _teacher(dataset, tmp_path / "one.pt"), _teacher(dataset, tmp_path / "two.pt")
+    first = []
+    out = tmp_path / "all"
+    assert train.train(_args(dataset, out, "--init-seed", "3", "--train-renderers", "raster", "--aug", "sensor",
+                             "--sensor-config", str(sensor), "--part-config", str(parts), "--ramp-epochs", "3",
+                             "--copy-paste-p", "1.0", "--teacher", str(one), str(two), "--val-every", "1"),
+                       on_step=_first_step_kd(first)) == 0
+    # Both teachers are the student's start: after the camera effects, part changes, ramp and paste, the views before
+    # the first update cost nothing only if the teachers saw the same randomized crops.
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert [teacher["path"] for teacher in config["distill"]["teachers"]] == [str(one), str(two)]
+    assert config["ramp"]["epochs"] == 3 and config["copy_paste"]["p"] == 1.0 and config["parts"] is not None
+    assert config["sensor"]["jpeg_p"] == 1.0
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss_kd"]) > 0 and row["val_mIoU_8class_raster"]
+
+
+def test_parse_args_refuses_distillation_settings_out_of_place(dataset, tmp_path):
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    for extra in (["--kd-weight", "2"], ["--kd-temperature", "2"], ["--teacher", "t.pt", "--kd-weight", "0"],
+                  ["--teacher", "t.pt", "--kd-temperature", "-1"], ["--teacher", "t.pt", "--kd-weight", "nan"]):
+        with pytest.raises(SystemExit):
+            train.parse_args([*base, *extra])
+    args = train.parse_args([*base, "--teacher", "a.pt", "b.pt"])
+    assert [path.name for path in args.teacher] == ["a.pt", "b.pt"]
+    assert (args.kd_weight, args.kd_temperature) == (train.KD_DEFAULTS["weight"], train.KD_DEFAULTS["temperature"])
+    assert train.parse_args(base).teacher is None
