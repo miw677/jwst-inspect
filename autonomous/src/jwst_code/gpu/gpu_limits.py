@@ -48,12 +48,33 @@ def account_limits(user, *, path=POLICY_PATH):
     if not isinstance(policy.get('partitions'), dict):
         raise ValueError('Published Slurm policy has no effective partition limits')
     return {'available': True, 'source': str(path), 'revision': document.get('revision'),
-            'partitions': policy['partitions'], 'limits': policy.get('limits', {})}
+            'partitions': policy['partitions'], 'limits': policy.get('limits', {}),
+            'grants': [grant for grant in entry.get('grants', []) if isinstance(grant, dict)]}
 
 
-def validate_resources(limits, *, partition, slices, minutes):
-    """Validate requests before submission; the scheduler remains authoritative for availability."""
-    if type(slices) is not int or slices < (0 if partition == 'cpu' else 1):
+def granted_pool(limits, pool, partition):
+    """The published grant that lets this account use a reserved GPU pool on a partition, or None."""
+    if not pool or pool == 'user':
+        return None
+    for grant in limits.get('grants', []):
+        if grant.get('pool') == pool and partition in (grant.get('partitions') or []):
+            return grant
+    return None
+
+
+def cpu_only_partitions():
+    """Partitions where a zero-slice (CPU-only) job is valid: `cpu`, plus any the operator names in JWST_CPU_ONLY_PARTITIONS."""
+    named = {name.strip() for name in os.environ.get('JWST_CPU_ONLY_PARTITIONS', '').split(',') if name.strip()}
+    return {'cpu'} | named
+
+
+def validate_resources(limits, *, partition, slices, minutes, pool=None):
+    """Validate requests before submission; the scheduler remains authoritative for availability.
+
+    `pool` names a reserved GPU pool (the site's `admin` card) that this account reaches through a published
+    grant; the grant's slice count and partitions bound the request instead of the shared card's ceilings.
+    """
+    if type(slices) is not int or slices < (0 if partition in cpu_only_partitions() else 1):
         raise ValueError('GPU slices must be a positive integer (zero for a CPU coordinator)')
     if type(minutes) is not int or minutes < 1:
         raise ValueError('GPU time limit must be a positive integer in minutes')
@@ -62,11 +83,20 @@ def validate_resources(limits, *, partition, slices, minutes):
     entry = limits['partitions'].get(partition)
     if not entry or not entry.get('enabled'):
         raise ValueError(f'Slurm partition {partition} is unavailable to this account')
-    for requested, name, label in ((slices, 'max_slices_per_job', 'GPU slices'),
-                                    (minutes, 'max_wall_minutes', 'minutes')):
-        maximum = entry.get(name)
-        if maximum is not None and requested > maximum:
-            raise ValueError(f'{partition} allows at most {maximum} {label}; requested {requested}')
+    maximum = entry.get('max_wall_minutes')
+    if maximum is not None and minutes > maximum:
+        raise ValueError(f'{partition} allows at most {maximum} minutes; requested {minutes}')
+    if pool and pool != 'user':
+        grant = granted_pool(limits, pool, partition)
+        if grant is None:
+            raise ValueError(f'No published grant lets this account use the {pool} GPU pool on {partition}')
+        maximum = grant.get('slices')
+        if maximum is not None and slices > maximum:
+            raise ValueError(f'The {pool} grant allows at most {maximum} GPU slices on {partition}; requested {slices}')
+        return
+    maximum = entry.get('max_slices_per_job')
+    if maximum is not None and slices > maximum:
+        raise ValueError(f'{partition} allows at most {maximum} GPU slices; requested {slices}')
     concurrent = limits.get('limits', {}).get('max_concurrent_slices', {}).get('user')
     if concurrent is not None and slices > concurrent:
         raise ValueError(f'This account allows at most {concurrent} concurrent user GPU slices')

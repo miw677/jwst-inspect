@@ -20,6 +20,7 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 
 - **Flights run on the workstation `jwst-ws`** (Isaac Sim 6.0.1, Isaac Lab in `/data/shared/env/IsaacLab/env_isaaclab`), through Slurm (`sbatch`/`srun`, account `autonomous`); the kernel refuses GPU use outside the scheduler, so there is no other way. The GPU is one shared card published as shards; per-member caps apply.
 - **Plan gate and caps** (site policy `/data/shared/docs/slurm-policy.json`, revision of 2026-10-05; nothing in it is specific to agents). GPU jobs on `batch`, `long` and `admin` need a measured plan in `--comment` (`jwst-gpu-plan check PLAN.json`, `jwst-gpu-plan comment PLAN.json`); plans older than 12 h are refused. `interactive` has a 1 h default and an 8 h maximum; one-hour requests there run without a plan, a four-hour request was refused without one (2026-10-04), lengths between are untested. A member may hold 6 shard slices at once (three 2-slice flights; a fourth waits on `AssocGrpGRES`), 12 running jobs, 128 GB. Measure with one bounded flight on `interactive`, then run on `batch`. Preemption requeues jobs (`PreemptMode=REQUEUE`): wrappers must tolerate a restart.
+- **Lanes of the BC pipeline's jobs (operator settings, unset = unchanged; 2026-10-28 and 10-30).** `JWST_BC_COORDINATOR_PARTITION`, `JWST_BC_STAGE_PARTITION` and `JWST_BC_STAGE_MAX_MINUTES` move the pipeline's coordinator and stage jobs off their defaults (`cpu`; `batch` with a measured plan); a lane named in `JWST_CPU_ONLY_PARTITIONS` accepts a zero-slice coordinator. `JWST_BC_ADMIN_STAGES` sends the named long stages to the granted admin pool as whole-card jobs (`JWST_BC_ADMIN_PARTITION`, `JWST_BC_ADMIN_POOL`, `JWST_BC_ADMIN_SLICES`), the plan sized for the pool and checked against the account's grant (`autonomous/src/jwst_code/gpu/gpu_limits.py`: `granted_pool`, `validate_resources`). Since the site rule of 2026-10-31 that pool refuses a plan under 24 hours, or workers whose summed measured GPU use is under 70 percent while their VRAM fits 12 shared slices. Details: `autonomous/src/jwst_code/HOW_TO_USE.md`, "Which Slurm lane the pipeline's jobs use" and "Whole-card stages on the admin card".
 - **The shared clone** `/data/groups/autonomous/jwst_inspect` is the default source of the Dashboard and remote CLI (§6) and tracks the baseline, so an edit there changes everyone's runs at once; the member who merges arranges its update, and everyone tests their own branch from a clone or worktree in their home directory.
 - **Outputs** go to `/data/scratch/<user>/` (default `/data/scratch/<account>/jwst_output`). Team-readable evidence is copied to `/data/groups/autonomous/runs/`; `/data/shared` is the administrator's area and the team writes nothing there.
 - **Pinned runtime.** Flights resolve the Group 1 scene, the Inspector v2 vehicle and the Group 2 Factory from the snapshot `/data/groups/autonomous/runs/g3_runtime_20261003`, hash-locked by `autonomous/src/jwst_code/interface/runtime_assets.json` (429 files) and `interface/group1/asset_lock.json`. A moved or edited pinned file stops the flight at startup, by the lock's design.
@@ -31,7 +32,7 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 autonomous/
   README.md                      Group 3 overview: folders, what we build, run commands, definition of done
   interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv
-  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch and r2p_perception.sbatch (harness)
+  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch and r2p_perception.sbatch (harness), camera_nav/ (the demo's jobs)
   src/jwst_code/                 THE runtime package (Isaac Sim 6.0.1 / Isaac Lab); run everything from this directory
     autonomous/                  Group 3 core: environment/ (definitions, task_rules, nbv_planner, inspection_environment,
                                  flight_loop), controllers/ (scripted, ppo, bc), evaluation/ (metrics, recorder),
@@ -48,6 +49,9 @@ autonomous/
     code_explain/                the AI-readable references (§5)
     README.md, HOW_TO_USE.md     package overview and the operator manual
   src/r2p_harness/               G3-08 paired RT/PT harness: drives jwst_code as an external program; own README, docs/, tests/
+  src/camera_nav/                camera-only navigation demo (Christian, 2026-10-30): landmark detector, error-state filter, fail-soft
+                                 supervisor, iteration-2 PPO look policy, raster or path-traced navigation camera; own README,
+                                 configs/, tools/, tests/ (scripts run inside the Isaac container); jobs in sbatch/camera_nav/
   src/*.py                       early prototypes (free_flyer_env, scripted_policy, train_ppo, behavior_cloning, eval_r2p); historical
 ```
 
@@ -79,8 +83,11 @@ autonomous/
 **R2P harness (G3-08)**
 - `autonomous/src/r2p_harness/README.md` (scope, base code and launch path, knobs, attempt layout, record schemas, acceptance checks, running, tests) and `docs/g3_08_r2p_paired_harness.md` (design).
 
+**Camera navigation demo (Christian, 2026-10-30)**
+- `autonomous/src/camera_nav/README.md` (what the inspector estimates from its navigation camera and how, layout, the demo video and how to rebuild it with `autonomous/sbatch/camera_nav/cnav.sh`). Its tests are scripts under `autonomous/src/camera_nav/tests/`, run inside the Isaac container by `autonomous/sbatch/camera_nav/jobs/tests.sbatch`, not pytest modules.
+
 **GPU and Slurm**
-- `autonomous/src/jwst_code/gpu/gpu_plan.py`, `gpu_limits.py`, `slurm_jobs.py` docstrings; on the workstation `jwst-gpu-plan --help`, `jwst-gpu-preflight`, `jwst-gpu-budget`; HOW_TO_USE §2.7.
+- `autonomous/src/jwst_code/gpu/gpu_plan.py`, `gpu_limits.py`, `slurm_jobs.py` docstrings; on the workstation `jwst-gpu-plan --help`, `jwst-gpu-preflight`, `jwst-gpu-budget`; HOW_TO_USE §2.7; the BC pipeline's lane settings and the admin pool: HOW_TO_USE "Which Slurm lane the pipeline's jobs use" and "Whole-card stages on the admin card".
 
 **Project-level**
 - `stretch_goal.md` §6 (Group 3 stretch roadmap); root `README.md` (workstation, tools, data, Slurm basics).
