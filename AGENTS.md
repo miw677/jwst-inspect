@@ -31,7 +31,9 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 ```
 autonomous/
   README.md                      Group 3 overview: folders, what we build, run commands, definition of done
-  interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv
+  interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv, ppo_unet_campaign/perception-contract.json
+  docs/ppo_unet_campaign/        the PPO and R2P first-iteration handoff (Christian, 2026-10-20): README (results, source map), first-iteration/
+                                 (four-page report, recorded mission, assets; LFS objects), methodology correction, publication scope
   sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch (harness), camera_nav/ (the demo's jobs)
   src/jwst_code/                 THE runtime package (Isaac Sim 6.0.1 / Isaac Lab); run everything from this directory
     autonomous/                  Group 3 core: environment/ (definitions, task_rules, nbv_planner, inspection_environment,
@@ -52,6 +54,9 @@ autonomous/
   src/camera_nav/                camera-only navigation demo (Christian, 2026-10-30): landmark detector, error-state filter, fail-soft
                                  supervisor, iteration-2 PPO look policy, raster or path-traced navigation camera; own README,
                                  configs/, tools/, tests/ (scripts run inside the Isaac container); jobs in sbatch/camera_nav/
+  src/ppo_unet_campaign/         PPO inspection and R2P study, first iteration (Christian, 2026-10-20): ppo/ (training, native runtime
+                                 capsule, presentation, tools), perception/ (U-Net bundle tools, frozen corrected study, one pytest
+                                 module); a research package that leaves the shared runtime and baseline untouched; own README
   src/*.py                       early prototypes (free_flyer_env, scripted_policy, train_ppo, behavior_cloning, eval_r2p); historical
 ```
 
@@ -85,6 +90,9 @@ autonomous/
 
 **Camera navigation demo (Christian, 2026-10-30)**
 - `autonomous/src/camera_nav/README.md` (what the inspector estimates from its navigation camera and how, layout, the demo video and how to rebuild it with `autonomous/sbatch/camera_nav/cnav.sh`). Its tests are scripts under `autonomous/src/camera_nav/tests/`, run inside the Isaac container by `autonomous/sbatch/camera_nav/jobs/tests.sbatch`, not pytest modules.
+
+**PPO inspection and R2P study, first iteration (Christian, 2026-10-20)**
+- `autonomous/docs/ppo_unet_campaign/README.md` (results at a glance, pipeline and source map; the four-page report and the recorded mission under `autonomous/docs/ppo_unet_campaign/first-iteration/`, LFS objects) and `autonomous/src/ppo_unet_campaign/README.md` (entry points by task: PPO source guide, the corrected raster/PT study and its four frozen U-Nets, audit and reproduction, presentation). One pytest module: `autonomous/src/ppo_unet_campaign/perception/tests/test_bundle_tools.py`.
 
 **GPU and Slurm**
 - `autonomous/src/jwst_code/gpu/gpu_plan.py`, `gpu_limits.py`, `slurm_jobs.py` docstrings; on the workstation `jwst-gpu-plan --help`, `jwst-gpu-preflight`, `jwst-gpu-budget`; HOW_TO_USE §2.7; the BC pipeline's lane settings and the admin pool: HOW_TO_USE "Which Slurm lane the pipeline's jobs use" and "Whole-card stages on the admin card".
