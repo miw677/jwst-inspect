@@ -281,6 +281,13 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
   from two runs.
 - `--aug sensor` (optionally with `--sensor-config JSON`) randomizes the camera per image: gain, white balance,
   gamma, blur, read and shot noise (`SENSOR_RANDOMIZATION`).
+- A `--sensor-config` may also name camera effects past what the renders show (`SENSOR_EXTRAS`, from
+  `dataset/camera_effects.py`): motion blur, vignetting, stray light, blooming around glints, readout banding, hot
+  pixels and radiation hits, and a JPEG round trip. They join only when named and draw from their own generator, so a
+  configuration without them gives the same images as before.
+- `--part-config JSON` (with `--aug sensor`) randomizes each component's brightness, contrast and a soft shadow from
+  the crop's masks (`PART_RANDOMIZATION`, keys `<part>_brightness`, `<part>_contrast`, `<part>_shadow_p`,
+  `<part>_shadow_depth` and `shadow_share`); every channel of a pixel gets the same factor, so hues stay.
 - `config.json` records all three (the variant runs by their index digests), and a resume with other settings is
   refused.
 - Measured for `unet_ft` with `--train-renderers raster` (probe 30136): a device peak of 2.0 GB (2 slices) and
@@ -299,3 +306,10 @@ at its final epoch instead.
 python -m G2_benchmark.eval.r2p_gap --per-frame <eval>/unet_ft/test/per_frame.csv \
   --arm baseline=unet_ft/base_s50,unet_ft/base_s51 --arm dr=unet_ft/dr_s50,unet_ft/dr_s51 --reference baseline --out <new>
 ```
+
+**A camera stress test** (`eval/camera_model.py`, `eval.score --camera-model JSON`). Every scored image, of every
+renderer, passes through one fixed camera before the models see it: exposure and gamma, an optics blur, motion blur,
+vignetting about the frame centre, a stray-light veil, blooming, read and shot noise, banding, hot pixels and JPEG
+(`CAMERA_DEFAULTS`, all neutral). Values are single settings, not ranges; each frame's draws are seeded by the camera's
+seed and the row id, so a rescore gives the same images. The camera is written beside the results as
+`camera_model.json`; score into its own eval root so the results stay apart from the unstressed ones.
