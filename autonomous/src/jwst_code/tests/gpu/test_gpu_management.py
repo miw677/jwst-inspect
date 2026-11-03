@@ -1096,6 +1096,23 @@ def test_job_command_names_the_granted_pool_in_gres(tmp_path, monkeypatch):
                          script=tmp_path / 'run_gpu.sh')
 
 
+def test_job_command_carries_the_operator_note_in_extra(tmp_path, monkeypatch):
+    """JWST_JOB_NOTE rides along as the job's Extra field for whoever reads the record; unset, nothing is added."""
+    jobs = SlurmJobs(tmp_path, tmp_path, execute=lambda command, **kwargs: SimpleNamespace(stdout='123'))
+    monkeypatch.setattr(jobs, 'limits', lambda: {'available': True, 'limits': {},
+        'partitions': {'long': {'enabled': True, 'max_slices_per_job': 12, 'max_wall_minutes': 40320}}})
+    monkeypatch.delenv('JWST_JOB_NOTE', raising=False)
+    plain = jobs.job_command('jwst-train', partition='long', slices=6, minutes=100, log_path=tmp_path / 'w.log',
+                             script=tmp_path / 'run_gpu.sh')
+    assert not any(argument.startswith('--extra=') for argument in plain)
+    monkeypatch.setenv('JWST_JOB_NOTE', ' Group 3 production job: read AGENT_LOG.md before acting. ')
+    noted = jobs.job_command('jwst-train', partition='long', slices=6, minutes=100, log_path=tmp_path / 'w.log',
+                             script=tmp_path / 'run_gpu.sh', comment='plan')
+    note = '--extra=Group 3 production job: read AGENT_LOG.md before acting.'
+    assert note in noted and noted.index(note) < noted.index(str(tmp_path / 'run_gpu.sh'))
+    assert noted[:len(plain)] == plain + ['--comment=plan'] or '--comment=plan' in noted
+
+
 def test_admin_stages_take_the_granted_lane_without_the_cap(tmp_path, monkeypatch):
     from launchers import run_gpu_task as launcher
     task = tmp_path / 'task'
