@@ -293,6 +293,11 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
   continues it exactly.
 - `--copy-paste-p P` (with `--train-renderers raster`) pastes up to `--copy-paste-max-parts` components of another
   training view's Raster crop, with their labels, into the crop before any randomization.
+- `--geometry-p P` (any `--aug` but `geo_photo`, which turns and flips the view itself) turns the whole view by 0 to 3
+  quarter turns and mirrors it half the time, with probability P, so P 1 gives each of the square crop's 8
+  orientations equally often (`GEOMETRY_DEFAULTS`). Every renderer's crop moves with its labels and masks, after
+  copy-paste and before any photometric randomization, so camera effects stay in the camera's frame. Its draws have
+  their own stream, so every other draw is the one made without it.
 - `--teacher SNAPSHOT...` distils the teachers' mean softmax into the student. Each teacher, one of our snapshots
   trained on this dataset's training split (any other is refused), sees the student's own crop after every
   randomization, and the loss adds `--kd-weight` × T² × KL(teachers ‖ student) at `--kd-temperature` T (defaults 1

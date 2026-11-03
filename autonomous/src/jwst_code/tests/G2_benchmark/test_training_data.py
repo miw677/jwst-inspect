@@ -488,3 +488,95 @@ def test_copy_paste_needs_raster_only_training_and_changes_only_what_it_pastes(d
     for bad, match in (({"p": 2.0}, r"\[0, 1\]"), ({"max_parts": 0}, "1..8"), ({"count": 1}, "unknown")):
         with pytest.raises(ValueError, match=match):
             D.load_copy_paste(bad)
+
+
+# ========================================================================================================
+# FLIPS AND TURNS
+# ========================================================================================================
+def _turned(tensor, turns, mirrored):
+    """An item part (images [R,3,H,W], targets [R,H,W] or same_label [H,W]) turned and mirrored by torch's own
+    rot90 and flip over its last two axes, the expectation for a view drawn with that orientation."""
+    tensor = torch.rot90(tensor, turns, dims=(-2, -1))
+    return torch.flip(tensor, dims=(-1,)) if mirrored else tensor
+
+
+def test_flips_and_turns_move_the_whole_view_draw_every_orientation_and_repeat(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    off = D.ViewDataset(dataset, crop=32, seed=50, geometry={"p": 0.0})
+    turned, again = (D.ViewDataset(dataset, crop=32, seed=50, geometry={"p": 1.0}) for _ in range(2))
+    for index in range(len(plain)):
+        for epoch in range(4):
+            key = (index, epoch)
+            base, item, orientation = plain[key], turned[key], turned.orientation(index, epoch)
+            assert _same(off[key], base) and _same(item, again[key])         # p 0 changes nothing; p 1 repeats
+            for part in ("images", "targets", "same_label"):
+                assert torch.equal(item[part], _turned(base[part], *orientation)), (key, part)
+    draws = [turned.orientation(index, epoch) for index in range(len(turned)) for epoch in range(40)]
+    counts = {orientation: draws.count(orientation) for orientation in set(draws)}
+    assert len(counts) == 8 and min(counts.values()) > 40 and max(counts.values()) < 90    # 65 each expected
+    half = D.ViewDataset(dataset, crop=32, seed=50, geometry={"p": 0.5})
+    kept = [half.orientation(index, epoch) for index in range(len(half)) for epoch in range(40)].count((0, False))
+    assert 0.48 < kept / len(draws) < 0.65             # the half that does not fire, plus 1/16 drawing the identity
+    assert plain.orientation(3, 1) == (0, False) and plain.geometry is None
+
+
+def test_flips_and_turns_come_before_the_part_and_camera_randomization(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    parts = {"sunshield_brightness": [2.0, 2.0], "mirror_brightness": [0.5, 0.5]}
+    nominal = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=SENSOR_IDENTITY, parts=parts)
+    turned = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=SENSOR_IDENTITY, parts=parts,
+                           geometry={"p": 1.0})
+    banding_only = {**SENSOR_IDENTITY, "row_noise": [0.02, 0.02]}
+    banded = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=banding_only, geometry={"p": 1.0})
+    telling, checked, banding = 0, 0, 0
+    for index in range(len(plain)):
+        for epoch in range(4):
+            key, orientation = (index, epoch), turned.orientation(index, epoch)
+            # Fixed part factors and an identity camera: the turned item is the nominal one turned only if the part
+            # changes followed the turned masks.
+            assert torch.equal(turned[key]["images"], _turned(nominal[key]["images"], *orientation)), key
+            assert torch.equal(turned[key]["targets"], _turned(plain[key]["targets"], *orientation))
+            telling += orientation != (0, False) and not torch.equal(nominal[key]["images"], plain[key]["images"])
+            if orientation[0] % 2 == 0:
+                continue                                 # only an odd number of quarter turns swaps rows and columns
+            # Readout banding stays along the camera's rows: one offset per row of the turned crop, wherever the
+            # pixel is far enough from 0 and 255 that the offset does not clip.
+            base = _turned(plain[key]["images"], *orientation).long()
+            residual = banded[key]["images"].long() - base
+            clear = ((base >= 20) & (base <= 235)).all(1)                       # [R,H,W]
+            for image, mask in zip(residual, clear):
+                rows = [image[:, y][:, mask[y]] for y in range(mask.shape[0]) if mask[y].sum() >= 4]
+                assert all(int(row.max() - row.min()) <= 1 for row in rows), key
+                checked += len(rows)
+                offsets = torch.tensor([float(row.float().mean()) for row in rows])
+                banding += len(rows) >= 2 and float(offsets.std()) > 1
+    assert telling >= 30 and checked >= 200 and banding >= 10
+
+
+def test_flips_and_turns_carry_pasted_parts_variants_and_recoloured_parts_with_the_view(dataset, variants):
+    common = {"crop": 32, "seed": 50, "train_renderers": ["raster"], "raster_variants": variants,
+              "copy_paste": {"p": 1.0, "max_parts": 3}}
+    pasted, turned = D.ViewDataset(dataset, **common), D.ViewDataset(dataset, **common, geometry={"p": 1.0})
+    appearance = {"texture_p": 1.0, "texture_alpha": [1.0, 1.0], "pattern_p": 0.0, "background_p": 0.0,
+                  "flare_p": 0.0}                  # every recolouring pixel by pixel from the masks, no positions
+    strong = {"crop": 32, "seed": 50, "aug": "strong", "sensor": SENSOR_IDENTITY, "appearance": appearance}
+    recoloured, turned_strong = D.ViewDataset(dataset, **strong), D.ViewDataset(dataset, **strong, geometry={"p": 1.0})
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    for index in range(len(pasted)):
+        for epoch in range(3):
+            key = (index, epoch)
+            orientation = turned.orientation(index, epoch)
+            for part in ("images", "targets", "same_label"):
+                assert torch.equal(turned[key][part], _turned(pasted[key][part], *orientation)), (key, part)
+                assert torch.equal(turned_strong[key][part], _turned(recoloured[key][part], *orientation)), key
+            assert not torch.equal(recoloured[key]["images"], plain[key]["images"])
+
+
+def test_flips_and_turns_are_refused_with_geo_photo_and_bad_settings(dataset):
+    with pytest.raises(ValueError, match="geo_photo"):
+        D.ViewDataset(dataset, crop=32, aug="geo_photo", geometry={"p": 1.0})
+    for bad, match in (({"p": 1.5}, r"\[0, 1\]"), ({"p": float("nan")}, r"\[0, 1\]"), ({"p": -0.1}, r"\[0, 1\]"),
+                       ({"turns": 2}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_geometry(bad)
+    assert D.load_geometry({}) == D.GEOMETRY_DEFAULTS == {"p": 0.0} and D.load_geometry({"p": 1}) == {"p": 1.0}

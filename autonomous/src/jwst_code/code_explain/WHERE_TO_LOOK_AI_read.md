@@ -48,7 +48,8 @@ values, render-product records and the L0 lighting hash that `G2_benchmark/raste
   `--copy-paste-p` in `G2_benchmark/training/data.py` and `train.py`) and by the scoring stress test
   (`G2_benchmark/eval/camera_model.py`, `eval.score --camera-model`). Distillation from teacher snapshots
   (2026-11-03): `--teacher`, `--kd-weight`, `--kd-temperature` in `train.py` (`load_teachers`), the loss in
-  `G2_benchmark/training/losses.py` (`teacher_probabilities`, `distillation`).
+  `G2_benchmark/training/losses.py` (`teacher_probabilities`, `distillation`). Flips and turns (2026-11-03):
+  `--geometry-p` in `train.py`, `GEOMETRY_DEFAULTS` and `ViewDataset.orientation` in `G2_benchmark/training/data.py`.
 - Usage: `G2_benchmark/README.md` ("Domain randomization and the perception R2P gap"). Tests:
   `tests/G2_benchmark/test_randomize.py`, `tests/G2_benchmark/test_r2p_gap.py`, `tests/G2_benchmark/test_camera_model.py`,
   and the randomization tests at the end of `tests/G2_benchmark/test_training_data.py` and

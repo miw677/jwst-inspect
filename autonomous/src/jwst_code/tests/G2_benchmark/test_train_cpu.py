@@ -400,3 +400,83 @@ def test_parse_args_refuses_distillation_settings_out_of_place(dataset, tmp_path
     assert [path.name for path in args.teacher] == ["a.pt", "b.pt"]
     assert (args.kd_weight, args.kd_temperature) == (train.KD_DEFAULTS["weight"], train.KD_DEFAULTS["temperature"])
     assert train.parse_args(base).teacher is None
+
+
+def test_a_turned_and_flipped_run_records_it_resumes_bitwise_and_refuses_a_change(dataset, tmp_path):
+    extra = ["--probe-every", "0", "--geometry-p", "1.0"]
+    straight = tmp_path / "straight"
+    assert train.train(_args(dataset, straight, *extra)) == 0
+    assert json.loads((straight / train.CONFIG_NAME).read_text(encoding="utf-8"))["geometry"] == {"p": 1.0}
+    stop = threading.Event()
+
+    def on_step(run):
+        if run.step == 2:
+            stop.set()
+
+    resumed = tmp_path / "resumed"
+    assert train.train(_args(dataset, resumed, *extra), stop_event=stop, on_step=on_step) == train.EXIT_INTERRUPTED
+    assert train.train(_args(dataset, resumed, *extra)) == 0
+    a, b = _state(straight), _state(resumed)
+    for part in ("model", "ema"):
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part]), part
+    # The same seed without flips and turns records none and ends with other weights.
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, "--probe-every", "0")) == 0
+    assert json.loads((plain / train.CONFIG_NAME).read_text(encoding="utf-8"))["geometry"] is None
+    c = _state(plain)["model"]
+    assert not all(torch.equal(a["model"][key], c[key]) for key in c)
+    for changed in (["--geometry-p", "0.5"], []):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, resumed, "--probe-every", "0", *changed))
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        train.train(_args(dataset, tmp_path / "bad", "--geometry-p", "1.5"))
+    assert not (tmp_path / "bad").exists()
+
+
+@pytest.mark.parametrize("extra", [["--aug", "sensor"], ["--aug", "strong"], ["--consistency", "js"],
+                                   ["--late-crop", "64", "--late-epochs", "1"]],
+                         ids=["sensor", "strong", "consistency", "late_crop"])
+def test_flips_and_turns_train_with_each_other_option(dataset, tmp_path, extra):
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--geometry-p", "1.0", "--val-every", "1", *extra)) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["geometry"] == {"p": 1.0} and _state(out)["step"] > 0
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss"]) > 0 and row["val_macro_8x3"] and row["probe_macro_8x3"]
+
+
+def test_flips_and_turns_with_every_targeted_option_and_distillation(dataset, tmp_path):
+    from tests.G2_benchmark.dataset_fixtures import write_variant_runs
+
+    runs = write_variant_runs(dataset, tmp_path / "variants", variants=2)
+    sensor, parts = tmp_path / "sensor.json", tmp_path / "parts.json"
+    sensor.write_text(json.dumps({"gain": [0.8, 1.25], "haze_p": 1.0, "haze": [0.02, 0.05], "row_noise": [0.0, 0.02],
+                                  "vignetting": [0.0, 0.5], "jpeg_p": 1.0}), encoding="utf-8")
+    parts.write_text(json.dumps({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5}), encoding="utf-8")
+    one, two = _teacher(dataset, tmp_path / "one.pt"), _teacher(dataset, tmp_path / "two.pt")
+    first = []
+    out = tmp_path / "all"
+    assert train.train(_args(dataset, out, "--init-seed", "3", "--train-renderers", "raster", "--raster-variants",
+                             *map(str, runs), "--aug", "sensor", "--sensor-config", str(sensor), "--part-config",
+                             str(parts), "--ramp-epochs", "3", "--copy-paste-p", "1.0", "--geometry-p", "1.0",
+                             "--teacher", str(one), str(two), "--val-every", "1"),
+                       on_step=_first_step_kd(first)) == 0
+    # Both teachers are the student's start: after the paste, the turn, the part changes and the camera effects, the
+    # views before the first update cost nothing only if the teachers saw the same turned, randomized crops.
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["geometry"] == {"p": 1.0} and config["copy_paste"]["p"] == 1.0 and config["ramp"]["epochs"] == 3
+    assert config["parts"] is not None and config["raster_variants"]["variants_per_view"] == 2
+    assert len(config["distill"]["teachers"]) == 2 and config["sensor"]["row_noise"] == [0.0, 0.02]
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss_kd"]) > 0 and row["val_mIoU_8class_raster"]
+
+
+def test_parse_args_refuses_flips_and_turns_on_geo_photo(dataset, tmp_path):
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    with pytest.raises(SystemExit):
+        train.parse_args([*base, "--aug", "geo_photo", "--geometry-p", "0.5"])
+    assert train.parse_args([*base, "--aug", "sensor", "--geometry-p", "0.5"]).geometry_p == 0.5
+    assert train.parse_args([*base, "--aug", "geo_photo"]).geometry_p == 0.0

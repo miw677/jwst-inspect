@@ -31,6 +31,11 @@ because a real camera goes further than the renderer (domain_randomization PLAN.
 (RAMP_DEFAULTS) grows every aug "sensor" randomization from a starting strength to full strength over the first
 epochs; copy-paste (COPY_PASTE_DEFAULTS, Raster-only training) pastes parts of another view's Raster crop, with their
 labels, into the crop before any randomization. Both are off unless given, and leave every other item unchanged.
+
+Flips and turns (GEOMETRY_DEFAULTS; off unless given, any aug but geo_photo, which turns and flips the view itself):
+the whole view, every renderer's crop with its targets, Raster/RT agreement and component ids, takes one of the square
+crop's 8 orientations after copy-paste and before any photometric randomization, so camera effects stay in the
+camera's frame.
 """
 from __future__ import annotations
 
@@ -90,6 +95,14 @@ RAMP_DEFAULTS = {"epochs": 0, "start": 0.25}
 # draws from its own stream (PASTE_STREAM), so with p 0 every item is unchanged.
 COPY_PASTE_DEFAULTS = {"p": 0.0, "max_parts": 2}
 PASTE_STREAM = 2
+# Flips and turns: with probability p the view is turned by 0 to 3 quarter turns and mirrored with probability 1/2, so
+# p 1 draws each of the square crop's 8 orientations equally often. Every renderer's crop, its loss target, the
+# Raster/RT agreement and the component ids move together, after copy-paste and before any photometric randomization,
+# so camera effects stay in the camera's frame (banding along rows, vignetting about the sensor). It draws from its
+# own stream (GEOMETRY_STREAM), so with p 0 every item is unchanged and with p > 0 every other draw is the one made
+# without it.
+GEOMETRY_DEFAULTS = {"p": 0.0}
+GEOMETRY_STREAM = 3
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -216,6 +229,15 @@ def load_copy_paste(config) -> dict:
     parts = values["max_parts"]
     if not isinstance(parts, int) or isinstance(parts, bool) or not 1 <= parts <= len(PART_NAMES):
         raise ValueError(f"copy-paste max_parts must be an integer in 1..{len(PART_NAMES)}, not {parts!r}")
+    return values
+
+
+def load_geometry(config) -> dict:
+    """GEOMETRY_DEFAULTS with the given values, checked: p in [0, 1]."""
+    values = {**GEOMETRY_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(GEOMETRY_DEFAULTS)):
+        raise ValueError(f"unknown geometry keys: {unknown}")
+    values["p"] = _probability(values["p"], "geometry p")
     return values
 
 
@@ -352,7 +374,7 @@ class ViewDataset(torch.utils.data.Dataset):
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
                  sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None,
-                 ramp: dict | None = None, copy_paste: dict | None = None):
+                 ramp: dict | None = None, copy_paste: dict | None = None, geometry: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
@@ -365,8 +387,11 @@ class ViewDataset(torch.utils.data.Dataset):
             raise ValueError("a ramp needs aug 'sensor'")
         if copy_paste is not None and list(train_renderers or []) != ["raster"]:
             raise ValueError("copy-paste needs train_renderers ['raster'] (Raster-only training)")
+        if geometry is not None and aug == "geo_photo":
+            raise ValueError("aug 'geo_photo' turns and flips the view itself; flips and turns would do it twice")
         self.ramp = load_ramp(ramp) if ramp is not None else None
         self.copy_paste = load_copy_paste(copy_paste) if copy_paste is not None else None
+        self.geometry = load_geometry(geometry) if geometry is not None else None
         self._ramped: dict[int, tuple] = {}
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
@@ -450,6 +475,11 @@ class ViewDataset(torch.utils.data.Dataset):
         if self.copy_paste is not None:
             raster_gt = self._paste(crops[0], targets[0], raster_gt, same, index, epoch, crop)
         images, targets, same = np.stack(crops), np.stack(targets), same.astype(np.uint8)
+        if self.geometry is not None:
+            turns, mirrored = self.orientation(index, epoch)
+            images, targets = _orient(images, turns, mirrored, (1, 2)), _orient(targets, turns, mirrored, (1, 2))
+            same, rt_crop = _orient(same, turns, mirrored), _orient(rt_crop, turns, mirrored)
+            raster_gt = None if raster_gt is None else _orient(raster_gt, turns, mirrored)
         sensor, parts = self._configs(epoch)
         if self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
@@ -510,6 +540,15 @@ class ViewDataset(torch.utils.data.Dataset):
         options = len(self.raster_variants[view_id])
         return int(np.random.default_rng([self.seed, int(epoch), int(index), VARIANT_STREAM]).integers(options + 1))
 
+    def orientation(self, index: int, epoch: int) -> tuple[int, bool]:
+        """(quarter turns, mirrored) of view index at epoch, drawn on GEOMETRY_STREAM; (0, False) without flips and
+        turns, or when the draw with probability p does not fire."""
+        if self.geometry is None:
+            return 0, False
+        rng = np.random.default_rng([self.seed, int(epoch), int(index), GEOMETRY_STREAM])
+        fires, turns, mirrored = rng.random() < self.geometry["p"], int(rng.integers(4)), bool(rng.random() < 0.5)
+        return (turns, mirrored) if fires else (0, False)
+
     def _raster_image(self, row: dict, view_id: str, epoch: int, index: int) -> np.ndarray:
         choice = self.raster_choice(view_id, epoch, index)
         if choice == 0:
@@ -532,15 +571,18 @@ def make_loader(dataset: ViewDataset, sampler: EpochSampler, workers: int = 8) -
 # ========================================================================================================
 # HELPERS
 # ========================================================================================================
+def _orient(array: np.ndarray, turns: int, mirrored: bool, axes: tuple[int, int] = (0, 1)) -> np.ndarray:
+    """array turned by quarter turns in the plane of axes (from the first axis toward the second), then mirrored
+    across the second axis if asked."""
+    array = np.rot90(array, turns, axes=axes)
+    return np.flip(array, axis=axes[1]) if mirrored else array
+
+
 def _augment(images: np.ndarray, targets: np.ndarray, same: np.ndarray, rng: np.random.Generator):
     """One rot90/flip for every image and mask of the view; brightness, gamma and noise drawn per image."""
     turns, flip = int(rng.integers(4)), bool(rng.random() < 0.5)
-
-    def geo(array, axes):
-        array = np.rot90(array, turns, axes=axes)
-        return np.flip(array, axis=axes[1]) if flip else array
-
-    images, targets, same = geo(images, (1, 2)), geo(targets, (1, 2)), geo(same, (0, 1))
+    images, targets = _orient(images, turns, flip, (1, 2)), _orient(targets, turns, flip, (1, 2))
+    same = _orient(same, turns, flip)
     out = np.empty(images.shape, dtype=np.uint8)
     for k, image in enumerate(images):
         value = (image.astype(np.float32) / 255.0) * rng.uniform(0.8, 1.2)
