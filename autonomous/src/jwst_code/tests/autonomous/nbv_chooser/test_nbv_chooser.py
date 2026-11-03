@@ -156,6 +156,7 @@ def test_evidence_on_a_frozen_run(tmp_path):
     out = freeze / "evidence"
     out.mkdir()
     assert evidence.learning_curves(freeze, out) and list(out.glob("curves_*.png"))
+    assert evidence.safety_interventions(freeze, tmp_path / "ref", out) == {}  # no gate flown yet
     columns = list(evidence.INTERVENTIONS + evidence.VIOLATIONS) + ["abort_injected"]
     for folder, recoveries in ((freeze / "gate" / "set" / "flights" / "jwst-054", 2), (tmp_path / "ref" / "jwst-054", 1)):
         folder.mkdir(parents=True)

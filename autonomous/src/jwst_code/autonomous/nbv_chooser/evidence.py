@@ -130,9 +130,14 @@ def _episode_counts(folder):
     return counts
 
 
+def _gate_sets(freeze):
+    gate = Path(freeze) / "gate"
+    return sorted(p for p in gate.iterdir() if (p / "flights").is_dir()) if gate.is_dir() else []
+
+
 def safety_interventions(freeze, reference, out):
     rows, totals = [], {}
-    for gate in sorted(p for p in (Path(freeze) / "gate").iterdir() if (p / "flights").is_dir()):
+    for gate in _gate_sets(freeze):
         for flight in sorted((gate / "flights").iterdir()):
             scene, seed = flight.name.rsplit("-", 1)
             c, r = _episode_counts(flight), _episode_counts(Path(reference) / flight.name)
@@ -152,6 +157,8 @@ def safety_interventions(freeze, reference, out):
                         t[f"{side}_{key}"] = t.get(f"{side}_{key}", 0.0) + value
     _write_csv(out / "safety.csv", rows)
     (out / "safety.json").write_text(json.dumps(totals, indent=1) + "\n", encoding="utf-8")
+    if not totals:  # nothing flown yet
+        return totals
     plt = _plt()
     sets = list(totals)
     fig, axes = plt.subplots(1, len(INTERVENTIONS), figsize=(4 * len(INTERVENTIONS), 0.45 * len(sets) + 2.2),
@@ -217,7 +224,7 @@ def ledger(freeze, out):
         known = [j for j in r["slurm_jobs"] if j in accounting]
         r["cpu_hours"] = round(sum(accounting[j]["cpu_hours"] / sharing[j] for j in known), 2) if known else None
     gates = []
-    for gate in sorted(p for p in (Path(freeze) / "gate").iterdir() if (p / "flights").is_dir()):
+    for gate in _gate_sets(freeze):
         walls = []
         for m in (gate / "flights").glob("*/gate_measure.json"):
             walls.append(json.loads(m.read_text()).get("wall_s", 0))
