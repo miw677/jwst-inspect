@@ -7,6 +7,7 @@ from autonomous.behavior_cloning.p1_automl_search import example_settings
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.isaac.native_flight_runner import NativeFlightRunner
 from interface.task_storage import TaskStorage
+from tests.autonomous.behavior_cloning.fixtures import exported_teacher, full_budget_cases, saved_bc_model
 
 
 def test_native_runtime_probe_uses_selected_interpreter_once_without_gpu():
@@ -118,7 +119,7 @@ def test_current_workflow_u2_choice_overrides_model_history(tmp_path, enabled, d
 
     arguments = ('--bc-dagger-teacher-config', 'teacher.json') if dagger else ()
     NativeFlightRunner(settings, execute=execute, runtime_args=arguments, u2_handoff=enabled).run(
-        tmp_path / 'flight', {}, settings['scenarios'])
+        tmp_path / 'flight', {}, full_budget_cases(settings['scenarios']))
 
 
 @pytest.mark.parametrize('option', ['optionB', 'both'])
@@ -164,7 +165,7 @@ def test_case_checkpoints_keep_original_native_process_grouping(tmp_path, monkey
 
     settings = example_settings(scene='simple')
     settings['case_checkpoints'] = True
-    cases = settings['scenarios'][:3]
+    cases = full_budget_cases(settings['scenarios'][:3])
     if variable_budget:
         cases = [{**case, 'base_steps': case['base_steps'] + 100 * index} for index, case in enumerate(cases)]
     commands = []
@@ -277,3 +278,136 @@ def test_process_case_publisher_freezes_only_finished_dataset_shard(tmp_path):
     atomic_json(dataset / 'manifest.json', manifest)
     rec.finish()
     assert artifact_hashes([attempt]) == hashes
+
+
+def check_teacher(directory, parameters=None):
+    """An exported Group 1 teacher artifact (Stage 1 result files), without running Stage 1."""
+    from interface.group1.group1_inspector import PHYSICS_PROFILE
+    from interface.run_config import defaults
+
+    return exported_teacher(directory, {"physical_profile": PHYSICS_PROFILE}, parameters,
+                            run_config={**defaults(), "controller": "scripted"}, limits={}).resolve()
+
+
+def check_model(directory, teacher):
+    """A published BC model with its teacher lineage; its weights are never loaded by the runner."""
+    from autonomous.behavior_cloning.workflow import artifact_reference
+    from interface.run_config import defaults
+
+    saved_bc_model(directory)
+    atomic_json(directory / "bc_run_config.json", {**defaults(), "controller": "bc", "u2_handoff": True})
+    atomic_json(directory / "learning_context.json", {"teacher": artifact_reference("teacher", teacher)})
+    return directory.resolve()
+
+
+@pytest.mark.parametrize('workers', [1, 2])
+def test_live_check_flights_fly_ordinary_live_configs_with_their_flow(tmp_path, monkeypatch, workers):
+    from interface.run_config import apply_to_args
+    from launchers.run_autonomous import build_parser
+
+    model = check_model(tmp_path / 'model', check_teacher(tmp_path / 'teacher'))
+    for name, stale in (('JWST_REGION_FLOW', '/stale/flow.json'), ('JWST_BC_CASE_REQUEST', '/stale/request.json')):
+        monkeypatch.setenv(name, stale)
+    monkeypatch.setenv('JWST_GPU_WORKERS', str(workers))
+    monkeypatch.setenv('KIT_PORTABLE_ROOT', str(tmp_path / 'kit'))
+    launched = {}
+
+    def execute(command, **kwargs):
+        launched[command[command.index('--run-id') + 1]] = (command, kwargs['env'])
+
+    flights = [
+        {'directory': str(tmp_path / 'static_teacher'), 'model': str(model), 'policy': 'teacher', 'seed': 50,
+         'steps': 8000, 'inspection_mode': 'segment_total_nbv', 'segment_regions': ['mirror'], 'flow': None},
+        {'directory': str(tmp_path / 'flow_bc'), 'model': str(model), 'policy': 'bc', 'seed': 51, 'steps': 8000,
+         'region_history': True, 'inspection_mode': 'total_nbv', 'segment_regions': None,
+         'flow': {'name': 'total_then_region'}},
+    ]
+    finished = []
+    results = NativeFlightRunner({'timeout_seconds': 60}, execute=execute).run_live_flights(
+        flights, on_finished=finished.append)
+    assert sorted(finished) == [0, 1]
+    assert results == [{'directory': str(Path(flight['directory']).resolve()),
+                        'metrics': str(Path(flight['directory']).resolve() / 'metrics')} for flight in flights]
+    expected = {'static_teacher': ('scripted', 'segment_total_nbv', ['mirror']), 'flow_bc': ('bc', 'total_nbv', None)}
+    for run_id, (controller, mode, regions) in expected.items():
+        command, env = launched[run_id]
+        assert command[1:3] == ['-m', 'launchers.run_autonomous'] and '--no-u2-handoff' in command
+        assert '--flight-experiment' not in command and '--acceptance-limits' not in command
+        config = read_json(command[command.index('--run-config') + 1])
+        assert (config['controller'], config['inspection_mode'], config['region_history_enabled']) == (
+            controller, mode, True)
+        assert (config['episodes'], config['episode_length_steps'], config['stream'], config['u2_handoff']) == (
+            1, 8000, False, False)
+        assert config['capture']['enabled'] is False and config['close_up']['trigger_step'] == -1
+        if regions:
+            assert (config['segment_regions'], config['continuous'], config['segment_coverage_target']) == (
+                regions, True, .95)
+        resolved = apply_to_args(build_parser().parse_args(command[3:]))
+        assert (resolved['inspection_mode'], resolved['controller']) == (mode, controller)
+        assert 'JWST_BC_CASE_REQUEST' not in env and env['JWST_GPU_WORKERS'] == '1'
+        assert (env.get('KIT_PORTABLE_ROOT') == str(tmp_path / 'kit')) is (workers == 1)
+    static, flow = launched['static_teacher'][1], launched['flow_bc'][1]
+    assert 'JWST_REGION_FLOW' not in static
+    assert flow['JWST_REGION_FLOW'] == str(tmp_path.resolve() / 'flow_bc' / 'flow.json')
+    assert read_json(flow['JWST_REGION_FLOW']) == {'name': 'total_then_region'}
+    assert read_json(launched['flow_bc'][0][launched['flow_bc'][0].index('--run-config') + 1])['seed'] == 51
+
+
+def test_stage_s_teacher_flights_fold_the_exported_parameters_without_a_model(tmp_path):
+    teacher = check_teacher(tmp_path / 'teacher', {'orbit_speed_mps': .6, 'radial_gain_per_s': .45})
+    configs = []
+    runner = NativeFlightRunner({'timeout_seconds': 60}, execute=lambda command, **kwargs: configs.append(
+        read_json(command[command.index('--run-config') + 1])))
+    runner.run_live_flights([{'directory': str(tmp_path / 'flight'), 'teacher': str(teacher), 'policy': 'teacher',
+                              'seed': 52, 'steps': 4000, 'inspection_mode': 'segment_total_nbv',
+                              'segment_regions': ['solar_array', 'mirror'], 'flow': {'name': 'fixture'}}])
+    (config,) = configs
+    assert config['controller'] == 'scripted' and not config['checkpoint']
+    assert (config['scripted']['orbit_speed_mps'], config['scripted']['radial_gain_per_s']) == (.6, .45)
+    assert (config['seed'], config['episode_length_steps'], config['continuous'], config['segment_coverage_target'],
+            config['region_history_enabled']) == (52, 4000, True, .95, True)
+    assert sorted(config['segment_regions']) == ['mirror', 'solar_array']
+
+
+@pytest.mark.parametrize('change', [{'extra': 1}, {'teacher': 'both'}, {'model': None}, {'flow': 'name'},
+                                    {'model': None, 'teacher': 'x', 'policy': 'bc'},
+                                    {'inspection_mode': 'segment_total_nbv'},
+                                    {'model': None, 'teacher': 'x', 'policy': 'teacher', 'region_history': False,
+                                     'inspection_mode': 'segment_total_nbv', 'segment_regions': ['mirror']}])
+def test_every_live_check_flight_is_refused_before_any_process_starts(tmp_path, change):
+    model = check_model(tmp_path / 'model', check_teacher(tmp_path / 'teacher'))
+    good = {'directory': str(tmp_path / 'good'), 'model': str(model), 'policy': 'bc', 'seed': 1, 'steps': 100,
+            'inspection_mode': 'total_nbv', 'segment_regions': None, 'flow': None}
+    bad = {**good, 'directory': str(tmp_path / 'bad'), **change}
+    if bad.get('teacher') == 'x':
+        bad['teacher'] = str(tmp_path / 'teacher')
+    launched = []
+    with pytest.raises(ValueError):
+        NativeFlightRunner({'timeout_seconds': 60}, execute=lambda *a, **k: launched.append(a)).run_live_flights(
+            [good, bad])
+    assert not launched and not (tmp_path / 'good').exists()
+
+
+def test_a_failed_live_flight_raises_after_earlier_flights_were_reported(tmp_path, monkeypatch):
+    import subprocess
+
+    model = check_model(tmp_path / 'model', check_teacher(tmp_path / 'teacher'))
+    monkeypatch.setenv('JWST_GPU_WORKERS', '1')
+
+    def execute(command, **kwargs):
+        if command[command.index('--run-id') + 1] == 'second':
+            raise subprocess.CalledProcessError(1, command)
+
+    flights = [{'directory': str(tmp_path / name), 'model': str(model), 'policy': 'bc', 'seed': 1, 'steps': 100,
+                'inspection_mode': 'total_nbv', 'segment_regions': None, 'flow': None} for name in ('first', 'second')]
+    finished = []
+    with pytest.raises(subprocess.CalledProcessError):
+        NativeFlightRunner({'timeout_seconds': 60}, execute=execute).run_live_flights(flights,
+                                                                                   on_finished=finished.append)
+    assert finished == [0]
+
+
+def test_process_runner_refuses_viewpoint_goal_cases():
+    case = {'name': 'viewpoint_1', 'seed': 3, 'commands': [], 'base_steps': 100, 'viewpoint_table': 'ab' * 32}
+    with pytest.raises(ValueError, match='only in GPU BC batches'):
+        NativeFlightRunner({}, execute=lambda *a, **k: pytest.fail('started')).run(Path('unused'), {}, [case])

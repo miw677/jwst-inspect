@@ -27,7 +27,7 @@ and complete output details.
 |       |-- auto_capture/<scripted-flight-id>/
 |       `-- manual_capture/<scripted-flight-id>/
 |-- gpu/profiles/                        # reusable resource measurements
-|-- test/<UTC time>_qualify_<head>_<id>/ # qualification sessions: reports/, runs/, logs/, tmp/ (older trees: qualify/<head>_<time>/)
+|-- test/<UTC time>_qualify_<head>_<id>/ # qualification sessions: reports/, runs/ (runs/smoke-capture/ for the capture smoke), dataset/ (an export run), logs/, tmp/ (older trees: qualify/<head>_<time>/)
 `-- service/api/                         # API state and logs
 ```
 

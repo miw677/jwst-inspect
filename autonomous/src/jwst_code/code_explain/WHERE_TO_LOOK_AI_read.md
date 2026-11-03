@@ -6,13 +6,74 @@ Qualification uses the same reports/runs/logs/tmp folders and preserves team pub
 Normal task/history storage remains in `interface/task_storage.py`. Usage and overrides: HOW_TO_USE.
 
 
+## Segmentation capture flights (G2_benchmark, Temu branch) — 2026-10-23
+
+One Slurm job per collection flight: `G2_benchmark/sbatch/capture_flight.sbatch` runs
+`G2_benchmark/capture/collect_flight.py` (request and step-budget checks, the region flow handed over through
+`interface/isaac/region_flow_driver.py`, Kit cache slot reservation, port lease, stop on flow completion or a Slurm
+signal, startup, frame and close watchdogs, per-flight checks, publication into captures/sources by one rename, the
+collection record). The flight itself is ordinary
+`launchers/run_autonomous.py` with two launcher-only flags, `--exit-after-flight` and `--group2-source-export`; the
+hook is in `interface/isaac/isaac_simulation_adapter.py` (`_IsaacFlightRun.prepare`, `on_step_start`) and writes
+through `G2_benchmark/capture/flight_export.py`, which also owns the tone keys, camera exposure attributes, USD JSON
+values, render-product records and the L0 lighting hash that `G2_benchmark/raster/rtx_calibration.py` and
+`G2_benchmark/capture/check_source.py` (CPU QA of one source) import. `G2_benchmark/capture/source_index.py`
+(`index_source`) is the index contract both the wrapper and the full index use. Usage: `G2_benchmark/README.md`
+("Collection flights"); the Temu-only lines in shared files and the Factory note: `G2_benchmark/VENDORED.md`. Tests:
+`tests/G2_benchmark/test_flight_export.py`, `tests/G2_benchmark/test_collect_flight.py`,
+`tests/G2_benchmark/test_check_source.py` with `tests/G2_benchmark/capture_fixtures.py` and the golden L0 fixture
+`tests/G2_benchmark/data/l0_lighting_capture_727a.json`.
+
+## Segmentation training and scoring (G2_benchmark, Temu branch) — 2026-10-23
+
+- Train or score the segmentation models: `G2_benchmark/training/train.py`, `G2_benchmark/eval/score.py`.
+- Build a dataset or split spec: `G2_benchmark/dataset/build.py`. Read the rows.csv format in
+  `G2_benchmark/dataset/tables.py`.
+- Class policy and the ignore rules: `G2_benchmark/models/taxonomy.py`. Preprocessing: `G2_benchmark/models/infer.py`.
+- Group 2 checkpoints and our checkpoint format: `G2_benchmark/models/checkpoints.py`.
+- The before/after table: `G2_benchmark/eval/compare.py`. The check against job 22900:
+  `G2_benchmark/eval/check_22900.py`.
+- Fixtures for these tests: `tests/G2_benchmark/dataset_fixtures.py`.
+
+
+## Qualification and the Group 2 path — 2026-10-19
+
+Merged between 2026-10-16 and 2026-10-19 (`3ad89ae` to `8f0e083`). The baseline the tool compares against is
+`baseline-2026-10-20` on `8f0e083` (`qualify/baseline.json`, evidence `/data/groups/autonomous/runs/qualify/8f0e083/`,
+byte-identical to `baseline-2026-10-16` on every one of the 200 flights; decided 2026-10-21);
+full-file byte identity is the rule again after the additive-schema interim (`qualify/baseline.py`,
+`compare_additive_schema`). Level 3 ends with the **capture smoke** (`qualify/capture.py`, `recipe.CaptureSmoke`): one
+streamed 400-step flight through the team's CLI with both delivery options and the U2 handoff, the exporter for
+Option A (with the package) and Option B, the three validators the deliveries ship, and the archive's `manifest.json`
+held under 20 KB per saved pair. Nine **regional campaigns** (`segment-all`, `segment-<family>`; `recipe.segment_campaigns`,
+regional metrics in `runs.campaign_metrics`) join the eight capability campaigns. `--u2-export <scene>` flies the gate's
+seeds with the U2 handoff on and assembles the **trajectory dataset** for Group 2 (`qualify/u2_dataset.py`). The tool
+re-flies once a flight lost to the Isaac startup abort (`slurm.startup_abort`, `Qualifier.refly_startup_aborts`), waits
+on the QOS submit cap instead of aborting (`Slurm.submit`), and its generated flight wrapper restarts a requeued flight in
+an empty run directory (`slurm.FLIGHT_WRAPPER`, `SLURM_RESTART_COUNT`). On the Group 2 side the live archive's
+`manifest.json` names the scene contract by digest (`capture_delivery._scene_identity`; the 207 KB contract per pair had
+made dense captures slower with every pair); `delivery_export.portable_paths` also reduces host paths embedded in strings
+and used as keys; the U2 package copies flight records path-portable and keeps the original's hash as `source_sha256`
+(`u2_recording.attach_artifacts`, `_portable_copy`); a session close on a worker that is still flying or finalising is
+latched and the flight stopped cooperatively, never cancelled (`flight_tasks.FlightTasks.control`), and the CLI's
+`--wait` returns only when the session has left (`cli_runtime._await_session_close`). `task_storage.default_output_root`
+falls back to `<project>/output` on a Linux machine without `/data/scratch`. Group 2's how-to, self-service included:
+`interface/group2/GROUP2_DELIVERIES.md`; the regional module and where its campaigns are measured: `SEGMENT_NBV.md`.
+
+Also on `main` since 2026-10-14 and not indexed until now: the scheduled close-up (`--close-up-at-step`, `mission.close_up_trigger_step` in
+`autonomous/environment/definitions.py`; measured by the `close-up` campaign), the coasting orbit (`scripted.standoff_hold_band_m`,
+`scripted.pointing_rate_feedforward`, same file; the `coasting` campaign), the per-capture render cost (`group2_capture.render_cost_record`,
+`render_cost` in `frame.json`) and, since 2026-10-29, the worker's memory at each capture phase (`group2_capture.process_memory_mb`, `process_memory_mb` in `frame.json`, `capture memory:` lines in the worker log), the run report (`launchers/run_report.py`, `autonomous/evaluation/run_report.py`), and the resumable R2P and PPO
+campaign drivers (`launchers/run_r2p_campaign.py`, `launchers/run_ppo_campaign.py`; rows in §1 and §6).
+
 ## Configuration parity correction — 2026-10-15
 
 `isaac_simulation_adapter.run_interactive_session` clears the previous regional-history override before
 applying a new Start draft. `cli_runtime.flight_config` passes explicit scene overrides separately to
 `run_config.apply_to_args`: migrate the saved configuration first, apply scene/default and explicit
 overrides, then user `--set` edits and final compatibility checks. Saved explicit physics is not reset.
-Roman remains original Total NBV with its own labels; regional BC remains unsupported.
+Roman remains original Total NBV with its own labels; a regional BC flight (any saved model, JWST/Solar) flies
+the checked 95 % target and never a timed close-up (`flight_control.require_bc_flight_settings`).
 
 ## Group 2 option delivery update — 2026-10-15
 
@@ -44,16 +105,21 @@ Companion to the root `AGENTS.md`. Organised by the question an agent arrives wi
 | --- | --- | --- |
 | the test suite | `python -m pytest -q -p no:cacheprovider` from the package root, inside the Isaac Lab environment on the workstation CPU lane (`pyproject.toml` sets `pythonpath`, `testpaths`, `--import-mode=importlib`) | §9 below; `AGENTS.md` §6 for the `sbatch` line |
 | one flight, env-driven, headless | `sbatch/run_batch.sbatch` (reads `INSPECTION_ROOT`, `SCENE_SOURCE`, `GROUP1_SCENE_MODE`, `CONTINUOUS`, `EPISODES`, `SEED`, `MAX_STEPS`, `ABORT_EVERY`, `ABORT_TRIGGER_STEP`, `GATE_MIN_EPISODES`, `REQUIRE_GREEN`, `RUN_CONFIG`, `OUT_DIR`; forwards extra arguments to the launcher, so `--set 'survey_mode="directional"'` works) | `README.md` "Unified command entry"; `HOW_TO_USE.md` §2.5 for the shared flight parameters |
-| one flight with a live view | `sbatch/run_webrtc.sh`; the Dashboard's WebRTC session (`interface/flight_session.py`) | `HOW_TO_USE.md` §1.2, §2.2 |
+| one flight with a live view | `sbatch/run_webrtc.sh` (builds and preloads `sbatch/eintr_shim.c`, which restarts the epoll waits that the workstation's GPU share governor interrupts every second; without it NVIDIA's stream server doubles its poll buffer until the worker is killed, 2026-10-29); the Dashboard's WebRTC session (`interface/flight_session.py`) | `HOW_TO_USE.md` §1.2, §2.2 |
 | the native launcher directly (inside an allocation) | `python -m launchers.run_autonomous --help` (`build_parser` is the single parser the unified CLI reuses) | `code_explain/FUNCTION_GUIDE_AI_read.md` §3.30 |
 | the unified CLI, from the workstation or a laptop | `python -m launchers.run_cli --help` (`interface/cli_runtime.py`; remote default source is the shared clone, `JWST_CLI_PROJECT` overrides) | `HOW_TO_USE.md` "Select the source once", §2 |
 | the Dashboard | `bash sbatch/run_dashboard.sh` (loopback CPU job; `launchers/run_dashboard.py`, `interface/dashboard/dashboard_workstation.py`) | `HOW_TO_USE.md` §1; `code_explain/DASHBOARD_INTRO.md` §1 |
 | the BC five-stage workflow | `python -m launchers.run_cli` with a learning stage, or `python -m launchers.run_bc_workflow`; `autonomous/behavior_cloning/workflow.py` (`run_workflow`) | `HOW_TO_USE.md` §2.3; §6 below |
 | PPO training | `python -m launchers.run_ppo_training` (`--scene`, `--iterations`, `--num-envs`, `--gpu-slices`, `--checkpoint`, `--mode recovery`, `--dry-run`, `--config`, `--run-config`) | `HOW_TO_USE.md` "PPO training and interruption recovery"; §6 below |
-| the qualification of a checkout (tests, CLI, gate flights against canonical baseline hashes, capability smokes) | `python -m launchers.run_qualify --level 3` (`--dry-run` prints every command; `--full` adds the 100-seed gate); package `qualify/` (`recipe.py` what is flown, `baseline.py` + `baseline.json` the pointer and hashes, `runs.py` reading and judging a flight, `slurm.py` jobs and plans, `cli_check.py`, `report.py` the status file and publication) | `qualify/README.md`; `AGENTS.md` §2 |
-| a capability measured at the gate's scale (100 seeds with one feature on, metrics against the reference runs, bootstrap intervals) | `python -m launchers.run_qualify --campaign valves` (`delays`, `cw`, `roman`, `propellant-saver`, `coasting`, `close-up`, `all-constraints-with-valves`); table in `qualify/recipe.py` `CAMPAIGNS`; report under `runs/qualify/<head>_campaign-<name>/` |
+| the qualification of a checkout (tests, CLI, nine gate flights against the baseline hashes, eight capability smokes, the capture smoke) | `python -m launchers.run_qualify --level 3` (about 25 min when the card is free; `--dry-run` prints every command; `--full` adds the 100-seed gate on both scenes, about 2 h; `--no-publish`, `--branch`, `--window`, `--scratch`, `--poll`); package `qualify/` (`recipe.py` what is flown, `baseline.py` + `baseline.json` the pointer and hashes, `runs.py` reading and judging a flight, `slurm.py` jobs, wrapper, plans and the retries, `capture.py` the capture smoke, `u2_dataset.py` the trajectory dataset, `cli_check.py`, `report.py` the status file and publication) | `qualify/README.md`; `AGENTS.md` §2 |
+| a capability measured at the gate's scale (100 seeds with one feature on, metrics against the reference runs, bootstrap intervals) | `python -m launchers.run_qualify --campaign valves` (`delays`, `cw`, `roman`, `propellant-saver`, `coasting`, `close-up`, `all-constraints-with-valves`, and the regional `segment-all`, `segment-mirror`, `segment-structure`, `segment-sunshield`, `segment-bus`, `segment-solar_array`, `segment-antenna`, `segment-sensor`, `segment-mli`); `--reference <folder>` compares with another published run set; table in `qualify/recipe.py` `CAMPAIGNS`; report under `runs/qualify/<head>_campaign-<name>/` | `qualify/README.md` "Campaigns"; `SEGMENT_NBV.md` for the regional ones |
 | a gate campaign (100 seeds) | `python -m launchers.run_qualify --level 3 --full` (a submission window of 16 on `batch`; the member QOS allows 24 submitted jobs); the hand-run lane wrapper of the earlier campaigns is kept in the evidence folders (`/data/groups/autonomous/runs/g3-02_gate95_30019d1/lane_v2.sbatch`) | `qualify/README.md`; `autonomous/README.md` "Hard gate" |
+| a trajectory dataset for Group 2 (the gate's seeds flown with the U2 handoff on, assembled with the camera transform) | `python -m launchers.run_qualify --u2-export jwst` (`simple`, `roman`; add `--no-publish` from an account that cannot write the team folder); `qualify/u2_dataset.py` (`assemble`, `camera_record`, `private_path_hits`); the dataset lands in the session's `dataset/`, published as `runs/qualify/<head>_u2-export-<scene>/`; ready-made copies in `/data/groups/autonomous/runs/datasets/` | `qualify/README.md` "The Group 2 export"; `interface/group2/GROUP2_DELIVERIES.md` "Run it yourself" |
+| an image delivery for Group 2 (a streamed capture flight, the exporter, the shipped validators) | `python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait`, then `python -m interface.group2.component_gt …` and `python tools/delivery_validation.py .` inside the export; the capture smoke runs this path on every level 3 (`qualify/capture.py`) | `interface/group2/GROUP2_DELIVERIES.md` §1–§2 |
+| a region check of a published BC model (component launches, or in-flight command flows) | `python -m launchers.run_cli --region-check MODEL_DIRECTORY` or `--region-dynamic-check MODEL_DIRECTORY` (validate-only process task); teacher-only flows before a model exists: `python -m interface.isaac.region_flow_driver --teacher TEACHER_DIRECTORY --output NEW_DIRECTORY` | `code_explain/EXECUTION_FLOW_AI_read.md` §5.9 |
+| the exported JWST viewpoint table that BC viewpoint goals fly | `python -m interface.group1.viewpoint_table --scene-mode jwst` (a workstation CPU job with pxr and the pinned runtime assets; `--check` rebuilds and compares) writes `interface/group1/viewpoint_table_jwst.json` | `code_explain/FUNCTION_GUIDE_AI_read.md` (`interface/group1/viewpoint_table.py`) |
 | the R2P paired harness (G3-08) | `python -m r2p_harness.cli plan --scenario jwst_nominal --pairs 1` from `autonomous/src/`, then `autonomous/sbatch/r2p_pairs.sbatch` inside an allocation | `autonomous/src/r2p_harness/README.md` §9 |
+| the camera-only navigation demo (Christian, 2026-10-30) | `autonomous/sbatch/camera_nav/cnav.sh` (the one entry point; `env.sh` holds paths and mounts; one job script per step under `autonomous/sbatch/camera_nav/jobs/`: dataset, train, fly, render, compose, assemble, tests) | `autonomous/src/camera_nav/README.md`; package `autonomous/src/camera_nav/` (`oa/` mission loop, filter, supervisor, PT sensor; `tools/`; `configs/`) |
 | Full R2P evaluation as a resumable campaign of harness attempts, one per matrix cell (J.2) | `launchers/run_r2p_campaign.py` (`init`, `run`, `finalize`, `status`) → `autonomous/evaluation/r2p_campaign.py` (`init_campaign`, `run_cells`, `finalize`, `summary`); job script `../../sbatch/r2p_campaign_long.sbatch` (long, `--requeue`, USR1 before the limit); tests `tests/autonomous/evaluation/test_r2p_campaign.py` |
 | the drift check of a flown trajectory against the Clohessy-Wiltshire reference (E.3) | `python -m launchers.run_drift_check --run <flight directory> --out drift.json` (CPU, reads the recorded applied thrust; exit code 0 when the drift class is met) | §4 below |
 | an offline score of saved runs | `autonomous/evaluation/metrics.py` (`compute_episode_metrics`, `compute_gate_summary`) and `autonomous/evaluation/coverage_validation.py` ("Independent coverage and trajectory checks" in `HOW_TO_USE.md`) | §5 below |
@@ -78,6 +144,8 @@ Tests that pin this: `tests/interface/group1/`, `tests/interface/test_runtime_as
 | Paired rasterized / path-traced captures with truth state | `interface/group2/group2_capture.py` (`Group2Capture`), attached by `interface/isaac/isaac_simulation_adapter.py`; storage and retention in `interface/group2/group2_storage.py`; one-shot photos in `interface/group2/manual_capture.py` | Group 2's generation code pinned in `interface/runtime_assets.json` (`group2_factory`: `factory/replicator.py`, `factory/class_labels.py` under the Factory root) and `synthetic_schema_v2.json`; the hash constants `FACTORY_SHA256`, `FACTORY_LABELS_SHA256`, `GROUP2_SCHEMA_SHA256` sit at the top of `group2_capture.py` | run-config `capture` section; capture needs a viewport (WebRTC or `--viz kit`), headless lanes produce no images |
 | U2 handoff package (flight records for Group 2) | `interface/group2/u2_recording.py` (`U2FlightRecorder`), started from the adapter; validators `interface/group2/u2_validation.py` (pins the telemetry schema) and `u2_native_validation.py`; `interface/group2/u2_handoff.py`. Origin: David Trott's provisional package (merge request !1, commit `dc3cf8be`, 2026-09-30: generator, validator, consumer example, synthetic fixtures and 24 tests), integrated by Haibin into `BC_V2`; see `README.md` "Flight delivery packages for Group 2" and `code_explain/COMPLETED_WORK.md` | `truth_state.csv`, `observations.csv`, `commands.csv`, `events.csv`, `contract.json`, `manifest.json` | run-config `u2_handoff` (default off) |
 | Portable Option A / Option B deliveries for Group 2 (export, shipped validator, how-to with both pose conventions) | `interface/group2/delivery_export.py` (`export_delivery`, `portable_paths`), `interface/group2/delivery_validation.py` (`validate_delivery`, copied into every export as `tools/delivery_validation.py`), guide `interface/group2/GROUP2_DELIVERIES.md` |
+| What a delivery or package may not contain | no workstation path anywhere in its text: `delivery_export.portable_paths` reduces a host path to its basename whether it is a whole value, embedded in a string or a key; the live archive's `manifest.json` names the scene contract by digest (`capture_delivery._scene_identity`); the U2 package copies flight records path-portable with `source_sha256` (`u2_recording._portable_copy`) | the receiving validators read whole files (`delivery_validation.py` `portability.no_host_paths`, `u2_native_validation.py`) | none; `HOST_PATH_ROOTS` lists the roots |
+| Finishing a streamed flight | the flight's `status.json` says `completed` before the worker closes the capture archive and the U2 package (minutes for a dense capture: every saved image is hashed); `FlightTasks.control("close_session")` on a running session latches the close and stops the flight cooperatively, cancelling the job only when the worker is idle or starting; `cli_runtime._await_session_close` makes `--wait` return when the worker has left | `interface/flight_session.py` (`SESSION_OPEN`, `read_session`) | `--keep-session` leaves the worker up for another flight |
 | Inbound perception (the empty slot) | `launchers/run_autonomous.py` `--observation-source {truth, group2_rt, group2_pt}`; `interface/group2/group2_adapter.py` (`PerceptionStateEstimate`, `PERCEPTION_STATE_SCHEMA_VERSION`), not wired into the environment; `sbatch/run_batch.sbatch` refuses `group2_*` sources | nothing produces or consumes an estimate yet; Group 2's `observation_contract_v1.json` is pending Group 3 acceptance | to wire: replace the truth `TargetRelativeState` before `build_policy_observation` (`autonomous/environment/definitions.py`) in the adapter, lift the wrapper guard, record `runtime.observation_source` in the manifest, add fake-estimator tests |
 | U3 adapter contract (pinned adapter API, minimal report schema, integration receipt) | `interface/group2/u3_contract.py` (`ADAPTER_API_VERSION`, `REPORT_SCHEMA_VERSION`, `build_report`, `round_trip`); guide `interface/group2/U3_ADAPTER_CONTRACT.md` | `interface/group2/u3_adapter_api.json` (pin), `interface/group2/u3_report_schema.json`; the receipt file from `python -m interface.group2.u3_contract receipt` | bump `ADAPTER_API_VERSION` and add a pin when the adapter surface changes |
 
@@ -87,16 +155,17 @@ Tests: `tests/interface/group2/`, `tests/integration/test_inspection_capture.py`
 
 | Question | Where |
 | --- | --- |
-| What a run can be configured with | `interface/run_config.py`: schema `jwst-run-config-v8`, defaults (`_build_default_config`), ranges, `validate_config`, `apply_to_args` (saved JSON → explicit CLI → `--set FIELD=JSON`), `mission_config` (config → `FreeFlyerConfig`). New knobs go here first. Tests: `tests/interface/test_run_config.py` |
+| What a run can be configured with | `interface/run_config.py`: schema `jwst-run-config-v11`, defaults (`_build_default_config`), ranges, `validate_config`, `apply_to_args` (saved JSON → explicit CLI → `--set FIELD=JSON`), `mission_config` (config → `FreeFlyerConfig`). New knobs go here first. Tests: `tests/interface/test_run_config.py` |
 | The mission parameters | `autonomous/environment/definitions.py`: `FreeFlyerConfig` (41 fields, validated in `__post_init__`), `RewardWeights`, `MissionPhase`, `PHASE_NAMES`, `OBSERVATION_VERSION` (the 18-value state vector, built by `build_policy_observation`), `TargetRelativeState` |
 | One control step | `autonomous/environment/inspection_environment.py` (`InspectionEnvironment`: `reset`, `build_policy_observation`, `get_controller_inputs`, `prepare_action`, `step`, `request_flight_command`, `flight_state`, manual control and recovery methods); the episode loop and operator-command boundaries in `autonomous/environment/flight_loop.py` (`run_inspection`) |
 | Phases, violations, termination codes, zone geometry | `autonomous/environment/task_rules.py` (`MissionEvaluation`, `compute_termination_codes`, `episode_success`, `FLIGHT_COMMAND_PHASES`, `derive_config_from_scene_zones`) |
 | Where to look next, coverage, patrol after 100 % | `autonomous/environment/nbv_planner.py` (`NBVPlanner`); regional survey `autonomous/environment/surface_survey.py` |
+| Batched viewpoint goals (GPU BC batches only) | `autonomous/environment/viewpoint_goals.py` (`ViewpointGoals`: arrival, dwell, timeout, navigation/pointing/target-attitude overrides); `request_viewpoint_goal`, `clear_viewpoint_goal`, `attitude_polar_cap` and the `viewpoint_camera` argument of `InspectionEnvironment` in `inspection_environment.py`; the controller-input keys `region_mode`, `target_attitude_valid`, `target_attitude`; jsonl-only fields `VIEWPOINT_STEP_FIELDS`, `VIEWPOINT_EVENT_FIELDS`, `SUPERSEDED_STEP_FIELDS` in `definitions.py`; torch twins `aim_camera_rotation_batch`, `pole_guided_optical_up` in `surface_survey.py`. Tests: `tests/autonomous/environment/test_viewpoint_goals.py` |
 | Comms delays (D.3): observation and command delays | `FreeFlyerConfig.observation_delay_steps` and `command_delay_steps` (`autonomous/environment/definitions.py`, default 0); the delayed-observation history and the command queue in `autonomous/environment/inspection_environment.py` (`build_policy_observation`, `request_flight_command`, `_deliver_due_commands`, `_apply_flight_command`, `delivered_commands`); launcher flags `--observation-delay-steps`, `--command-delay-steps` (`launchers/run_autonomous.py`), applied in the bridge's `build_environment_config`; recorded in `manifest.json` under `mission`. Tests: `tests/autonomous/environment/test_comms_delay.py`, `tests/interface/isaac/test_isaac_simulation_adapter.py` |
 | Relative motion about the target (E.1) and the drift check (E.3) | `autonomous/environment/relative_dynamics.py` (Clohessy-Wiltshire terms `cw_acceleration`, closed form `cw_closed_form`, `rk4_trajectory`, `compare_trajectories`, `mean_motion_from_period`); mission fields `relative_motion_model` (`none`/`cw`), `cw_mean_motion_radps`, `hill_radial_axis_xyz`, `hill_along_track_axis_xyz` (`definitions.py`); the force `InspectionEnvironment.relative_motion_force` added per physics substep in `interface/isaac/isaac_physx_bridge.py` (`_apply_action`), kept out of thrust, effort and the ledger; launcher flags `--relative-motion`, `--cw-mean-motion-radps` / `--cw-orbit-period-s`, `--hill-radial-axis`, `--hill-along-track-axis`, translated by `interface/run_config.py` (`relative_motion_settings`); the replay `autonomous/evaluation/drift_check.py` and `python -m launchers.run_drift_check --run <flight> --out drift.json`. Tests: `tests/autonomous/environment/test_relative_dynamics.py`, `test_milestone_e.py` |
 | Physics of the vehicle: ideal versus valve model (D.1) | `autonomous/environment/thruster_actuation.py` (28-valve model, minimum impulse, saturation, `command_delay_s`, propellant); `autonomous/environment/flight_math.py`; optional Solar forces `autonomous/environment/orbital_dynamics.py`; the switch is `--published-thrusters` (Group 1 only, `launchers/run_autonomous.py`) → `inspector_mission(..., use_published_thrusters=True)` in the bridge's `build_environment_config`; with valves on, `interface/run_config.py` (`mission_config`) stops the UI force/torque from overriding the envelope and caps speed limits at what the valves can brake from. Tests: `tests/autonomous/environment/test_milestone_d.py` |
-| Controllers (all expose `reset(mask=None)` and `act(**inputs)`) | `autonomous/controllers/scripted_controller.py`, `manual_controller.py`, `bc_controller.py`, `ppo_controller.py`; registry `interface/policy_registry.py`; Isaac factories `interface/isaac/isaac_policy/{isaac_scripted,isaac_bc,isaac_ppo}.py`; Dashboard descriptors `interface/dashboard/dashboard_policy/` |
-| Where Isaac is touched (and nowhere else) | `interface/isaac/isaac_physx_bridge.py` (`build_environment_config`, the Isaac Lab env), `isaac_simulation_adapter.py` (`run_isaac_simulation`, Live session, manual controls, capture, U2), `isaac_scene_loader.py`, `isaac_camera_display.py`, `isaac_contact_monitor.py`, `isaac_flight_controls.py`, `native_flight_runner.py` (learning flights), `runtime_bootstrap.py` |
+| Controllers (all expose `reset(mask=None)` and `act(**inputs)`) | `autonomous/controllers/scripted_controller.py`, `manual_controller.py`, `bc_controller.py`, `ppo_controller.py`; the BC learning teacher `guided_scripted_controller.py` (regional braking shared with the live Segment controller through `segment_scripted_controller.arc_braked_tangent`); registry `interface/policy_registry.py`; Isaac factories `interface/isaac/isaac_policy/{isaac_scripted,isaac_bc,isaac_ppo}.py`; Dashboard descriptors `interface/dashboard/dashboard_policy/` |
+| Where Isaac is touched (and nowhere else) | `interface/isaac/isaac_physx_bridge.py` (`build_environment_config`, the Isaac Lab env), `isaac_simulation_adapter.py` (`run_isaac_simulation`, Live session, manual controls, capture, U2), `isaac_scene_loader.py`, `isaac_camera_display.py`, `isaac_contact_monitor.py`, `isaac_flight_controls.py`, `native_flight_runner.py` (learning flights), `region_flow_driver.py` (region check flows), `runtime_bootstrap.py` |
 | Shared control names, units and grids | `autonomous/environment/parameter_settings.py` (`experiment_mission` applies an experiment plan) |
 
 Extension recipes with anchors: a telemetry column, metric and gate check; a controller; a termination code or phase; flying without Isaac in a test (`tests/autonomous/environment/test_inspection_environment.py` shows how): `code_explain/FUNCTION_GUIDE_AI_read.md` §3.1–3.9 and `README.md` §4.
@@ -119,8 +188,10 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 
 | Question | Where |
 | --- | --- |
-| Behaviour cloning pipeline | `autonomous/behavior_cloning/workflow.py` (`run_workflow`: p1 teacher search → p2 collect → p3 train / AutoML → p4 DAgger → p5 validate); stage modules `p1_automl_search.py`, `p2_collect_demonstrations.py`, `p2_dataset.py`, `p3_automl_search.py`, `p3_train.py`, `p4_dagger.py`, `p5_validate_flight.py`; settings `automl_settings.py`; acceptance limits `flight_evaluation.py`, scenario cases `flight_cases.py` |
-| Dataset and model contracts | `autonomous/behavior_cloning/bc_model.py`: `FEATURE_SCHEMA` (44-value frame: 18 observation, 8 phase one-hot, 12 guidance, 6 previous action) × history, `CHECKPOINT_SCHEMA`, `mission_contract` and `contract_hash` (a checkpoint refuses a mission with a different vehicle, actuation or asset baseline); datasets are NPZ shards plus a manifest (`p2_dataset.py`) |
+| Behaviour cloning pipeline | `autonomous/behavior_cloning/workflow.py` (`run_workflow`: p1 teacher search → p2 collect → p3 train / AutoML → p4 DAgger → p5 validate); stage modules `p1_automl_search.py`, `p2_collect_demonstrations.py`, `p2_dataset.py`, `p3_automl_search.py`, `p3_train.py`, `p4_dagger.py`, `p5_validate_flight.py` (Stage 5 capabilities: `model_capabilities`); post-publication region checks `p5_region_checks.py`; feedback-sensitivity probes and publication gate `feedback_probes.py` (`probe_feedback_sensitivity` called from `p3_train.py`, `require_feedback_gate` from `p3_automl_search.py` and `p4_dagger.py`); expert relabelling (perturbation primitives shared with the probes, memoryless teacher, training-time copies) `expert_relabel.py`; settings `automl_settings.py`; acceptance limits `flight_evaluation.py`, scenario families, cases and schedulers `flight_cases.py`; the operator's lane settings for the coordinator and stage jobs (`JWST_BC_COORDINATOR_PARTITION`, `JWST_BC_STAGE_PARTITION`, `JWST_BC_STAGE_MAX_MINUTES`, `JWST_BC_ADMIN_STAGES` and companions) are read in `launchers/run_gpu_task.py` and described in `HOW_TO_USE.md` "Which Slurm lane the pipeline's jobs use" |
+| Dataset and model contracts | `autonomous/behavior_cloning/bc_model.py`: `INPUT_SCHEMA` (44 stored policy inputs: 18 observation, 8 phase one-hot, 12 guidance, 6 viewpoint guidance), `FEATURE_SCHEMA` (61-value derived state/error frame, `FEATURE_GROUPS`; `FRAME_LAYOUTS` and `frame_layout` serve the 53-value v2 prefix to older checkpoints), `FeatureEncoder`, `mission_from_contract`, `CHECKPOINT_SCHEMA`, `mission_contract` and `contract_hash` (a checkpoint refuses a mission with a different vehicle, actuation or asset baseline); datasets are NPZ shards plus a manifest (`p2_dataset.py`; a per-row `polar_cap` flag; inputs-v1 shards load as Total rows) |
+| BC scenario families, counts and viewpoint goals | `autonomous/behavior_cloning/flight_cases.py` (`SCENARIO_FAMILIES` nominal / maneuvers / viewpoint, `scenario_suite`, `episode_count_plan` with `FAMILY_EPISODE_WEIGHTS`, `ScenarioScheduler`, `BatchScenarioScheduler` resolving the viewpoint goals); defaults `SETTINGS`, `available_scenarios` and `learning_episode_plan` in `interface/learning_requests.py`; the exported table `interface/group1/viewpoint_table.py` (build, read, verify, command line) and `interface/group1/viewpoint_table_jwst.json`; batch wiring `batch_viewpoint_table` in `interface/isaac/isaac_bc_search.py` and the table identity in `interface/isaac/bc_search_runner.py`. Tests: `tests/autonomous/behavior_cloning/test_flight_experiments.py`, `tests/interface/group1/test_viewpoint_table.py`, `tests/interface/isaac/test_bc_viewpoint_batches.py` |
+| BC capabilities, verification status and region checks | Stage 5 verdicts `model_capabilities` (written to the model's training report; `assess_model` qualifies on `nominal` alone) and the verification status `model_command_support` with `REGION_CHECK_PREREQUISITES`, `CAPABILITY_LABELS`, `BC_FAMILIES` and `BC_ALWAYS_UNSUPPORTED` in `autonomous/behavior_cloning/p5_validate_flight.py`; its cache and receipt readers in `interface/learning_results.py` (`maneuver_support`, `model_checks`); the BC launch settings rule `require_bc_flight_settings` in `interface/flight_control.py`; region checks `autonomous/behavior_cloning/p5_region_checks.py` (`REGION_FLOWS`, `RegionFlow`, `assess_region_static`, `assess_region_dynamic`, `judge_flight`, `region_check_workload`), their Live flights `run_live_flights` in `interface/isaac/native_flight_runner.py` and the in-flight flow delivery `interface/isaac/region_flow_driver.py`. Tests: `tests/autonomous/behavior_cloning/test_region_checks.py`, `tests/autonomous/behavior_cloning/test_validate_flight.py`, `tests/interface/isaac/test_region_flow_driver.py`, `tests/interface/test_maneuver_support.py` |
 | Where BC data and models land | per-account output root `/data/scratch/<account>/jwst_output` (`interface/task_storage.py`: `default_output_root`, `learning_root` = `bc/learning`, `model_root` = `bc/model`, `profile_root` = `gpu/profiles`, Group 2 roots under `group2/`); flights of learned policies under `<policy>/flights/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics` |
 | PPO training | `launchers/run_ppo_training.py` (`build_parser`, `main`) → `interface/isaac/isaac_ppo_training.py` (`run_training`: Isaac Lab `RslRlVecEnvWrapper` + RSL-RL `OnPolicyRunner`); recipe defaults and request normalisation `autonomous/ppo/training_config.py` (`DEFAULTS`, `normalize_request`, `build_runner_config`, `check_dependencies`); interruption and exact-checkpoint recovery `autonomous/ppo/recovery.py` |
 | PPO checkpoints and how a flight loads them | a run directory holds `model_<n>.pt`, `params/agent.yaml` and `training_manifest.json`; `autonomous/controllers/ppo_controller.py` (`checkpoint_files`, `PPOFlightController`) loads them; `interface/isaac/isaac_policy/isaac_ppo.py` is the factory; the observation is the 18-value state (`OBSERVATION_VERSION`), no images |
@@ -148,10 +219,12 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 | Question | Where |
 | --- | --- |
 | The shell doors | `sbatch/run_batch.sbatch` (headless flight, env-driven, `umask 077`), `sbatch/run_webrtc.sh` (Live), `sbatch/run_dashboard.sh`, `sbatch/run_gpu.sh` (coordinate / measure / work modes for the managed path); the wrappers forward variables only when set (`[[ -v VAR ]]`), so an unset variable never overwrites a saved JSON |
-| GPU plans and limits | `gpu/gpu_plan.py` (measurement, `select_plan`, `official_plan_comment` calling the site's `jwst-gpu-plan`), `gpu/gpu_limits.py` (account caps), `gpu/slurm_jobs.py` (`SlurmJobs`: submit and observe owned jobs); `launchers/run_gpu_task.py` | 
+| GPU plans and limits | `gpu/gpu_plan.py` (measurement, `select_plan`, `official_plan_comment` calling the site's `jwst-gpu-plan`), `gpu/gpu_limits.py` (account caps; the account's pool grants and lane checks `granted_pool`, `cpu_only_partitions`, `validate_resources`), `gpu/slurm_jobs.py` (`SlurmJobs`: submit and observe owned jobs); `launchers/run_gpu_task.py` | 
 | Unified CLI internals | `interface/cli_runtime.py` (request JSON `{"argv": [...], "config"?: {...}}`, result/history/playback operations, the argument allow-lists), `launchers/run_cli.py` (remote default project) |
 | Output roots and task ids | `interface/task_storage.py`; `HOW_TO_USE.md` "Shared source and personal outputs" (layout: `scripted/<dashboard|cli>/<headless|webrtc>/<task-id>/metrics`, `bc/learning`, `bc/model`, `gpu/profiles`, `group2/`) |
 | Exit codes and the launcher-step fault | the native launcher's gate exit code (`--require-green`) in `launchers/run_autonomous.py`; a Slurm step can end with exit 0 before the flight finishes, so completion is read from `status.json` (`state: completed`) |
+| Slurm behaviour that lost flights (all handled in the tool since 2026-10-19) | a `batch` flight preempted by any account's `interactive` job is requeued and restarts from the top: the generated wrapper clears its run directory first (`qualify/slurm.py` `FLIGHT_WRAPPER`, `SLURM_RESTART_COUNT`, `--open-mode=append`); the Isaac startup abort (launcher exit 134 within a minute, no `status.json`, about one flight in 700) is re-flown once and recorded under `retries` (`slurm.startup_abort`); a submission refused on the QOS cap waits a minute and retries (`Slurm.submit`) |
+| Facts about the scheduler and the CLI | the plan gate exempts `interactive` GPU requests up to 180 minutes (longer ones need a measured plan in `--comment`); the CLI (`run_cli --local`) started inside a non-`cpu` allocation without `gres/shard` refuses to start ("no verified GPU shard budget"): run it from a login shell or unset the `SLURM_*` variables first (`qualify/capture.py` `cli_environment`); a streamed flight and a learning job cannot run on one account at once (`interface/flight_tasks.py`, which looks under the CLI's output root; the capture smoke therefore gives the CLI a root of its own, `capture.cli_environment(output_root=...)`, so a member's training elsewhere does not block level 3); per member 6 GPU slices, 12 running and 24 submitted jobs per QOS, 96 GB across running GPU jobs |
 | Tests | `tests/sbatch/` (runs the real wrappers with stub `salloc`/`srun`/`python` through the `launch` fixture), `tests/gpu/test_gpu_management.py`, `tests/launchers/`, `tests/interface/test_task_storage.py`; `tests/integration/test_package_layout.py` asserts literal wrapper lines, update it with the wrapper |
 
 ## 9. Tests: layout, fixtures, what is faked
@@ -159,8 +232,9 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 - Run from the package root: `python -m pytest -q -p no:cacheprovider` (1,799 tests on the baseline, about 2.5 minutes on the workstation CPU lane). No test starts Isaac Sim, Slurm, `nvidia-smi` or the site plan tools; all are faked. About 35 files import `torch`; some need `pxr` and skip without it.
 - Layout mirrors the package: `tests/autonomous/{environment,controllers,evaluation,behavior_cloning,ppo}/`, `tests/interface/{dashboard,group1,group2,isaac}/` plus flat interface tests, `tests/launchers/`, `tests/gpu/`, `tests/sbatch/`, `tests/integration/` (CPU end-to-end flights through the real recorder), `tests/docs/` (this index), `tests/qualify/` (the qualification tool against a fake scheduler), `tests/native_c5/` (GPU safety cases run by hand, see its README, not pytest).
 - Fixtures: `tests/conftest.py` (`manager`: fake Slurm transport; `launch`: runs the real shell wrappers with stub binaries that log through `G3_FAKE_BIN` and `G3_*_LOG`), `tests/helpers.py` (`row`, `state`, `recorder`, `checkpoint_bundle`, `native_environment_config_builder`).
-- Adding a test: put it next to the module's tests, use the helpers, and keep it independent of the network and `/data` so it runs anywhere; tests hard-code the 44-value BC frame and the schema version strings on purpose, so a schema change must update them in the same merge request.
+- Adding a test: put it next to the module's tests, use the helpers, and keep it independent of the network and `/data` so it runs anywhere; tests hard-code the 44-input/61-value BC frame (and the 53-value v2 prefix, pinned by golden frames in `tests/autonomous/behavior_cloning/data_bc_v3`) and the schema version strings on purpose, so a schema change must update them in the same merge request.
 - The harness has its own suite: `autonomous/src/r2p_harness/tests/` (skips without real probe artefacts under `R2P_TEST_PROBE_ROOT`).
+- The camera navigation demo's tests are scripts, not pytest modules: `autonomous/src/camera_nav/tests/`, run inside the Isaac container by `autonomous/sbatch/camera_nav/jobs/tests.sbatch`.
 
 ## 10. Assets, pins and physics model files
 
@@ -177,11 +251,14 @@ Extension recipes with anchors: a telemetry column, metric and gate check; a con
 
 - Team record: `/data/groups/autonomous/decisions.md` (date first, authority last). Evidence folders: `/data/groups/autonomous/runs/<name>/` with `runs/<scene>-<seed>/{gate.json,episodes.csv,manifest.json,status.json}`, `lane_logs/`, summaries and a README.
 - The baseline pointer the tool compares against: `qualify/baseline.json` (tag, `main` commit, evidence folder, per-run SHA-256 of `telemetry.csv` and `episodes.csv`); the convention is to replace it through a merge request.
-- Current baseline and its evidence: tag `baseline-2026-10-06`; `g3-02_integrate_29caacd/` (qualification of the merged head), `g3-02_gate95_30019d1/` (100 seeds, both scenes), `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
+- Current baseline and its evidence: tag `baseline-2026-10-20` on `8f0e083`, `/data/groups/autonomous/runs/qualify/8f0e083/` (200 flights, both scenes, byte-identical to the 2026-10-16 set; decided 2026-10-21). Earlier: `baseline-2026-10-16` on `3ad89ae` with `runs/qualify/3ad89ae/`; `baseline-2026-10-06` on `9f2cc35` with `g3-02_gate95_main_9f2cc35/`; `g3-02_integrate_29caacd/`, `g3-02_gate95_30019d1/`, `g3-02_signoff_bcv2_30019d1/`, `g3-02_gate_2026-09-30/` (the previous vehicle and scene).
+- Published qualification layout: `/data/groups/autonomous/runs/qualify/<head>/` for a qualification, `<head>_campaign-<name>/` for a campaign, `<head>_u2-export-<scene>/` for a trajectory export (each with `latest.json`, `summary.md` and the small files of every run; `runs/smoke-capture/capture.json` for the capture smoke). Ready-made trajectory datasets for Group 2: `/data/groups/autonomous/runs/datasets/flight_trajectories_<scene>/v1/` with a README.
 - First regression check between two heads: `cmp` of `telemetry.csv` and `episodes.csv` for the same seed; they are byte-identical when the flight code is unchanged. Second: `manifest.json` `source_sha256` tables and `mission` fields.
 - Weekly reports and the issue board live on Gwen's GitLab project; the task glossary with owners is in `AGENTS.md` §7.
 
 ## 12. Historical pending-branch snapshot (2026-10-06)
+
+Closed on 2026-10-19: every branch below is merged or superseded; the list stays as history. Still open from the follow-ups: the browser level, the BC playback smoke and the nightly run.
 
 This list records the October 6 state. Current qualification commands are in section 1 and `qualify/README.md`;
 the retired two-region smoke below has been replaced by optional component inspection and its separate regional gate.
@@ -212,20 +289,25 @@ This file and `AGENTS.md` describe how the code base is laid out today; they are
   `autonomous/environment/surface_visibility_gpu.py`.
 - Per-row deadline API: `InspectionEnvironment.set_episode_step_limit`; completed body retirement/holding:
   `IsaacInspectionEnv.retire_flight_rows` / `hold_retired_flight_rows` in `interface/isaac/isaac_physx_bridge.py`.
-- Device feature/history, recovery events and DAgger teacher labels: `autonomous/behavior_cloning/batch_hooks.py`.
+- Device-side policy inputs, recovery events and DAgger teacher labels: `autonomous/behavior_cloning/batch_hooks.py`.
+- Learning teacher of batch flights, DAgger labels and relabelling: `autonomous/controllers/guided_scripted_controller.py`.
+- Exported viewpoint goals: `interface/group1/viewpoint_table.py` → `batch_viewpoint_table` in
+  `interface/isaac/isaac_bc_search.py` → `BatchScenarioScheduler` in `flight_cases.py` →
+  `autonomous/environment/viewpoint_goals.py`; process flights refuse viewpoint cases.
 - Stable cases, stage receipts, source/runtime identity and writer locks: `workflow_checkpoint.py` in the same folder.
 - Initialization provenance, epoch generations, optimizer/RNG recovery and worker signal lifetime:
   `training_checkpoint.py`; fixed CPU normalization and injected-budget data placement: `training_data.py`.
 - Continuation compatibility and hash preflight: `p3_train.validate_continuation`, called by
   `interface/learning_requests.py` before a new continuation is submitted.
 - Stage selection: `launchers/run_bc_workflow.py`; new BC tasks use GPU batching for all flight stages.
-  `purpose=cpu_compatibility` evaluates one frozen model in a separate process task; purpose/backend
+  The model checks (`MODEL_CHECK_PURPOSES` in `autonomous/behavior_cloning/workflow.py`: `cpu_compatibility`,
+  `region_static`, `region_dynamic`) evaluate one frozen model in a separate process task; purpose/backend
   identities prevent cross-task/cache reuse and keep CPU reports separate from GPU qualification.
 - Recovery entry: `LearningTasks.recovery()` / `resume()` in `interface/learning_tasks.py`; CLI and Dashboard
   share eligibility and explicit verification. `learning_results.recovery_summary()` reads saved progress;
   checkpoint owners validate generations/stage receipts rather than duplicating persistence rules.
 - Dashboard API: `/api/learning/recovery` verifies a selected history task; `/api/learning/compatibility`
-  submits a validate-only CPU check. `task_storage.record_model_validation()` separates purpose/backend records.
+  submits a validate-only CPU check and `/api/learning/region-check` a region check. `task_storage.record_model_validation()` separates purpose/backend records.
 - Scalar defaults remain available. Ordinary flights and PPO do not automatically switch backend.
 
 ## Coverage views and scoped gate results
@@ -258,6 +340,14 @@ Hover, including after Abort/Return. `RegionalEpisodeMetrics` owns fresh-visit e
 regional gate, including declared `completion_view_rule`/`completion_view` facts; common/Total formulas
 stay in `metrics.py`. Local checks do not establish all-region 95% capability.
 See [controls, outputs and limitations](../SEGMENT_NBV.md).
+
+Measured at the gate's scale since 2026-10-19: `python -m launchers.run_qualify --campaign segment-all` and
+`--campaign segment-<family>` fly the gate's 100 seeds with one family (or all eight) selected, continuous, and report the
+regional metrics (visits requested and completed, visit coverage, per-family sample coverage, pointing) against the
+reference runs; evidence under `/data/groups/autonomous/runs/qualify/<head>_campaign-segment-<name>/`. The results
+recorded so far (zero safety events, every abort complete, a single family completing on nominal flights, the eight-family
+tour reaching about two families in the episode budget) are in those folders; `SEGMENT_NBV.md` "Measured at the gate's
+scale" summarises them.
 
 For regional nearby-view behavior, start with `segment_nbv_planner._nearby_candidates`, `_choose_goal`
 and `_best_goal`. Candidate origins follow the existing safe shell; normals only constrain optical

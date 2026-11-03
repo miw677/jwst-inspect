@@ -26,7 +26,7 @@ CPU_JOB_RECORD = "job_11207_accounting.txt"
 CPU_JOB_SACCT_READS = "cpu_sacct_read.log"
 # the knobs a plan resolves that are kept so the attempt is planned on the base under test with its interpreter; every other plan knob is cleared to its default
 KEPT_KNOBS = ("R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", *base.BASE_READ_ENV)
-PLAN_INPUT_LINES = 5
+PLAN_INPUT_LINES = 7
 SELECT_LINES = 3
 ALLOCATION_LINES = 5
 EXIT_USAGE = 64
@@ -108,6 +108,10 @@ def test_job_script_parses_and_reads_no_base_root_of_its_own():
     assert "arms.expected_frame_pairs(plan)" in script and "archived_steps" not in script
     assert 'allocation_gres "${SLURM_JOB_ID}"' in script and 'sacct -j "${job_id}" -X -n -P -o AllocTRES' in script
     assert '--identity "shards=${alloc_shards}"' in script and '"shards=${SLURM_SHARDS_ON_NODE' not in script
+    # the sizing record's worker count comes from plan.json through plan_inputs, never from the job environment, sourced from a measured ladder or recorded as unmeasured, never as a protocol value, and every heartbeat carries the volatile ECC counts
+    assert 'workers=${planned_workers}:prior_probe:${R2P_WORKERS_LADDER_RECORD}' in script and 'workers=${planned_workers}:derived:' in script and "unmeasured" in script
+    assert 'workers=${planned_workers}:protocol:' not in script and "workers=${R2P_ARM_WORKERS" not in script
+    assert 'echo "E $(nvidia-smi --query-gpu=ecc.errors.corrected.volatile.total,ecc.errors.uncorrected.volatile.total --format=csv,noheader)"' in script
     # the GitTemu gate refuses private path literals, and the project prose rules refuse tabs and em dashes
     assert not any(prefix in script for prefix in PRIVATE_PREFIXES)
     assert "\t" not in script and "\u2014" not in script
@@ -222,17 +226,23 @@ def test_scontrol_fallback_reads_the_controller_alloc_tres_of_a_real_job():
 
 
 def test_plan_inputs_reads_a_planned_attempt_as_the_harness_does(planned_attempt):
-    # the job's plan helper, run by the Isaac Lab interpreter the job uses, returns the frame count of arms.expected_frame_pairs, the render settings and the planned base root
+    # the job's plan helper, run by the Isaac Lab interpreter the job uses, returns the frame count of arms.expected_frame_pairs, the render settings, the planned base root and the launch mode and worker count the plan sealed, whatever the job environment defaults to, and refuses a job environment that sets another sealed value
     root, plan = planned_attempt
     expected_frames = arms.expected_frame_pairs(plan)
     block = plan["base"]
-    result = _bash("plan_inputs", base.interpreter().as_posix(), SRC.as_posix(), (root / cli.PLAN_FILE).as_posix())
+    env = {name: value for name, value in os.environ.items() if name not in arms.ARGV_KNOBS}
+    result = _bash("plan_inputs", base.interpreter().as_posix(), SRC.as_posix(), (root / cli.PLAN_FILE).as_posix(), env=env)
     assert result.returncode == 0, result.stderr[-3000:]
     lines = result.stdout.splitlines()
     assert len(lines) == PLAN_INPUT_LINES, result.stdout
     settings = plan["settings"]
-    assert lines == [str(expected_frames), f"{settings['resolution_w']}x{settings['resolution_h']}", str(settings["pt_spp"]), block["root"], block["root_source"]]
-    assert expected_frames > 0
+    snapshot = plan["knob_snapshot"]
+    assert lines == [str(expected_frames), f"{settings['resolution_w']}x{settings['resolution_h']}", str(settings["pt_spp"]), block["root"], block["root_source"], snapshot["R2P_LAUNCH_MODE"], str(snapshot[arms.ARM_WORKERS_KNOB])]
+    assert expected_frames > 0 and "r2p_pairs planned knobs" in result.stderr
+    other = "livestream" if snapshot["R2P_LAUNCH_MODE"] != "livestream" else "viz_kit"
+    refused = _bash("plan_inputs", base.interpreter().as_posix(), SRC.as_posix(), (root / cli.PLAN_FILE).as_posix(), env={**env, "R2P_LAUNCH_MODE": other})
+    assert refused.returncode == EXIT_REFUSED and refused.stdout == ""
+    assert f"R2P_LAUNCH_MODE: the environment sets {other!r} but plan.json sealed {snapshot['R2P_LAUNCH_MODE']!r}" in refused.stderr and "Traceback" not in refused.stderr
     # the helper's own evidence line goes to the job log on stderr, never among the values the script reads back
     assert f"frame_pairs={expected_frames}" in result.stderr and "expected_frame_pairs" not in result.stdout
 

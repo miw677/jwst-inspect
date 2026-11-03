@@ -1,19 +1,105 @@
-"""Read saved BC artifacts and recorded progress for shared Dashboard and CLI presentation."""
+"""Read saved BC artifacts and recorded progress for shared Dashboard and CLI presentation.
+
+It also caches each saved model's command verification status by its records' file state for the Live and model
+views; p5_validate_flight.model_command_support derives it.
+"""
 from __future__ import annotations
 
+import csv
+import json
 import math
 import os
+import re
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 
 from autonomous.behavior_cloning.automl_settings import TRAINING_PARAMETERS
-from autonomous.behavior_cloning.flight_cases import episode_count_plan
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits, candidate_rank
 from autonomous.behavior_cloning.p2_collect_demonstrations import COLLECTION_FAMILIES
-from autonomous.behavior_cloning.p5_validate_flight import maneuver_outcomes
+from autonomous.behavior_cloning.p5_region_checks import REGION_CHECK_RECEIPTS
+from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS, maneuver_outcomes, model_command_support
 from autonomous.behavior_cloning.workflow import FINISHED, verify_reference
 from autonomous.behavior_cloning.workflow_checkpoint import case_identifier
+from autonomous.environment.definitions import (
+    MANEUVER_EVENT_FIELDS, SUPERSEDED_STEP_FIELDS, VIEWPOINT_EVENT_FIELDS,
+)
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
 from autonomous.evaluation.artifact_io import read_json
+from interface.learning_requests import learning_episode_plan
+
+
+# ---- Display contracts -------------------------------------------------------------------------
+
+# Stage 5 traces: teacher and BC only. original_bc is still flown and recorded, but no view reads it.
+# v2 adds viewpoint-goal curves and event marks from telemetry.jsonl for viewpoint and maneuvers cases only.
+TRACE_SCHEMA = "jwst-bc-validation-traces-v2"
+TRACE_POLICIES = ("teacher", "bc")
+TRACE_COLUMNS = ("unique_coverage_fraction", "standoff_error_m", "speed_mps", "camera_pointing_error_deg")
+DIFFERENCE_COLUMNS = TRACE_COLUMNS[1:]
+VIEWPOINT_TRACE_FIELDS = ("viewpoint_arc_m", "viewpoint_attitude_error_deg")    # telemetry.jsonl only
+TRACE_EVENT_FIELDS = (*MANEUVER_EVENT_FIELDS, *VIEWPOINT_EVENT_FIELDS, SUPERSEDED_STEP_FIELDS[0])
+EVENT_TRACE_FAMILIES = ("maneuvers", "viewpoint")   # case families whose traces read the jsonl stream
+TRACE_POINTS = 400        # samples per episode, the same bound as the stored first-episode curves
+TRACE_CACHE_FILES = 8     # parsed telemetry files kept in memory: four comparisons of teacher and BC
+
+MODEL_CHECK_ROWS = 64                          # receipt rows shown per model check; the task keeps the rest
+STEP_PATTERN = re.compile(r'"step": (-?[0-9]+)')     # json.dumps spelling of a row's own control step
+EVENT_MARK = '_event": true'                         # some event field is true; the row is then decoded
+
+# Dashboard overview (overview_view): the fields bc_workbench.js reads from each heavy recorded object, because the
+# workbench reloads GET /api/learning every 4 s. A spec is True (keep whole), a tuple (keep these keys), a dict
+# (project each key by its spec), [spec] (project every item) or a callable (compute a compact value).
+TIME_ROW_VIEW = ("scenario", "family", "metric", "seed", "baseline_seconds", "candidate_seconds", "ratio",
+                 "skipped", "quality_pass", "coverage", "schedule_complete")   # time tables, ratios and gap charts
+RESULT_VIEW = dict.fromkeys(("feasible", "evaluation_value", "objective", "worst_reward", "policy_reward",
+                             "family_scores", "category_ratios", "constraints", "attitude_lever_arm_m"), True) | {
+    "time_comparison": [TIME_ROW_VIEW],
+    "impulse_comparison": [("family", "seed", "baseline_completion_seconds", "candidate_completion_seconds",
+                            "baseline_impulse_ns", "candidate_impulse_ns", "ratio")]}     # Stage 1 score cards
+SEARCH_SUMMARY_VIEW = dict.fromkeys(("error", "path", "rows", "status", "scene", "scenarios", "best_trial"), True) | {
+    "search_result": RESULT_VIEW, "validation": {"candidate": RESULT_VIEW, "baseline": ("objective",)}}
+TEACHER_SUMMARY_VIEW = dict.fromkeys(("error", "plans_error", "path", "rows", "status", "scene", "scenarios",
+                                      "collection_plan", "dagger_plan", "assessment_plan"), True) | {
+    "validation": {"candidate": ("evaluation_value", "objective", "episode_count")}}    # teacher card, plans
+EPISODE_VIEW = dict.fromkeys(("scenario", "seed", "feasible", "constraints", "translation_impulse_ns",
+                              "qualification_coverage"), True) | {      # Stage 5 tiles, flight checks, DAgger effect
+    "timings": ("coverage_seconds",), "task_completion": ("translation_impulse_ns",),
+    "peak_limit_fractions": ("speed", "angular_rate"), "hover_segments": [("interrupted", "settle_s", "stable_s")],
+    "summary": ("safety", "unique_coverage_fraction", "standoff_mae_m", "p95_pointing_error_deg",
+                "abort_response_time_s"),
+    "maneuver_outcomes": {group: ("status", "interrupted")
+                          for group in ("hover_continue", "abort_return", "viewpoint")}}
+SELECTION_VIEW = {"selected": True, "candidates": [{"index": True, "qualified": True, "objective": True,
+                                                    "flight_comparison": ("evaluation_value",)}]}   # candidate ranking
+COMPARISON_VIEW = dict.fromkeys(("qualified", "capabilities", "limits", "model", "episode_budget",
+                                 "flight_backend"), True) | {
+    "scenarios": [{"name": True, "seed": True, "coverage_required": True, "commands": [("command",)]}],
+    "reports": {policy: {"episodes": [EPISODE_VIEW]} for policy in ("teacher", "bc", "original_bc")},
+    "flight_comparison": {"time_comparison": [TIME_ROW_VIEW]},
+    "dagger_comparison": {side: {"time_comparison": [TIME_ROW_VIEW]} for side in ("before", "after")},
+    "curves": {policy: [("step", *DIFFERENCE_COLUMNS)] for policy in TRACE_POLICIES},   # charts without traces
+    "candidate_selection": SELECTION_VIEW}
+DAGGER_ROUND_VIEW = dict.fromkeys(("round", "new_samples", "training_samples", "validation_mse"), True) | {
+    # The rounds table shows "qualified / flights" of each round's BC rollout, not its episodes.
+    "rollout": lambda rollout: {"episode_count": len(rollout.get("episodes") or []),
+                                "qualified": sum(bool(episode.get("feasible"))
+                                                 for episode in rollout.get("episodes") or [])}}
+TASK_VIEWS = {
+    "optimize_progress": {"settings": ("budget",), "importance": True,
+                          "trials": [{"index": True, "result": ("feasible", "evaluation_value", "objective",
+                                                                "family_scores", "policy_reward")}]},
+    "optimization_summary": SEARCH_SUMMARY_VIEW,
+    "collect_progress": {"episodes": [dict.fromkeys(("episode", "scenario_family", "scenario_variant", "samples",
+                                                     "qualified", "completed", "rejection_reasons"), True)
+                                      | {"recovery_perturbation": ("enabled", "burst_count", "perturbed_steps")}]},
+    "collection_teacher_summary": TEACHER_SUMMARY_VIEW,
+    "dagger_progress": dict.fromkeys(("state", "round", "rounds", "phase", "error", "model"), True)
+                       | {"round_results": [DAGGER_ROUND_VIEW]},
+    "dagger_result": {"model": True, "rounds": [DAGGER_ROUND_VIEW]},
+    "validate_progress": COMPARISON_VIEW, "selection_progress": SELECTION_VIEW,
+    "development_comparisons": [{"index": True, "comparison": COMPARISON_VIEW}],
+}
 
 
 def read_learning_results(item):
@@ -49,6 +135,9 @@ def read_learning_results(item):
             comparison_maneuver_outcomes(comparison)
             item["development_comparisons"].append({"index": candidate["index"], "comparison": comparison})
     comparison_maneuver_outcomes(item["validate_progress"])
+    if item.get("purpose") in REGION_CHECKS:
+        # A region check task records its receipt instead of a Stage 5 comparison.
+        item["region_check"] = read_json(folder / "validate" / REGION_CHECK_RECEIPTS[item["purpose"]])
     item["collection_progress"] = read_json(folder / "collect/collection_progress.json")
     collection = item["collection_progress"]
     if collection and collection.get("state") == "running" and collection.get("active_batch"):
@@ -155,6 +244,59 @@ def optimization_summary(directory, *, teacher=False):
             "collection_families": [name for name in COLLECTION_FAMILIES if name in tested & validated]}
 
 
+def overview_view(overview):
+    """Trim LearningTasks.overview to what the workbench reads; every kept value is the recorded one.
+
+    Lifecycle fields stay. Per task (TASK_VIEWS): Stage 1 keeps each parameter set's index and ranking values,
+    the budget and importance; a dataset keeps the per-episode counts and the latest-episode text; DAgger keeps
+    its round state, refined model and per round the samples, validation error and BC flight counts (result
+    rounds only when progress has none); each comparison keeps its verdict, scope, flight-check, maneuver,
+    DAgger-effect and Live-reference fields, the curves drawn without traces and the candidate ranking; search and
+    teacher summaries keep their parameter cards and teacher plans. LearningTasks.get, the CLI status and recovery
+    checks keep the full records.
+    """
+    tasks = []
+    for task in overview["tasks"]:
+        view = {**task, **{key: _view(task[key], spec) for key, spec in TASK_VIEWS.items() if key in task}}
+        if (task.get("dagger_progress") or {}).get("round_results") is not None and view.get("dagger_result"):
+            view["dagger_result"].pop("rounds", None)          # the page reads the progress rounds first
+        tasks.append(view)
+    teachers = {path: _view(summary, TEACHER_SUMMARY_VIEW) for path, summary in overview["teacher_summaries"].items()}
+    return {**overview, "tasks": tasks, "teacher_summaries": teachers}
+
+
+def _view(value, spec):
+    """Project one recorded value by an overview spec; absent keys stay absent and other shapes pass unchanged."""
+    if spec is True or value is None:
+        return value
+    if callable(spec):
+        return spec(value)
+    if isinstance(spec, list):
+        return [_view(item, spec[0]) for item in value] if isinstance(value, list) else value
+    if not isinstance(value, dict):
+        return value
+    rules = dict.fromkeys(spec, True) if isinstance(spec, tuple) else spec
+    return {key: _view(value[key], rule) for key, rule in rules.items() if key in value}
+
+
+def feedback_gate_summary(result):
+    """Reduce a stored feedback-sensitivity result to the status and failures the Dashboard and CLI show."""
+    if not isinstance(result, dict):
+        return None
+    return {"status": result.get("status"), "failed": result.get("status") == "failed",
+            "failures": list(result.get("failures", [])),
+            "skipped_probes": list(result.get("skipped_probes", []))}
+
+
+def relabelled_rows(report):
+    """Count the expert-relabelled copies a training report learned from, per split; None for older reports."""
+    splits = report.get("splits") if isinstance(report, dict) else None
+    if not isinstance(splits, dict):
+        return None
+    counts = {name: splits.get(name, {}).get("relabelled", {}).get("kept") for name in ("train", "validation")}
+    return counts if all(isinstance(value, int) for value in counts.values()) else None
+
+
 def training_summary(directory, *, selection=None, comparison=None):
     """Present recorded model choices and search ranges, distinguishing action-error and flight selection."""
     directory = Path(directory)
@@ -163,11 +305,15 @@ def training_summary(directory, *, selection=None, comparison=None):
     if not search and not report:
         return None
     space = search.get("settings", {}).get("space") or report.get("training_search_space", {})
-    completed = [trial for trial in search.get("trials", []) if trial.get("state") == "completed"
-                 and type(trial.get("validation_mse")) in (int, float)
-                 and math.isfinite(trial["validation_mse"])]
-    selected = min(completed, key=lambda trial: trial["validation_mse"], default=None)
+    # The search receipt owns candidate selection; a trial that failed the feedback gate is never published.
+    eligible = [trial for trial in search.get("trials", []) if trial.get("state") == "completed"
+                and trial.get("feedback_gate") != "failed"
+                and type(trial.get("validation_mse")) in (int, float) and math.isfinite(trial["validation_mse"])]
+    selected = (next((trial for trial in eligible if trial["index"] == search["selected"]), None)
+                if search.get("selected") is not None
+                else min(eligible, key=lambda trial: trial["validation_mse"], default=None))
     status = ("training_selected" if search.get("state") == "completed" else
+              "training_gate_failed" if search.get("state") == "failed" else
               "best_observed" if selected else "training_pending") if search else "saved_model"
     if selection:
         if selection.get("selected") is not None:
@@ -192,7 +338,7 @@ def training_summary(directory, *, selection=None, comparison=None):
         if type(report.get("training_final_qualified")) is bool:
             status = "flight_validated" if report["training_final_qualified"] else "final_validation_failed"
     sizes = report.get("hidden_sizes", [])
-    parameters = {key: report.get(key) for key in ("learning_rate", "batch_size", "history_steps", "weight_decay")}
+    parameters = {key: report.get(key) for key in ("learning_rate", "batch_size", "weight_decay")}
     parameters.update(hidden_width=sizes[0] if sizes and len(set(sizes)) == 1 else None,
                       hidden_layers=len(sizes) if sizes else None)
     parameters.update((selected or {}).get("parameters", {}))
@@ -207,8 +353,71 @@ def training_summary(directory, *, selection=None, comparison=None):
             "trial": (selected or {}).get("index", report.get("training_trial")),
             "validation_mse": (selected or {}).get("validation_mse", report.get("best_validation_mse")),
             "best_epoch": (selected or {}).get("best_epoch") or report.get("best_epoch"),
+            "validation_recorded_mse": report.get("best_validation_recorded_mse"),
+            "relabelled_rows": relabelled_rows(report),
+            "feedback_gate": feedback_gate_summary(report.get("feedback_sensitivity")),
             "continuation_parent": report.get("continuation_parent"),
-            "lineage": read_json(directory / "learning_context.json", {})}
+            "lineage": read_json(directory / "learning_context.json", {}),
+            "maneuver_support": maneuver_support(directory), "model_checks": model_checks(directory)}
+
+
+def maneuver_support(directory):
+    """A saved BC model's command verification status (model_command_support), cached per file state; display only."""
+    directory = Path(directory)
+    stamps = tuple(_file_stamp(directory / name) for name in ("training_report.json", "model_info.json"))
+    return deepcopy(_maneuver_support(str(directory), stamps))
+
+
+def flight_maneuver_support(config):
+    """Verification status of the BC model a flight runs; None for Scripted (including teachers) and PPO flights."""
+    if not isinstance(config, dict) or config.get("controller") != "bc" or not config.get("checkpoint"):
+        return None
+    return maneuver_support(_model_directory(config["checkpoint"]))
+
+
+def model_checks(directory):
+    """Recorded post-publication region checks of a model: status, backend and the receipt's bounded rows."""
+    info = read_json(Path(directory) / "model_info.json", {})
+    validations = info.get("validations") if isinstance(info, dict) else None
+    checks = {}
+    for name in REGION_CHECKS:
+        receipts = validations.get(name) if isinstance(validations, dict) else None
+        if not isinstance(receipts, dict) or not receipts:
+            continue
+        backend = "process" if "process" in receipts else next(iter(receipts))
+        saved = receipts[backend] if isinstance(receipts[backend], dict) else {}
+        check = {"status": saved.get("status"), "backend": backend, "comparison": saved.get("comparison"),
+                 "validated_at": saved.get("validated_at"), "receipt": None}
+        try:
+            receipt = read_json(Path(saved["comparison"]), {}) if saved.get("comparison") else {}
+        except (OSError, ValueError) as exc:
+            check["error"] = f"The {name} receipt could not be read ({exc})"
+        else:
+            check["receipt"] = {key: value[:MODEL_CHECK_ROWS] if isinstance(value, list) else value
+                                for key, value in receipt.items()} if isinstance(receipt, dict) else None
+        checks[name] = check
+    return checks
+
+
+def _model_directory(checkpoint):
+    """A checkpoint's model directory; os.path.isdir is False on any OSError, so an unreadable path reads its parent."""
+    checkpoint = Path(checkpoint).expanduser()
+    return checkpoint if os.path.isdir(checkpoint) else checkpoint.parent
+
+
+def _file_stamp(path):
+    """Size and modification time key the support cache; None for a missing or unreadable file."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime_ns
+
+
+@lru_cache(maxsize=64)
+def _maneuver_support(directory, _stamps):
+    """model_command_support once per state of the two records; the stamps only key the cache."""
+    return model_command_support(directory)
 
 
 def recovery_summary(item, *, verify=False):
@@ -305,7 +514,7 @@ def artifact_episode_plans(directory):
     teacher = verify_reference(reference)
     scenarios = read_json(teacher / "settings.json")["scenarios"]
     names = sorted({case["name"].rsplit("_", 1)[0] for case in scenarios})
-    return {**{stage: {**episode_count_plan(names, stage), "teacher_path": str(teacher)}
+    return {**{stage: {**learning_episode_plan(names, stage), "teacher_path": str(teacher)}
                for stage in ("collect", "dagger", "validate")}, "teacher_path": str(teacher)}
 
 
@@ -319,6 +528,213 @@ def comparison_maneuver_outcomes(comparison):
         for episode in report.get("episodes", []):
             case = scenarios.get((episode.get("scenario"), episode.get("seed")))
             episode["maneuver_outcomes"] = maneuver_outcomes(episode, case, limits)
+
+
+def validation_batch(value):
+    """Name one recorded stage 5 comparison: the final assessment or a development candidate index."""
+    if value == "final":
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,4}", value):
+        return int(value)
+    raise ValueError("Validation batch must be final or a development candidate index")
+
+
+def validation_traces(folder, batch="final"):
+    """Sample teacher and BC telemetry for every paired seed of one recorded comparison; never writes files."""
+    batch = validation_batch(batch)
+    root = (Path(folder) / "validate").resolve()
+    path = (root / "comparison.json" if batch == "final"
+            else root / f"candidate_{batch:04d}" / "flight" / "comparison.json").resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Validation comparison escapes its task")
+    comparison = read_json(path)
+    if comparison is None:
+        raise FileNotFoundError("No recorded stage 5 comparison for this batch")
+    result = {"schema": TRACE_SCHEMA, "batch": batch, "available": False}
+    recorded = comparison.get("flight_directories") or {}
+    if set(recorded) - {"teacher", "bc", "original_bc"}:
+        raise ValueError("Unknown validation policy directory")
+    if not set(TRACE_POLICIES) <= set(recorded):
+        return {**result, "reason": "This comparison predates recorded flight directories"}
+    cases = comparison.get("scenarios") or []
+    seeds = [case["seed"] for case in cases]
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ValueError("Comparison cases are missing or repeat a seed")
+    longest = max([episode.get("steps") or 0 for policy in TRACE_POLICIES
+                   for episode in comparison.get("reports", {}).get(policy, {}).get("episodes", [])]
+                  + [comparison.get("episode_budget", {}).get("steps") or 1])
+    points = max(100, min(TRACE_POINTS, 6400 // len(seeds)))      # also bounds 100-seed comparisons
+    stride = max(1, math.ceil(longest / points))
+    # Only viewpoint and maneuvers cases read telemetry.jsonl; older families keep the CSV-only v1 content.
+    marked = [index for index, case in enumerate(cases) if case["name"].rsplit("_", 1)[0] in EVENT_TRACE_FAMILIES]
+    policies = {}
+    for policy in TRACE_POLICIES:
+        metrics = Path(recorded[policy]) / "metrics"
+        telemetry, stream = (metrics / "telemetry.csv").resolve(), (metrics / "telemetry.jsonl").resolve()
+        if not telemetry.is_relative_to(root) or not stream.is_relative_to(root):
+            raise ValueError("Validation telemetry escapes its task")
+        if not telemetry.is_file():
+            return {**result, "reason": f"Recorded {policy} telemetry is missing"}
+        stat = telemetry.stat()
+        sampled = _telemetry_samples(str(telemetry), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stride)
+        if sampled["missing"]:
+            return {**result, "reason": "Recorded telemetry lacks " + ", ".join(sampled["missing"])}
+        by_seed = {episode["seed"]: episode for episode in sampled["episodes"]}
+        if len(by_seed) != len(sampled["episodes"]) or set(by_seed) != set(seeds):
+            raise ValueError(f"Recorded {policy} telemetry seeds differ from the comparison cases")
+        episodes = [{"scenario": case["name"], **{key: list(value) if isinstance(value, tuple) else value
+                                                  for key, value in by_seed[case["seed"]].items()
+                                                  if key != "episode_id"}} for case in cases]
+        if marked:
+            offsets = read_json(metrics / "status.json", {}).get("episode_offsets") or {}
+            missing = _attach_jsonl_samples(stream, offsets, [(episodes[index], by_seed[cases[index]["seed"]]
+                                                               ["episode_id"]) for index in marked], stride)
+            if missing:
+                return {**result, "reason": f"Recorded {policy} {missing}"}
+        policies[policy] = {"dt_s": sampled["dt_s"], "episodes": episodes}
+    return {**result, "available": True, "stride_steps": stride, "seeds": seeds, "policies": policies,
+            "bc_minus_teacher": [_paired_differences(teacher, bc) for teacher, bc in
+                                 zip(policies["teacher"]["episodes"], policies["bc"]["episodes"])]}
+
+
+@lru_cache(maxsize=TRACE_CACHE_FILES)
+def _telemetry_samples(path, _size, _modified_ns, _changed_ns, stride):
+    """Read one recorded telemetry CSV once per file state; the stat values only key the cache."""
+    required = ("episode_id", "seed", "step", "dt_s", *TRACE_COLUMNS, "translation_effort_ns")
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.reader(handle)
+        header = next(reader, [])
+        missing = tuple(name for name in required if name not in header)
+        if missing:
+            return {"missing": missing, "dt_s": None, "episodes": ()}
+        column = {name: header.index(name) for name in required}
+        episodes, current, seen, dt_s = [], None, set(), None
+        for row in reader:
+            episode_id, seed, step = (int(row[column["episode_id"]]), int(row[column["seed"]]),
+                                      int(row[column["step"]]))
+            if current is None or episode_id != current["episode_id"]:
+                if episode_id in seen:
+                    raise ValueError("Recorded telemetry episodes are not contiguous")
+                if current is not None:
+                    episodes.append(_close_episode(current))
+                seen.add(episode_id)
+                current = {"episode_id": episode_id, "seed": seed, "effort": 0.0, "last": None, "last_kept": None,
+                           "rows": {name: [] for name in ("step", *TRACE_COLUMNS, "cumulative_translation_effort_ns")}}
+                dt_s = dt_s if dt_s is not None else _number(row[column["dt_s"]])
+            elif seed != current["seed"]:
+                raise ValueError("Recorded telemetry changes seed inside an episode")
+            effort = _number(row[column["translation_effort_ns"]])
+            current["effort"] += effort if effort is not None else 0.0     # the summary's rule: finite steps only
+            values = {"step": step, **{name: _number(row[column[name]]) for name in TRACE_COLUMNS},
+                      "cumulative_translation_effort_ns": float(f"{current['effort']:.7g}")}
+            current["last"] = values
+            if (step - 1) % stride == 0:
+                for name, value in values.items():
+                    current["rows"][name].append(value)
+                current["last_kept"] = step
+        if current is not None:
+            episodes.append(_close_episode(current))
+    return {"missing": (), "dt_s": dt_s, "episodes": tuple(episodes)}
+
+
+def _close_episode(current):
+    """Keep the episode's last row even off the stride, then freeze the arrays shared through the cache."""
+    rows = current["rows"]
+    if current["last"] is not None and current["last_kept"] != current["last"]["step"]:
+        for name, value in current["last"].items():
+            rows[name].append(value)
+    return {"seed": current["seed"], "episode_id": current["episode_id"],
+            **{name: tuple(values) for name, values in rows.items()}}
+
+
+def _attach_jsonl_samples(path, offsets, episodes, stride):
+    """Add jsonl-only viewpoint curves and event marks on the CSV grid; return what is missing, else None."""
+    if not path.is_file():
+        return "jsonl telemetry is missing"
+    missing = next((episode_id for _, episode_id in episodes if type(offsets.get(str(episode_id))) is not int), None)
+    if missing is not None:
+        return f"jsonl telemetry has no offset for episode {missing}"
+    bounds = sorted(value for value in offsets.values() if type(value) is int)
+    stat = path.stat()
+    for episode, episode_id in episodes:
+        offset = offsets[str(episode_id)]
+        end = next((value for value in bounds if value > offset), None)    # the next episode starts there
+        sampled = _jsonl_samples(str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
+                                 stride, offset, end, episode_id)
+        episode["events"] = [{"step": step, "name": name} for step, name in sampled["events"]]
+        if episode["scenario"].rsplit("_", 1)[0] == "viewpoint":
+            empty = (None,) * len(VIEWPOINT_TRACE_FIELDS)
+            for column, name in enumerate(VIEWPOINT_TRACE_FIELDS):
+                episode[name] = [sampled["rows"].get(step, empty)[column] for step in episode["step"]]
+    return None
+
+
+@lru_cache(maxsize=16 * TRACE_CACHE_FILES)
+def _jsonl_samples(path, _size, _modified_ns, _changed_ns, stride, offset, end, episode_id):
+    """Read one episode's jsonl rows once per file state: the CSV grid and last row, plus every event row.
+
+    Only those lines are decoded; the step is found by text search because a 12000-step episode is tens of MB.
+    """
+    rows, events, last = {}, [], None
+    with open(path, "rb") as handle:
+        handle.seek(offset)
+        position = offset
+        for line in handle:
+            if end is not None and position >= end:
+                break
+            position += len(line)
+            text = line.decode("utf-8")
+            found = STEP_PATTERN.search(text)
+            if found is None:
+                continue
+            step = int(found.group(1))
+            if (step - 1) % stride == 0 or EVENT_MARK in text:
+                _jsonl_row(text, episode_id, step, rows, events, sampled=(step - 1) % stride == 0)
+            last = (text, step)
+    if last is not None and last[1] not in rows:
+        _jsonl_row(last[0], episode_id, last[1], rows, [], sampled=True)     # events were kept above
+    return {"rows": rows, "events": tuple(events)}
+
+
+def _jsonl_row(text, episode_id, step, rows, events, *, sampled):
+    """Decode one kept jsonl row into the viewpoint samples and the event marks of its episode."""
+    row = json.loads(text)
+    if row.get("episode_id") != episode_id or row.get("step") != step:
+        raise ValueError("Recorded jsonl telemetry differs from the CSV episodes")
+    if sampled:
+        rows[step] = tuple(_json_number(row.get(name)) for name in VIEWPOINT_TRACE_FIELDS)
+    events.extend((step, name) for name in TRACE_EVENT_FIELDS if row.get(name) is True)
+
+
+def _json_number(value):
+    """Keep finite numbers at the CSV reader's precision; null (no active goal) and NaN become None."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Recorded telemetry value is not numeric: {value!r}")
+    return float(f"{value:.7g}") if math.isfinite(value) else None
+
+
+def _number(text):
+    """Parse one recorded value; empty and non-finite values become None, other text is an error."""
+    try:
+        value = float(text)
+    except ValueError:
+        if text.strip() == "":
+            return None
+        raise ValueError(f"Recorded telemetry value is not numeric: {text!r}") from None
+    return float(f"{value:.7g}") if math.isfinite(value) else None
+
+
+def _paired_differences(teacher, bc):
+    """BC minus teacher at the steps both flights recorded; the page only draws these values."""
+    teacher_rows = {step: index for index, step in enumerate(teacher["step"])}
+    common = [(teacher_rows[step], index) for index, step in enumerate(bc["step"]) if step in teacher_rows]
+    result = {"seed": bc["seed"], "step": [bc["step"][index] for _, index in common]}
+    for name in DIFFERENCE_COLUMNS:
+        result[name] = [None if teacher[name][i] is None or bc[name][j] is None
+                        else float(f"{bc[name][j] - teacher[name][i]:.7g}") for i, j in common]
+    return result
 
 
 def flight_batch_progress(directory):

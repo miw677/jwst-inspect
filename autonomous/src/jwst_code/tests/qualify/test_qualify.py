@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import csv
 import json
+import math
 import os
 import shlex
+import shutil
 import subprocess
+import sys
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,7 +21,7 @@ from autonomous.environment.definitions import FreeFlyerConfig
 from autonomous.evaluation.recorder import FlightRunRecorder
 from interface import run_config
 from launchers import run_qualify
-from qualify import recipe, report, runs, slurm
+from qualify import capture, recipe, report, runs, slurm, u2_dataset
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
 from tests.helpers import row
 
@@ -49,7 +54,7 @@ def test_baseline_pointer_is_well_formed_and_covers_the_recipe():
     for flight in recipe.level(3).flights:
         expected = expected_hashes(baseline, flight.name)
         assert expected and set(expected) == set(HASHED_FILES), flight.name
-    assert baseline["baseline"]["tag"] == "baseline-2026-10-16" and baseline["baseline"]["main"] == "3ad89ae"
+    assert baseline["baseline"]["tag"] == "baseline-2026-10-20" and baseline["baseline"]["main"] == "8f0e083"
 
 
 def test_load_baseline_rejects_a_malformed_pointer(tmp_path):
@@ -205,6 +210,7 @@ def test_flight_job_sends_scene_mode_only_for_group1_and_quotes_extra_arguments(
                                  partition="interactive", time_limit="01:00:00")
     assert env_u2["U2_HANDOFF_ROOT"] == str(tmp_path / "u2" / "u2_handoff") and env_u2["EXTRA_ARGS"] == "--u2-handoff"
     assert env["CONTINUOUS"] == "0" and env["MAX_STEPS"] == str(recipe.MAX_STEPS) and "--comment" not in " ".join(argv)
+    assert "--open-mode=append" in argv   # a requeued flight's second attempt is logged after its first
     simple = recipe.Flight("simple-054", "simple", 54, abort=True)
     argv, env = slurm.flight_job(wrapper, tmp_path, simple, tmp_path / "simple-054", log_path=tmp_path / "l.log",
                                  partition="batch", time_limit="04:00:00", comment="gpu_plan:v1 x")
@@ -242,7 +248,20 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
-    assert measure["state"] == "completed" and measure["launcher_exit"] == 0
+    assert measure["state"] == "completed" and measure["launcher_exit"] == 0 and measure["restarts"] == 0
+    # A requeued job (SLURM_RESTART_COUNT set) finds its first attempt's files and starts in an empty directory.
+    stale = tmp_path / "out3"
+    (stale / "u2_handoff").mkdir(parents=True)
+    (stale / "telemetry.jsonl").write_text("first attempt\n", encoding="utf-8")
+    argv, env = slurm.flight_job(wrapper, tree, flight, stale, log_path=tmp_path / "l3.log",
+                                 partition="batch", time_limit="01:00:00")
+    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+           "SLURM_RESTART_COUNT": "1", "SLURM_JOB_ID": "77"}
+    completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0 and "restart 1 of job 77: clearing" in completed.stdout, completed.stdout + completed.stderr
+    assert not (stale / "telemetry.jsonl").exists() and not (stale / "u2_handoff").exists()
+    assert (stale / "args.txt").read_text().splitlines()[:2] == ["--set", 'survey_mode="directional"']
+    assert json.loads((stale / "qualify_measure.json").read_text())["restarts"] == 1
 
 
 def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
@@ -296,6 +315,22 @@ def test_slurm_submit_and_states_parse_the_tools_output():
     assert s.plan_comment(Path("p.json")) == "gpu_plan:v1 shards=2 sha=abc"
 
 
+def test_submit_waits_on_the_qos_submit_cap_and_still_fails_on_other_errors():
+    answers = iter([(1, "sbatch: error: QOSMaxSubmitJobPerUserLimit\nsbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)\n"),
+                    (1, "sbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)\n"),
+                    (0, "")])
+    slept = []
+    def execute(argv, **kwargs):
+        code, err = next(answers)
+        return subprocess.CompletedProcess(argv, code, "4713;cluster\n" if code == 0 else "", err)
+    s = slurm.Slurm(execute=execute, sleep=slept.append)
+    assert s.submit(["sbatch", "--parsable", "x"]) == "4713" and slept == [slurm.SUBMIT_RETRY_S] * 2
+    other = slurm.Slurm(execute=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "sbatch: error: invalid partition"), sleep=slept.append)
+    with pytest.raises(RuntimeError, match="invalid partition"):
+        other.submit(["sbatch", "--parsable", "x"])
+    assert len(slept) == 2                                        # no waiting on an error that waiting cannot fix
+
+
 # =============================================================================
 # STATUS AND VERDICT
 # =============================================================================
@@ -322,6 +357,7 @@ class FakeSite:
         self.repo, self.jobs, self.calls = repo, {}, []
         self.tests = (tests_passed, tests_failed)
         self.plan_checks = 0
+        self.exports, self.validator_failures, self.manifest_bloat = [], 0, False   # the capture smoke's fake CLI, exporter and validators
 
     def __call__(self, argv, **kwargs):
         self.calls.append(argv)
@@ -371,6 +407,11 @@ class FakeSite:
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
                     (package / "manifest.json").write_text("{}")
+                    (package / "contract.json").write_text(json.dumps({"package_schema": "group3-u2-native-package-v2"}))
+                    episode = package / "episode_0001"; episode.mkdir(exist_ok=True)
+                    (episode / "truth_state.csv").write_text(f"episode_id,seed,step,t_sim_s,phase\n1,{env['SEED']},0,0.0,approach\n")
+                    (episode / "events.csv").write_text("episode_id,seed,event_id,step,event_time_s,event_type,detail\n")
+                    (episode / "episode.json").write_text(json.dumps({"episode_id": 1, "seed": int(env["SEED"]), "steps": STEPS}))
                     (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
                     manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
@@ -381,7 +422,47 @@ class FakeSite:
             self.plan_checks += 1; return subprocess.CompletedProcess(argv, 0, "gpu_plan:v1 ok\n", "")
         if argv[0] in ("chgrp", "chmod"):
             return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[0] == sys.executable and "launchers.run_cli" in argv:
+            self.cli_environment = kwargs.get("env")
+            return self.capture_flight(argv)
+        if argv[0] == sys.executable and "interface.group2.component_gt" in argv:
+            out = Path(argv[argv.index("--output") + 1]); (out / "tools").mkdir(parents=True)
+            (out / "tools" / "delivery_validation.py").write_text("# the validator every delivery ships\n"); (out / "manifest.json").write_text("{}")
+            self.exports.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "exported\n", "")
+        if argv[0] == sys.executable and argv[1:3] == ["tools/delivery_validation.py", "."]:
+            return subprocess.CompletedProcess(argv, 0, f"PASS 12 checks\nPASS=12 FAIL={self.validator_failures} SKIP=1\n", "")
+        if argv[0] == sys.executable and argv[1:3] == ["tools/u2_native_validation.py", "."]:
+            return subprocess.CompletedProcess(argv, 0, "PASS=6 FAIL=0 SKIP=1\n", "")
         raise AssertionError(f"unexpected command {argv}")
+
+    def capture_flight(self, argv):
+        """The CLI's streamed capture flight: metrics, the live archives and a U2 package under --output; JSON lines out."""
+        value = lambda flag: argv[argv.index(flag) + 1]
+        root, steps, seed = Path(value("--output")), int(value("--max-steps")), int(value("--seed"))
+        cadence = int(next(a for a in argv if a.startswith("capture.cadence_steps=")).split("=")[1])
+        run_id = f"fake_capture_{len(self.jobs)}"; self.jobs[run_id] = argv
+        metrics = root / "scripted/cli/webrtc" / run_id / "metrics"
+        fly(metrics, seed=seed); _patch_episode(metrics / "episodes.csv", steps=str(steps))
+        options = ("optionA", "optionB") if value("--group2-option") in ("both", "B") else ("optionA",)
+        at = datetime(2026, 10, 19, 1, 0, tzinfo=timezone.utc)
+        for name in options:
+            episode = root / "group2" / name / "auto_capture" / run_id / "episode_fake"
+            for i in range(steps // cadence):
+                step = episode / f"step_{i * cadence:08d}"; step.mkdir(parents=True)
+                (step / "frame.json").write_text(json.dumps({"frame_id": i, "control_step": i * cadence, "captured_at": at.isoformat(),
+                                                            "render_cost": {"realtime_s": 1.5, "pathtraced_s": 5.0}}))
+                for png in ("rgb_rt.png", "rgb_pt.png"):
+                    (step / png).write_bytes(b"png")
+                at += timedelta(seconds=8.0)                                        # renders 6.5 s + a 1.5 s remainder
+            (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": steps // cadence}))
+            per_pair = 200_000 if self.manifest_bloat else 2_000                     # the 2026-10-16 regression against the fixed archive
+            (episode / "manifest.json").write_text(json.dumps({"captures": {str(i): "x" * per_pair for i in range(steps // cadence)}}))
+        if "--u2-handoff" in argv:
+            package = root / "group2/optionA/u2_handoff/scripted" / run_id; (package / "tools").mkdir(parents=True)
+            (package / "manifest.json").write_text("{}"); (package / "tools" / "u2_native_validation.py").write_text("# validator\n")
+        lines = ({"kind": "flight"}, {"id": run_id, "state": "starting", "children": [{"state": "starting"}]}, {"id": run_id, "close_session": True})
+        return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(line) + "\n" for line in lines), "")
 
 
 def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
@@ -440,6 +521,12 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+    # The capture smoke flew through the fake CLI, exported both options and validated them; its record is published.
+    smoke = status["levels"]["capture"]
+    assert smoke["state"] == "green" and smoke["run_id"].startswith("fake_capture_") and smoke["archive"]["optionA"]["pairs"] == 40, smoke.get("judgement")
+    assert set(smoke["validators"]) == {"A", "B", "U2"} and (published / "smoke-capture" / "capture.json").is_file()
+    assert "**Capture smoke:** green" in (root / "reports/summary.md").read_text()
+    assert not any("capture smoke" in r for r in status["reasons"])
 
 
 def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
@@ -474,6 +561,131 @@ def test_fly_holds_at_most_the_window_of_unfinished_submissions(tmp_path, short_
         qualifier.fly(flights, partition="batch", time_limit="01:00:00", window=3, timeout_s=1)
 
 
+def test_startup_abort_signature():
+    # The Isaac startup abort: SIGABRT (134) within a minute and no status.json; everything else is a real result.
+    assert slurm.startup_abort({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0})
+    assert not slurm.startup_abort({"launcher_exit": 134, "state": "missing", "wall_s": 400, "vram_mib": 0})
+    assert not slurm.startup_abort({"launcher_exit": 1, "state": "stopped", "wall_s": 6, "vram_mib": 0})     # a requeued flight
+    assert not slurm.startup_abort({"launcher_exit": 0, "state": "completed", "wall_s": 92, "vram_mib": 666})
+    assert not slurm.startup_abort(None) and not slurm.startup_abort({})
+
+
+def test_refly_once_after_an_isaac_startup_abort(tmp_path, short_recipe, monkeypatch):
+    args = run_qualify.build_parser().parse_args(["--tree", str(tmp_path), "--level", "3",
+                                                  "--scratch", str(tmp_path / "scratch"), "--poll", "0"])
+    qualifier = run_qualify.Qualifier(args, execute=FakeSite(tmp_path), sleep=lambda _: None, log=lambda _: None)
+    qualifier.root.mkdir(parents=True)
+    aborted, landed = recipe.gate_flights("jwst")[:2]
+    for flight, measure in ((aborted, {"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0}),
+                            (landed, {"launcher_exit": 0, "state": "completed", "wall_s": 92, "vram_mib": 666})):
+        out = qualifier.output.runs / flight.directory
+        out.mkdir(parents=True)
+        (out / "qualify_measure.json").write_text(json.dumps(measure))
+        (out / "worker.log").write_text("first attempt")
+    flown, waited = [], []
+    monkeypatch.setattr(qualifier, "fly", lambda flights, **kw: flown.append((list(flights), kw)) or {f.name: "j-retry" for f in flights})
+    monkeypatch.setattr(qualifier, "wait", lambda job_ids, **kw: waited.append(list(job_ids)) or {})
+    jobs = {aborted.name: "j1", landed.name: "j2"}
+    new = qualifier.refly_startup_aborts([aborted, landed], jobs, partition="batch", time_limit="01:00:00",
+                                         comments={"jwst": "gpu_plan:v1 ok"}, timeout_s=7)
+    assert new == {aborted.name: "j-retry"} and jobs == {aborted.name: "j-retry", landed.name: "j2"}
+    assert flown == [([aborted], {"partition": "batch", "time_limit": "01:00:00", "comments": {"jwst": "gpu_plan:v1 ok"}, "timeout_s": 7})]
+    assert waited == [["j-retry"]]
+    assert not (qualifier.output.runs / aborted.directory).exists()                       # the retry starts clean
+    assert (qualifier.output.runs / landed.directory / "worker.log").is_file()
+    assert qualifier.retries[aborted.name]["first_job"] == "j1" and qualifier.status["retries"] is qualifier.retries
+    assert qualifier.retries[aborted.name]["first_measure"]["launcher_exit"] == 134
+    # Never twice: the same signature after the retry is a real failure for the judge to report.
+    (qualifier.output.runs / aborted.directory).mkdir(parents=True)
+    (qualifier.output.runs / aborted.directory / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1}))
+    assert qualifier.refly_startup_aborts([aborted], jobs, partition="batch", time_limit="01:00:00") == {} and len(flown) == 1
+
+
+class AbortingSite(FakeSite):
+    """The first attempt of one flight dies in the Isaac startup abort; its retry flies normally."""
+
+    def __init__(self, repo, aborting="qualify-jwst-050"):
+        super().__init__(repo)
+        self.aborting, self.aborted = aborting, []
+
+    def __call__(self, argv, **kwargs):
+        if argv[0] == "sbatch" and f"--job-name={self.aborting}" in argv and not self.aborted:
+            self.calls.append(argv)
+            job = str(5000 + len(self.jobs)); self.jobs[job] = argv; self.aborted.append(job)
+            out = Path(kwargs["env"]["OUT_DIR"]); out.mkdir(parents=True, exist_ok=True)
+            (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0, "job_id": job}))
+            return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
+        return super().__call__(argv, **kwargs)
+
+
+def test_level_3_re_flies_a_startup_aborted_measurement_flight_once(tmp_path, short_recipe, monkeypatch):
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site = AbortingSite(tmp_path)
+    logs = []
+    run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                     execute=site, sleep=lambda _: None, log=logs.append)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    flights = status["levels"]["flights"]["runs"]
+    assert len(flights) == 9 and all(r["judgement"]["green"] and r["judgement"]["byte_identical"] for r in flights.values()), flights
+    assert status["retries"] == {"jwst-050": flights["jwst-050"]["retry"]}
+    assert status["retries"]["jwst-050"]["first_job"] == site.aborted[0] and flights["jwst-050"]["job_id"] != site.aborted[0]
+    assert status["retries"]["jwst-050"]["first_measure"]["launcher_exit"] == 134
+    assert flights["jwst-050"]["measure"]["state"] == "completed" and site.plan_checks == 2   # the retry's wall wrote the plan
+    assert any("re-flying once after an Isaac startup abort: jwst-050" in line for line in logs)
+    summary = next((tmp_path / "scratch").glob("*/reports/summary.md")).read_text()
+    assert f"Re-flown once after an Isaac startup abort (launcher exit 134 before the first step): jwst-050 (first job {site.aborted[0]})" in summary
+
+
+def test_level_3_carries_the_capture_smoke():
+    assert recipe.level(3).capture is recipe.CAPTURE_SMOKE and recipe.level(2).capture is None and recipe.level(1).capture is None
+    assert recipe.CAPTURE_SMOKE.pairs == 40 and recipe.CAPTURE_SMOKE.option == "both" and recipe.CAPTURE_SMOKE.u2_handoff
+    argv = capture.cli_argv(recipe.CAPTURE_SMOKE, Path("/out"))
+    assert argv[-2:] == ["--output", "/out"] and "--wait" in argv and "capture.cadence_steps=10" in argv
+    assert argv[argv.index("--mode") + 1] == "webrtc" and argv[argv.index("--max-steps") + 1] == "400"
+
+
+def test_capture_smoke_reads_the_archive_and_judges_pairs_validators_and_growth(tmp_path):
+    site, smoke = FakeSite(tmp_path), recipe.CAPTURE_SMOKE
+    root = tmp_path / "smoke"
+    run_id = capture.run_id_from_output(site(capture.cli_argv(smoke, root)).stdout)
+    assert run_id == "fake_capture_0" and capture.run_id_from_output("not json\n{\"kind\": \"flight\"}\n") is None
+    paths = capture.layout(root, run_id, smoke)
+    archive = capture.read_archive(paths["optionA"])
+    assert archive["pairs"] == 40 and archive["status"] == "completed" and archive["last_step"] == 390
+    assert archive["timing"]["render_mean_s"] == 6.5 and archive["timing"]["remainder_first_s"] == archive["timing"]["remainder_last_s"] == 1.5
+    assert 80_000 < archive["manifest_bytes"] < 90_000 and capture.MANIFEST_BYTES_PER_PAIR * 40 > archive["manifest_bytes"]
+    assert capture.read_archive(tmp_path / "nowhere") == {"present": False, "pairs": 0, "status": None, "timing": {}}
+    assert capture.counts("...\nPASS=12 FAIL=0 SKIP=1\n") == {"pass": 12, "fail": 0, "skip": 1} and capture.counts("nothing") is None
+    record = capture.run(smoke, tmp_path / "run1", tmp_path, execute=site, log_dir=tmp_path / "logs")
+    assert capture.judge(record, smoke) == {"green": True, "incomplete": False, "reasons": []}
+    assert set(record["validators"]) == {"A", "B", "U2"} and record["exports"]["A"]["exit"] == 0 and "--u2-package" in site.exports[0]
+    assert (tmp_path / "logs" / "smoke-capture.log").is_file() and record["flight"] == {"state": "completed", "steps": "400", "error": ""}
+    # The CLI runs as from a login shell: the driver's own Slurm allocation must not be offered to it.
+    assert site.cli_environment is not None and not any(key.startswith("SLURM_") for key in site.cli_environment)
+    assert capture.cli_environment({"SLURM_JOB_ID": "7", "SLURM_JOB_PARTITION": "interactive", "PATH": "/bin"}) == {"PATH": "/bin"}
+    # The CLI looks for an active learning job under its output root; the smoke gives it a root of its own, so the member's
+    # training elsewhere cannot turn the smoke incomplete (jobs 28142 and 28144, 2026-10-28). Other root variables are dropped.
+    assert site.cli_environment["JWST_OUTPUT_ROOT"] == str(tmp_path / "run1" / "cli_root")
+    assert capture.cli_environment({"JWST_DASHBOARD_ROOT": "/d", "JWST_LEARNING_HISTORY_ROOTS": "/h", "PATH": "/bin"},
+                                   output_root=Path("/r")) == {"PATH": "/bin", "JWST_OUTPUT_ROOT": "/r"}
+    # A failed check in a shipped validator is red; an archive manifest that grows with every pair is red; a flight that never
+    # started is incomplete.
+    site.validator_failures = 2
+    red = capture.judge(capture.run(smoke, tmp_path / "run2", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
+    assert not red["green"] and not red["incomplete"] and any("validator A: 2 failed" in r for r in red["reasons"])
+    site.validator_failures, site.manifest_bloat = 0, True
+    grown = capture.judge(capture.run(smoke, tmp_path / "run3", tmp_path, execute=site, log_dir=tmp_path / "logs"), smoke)
+    assert not grown["green"] and any("manifest.json is 200 KB per pair" in r for r in grown["reasons"]), grown
+    assert capture.judge({"run_id": None, "cli_exit": 2}, smoke) == {"green": False, "incomplete": True, "reasons": ["the CLI started no flight (exit 2)"]}
+    assert capture.judge({"run_id": "x", "flight": {"state": "running"}}, smoke)["incomplete"]
+    assert not capture.judge({"run_id": "x", "flight": {"state": "failed", "error": "boom"}}, smoke)["incomplete"]
+
+
 def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     valves = recipe.CAMPAIGNS["valves"]
     flights = valves.flights()
@@ -482,10 +694,46 @@ def test_campaign_flights_follow_the_gate_seeds_with_the_capability_on():
     assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
     assert "regions" not in recipe.CAMPAIGNS  # Historical two-region results remain readable, not runnable.
     assert recipe.CAMPAIGNS["roman"].flights()[0].scene == "roman"
-    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman", "valves"]
+    assert sorted(recipe.CAMPAIGNS) == ["all-constraints-with-valves", "close-up", "coasting", "cw", "delays", "propellant-saver", "roman",
+                                        *sorted(f"segment-{r}" for r in ("all", *recipe.SEGMENT_REGIONS)), "valves"]
     assert recipe.CAMPAIGNS["propellant-saver"].reference.endswith("7215016_campaign-valves") and recipe.CAMPAIGNS["coasting"].reference is None
     for name, campaign in recipe.CAMPAIGNS.items():
         assert all(" " not in token for token in campaign.extra_args), name   # the wrapper splits EXTRA_ARGS on spaces
+
+
+def test_segment_campaigns_cover_every_family_and_mirror_the_planner():
+    from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
+    assert recipe.SEGMENT_REGIONS == tuple(SEGMENT_REGIONS)
+    names = [n for n in recipe.CAMPAIGNS if n.startswith("segment-")]
+    assert names == ["segment-all", *(f"segment-{r}" for r in SEGMENT_REGIONS)]
+    everything = recipe.CAMPAIGNS["segment-all"].flights()
+    assert len(everything) == 100 and everything[0].extra_args == recipe.SEGMENT_ARGS and not everything[0].compare_with_baseline
+    mirror = recipe.CAMPAIGNS["segment-mirror"]
+    assert mirror.extra_args == (*recipe.SEGMENT_ARGS, "--segment-regions", "mirror") and mirror.scenes == ("jwst",)
+    assert all(" " not in token for c in recipe.CAMPAIGNS.values() for token in c.extra_args)
+
+
+def test_regional_metrics_reach_the_campaign_table_only_when_recorded(tmp_path, short_recipe):
+    run_dir = fly(tmp_path / "jwst-050", seed=50)
+    _patch_episode(run_dir / "episodes.csv", inspection_mode="segment_total_nbv", inspection_task_count="1", completed_task_count="1", region_visit_count="2",
+                   completed_region_visit_count="2", region_visit_coverage="0.96", mirror_sample_coverage="0.97")
+    metrics = runs.campaign_metrics(runs.read_run(run_dir))
+    assert metrics["completed_region_visit_count"] == 2.0 and metrics["mirror_sample_coverage"] == 0.97
+    plain = runs.campaign_metrics(runs.read_run(fly(tmp_path / "jwst-051", seed=51)))
+    assert all(math.isnan(plain[key]) for key in ("region_visit_coverage", "mirror_sample_coverage", "completed_task_count"))
+    comparison = report.campaign_comparison({"jwst-050": metrics}, {"jwst-050": plain})
+    rows = {row["key"]: row for row in comparison}
+    assert rows["completed_region_visit_count"]["campaign_n"] == 1 and rows["completed_region_visit_count"]["reference_n"] == 0
+    status = {"identity": {"head": "abc1234", "tree": "/t"}, "branch": "b", "verdict": "MEASURED", "reasons": [],
+              "campaign": {"name": "segment-mirror", "scenes": ["jwst"], "extra_args": list(recipe.SEGMENT_ARGS), "survey_mode": "directional",
+                           "note": "n", "reference": "/ref", "reference_count": 1, "comparison": comparison},
+              "levels": {"flights": {"state": "red", "runs": {}}}, "baseline": {"tag": "t"}}
+    text = report.render_campaign(status)
+    assert "| mirror sample coverage |" in text and "| regional visits completed |" in text
+    assert "| sunshield sample coverage |" not in text          # no flight recorded it: the row is hidden
+    assert "| coverage |" in text
+
+
 
 
 @pytest.mark.parametrize("reference_source", ["explicit", "campaign", "baseline"])
@@ -537,6 +785,83 @@ def test_campaign_report_without_reference_runs_keeps_the_campaign_numbers():
     assert report.verdict(status) == ("MEASURED", [])
     status["levels"]["flights"]["runs"]["roman-050"]["summary"]["state"] = "running"
     assert report.verdict(status)[0] == "INCOMPLETE"
+
+
+def test_u2_export_flights_are_the_gate_flights_with_the_export_on():
+    flights = recipe.u2_export_flights("jwst")
+    assert len(flights) == 100 and all(f.extra_args == ("--u2-handoff",) and f.compare_with_baseline for f in flights)
+    assert [f.seed for f in flights if f.abort] == [s for s in recipe.GATE_SEEDS if recipe.abort_injected(s)]
+    assert not recipe.u2_export_flights("roman")[0].compare_with_baseline   # the baseline has no Roman runs
+
+
+def test_gate_flight_with_the_export_on_needs_a_valid_package(tmp_path, short_recipe):
+    run_dir = fly(tmp_path / "jwst-051", seed=51)
+    flight = replace(recipe.u2_export_flights("jwst")[1], compare_with_baseline=False)
+    judgement = runs.judge_flight(runs.read_run(run_dir), flight, None)
+    assert not judgement["green"] and any("u2_handoff.path missing" in r for r in judgement["reasons"])
+
+
+def test_u2_export_assembles_the_group2_dataset(tmp_path, short_recipe, monkeypatch):
+    monkeypatch.setattr(recipe, "GATE_SEEDS", (50, 51, 54))                  # the measurement seed, one nominal, one abort
+    probe = tmp_path / "probe"
+    for f in recipe.u2_export_flights("jwst"):
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    # The qualified tree carries the pinned inspector profile and the runtime asset manifest; the shared assets are faked.
+    for rel in ("interface/group1/group1_scene/inspector_profile.json", "interface/runtime_assets.json"):
+        target = tmp_path / "autonomous/src/jwst_code" / rel; target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(run_qualify.PROJECT_ROOT / rel, target)
+    manifest = json.loads((run_qualify.PROJECT_ROOT / "interface/runtime_assets.json").read_text())
+    shared = tmp_path / "shared"
+    for name in u2_dataset.SCENE_INPUTS["jwst"]:
+        path = shared / manifest["entries"][name][len(u2_dataset.SNAPSHOT_PREFIX):]; path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+    monkeypatch.setattr(u2_dataset, "SHARED_ASSETS", shared)
+    monkeypatch.setenv("SLURM_JOB_ID", "4242")
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--u2-export", "jwst", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=FakeSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 0, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    export = status["u2_export"]
+    assert status["verdict"] == "GREEN" and not export["problems"], status["reasons"]
+    assert (export["flights_included"], export["nominal"], export["abort"]) == (3, 2, 1) and export["inputs_hashed"] == 4
+    assert all(r["judgement"]["byte_identical"] for r in status["levels"]["flights"]["runs"].values())
+    dataset = Path(export["dataset"])
+    rows = list(csv.DictReader((dataset / "index.csv").open()))
+    assert [r["name"] for r in rows] == ["jwst-050", "jwst-051", "jwst-054"] and [r["abort_injected"] for r in rows] == ["False", "False", "True"]
+    assert rows[0]["u2_validation"] == "PASS=1 FAIL=0 SKIP=0" and rows[0]["byte_identical"] == "True"
+    assert (dataset / "flights/jwst-054/truth_state.csv").is_file() and (dataset / "flights/jwst-054/episode.json").is_file()
+    assert json.loads((dataset / "contract.json").read_text())["package_schema"] == "group3-u2-native-package-v2"
+    camera = json.loads((dataset / "camera.json").read_text())
+    assert [round(x, 9) for x in camera["boresight_body"]] == [-1.0, 0.0, 0.0] and [round(x, 9) for x in camera["up_body"]] == [0.0, 0.0, 1.0]
+    assert [round(x, 4) for x in camera["position_body_m"]] == [-0.2745, -0.312, 0.025]
+    assert camera["resolution_pixels"] == [2464, 2056] and camera["intrinsics_pixels"][0][0] > 4600
+    reproduce = json.loads((dataset / "REPRODUCE.json").read_text())
+    assert reproduce["schema"] == "jwst-asset-reproduce-v1" and reproduce["run_record"] == "slurm:4242"
+    assert reproduce["entry_point"].endswith("--u2-export jwst") and reproduce["environment"] == "/data/shared/env/IsaacLab/env_isaaclab"
+    assert len(reproduce["inputs"]) == 4 and all(len(i["sha256"]) == 64 for i in reproduce["inputs"])
+    card = (dataset / "README.md").read_text()
+    assert "2 nominal and 1 with one abort" in card and "camera.json" in card and "/data/scratch" not in card
+    summary = (tmp_path / "team" / "abc1234_u2-export-jwst" / "summary.md").read_text()
+    assert "# U2 export `jwst`" in summary and "**Group 2 dataset:**" in summary and "3 flights (2 nominal, 1 with the injected abort)" in summary
+    assert not (tmp_path / "team" / "abc1234_u2-export-jwst" / "dataset").exists()   # the dataset stays in scratch for the publisher
+    # A private path anywhere in the dataset is a problem the verdict reports: the publisher would refuse it.
+    # On the workstation this test's own temp folder (and so the fake shared root the record cites) sits under
+    # /data/scratch, so the scan is always asked with the shared root allowed, as the tool asks it.
+    (dataset / "flights/jwst-051/events.csv").write_text("episode_id,detail\n1,/data/scratch/someone/run\n")
+    assert u2_dataset.private_path_hits(dataset, allowed=(str(shared),)) == {"flights/jwst-051/events.csv": 1}
+    # Inputs cited under the shared assets root are permitted even when that root itself lives under a scratch path,
+    # while any other scratch or home path still counts.
+    (dataset / "flights/jwst-051/events.csv").write_text(
+        "episode_id,detail\n1,/data/scratch/u/shared/assets/scene.usda\n2,/data/scratch/u/other/run\n3,/home/u/x\n")
+    hits = u2_dataset.private_path_hits(dataset, allowed=("/data/scratch/u/shared/assets", str(shared)))
+    assert hits == {"flights/jwst-051/events.csv": 2}
+    assert u2_dataset.private_path_hits(dataset)["flights/jwst-051/events.csv"] == 3
+    status["u2_export"]["problems"] = ["private paths in 1 file(s): flights/jwst-051/events.csv"]
+    assert report.verdict(status) == ("RED", ["u2 export: private paths in 1 file(s): flights/jwst-051/events.csv"])
 
 
 def test_launcher_refuses_a_dirty_tree_unless_allowed(tmp_path):

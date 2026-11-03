@@ -241,6 +241,17 @@ def test_public_controller_uses_environment_owned_inspection_state():
     assert action[0, 2] > 0.0
     assert not hasattr(controller, "_hold_steps")
 
+def test_total_law_accepts_and_ignores_viewpoint_guidance_keys():
+    """The environment always emits the guidance keys; only the guided teacher and BC read them."""
+    inputs = dict(navigation_goal=torch.tensor(((0.0, 0.0, 1.0),), dtype=torch.float64),
+                  pointing_direction=torch.tensor(((-1.0, 0.2, 0.1),), dtype=torch.float64), inspection_enabled=True)
+    guidance = dict(region_mode=torch.tensor((True,)), target_attitude_valid=torch.tensor((True,)),
+                    target_attitude=torch.tensor(((0.0, 1.0, 0.0, 0.0),), dtype=torch.float64))
+    observation = _observation(position=(25.0, 1.0, 0.0), quaternion=(0.1, 0.0, 0.0, math.sqrt(0.99)))
+    expected = ScriptedFlightController().act(observation, **inputs)
+    torch.testing.assert_close(ScriptedFlightController().act(observation, **inputs, **guidance), expected,
+                               rtol=0, atol=0)
+
 def test_inspection_state_shape_must_match_environment_batch():
     controller = ScriptedFlightController()
 

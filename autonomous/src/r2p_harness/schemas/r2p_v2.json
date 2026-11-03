@@ -2,7 +2,7 @@
   "schema_version": "r2p-records-v2",
   "description": "Column lists, key columns and typed columns of every R2P harness table, the pass-through blocks of the two tables that carry a launcher header verbatim, and the required keys of every JSON document; README section 7 is the contract this file encodes.",
   "sources": {
-    "telemetry_headers": "metrics/telemetry.csv line 1 of real arms: jwst-telemetry-v6 with 72 columns on the GitLab base e62cbf7 (attempt r2p_20261004T204910Z_f57f67f2, Slurm job 10451) and jwst-telemetry-v11 with 86 columns on the in-tree base (attempt r2p_20261006T012618Z_a94135a7, Slurm job 11103); v11 only adds columns and keeps the v6 order",
+    "telemetry_headers": "metrics/telemetry.csv line 1 of real arms: jwst-telemetry-v6 with 72 columns on the GitLab base e62cbf7 (attempt r2p_20261004T204910Z_f57f67f2, Slurm job 10451) and jwst-telemetry-v11 with 86 columns on the in-tree base (attempt r2p_20261006T012618Z_a94135a7, Slurm job 11103); v11 only adds columns and keeps the v6 order; GitLab main 409842c writes jwst-telemetry-v13 with 118 columns (attempt _probe_v13/r2p_20261026T052032Z_0b341d56, Slurm job 26417), and the harness reads every launcher header through the probe and by column name, so no width is fixed here",
     "episode_headers": "metrics/episodes.csv line 1 of the same arms: jwst-episode-metrics-v7 with 45 columns and jwst-episode-metrics-v12 with 61 columns, additions only",
     "passthrough_required": "the telemetry and episode roles the harness reads (the key columns, the seed, the six commanded and thirteen state columns behind action_digest and state_digest, and the episode status and termination reason); every one carries the same name in both observed headers, and base.py resolves their aliases",
     "frame_capture_fields": "captured_at and capture_kind are written per committed frame by the in-tree base interface/group2/group2_capture.py:197-198 and are absent on the GitLab base"
@@ -170,7 +170,19 @@
         "relative_motion",
         "cw_mean_motion_radps",
         "cw_orbit_period_s",
-        "published_thrusters"
+        "published_thrusters",
+        "capture_option",
+        "capture_semantic_gt",
+        "capture_archive",
+        "inspection_mode",
+        "region_history_enabled",
+        "close_up_trigger_step",
+        "solar_dynamics",
+        "scripted_standoff_hold_band_m",
+        "scripted_pointing_rate_feedforward",
+        "scripted_velocity_deadband_mps",
+        "scripted_attitude_deadband_deg",
+        "scripted_angular_rate_deadband_radps"
       ],
       "keys": [
         "pair_id",
@@ -221,7 +233,17 @@
         "command_delay_steps": "int",
         "cw_mean_motion_radps": "float",
         "cw_orbit_period_s": "float",
-        "published_thrusters": "bool"
+        "published_thrusters": "bool",
+        "capture_semantic_gt": "bool",
+        "capture_archive": "bool",
+        "region_history_enabled": "bool",
+        "close_up_trigger_step": "int",
+        "solar_dynamics": "bool",
+        "scripted_standoff_hold_band_m": "float",
+        "scripted_pointing_rate_feedforward": "float",
+        "scripted_velocity_deadband_mps": "float",
+        "scripted_attitude_deadband_deg": "float",
+        "scripted_angular_rate_deadband_radps": "float"
       }
     },
     "seed_records": {
@@ -563,7 +585,9 @@
             "survey_mode_offered",
             "survey_mode_base_default",
             "condition_flags_offered",
+            "dimension_defaults",
             "conditions",
+            "dimensions",
             "dry_validation"
           ]
         },
@@ -578,6 +602,7 @@
             "inspection_target",
             "continuous",
             "u2_handoff",
+            "dimensions",
             "config_sha256",
             "arms"
           ]
@@ -596,7 +621,7 @@
         ],
         "base.root_source": "base_root_source"
       },
-      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan still refuses; an enumeration given as a string names an entry of the top-level enums; base is the plan-time record of the base adapter (plan section 5.4) and seed_max the ceiling the launcher seeds were derived under; from version 1.2 the base block also records whether the base's run-config defaults carry survey_mode, the survey mode they default to, the condition flags its parser offers, and conditions, the survey pin and condition flags every arm passes (README section 2)"
+      "notes": "mode is never replay at plan level: README section 5 derives the replay records from the arm named by R2P_REPLAY_SOURCE_ARM; closed_loop is a valid shape that load_plan still refuses; an enumeration given as a string names an entry of the top-level enums; base is the plan-time record of the base adapter (plan section 5.4) and seed_max the ceiling the launcher seeds were derived under; from version 1.2 the base block also records whether the base's run-config defaults carry survey_mode, the survey mode they default to, the condition flags its parser offers, and conditions, the survey pin and condition flags every arm passes (README section 2); from version 1.3 it also records dimension_defaults, the value the base's run-config defaults give every field of base.CONFIG_DIMENSIONS, and dimensions, the value every arm must fly for each, while the dry validation records the value the base resolved"
     },
     "run_receipt": {
       "file": "exports/run_receipt.json",
@@ -627,13 +652,16 @@
             "accepted"
           ],
           "optional_keys": [
-            "lifecycle"
+            "lifecycle",
+            "worker_index",
+            "ecc"
           ]
         }
       },
       "enums": {
         "arms.lifecycle": "lifecycle"
-      }
+      },
+      "notes": "from version 1.3 cli collect and cli receipt also write workers_code_path, kit_cache_isolation and worker_kit_cache_slots (the newest run summary's R2P_KIT_CACHE_ISOLATION and the slot folder each busy worker held), job_summaries (one entry per cli run of the attempt; workers_effective and workers_capturing are then the most any job that flew an accepted arm measured), ecc (the job-level ECC snapshots of cli run with their counts and problems, the arms that carried clean snapshots and every problem clean_memory names) and, per arm, worker_index and ecc counts; these keys stay optional so earlier receipts validate"
     },
     "validation_report": {
       "file": "exports/validation_report.json",

@@ -140,7 +140,7 @@ def test_dagger_label_capture_uses_existing_teacher_query_once():
     def teacher(**inputs):
         queries.append(inputs)
         return teacher_action
-    hooks.dagger_teacher = SimpleNamespace(act=teacher)
+    hooks.dagger_teacher = SimpleNamespace(act=teacher, reset=lambda: None)   # memoryless: reset before each query
     hooks.demonstrations = SimpleNamespace(before_action=lambda *args, **kwargs: labels.append((args, kwargs)))
     hooks.capture_labels = True
     bc_action = torch.ones(1, 6) * -.4
@@ -150,7 +150,8 @@ def test_dagger_label_capture_uses_existing_teacher_query_once():
     teacher_action.zero_()
     assert torch.all(hooks.handoff_teacher_action == .2)  # Detached snapshot, never the mutable teacher output.
     assert torch.all(bc_action == -.4)
-    assert labels[0][1]['executed_action'] is bc_action
+    # The dataset receives the teacher label only; the executed BC command stays in telemetry.
+    assert labels[0][0][-1] is teacher_action and labels[0][1] == {}
 
 
 @pytest.mark.parametrize('outcome', ['stopped', 'flight_failure', 'capture_close_failure'])
@@ -227,6 +228,8 @@ def test_u2_copies_final_control_and_capture_files_before_environment_close(tmp_
     records = {Path(item['source']).name: item for item in package['flight_records']}
     assert {'operator_status.json', 'capture_status.json', 'capture_cleanup.json', 'telemetry.csv'} <= records.keys()
     for item in records.values():
-        assert item['sha256'] == sha256_file(Path(item['source'])) == sha256_file(package_root / item['path'])
+        assert item['source_sha256'] == sha256_file(Path(args.out_dir) / item['source'])
+        assert item['sha256'] == sha256_file(package_root / item['path'])
+        assert item['portable'] or item['sha256'] == item['source_sha256']
     if telemetry_before_close:
         assert telemetry_before_close[0] == (Path(args.out_dir) / 'telemetry.csv').read_bytes()

@@ -123,3 +123,36 @@ def test_partial_reset_clears_only_that_episodes_completed_survey_navigation():
     env.planner.select_and_lock_goal(torch.arange(2), torch.tensor([[1., 0, 0], [1., 0, 0]]), env._covered)
     assert env.planner.goal_index.tolist() == [0, 1]
     assert not env._covered[0].any() and env._covered[1].all()
+
+
+def test_excluded_rows_keep_goal_and_patrol_while_other_rows_match_an_unmasked_update():
+    cfg = replace(FreeFlyerConfig(), continuous_inspection=False, coverage_patches=3, view_candidates=3,
+                  coverage_half_angle_deg=20, nbv_goal_tolerance_deg=2)
+    planners = []
+    for _ in range(2):
+        env = InspectionEnvironment(cfg, num_envs=3)
+        env.reset()
+        env.planner.surface_normals = env.planner.candidate_directions = torch.eye(3)
+        planners.append(env.planner)
+    masked, plain = planners
+    covered = torch.tensor([[True, True, True], [True, False, False], [True, True, True]])
+    radial = torch.tensor([[1., 0, 0], [1., 0, 0], [1., 0, 0]])
+    inspect = torch.full((3,), int(MissionPhase.INSPECT))
+    exclude = torch.tensor([False, False, True])
+    for planner in planners:
+        planner.select_and_lock_goal(torch.arange(3), radial, covered)
+    locked = (masked.goal_index[2].clone(), masked.goal_direction[2].clone())
+    for _ in range(6):
+        # Every row sits on its goal, so unmasked rows reach it and reselect; the excluded row must not.
+        radial = masked.goal_direction.clone()
+        masked.update_locked_goal(radial, covered, inspect, exclude=exclude)
+        plain.update_locked_goal(plain.goal_direction.clone(), covered, inspect)
+        for name in ("goal_index", "goal_direction", "goal_reached_event", "_patrol_active", "_patrol_covered"):
+            torch.testing.assert_close(getattr(masked, name)[:2], getattr(plain, name)[:2], rtol=0, atol=0)
+        assert not masked.goal_reached_event[2] and not masked._patrol_active[2] and not masked._patrol_covered[2].any()
+        assert int(masked.goal_index[2]) == int(locked[0])
+        torch.testing.assert_close(masked.goal_direction[2], locked[1], rtol=0, atol=0)
+    assert plain.goal_reached_event[2] or plain._patrol_active[2], "the unmasked twin must advance that row"
+    # Without an exclusion the update is the original one.
+    masked.update_locked_goal(masked.goal_direction.clone(), covered, inspect, exclude=None)
+    assert masked._patrol_active[2]

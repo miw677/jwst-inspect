@@ -12,6 +12,36 @@ need a camera-enabled flight on the workstation, the third comes from any flight
 Group 3's trajectory dataset for rendering (`python -m launchers.run_qualify --u2-export jwst`, see `qualify/README.md`)
 is a set of U2 packages' episode files for the 100 gate seeds with a `camera.json`; it needs no camera-enabled flight.
 
+Every level-3 qualification of the code flies this path once (the capture smoke, `qualify/capture.py`): a short streamed flight,
+both exports and the three validators above. A change that would break what you receive turns the team's verdict red before it merges.
+
+## Run it yourself from the shared clone
+
+Every account in the `jwst` group can read Group 3's shared checkout, `/data/groups/autonomous/jwst_inspect`, which is
+kept at the team's `main`. Nothing below writes into it: results land in your own scratch,
+`/data/scratch/<you>/jwst_output/`. From a workstation shell:
+
+```bash
+source /data/shared/env/IsaacLab/env_isaaclab/bin/activate
+cd /data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code
+```
+
+- **Trajectories to render from** (no camera, no images): `python -m launchers.run_qualify --u2-export jwst --no-publish`
+  flies the 100 gate seeds (80 nominal, 20 with an injected abort at step 600) with the U2 handoff on and assembles
+  the dataset at `/data/scratch/<you>/jwst_output/test/<time>_qualify_<head>_<id>/dataset/` (episode files per flight,
+  `camera.json` with the inspector camera's mount and intrinsics, `index.csv`, a data card). About an hour; `simple`
+  and `roman` work the same way. `--no-publish` keeps the tool from copying its evidence into Group 3's team folder,
+  which your account cannot write. Ready-made copies for jwst and simple: `/data/groups/autonomous/runs/datasets/`.
+- **Images**: the command in section 1, with `--set capture.cadence_steps=10` for a dense set (one pair every ten
+  steps; 800 pairs over 8,000 steps, allow three hours with `--gpu-time-limit 180`), then the export and the
+  validators of section 2.
+- **Limits that shape a run** (as the scheduler reports them): 6 GPU slices per account at once (a flight takes 2),
+  12 running and 24 submitted jobs, 96 GB of memory across your running GPU jobs; `interactive` jobs up to three hours
+  need no GPU plan, and the tool writes the plan its batch flights need from its own measurement flight. Run one
+  100-seed dataset at a time per account. A job preempted by someone else's interactive session restarts itself.
+- **If something is red**: the run's `reports/summary.md` names the flight and the reason; send Group 3 the run
+  folder's path. The tool's own guide is `qualify/README.md`.
+
 ## 1. Produce the images
 
 Images are captured only on a **streamed** flight: with streaming off the configuration switches capture off, so a
@@ -28,8 +58,9 @@ scripted inspection for 2,000 steps (200 s of simulation), captures an RT/PT pai
 cadence; 1, 10, 50 or 100), renders the semantic ground truth for Option B after each RT frame, and writes the U2
 package. Nobody needs to watch the stream. Measured on 2026-10-16: 20 pairs in 168 s of capture, about 8.8 s per pair
 at 2464×2056 with 128 path-traced samples per pixel; the whole run returned after 11 minutes. With `--wait` the CLI
-closes the streamed session when the flight ends; without it, or with `--keep-session`, the worker stays up for
-another flight until you close it (`--cancel <run id>`) or its time limit ends.
+asks the worker to close once the flight and its deliverables (the capture archive, the U2 package) are finalized, and
+returns when the worker has left; without it, or with `--keep-session`, the worker stays up for another flight until
+you close it (`--cancel <run id>`) or its time limit ends.
 
 Where it lands (`/data/scratch/<you>/jwst_output/` unless `JWST_OUTPUT_ROOT` says otherwise):
 
@@ -41,7 +72,9 @@ scripted/cli/webrtc/<flight-id>/metrics/                 telemetry.csv, episodes
 ```
 
 These folders are the live archive: their `manifest.json` and `frame.json` files name workstation paths and are not
-what you hand over. The exporter below makes the portable copy.
+what you hand over. The exporter below makes the portable copy. Each `frame.json` carries the full capture record,
+scene contract included; `manifest.json` links to it through `metadata_path` and names the scene contract by its
+SHA-256 rather than repeating it per pair (repeating it made dense captures slower with every saved pair).
 
 ## 2. Export a portable delivery
 
@@ -110,8 +143,8 @@ applying the row-vector matrices of `calibration.json` to column vectors (you in
 - `semantic_segmentation.png` uses Group 2's Factory colours with its `class_mapping.json`.
 - Passing the validators establishes format, identity and continuity, not flight-gate success or Group 2 acceptance;
   `flight_records/gate.json` inside a U2 package carries the flight's own verdict.
-- An Option A delivery that embeds a U2 package still carries workstation paths inside that package's own records
-  (`u2/<id>/flight_records/*.json`); hand the U2 side over as the trajectory dataset until the recorder is updated.
+- A U2 package names no workstation path: JSON copies under `flight_records/` have host paths reduced to basenames
+  (the original's hash is kept as `source_sha256`), and `photos_index.json` is relative to each capture root.
 
 ## 5. Where to look in the code
 

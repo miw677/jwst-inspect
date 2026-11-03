@@ -8,7 +8,7 @@ import torch
 from autonomous.controllers.manual_controller import ManualFlightController
 from autonomous.controllers.scripted_controller import ScriptedFlightController
 from autonomous.controllers.segment_scripted_controller import SegmentScriptedFlightController
-from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase, TargetRelativeState
+from autonomous.environment.definitions import FreeFlyerConfig, Maneuver, MissionPhase, TargetRelativeState
 from autonomous.environment.flight_math import rotation_matrix_to_quaternion_xyzw
 from autonomous.environment.inspection_environment import InspectionEnvironment
 from autonomous.environment.segment_nbv_planner import SEGMENT_REGIONS
@@ -252,3 +252,45 @@ def test_completed_region_abort_return_rejoins_part_before_hover_without_reopeni
     assert environment.flight_state()["phase"] == "hover"
     assert planner.history(0) == history and not planner.visit_completed_event[0]
     torch.testing.assert_close(environment._hover_position_m, state.position_m)
+
+
+def test_live_regional_inputs_carry_the_exact_attitude_the_segment_controller_commands(monkeypatch):
+    environment, state = ready_environment(inspection_mode="segment_total_nbv", segment_regions=("mirror",))
+    environment.step(state, torch.tensor([10]), step_id=10)
+    planner = environment.segment_planner
+    assert planner.active[0] and planner.goal[0] >= 0
+    controller = SegmentScriptedFlightController(environment.mission_cfg, regional_module=environment.regional)
+    captured = []
+
+    def capture_attitude(observation, desired, **kwargs):
+        captured.append(desired.clone())
+        return torch.zeros((len(observation), 3), dtype=observation.dtype)
+
+    monkeypatch.setattr(controller, "torque_for_attitude", capture_attitude)
+    for roll in (.2, 2.4):
+        state.quaternion_xyzw[:] = torch.tensor([[math.sin(roll / 2), 0., 0., math.cos(roll / 2)]])
+        inputs = environment.get_controller_inputs(environment.build_policy_observation(state), state)
+        assert inputs["region_mode"].tolist() == [True] and inputs["target_attitude_valid"].tolist() == [True]
+        controller.reset()
+        controller.act(**inputs)
+        assert torch.equal(captured[-1], inputs["target_attitude"])
+    assert not environment.attitude_polar_cap.any()  # live rows are not training rows
+    # Retreat keeps the task (mode bit) but returns attitude to the Total law.
+    assert environment.request_flight_command("abort", state)["accepted"]
+    inputs = environment.get_controller_inputs(environment.build_policy_observation(state), state)
+    assert inputs["region_mode"].tolist() == [True] and inputs["target_attitude_valid"].tolist() == [False]
+    torch.testing.assert_close(inputs["target_attitude"], torch.tensor([[0., 0., 0., 1.]]), rtol=0, atol=0)
+
+
+def test_component_task_replacing_an_unsettled_hover_is_marked_as_a_continue_interrupt():
+    environment, state = ready_environment(inspection_mode="segment_total_nbv", segment_regions=("mirror",))
+    environment.step(state, torch.tensor([10]), step_id=10)
+    state.linear_velocity_mps[:] = torch.tensor([[.3, 0., 0.]])
+    assert environment.request_flight_command("hover", state)["accepted"]
+    environment.step(state, torch.tensor([11]), step_id=11)
+    assert int(environment._pending_maneuver[0]) == Maneuver.HOVER
+    assert environment.request_inspection_task({"regions": ["sunshield"]}, state)["accepted"]
+    environment.step(state, torch.tensor([12]), step_id=12)
+    telemetry = environment.get_last_telemetry()
+    assert telemetry["hover_superseded_event"].tolist() == [True]
+    assert telemetry["hover_superseded_command"].tolist() == [1]

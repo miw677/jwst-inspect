@@ -714,8 +714,8 @@ def _validate_run_settings(config):
     if config["inspection_mode"] not in ("total_nbv", "segment_total_nbv"):
         raise ValueError("Choose Total NBV or Segment NBV")
     if config["region_history_enabled"] and (config["scene"] != "group1" or config["group1_scene_mode"] == "roman"
-                                             or config["controller"] != "scripted"):
-        raise ValueError("Regional history requires Scripted with the JWST or Solar scene")
+                                             or config["controller"] not in ("scripted", "bc")):
+        raise ValueError("Regional history requires Scripted or BC with the JWST or Solar scene")
     if config["inspection_mode"] == "segment_total_nbv":
         if config["inspection_task_semantics"] != "fresh_region_visit_v1":
             raise ValueError("New flights require inspection_task_semantics=fresh_region_visit_v1")
@@ -723,8 +723,11 @@ def _validate_run_settings(config):
                            else config["segment_regions"], config["segment_planning_mode"],
                            config["segment_completion_rule"], config["segment_coverage_target"])
         config["segment_regions"] = list(task.regions)
-        if config["scene"] != "group1" or config["group1_scene_mode"] == "roman" or config["controller"] != "scripted":
-            raise ValueError("Segment NBV requires Scripted with the JWST or Solar scene")
+        # Structural only: a BC model's component capability is checked at launch (FlightTasks.start), because the
+        # region checks that create it fly through run_autonomous.
+        if (config["scene"] != "group1" or config["group1_scene_mode"] == "roman"
+                or config["controller"] not in ("scripted", "bc")):
+            raise ValueError("Segment NBV requires Scripted or BC with the JWST or Solar scene")
         if not config["continuous"]:
             raise ValueError("Segment NBV requires continuous inspection to Hover after completion")
         if config["survey_mode"] != "directional" or config["inspection_target"] != "whole":

@@ -31,7 +31,7 @@ KNOWN_FIRST_SEGMENTS = {
     "autonomous", "interface", "launchers", "gpu", "sbatch", "tests", "code_explain", "docs", "digital_twin",
     "benchmark", "data", "bin", "assets", "src", "r2p_harness", "group1", "group2", "isaac", "dashboard",
     "group1_scene", "dashboard_static", "dashboard_policy", "isaac_policy", "environment", "evaluation",
-    "controllers", "behavior_cloning", "ppo", "scenes",
+    "controllers", "behavior_cloning", "ppo", "scenes", "G2_benchmark",
 }
 # Files that flights, training or campaigns produce; they are described, not shipped.
 PRODUCED_FILES = {
@@ -41,6 +41,9 @@ PRODUCED_FILES = {
     "truth_state.csv", "observations.csv", "commands.csv", "events.csv", "contract.json", "comparison.json",
     "synthetic_schema_v2.json", "replicator.py", "class_labels.py", "observation_contract_v1.json",
     "inspector_spec.yaml", "lane_v2.sbatch", "requirements.txt", "identity.json", "arm_receipt.json", "propellant_ledger.csv", "drift.json",
+    # Capture archives, deliveries, trajectory datasets and qualification sessions (described in the guides, produced by runs).
+    "frame.json", "frames.jsonl", "frames.csv", "labels.csv", "pairs.csv", "calibration.json", "episode.json", "capture.json",
+    "camera.json", "index.csv", "REPRODUCE.json", "qualify_measure.json",
     # Output-layout folders under a member's result root.
     "bc/learning", "bc/model", "gpu/profiles", "lane_logs", "runs", "latest.json", "summary.md", "tests.log",
 }

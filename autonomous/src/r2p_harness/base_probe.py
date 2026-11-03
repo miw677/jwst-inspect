@@ -270,13 +270,13 @@ def _attrs_section(doc: dict, role: str, module) -> dict:
 
 
 def _run_config_defaults(module) -> dict:
-    """We read the top-level fields of the base's own run-config defaults, the survey mode they carry and whether the module offers the condition translation."""
+    """We read the top-level fields of the base's own run-config defaults, the survey mode they carry, the value of every run-config dimension and whether the module offers the condition translation."""
     spec = base.ROLES["run_config"]
     config = _plain(getattr(module, spec["defaults_call"])())
     if not isinstance(config, dict):
         raise TypeError(f"{module.__name__}.{spec['defaults_call']}() returned {type(config).__name__}, expected the default run-config dict")
-    out = {"fields": sorted(config), base.SURVEY_MODE_FIELD: config.get(base.SURVEY_MODE_FIELD), "conditions_call": callable(getattr(module, spec["conditions_call"], None)), "mission_class": isinstance(getattr(module, spec["mission_class"], None), type)}
-    print(f"base_probe run_config_defaults fields={len(out['fields'])} {base.SURVEY_MODE_FIELD}={out[base.SURVEY_MODE_FIELD]!r} conditions_call={out['conditions_call']} mission_class={out['mission_class']}", flush=True)
+    out = {"fields": sorted(config), base.SURVEY_MODE_FIELD: config.get(base.SURVEY_MODE_FIELD), "conditions_call": callable(getattr(module, spec["conditions_call"], None)), "mission_class": isinstance(getattr(module, spec["mission_class"], None), type), "dimensions": base.dimension_defaults(config)}
+    print(f"base_probe run_config_defaults fields={len(out['fields'])} {base.SURVEY_MODE_FIELD}={out[base.SURVEY_MODE_FIELD]!r} conditions_call={out['conditions_call']} mission_class={out['mission_class']} dimensions={ {key: entry['value'] for key, entry in out['dimensions'].items() if entry['offered']} }", flush=True)
     return out
 
 

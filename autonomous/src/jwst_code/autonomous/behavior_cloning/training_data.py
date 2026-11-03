@@ -1,6 +1,6 @@
 """Supply prepared BC rows from device-resident tensors or two bounded pinned transfer buffers.
 
-Dataset validation, frozen partitions and history construction remain owned by PreparedTrainingData.
+Dataset validation, frozen partitions and feature-frame derivation remain owned by PreparedTrainingData.
 This module only manages placement and transfer; it never changes row order or sampling probabilities.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ NORMALIZATION_METHOD = "cpu-float32-population-v1"
 
 
 class DeviceTrainingData:
-    """Retain one history's train/validation rows on the model device when capacity permits."""
+    """Retain the train/validation feature rows on the model device when capacity permits."""
 
     def __init__(self, tensors, device, mode="auto", memory_workers=1, memory_budget_bytes=None):
         """Choose residency using current free memory; explicit CUDA requests fail rather than silently fallback."""

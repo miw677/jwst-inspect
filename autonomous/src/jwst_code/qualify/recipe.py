@@ -72,6 +72,19 @@ def gate_flights(scene: str) -> list[Flight]:
     return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed)) for seed in GATE_SEEDS]
 
 
+U2_EXPORT_ARGS = ("--u2-handoff",)
+
+
+def u2_export_flights(scene: str) -> list[Flight]:
+    """The gate's 100 seeds on one scene with the Group 2 handoff export on (``--u2-export``).
+
+    The export records the flight without changing it (verified on main 2026-10-15: smoke-u2 and jwst-050 wrote
+    identical telemetry), so a gate scene is still compared byte for byte and the dataset is provably the gate's flights.
+    """
+    return [Flight(f"{scene}-{seed:03d}", scene, seed, abort=abort_injected(seed), extra_args=U2_EXPORT_ARGS,
+                   compare_with_baseline=scene in GATE_SCENES) for seed in GATE_SEEDS]
+
+
 # One smoke per optional capability merged 2026-10-06 (Gwen's milestones D and E); never compared with the
 # baseline because each changes the flight on purpose. Each shows the path runs and records what it claims.
 SMOKES = (
@@ -134,6 +147,25 @@ class Campaign:
                 for scene in self.scenes for seed in GATE_SEEDS]
 
 
+# The eight component families of the regional inspection (segment_nbv_planner.SEGMENT_REGIONS; a test keeps them equal).
+SEGMENT_REGIONS = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")
+SEGMENT_ARGS = ("--inspection-mode", "segment_total_nbv", "--continuous", "1")
+
+
+def segment_campaigns() -> dict[str, "Campaign"]:
+    """Regional inspection at the gate's scale: every family alone, and all eight in one flight (merged 2026-10-16, !20).
+
+    Regional flights run continuous, so they are never qualification-eligible and the gate's bar is shown for information
+    only; the regional metrics (visits requested and completed, visit coverage, per-family sample coverage) carry the result.
+    """
+    note = "the regional inspection (segment NBV) of {}: visits at the 0.95 threshold, Hover on completion; continuous flight"
+    campaigns = {"segment-all": Campaign("segment-all", ("jwst",), SEGMENT_ARGS, note=note.format("all eight component families in one flight"))}
+    for region in SEGMENT_REGIONS:
+        campaigns[f"segment-{region}"] = Campaign(f"segment-{region}", ("jwst",), (*SEGMENT_ARGS, "--segment-regions", region),
+                                                  note=note.format(f"the {region} family alone"))
+    return campaigns
+
+
 # One campaign per optional capability or alternative configuration: `python -m launchers.run_qualify --campaign NAME`.
 CAMPAIGNS = {
     "valves": Campaign("valves", ("jwst",), ("--published-thrusters",),
@@ -168,7 +200,39 @@ CAMPAIGNS = {
          "--set", "scripted.standoff_hold_band_m=0.8", "--set", "scripted.pointing_rate_feedforward=1.0"),
         note="every merged constraint on at once, valve model included: valves, comms delays, CW motion, deadbands, coasting "
              "(measured infeasible at the gate's budget on 2026-10-15; not the recorded D.6 set)"),
+    **segment_campaigns(),
 }
+
+
+@dataclass(frozen=True)
+class CaptureSmoke:
+    """One short streamed capture flight, judged through the deliveries Group 2 receives (qualify/capture.py).
+
+    Images exist only on streamed flights, which the gate's batch flights never are; this smoke is the only part of a
+    qualification that exercises the image path: the capture worker, both delivery options, the exporter and the
+    validators the deliveries ship, and the time per saved pair.
+    """
+
+    name: str = "smoke-capture"
+    scene: str = "jwst"
+    seed: int = REACHABILITY_SEED
+    steps: int = 400
+    cadence: int = 10
+    option: str = "both"
+    u2_handoff: bool = True
+    gpu_slices: int = 2
+    gpu_minutes: int = 45
+
+    @property
+    def directory(self) -> str:
+        return self.name
+
+    @property
+    def pairs(self) -> int:
+        return self.steps // self.cadence
+
+
+CAPTURE_SMOKE = CaptureSmoke()
 
 
 @dataclass(frozen=True)
@@ -180,6 +244,7 @@ class Level:
     cli: bool = False
     flights: tuple[Flight, ...] = field(default_factory=tuple)
     smokes: tuple[Flight, ...] = field(default_factory=tuple)
+    capture: CaptureSmoke | None = None
 
 
 def level(number: int, *, full: bool = False) -> Level:
@@ -194,4 +259,5 @@ def level(number: int, *, full: bool = False) -> Level:
             seen = {f.name for f in flights}
             flights += [f for scene in GATE_SCENES for f in gate_flights(scene) if f.name not in seen]
         smokes = SMOKES
-    return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes)
+    return Level(number, tests=number >= 1, cli=number >= 2, flights=tuple(flights), smokes=smokes,
+                 capture=CAPTURE_SMOKE if number >= 3 else None)

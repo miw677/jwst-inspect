@@ -25,6 +25,11 @@ class IsaacFlightControls:
             target = self.config.get("segment_coverage_target")
             if type(target) not in (int, float) or not math.isfinite(target) or not 0 < target <= 1:
                 self.config["segment_coverage_target"] = .95
+        if self.config.get("controller") == "bc":
+            from autonomous.behavior_cloning.p5_region_checks import REGION_COVERAGE_TARGET
+
+            # BC component tasks use the coverage target their region checks flew; its field stays locked.
+            self.config["segment_coverage_target"] = REGION_COVERAGE_TARGET
         self._config_widgets = []
         self._segment_widgets = []
         self._total_widgets = []
@@ -197,6 +202,8 @@ class IsaacFlightControls:
                     self._solar_field = widget
                 elif path == ["region_history_enabled"]:
                     self._region_history_field = widget
+                elif path == ["segment_coverage_target"]:
+                    self._coverage_field = widget
 
     def _set_config(self, path, value):
         """Update the next-flight draft in native units, preserving the common controller grid."""
@@ -520,6 +527,8 @@ class IsaacFlightControls:
         can_apply = "inspection_task" in commands
         for widget in getattr(self, "_segment_widgets", []):
             widget.enabled = can_apply or (idle and self.config.get("inspection_mode") == "segment_total_nbv")
+        if hasattr(self, "_coverage_field") and self.config.get("controller") == "bc":
+            self._coverage_field.enabled = False
         for widget in getattr(self, "_total_widgets", []):
             widget.enabled = idle and self.config.get("inspection_mode") == "total_nbv"
         if hasattr(self, "_apply_task"):
@@ -534,7 +543,9 @@ class IsaacFlightControls:
             if not idle:
                 self._syncing = True
                 try:
-                    self._region_history_field.model.set_value(state.get("region_history_enabled") is True)
+                    # A BC flight publishes no operator status; its history setting is fixed at launch.
+                    self._region_history_field.model.set_value(
+                        state.get("region_history_enabled", self.config.get("region_history_enabled")) is True)
                 finally:
                     self._syncing = False
         if hasattr(self, "_solar_field"):

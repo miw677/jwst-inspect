@@ -1,0 +1,6 @@
+# PT camera arm, detector-dr-v2, clearance guard on (k 2, margin 0.25 m, 2 back-offs; loop defaults). DEV starts.
+pt-dev000-g1 --arm camera --start dev000 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+pt-dev001-g1 --arm camera --start dev001 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+pt-dev002-g1 --arm camera --start dev002 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+pt-dev003-g1 --arm camera --start dev003 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+pt-dev004-g1 --arm camera --start dev004 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts

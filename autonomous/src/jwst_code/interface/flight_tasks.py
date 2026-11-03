@@ -14,7 +14,9 @@ import time
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.evaluation.metrics import load_inspection_history
-from interface.flight_control import CONTROL_COMMANDS, FlightControl, available_flight_commands
+from interface.flight_control import (
+    CONTROL_COMMANDS, FlightControl, available_flight_commands, bc_maneuver_support, require_bc_flight_settings,
+)
 from interface.flight_session import SESSION_OPEN, read_session
 from interface.run_config import validate_config
 from gpu.slurm_jobs import TERMINAL as SLURM_TERMINAL
@@ -91,6 +93,7 @@ class FlightTasks:
     def start(self, raw):
         """Validate settings, persist a task and submit its GPU Slurm worker exactly once."""
         config = validate_config(raw, check_files=True)
+        require_bc_flight_settings(config)
         available = self.capabilities()
         if not available["can_launch"]:
             raise ValueError(available["launch_reason"])
@@ -137,7 +140,8 @@ class FlightTasks:
             return self.get(run_id)
 
     def control(self, run_id, command, **parameters):
-        """Share flight/session commands; Stop is cooperative, while Close cancels owned allocations."""
+        """Share flight/session commands; Stop is cooperative. Close cancels an idle or starting worker's allocation;
+        a worker that is flying, or finalizing a finished flight's deliverables, is asked to stop and exits by itself."""
         if command not in CONTROL_COMMANDS:
             raise ValueError("Invalid control command")
         with self.lock:
@@ -145,7 +149,6 @@ class FlightTasks:
             item = read_json(directory / "comparison.json")
             if item is None:
                 raise FileNotFoundError("Run not found")
-
             for child in item["children"]:
                 folder = self.backend.output_folder(directory, child)
                 if command == "start":
@@ -154,8 +157,15 @@ class FlightTasks:
                 if command == "close_session":
                     if parameters:
                         raise ValueError("Close session has no parameters")
-                    if read_session(folder).get("state") in SESSION_OPEN:
+                    session_state = read_session(folder).get("state")
+                    if session_state in SESSION_OPEN:
                         FlightControl.request(folder, command)
+                        if session_state == "running":
+                            # The U2 package and the capture archive are closed after the flight's own status says
+                            # completed (minutes for a dense capture: every saved image is hashed); a cancel here left
+                            # them unfinalized (2026-10-19). The flight stops cooperatively and the worker exits at the end.
+                            FlightControl.request(folder, "stop")
+                            continue
                     else:
                         FlightControl.request(folder, "stop")
                     if not self.backend.request_preparation_stop(child) and child.get("job_id"):
@@ -242,6 +252,9 @@ class FlightTasks:
                 status, operator=operator, config=item.get("config"),
                 lifecycle_command=read_json(folder / "control.json", {}).get("command"),
             )
+            support = bc_maneuver_support(item.get("config"))
+            if support:
+                status["maneuver_support"] = support      # each BC control shows its verification status
             child["manifest"] = read_json(folder / "manifest.json")
             child["available_artifacts"] = []
             for name in sorted(DOWNLOAD_ARTIFACTS):

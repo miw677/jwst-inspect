@@ -1,0 +1,249 @@
+# G2_benchmark
+
+Component segmentation for Scripted/BC orbit photos: collect RT/PT images with ground-truth masks, render the same
+views with a rasterizer, train a segmentation model and score it per renderer and per class. Flight behaviour,
+controllers, physics, lighting and asset locks are not changed by anything in this folder.
+
+| Folder | Contents |
+| --- | --- |
+| `factory/` | Group 2 Factory used by live RT/PT capture (vendored, see `VENDORED.md`) |
+| `raster/` | Raster renderer (`g3-raster-v1`, from Group 1's nvdiffrast arm), the per-flight driver `render_flight.py`, the family table and the light keys (`light_keys.py`, one name per L0 light), plus the light calibration in four steps: `rtx_calibration.py` renders RTX single-light cases of recorded frames; `fit_light_calibration.py` (GPU, `sbatch/fit_light_calibration.sbatch`) fits the exposure gain, fill factor and lamp candela against them; `render_flight.py --calibration` re-renders with the result; `compare_renders.py` (CPU) compares the Raster with RTX `all` and the live RT/PT photos |
+| `capture/` | collection flights: the per-flight source export (`flight_export.py`), the job wrapper (`collect_flight.py`, `sbatch/capture_flight.sbatch`) and the per-source QA (`check_source.py`); the capture index (`source_index.py`), pose conventions (`pose_restore.py`), preview-material recovery (`material_stage.py`) |
+| `models/` | `taxonomy.py` (class policy: the 10-family table checked from a dataset manifest, scored and core classes, target rules: Inspector and 255 ignored; Raster rows also ignore RT-ignore pixels; consensus scope), `group2_nets.py` (Group 2's UNet and DeepLabV3-R50, extracted), `deeplabv3plus.py` (DeepLab backbone and ASPP plus a stride-4 decoder), `checkpoints.py` (the six originals, contender start points, our `g3-seg-checkpoint-v1` format), `infer.py` (the one preprocessing and prediction path; `Segmenter` for delivery), Group 2's `metrics.py` (never modified) |
+| `dataset/` | `build.py` (split spec -> `rows.csv` + `dataset.json`, split by whole flight; poses, duplicates, seen/unseen, clusters), `tables.py` (the rows.csv format and atomic CSV/JSON writers), `images.py` (PNG decoding, content-addressed uint8 RGB cache) |
+| `training/` | `data.py` (one view per item, one 1024^2 window for all renderers), `losses.py` (CE + Dice, renderer consistency), `train.py` (one trainer for unet_ft, deeplab_ft and deeplabv3plus), `select.py` (val-only epoch choice, logit-bias calibration, `best.pt`) |
+| `eval/` | `score.py` (per-frame confusions, `per_frame.csv`, `summary.csv`, prediction masks), `summary.py` (pooled metrics through `metrics.py`, cluster block bootstrap), `overlays.py`, `compare.py` (`eval/comparison.csv`), `check_22900.py` (per-capture check against Group 2's job 22900) |
+| `sbatch/` | one job script per stage: `render_flight`, `rtx_calibration`, `fit_light_calibration`, `capture_flight` (GPU), `build_dataset` (cpu), `train_segmentation` (interactive, or batch with a plan), `eval_segmentation` (score, select, compare, check22900) |
+| `reference/` | original Group 2 sources kept for provenance only |
+
+## Collection flights
+
+One Slurm job flies one Scripted JWST flight with Option B capture every 50 steps and publishes its capture source
+(`capture/collect_flight.py`). Region mode starts on the first of 1-3 regions; a region flow sends each next region
+after the previous one's completion Hover, and the wrapper stops the flight when the flow is done. `TOTAL=1` flies
+whole-JWST Total NBV to `MAX_STEPS` instead. The wrapper refuses a request whose step estimate (the larger of the
+plan's and the measured first-flown steps per region, 60 per intermediate Hover, 500 for the final Hover) exceeds
+`MAX_STEPS` (16000), holds its Kit cache slot, leases WebRTC ports, starts `run_autonomous --exit-after-flight
+--group2-source-export`, stops the running flight on flow completion or a Slurm signal, terminates it when
+`metrics/status.json` is not `running` 20 min after launch, no frame arrives for 15 min while running, or Isaac is
+still alive 10 min after the status became final, then checks it: state completed or stopped, no failed frame, one
+capture run, equal counts of automatic frames, archived steps, `pairs.csv` rows and source rows, and `check_source`'s
+contract checks (index rows included). Only a passing export is renamed into `captures/sources/`, so `sources/` only
+ever holds complete sources; `raw/<run>/collection.json` records the command, ports, package revision (with the
+sha256 of the `G2_benchmark` code that ran), stop, signal, watchdog, flow receipt, safety counters, checks and the
+hashes of `telemetry.csv` and `episodes.csv`.
+
+```bash
+mkdir -p /data/scratch/$USER/jwst_output/G2_model_output/captures/logs
+RUN_ID=scripted_seed1013_solar_array_mirror_mli_L0 SEED=1013 REGIONS="solar_array mirror mli" KIT_CACHE_SLOT=0 \
+  sbatch --job-name=g2cap-1013 --export=ALL G2_benchmark/sbatch/capture_flight.sbatch
+```
+
+- `KIT_CACHE_SLOT=default` reuses the warm Kit cache of Live flights; `N` gives the flight
+  `$HOME/.cache/jwst_inspect/g2_capture_N`, cold the first time. Concurrent flights need different slots: a second
+  collection flight on a busy slot is refused at start (a Live session on the default cache is not detected).
+- Running jobs share the account's slice ceiling (6 for a member by default, 12 with the administrator's grant): a job
+  past it waits in the queue (`QOSMaxGRESPerUser`), so give queued jobs slots no running job uses.
+- Slurm's USR1 (180 s before `--time`) and TERM become a Stop once the flight runs. Isaac starts with USR1 ignored, so
+  the warning cannot kill it during startup or shutdown; a TERM there still ends it, and that flight is not
+  published.
+- The source export (`capture/flight_export.py`) writes the flattened scene (flight guides hidden, live MDL
+  selection; `material_stage` recovers the preview materials from the locked layers in `source_layers`), the 12 L0
+  lights, the six hashed tone settings, the capture camera's exposure, the unhashed render settings (responsivity,
+  sRGB, renderer modes and path-tracing settings from the Factory, the sensor render product's `omni:rtx:*`) and one
+  hash-bound row per automatic frame, in the `group3-scripted-static-replay-source-v1` layout every tool here reads.
+  `lighting_state_sha256` should equal the 2026-10-22 L0 value `44653563…`; that is recorded, not a gate.
+- A/B check that the export leaves the flight unchanged: two `TOTAL=1 MAX_STEPS=600` flights of one seed, one with
+  `SOURCE_EXPORT=0` (allowed only with `TOTAL=1`), must record the same `metrics_sha256` in their `collection.json`.
+  `TOTAL=1` (`--inspection-mode total_nbv --continuous`; success never ends a flight) also serves real whole-JWST
+  collection flights, which publish their source.
+- Per-source QA on the CPU (`$RASTER_PYTHON`, which has usd-core for the pose check):
+  `python -m G2_benchmark.capture.check_source --source <captures>/sources/capture_<id> --output <new>.json`
+  with optional `--reference <other source> --frames 0` (same-pose GT, visible pixel counts, RT/PT differences) and
+  `--raster <render_flight output>` (per-class Raster mask IoU against the RT GT).
+- Never move a captures root after flying: archive paths are compared literally. Test flights go to their own
+  `CAPTURES_ROOT`.
+- The two launcher flags and their hooks live in shared Group 3 files; `VENDORED.md` lists those Temu-only lines,
+  which a GitLab-to-Temu sync must keep.
+
+Normal maps are off by default. `material_stage.py --normal-maps` builds a stage that keeps the Inspector's normal
+textures and wires each target material's MDL detail normal map (Group 1's membrane wrinkles and MLI crinkles) into
+its preview normal as the MDL reads it: green toward -v, the MDL strength folded into the texture's scale and bias,
+the mesh st repeating untransformed (other texture-coordinate inputs are refused). Texels are decoded as RTX reads
+the image: an image without colorSpace metadata (Group 1's maps) or with `auto`/`sRGB` decodes sRGB, which tilts a
+flat texel by about 39° and was the only reading that reproduced RTX's single-light sunshield highlights
+(2026-10-23); `raw` reads data; other colour spaces are refused. The receipt records each map as `detail_normal`
+(with its `source_color_space` and the MDL's normal-induced roughness strength, which the Raster does not model)
+and owns the choice for every renderer; the Inspector's OmniSurface normal image stays omitted
+(`normal_map_scope`). The Raster reads the maps through per-vertex mesh tangents and mip-mapped lookups, keeps shadows
+on the geometric normal and bends a mapped normal that faces away from the camera back into view. With
+`NORMAL_MAPS=1` both sbatch scripts build missing stages that way into `material_nm/` (`render_flight.sbatch` also
+takes `MATERIAL_DIR`, `fit_light_calibration.sbatch` `MATERIAL_NAME`) and refuse a stage whose receipt holds the
+other choice. A fit records its stage folder and normal-map choice in `light_calibration.json`; `render_flight`
+refuses a calibration fitted with the other choice (a calibration without the record counts as fitted without normal
+maps) unless `--allow-calibration-normal-maps-mismatch` (sbatch `ALLOW_CALIBRATION_NORMAL_MAPS_MISMATCH=1`), which
+the report records. Render one frame first with `NORMAL_MAPS=1` and check its peak device memory.
+
+Outputs go to `/data/scratch/<user>/jwst_output/G2_model_output/` (`captures/`, `raster/`, `datasets/`, `inputs/`,
+`models/`, `eval/`). Tests live in `tests/G2_benchmark/`.
+
+## Training and scoring
+
+Import rule: `models/`, `training/` and `eval/` import no `interface`, `omni`, `pxr` or `isaac*` module, not even
+transitively (`tests/G2_benchmark/test_import_isolation.py`). The family table reaches them only through
+`dataset.json`; `dataset/build.py` is the one module that reads it from `interface.group2.component_gt` (through
+`raster/families.py`).
+
+**Split spec.** A split spec is a data file, `<G2>/datasets/splits/<name>.json` (`g3-seg-splits-v1`). It names the
+`raster_run` (for example `g3_raster_v1_full_d_nm`) and lists `train`/`val`/`test` captures. Each of val and test has
+a status (`final`, `provisional` or `absent`). The spec also holds `excluded` ({capture: reason}) and an optional
+`optionb_root`.
+
+The builder refuses a spec in three cases:
+- a capture under `captures/sources/` is neither assigned nor excluded;
+- a capture sits in two splits;
+- two splits share a seed (same-seed flights repeat their approach frames).
+
+Option B is its own eval set (`optionb`) and is never trained on. Its rows carry `lighting=optionb_updated`.
+
+**Dataset.** Build it on the `cpu` partition:
+
+```
+python -m G2_benchmark.dataset.build --splits <spec> --out <G2>/datasets/<dataset_id>
+python -m G2_benchmark.dataset.images --dataset <G2>/datasets/<dataset_id>
+```
+
+`rows.csv` has one row per frame and renderer (rt, pt, plus raster when the capture has that Raster run). Each row
+carries:
+- route type and segment;
+- camera pose;
+- the nearest deduplicated training view (`seen` means within both 2 m and 10 deg);
+- the view cluster (leader clustering at the same scale, for the block bootstrap);
+- per-class GT pixels and the ignore counts;
+- file paths and hashes.
+
+`dataset.json` holds the spec, the class table, the roots, the split statistics, `train_fingerprint` (refuse a later
+build whose training rows moved, with `--expect-train-fingerprint`) and the 48 probe views. The RGB cache
+(`<G2>/datasets/cache/`) costs 15.2 MB per training image.
+
+**Training.**
+
+```
+python -m G2_benchmark.training.train --model unet_ft|deeplab_ft|deeplabv3plus --dataset D --out RUN --resume auto
+```
+
+Run it under `sbatch/train_segmentation.sbatch`.
+
+Start points:
+- unet_ft: Group 2 UNet seed 3;
+- deeplab_ft: DeepLab seed 1;
+- deeplabv3plus: DeepLab seed 1's backbone and ASPP plus a fresh decoder.
+
+Recipe:
+- AdamW, weight decay on conv/linear weights only, one warm-up epoch then cosine, 20 epochs;
+- per view, one native-resolution 1024^2 window shared by all renderers, 2 views per step;
+- bf16 forward, fp32 losses (CE + Dice, ignore 255);
+- EMA 0.999 with warm-up;
+- BatchNorm frozen.
+
+The run folder holds `config.json`, `ckpt_last.pt`, `snapshots/epoch_NNN_ema.pt` and `epochs.csv`. Snapshots and
+`best.pt` record the training split's `train_fingerprint` and seeds, so scoring can check what a model was trained on.
+
+Start-up checks:
+- Every training image must be in the RGB cache (a PNG decode per crop starves the GPU); `--allow-uncached` overrides.
+- `--crop` and `--late-crop` must be multiples of 8 (UNet pools three times) and at most 2056 (the frame height), and
+  must fit the dataset's frames.
+- On CUDA, a job holding fewer slices (`SLURM_SHARDS_ON_NODE`) than the recipe (3/4/5) exits 64. After a probe shows
+  fewer suffice, pass `--min-slices N`.
+- On CUDA the trainer uses cuDNN benchmarking. Weights are not bitwise reproducible on CUDA anyway (no deterministic
+  bilinear or adaptive-pool backward); `--deterministic` turns on the slower deterministic settings. The CPU always
+  runs deterministically.
+
+Resume:
+- `ckpt_last.pt` is written every epoch (before the epoch's scoring), every 15 min and on SIGTERM, always at an
+  optimizer-step boundary.
+- A SIGTERM during the end-of-epoch scoring stops it between frames; the trainer exits 75 with the epoch saved. A
+  CUDA out-of-memory error during that scoring skips the score and training goes on.
+- Loader workers ignore SIGTERM (Slurm signals every process of the step); the main process decides when to stop.
+- A resume continues bitwise on the CPU. On CUDA, data order and crops stay identical.
+- A requeued job keeps its job id and so its run folder.
+- On the time limit the trainer saves and exits 75; resubmit with the same `OUT`.
+
+`--probe-steps N` writes `probe.json` (peak memory, crops/s, s/step, loader stall, granted slices and VRAM budget) for
+`jwst-gpu-plan`, then stops.
+
+Slice budget: running all three models together takes 3 + 4 + 5 = 12 slices. On 2026-10-23 the live QOS
+(`sacctmgr show qos`: `gres/shard=12` per user on normal, interactive and long) allowed 12, while
+`slurm-policy.json` said `member_max_slices` 6. Run `jwst-submit --status` before submitting them together; under a
+6-slice cap, run them one after another.
+
+Validation runs in training only when the dataset's val split is `final`, as a screen (every 2nd view, bf16,
+`scored_by=in_training_screen`). Otherwise, and in any case for the fp32 choice, run this once val exists:
+
+```
+python -m G2_benchmark.training.select --run RUN --dataset D
+```
+
+It does four things:
+1. screens every snapshot (bf16, every 2nd view), reusing epochs already screened with these settings in training
+   (`--rescreen` screens all again);
+2. rescores the top 3 at fp32;
+3. calibrates a per-class logit bias on val, kept only if it improves val;
+4. writes `best.pt` and `selection.json`.
+
+The run must have trained on the dataset's training split (same `train_fingerprint`). `--allow-train-mismatch` selects
+anyway after checking that no val flight shares a seed with the run's training flights; `selection.json` records both
+fingerprints and `train_match`.
+
+**Scoring.**
+
+```
+python -m G2_benchmark.eval.score --dataset D --eval-set val|test|optionb --models a0_original unet_ft=RUN/best.pt ...
+```
+
+Scoring runs full frame at fp32 with TF32 allowed: without TF32, DeepLab's dilated convolutions took 44 s per frame on
+the workstation GPU (0.26 s with TF32; `models/infer.py`). a0_original scores the six untrained originals under
+`g2_squash` (Group 2's 1920x1080 PIL resize) and `native`. Each model gets `eval/<model>/<eval_set>/` with:
+- `per_frame.csv`: one row per frame x renderer x mask scope (own GT, or the RT/Raster consensus). Each row has
+  per-class TP/FP/FN/IoU, the frame's 8-class and core mIoU, the 100-int confusion, and the model's `init_seed`,
+  `train_fingerprint`, the dataset's `dataset_train_fingerprint` and `train_match`;
+- `summary.csv`: pooled IoU through `metrics.py`, with cluster-bootstrap intervals, by renderer and subset
+  (all, seen, unseen, gt_ge256);
+- `pred/<flight>/<step:08d>/<renderer>.png` (one level deeper per variant for a0, and per tag for a tagged contender);
+- `overlays/`.
+
+Model names and training sets:
+- Each `model_id` may appear once per call. A second run of one contender takes a tag: `unet_ft:seed1=RUN2/best.pt`
+  becomes `unet_ft/seed1`. Score every variant of one model in one call, since its folder is written once.
+- A contender trained on another training split is refused. `--allow-train-mismatch` scores it after the seed-leak
+  check, with `train_match=false`; comparison.csv leaves those rows out.
+- Results go to a hidden `.<eval_set>.partial-<id>` folder that is renamed at the end, so a crash or requeue leaves
+  no half-written eval folder. A dead attempt's partial folder can be removed by hand.
+
+Metrics: `mIoU_8class`, `mIoU_core` and `mIoU_all_g2` follow `metrics.summarize` (classes with a zero union skipped),
+as job 22900 does. `macro_8xR`, the headline and selection metric, averages IoU over the (renderer, class) cells with
+GT support, so models scored on the same frames share the same cells.
+
+Then `python -m G2_benchmark.eval.compare --eval-root <G2>/eval` writes `eval/comparison.csv`. It has every model,
+each contender's gain over its pre-registered a0 reference (the a0 original at the `init_seed` the run started from),
+and a paired bootstrap interval for the macro gain. `primary` marks test / all renderers / own masks / all views.
+
+Before any training, check the extraction and the scorer against job 22900 on 20 Option B captures, on the CPU:
+
+```
+python -m G2_benchmark.eval.check_22900 --stats .../per_capture_stats.npz --dataset D --captures 20 --device cpu
+```
+
+The check counts pixels, since one flipped near-tie pixel moves a 90-pixel class's IoU by about 0.01:
+- per capture, the summed |dTP| + |dFP| + |dFN| must stay within 1e-4 of the capture's valid pixels;
+- per model and renderer, the 8-class mean IoU pooled over the checked captures must agree within 1e-3.
+
+The report also gives the exact-match rate and the largest per-capture |dIoU|.
+
+**Workstation-only checks** (`tests/G2_benchmark/test_group2_nets.py`). Run these in jwst-base (no pytest there yet, so the runner needs an isolated pytest on `sys.path`, as locally).
+
+| Variable | Test it enables |
+| --- | --- |
+| `G2_MODEL_INPUTS=<G2>/inputs` | the six originals load strictly, with the manifest's and the golden file's bytes and sha256 |
+| `G2_REFERENCE_TRAINER=<release>/benchmark/src/perception/perception_baseline.py` (optionally `G2_REFERENCE_CONTRACT`) | the extracted classes equal the imported trainer's on seed-1 weights |
+| `G2_GOLDEN_LOGITS=<json from python -m G2_benchmark.models.checkpoints --logits <G2>>` | probe logits reproduce across environments |

@@ -2,6 +2,8 @@
 
 The task/controller/scheduler evaluate a complete batch on device. Only lifecycle decisions, native contact
 callbacks and bounded recording batches cross to the host. Scalar writers and acceptance formulas are reused.
+The default controller is the learning teacher (GuidedScriptedFlightController): Scripted on Total rows, following
+the environment's viewpoint guidance on rows flying an exported viewpoint goal.
 """
 from types import SimpleNamespace
 import time
@@ -13,30 +15,36 @@ from autonomous.behavior_cloning.flight_cases import (
 )
 from autonomous.behavior_cloning.flight_evaluation import AcceptanceLimits
 from autonomous.behavior_cloning.workflow_checkpoint import raise_if_stopping
-from autonomous.controllers.scripted_controller import ScriptedFlightController
+from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
 from autonomous.environment.definitions import TargetRelativeState
 from autonomous.environment.parameter_settings import BatchedFlightConfig, CONTROLLER_NAMES
 from autonomous.evaluation.recorder import build_telemetry_row
 
 
 def run_batch_flights(task, initial, missions, policies, plans, limits, writers, hooks, controls, physics_step,
-                      *, controller=None, learning=None, retire_rows=None):
+                      *, controller=None, learning=None, retire_rows=None, viewpoint_table=None):
     """Execute one independently seeded episode per row; never reset a finished physical body.
 
     physics_step receives GPU force/torque arrays and returns a GPU TargetRelativeState plus real contact flags.
     retire_rows freezes completed native bodies after their final state has been recorded.
+    viewpoint_table is the scene's loaded table when plans fly viewpoint goals (the task then needs viewpoint_camera).
     Writers/hooks are owned by the caller, which closes partial output on any failure.
     """
     count, device = task.num_envs, task.device
     policy = BatchedFlightConfig(policies, (*CONTROLLER_NAMES, "braking_distance_m", "safety_speed_fraction"), device)
-    controller = controller or ScriptedFlightController(task.mission_cfg, policy)
-    scheduler = BatchScenarioScheduler(plans, AcceptanceLimits(**limits), device, task.step_dt)
+    controller = controller or GuidedScriptedFlightController(task.mission_cfg, policy)
+    scheduler = BatchScenarioScheduler(plans, AcceptanceLimits(**limits), device, task.step_dt,
+                                       viewpoint_table=viewpoint_table)
     active = torch.ones(count, dtype=torch.bool, device=device)
     state = initial
     buffer = []
     finished = set()
     last_poll = 0.
     step = 0
+    # Stage 1 search cases end once the whole task is complete. The host assessment decides from recorded rows, so
+    # rows are flushed every step while such a case is in the batch; the end step never depends on batch neighbours.
+    end_on_completion = [bool(plan["scenarios"][0].get("end_on_completion")) for plan in plans]
+    flush_rows = 1 if any(end_on_completion) else 32
 
     def flush():
         """Bulk transfer numeric fields, then feed unchanged CPU recorders and assessment accumulators."""
@@ -81,7 +89,8 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
             inputs = task.get_controller_inputs(observation, state)
             action = controller.act(**inputs)
             if learning is not None:
-                action = learning.before_action(inputs, action, active, scheduler.total_steps)
+                action = learning.before_action(inputs, action, active, scheduler.total_steps,
+                                                polar_cap=task.attitude_polar_cap)
             action = torch.where(active[:, None], action, 0.)
             forces, torques = task.prepare_action(action)
             forces, torques = forces * active[:, None], torques * active[:, None]
@@ -107,16 +116,17 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
             status = torch.stack((done, scheduler.invalid_command), dim=1).cpu().numpy()
             if status[:, 1].any():
                 raise RuntimeError("Scheduled batch command rejected or overlapped an unfinished maneuver")
-            if len(buffer) >= 32 or status[:, 0].any():
+            if len(buffer) >= flush_rows or status[:, 0].any():
                 flush()
-            for index in status[:, 0].nonzero()[0]:
-                index = int(index)
-                scheduler.finish(index, True)
+            ended = [int(index) for index in status[:, 0].nonzero()[0]]
+            completed = [index for index in range(count) if end_on_completion[index] and index not in finished
+                         and index not in ended and hooks[index].assessment.task_complete]
+            for index in ended + completed:
+                scheduler.finish(index, True, task_complete=index in completed)
                 hooks[index].scenario_scheduler = scheduler.reference[index]
                 hooks[index].end_episode(True)
-                budget = scheduler.reference[index].budget_status()
-                writers[index].flight_budgets["1"] = budget
-                writers[index].end_episode(reason=budget["failure_reason"])
+                writers[index].flight_budgets["1"] = scheduler.reference[index].budget_status()
+                writers[index].end_episode(reason=scheduler.reference[index].end_reason)
                 result = writers[index].finish(state="completed")
                 recorded_controller = (SimpleNamespace(policy_cfg=policies[index])
                                        if hasattr(controller, "policy_cfg") else controller)
@@ -124,8 +134,11 @@ def run_batch_flights(task, initial, missions, policies, plans, limits, writers,
                 if hasattr(hooks[index], "close"):
                     hooks[index].close("completed")
                 finished.add(index)
-            if status[:, 0].any() and retire_rows is not None:
-                retire_rows(torch.as_tensor(status[:, 0].nonzero()[0], device=device, dtype=torch.long), state)
+            if ended + completed:
+                rows = torch.as_tensor(ended + completed, device=device, dtype=torch.long)
+                if retire_rows is not None:
+                    retire_rows(rows, state)
+                done[rows] = True
             active &= ~done
     finally:
         # Retain valid buffered steps even when native physics, stop, or assessment fails.

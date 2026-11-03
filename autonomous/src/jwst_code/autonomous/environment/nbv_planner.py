@@ -181,18 +181,23 @@ class NBVPlanner:
         self.goal_index[env_ids] = selected_indices
         self.goal_direction[env_ids] = selected_directions
 
-    def update_locked_goal(self, radial: torch.Tensor, covered: torch.Tensor, phase: torch.Tensor) -> None:
+    def update_locked_goal(
+        self, radial: torch.Tensor, covered: torch.Tensor, phase: torch.Tensor, exclude: torch.Tensor | None = None,
+    ) -> None:
         """Check existing goals and reselect only where INSPECT requires it.
 
         Inputs cover the full batch: unit radial directions (N, 3), boolean covered patches (N, P), and phase IDs (N,).
         Angles are measured in degrees. Reaching the goal or exhausting its visible patches triggers reselection.
         A completed single survey restarts navigation gains in a private map. Other goals remain locked;
-        supplied coverage and phases remain unchanged.
+        supplied coverage and phases remain unchanged. Optional exclude (N,) rows follow another guidance owner
+        (an exported viewpoint goal): they keep their goal and patrol map and report no arrival.
         """
         import torch
 
         # Check whether the locked goal can still add coverage.
         is_inspecting = phase == int(MissionPhase.INSPECT)
+        if exclude is not None:
+            is_inspecting = is_inspecting & ~exclude
         if not is_inspecting.any():
             self.goal_reached_event.zero_()
             return

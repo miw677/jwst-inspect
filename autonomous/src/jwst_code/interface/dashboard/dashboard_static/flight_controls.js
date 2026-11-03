@@ -42,7 +42,13 @@ export function setupFlightControls(root, send) {
     [['↓ Pitch','turn',[-1,0,0]]],[['↶ Roll','turn',[0,0,-1]],['↷ Roll','turn',[0,0,1]]]]);
   manual.innerHTML+='<button type="button" data-command="look_at_target">Look at target</button><label class="ja-field">Move speed · m/s<input type="range" min="0.01" max="0.8" step="0.01" data-live-control="speed_mps" value="0.1"/></label><label class="ja-field">Turn speed · deg/s<input type="range" min="0.1" max="10" step="0.1" data-live-control="turn_degps" value="2"/></label><div class="ja-hint">Click to move · Brake to hold · hold to turn. Up = Closer; Down = Farther.</div>';
   const lighting=group('Lighting','ja-lighting-controls');
-  lighting.innerHTML+='<label class="ja-field">Inspector lights<input type="range" data-live-control="lamp_brightness" min="0" max="4" step="0.05" value="1"/></label><label class="ja-field">Scene fill<input type="range" data-live-control="fill_brightness" min="0" max="2" step="0.05" value="1"/></label><div class="ja-hint">0 = off · 1 = default brightness</div><button type="button" data-command="reset_lighting">Restore default lighting</button>';
+  const fillDirections=[['positive_x','+X'],['negative_x','−X'],['positive_y','+Y'],['negative_y','−Y'],
+    ['positive_z','+Z'],['negative_z','−Z']];
+  const lightSlider=(name,label,maximum,initial=1)=>`<label class="ja-field">${label} · ${initial==null?'—':initial+'×'}<input type="range" data-live-control="${name}" data-light-label="${label}" min="0" max="${maximum}" step="0.05" value="${initial??0}"/></label>`;
+  lighting.innerHTML+=lightSlider('lamp_brightness','Inspector lights',4)+lightSlider('fill_brightness','All fill lights',2,null)+
+    '<details class="ja-fill-directions"><summary>Individual fill lights</summary>'+
+    fillDirections.map(([direction,label])=>lightSlider(`fill_${direction}_brightness`,label,2,null)).join('')+'</details>'+
+    '<div class="ja-hint">0 = off. All fill lights sets all six to the same value; individual sliders change only their direction. Restore defaults restores the preset for each light.</div><button type="button" data-command="reset_lighting">Restore default lighting</button>';
   // Capture settings and retained images stay together below the RT / PT previews.
   scene.after(manual,lighting);
   scene.querySelector('.ja-section-caption').textContent='Scene & mission';
@@ -139,8 +145,17 @@ export function setupFlightControls(root, send) {
     for(const input of manual.querySelectorAll('input')){const key=input.dataset.liveControl;
       input.max=state[key==='speed_mps'?'max_speed_mps':'max_turn_degps']||input.max;
       if(document.activeElement!==input)input.value=state[key]??input.value;}
-    lighting.querySelectorAll('input').forEach(n=>{const info=state.lighting?.[n.dataset.liveControl.split('_')[0]];
-      n.disabled=!running||!info?.available;if(document.activeElement!==n)n.value=info?.brightness??1;});
+    lighting.querySelectorAll('input').forEach(n=>{
+      const key=n.dataset.liveControl,info=state.lighting?.[key.split('_')[0]];
+      const direction=key.startsWith('fill_')&&key!=='fill_brightness'?key.slice(5,-11):null;
+      const value=direction?info?.individual?.[direction]:info?.brightness;
+      n.disabled=!running||!info?.available||direction!==null&&!Number.isFinite(value);
+      const displayed=value??(direction?info?.individual_defaults?.[direction]:info?.default);
+      if(document.activeElement!==n)n.value=displayed??0;
+      const mixed=key==='fill_brightness'&&info?.mixed;
+      n.closest('label').firstChild.textContent=`${n.dataset.lightLabel} · ${mixed?'mixed':Number.isFinite(displayed)?Number(displayed).toFixed(2)+'×':'—'}`;
+      n.title=mixed?'Directions differ; this slider sets all six.':'Brightness × reference; 0 = off';
+    });
     lighting.querySelector('button').disabled=!running;
   },release};
 }

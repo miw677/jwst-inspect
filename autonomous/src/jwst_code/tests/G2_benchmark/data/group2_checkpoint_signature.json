@@ -1,0 +1,1543 @@
+{
+ "checkpoint_source": "G2_model_output/inputs/manifests/original_models.json (group2-original-models-v1), read 2026-10-23",
+ "checkpoints": {
+  "deeplabv3_r50_s1": {
+   "bytes": 158894411,
+   "kind": "deeplabv3_r50",
+   "seed": 1,
+   "sha256": "034e6b1383906b4770b97f2937642941eb551e41e7ab234bcba43ab5877cbaf9"
+  },
+  "deeplabv3_r50_s2": {
+   "bytes": 158894411,
+   "kind": "deeplabv3_r50",
+   "seed": 2,
+   "sha256": "855fc36025fabeeb7ac8fed5e348000935264a3f173a3e483de2bf2b139030a2"
+  },
+  "deeplabv3_r50_s3": {
+   "bytes": 158894411,
+   "kind": "deeplabv3_r50",
+   "seed": 3,
+   "sha256": "245f2402c27f009f134762f033ac88c337df3ef0805fe2593f89271093b8e304"
+  },
+  "unet_s1": {
+   "bytes": 7760139,
+   "kind": "unet",
+   "seed": 1,
+   "sha256": "ed917ddadde2d1a809933324c951666a815cc96a51fa98bced3b1a1fe0b9a4f4"
+  },
+  "unet_s2": {
+   "bytes": 7760139,
+   "kind": "unet",
+   "seed": 2,
+   "sha256": "9d87e20ad6d1700682008dd0432e1e4291af151f488e1dd6e76c5134de8e58a1"
+  },
+  "unet_s3": {
+   "bytes": 7760139,
+   "kind": "unet",
+   "seed": 3,
+   "sha256": "5c1a62fc32c3bc896de16ebf579157271d21cdfdabb71923a13cfd2bf53a92bb"
+  }
+ },
+ "generated_with": {
+  "torch": "2.5.1+cu121",
+  "torchvision": "0.20.1+cu121"
+ },
+ "kinds": {
+  "deeplabv3_r50": {
+   "m.backbone.bn1.bias": [
+    64
+   ],
+   "m.backbone.bn1.num_batches_tracked": [],
+   "m.backbone.bn1.running_mean": [
+    64
+   ],
+   "m.backbone.bn1.running_var": [
+    64
+   ],
+   "m.backbone.bn1.weight": [
+    64
+   ],
+   "m.backbone.conv1.weight": [
+    64,
+    3,
+    7,
+    7
+   ],
+   "m.backbone.layer1.0.bn1.bias": [
+    64
+   ],
+   "m.backbone.layer1.0.bn1.num_batches_tracked": [],
+   "m.backbone.layer1.0.bn1.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.0.bn1.running_var": [
+    64
+   ],
+   "m.backbone.layer1.0.bn1.weight": [
+    64
+   ],
+   "m.backbone.layer1.0.bn2.bias": [
+    64
+   ],
+   "m.backbone.layer1.0.bn2.num_batches_tracked": [],
+   "m.backbone.layer1.0.bn2.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.0.bn2.running_var": [
+    64
+   ],
+   "m.backbone.layer1.0.bn2.weight": [
+    64
+   ],
+   "m.backbone.layer1.0.bn3.bias": [
+    256
+   ],
+   "m.backbone.layer1.0.bn3.num_batches_tracked": [],
+   "m.backbone.layer1.0.bn3.running_mean": [
+    256
+   ],
+   "m.backbone.layer1.0.bn3.running_var": [
+    256
+   ],
+   "m.backbone.layer1.0.bn3.weight": [
+    256
+   ],
+   "m.backbone.layer1.0.conv1.weight": [
+    64,
+    64,
+    1,
+    1
+   ],
+   "m.backbone.layer1.0.conv2.weight": [
+    64,
+    64,
+    3,
+    3
+   ],
+   "m.backbone.layer1.0.conv3.weight": [
+    256,
+    64,
+    1,
+    1
+   ],
+   "m.backbone.layer1.0.downsample.0.weight": [
+    256,
+    64,
+    1,
+    1
+   ],
+   "m.backbone.layer1.0.downsample.1.bias": [
+    256
+   ],
+   "m.backbone.layer1.0.downsample.1.num_batches_tracked": [],
+   "m.backbone.layer1.0.downsample.1.running_mean": [
+    256
+   ],
+   "m.backbone.layer1.0.downsample.1.running_var": [
+    256
+   ],
+   "m.backbone.layer1.0.downsample.1.weight": [
+    256
+   ],
+   "m.backbone.layer1.1.bn1.bias": [
+    64
+   ],
+   "m.backbone.layer1.1.bn1.num_batches_tracked": [],
+   "m.backbone.layer1.1.bn1.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.1.bn1.running_var": [
+    64
+   ],
+   "m.backbone.layer1.1.bn1.weight": [
+    64
+   ],
+   "m.backbone.layer1.1.bn2.bias": [
+    64
+   ],
+   "m.backbone.layer1.1.bn2.num_batches_tracked": [],
+   "m.backbone.layer1.1.bn2.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.1.bn2.running_var": [
+    64
+   ],
+   "m.backbone.layer1.1.bn2.weight": [
+    64
+   ],
+   "m.backbone.layer1.1.bn3.bias": [
+    256
+   ],
+   "m.backbone.layer1.1.bn3.num_batches_tracked": [],
+   "m.backbone.layer1.1.bn3.running_mean": [
+    256
+   ],
+   "m.backbone.layer1.1.bn3.running_var": [
+    256
+   ],
+   "m.backbone.layer1.1.bn3.weight": [
+    256
+   ],
+   "m.backbone.layer1.1.conv1.weight": [
+    64,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer1.1.conv2.weight": [
+    64,
+    64,
+    3,
+    3
+   ],
+   "m.backbone.layer1.1.conv3.weight": [
+    256,
+    64,
+    1,
+    1
+   ],
+   "m.backbone.layer1.2.bn1.bias": [
+    64
+   ],
+   "m.backbone.layer1.2.bn1.num_batches_tracked": [],
+   "m.backbone.layer1.2.bn1.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.2.bn1.running_var": [
+    64
+   ],
+   "m.backbone.layer1.2.bn1.weight": [
+    64
+   ],
+   "m.backbone.layer1.2.bn2.bias": [
+    64
+   ],
+   "m.backbone.layer1.2.bn2.num_batches_tracked": [],
+   "m.backbone.layer1.2.bn2.running_mean": [
+    64
+   ],
+   "m.backbone.layer1.2.bn2.running_var": [
+    64
+   ],
+   "m.backbone.layer1.2.bn2.weight": [
+    64
+   ],
+   "m.backbone.layer1.2.bn3.bias": [
+    256
+   ],
+   "m.backbone.layer1.2.bn3.num_batches_tracked": [],
+   "m.backbone.layer1.2.bn3.running_mean": [
+    256
+   ],
+   "m.backbone.layer1.2.bn3.running_var": [
+    256
+   ],
+   "m.backbone.layer1.2.bn3.weight": [
+    256
+   ],
+   "m.backbone.layer1.2.conv1.weight": [
+    64,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer1.2.conv2.weight": [
+    64,
+    64,
+    3,
+    3
+   ],
+   "m.backbone.layer1.2.conv3.weight": [
+    256,
+    64,
+    1,
+    1
+   ],
+   "m.backbone.layer2.0.bn1.bias": [
+    128
+   ],
+   "m.backbone.layer2.0.bn1.num_batches_tracked": [],
+   "m.backbone.layer2.0.bn1.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.0.bn1.running_var": [
+    128
+   ],
+   "m.backbone.layer2.0.bn1.weight": [
+    128
+   ],
+   "m.backbone.layer2.0.bn2.bias": [
+    128
+   ],
+   "m.backbone.layer2.0.bn2.num_batches_tracked": [],
+   "m.backbone.layer2.0.bn2.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.0.bn2.running_var": [
+    128
+   ],
+   "m.backbone.layer2.0.bn2.weight": [
+    128
+   ],
+   "m.backbone.layer2.0.bn3.bias": [
+    512
+   ],
+   "m.backbone.layer2.0.bn3.num_batches_tracked": [],
+   "m.backbone.layer2.0.bn3.running_mean": [
+    512
+   ],
+   "m.backbone.layer2.0.bn3.running_var": [
+    512
+   ],
+   "m.backbone.layer2.0.bn3.weight": [
+    512
+   ],
+   "m.backbone.layer2.0.conv1.weight": [
+    128,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer2.0.conv2.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "m.backbone.layer2.0.conv3.weight": [
+    512,
+    128,
+    1,
+    1
+   ],
+   "m.backbone.layer2.0.downsample.0.weight": [
+    512,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer2.0.downsample.1.bias": [
+    512
+   ],
+   "m.backbone.layer2.0.downsample.1.num_batches_tracked": [],
+   "m.backbone.layer2.0.downsample.1.running_mean": [
+    512
+   ],
+   "m.backbone.layer2.0.downsample.1.running_var": [
+    512
+   ],
+   "m.backbone.layer2.0.downsample.1.weight": [
+    512
+   ],
+   "m.backbone.layer2.1.bn1.bias": [
+    128
+   ],
+   "m.backbone.layer2.1.bn1.num_batches_tracked": [],
+   "m.backbone.layer2.1.bn1.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.1.bn1.running_var": [
+    128
+   ],
+   "m.backbone.layer2.1.bn1.weight": [
+    128
+   ],
+   "m.backbone.layer2.1.bn2.bias": [
+    128
+   ],
+   "m.backbone.layer2.1.bn2.num_batches_tracked": [],
+   "m.backbone.layer2.1.bn2.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.1.bn2.running_var": [
+    128
+   ],
+   "m.backbone.layer2.1.bn2.weight": [
+    128
+   ],
+   "m.backbone.layer2.1.bn3.bias": [
+    512
+   ],
+   "m.backbone.layer2.1.bn3.num_batches_tracked": [],
+   "m.backbone.layer2.1.bn3.running_mean": [
+    512
+   ],
+   "m.backbone.layer2.1.bn3.running_var": [
+    512
+   ],
+   "m.backbone.layer2.1.bn3.weight": [
+    512
+   ],
+   "m.backbone.layer2.1.conv1.weight": [
+    128,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer2.1.conv2.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "m.backbone.layer2.1.conv3.weight": [
+    512,
+    128,
+    1,
+    1
+   ],
+   "m.backbone.layer2.2.bn1.bias": [
+    128
+   ],
+   "m.backbone.layer2.2.bn1.num_batches_tracked": [],
+   "m.backbone.layer2.2.bn1.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.2.bn1.running_var": [
+    128
+   ],
+   "m.backbone.layer2.2.bn1.weight": [
+    128
+   ],
+   "m.backbone.layer2.2.bn2.bias": [
+    128
+   ],
+   "m.backbone.layer2.2.bn2.num_batches_tracked": [],
+   "m.backbone.layer2.2.bn2.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.2.bn2.running_var": [
+    128
+   ],
+   "m.backbone.layer2.2.bn2.weight": [
+    128
+   ],
+   "m.backbone.layer2.2.bn3.bias": [
+    512
+   ],
+   "m.backbone.layer2.2.bn3.num_batches_tracked": [],
+   "m.backbone.layer2.2.bn3.running_mean": [
+    512
+   ],
+   "m.backbone.layer2.2.bn3.running_var": [
+    512
+   ],
+   "m.backbone.layer2.2.bn3.weight": [
+    512
+   ],
+   "m.backbone.layer2.2.conv1.weight": [
+    128,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer2.2.conv2.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "m.backbone.layer2.2.conv3.weight": [
+    512,
+    128,
+    1,
+    1
+   ],
+   "m.backbone.layer2.3.bn1.bias": [
+    128
+   ],
+   "m.backbone.layer2.3.bn1.num_batches_tracked": [],
+   "m.backbone.layer2.3.bn1.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.3.bn1.running_var": [
+    128
+   ],
+   "m.backbone.layer2.3.bn1.weight": [
+    128
+   ],
+   "m.backbone.layer2.3.bn2.bias": [
+    128
+   ],
+   "m.backbone.layer2.3.bn2.num_batches_tracked": [],
+   "m.backbone.layer2.3.bn2.running_mean": [
+    128
+   ],
+   "m.backbone.layer2.3.bn2.running_var": [
+    128
+   ],
+   "m.backbone.layer2.3.bn2.weight": [
+    128
+   ],
+   "m.backbone.layer2.3.bn3.bias": [
+    512
+   ],
+   "m.backbone.layer2.3.bn3.num_batches_tracked": [],
+   "m.backbone.layer2.3.bn3.running_mean": [
+    512
+   ],
+   "m.backbone.layer2.3.bn3.running_var": [
+    512
+   ],
+   "m.backbone.layer2.3.bn3.weight": [
+    512
+   ],
+   "m.backbone.layer2.3.conv1.weight": [
+    128,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer2.3.conv2.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "m.backbone.layer2.3.conv3.weight": [
+    512,
+    128,
+    1,
+    1
+   ],
+   "m.backbone.layer3.0.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.0.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.0.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.0.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.0.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.0.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.0.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.0.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.0.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.0.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.0.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.0.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.0.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.0.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.0.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.0.conv1.weight": [
+    256,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer3.0.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.0.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer3.0.downsample.0.weight": [
+    1024,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer3.0.downsample.1.bias": [
+    1024
+   ],
+   "m.backbone.layer3.0.downsample.1.num_batches_tracked": [],
+   "m.backbone.layer3.0.downsample.1.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.0.downsample.1.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.0.downsample.1.weight": [
+    1024
+   ],
+   "m.backbone.layer3.1.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.1.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.1.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.1.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.1.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.1.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.1.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.1.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.1.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.1.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.1.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.1.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.1.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.1.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.1.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.1.conv1.weight": [
+    256,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer3.1.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.1.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer3.2.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.2.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.2.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.2.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.2.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.2.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.2.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.2.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.2.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.2.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.2.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.2.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.2.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.2.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.2.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.2.conv1.weight": [
+    256,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer3.2.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.2.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer3.3.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.3.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.3.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.3.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.3.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.3.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.3.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.3.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.3.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.3.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.3.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.3.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.3.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.3.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.3.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.3.conv1.weight": [
+    256,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer3.3.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.3.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer3.4.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.4.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.4.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.4.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.4.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.4.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.4.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.4.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.4.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.4.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.4.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.4.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.4.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.4.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.4.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.4.conv1.weight": [
+    256,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer3.4.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.4.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer3.5.bn1.bias": [
+    256
+   ],
+   "m.backbone.layer3.5.bn1.num_batches_tracked": [],
+   "m.backbone.layer3.5.bn1.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.5.bn1.running_var": [
+    256
+   ],
+   "m.backbone.layer3.5.bn1.weight": [
+    256
+   ],
+   "m.backbone.layer3.5.bn2.bias": [
+    256
+   ],
+   "m.backbone.layer3.5.bn2.num_batches_tracked": [],
+   "m.backbone.layer3.5.bn2.running_mean": [
+    256
+   ],
+   "m.backbone.layer3.5.bn2.running_var": [
+    256
+   ],
+   "m.backbone.layer3.5.bn2.weight": [
+    256
+   ],
+   "m.backbone.layer3.5.bn3.bias": [
+    1024
+   ],
+   "m.backbone.layer3.5.bn3.num_batches_tracked": [],
+   "m.backbone.layer3.5.bn3.running_mean": [
+    1024
+   ],
+   "m.backbone.layer3.5.bn3.running_var": [
+    1024
+   ],
+   "m.backbone.layer3.5.bn3.weight": [
+    1024
+   ],
+   "m.backbone.layer3.5.conv1.weight": [
+    256,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer3.5.conv2.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.backbone.layer3.5.conv3.weight": [
+    1024,
+    256,
+    1,
+    1
+   ],
+   "m.backbone.layer4.0.bn1.bias": [
+    512
+   ],
+   "m.backbone.layer4.0.bn1.num_batches_tracked": [],
+   "m.backbone.layer4.0.bn1.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.0.bn1.running_var": [
+    512
+   ],
+   "m.backbone.layer4.0.bn1.weight": [
+    512
+   ],
+   "m.backbone.layer4.0.bn2.bias": [
+    512
+   ],
+   "m.backbone.layer4.0.bn2.num_batches_tracked": [],
+   "m.backbone.layer4.0.bn2.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.0.bn2.running_var": [
+    512
+   ],
+   "m.backbone.layer4.0.bn2.weight": [
+    512
+   ],
+   "m.backbone.layer4.0.bn3.bias": [
+    2048
+   ],
+   "m.backbone.layer4.0.bn3.num_batches_tracked": [],
+   "m.backbone.layer4.0.bn3.running_mean": [
+    2048
+   ],
+   "m.backbone.layer4.0.bn3.running_var": [
+    2048
+   ],
+   "m.backbone.layer4.0.bn3.weight": [
+    2048
+   ],
+   "m.backbone.layer4.0.conv1.weight": [
+    512,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer4.0.conv2.weight": [
+    512,
+    512,
+    3,
+    3
+   ],
+   "m.backbone.layer4.0.conv3.weight": [
+    2048,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer4.0.downsample.0.weight": [
+    2048,
+    1024,
+    1,
+    1
+   ],
+   "m.backbone.layer4.0.downsample.1.bias": [
+    2048
+   ],
+   "m.backbone.layer4.0.downsample.1.num_batches_tracked": [],
+   "m.backbone.layer4.0.downsample.1.running_mean": [
+    2048
+   ],
+   "m.backbone.layer4.0.downsample.1.running_var": [
+    2048
+   ],
+   "m.backbone.layer4.0.downsample.1.weight": [
+    2048
+   ],
+   "m.backbone.layer4.1.bn1.bias": [
+    512
+   ],
+   "m.backbone.layer4.1.bn1.num_batches_tracked": [],
+   "m.backbone.layer4.1.bn1.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.1.bn1.running_var": [
+    512
+   ],
+   "m.backbone.layer4.1.bn1.weight": [
+    512
+   ],
+   "m.backbone.layer4.1.bn2.bias": [
+    512
+   ],
+   "m.backbone.layer4.1.bn2.num_batches_tracked": [],
+   "m.backbone.layer4.1.bn2.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.1.bn2.running_var": [
+    512
+   ],
+   "m.backbone.layer4.1.bn2.weight": [
+    512
+   ],
+   "m.backbone.layer4.1.bn3.bias": [
+    2048
+   ],
+   "m.backbone.layer4.1.bn3.num_batches_tracked": [],
+   "m.backbone.layer4.1.bn3.running_mean": [
+    2048
+   ],
+   "m.backbone.layer4.1.bn3.running_var": [
+    2048
+   ],
+   "m.backbone.layer4.1.bn3.weight": [
+    2048
+   ],
+   "m.backbone.layer4.1.conv1.weight": [
+    512,
+    2048,
+    1,
+    1
+   ],
+   "m.backbone.layer4.1.conv2.weight": [
+    512,
+    512,
+    3,
+    3
+   ],
+   "m.backbone.layer4.1.conv3.weight": [
+    2048,
+    512,
+    1,
+    1
+   ],
+   "m.backbone.layer4.2.bn1.bias": [
+    512
+   ],
+   "m.backbone.layer4.2.bn1.num_batches_tracked": [],
+   "m.backbone.layer4.2.bn1.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.2.bn1.running_var": [
+    512
+   ],
+   "m.backbone.layer4.2.bn1.weight": [
+    512
+   ],
+   "m.backbone.layer4.2.bn2.bias": [
+    512
+   ],
+   "m.backbone.layer4.2.bn2.num_batches_tracked": [],
+   "m.backbone.layer4.2.bn2.running_mean": [
+    512
+   ],
+   "m.backbone.layer4.2.bn2.running_var": [
+    512
+   ],
+   "m.backbone.layer4.2.bn2.weight": [
+    512
+   ],
+   "m.backbone.layer4.2.bn3.bias": [
+    2048
+   ],
+   "m.backbone.layer4.2.bn3.num_batches_tracked": [],
+   "m.backbone.layer4.2.bn3.running_mean": [
+    2048
+   ],
+   "m.backbone.layer4.2.bn3.running_var": [
+    2048
+   ],
+   "m.backbone.layer4.2.bn3.weight": [
+    2048
+   ],
+   "m.backbone.layer4.2.conv1.weight": [
+    512,
+    2048,
+    1,
+    1
+   ],
+   "m.backbone.layer4.2.conv2.weight": [
+    512,
+    512,
+    3,
+    3
+   ],
+   "m.backbone.layer4.2.conv3.weight": [
+    2048,
+    512,
+    1,
+    1
+   ],
+   "m.classifier.0.convs.0.0.weight": [
+    256,
+    2048,
+    1,
+    1
+   ],
+   "m.classifier.0.convs.0.1.bias": [
+    256
+   ],
+   "m.classifier.0.convs.0.1.num_batches_tracked": [],
+   "m.classifier.0.convs.0.1.running_mean": [
+    256
+   ],
+   "m.classifier.0.convs.0.1.running_var": [
+    256
+   ],
+   "m.classifier.0.convs.0.1.weight": [
+    256
+   ],
+   "m.classifier.0.convs.1.0.weight": [
+    256,
+    2048,
+    3,
+    3
+   ],
+   "m.classifier.0.convs.1.1.bias": [
+    256
+   ],
+   "m.classifier.0.convs.1.1.num_batches_tracked": [],
+   "m.classifier.0.convs.1.1.running_mean": [
+    256
+   ],
+   "m.classifier.0.convs.1.1.running_var": [
+    256
+   ],
+   "m.classifier.0.convs.1.1.weight": [
+    256
+   ],
+   "m.classifier.0.convs.2.0.weight": [
+    256,
+    2048,
+    3,
+    3
+   ],
+   "m.classifier.0.convs.2.1.bias": [
+    256
+   ],
+   "m.classifier.0.convs.2.1.num_batches_tracked": [],
+   "m.classifier.0.convs.2.1.running_mean": [
+    256
+   ],
+   "m.classifier.0.convs.2.1.running_var": [
+    256
+   ],
+   "m.classifier.0.convs.2.1.weight": [
+    256
+   ],
+   "m.classifier.0.convs.3.0.weight": [
+    256,
+    2048,
+    3,
+    3
+   ],
+   "m.classifier.0.convs.3.1.bias": [
+    256
+   ],
+   "m.classifier.0.convs.3.1.num_batches_tracked": [],
+   "m.classifier.0.convs.3.1.running_mean": [
+    256
+   ],
+   "m.classifier.0.convs.3.1.running_var": [
+    256
+   ],
+   "m.classifier.0.convs.3.1.weight": [
+    256
+   ],
+   "m.classifier.0.convs.4.1.weight": [
+    256,
+    2048,
+    1,
+    1
+   ],
+   "m.classifier.0.convs.4.2.bias": [
+    256
+   ],
+   "m.classifier.0.convs.4.2.weight": [
+    256
+   ],
+   "m.classifier.0.project.0.weight": [
+    256,
+    1280,
+    1,
+    1
+   ],
+   "m.classifier.0.project.1.bias": [
+    256
+   ],
+   "m.classifier.0.project.1.num_batches_tracked": [],
+   "m.classifier.0.project.1.running_mean": [
+    256
+   ],
+   "m.classifier.0.project.1.running_var": [
+    256
+   ],
+   "m.classifier.0.project.1.weight": [
+    256
+   ],
+   "m.classifier.1.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "m.classifier.2.bias": [
+    256
+   ],
+   "m.classifier.2.num_batches_tracked": [],
+   "m.classifier.2.running_mean": [
+    256
+   ],
+   "m.classifier.2.running_var": [
+    256
+   ],
+   "m.classifier.2.weight": [
+    256
+   ],
+   "m.classifier.4.bias": [
+    10
+   ],
+   "m.classifier.4.weight": [
+    10,
+    256,
+    1,
+    1
+   ]
+  },
+  "unet": {
+   "b.0.bias": [
+    256
+   ],
+   "b.0.weight": [
+    256,
+    128,
+    3,
+    3
+   ],
+   "b.1.bias": [
+    256
+   ],
+   "b.1.num_batches_tracked": [],
+   "b.1.running_mean": [
+    256
+   ],
+   "b.1.running_var": [
+    256
+   ],
+   "b.1.weight": [
+    256
+   ],
+   "b.3.bias": [
+    256
+   ],
+   "b.3.weight": [
+    256,
+    256,
+    3,
+    3
+   ],
+   "b.4.bias": [
+    256
+   ],
+   "b.4.num_batches_tracked": [],
+   "b.4.running_mean": [
+    256
+   ],
+   "b.4.running_var": [
+    256
+   ],
+   "b.4.weight": [
+    256
+   ],
+   "c1.0.bias": [
+    32
+   ],
+   "c1.0.weight": [
+    32,
+    64,
+    3,
+    3
+   ],
+   "c1.1.bias": [
+    32
+   ],
+   "c1.1.num_batches_tracked": [],
+   "c1.1.running_mean": [
+    32
+   ],
+   "c1.1.running_var": [
+    32
+   ],
+   "c1.1.weight": [
+    32
+   ],
+   "c1.3.bias": [
+    32
+   ],
+   "c1.3.weight": [
+    32,
+    32,
+    3,
+    3
+   ],
+   "c1.4.bias": [
+    32
+   ],
+   "c1.4.num_batches_tracked": [],
+   "c1.4.running_mean": [
+    32
+   ],
+   "c1.4.running_var": [
+    32
+   ],
+   "c1.4.weight": [
+    32
+   ],
+   "c2.0.bias": [
+    64
+   ],
+   "c2.0.weight": [
+    64,
+    128,
+    3,
+    3
+   ],
+   "c2.1.bias": [
+    64
+   ],
+   "c2.1.num_batches_tracked": [],
+   "c2.1.running_mean": [
+    64
+   ],
+   "c2.1.running_var": [
+    64
+   ],
+   "c2.1.weight": [
+    64
+   ],
+   "c2.3.bias": [
+    64
+   ],
+   "c2.3.weight": [
+    64,
+    64,
+    3,
+    3
+   ],
+   "c2.4.bias": [
+    64
+   ],
+   "c2.4.num_batches_tracked": [],
+   "c2.4.running_mean": [
+    64
+   ],
+   "c2.4.running_var": [
+    64
+   ],
+   "c2.4.weight": [
+    64
+   ],
+   "c3.0.bias": [
+    128
+   ],
+   "c3.0.weight": [
+    128,
+    256,
+    3,
+    3
+   ],
+   "c3.1.bias": [
+    128
+   ],
+   "c3.1.num_batches_tracked": [],
+   "c3.1.running_mean": [
+    128
+   ],
+   "c3.1.running_var": [
+    128
+   ],
+   "c3.1.weight": [
+    128
+   ],
+   "c3.3.bias": [
+    128
+   ],
+   "c3.3.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "c3.4.bias": [
+    128
+   ],
+   "c3.4.num_batches_tracked": [],
+   "c3.4.running_mean": [
+    128
+   ],
+   "c3.4.running_var": [
+    128
+   ],
+   "c3.4.weight": [
+    128
+   ],
+   "d1.0.bias": [
+    32
+   ],
+   "d1.0.weight": [
+    32,
+    3,
+    3,
+    3
+   ],
+   "d1.1.bias": [
+    32
+   ],
+   "d1.1.num_batches_tracked": [],
+   "d1.1.running_mean": [
+    32
+   ],
+   "d1.1.running_var": [
+    32
+   ],
+   "d1.1.weight": [
+    32
+   ],
+   "d1.3.bias": [
+    32
+   ],
+   "d1.3.weight": [
+    32,
+    32,
+    3,
+    3
+   ],
+   "d1.4.bias": [
+    32
+   ],
+   "d1.4.num_batches_tracked": [],
+   "d1.4.running_mean": [
+    32
+   ],
+   "d1.4.running_var": [
+    32
+   ],
+   "d1.4.weight": [
+    32
+   ],
+   "d2.0.bias": [
+    64
+   ],
+   "d2.0.weight": [
+    64,
+    32,
+    3,
+    3
+   ],
+   "d2.1.bias": [
+    64
+   ],
+   "d2.1.num_batches_tracked": [],
+   "d2.1.running_mean": [
+    64
+   ],
+   "d2.1.running_var": [
+    64
+   ],
+   "d2.1.weight": [
+    64
+   ],
+   "d2.3.bias": [
+    64
+   ],
+   "d2.3.weight": [
+    64,
+    64,
+    3,
+    3
+   ],
+   "d2.4.bias": [
+    64
+   ],
+   "d2.4.num_batches_tracked": [],
+   "d2.4.running_mean": [
+    64
+   ],
+   "d2.4.running_var": [
+    64
+   ],
+   "d2.4.weight": [
+    64
+   ],
+   "d3.0.bias": [
+    128
+   ],
+   "d3.0.weight": [
+    128,
+    64,
+    3,
+    3
+   ],
+   "d3.1.bias": [
+    128
+   ],
+   "d3.1.num_batches_tracked": [],
+   "d3.1.running_mean": [
+    128
+   ],
+   "d3.1.running_var": [
+    128
+   ],
+   "d3.1.weight": [
+    128
+   ],
+   "d3.3.bias": [
+    128
+   ],
+   "d3.3.weight": [
+    128,
+    128,
+    3,
+    3
+   ],
+   "d3.4.bias": [
+    128
+   ],
+   "d3.4.num_batches_tracked": [],
+   "d3.4.running_mean": [
+    128
+   ],
+   "d3.4.running_var": [
+    128
+   ],
+   "d3.4.weight": [
+    128
+   ],
+   "out.bias": [
+    10
+   ],
+   "out.weight": [
+    10,
+    32,
+    1,
+    1
+   ],
+   "u1.bias": [
+    32
+   ],
+   "u1.weight": [
+    64,
+    32,
+    2,
+    2
+   ],
+   "u2.bias": [
+    64
+   ],
+   "u2.weight": [
+    128,
+    64,
+    2,
+    2
+   ],
+   "u3.bias": [
+    128
+   ],
+   "u3.weight": [
+    256,
+    128,
+    2,
+    2
+   ]
+  }
+ },
+ "schema": "g3-seg-group2-checkpoint-signature-v1",
+ "source": "Group 2 release 30ed5c82 src/perception/perception_baseline.py (sha256 4b9bc533) classes conv/UNet (lines 846-868) and DeepLabR50 (871-904), instantiated with nc=10 from the reference source text",
+ "tensors": {
+  "deeplabv3_r50": 359,
+  "unet": 106
+ }
+}

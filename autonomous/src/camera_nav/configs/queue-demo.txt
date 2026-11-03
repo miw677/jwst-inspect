@@ -1,0 +1,3 @@
+# The two recorded flights in the demo video: the full PT mission from DEV start 0 and the hover demo.
+pt-dev000-g1 --arm camera --start dev000 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+pt-hover-dev000 --arm camera --start dev000 --nav-renderer pt --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --goto 14.899,0.057,6.206 --goto-aim 0.927,0.088,5.605 --hover-s 120 --max-sim-s 1200

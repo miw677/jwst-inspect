@@ -49,10 +49,13 @@ def test_speed_search_bounds_follow_custom_study_ceilings():
         validate_settings(settings)
 
 
-def teacher_fixture(folder):
-    """Export a deliberately qualified metadata fixture; no actual flight is claimed."""
+def teacher_fixture(folder, scene='simple'):
+    """Export a deliberately qualified metadata fixture; no actual flight is claimed.
+
+    Simple flies nominal and maneuvers; the JWST scene (group1) also flies viewpoint goals from its table.
+    """
     folder.mkdir()
-    settings = example_settings(scene='simple')
+    settings = example_settings(scene=scene)
     files = {'settings.json': settings, 'teacher_run_config.json': settings['base_config'],
              'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
              'result.json': {'teacher_exported': True, 'validation': {
@@ -94,7 +97,7 @@ def test_search_starting_values_reach_controller_and_cruise_contract():
 @pytest.mark.parametrize('workers', [1, 2])
 def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monkeypatch, workers):
     monkeypatch.setenv('JWST_GPU_WORKERS', str(workers))
-    teacher = teacher_fixture(tmp_path / 'teacher')
+    teacher = teacher_fixture(tmp_path / 'teacher', scene='group1')
     calls = []
     rejected = []
 
@@ -117,7 +120,7 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
                 writer.begin_episode(index, scenario['seed'])
                 writer.before_action(index, scenario['seed'], 0, policy_inputs(), torch.zeros(1, 6))
                 writer.after_step(1)
-                accepted = not scenario['name'].startswith('combined') or bool(rejected)
+                accepted = not scenario['name'].startswith('viewpoint') or bool(rejected)
                 if not accepted:
                     rejected.append(scenario)
                 writer.end_episode(completed=True, assessment={'feasible': False, 'demonstration': {
@@ -127,7 +130,7 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
     monkeypatch.setattr(native_flight_runner, 'NativeFlightRunner', Runner)
     ref = p2.collect_demonstrations(teacher, validate_learning_settings({'episodes': 4}), tmp_path / 'collect', services=services())
     manifest, qualified = load_demonstrations(ref['path'])
-    assert calls[-1][0]['name'].startswith('combined') and len(calls[-1]) == 1
+    assert calls[-1][0]['name'].startswith('viewpoint') and len(calls[-1]) == 1
     assert {call[0]['base_steps'] for call in calls} == {12000}
     assert len(manifest['episodes']) == 5 and len(qualified) == 4
     assert len({e['seed'] for e in manifest['episodes']}) == 5
@@ -135,9 +138,10 @@ def test_collection_retries_only_missing_qualified_scenario_quota(tmp_path, monk
                for entry in manifest['episodes'])
     if workers > 1:
         assert len(calls[0]) == 4 and len(calls) == 2
-    assert {e['scenario_family'] for e in qualified} == {'nominal', 'hover', 'abort_return', 'combined'}
+    assert {e['scenario_family'] for e in qualified} == {'nominal', 'maneuvers', 'viewpoint'}
     progress = read_json(tmp_path / 'collect/collection_progress.json')
-    assert progress['state'] == 'completed' and all(n == 1 for n in progress['qualified'].values())
+    # Four flights follow the 1:1:2 collection weights; viewpoint needed one replacement.
+    assert progress['state'] == 'completed' and progress['qualified'] == {'nominal': 1, 'maneuvers': 1, 'viewpoint': 2}
 
 
 def test_collection_without_historical_timings_does_not_launch_calibration(tmp_path, monkeypatch):
@@ -188,10 +192,11 @@ def test_recording_fault_stops_without_scenario_retry(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize('interrupt_final_test', [False, True])
-@pytest.mark.parametrize('flight_backend', ['process', 'gpu_batch'])
-def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
-        tmp_path, monkeypatch, interrupt_final_test, flight_backend):
+def shortlisted_model(tmp_path, candidates):
+    """A trained model with a completed search shortlist of ``candidates`` models whose policy.pt holds its index.
+
+    Returns (teacher reference, model directory); no weights are loaded and no flight is claimed.
+    """
     teacher = teacher_fixture(tmp_path / 'teacher')
     dataset = tmp_path / 'data'
     dataset.mkdir()
@@ -205,12 +210,12 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
         (directory / 'policy.pt').write_bytes(str(index).encode())
         atomic_json(directory / 'bc_run_config.json', {'controller': 'bc'})
         atomic_json(directory / 'training_report.json', {'test': None, 'hidden_sizes': [32 * (index + 1)] * 2,
-                    'history_steps': 4, 'learning_rate': .0003, 'batch_size': 256,
+                    'learning_rate': .0003, 'batch_size': 256,
                     'weight_decay': .0001, 'best_validation_mse': .1 + index * .1, 'best_epoch': 5})
 
     model_files(root, 0)
     entries = []
-    for index in range(2):
+    for index in range(candidates):
         directory = root / 'candidates' / str(index)
         model_files(directory, index)
         entries.append({'index': index, 'directory': str(directory), 'validation_mse': .1 + index * .1,
@@ -221,6 +226,14 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
                                            'settings': {'space': training_space()}})
     atomic_json(root / 'learning_context.json', {'teacher': teacher,
                                                 'dataset': artifact_reference('dataset', dataset)})
+    return teacher, root
+
+
+@pytest.mark.parametrize('interrupt_final_test', [False, True])
+@pytest.mark.parametrize('flight_backend', ['process', 'gpu_batch'])
+def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
+        tmp_path, monkeypatch, interrupt_final_test, flight_backend):
+    teacher, root = shortlisted_model(tmp_path, 2)
     original_hashes = candidate_hashes(root)
     calls = []
 
@@ -231,7 +244,8 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
         return {'qualified': True, 'flight_backend': flight_backend, 'aggregate': {'bc': {'objective': 1000 - index}},
                 'flight_comparison': {'evaluation_value': 1 - index * .1, 'objective': -1 + index * .1,
                                       'quality_tiebreak': 0, 'effort_tiebreak': 0},
-                'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {}}
+                'scenarios': [{'seed': seed_offset}], 'reports': {}, 'curves': {},
+                'capabilities': {'nominal': True, 'hover': None, 'abort_return': None, 'viewpoint': None}}
 
     interrupted = False
     def final_test(data, checkpoint, **kwargs):
@@ -246,7 +260,9 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
 
     monkeypatch.setattr(p4, 'assess_model', assess)
     monkeypatch.setattr('autonomous.behavior_cloning.p3_train.evaluate_final_test', final_test)
-    options = validate_learning_settings({'flight_backend': flight_backend})
+    # Parameter batches need the GPU batch backend; a process check searches one set at a time.
+    options = validate_learning_settings({'flight_backend': flight_backend,
+                                          'search_batch_size': 1 if flight_backend == 'process' else 8})
     if interrupt_final_test:
         with pytest.raises(InterruptedError, match='winner frozen'):
             p4.validate_model(artifact_reference('model', root), teacher,
@@ -271,6 +287,42 @@ def test_candidate_selection_never_reads_final_tests_until_winner_fixed(
     assert {row['name']: row for row in saved['rows']}['weight_decay']['choices'] == [0, .0001, .001]
 
 
+def test_selection_needs_total_inspection_and_prefers_the_most_verified_candidate(tmp_path, monkeypatch):
+    """Development selection publishes on Total inspection alone; more passed capabilities outrank the flight score."""
+    teacher, root = shortlisted_model(tmp_path, 4)
+    # Candidate 0 scores best but failed Total inspection; 2 and 3 passed the most, and 2 scores better than 3.
+    verdicts = [{'nominal': False, 'hover': True, 'abort_return': True, 'viewpoint': True},
+                {'nominal': True, 'hover': True, 'abort_return': False, 'viewpoint': False},
+                {'nominal': True, 'hover': True, 'abort_return': True, 'viewpoint': False},
+                {'nominal': True, 'hover': True, 'abort_return': True, 'viewpoint': False}]
+
+    def assess(reference, teacher_ref, options, folder, *, services, seed_offset=500000):
+        index = int((Path(reference['path']) / 'policy.pt').read_text())
+        return {'qualified': verdicts[index]['nominal'], 'flight_backend': 'gpu_batch',
+                'capabilities': dict(verdicts[index]),
+                'flight_comparison': {'evaluation_value': 1 + index * .1, 'objective': -1 - index * .1,
+                                      'quality_tiebreak': 0, 'effort_tiebreak': 0, 'feasible': False},
+                'scenarios': [{'seed': seed_offset + index}], 'reports': {}, 'curves': {}}
+
+    monkeypatch.setattr(p4, 'assess_model', assess)
+    monkeypatch.setattr('autonomous.behavior_cloning.p3_train.evaluate_final_test', lambda *args, **kwargs: {'mse': .5})
+    options = validate_learning_settings({})
+    comparison = p4.validate_model(artifact_reference('model', root), teacher, options, tmp_path / 'validate',
+                                   services=services())
+    selection = comparison['candidate_selection']
+    assert selection['selected'] == 2
+    assert [item['qualified'] for item in selection['candidates']] == [False, True, True, True]
+    assert selection['candidates'][1]['capabilities']['viewpoint'] is False     # recorded as a label, still eligible
+    report = read_json(tmp_path / 'validate/model/training_report.json')
+    assert report['training_final_qualified'] is True and report['capabilities'] == verdicts[2]
+    for verdict in verdicts:
+        verdict['nominal'] = False
+    with pytest.raises(ValueError, match='No BC candidate passed the development Total inspection check'):
+        p4.validate_model(artifact_reference('model', root), teacher, options, tmp_path / 'rejected',
+                          services=services())
+    assert read_json(tmp_path / 'rejected/candidate_selection.json')['state'] == 'rejected'
+
+
 def test_extended_demonstrations_train_and_validate_with_paired_teacher_budget(tmp_path):
     """Exercise real collection/training/assessment orchestration; measured flights are explicit doubles."""
     from interface.run_config import mission_config
@@ -280,7 +332,7 @@ def test_extended_demonstrations_train_and_validate_with_paired_teacher_budget(t
     teacher = Path(teacher_ref['path'])
     settings = read_json(teacher / 'settings.json')
     for key in ('scenarios', 'validation_scenarios'):
-        settings[key] = [case for case in settings[key] if case['name'].startswith('hover_')]
+        settings[key] = [case for case in settings[key] if case['name'].startswith('maneuvers_')]
     atomic_json(teacher / 'settings.json', settings)
     teacher_ref = artifact_reference('teacher', teacher)
     config = settings['base_config']
@@ -329,7 +381,9 @@ def test_extended_demonstrations_train_and_validate_with_paired_teacher_budget(t
     atomic_json(model / 'bc_run_config.json', playback)
     comparison = p4.assess_model(artifact_reference('model', model), teacher_ref, options,
                                  tmp_path / 'assessment', services=bound_services)
-    assert comparison['qualified'] and comparison['flight_comparison']['evaluation_value'] == 1
+    assert comparison['flight_comparison']['feasible'] and comparison['flight_comparison']['evaluation_value'] == 1
+    # Publication rests on Total inspection; a teacher that never flew the nominal family cannot pass it.
+    assert comparison['capabilities']['nominal'] is None and comparison['qualified'] is False
     assert [entry[0]['episode_length_steps'] for entry in assessed] == [12000, 12000]
     assert assessed[0][1] == assessed[1][1]
     assert all(case['base_steps'] == 12000 for case in assessed[0][1])

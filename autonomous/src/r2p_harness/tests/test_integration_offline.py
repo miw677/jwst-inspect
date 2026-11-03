@@ -53,9 +53,9 @@ def _link_run(arm: dict, source_arm_root: Path) -> None:
 
 
 def _write_receipt(plan: dict, pair: dict, arm: dict, real_receipt) -> dict:
-    """We judge a linked arm with the real verifier as run_arm does, holding it to the plan's survey pin and condition flags, and write its receipt, carrying the wall clock, exit status, pid and job of the real receipt when the job left one and naming who ended the launcher from its own status.json."""
+    """We judge a linked arm with the real verifier as run_arm does, holding it to the plan's survey pin, condition flags and run-config dimensions, and write its receipt, carrying the wall clock, exit status, pid and job of the real receipt when the job left one and naming who ended the launcher from its own status.json; a run that took no ECC snapshot gets none."""
     arm_root = Path(arm["arm_root"])
-    verdict = arms.verify_arm(arm_root, plan["settings"], plan[pairs.BASE_KEY]["save_intervals"], plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY])
+    verdict = arms.verify_arm(arm_root, plan["settings"], plan[pairs.BASE_KEY]["save_intervals"], plan[pairs.BASE_KEY][pairs.CONDITIONS_KEY], plan[pairs.BASE_KEY][pairs.DIMENSIONS_KEY])
     flight = arms.flight_state_at_exit(Path(verdict["paths"]["status_json"]))
     receipt = {
         "pair_id": pair["pair_id"], "arm": arm["arm"], "run_id": arm["run_id"],
@@ -158,9 +158,17 @@ def test_identity_document_matches_run_shape(scratch_tmp_root, monkeypatch, base
     assert cli.identity_summary(doc)["factory_replicator_sha256"] == doc["inputs"]["factory_replicator_sha256"]
 
 
-def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_arm_roots, scratch_tmp_root, monkeypatch):
-    # change plan W10: the v1 proof pair (job 10451, GitLab base) arranged under a plan the GitLab base validated collects through the command line with pass-through tables, passes all nine checks with the job's own accounting and publishes no private path
+def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_arm_roots, scratch_tmp_root, monkeypatch, capsys, factory_pin_drift, old_base_factory_root):
+    # change plan W10, kept as a historical lane: while Group 2's live Factory differs from the GitLab base's pin, plan refuses at identity naming each drifted file and writes nothing; otherwise the v1 proof pair (job 10451) arranged under a plan the GitLab base validated collects through the command line with pass-through tables, passes every check but clean_memory, which names the ECC snapshots that run never took, and publishes no private path
     monkeypatch.setenv("R2P_BASE_ROOT", old_base_root.path.as_posix())
+    drifted = factory_pin_drift(base.run_probe(old_base_root, "profile"), old_base_factory_root)
+    if drifted:
+        monkeypatch.setenv("R2P_RUN_ROOT", scratch_tmp_root.as_posix())
+        rc = cli.main(["plan", "--scenario", "v1_offline", "--pairs", "1"])
+        out = capsys.readouterr().out
+        assert rc == cli.EXIT_REFUSED and "plan refuses item=identity:pins" in out and all(f"{name}: " in out for name in drifted), out[-3000:]
+        assert list(scratch_tmp_root.iterdir()) == []
+        return
     v1_root = v1_arm_roots["rasterized"].parents[2]
     v1_plan = json.loads((v1_root / cli.PLAN_FILE).read_text(encoding="utf-8"))
     root, plan = _plan(scratch_tmp_root, monkeypatch, "v1_offline")
@@ -177,11 +185,12 @@ def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_ar
     _identity(root, plan, job_id)
     for name in (cli.JOB_IDENTITY_FILE, cli.SACCT_FILE, cli.SAMPLER_FILE):
         shutil.copyfile(v1_root / cli.JOB_DIR / name, root / cli.JOB_DIR / name)
-    assert cli.main(["collect", "--attempt", root.as_posix()]) == cli.EXIT_OK
+    assert cli.main(["collect", "--attempt", root.as_posix()]) == cli.EXIT_VALIDATION_FAILED
     checks = _checks(root)
     for name, check in checks.items():
-        expected = validate.STATUS_NOT_APPLICABLE if name == "truth_firewall" else validate.STATUS_PASS
+        expected = {"truth_firewall": validate.STATUS_NOT_APPLICABLE, "clean_memory": validate.STATUS_FAIL}.get(name, validate.STATUS_PASS)
         assert check["status"] == expected, f"{name}: {check['details']}"
+    assert "carries no ECC snapshots before launch and after close" in checks["clean_memory"]["details"]
     assert "manifest_keys_differing=0" in checks["matching_start"]["details"]
     # the v1 arms flew from the GitLab clone while the identity hashes the GitLab base at another path, so the entry agrees relative to each base root and by content through the plan's tree
     assert "scene_entry_compared={'base_relative+content': 2}" in checks["inputs_pinned"]["details"] and f"base_tree={validate.BASE_TREE_FILE}" in checks["inputs_pinned"]["details"]
@@ -200,8 +209,8 @@ def test_offline_v1_attempt_collects_and_passes_every_check(old_base_root, v1_ar
     for entry in receipt_doc["arms"]:
         real = json.loads((v1_arm_roots[entry["arm"]] / arms.RECEIPT_NAME).read_text(encoding="utf-8"))
         assert entry["wall_s"] == real["wall_s"] and entry["lifecycle"] == arms.LIFECYCLE_EXITED
-        assert entry["gpu_peak_process_mib"] is not None and entry["max_rss_kib"] is not None
-    assert cli.main(["validate", "--attempt", root.as_posix()]) == cli.EXIT_OK
+        assert entry["gpu_peak_process_mib"] is not None and entry["max_rss_kib"] is not None and entry["ecc"] is None
+    assert cli.main(["validate", "--attempt", root.as_posix()]) == cli.EXIT_VALIDATION_FAILED
 
 
 def test_offline_v11_attempt_is_refused_for_the_survey_it_flew(v11_base_root, probe_arm_roots, scratch_tmp_root, monkeypatch):

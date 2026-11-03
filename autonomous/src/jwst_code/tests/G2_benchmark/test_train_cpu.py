@@ -1,0 +1,200 @@
+"""The trainer on a tiny synthetic dataset (UNet, CPU): bitwise resume, a stop during epoch scoring, outputs, probe
+mode, argument and slice checks, and selection."""
+import csv
+import json
+import threading
+
+import pytest
+import torch
+
+from G2_benchmark.dataset.build import build_dataset, load_split_spec, write_dataset
+from G2_benchmark.dataset.images import build_cache
+from G2_benchmark.models.checkpoints import load_checkpoint
+from G2_benchmark.training import select, train
+from tests.G2_benchmark.dataset_fixtures import write_g2_root, write_originals
+
+
+@pytest.fixture(scope="module")
+def dataset(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("train_cpu")
+    root = tmp_path / "G2_model_output"
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(write_g2_root(root, optionb=False)), encoding="utf-8")
+    rows, meta = build_dataset(load_split_spec(spec_path), g2_root=root, dataset_id="tiny", workers=2)
+    write_dataset(root / "datasets" / "tiny", rows, meta)
+    build_cache(root / "datasets" / "tiny", root / "datasets" / "cache", workers=2)   # the trainer's default cache
+    write_originals(root, kinds=("unet",), seeds=(3,))
+    return root / "datasets" / "tiny"
+
+
+def _args(dataset, out, *extra):
+    return train.parse_args(["--model", "unet_ft", "--dataset", str(dataset), "--out", str(out), "--device", "cpu",
+                             "--crop", "32", "--workers", "4", "--eval-workers", "0", "--epochs", "1",
+                             "--val-every", "0", *extra])
+
+
+def _state(out):
+    blob = torch.load(out / train.CKPT_LAST, map_location="cpu", weights_only=True)
+    return blob
+
+
+def test_resume_after_sigterm_is_bitwise(dataset, tmp_path):
+    # 13 training views at 2 per step: 7 optimizer steps in one epoch; stop after step 2 (view offset 4).
+    straight = tmp_path / "straight"
+    assert train.train(_args(dataset, straight, "--probe-every", "0")) == 0
+    stop = threading.Event()
+
+    def on_step(run):
+        if run.step == 2:
+            stop.set()
+
+    resumed = tmp_path / "resumed"
+    assert train.train(_args(dataset, resumed, "--probe-every", "0"), stop_event=stop,
+                       on_step=on_step) == train.EXIT_INTERRUPTED
+    halfway = _state(resumed)
+    assert (halfway["epoch"], halfway["view_offset"], halfway["step"]) == (0, 4, 2)
+    assert train.train(_args(dataset, resumed, "--probe-every", "0")) == 0
+    a, b = _state(straight), _state(resumed)
+    assert a["step"] == b["step"] == 7 and a["epoch"] == b["epoch"] == 1
+    for part in ("model", "ema"):
+        assert a[part].keys() == b[part].keys()
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part]), part
+    first, second = a["optimizer"]["state"], b["optimizer"]["state"]
+    assert all(torch.equal(first[k]["exp_avg"], second[k]["exp_avg"]) for k in first)
+    assert a["epoch_rows"][0]["loss"] == b["epoch_rows"][0]["loss"]
+    # A finished run resumes to nothing; a different recipe is refused.
+    assert train.train(_args(dataset, resumed)) == 0
+    with pytest.raises(ValueError, match="cannot resume"):
+        train.train(_args(dataset, resumed, "--seed", "51"))
+    with pytest.raises(FileExistsError):
+        train.train(_args(dataset, resumed, "--resume", "never"))
+
+
+def test_sigterm_during_epoch_scoring_exits_with_the_epoch_saved(dataset, tmp_path, monkeypatch):
+    real = train.score_frames
+
+    def signalled(*args, **kwargs):
+        kwargs["stop_event"].set()                     # the signal arrives while the epoch's probe is being scored
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(train, "score_frames", signalled)
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--epochs", "2")) == train.EXIT_INTERRUPTED
+    state = _state(out)
+    assert (state["epoch"], state["view_offset"], state["step"]) == (1, 0, 7)
+    assert len(state["epoch_rows"]) == 1 and "probe_macro_8x3" not in state["epoch_rows"][0]
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["epoch"] for row in rows] == ["1"] and rows[0]["probe_macro_8x3"] == ""
+    assert (out / rows[0]["snapshot"]).is_file()
+
+
+def test_epochs_csv_snapshots_probe_scores_and_selection(dataset, tmp_path):
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--epochs", "2", "--val-every", "1")) == 0
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["epoch"] for row in rows] == ["1", "2"] and rows[1]["step"] == "14"
+    assert rows[0]["probe_macro_8x3"] and rows[0]["probe_mIoU_8class_raster"]
+    assert rows[0]["scored_by"] == "in_training_screen" and rows[0]["val_macro_8x3"]
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["recipe"] == train.RECIPES["unet_ft"] and config["train_fingerprint"]
+    assert config["train_seeds"] == [1001, 1002]
+    snapshot = out / rows[1]["snapshot"]
+    net, meta = load_checkpoint(snapshot)
+    assert meta["provenance"]["epoch"] == 2 and meta["provenance"]["init_seed"] == 3
+    assert meta["provenance"]["train_fingerprint"] == config["train_fingerprint"]
+    assert meta["provenance"]["train_seeds"] == [1001, 1002]
+    ema = {key[len("module."):]: value for key, value in _state(out)["ema"].items() if key.startswith("module.")}
+    assert all(torch.equal(net.state_dict()[key], ema[key].float() if ema[key].is_floating_point() else ema[key])
+               for key in ema)
+
+    # Post-hoc selection on the (final) val split: screen, rescore, calibrate, best.pt.
+    screened = select.score_snapshots(out, dataset, "val", frame_stride=2, device="cpu", workers=0)
+    assert [row["epoch"] for row in screened] == [1, 2]
+    epoch = select.choose_epoch(screened, top_k=2)
+    assert epoch in (1, 2)
+    bias, report = select.calibrate_bias(load_checkpoint(out / f"snapshots/epoch_{epoch:03d}_ema.pt")[0], dataset,
+                                         px_per_class=64, device="cpu", workers=0)
+    assert bias.shape == (10,) and bias[0] == bias[9] == 0 and report["sample_macro_after"] >= report[
+        "sample_macro_before"]
+    best = select.write_best(out, epoch, bias, {"schema": "test"})
+    _, best_meta = load_checkpoint(best)
+    assert best_meta["provenance"]["selected_epoch"] == epoch and len(best_meta["logit_bias"]) == 10
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        assert {row["scored_by"] for row in csv.DictReader(stream)} == {"post_hoc_screen"}
+
+    # The whole selection, as the job runs it: the run trained on this dataset's training split.
+    assert select.main(["--run", str(out), "--dataset", str(dataset), "--device", "cpu", "--workers", "0",
+                        "--top-k", "2", "--px-per-class", "64"]) == 0
+    selection = json.loads((out / select.SELECTION_NAME).read_text(encoding="utf-8"))
+    assert selection["train_match"] is True and selection["train_fingerprint"] == config["train_fingerprint"]
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        assert "post_hoc" in {row["scored_by"] for row in csv.DictReader(stream)}
+    # Both epochs were screened above, so the job reuses those scores and screens nothing again.
+    assert selection["screen_reused_epochs"] == [1, 2] and selection["screen_new_epochs"] == []
+
+
+def test_select_reuses_the_in_training_screen_and_screens_only_missing_epochs(dataset, tmp_path, monkeypatch):
+    out = tmp_path / "reuse"
+    assert train.train(_args(dataset, out, "--epochs", "2", "--val-every", "1")) == 0
+    path = out / train.EPOCHS_NAME
+    with path.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["scored_by"] for row in rows] == ["in_training_screen"] * 2
+    rows[0].update(val_macro_8x3="", scored_by="")   # epoch 1 lost its screen (a run resumed after its scoring)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    calls = []
+    original = select.score_snapshots
+    monkeypatch.setattr(select, "score_snapshots", lambda *a, **k: calls.append(k.get("epochs")) or original(*a, **k))
+    assert select.main(["--run", str(out), "--dataset", str(dataset), "--device", "cpu", "--workers", "0",
+                        "--top-k", "1", "--no-bias"]) == 0
+    selection = json.loads((out / select.SELECTION_NAME).read_text(encoding="utf-8"))
+    assert selection["screen_reused_epochs"] == [2] and selection["screen_new_epochs"] == [1]
+    assert calls[0] == [1] and len(calls[1]) == 1   # screen epoch 1 only, then the fp32 rescore of the top 1
+
+
+def test_probe_steps_write_probe_json(dataset, tmp_path):
+    out = tmp_path / "probe"
+    assert train.train(_args(dataset, out, "--probe-steps", "3")) == 0
+    probe = json.loads((out / train.PROBE_NAME).read_text(encoding="utf-8"))
+    assert probe["steps"] == 3 and probe["crops_per_s"] > 0 and 0 <= probe["loader_stall_frac"] <= 1
+    assert probe["slices_recipe"] == 3 and probe["s_per_step"] > 0
+
+
+def test_parse_args_refuses_inconsistent_ablations(dataset, tmp_path):
+    with pytest.raises(SystemExit):
+        train.parse_args(["--model", "deeplab_ft", "--dataset", "d", "--out", "o", "--bn", "train"])
+    with pytest.raises(SystemExit):
+        train.parse_args(["--model", "unet_ft", "--dataset", "d", "--out", "o", "--late-crop", "1536"])
+    with pytest.raises(SystemExit):
+        train.parse_args(["--model", "unet_ft", "--dataset", "d", "--out", "o", "--late-crop", "1536",
+                          "--late-epochs", "2", "--consistency", "js"])
+    # UNet halves a crop three times (1500 -> 750 -> 375 -> 187 would not concatenate back); 2056 is the frame height.
+    for extra in (["--crop", "1500"], ["--late-crop", "1500", "--late-epochs", "2"], ["--crop", "2064"]):
+        with pytest.raises(SystemExit):
+            train.parse_args(["--model", "unet_ft", "--dataset", "d", "--out", "o", *extra])
+    assert train.parse_args(["--model", "unet_ft", "--dataset", "d", "--out", "o", "--late-crop", "1536",
+                             "--late-epochs", "2"]).late_crop == 1536
+
+
+def test_slice_check_refuses_a_trimmed_job():
+    train.require_slices(4, {"SLURM_SHARDS_ON_NODE": "4"})
+    train.require_slices(4, {})                                      # outside Slurm nothing is known
+    with pytest.raises(SystemExit) as stop:
+        train.require_slices(4, {"SLURM_SHARDS_ON_NODE": "2"})
+    assert stop.value.code == train.EXIT_CONFIG
+
+
+def test_param_groups_and_schedule():
+    from G2_benchmark.models.deeplabv3plus import DeepLabV3Plus
+
+    groups = train.param_groups(DeepLabV3Plus(10), "deeplabv3plus", train.RECIPES["deeplabv3plus"])
+    lrs = {group["name"]: (group["lr"], group["weight_decay"]) for group in groups}
+    assert lrs["backbone/decay"] == (1e-4, 1e-4) and lrs["backbone/no_decay"] == (1e-4, 0.0)
+    assert lrs["aspp/decay"][0] == 3e-4 and lrs["decoder/decay"][0] == 1e-3 and lrs["decoder/no_decay"][1] == 0.0
+    assert train.lr_scale(0, 10, 100) == pytest.approx(0.1) and train.lr_scale(9, 10, 100) == 1.0
+    assert train.lr_scale(55, 10, 100) == pytest.approx(0.5) and train.lr_scale(100, 10, 100) == pytest.approx(0.0)

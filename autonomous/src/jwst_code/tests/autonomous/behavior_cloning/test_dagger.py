@@ -12,52 +12,50 @@ from autonomous.behavior_cloning.workflow import WorkflowServices, artifact_refe
 from autonomous.environment.definitions import FreeFlyerConfig, ScriptedControllerConfig
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from interface.learning_requests import prepare_learning_request, validate_learning_settings
-from tests.autonomous.behavior_cloning.fixtures import fixture_dataset, policy_inputs
+from autonomous.behavior_cloning.bc_model import INPUT_SIZE
+from tests.autonomous.behavior_cloning.fixtures import exported_teacher, fixture_dataset, policy_inputs
 
 
-def make_dagger_samples(path, seed=900, *, history=2):
-    """Write failed BC rollouts with teacher targets unlike the executed learner commands."""
-    writer = DemonstrationWriter(path, FreeFlyerConfig(), ScriptedControllerConfig(), history_steps=history,
-                                 admission_policy='dagger_samples')
+def make_dagger_samples(path, seed=900):
+    """Write failed BC rollouts with teacher targets; the learner's own commands never enter the dataset."""
+    writer = DemonstrationWriter(path, FreeFlyerConfig(), ScriptedControllerConfig(), admission_policy='dagger_samples')
     writer.begin_episode(1, seed)
     for step in range(3):
-        writer.before_action(1, seed, step, policy_inputs(), torch.full((1, 6), .2),
-                             executed_action=torch.full((1, 6), -.4))
+        writer.before_action(1, seed, step, policy_inputs(), torch.full((1, 6), .2))
         writer.after_step(step + 1)
     writer.end_episode(completed=True, assessment={'feasible': False, 'reason': 'safety_termination'})
     writer.close(status='completed')
 
 
-def test_failed_rollout_keeps_expert_targets_and_actual_learner_history(tmp_path):
+def test_failed_rollout_keeps_expert_targets_on_the_visited_inputs(tmp_path):
     make_dagger_samples(tmp_path / 'new')
     manifest, episodes = load_demonstrations(tmp_path / 'new')
     assert manifest['episodes'][0]['qualified'] is False
     assert manifest['episodes'][0]['teacher_intervention_steps'] == 0
     assert len(episodes) == 1
     np.testing.assert_allclose(episodes[0]['actions'], .2)
-    np.testing.assert_allclose(episodes[0]['features'][1:, -6:], -.4)
-    np.testing.assert_array_equal(episodes[0]['features'][0, -6:], 0)
+    assert episodes[0]['inputs'].shape == (3, INPUT_SIZE)
 
 
 def test_aggregation_preserves_exact_heldout_rows_across_rounds(tmp_path):
     original = tmp_path / 'original'
-    fixture_dataset(original, episodes=8, history_steps=2)
+    fixture_dataset(original, episodes=8)
     frozen = PreparedTrainingData(original, 17)
-    heldout = {key: frozen.tensors(4, include_test=True)[key][0].clone() for key in ('validation', 'test')}
+    heldout = {key: frozen.tensors(include_test=True)[key][0].clone() for key in ('validation', 'test')}
     source = original
     report = frozen.split_report
     for number in (1, 2):
         additions, aggregate = tmp_path / f'new_{number}', tmp_path / f'aggregate_{number}'
-        make_dagger_samples(additions, seed=900 + number, history=4)
+        make_dagger_samples(additions, seed=900 + number)
         dagger.aggregate_training_data(source, additions, aggregate, report)
         combined = PreparedTrainingData(aggregate, 17)
         for key in heldout:
-            assert torch.equal(combined.tensors(4, include_test=True)[key][0], heldout[key])
+            assert torch.equal(combined.tensors(include_test=True)[key][0], heldout[key])
             assert combined.split_report[key]['seeds'] == frozen.split_report[key]['seeds']
         assert 900 + number in combined.split_report['train']['seeds']
         source, report = aggregate, combined.split_report
     trained = train_candidate(source, tmp_path / 'model', epochs=1, patience=2, hidden_sizes=(8,),
-                              device='cpu', seed=17, evaluate_test=False, history_steps=4)
+                              device='cpu', seed=17, evaluate_test=False)
     assert trained['test'] is None and trained['training_source'] == 'dagger_aggregated_demonstrations'
     assert evaluate_final_test(source, tmp_path / 'model/policy.pt')['mse'] >= 0
 
@@ -77,11 +75,11 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
     monkeypatch.setattr(learning_requests, 'estimate_learning_time', lambda *args, **kwargs: {})
     default = prepare_learning_request({'stage': 'optimize', 'run_all': True})
     assert default['settings']['training_automl'] is True
-    assert default['settings']['dagger_enabled'] is False
-    assert default['stages'] == ['optimize', 'collect', 'train', 'validate']
-    enabled = prepare_learning_request({'stage': 'optimize', 'run_all': True,
-                                        'settings': {'dagger_enabled': True, 'training_automl': False}})
-    assert enabled['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
+    assert default['settings']['dagger_enabled'] is True
+    assert default['stages'] == ['optimize', 'collect', 'train', 'dagger', 'validate']
+    disabled = prepare_learning_request({'stage': 'optimize', 'run_all': True,
+                                         'settings': {'dagger_enabled': False, 'training_automl': False}})
+    assert disabled['stages'] == ['optimize', 'collect', 'train', 'validate']
     monkeypatch.setattr(learning_requests, 'plan_learning_episodes', lambda *args: {})
     monkeypatch.setattr(learning_requests, 'verify_reference', lambda reference: tmp_path)
     atomic_json(tmp_path / 'bc_run_config.json', learning_requests.learning_base_config('simple'))
@@ -92,8 +90,9 @@ def test_pipeline_defaults_and_explicit_dagger_request(tmp_path, monkeypatch):
             validate_learning_settings({name: 1})
 
 
-@pytest.mark.parametrize('interrupt_once', [False, True])
-def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(tmp_path, monkeypatch, interrupt_once):
+@pytest.mark.parametrize('interrupt_once, gate_failed', [(False, False), (True, False), (False, True)])
+def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(tmp_path, monkeypatch, interrupt_once,
+                                                                                gate_failed):
     from autonomous.behavior_cloning.p1_automl_search import example_settings
     original, teacher, first_model = tmp_path / 'original', tmp_path / 'teacher', tmp_path / 'first_model'
     fixture_dataset(original, episodes=8)
@@ -102,11 +101,7 @@ def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(
     manifest = read_json(original / 'manifest.json')
     manifest['provenance']['run_config'] = config
     atomic_json(original / 'manifest.json', manifest)
-    teacher.mkdir()
-    for name, value in {'settings.json': settings, 'teacher_run_config.json': config,
-                        'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
-                        'result.json': {'teacher_exported': True}}.items():
-        atomic_json(teacher / name, value)
+    exported_teacher(teacher, settings)
     teacher_ref, dataset_ref = artifact_reference('teacher', teacher), artifact_reference('dataset', original)
     original_report = train_candidate(original, first_model, epochs=1, hidden_sizes=(8,), seed=7,
                                       device='cpu', evaluate_test=False)
@@ -139,12 +134,21 @@ def test_two_dagger_rounds_use_one_model_keep_original_and_train_only_new_seeds(
             interrupted = True
             raise InterruptedError('fixture interruption after committed aggregation')
         kwargs['device'] = 'cpu'
-        return original_train(*args, **kwargs)
+        report = original_train(*args, **kwargs)
+        if gate_failed:
+            report['feedback_sensitivity'] = {'status': 'failed', 'failures': ['attitude_axis1_0.3deg torque: fixture']}
+        return report
     monkeypatch.setattr(dagger, 'train_candidate', cpu_train)
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: True)
     monkeypatch.setattr(torch.cuda, 'is_current_stream_capturing', lambda: False)
     options = validate_learning_settings({'scene': 'simple', 'epochs': 1,
         'dagger_rounds': 2, 'dagger_episodes': 4, 'dagger_epochs': 2})
+    if gate_failed:
+        # The round model is retrained, then refused: no result, and the next round never flies.
+        with pytest.raises(RuntimeError, match='feedback-sensitivity gate'):
+            dagger.run_dagger(model_ref, options, tmp_path / 'dagger', services=WorkflowServices(runner_factory=Runner))
+        assert len(calls) == 1 and not (tmp_path / 'dagger/result.json').exists()
+        return
     if interrupt_once:
         with pytest.raises(InterruptedError, match='committed aggregation'):
             dagger.run_dagger(model_ref, options, tmp_path / 'dagger', services=WorkflowServices(runner_factory=Runner))
@@ -172,7 +176,7 @@ def test_ordinary_training_uses_one_fixed_configuration_without_optuna(tmp_path,
     fixture_dataset(tmp_path / 'data')
     reference = artifact_reference('dataset', tmp_path / 'data')
     options = validate_learning_settings({'training_automl': False, 'training_space': {
-        'hidden_width': {'value': 64}, 'history_steps': {'value': 8}}, 'epochs': 1})
+        'hidden_width': {'value': 64}}, 'epochs': 1})
     task = {'settings': options, 'inputs': {'dataset': reference}}
     workload = describe_learning_workload(task, stage='train')
     assert workload['max_workers'] == workload['independent_units'] == 1
@@ -189,9 +193,27 @@ def test_ordinary_training_uses_one_fixed_configuration_without_optuna(tmp_path,
                                 artifact_reference=lambda kind, path: {'kind': kind, 'path': str(path)})
     result = training.run_training_search(reference, options, tmp_path / 'model', services=services)
     assert result['kind'] == 'model' and len(called) == 1
-    assert called[0]['hidden_sizes'] == (64, 64) and called[0]['history_steps'] == 8
+    assert called[0]['hidden_sizes'] == (64, 64) and 'history_steps' not in called[0]
     assert called[0]['evaluate_test'] is False
     assert not (tmp_path / 'model/automl_search.json').exists()
+
+
+def test_ordinary_training_refuses_a_failed_feedback_gate(tmp_path, monkeypatch):
+    from autonomous.behavior_cloning import p3_automl_search as training
+    fixture_dataset(tmp_path / 'data')
+    reference = artifact_reference('dataset', tmp_path / 'data')
+    options = validate_learning_settings({'training_automl': False, 'epochs': 1})
+
+    def train(source, folder, **kwargs):
+        Path(folder).mkdir()
+        return {'feedback_sensitivity': {'status': 'failed', 'failures': ['velocity_x_+0.01mps force: fixture']}}
+    monkeypatch.setattr(training, 'train_candidate', train)
+    monkeypatch.setattr(torch.cuda, 'is_available', lambda: True)
+    services = WorkflowServices(runner_factory=lambda *a, **k: pytest.fail('Native runner unused'),
+                                artifact_reference=lambda kind, path: pytest.fail('published a gated model'))
+    with pytest.raises(RuntimeError, match='feedback-sensitivity gate'):
+        training.run_training_search(reference, options, tmp_path / 'model', services=services)
+    assert not (tmp_path / 'model/learning_context.json').exists()
 
 
 def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_action(tmp_path, monkeypatch):
@@ -200,7 +222,7 @@ def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_ac
     from dataclasses import asdict
     from types import SimpleNamespace
     from interface.isaac import isaac_learning
-    from autonomous.controllers.scripted_controller import ScriptedFlightController
+    from autonomous.controllers.guided_scripted_controller import GuidedScriptedFlightController
     from autonomous.environment.parameter_settings import build_scripted_config
     from interface.isaac import isaac_simulation_adapter as adapter
     from interface.isaac.isaac_policy import isaac_bc
@@ -214,7 +236,7 @@ def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_ac
             'scenarios': [{'name': 'nominal_1', 'seed': 20, 'commands': []}]}
     atomic_json(tmp_path / 'teacher_experiment.json', plan)
     mission = FreeFlyerConfig()
-    expected_teacher = ScriptedFlightController(mission,
+    expected_teacher = GuidedScriptedFlightController(mission,
         build_scripted_config(mission, ScriptedControllerConfig(**config['scripted']), plan))
     expected = expected_teacher.act(**policy_inputs())
     args = run_autonomous.build_parser().parse_args(['--controller', 'bc', '--checkpoint', 'fixture',
@@ -252,7 +274,7 @@ def test_native_adapter_queries_selected_teacher_without_changing_executed_bc_ac
     manifest, episodes = load_demonstrations(tmp_path / 'data')
     assert manifest['teacher']['parameters'] == asdict(expected_teacher.policy_cfg)
     np.testing.assert_allclose(episodes[0]['actions'][0], expected[0].numpy())
-    np.testing.assert_allclose(episodes[0]['features'][1, -6:], -.4)
+    assert episodes[0]['inputs'].shape == (2, INPUT_SIZE)
 
 
 def test_dagger_validation_compares_original_and_corrected_models_and_preserves_seed_ledger(tmp_path):
@@ -263,13 +285,7 @@ def test_dagger_validation_compares_original_and_corrected_models_and_preserves_
     from tests.autonomous.behavior_cloning.fixtures import measured_times
 
     settings = example_settings(scene='simple')
-    teacher = tmp_path / 'teacher'
-    teacher.mkdir()
-    for name, value in {'settings.json': settings, 'teacher_run_config.json': settings['base_config'],
-                        'teacher_experiment.json': {'parameters': {}}, 'acceptance_limits.json': settings['limits'],
-                        'result.json': {'teacher_exported': True}}.items():
-        atomic_json(teacher / name, value)
-    teacher_ref = artifact_reference('teacher', teacher)
+    teacher_ref = artifact_reference('teacher', exported_teacher(tmp_path / 'teacher', settings))
     original, corrected = tmp_path / 'original', tmp_path / 'corrected'
     for model in (original, corrected):
         model.mkdir()
@@ -309,6 +325,12 @@ def test_dagger_validation_compares_original_and_corrected_models_and_preserves_
     assert result['dagger_comparison']['before']['feasible'] is True
     assert result['dagger_comparison']['after'] == result['flight_comparison']
     assert set(result['curves']) == {'teacher', 'bc', 'original_bc'}
+    # Capability verdicts reach the published report before its hash is pinned; Simple flies no viewpoint goals.
+    final_report = read_json(verify_reference(result['model']) / 'training_report.json')
+    assert final_report['capabilities'] == result['capabilities']
+    assert set(result['capabilities']) == {'nominal', 'hover', 'abort_return', 'viewpoint'}
+    assert result['capabilities']['nominal'] is True and result['capabilities']['viewpoint'] is None
+    assert result['families_skipped'] == []
     used = {case['seed'] for case in result['scenarios']}
     context = read_json(verify_reference(result['model']) / 'learning_context.json')
     assert used <= set(context['excluded_seeds'])

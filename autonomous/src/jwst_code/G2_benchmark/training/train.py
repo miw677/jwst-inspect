@@ -1,0 +1,597 @@
+"""The one trainer for the three contenders: native 1024^2 crops of RT, PT and Raster, CE + Dice, EMA, resumable.
+
+Shared recipe: AdamW (0.9, 0.999), weight decay 1e-4 on conv/linear weights only, one warm-up epoch then cosine to 0,
+20 epochs, one view (its <= 3 renderer crops) per micro-step and 2 views per optimizer step, EMA 0.999 with a
+(1 + t) / (10 + t) warm-up, seed 50, BatchNorm frozen (eval mode, affine trainable). Learning rates per model
+(RECIPES): unet_ft 3e-4; deeplab_ft backbone 1e-4, head 3e-4; deeplabv3plus backbone 1e-4, ASPP 3e-4, decoder 1e-3.
+Forward in bf16 autocast on channels_last input, losses at fp32. A micro-step with a non-finite loss skips its
+optimizer step (counted); 20 in a row abort. Data order and crops are bitwise reproducible (training.data). Weights
+are reproducible bitwise on the CPU only: CUDA's bilinear-upsample and adaptive-pool backward have no deterministic
+kernel, so on CUDA the trainer uses cuDNN benchmarking (fixed crop shapes) unless --deterministic asks for the slower
+deterministic settings. On CUDA a job granted fewer GPU slices (SLURM_SHARDS_ON_NODE) than --min-slices (default the
+recipe's) exits 64 at start instead of running out of memory.
+
+Run folder (--out, normally <G2>/models/<model>/run_<SLURM_JOB_ID>, which a requeue keeps): config.json,
+ckpt_last.pt (every epoch before its scoring, every --ckpt-minutes and on SIGTERM, always at an optimizer-step
+boundary, with model, EMA, optimizer, RNG states, the epoch position and the partial epoch's sums, so a resume
+continues bitwise), snapshots/epoch_NNN_ema.pt (EMA only, our checkpoint format), epochs.csv, and probe.json with
+--probe-steps (peak memory and throughput for jwst-gpu-plan; the run stops after those steps). Validation runs in
+training only when the dataset's val split is final, as a screen (every 2nd view, bf16, scored_by
+in_training_screen); training/select.py rescores at fp32 and fills the same columns when val arrives later. probe_*
+columns score 48 fixed training views at full frame: they track fit and catch bugs, and are never used for selection.
+A SIGTERM during the end-of-epoch scoring stops it between frames and exits 75 with the epoch already saved; a CUDA
+out-of-memory error there skips that score and training goes on.
+
+Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
+    python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import math
+import os
+from pathlib import Path
+import platform
+import signal
+import statistics
+import sys
+import threading
+import time
+
+import numpy as np
+import torch
+from torch.optim.swa_utils import AveragedModel
+
+from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots, write_csv, write_json
+from G2_benchmark.eval import summary as S
+from G2_benchmark.eval.score import SCREEN_FRAME_STRIDE, ModelSpec, ScoringInterrupted, eval_rows, score_frames
+from G2_benchmark.models import checkpoints, infer
+from G2_benchmark.models.taxonomy import class_table
+from G2_benchmark.training import data as D
+from G2_benchmark.training.losses import ce_dice, renderer_consistency
+
+
+RECIPES = {
+    "unet_ft": {"lr": {"all": 3e-4}, "slices": 3},
+    "deeplab_ft": {"lr": {"backbone": 1e-4, "head": 3e-4}, "slices": 4},
+    "deeplabv3plus": {"lr": {"backbone": 1e-4, "aspp": 3e-4, "decoder": 1e-3}, "slices": 5},
+}
+SHARED = {"betas": (0.9, 0.999), "weight_decay": 1e-4, "warmup_epochs": 1, "epochs": 20, "views_per_step": 2,
+          "ema_decay": 0.999, "seed": 50, "dice_weight": 1.0}
+RUN_STATE_SCHEMA = "g3-seg-train-state-v1"
+CONFIG_NAME, CKPT_LAST, EPOCHS_NAME, PROBE_NAME, SNAPSHOT_DIR = (
+    "config.json", "ckpt_last.pt", "epochs.csv", "probe.json", "snapshots")
+MAX_NONFINITE = 20
+EXIT_INTERRUPTED = 75
+EXIT_CONFIG = 64
+# Crops must survive UNet's three 2x poolings and fit the shorter side of the 2464x2056 frames.
+CROP_MULTIPLE = 8
+MAX_CROP = min(infer.NATIVE_RESOLUTION)
+# Config keys that must match for a resume to continue the same run.
+RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
+               "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs")
+
+
+# ========================================================================================================
+# ARGUMENTS, PARAMETER GROUPS, SCHEDULE, BATCHNORM AND EMA
+# ========================================================================================================
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, choices=checkpoints.CONTENDERS)
+    parser.add_argument("--dataset", type=Path, required=True, help="dataset folder (rows.csv, dataset.json)")
+    parser.add_argument("--out", type=Path, required=True, help="run folder")
+    parser.add_argument("--cache-root", type=Path, help="RGB cache (default <G2 root>/datasets/cache)")
+    parser.add_argument("--resume", choices=("auto", "never"), default="auto")
+    parser.add_argument("--epochs", type=int, default=SHARED["epochs"])
+    parser.add_argument("--seed", type=int, default=SHARED["seed"])
+    parser.add_argument("--init-seed", type=int, help="Group 2 seed to start from (default per model)")
+    parser.add_argument("--workers", type=int, default=8, help=f"loader workers (at least {D.MIN_WORKERS})")
+    parser.add_argument("--eval-workers", type=int, default=4, help="loader workers for probe/val scoring")
+    parser.add_argument("--bn", choices=("frozen", "train"), default="frozen", help="train: UNet only")
+    parser.add_argument("--consistency", choices=("off", "js"), default="off")
+    parser.add_argument("--consistency-weight", type=float, default=1.0)
+    parser.add_argument("--aug", choices=D.AUGMENTATIONS, default="none")
+    parser.add_argument("--crop", type=int, default=D.CROP)
+    parser.add_argument("--late-crop", type=int, default=0, help="crop of the last --late-epochs (1 crop/micro-step)")
+    parser.add_argument("--late-epochs", type=int, default=0)
+    parser.add_argument("--val-every", type=int, default=1, help="epochs between in-training val scores (0: never)")
+    parser.add_argument("--probe-every", type=int, default=1, help="epochs between probe scores (0: never)")
+    parser.add_argument("--ckpt-minutes", type=float, default=15.0)
+    parser.add_argument("--probe-steps", type=int, default=0, help="measure this many steps, write probe.json, stop")
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--deterministic", action="store_true",
+                        help="CUDA: deterministic cuDNN and algorithms, no benchmarking (slower; the CPU always is)")
+    parser.add_argument("--min-slices", type=int, help="fewest GPU slices the job may hold (default: the recipe's)")
+    parser.add_argument("--allow-uncached", action="store_true", help="train on images missing from the RGB cache")
+    args = parser.parse_args(argv)
+    if args.bn == "train" and args.model != "unet_ft":
+        parser.error("--bn train is the UNet-only ablation")
+    for flag, value in (("--crop", args.crop), ("--late-crop", args.late_crop or CROP_MULTIPLE)):
+        if value % CROP_MULTIPLE or not CROP_MULTIPLE <= value <= MAX_CROP:
+            parser.error(f"{flag} must be a multiple of {CROP_MULTIPLE} from {CROP_MULTIPLE} to {MAX_CROP}")
+    if bool(args.late_crop) != bool(args.late_epochs) or not 0 <= args.late_epochs <= args.epochs:
+        parser.error("--late-crop and --late-epochs go together, with late epochs <= epochs")
+    if args.late_crop and args.consistency != "off":
+        parser.error("late large-crop epochs forward one crop at a time; the consistency term needs all renderers")
+    return args
+
+
+def param_groups(model, model_name: str, recipe: dict) -> list[dict]:
+    """AdamW groups per recipe part, split into decayed (conv/linear weights, ndim > 1) and undecayed parameters."""
+    groups = {}
+    for name, parameter in model.named_parameters():
+        part = _part(model_name, name)
+        if part not in recipe["lr"]:
+            raise ValueError(f"{model_name}: parameter {name} falls in part {part!r}, which has no learning rate")
+        decay = parameter.ndim > 1
+        group = groups.setdefault((part, decay), {"params": [], "name": f"{part}/{'decay' if decay else 'no_decay'}",
+                                                  "lr": recipe["lr"][part], "base_lr": recipe["lr"][part],
+                                                  "weight_decay": SHARED["weight_decay"] if decay else 0.0})
+        group["params"].append(parameter)
+    if missing := sorted(set(recipe["lr"]) - {part for part, _ in groups}):
+        raise ValueError(f"{model_name}: recipe parts without parameters: {missing}")
+    return [groups[key] for key in sorted(groups)]
+
+
+def lr_scale(step: int, warmup_steps: int, total_steps: int) -> float:
+    """Linear warm-up over warmup_steps, then cosine from 1 to 0 at total_steps (0-based optimizer step)."""
+    if step < warmup_steps:
+        return (step + 1) / warmup_steps
+    progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+    return 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress)))
+
+
+def freeze_batchnorm(model) -> None:
+    """Every BatchNorm to eval mode (running statistics fixed); its affine parameters stay trainable."""
+    for module in model.modules():
+        if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
+            module.eval()
+
+
+def make_ema(model, decay: float = SHARED["ema_decay"]) -> AveragedModel:
+    """fp32 EMA of parameters and buffers; decay min(decay, (1 + t) / (10 + t)) after t updates."""
+    def update(averaged, current, num_averaged):
+        t = float(num_averaged)
+        rate = 1.0 - min(decay, (1.0 + t) / (10.0 + t))
+        for old, new in zip(averaged, current):
+            if old.is_floating_point():
+                old.lerp_(new, rate)
+            else:
+                old.copy_(new)
+
+    return AveragedModel(model, multi_avg_fn=update, use_buffers=True)
+
+
+def set_determinism(deterministic: bool) -> None:
+    """Deterministic cuDNN and algorithms (warn-only), or cuDNN benchmarking for the fixed crop shapes."""
+    torch.backends.cudnn.benchmark = not deterministic
+    torch.backends.cudnn.deterministic = deterministic
+    torch.use_deterministic_algorithms(deterministic, warn_only=True)
+
+
+def require_slices(min_slices: int, environ=os.environ) -> None:
+    """Exit EXIT_CONFIG when the job holds fewer GPU slices (SLURM_SHARDS_ON_NODE) than min_slices.
+
+    A job above 2 slices that waits too long for review is released trimmed to 2; the VRAM cap then makes the
+    DeepLab recipes run out of memory at the first step, so the trainer says why at start instead.
+    """
+    granted = str(environ.get("SLURM_SHARDS_ON_NODE", "") or "").strip()
+    if granted.isdigit() and int(granted) < min_slices:
+        print(f"[g3-seg train] the job holds {granted} GPU slice(s), the recipe needs {min_slices}; resubmit with "
+              f"--gres=shard:{min_slices}, or pass --min-slices after a probe shows fewer suffice", file=sys.stderr,
+              flush=True)
+        raise SystemExit(EXIT_CONFIG)
+
+
+# ========================================================================================================
+# ONE RUN: STATE, MICRO-STEPS, OPTIMIZER STEPS AND EPOCHS
+# ========================================================================================================
+class Run:
+    """Everything one training run mutates, in one place (saved whole by save_last)."""
+
+    def __init__(self, args, config: dict, table: dict, device: torch.device):
+        self.args, self.config, self.table, self.device = args, config, table, device
+        torch.manual_seed(args.seed)
+        self.model, self.init = checkpoints.build_contender(args.model, config["g2_root"], args.init_seed)
+        self.model = self.model.to(device).to(memory_format=torch.channels_last)
+        self.optimizer = torch.optim.AdamW(param_groups(self.model, args.model, RECIPES[args.model]),
+                                           betas=SHARED["betas"])
+        self.ema = make_ema(self.model)
+        self.step, self.skipped, self.nonfinite_run = 0, 0, 0
+        self.schedule = (1, 1)                           # (warm-up steps, total steps), set once the data is known
+        self.epoch_rows: list[dict] = []
+        self.acc = _new_acc()
+
+    def late(self, epoch: int) -> bool:
+        return bool(self.args.late_epochs) and epoch >= self.args.epochs - self.args.late_epochs
+
+
+def run_epoch(run: Run, loader, sampler: D.EpochSampler, epoch: int, start_view: int, stop_event: threading.Event,
+              on_step=None) -> str:
+    """Train one epoch from start_view; return 'done', 'stopped' (state saved at a step boundary) or 'probe'."""
+    args, model = run.args, run.model
+    sampler.set_epoch(epoch, start_view)
+    model.train()
+    if args.bn == "frozen":
+        freeze_batchnorm(model)
+    if start_view == 0:
+        run.acc = _new_acc()
+    views_done, window_views, window_bad = start_view, 0, False
+    last_save = time.perf_counter()
+    started = waited = time.perf_counter()
+    for item in loader:
+        run.acc["stall_s"] += time.perf_counter() - waited
+        parts = _micro_step(run, item, epoch)
+        window_bad |= parts is None
+        if parts is not None:
+            for key, value in parts.items():
+                run.acc[key] += value
+            run.acc["views"] += 1
+        run.acc["crops"] += int(item["images"].shape[0])
+        views_done += 1
+        window_views += 1
+        if window_views == SHARED["views_per_step"] or views_done == sampler.n_views:
+            _optimizer_step(run, window_bad)
+            window_views, window_bad = 0, False
+            run.acc["wall_s"] += time.perf_counter() - started
+            started = time.perf_counter()
+            if on_step is not None:
+                on_step(run)
+            if args.probe_steps and run.step >= args.probe_steps:
+                return "probe"
+            if stop_event.is_set():
+                save_last(args.out, run, epoch, views_done)
+                return "stopped"
+            if time.perf_counter() - last_save >= args.ckpt_minutes * 60:
+                save_last(args.out, run, epoch, views_done)
+                last_save = time.perf_counter()
+        waited = time.perf_counter()
+    return "done"
+
+
+def save_last(run_dir, run: Run, epoch: int, view_offset: int) -> None:
+    """ckpt_last.pt at an optimizer-step boundary: position, model, EMA, optimizer, RNG, config and epoch sums."""
+    checkpoints.atomic_torch_save(Path(run_dir) / CKPT_LAST, {
+        "schema": RUN_STATE_SCHEMA, "epoch": int(epoch), "view_offset": int(view_offset), "step": run.step,
+        "model": run.model.state_dict(), "ema": run.ema.state_dict(), "optimizer": run.optimizer.state_dict(),
+        "rng": {"torch": torch.get_rng_state(),
+                "cuda": torch.cuda.get_rng_state_all() if run.device.type == "cuda" else []},
+        "config": run.config, "epoch_rows": run.epoch_rows, "acc": dict(run.acc), "skipped": run.skipped,
+        "nonfinite_run": run.nonfinite_run})
+
+
+def load_last(run_dir) -> dict | None:
+    path = Path(run_dir) / CKPT_LAST
+    if not path.is_file():
+        return None
+    blob = torch.load(path, map_location="cpu", weights_only=True)
+    if blob.get("schema") != RUN_STATE_SCHEMA:
+        raise ValueError(f"{path}: not a {RUN_STATE_SCHEMA} training state")
+    return blob
+
+
+def write_epochs(run_dir, rows: list[dict], fields) -> None:
+    write_csv(Path(run_dir) / EPOCHS_NAME, rows, fields)
+
+
+def install_sigterm() -> threading.Event:
+    """SIGTERM sets an event the epoch loop checks at each optimizer step (Slurm gives --signal=TERM@180 seconds)."""
+    event = threading.Event()
+
+    def handler(signum, frame):
+        print(f"[g3-seg train] signal {signum}: saving at the next optimizer step", flush=True)
+        event.set()
+
+    signal.signal(signal.SIGTERM, handler)
+    return event
+
+
+def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> int:
+    """Run (or resume) one training run; return 0 when complete, EXIT_INTERRUPTED after a SIGTERM save."""
+    stop_event = stop_event or threading.Event()
+    device = infer.require_device(args.device)
+    if device.type == "cuda":
+        require_slices(args.min_slices or RECIPES[args.model]["slices"])
+    set_determinism(args.deterministic or device.type != "cuda")
+    rows, meta = read_dataset(args.dataset)
+    table = class_table(meta["classes"])
+    config = _config(args, meta)
+    previous = load_last(args.out) if args.resume == "auto" else None
+    if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
+        raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
+    if previous is not None:
+        changed = [key for key in RESUME_KEYS if previous["config"].get(key) != config.get(key)]
+        if changed:
+            raise ValueError(f"{args.out}: cannot resume, the run was started with other {changed}")
+        config = previous["config"]
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    run = Run(args, config, table, device)
+    start_epoch, start_view = 0, 0
+    if previous is not None:
+        run.model.load_state_dict(previous["model"])
+        run.ema.load_state_dict(previous["ema"])
+        run.optimizer.load_state_dict(previous["optimizer"])
+        torch.set_rng_state(previous["rng"]["torch"])
+        if device.type == "cuda" and previous["rng"]["cuda"]:
+            torch.cuda.set_rng_state_all(previous["rng"]["cuda"])
+        run.step, run.skipped, run.nonfinite_run = previous["step"], previous["skipped"], previous["nonfinite_run"]
+        run.epoch_rows, run.acc = list(previous["epoch_rows"]), {**_new_acc(), **previous["acc"]}
+        start_epoch, start_view = previous["epoch"], previous["view_offset"]
+        print(f"[g3-seg train] resumed {args.out} at epoch {start_epoch} view {start_view} step {run.step}", flush=True)
+    else:
+        write_json(args.out / CONFIG_NAME, config)
+    if start_epoch >= args.epochs:
+        print(f"[g3-seg train] {args.out} already finished {args.epochs} epochs", flush=True)
+        return 0
+
+    dataset = D.ViewDataset(args.dataset, split="train", cache_root=config["cache_root"], crop=args.crop,
+                            seed=args.seed, late_crop=args.late_crop,
+                            late_start=args.epochs - args.late_epochs if args.late_epochs else None, aug=args.aug,
+                            allow_uncached=args.allow_uncached)
+    sampler = D.EpochSampler(len(dataset), args.seed)
+    steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
+    run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
+    loader = D.make_loader(dataset, sampler, args.workers)
+    probe_views = set(meta["probe_views"])
+    probe_rows = [row for row in rows if row["split"] == "train" and row["physical_view_id"] in probe_views]
+    val_final = meta["splits"].get("val", {}).get("status") == "final"
+    val_rows = eval_rows(rows, "val", SCREEN_FRAME_STRIDE) if val_final else []
+    fields = epoch_fields(table, meta["renderers"])
+    step_times = []
+    for epoch in range(start_epoch, args.epochs):
+        state = run_epoch(run, loader, sampler, epoch, start_view, stop_event,
+                          on_step=_timed(on_step, step_times) if args.probe_steps else on_step)
+        start_view = 0
+        if state == "probe":
+            write_json(args.out / PROBE_NAME, _probe_report(run, step_times))
+            return 0
+        if state == "stopped":
+            print(f"[g3-seg train] stopped in epoch {epoch}; resume with the same --out", flush=True)
+            return EXIT_INTERRUPTED
+        row = _epoch_row(run, epoch)
+        snapshot = Path(SNAPSHOT_DIR) / f"epoch_{epoch + 1:03d}_ema.pt"
+        checkpoints.save_checkpoint(args.out / snapshot, args.model, run.ema.module.state_dict(),
+                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1))
+        row["snapshot"] = snapshot.as_posix()
+        run.epoch_rows.append(row)
+        write_epochs(args.out, run.epoch_rows, fields)
+        save_last(args.out, run, epoch + 1, 0)           # the epoch is safe before its (optional) scoring
+        if _score_epoch(run, row, epoch, probe_rows, val_rows, meta, table, stop_event):
+            write_epochs(args.out, run.epoch_rows, fields)
+            save_last(args.out, run, epoch + 1, 0)
+        print(f"[g3-seg train] epoch {epoch + 1}/{args.epochs} loss={row['loss']} crops/s={row['crops_per_s']} "
+              f"stall={row['loader_stall_frac']} probe_macro={row.get('probe_macro_8x3')}", flush=True)
+        if stop_event.is_set() and epoch + 1 < args.epochs:
+            print(f"[g3-seg train] stopped after epoch {epoch + 1}; resume with the same --out", flush=True)
+            return EXIT_INTERRUPTED
+    return 0
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    return train(args, stop_event=install_sigterm())
+
+
+# ========================================================================================================
+# EPOCH ROWS AND SCORE COLUMNS (shared with training/select.py)
+# ========================================================================================================
+def epoch_fields(table: dict, renderers) -> list[str]:
+    renderers = [name for name in RENDERERS if name in renderers]
+    probe = [*(f"probe_mIoU_8class_{r}" for r in renderers), "probe_macro_8x3"]
+    val = [*(f"val_mIoU_8class_{r}" for r in renderers), *(f"val_mIoU_core_{r}" for r in renderers),
+           "val_macro_8x3", *(f"val_IoU_{name}_{r}" for name in table["scored_names"] for r in renderers)]
+    return ["epoch", "step", "wall_s", "lr_max", "loss", "loss_ce", "loss_dice", "loss_consistency", "skipped_steps",
+            "crops", "crops_per_s", "loader_stall_frac", "peak_reserved_mib", "snapshot", *probe, "val_set",
+            "val_status", "scored_by", *val]
+
+
+def score_columns(prefix: str, scores: dict, *, per_class: bool = True) -> dict:
+    """epochs.csv columns from eval.summary.renderer_scores: 8-class (and core) mIoU per renderer and the macro."""
+    columns = {f"{prefix}_macro_8x3": scores["macro_8xR"]}
+    for renderer, values in scores["by_renderer"].items():
+        columns[f"{prefix}_mIoU_8class_{renderer}"] = values["mIoU_8class"]
+        if per_class:
+            columns[f"{prefix}_mIoU_core_{renderer}"] = values["mIoU_core"]
+            columns.update({f"{prefix}_IoU_{name}_{renderer}": value for name, value in values["iou"].items()})
+    return columns
+
+
+def frame_scores(results: list[dict], rows: list[dict], table: dict) -> dict:
+    """renderer_scores over the own-scope results of score_frames (duplicates excluded by the caller's rows)."""
+    by_renderer = {}
+    for result in results:
+        if result["scope"] == "own":
+            by_renderer.setdefault(rows[result["row"]]["renderer"], []).append(result["matrix"])
+    return S.renderer_scores(by_renderer, table)
+
+
+# ========================================================================================================
+# HELPERS
+# ========================================================================================================
+def _part(model_name: str, name: str) -> str:
+    if model_name == "unet_ft":
+        return "all"
+    if model_name == "deeplab_ft":
+        return "backbone" if name.startswith("m.backbone.") else "head"
+    for prefix, part in (("backbone.", "backbone"), ("aspp.", "aspp")):
+        if name.startswith(prefix):
+            return part
+    return "decoder"
+
+
+def _new_acc() -> dict:
+    return {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0, "views": 0, "crops": 0, "wall_s": 0.0,
+            "stall_s": 0.0}
+
+
+def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
+    """Forward/backward one view (one crop at a time in late epochs); None when a loss was not finite."""
+    args, device = run.args, run.device
+    images = infer.to_tensor(item["images"], device)
+    targets = item["targets"].to(device, non_blocking=True).long()
+    same = item["same_label"].to(device, non_blocking=True)
+    chunks = [slice(r, r + 1) for r in range(images.shape[0])] if run.late(epoch) else [slice(0, images.shape[0])]
+    scale = 1.0 / (SHARED["views_per_step"] * len(chunks))
+    totals = {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0}
+    autocast = torch.autocast("cuda", dtype=torch.bfloat16) if device.type == "cuda" else nullcontext()
+    for chunk in chunks:
+        with autocast:
+            logits = run.model(images[chunk])
+        logits = logits.float()
+        loss, parts = ce_dice(logits, targets[chunk], run.table["scored_ids"], SHARED["dice_weight"])
+        consistency = renderer_consistency(logits, same) if args.consistency == "js" else None
+        if consistency is not None:
+            loss = loss + args.consistency_weight * consistency
+        if not bool(torch.isfinite(loss)):
+            return None
+        (loss * scale).backward()
+        totals["loss"] += float(loss) / len(chunks)
+        totals["ce"] += float(parts["ce"]) / len(chunks)
+        totals["dice"] += float(parts["dice"]) / len(chunks)
+        totals["consistency"] += (float(consistency) if consistency is not None else 0.0) / len(chunks)
+    return totals
+
+
+def _optimizer_step(run: Run, skip: bool) -> None:
+    """Set the scheduled learning rates, then step and update the EMA, or skip a window with a non-finite loss."""
+    warmup, total = run.schedule
+    scale = lr_scale(run.step, warmup, total)
+    for group in run.optimizer.param_groups:
+        group["lr"] = group["base_lr"] * scale
+    if skip:
+        run.skipped += 1
+        run.nonfinite_run += 1
+        if run.nonfinite_run >= MAX_NONFINITE:
+            raise RuntimeError(f"{MAX_NONFINITE} optimizer steps in a row had a non-finite loss; stopping")
+    else:
+        run.optimizer.step()
+        run.ema.update_parameters(run.model)
+        run.nonfinite_run = 0
+    run.optimizer.zero_grad(set_to_none=True)
+    run.step += 1
+
+
+def _score_epoch(run: Run, row: dict, epoch: int, probe_rows: list[dict], val_rows: list[dict], meta: dict,
+                 table: dict, stop_event: threading.Event) -> bool:
+    """Add the epoch's probe and val (screen) scores to row; return whether anything was scored.
+
+    Skipped once stop_event is set (also between frames); a CUDA out-of-memory error skips that score only. Either
+    way the epoch was saved before, and training/select.py can fill val afterwards.
+    """
+    args, net = run.args, run.ema.module
+    jobs = []
+    if probe_rows and args.probe_every and (epoch + 1) % args.probe_every == 0:
+        jobs.append(("probe", probe_rows, False))
+    if val_rows and args.val_every and (epoch + 1) % args.val_every == 0:
+        jobs.append(("val", val_rows, True))
+    scored = False
+    for prefix, rows, screen in jobs:
+        if stop_event.is_set():
+            break
+        if run.device.type == "cuda":
+            torch.cuda.empty_cache()
+        try:
+            scores = _scores(net, rows, meta, table, run, bf16=screen, stop_event=stop_event)
+        except ScoringInterrupted as stop:
+            print(f"[g3-seg train] epoch {epoch + 1} {prefix} scoring {stop}", flush=True)
+            break
+        except torch.cuda.OutOfMemoryError:
+            print(f"[g3-seg train] epoch {epoch + 1} {prefix} scoring ran out of GPU memory; skipped", flush=True)
+            continue
+        if prefix == "probe":
+            row.update(score_columns("probe", scores, per_class=False))
+        else:
+            row.update(val_set="val", val_status="final", scored_by="in_training_screen",
+                       **score_columns("val", scores))
+        scored = True
+    if run.device.type == "cuda":
+        torch.cuda.empty_cache()
+    return scored
+
+
+def _scores(net, rows: list[dict], meta: dict, table: dict, run: Run, *, bf16: bool = False,
+            stop_event=None) -> dict:
+    """Full-frame scores of the EMA network on rows (fp32, or bf16 to screen), through eval.score.score_frames."""
+    spec = ModelSpec("ema", run.args.model, "ema", "native", None, None, net=net)
+    results = score_frames([spec], rows, roots(meta), run.device, table=table, workers=run.args.eval_workers,
+                           log_every=0, bf16=bf16, stop_event=stop_event)
+    return frame_scores(results, rows, table)
+
+
+def _epoch_row(run: Run, epoch: int) -> dict:
+    acc, views = run.acc, max(1, run.acc["views"])
+    peak = torch.cuda.max_memory_reserved(run.device) / 2**20 if run.device.type == "cuda" else None
+    return {"epoch": epoch + 1, "step": run.step, "wall_s": round(acc["wall_s"], 3),
+            "lr_max": max(group["lr"] for group in run.optimizer.param_groups),
+            "loss": acc["loss"] / views, "loss_ce": acc["ce"] / views, "loss_dice": acc["dice"] / views,
+            "loss_consistency": acc["consistency"] / views, "skipped_steps": run.skipped, "crops": acc["crops"],
+            "crops_per_s": round(acc["crops"] / acc["wall_s"], 4) if acc["wall_s"] else None,
+            "loader_stall_frac": round(acc["stall_s"] / acc["wall_s"], 4) if acc["wall_s"] else None,
+            "peak_reserved_mib": peak}
+
+
+def _provenance(run: Run, epoch: int) -> dict:
+    return {**run.init, "dataset_id": run.config["dataset_id"], "train_fingerprint": run.config["train_fingerprint"],
+            "train_seeds": run.config["train_seeds"], "epoch": epoch, "step": run.step, "run_dir": str(run.args.out),
+            "code_sha256": run.config["code_sha256"]}
+
+
+def _config(args, meta: dict) -> dict:
+    g2_root = Path(meta["roots"]["g2"])
+    cache_root = args.cache_root or g2_root / "datasets" / "cache"
+    return {"schema": "g3-seg-train-config-v1", "model": args.model, "dataset": str(args.dataset),
+            "dataset_id": meta.get("dataset_id"), "train_fingerprint": meta["train_fingerprint"],
+            "train_seeds": [int(seed) for seed in meta["splits"]["train"]["seeds"]],
+            "g2_root": str(g2_root), "cache_root": str(cache_root), "recipe": RECIPES[args.model],
+            "shared": {**SHARED, "betas": list(SHARED["betas"])}, "seed": args.seed, "init_seed": args.init_seed,
+            "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
+            "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
+            "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
+            "args": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
+            "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
+            "environment": _environment()}
+
+
+def _environment() -> dict:
+    import PIL
+    import torchvision
+
+    cuda = torch.cuda.is_available()
+    # str(): torch.__version__ is a TorchVersion, which a weights_only load of ckpt_last.pt would refuse.
+    return {"python": platform.python_version(), "torch": str(torch.__version__),
+            "torchvision": str(torchvision.__version__), "numpy": str(np.__version__), "pillow": str(PIL.__version__),
+            "cuda": None if torch.version.cuda is None else str(torch.version.cuda),
+            "device": torch.cuda.get_device_name(0) if cuda else "cpu"}
+
+
+def _timed(on_step, step_times: list):
+    """Wrap on_step to record each optimizer step's wall-clock end (for probe.json)."""
+    def hook(run):
+        step_times.append(time.perf_counter())
+        if on_step is not None:
+            on_step(run)
+    return hook
+
+
+def _probe_report(run: Run, step_times: list) -> dict:
+    """Peak memory, crops/s, s/step (median after the first tenth) and loader stall fraction of a probe run."""
+    gaps = [b - a for a, b in zip(step_times, step_times[1:])]
+    settled = gaps[max(1, len(gaps) // 10):] or gaps
+    cuda = run.device.type == "cuda"
+    return {"schema": "g3-seg-train-probe-v1", "model": run.args.model, "steps": run.step,
+            "views_per_step": SHARED["views_per_step"],
+            "peak_reserved_mib": torch.cuda.max_memory_reserved(run.device) / 2**20 if cuda else None,
+            "peak_allocated_mib": torch.cuda.max_memory_allocated(run.device) / 2**20 if cuda else None,
+            "s_per_step": statistics.median(settled) if settled else None,
+            "crops_per_s": run.acc["crops"] / run.acc["wall_s"] if run.acc["wall_s"] else None,
+            "loader_stall_frac": run.acc["stall_s"] / run.acc["wall_s"] if run.acc["wall_s"] else None,
+            "slices_recipe": RECIPES[run.args.model]["slices"],
+            "slices_granted": os.environ.get("SLURM_SHARDS_ON_NODE"),
+            "gpu_mem_budget_mib": os.environ.get("JWST_GPU_MEM_BUDGET_MIB"),
+            "deterministic": bool(run.args.deterministic), "environment": _environment()}
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

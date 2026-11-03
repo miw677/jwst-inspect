@@ -19,6 +19,7 @@ import torch
 
 from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.behavior_cloning.p3_train import PreparedTrainingData, train_candidate
+from autonomous.behavior_cloning.feedback_probes import require_feedback_gate
 from autonomous.behavior_cloning.automl_settings import require_optuna, suggest_parameters, training_space
 from autonomous.behavior_cloning.training_checkpoint import (
     TrainingInterrupted, training_stop_requested, training_signal_handlers,
@@ -39,16 +40,16 @@ def run_training_search(reference, options, folder, *, services, memory_budget_b
                 checkpoint_every=options.get("checkpoint_every", 1), memory_budget_bytes=memory_budget_bytes)
     else:
         parameters = {name: item["value"] for name, item in training_space(options["training_space"]).items()}
-        train_candidate(dataset, folder, epochs=options["epochs"], patience=options["patience"],
+        report = train_candidate(dataset, folder, epochs=options["epochs"], patience=options["patience"],
                         seed=options["seed"], split_seed=options["seed"], device="cuda:0", evaluate_test=False,
                         hidden_sizes=(parameters["hidden_width"],) * parameters["hidden_layers"],
                         learning_rate=parameters["learning_rate"], batch_size=parameters["batch_size"],
-                        history_steps=parameters["history_steps"], weight_decay=parameters["weight_decay"],
-                        resume=options.get("resume", False),
+                        weight_decay=parameters["weight_decay"], resume=options.get("resume", False),
                         continue_from=options.get("continue_from") or None,
                         continue_from_sha256=options.get("continue_from_sha256") or None,
                         training_data_device=options.get("training_data_device", "auto"),
                         checkpoint_every=options.get("checkpoint_every", 1), memory_budget_bytes=memory_budget_bytes)
+        require_feedback_gate(report)
     context = read_json(dataset / "learning_context.json", {})
     context["dataset"] = reference
     dataset_seeds = {episode["seed"] for episode in read_json(dataset / "manifest.json")["episodes"]}
@@ -144,6 +145,7 @@ def _tune_bc(dataset, output, *, space, trials, epochs, patience, seed, device, 
                                 raise ValueError('Committed Optuna trial differs from its completed training artifacts')
                             entry.update(state='completed', validation_mse=report['best_validation_mse'],
                                          best_epoch=report['best_epoch'],
+                                         feedback_gate=report.get('feedback_sensitivity', {}).get('status'),
                                          artifact_sha256=candidate_hashes(entry['directory']))
                         elif frozen.state == optuna.trial.TrialState.PRUNED:
                             entry['state'] = 'pruned'
@@ -215,15 +217,21 @@ def _tune_bc(dataset, output, *, space, trials, epochs, patience, seed, device, 
     completed = sorted((t for t in state["trials"] if t["state"] == "completed"), key=lambda t: t["validation_mse"])
     if not completed:
         raise RuntimeError("No BC candidate completed training")
-    state.update(state="completed", selected=completed[0]["index"], shortlist=completed[:shortlist])
+    # Validation error ranks the candidates; a failed feedback-sensitivity gate removes one from publication.
+    eligible = [t for t in completed if t.get("feedback_gate") != "failed"]
+    if not eligible:
+        state.update(state="failed")
+        atomic_json(path, state, nonfinite="error", sort_keys=True)
+        raise RuntimeError("No BC candidate passed the feedback-sensitivity gate")
+    state.update(state="completed", selected=eligible[0]["index"], shortlist=eligible[:shortlist])
     if len(completed) >= 8:
         try:
             state["importance"] = optuna.importance.get_param_importances(
                 study, evaluator=optuna.importance.FanovaImportanceEvaluator(seed=seed))
         except (ValueError, RuntimeError):
             state["importance"] = {}
-    publish_candidate(completed[0]["directory"], output)
-    state.update(active_trial=completed[0]["index"] + 1,
+    publish_candidate(eligible[0]["directory"], output)
+    state.update(active_trial=eligible[0]["index"] + 1,
                  current=json.loads((output / "training_progress.json").read_text(encoding="utf-8")))
     atomic_json(path, state, nonfinite="error", sort_keys=True)
     return state
@@ -337,7 +345,7 @@ def _train_search_candidate(task, *, training_data, trial, stop_requested):
 
     def report_epoch(epoch, metrics):
         """Reconcile committed epochs and recheck pruning after a report/prune crash without conflicting values."""
-        value = metrics['validation']['mse']
+        value = metrics['validation']['scaled_mse']     # the objective training minimizes and ranks by
         if epoch in previous:
             if not math.isclose(previous[epoch], value, rel_tol=1e-6, abs_tol=1e-10):
                 raise ValueError("Resumed BC epoch conflicts with its Optuna intermediate report")
@@ -360,7 +368,7 @@ def _train_search_candidate(task, *, training_data, trial, stop_requested):
             split_seed=task['seed'], evaluate_test=False, on_epoch=report_epoch,
             hidden_sizes=(parameters['hidden_width'],) * parameters['hidden_layers'],
             learning_rate=parameters['learning_rate'], batch_size=parameters['batch_size'],
-            history_steps=parameters['history_steps'], weight_decay=parameters['weight_decay'],
+            weight_decay=parameters['weight_decay'],
             training_data=training_data, resume=task.get('resume', False),
             training_data_device=task.get('training_data_device', 'auto'),
             memory_workers=task.get('memory_workers', 1),
@@ -369,7 +377,8 @@ def _train_search_candidate(task, *, training_data, trial, stop_requested):
             stop_requested=lambda: (bool(task.get('stop_file') and Path(task['stop_file']).is_file())
                                     or (stop_requested is not None and stop_requested())))
         return {'state': 'completed', 'validation_mse': report['best_validation_mse'],
-                'best_epoch': report['best_epoch'], 'artifact_sha256': candidate_hashes(Path(task['directory']))}
+                'best_epoch': report['best_epoch'], 'feedback_gate': report['feedback_sensitivity']['status'],
+                'artifact_sha256': candidate_hashes(Path(task['directory']))}
     except optuna.TrialPruned:
         return {'state': 'pruned'}
 

@@ -3,7 +3,7 @@ const sectionNames={common:'Common checks',total:'Total inspection',regional:'Re
 const statusNames={passed:'Passed',failed:'Failed',incomplete:'Incomplete',not_applicable:'Not applicable',
   unavailable:'Unavailable',completed:'Completed',interrupted:'Interrupted',superseded:'Replaced',
   pending:'Pending',travelling:'Travelling',inspecting:'Inspecting',finishing:'Moving to final component view',
-  stopped:'Stopped',timeout:'Timed out'};
+  stopped:'Stopped',timeout:'Timed out',terminated:'Terminated',no_valid_view:'No valid view'};
 export const inspectionStatus=value=>statusNames[value]||value||'Unavailable';
 const label=inspectionStatus;
 const percent=value=>Number.isFinite(value)?(value*100).toFixed(1)+'%':'—';

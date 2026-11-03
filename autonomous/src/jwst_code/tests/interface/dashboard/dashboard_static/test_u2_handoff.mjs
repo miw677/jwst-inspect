@@ -118,6 +118,7 @@ Object.assign(wb,{$,root:{querySelector:$},busy:false,isFlightActive:context.act
   getHandoff:()=>$('#ja-u2-handoff').checked,
   setHandoff:enabled=>{$('#ja-u2-handoff').checked=enabled;context.formChanged();},
   settings:{u2_handoff:true},data:{tasks:[]},selections:{},cancelRequested:new Set(),
+  live:{policy:'bc',model:'/saved/model',seed:'',custom:'',steps:''},
   inputs:()=>({model:'/saved/model'}),pipelinePlan:()=>({settings:{u2_handoff:true}}),
   persistHistory:()=>{},lock:()=>{},renderMonitors:()=>{},refresh:async()=>{},
   message:(_message,error)=>{assert.ok(!error,_message);},
@@ -136,7 +137,8 @@ for(const enabled of [true,false]){
     assert.equal(request.body.run_all,stage==='all');
   }
   await click('live');
-  assert.deepEqual(requests.at(-1),{path:'/api/learning/playback',body:{path:'/saved/model',u2_handoff:enabled}});
+  assert.deepEqual(requests.at(-1),{path:'/api/learning/playback',body:{path:'/saved/model',policy:'bc',u2_handoff:enabled,
+    region_history:false}});   // a model without component regions records no 8-region coverage
 }
 wb.data.tasks=[{state:'running'}];wb.refreshHandoffControl();assert.equal($('#bc-u2-handoff').disabled,true);
 wb.data.tasks=[];wb.busy=true;wb.refreshHandoffControl();assert.equal($('#bc-u2-handoff').disabled,true);

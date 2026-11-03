@@ -86,6 +86,19 @@ MANEUVER_EVENT_FIELDS = tuple(
 )
 # Propellant-reserve markers (telemetry.jsonl only): the rule is active, and the step it triggered.
 RESERVE_STEP_FIELDS = ("propellant_reserve_active", "propellant_reserve_event")
+# Batched exported viewpoint goals (telemetry.jsonl only, on every row; idle rows record zeros, id -1 and NaN).
+# viewpoint_request_id counts accepted goal requests per episode; viewpoint_id is the caller's table entry.
+VIEWPOINT_STEP_FIELDS = (
+    "viewpoint_active", "viewpoint_final", "viewpoint_id", "viewpoint_request_id", "viewpoint_arc_m",
+    "viewpoint_attitude_error_deg", "viewpoint_dwell_s", "viewpoint_completed_count",
+)
+VIEWPOINT_EVENT_FIELDS = (
+    "viewpoint_reached_event", "viewpoint_completed_event", "viewpoint_timeout_event", "viewpoint_superseded_event",
+)
+# A Continue or Abort that replaces a pending Hover request (telemetry.jsonl only). The recorded command code is
+# the index in HOVER_SUPERSEDING_COMMANDS plus one; 0 means no replacement on that step.
+HOVER_SUPERSEDING_COMMANDS = ("continue_inspection", "abort")
+SUPERSEDED_STEP_FIELDS = ("hover_superseded_event", "hover_superseded_command")
 
 
 class TerminationCode(IntEnum):

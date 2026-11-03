@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,15 +16,19 @@ import pytest
 from r2p_harness import base
 from r2p_harness.knobs import knob_str
 
-# change plan W01 acceptance values per base, each traceable to the base's recorder, run config, adapter and lock modules
+# an acceptance value the in-tree base moves with every merge, so the tests read it from the live probe and hold it to a real run of the same head instead of freezing it
+PROBED = "read from the live probe"
+# the shapes the probed recorder and run-config version strings take on every base so far
+SCHEMA_PATTERNS = {"telemetry": r"jwst-telemetry-v\d+", "episodes": r"jwst-episode-metrics-v\d+", "config_schema": r"jwst-run-config-v\d+"}
+# change plan W01 acceptance values per base, each traceable to the base's recorder, run config, adapter and lock modules; the GitLab base e62cbf7 is a fixed commit, so its values stay literal
 EXPECTED = {
     "in_tree": {
         "session_close_supported": True,
-        "telemetry": ("jwst-telemetry-v11", 86),
-        "episodes": ("jwst-episode-metrics-v12", 61),
+        "telemetry": PROBED,
+        "episodes": PROBED,
         "scene_modes": ["jwst", "roman", "solar"],
-        "config_schema": "jwst-run-config-v8",
-        "survey_mode": "regions",
+        "config_schema": PROBED,
+        "survey_mode": PROBED,
         "u2_handoff": False,
         "optional_pins": ["--no-u2-handoff"],
         "runtime_assets": True,
@@ -36,8 +41,8 @@ EXPECTED = {
         "device_without_flag": "cpu",
         "missing_config_fields": [],
         "session_role": True,
-        # G interface/run_config.py:447 and launchers/run_autonomous.py:319-344: the run-config defaults carry survey_mode and the parser offers every condition flag
-        "capabilities": {"survey_mode_offered": True, "survey_mode_base_default": "regions", "condition_flags_offered": ["--observation-delay-steps", "--command-delay-steps", "--relative-motion", "--cw-mean-motion-radps", "--cw-orbit-period-s", "--published-thrusters", "--no-published-thrusters"]},
+        # G launchers/run_autonomous.py:319-344: the run-config defaults carry survey_mode, whose default the probe reads, and the parser offers every condition flag
+        "capabilities": {"survey_mode_offered": True, "survey_mode_base_default": PROBED, "condition_flags_offered": ["--observation-delay-steps", "--command-delay-steps", "--relative-motion", "--cw-mean-motion-radps", "--cw-orbit-period-s", "--published-thrusters", "--no-published-thrusters"]},
     },
     "old": {
         "session_close_supported": False,
@@ -61,6 +66,8 @@ EXPECTED = {
         "capabilities": {"survey_mode_offered": False, "survey_mode_base_default": None, "condition_flags_offered": []},
     },
 }
+# O interface/dashboard/dashboard_config.py:306: of the run-config dimensions the GitLab base offers only capture.archive, at its neutral True; the in-tree base offers all of them
+OLD_OFFERED_DIMENSIONS = ("capture_archive",)
 LOCKED_NAMES = ("jwst", "roman", "inspector", "inspector_spec", "starmap")
 # O interface/dashboard/dashboard_config.py:61 / N interface/run_config.py:79
 SEED_RANGE = [0, 2147483647]
@@ -89,6 +96,16 @@ DEVICE_FLAG = "--device"
 BROKEN_SOURCE = "\ndef r2p_review_broken(:\n"
 # appended to the storage module of a scratch copy: one attribute the harness relies on and one it only records
 DROPPED_STORAGE_ATTRS = ("REQUIRED_CAPTURE_FIELDS", "CAPTURE_CADENCES")
+
+
+def _probed(expected, detected, kind: str, probed_value):
+    """We hold DETECTED to a literal acceptance value, or, for a PROBED one, to the live probe's PROBED_VALUE in the shape SCHEMA_PATTERNS names for KIND."""
+    if expected != PROBED:
+        assert detected == expected, (kind, detected, expected)
+        return
+    assert detected == probed_value, (kind, detected, probed_value)
+    if kind in SCHEMA_PATTERNS:
+        assert isinstance(detected, str) and re.fullmatch(SCHEMA_PATTERNS[kind], detected), (kind, detected)
 
 
 def _metrics(arm_root: Path) -> Path:
@@ -387,17 +404,33 @@ def test_profile_reports_the_acceptance_values(case):
     else:
         assert profile["session"] is None and "session" in profile["absent"]
     recorder = profile["recorder"]
-    assert (recorder["TELEMETRY_SCHEMA_VERSION"], len(recorder["TELEMETRY_CSV_COLUMNS"])) == expected["telemetry"]
-    assert (recorder["EPISODE_METRICS_SCHEMA_VERSION"], len(recorder["EPISODE_CSV_COLUMNS"])) == expected["episodes"]
+    for kind, version_attr, columns_attr, roles in (("telemetry", "TELEMETRY_SCHEMA_VERSION", "TELEMETRY_CSV_COLUMNS", base.TELEMETRY_ROLES), ("episodes", "EPISODE_METRICS_SCHEMA_VERSION", "EPISODE_CSV_COLUMNS", base.EPISODE_ROLES)):
+        columns = recorder[columns_attr]
+        # every column list is unique and carries every role the harness reads; its version and width are held to a real run by test_profile_columns_match_the_real_run_on_that_base
+        assert len(columns) == len(set(columns)) and set(roles) <= set(columns), (kind, sorted(set(roles) - set(columns)))
+        if expected[kind] == PROBED:
+            _probed(PROBED, recorder[version_attr], kind, recorder[version_attr])
+        else:
+            assert (recorder[version_attr], len(columns)) == expected[kind]
     pins = profile["capture_pins"]
     assert sorted(pins) == sorted(base.ROLES["capture"]["attrs"])
     assert all(isinstance(value, str) and (len(value) == HEX64 and set(value) <= set("0123456789abcdef") or os.path.isabs(value)) for value in pins.values()), pins
     assert sorted(profile["scene_files"]) == expected["scene_modes"]
     assert all(Path(entry).is_file() for entry in profile["scene_files"].values())
     assert all(profile["inspector"][field] for field in base.ROLES["inspector"]["profile_fields"])
-    assert profile["run_config"]["VERSION"] == expected["config_schema"]
+    _probed(expected["config_schema"], profile["run_config"]["VERSION"], "config_schema", profile["run_config"]["VERSION"])
     defaults = profile[base.RUN_CONFIG_DEFAULTS_SECTION]
-    assert base.condition_capabilities(profile) == expected["capabilities"]
+    capabilities = base.condition_capabilities(profile)
+    dimension_defaults = capabilities.pop("dimension_defaults")
+    wanted = dict(expected["capabilities"])
+    if wanted["survey_mode_base_default"] == PROBED:
+        wanted["survey_mode_base_default"] = defaults[base.SURVEY_MODE_FIELD]
+        assert isinstance(defaults[base.SURVEY_MODE_FIELD], str) and defaults[base.SURVEY_MODE_FIELD]
+    assert capabilities == wanted
+    # the probe reads every run-config dimension from the base's own defaults; each one a base offers defaults to the neutral value the harness pins, which doctor and plan rely on
+    offered = [key for key in base.DIMENSION_KEYS if dimension_defaults[key]["offered"]]
+    assert offered == (list(base.DIMENSION_KEYS) if case["label"] == "in_tree" else list(OLD_OFFERED_DIMENSIONS)), offered
+    assert all(dimension_defaults[key]["value"] == base.DIMENSION_NEUTRAL[key] for key in offered), dimension_defaults
     assert (base.SURVEY_MODE_FIELD in defaults["fields"]) is expected["capabilities"]["survey_mode_offered"] and {"seed", "episodes", "capture"} <= set(defaults["fields"])
     # both run-config modules import the mission dataclass; only the in-tree one offers the relative-motion translation the probe's condition stage calls
     assert defaults["conditions_call"] is bool(expected["capabilities"]["condition_flags_offered"]) and defaults["mission_class"] is True
@@ -444,9 +477,9 @@ def test_condition_checks_on_real_manifests(v1_arm_roots, probe_arm_roots):
         assert (checks[base.SURVEY_MODE_FIELD]["status"] in base.CONDITION_FAILING) is (label != "v1")
 
 
-def test_profile_columns_match_the_real_run_on_that_base(case, v1_arm_roots, probe_arm_roots):
-    """We match the probed column lists against the headers of the real run each base wrote: the v1.1 livestream probe on the in-tree base and the v1 proof on the GitLab base."""
-    arm_root = probe_arm_roots["livestream"] if case["label"] == "in_tree" else v1_arm_roots["rasterized"]
+def test_profile_columns_match_the_real_run_on_that_base(case, v1_arm_roots, v13_arm_roots):
+    """We match the probed column lists against the headers of the real run each base wrote: the job 26417 livestream probe of this head on the in-tree base (R2P_TEST_V13_ATTEMPT) and the v1 proof on the GitLab base."""
+    arm_root = v13_arm_roots["rasterized"] if case["label"] == "in_tree" else v1_arm_roots["rasterized"]
     outputs = base.output_map(_metrics(arm_root), require=("manifest", "telemetry", "episodes"))
     manifest = json.loads(outputs["manifest"].read_text(encoding="utf-8"))
     recorder = case["profile"]["recorder"]
@@ -454,6 +487,10 @@ def test_profile_columns_match_the_real_run_on_that_base(case, v1_arm_roots, pro
     assert _header(outputs["episodes"]) == recorder["EPISODE_CSV_COLUMNS"]
     assert manifest["telemetry_schema"] == recorder["TELEMETRY_SCHEMA_VERSION"]
     assert manifest["episode_schema"] == recorder["EPISODE_METRICS_SCHEMA_VERSION"]
+    # the run-config version and survey default this base probes are the ones the real run on it recorded, so a merge that moves either fails here until a new probe attempt is flown
+    assert base.manifest_field(manifest, "config_schema") == case["profile"]["run_config"]["VERSION"]
+    if case["label"] == "in_tree":
+        assert base.manifest_field(manifest, "survey_mode") == base.condition_capabilities(case["profile"])["survey_mode_base_default"]
 
 
 def test_profile_digest_is_stable_across_probe_runs(case):
@@ -481,9 +518,10 @@ def test_check_profile_passes_the_v1_scenario_in_every_launch_mode(case, v1_sett
         assert {finding.status for finding in findings} <= {"pass", "absent", "warn"}
     absent = sorted(finding.item for finding in base.check_profile(case["profile"], v1_settings, "livestream") if finding.status == "absent")
     if case["label"] == "old":
-        # the GitLab base offers none of the condition flags, so each neutral value is recorded as not offered rather than failed
+        # the GitLab base offers none of the condition flags and only one run-config dimension, so each neutral value it lacks is recorded as not offered rather than failed
         conditions = [f"condition:{key}" for key in base.CONDITION_KEYS]
-        assert absent == sorted(["asset_baseline", "optional_pin:--no-u2-handoff", "role:asset_baseline", "role:runtime_assets", "role:session", "runtime_assets", "session_close", *conditions])
+        dimensions = [f"dimension:{key}" for key in base.DIMENSION_KEYS if key not in OLD_OFFERED_DIMENSIONS]
+        assert absent == sorted(["asset_baseline", "optional_pin:--no-u2-handoff", "role:asset_baseline", "role:runtime_assets", "role:session", "runtime_assets", "session_close", *conditions, *dimensions])
     else:
         assert absent == []
         statuses = {finding.item: finding.status for finding in base.check_profile(case["profile"], v1_settings, "livestream")}
@@ -510,6 +548,23 @@ def test_check_profile_names_each_failure_with_detected_and_expected(case, v1_se
     assert failing({**v1_settings, "capture_every": v1_settings["capture_every"] + 1})["range:capture_every"][1] == profile["run_config"]["CADENCES"]
     assert failing({**v1_settings, "save_mode": max(base.save_intervals(profile)) + 1})["storage:save_mode"][1] == sorted(base.save_intervals(profile))
     assert failing({**v1_settings, "save_mode": 0})["storage:save_mode"][0] is None
+
+
+def test_check_profile_refuses_a_capture_cadence_the_save_mode_does_not_archive(case, v1_settings):
+    """We fail a capture cadence that is not a multiple of the save mode's archive interval, as job 26476 flew (every 50 steps under save mode 3, interval 100) and collect then refused, and pass the same cadence under a save mode that archives every captured step."""
+    profile = case["profile"]
+    intervals = {mode: interval for mode, interval in base.save_intervals(profile).items() if interval}
+    cadences = sorted(int(value) for value in profile["run_config"]["CADENCES"])
+    uncovered = [(cadence, mode) for cadence in cadences for mode, interval in sorted(intervals.items()) if cadence % interval]
+    if not uncovered:
+        pytest.skip(f"{case['label']}: every offered cadence {cadences} is a multiple of every archive interval {intervals}")
+    cadence, mode = uncovered[0]
+    statuses = {finding.item: finding for finding in base.check_profile(profile, {**v1_settings, "capture_every": cadence, "save_mode": mode}, "livestream")}
+    assert statuses["storage:archive_covers_capture"].status == "fail" and f"capture_every={cadence}" in statuses["storage:archive_covers_capture"].detected
+    covering = [other for other, interval in sorted(intervals.items()) if cadence % interval == 0]
+    assert covering, f"no save mode archives every {cadence}th step among {intervals}"
+    passed = {finding.item: finding.status for finding in base.check_profile(profile, {**v1_settings, "capture_every": cadence, "save_mode": covering[0]}, "livestream")}
+    assert passed["storage:archive_covers_capture"] == "pass"
 
 
 def test_check_profile_fails_a_session_base_that_cannot_be_closed(case, v1_settings):
@@ -626,7 +681,9 @@ def test_dry_validation_gates_capture_by_launch_mode(case, v1_settings, v1_argv,
         assert verdict["ok"] is True, f"{case['label']} {mode}: {verdict['error']}"
         assert verdict["stream"] is capture and verdict["capture_enabled"] is capture, (mode, verdict["stream"], verdict["capture_enabled"])
         assert verdict["seed"] == int(argvs[mode][argvs[mode].index(SEED_FLAG) + 1]) and verdict["continuous"] is True
-        assert verdict["config_schema"] == expected["config_schema"] and verdict["survey_mode"] == expected["survey_mode"]
+        _probed(expected["config_schema"], verdict["config_schema"], "config_schema", profile["run_config"]["VERSION"])
+        # with no survey edit the validator resolves the base's own default, which the profile read from the same run-config module
+        _probed(expected["survey_mode"], verdict["survey_mode"], "survey_mode", (profile[base.RUN_CONFIG_DEFAULTS_SECTION] or {}).get(base.SURVEY_MODE_FIELD))
         assert verdict["u2_handoff"] == expected["u2_handoff"]
         alias = tail[tail.index(FACTORY_FLAG) + 1]
         assert (verdict["factory_root_effective"] != alias) is expected["factory_root_rewritten"], (alias, verdict["factory_root_effective"])

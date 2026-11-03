@@ -1,6 +1,7 @@
 """Exercise saved-image identity, actual camera labels and strict portable delivery tables."""
 from copy import deepcopy
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -90,6 +91,33 @@ def test_option_a_delivers_actual_camera_origin_target_to_camera_rotation_and_ca
     assert metadata.read_bytes() == metadata_before
     assert "capture_id" not in record
     assert not (tmp_path / "pairs.csv").exists()
+
+
+def test_manifest_names_the_scene_contract_by_digest_only(tmp_path):
+    """The source contract stays in frame.json; the manifest links it through metadata_path and a digest."""
+    record = saved_capture(tmp_path)
+    contract = {"surface_survey": {"triangle_spans": [[i, i + 1] for i in range(2000)], "mesh_paths": {"a": "/World/A"}},
+                "inspector": {"mass_kg": 162.0}}
+    record["scene"]["source_contract"] = contract
+    metadata = Path(record["realtime_rgb"]).parent / "frame.json"
+    metadata.write_text(json.dumps(record), encoding="utf-8")
+    before = metadata.read_bytes()
+    result = delivery.append_delivery_tables(tmp_path, record, option="A")
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    scene = manifest["captures"][result["capture_id"]]["scene"]
+    digest = hashlib.sha256(json.dumps(contract, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert scene["source_contract"] == {"sha256": digest, "recorded_in": "metadata_path"}
+    assert scene["mission_origin_m"] == record["scene"]["mission_origin_m"]
+    assert scene["scene_id"] == "pinned-jwst-scene"
+    assert (tmp_path / "manifest.json").stat().st_size < 8000 < len(json.dumps(contract))
+    assert metadata.read_bytes() == before
+    assert json.loads(metadata.read_text(encoding="utf-8"))["scene"]["source_contract"] == contract
+    # Replaying the same capture is idempotent; a different contract behind the same capture id is a conflict.
+    delivery.append_delivery_tables(tmp_path, record, option="A")
+    changed = deepcopy(record)
+    changed["scene"]["source_contract"]["inspector"]["mass_kg"] = 150.0
+    with pytest.raises(ValueError, match="Conflicting capture provenance"):
+        delivery.append_delivery_tables(tmp_path, changed, option="A")
 
 
 def test_capture_ids_include_session_frame_episode_and_step_without_mutating_metadata(tmp_path):

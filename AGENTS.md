@@ -10,8 +10,8 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 
 - **Repository of record for Group 3:** `gitlab.com/gwen-sarapata/jwst_inspect-autonomous` (owner Gwen Sarapata; all members Maintainers). Recorded in the team decisions file on 2026-10-04. Root `CONTRIBUTING.md` and `docs/gitlab_workflow.md` describe the sponsor-side layout (`nvidia-harvard/jwst_inspect` and its team forks); for Group 3 they are superseded by that decision. The `nvidia-harvard/jwst_inspect-autonomous` fork is a sponsor-side copy whose history is not the team's.
 - **`main` is protected** (a GitLab setting: Maintainers only). The team's current practice is that changes reach it through a merge request on Gwen's repository rather than a direct push, on a branch named `<username>/<topic>`, one topic per merge request.
-- **Qualification before merge** (current practice, not a gate anyone enforces). The merge-request head is qualified on the workstation with `python -m launchers.run_qualify --level 3` from the checkout under review (`autonomous/src/jwst_code/qualify/README.md`): the package test suite, Haibin's CLI driven as a member would, the nine gate flights at the recorded bar compared byte for byte with the baseline, and one smoke per optional capability. The tool writes `latest.json` and a summary to `/data/scratch/<you>/qualify/<head>_<time>/` and copies the small files to `/data/groups/autonomous/runs/qualify/<head>/`; the merge request links that folder. Examples done by hand before the tool existed: merge requests !2 and !4. What a new feature means for the suite (unit tests beside the module; a smoke when it adds an optional capability; a baseline move when it changes default flight output on purpose) is in that README under "When you add a feature".
-- **Baseline.** Tag `baseline-2026-10-06` on `main` `9f2cc35`; its 100-seed gate evidence on both scenes lives in `/data/groups/autonomous/runs/g3-02_gate95_main_9f2cc35/`. The pointer the tool compares against, with the file hashes, is `autonomous/src/jwst_code/qualify/baseline.json`; the convention is to move it through a merge request that links the new evidence.
+- **Qualification before merge** (current practice, not a gate anyone enforces). The merge-request head is qualified on the workstation with `python -m launchers.run_qualify --level 3` from the checkout under review (`autonomous/src/jwst_code/qualify/README.md`): the package test suite, Haibin's CLI driven as a member would, the nine gate flights at the recorded bar compared byte for byte with the baseline, one smoke per optional capability or alternative configuration (eight), and the capture smoke (one streamed flight through the CLI, both Group 2 delivery exports and the validators they ship). About 25 minutes when the card is free. The tool writes `latest.json` and a summary to `/data/scratch/<you>/jwst_output/test/<UTC time>_qualify_<head>_<id>/reports/` and copies the small files to `/data/groups/autonomous/runs/qualify/<head>/`; the merge request links that folder. A documentation-only change is qualified at level 1 (the suite, which includes the documentation tests) and says so. What a new feature means for the suite (unit tests beside the module; a smoke when it adds an optional capability; a baseline move when it changes default flight output) is in `qualify/README.md` "When you add a feature".
+- **Baseline.** Tag `baseline-2026-10-16` on `main` `3ad89ae` (replaced `baseline-2026-10-06` on `9f2cc35` after Haibin's Group 2 delivery work extended the recorded columns); its 100-seed gate evidence on both scenes lives in `/data/groups/autonomous/runs/qualify/3ad89ae/`. The pointer the tool compares against, with the file hashes, is `autonomous/src/jwst_code/qualify/baseline.json`; the convention is to move it through a merge request that links the new evidence. Every merge since has been byte-identical to it on all gate flights.
 - **Team record.** Decisions with authority and date are appended to `/data/groups/autonomous/decisions.md` on the workstation (paragraph per entry, date first). A change of bar, scene, vehicle, default, or practice is not in force until it is there.
 - **Commit identity.** Commits carry the author's own name and e-mail. Pushing from your own machine with your own GitLab identity keeps attribution right; the workstation's preinstalled gitlab.com key is a deploy key that belongs to the fork and logs pushes under the administrator's name.
 - **Git LFS.** Binary assets (`*.usd`, `*.usdc`, `*.png`, `*.jpg`, `*.pdf`, …, see `.gitattributes`) are LFS objects. A laptop clone needs `git-lfs` or `GIT_LFS_SKIP_SMUDGE=1`; flights use the pinned runtime snapshot on the workstation, not the repository's LFS files.
@@ -20,6 +20,7 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 
 - **Flights run on the workstation `jwst-ws`** (Isaac Sim 6.0.1, Isaac Lab in `/data/shared/env/IsaacLab/env_isaaclab`), through Slurm (`sbatch`/`srun`, account `autonomous`); the kernel refuses GPU use outside the scheduler, so there is no other way. The GPU is one shared card published as shards; per-member caps apply.
 - **Plan gate and caps** (site policy `/data/shared/docs/slurm-policy.json`, revision of 2026-10-05; nothing in it is specific to agents). GPU jobs on `batch`, `long` and `admin` need a measured plan in `--comment` (`jwst-gpu-plan check PLAN.json`, `jwst-gpu-plan comment PLAN.json`); plans older than 12 h are refused. `interactive` has a 1 h default and an 8 h maximum; one-hour requests there run without a plan, a four-hour request was refused without one (2026-10-04), lengths between are untested. A member may hold 6 shard slices at once (three 2-slice flights; a fourth waits on `AssocGrpGRES`), 12 running jobs, 128 GB. Measure with one bounded flight on `interactive`, then run on `batch`. Preemption requeues jobs (`PreemptMode=REQUEUE`): wrappers must tolerate a restart.
+- **Lanes of the BC pipeline's jobs (operator settings, unset = unchanged; 2026-10-28 and 10-30).** `JWST_BC_COORDINATOR_PARTITION`, `JWST_BC_STAGE_PARTITION` and `JWST_BC_STAGE_MAX_MINUTES` move the pipeline's coordinator and stage jobs off their defaults (`cpu`; `batch` with a measured plan); a lane named in `JWST_CPU_ONLY_PARTITIONS` accepts a zero-slice coordinator. `JWST_BC_ADMIN_STAGES` sends the named long stages to the granted admin pool as whole-card jobs (`JWST_BC_ADMIN_PARTITION`, `JWST_BC_ADMIN_POOL`, `JWST_BC_ADMIN_SLICES`), the plan sized for the pool and checked against the account's grant (`autonomous/src/jwst_code/gpu/gpu_limits.py`: `granted_pool`, `validate_resources`). Since the site rule of 2026-10-31 that pool refuses a plan under 24 hours, or workers whose summed measured GPU use is under 70 percent while their VRAM fits 12 shared slices. Details: `autonomous/src/jwst_code/HOW_TO_USE.md`, "Which Slurm lane the pipeline's jobs use" and "Whole-card stages on the admin card".
 - **The shared clone** `/data/groups/autonomous/jwst_inspect` is the default source of the Dashboard and remote CLI (§6) and tracks the baseline, so an edit there changes everyone's runs at once; the member who merges arranges its update, and everyone tests their own branch from a clone or worktree in their home directory.
 - **Outputs** go to `/data/scratch/<user>/` (default `/data/scratch/<account>/jwst_output`). Team-readable evidence is copied to `/data/groups/autonomous/runs/`; `/data/shared` is the administrator's area and the team writes nothing there.
 - **Pinned runtime.** Flights resolve the Group 1 scene, the Inspector v2 vehicle and the Group 2 Factory from the snapshot `/data/groups/autonomous/runs/g3_runtime_20261003`, hash-locked by `autonomous/src/jwst_code/interface/runtime_assets.json` (429 files) and `interface/group1/asset_lock.json`. A moved or edited pinned file stops the flight at startup, by the lock's design.
@@ -31,7 +32,7 @@ A monorepo for the Harvard capstone "JWST-Inspect" with one tree per team. Group
 autonomous/
   README.md                      Group 3 overview: folders, what we build, run commands, definition of done
   interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv
-  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p) and r2p_pairs.sbatch (harness)
+  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch (harness), camera_nav/ (the demo's jobs)
   src/jwst_code/                 THE runtime package (Isaac Sim 6.0.1 / Isaac Lab); run everything from this directory
     autonomous/                  Group 3 core: environment/ (definitions, task_rules, nbv_planner, inspection_environment,
                                  flight_loop), controllers/ (scripted, ppo, bc), evaluation/ (metrics, recorder),
@@ -48,6 +49,9 @@ autonomous/
     code_explain/                the AI-readable references (§5)
     README.md, HOW_TO_USE.md     package overview and the operator manual
   src/r2p_harness/               G3-08 paired RT/PT harness: drives jwst_code as an external program; own README, docs/, tests/
+  src/camera_nav/                camera-only navigation demo (Christian, 2026-10-30): landmark detector, error-state filter, fail-soft
+                                 supervisor, iteration-2 PPO look policy, raster or path-traced navigation camera; own README,
+                                 configs/, tools/, tests/ (scripts run inside the Isaac container); jobs in sbatch/camera_nav/
   src/*.py                       early prototypes (free_flyer_env, scripted_policy, train_ppo, behavior_cloning, eval_r2p); historical
 ```
 
@@ -62,6 +66,7 @@ autonomous/
 - `autonomous/src/jwst_code/HOW_TO_USE.md`: source selection and per-account outputs; §1 Dashboard; §2 unified CLI (scripted headless/WebRTC, BC five stages, task control, shared flight parameters, saved settings, GPU resources, saved results); PPO training and recovery; BC results; regional survey; photos; Solar dynamics.
 - `autonomous/src/jwst_code/code_explain/DASHBOARD_INTRO.md`: every Dashboard control in page order, recorded files, BC workbench, command-line parity.
 - `autonomous/src/jwst_code/interface/dashboard/README.md`: Dashboard architecture (HTTP, configuration, flight management, workstation modules), start-up, files and validation.
+- `autonomous/src/jwst_code/output/README.md`: the layout of a member's output root, including qualification sessions.
 
 **Code reference (developers)**
 - `autonomous/src/jwst_code/code_explain/FUNCTION_GUIDE_AI_read.md`: folder responsibilities and a per-module function reference (environment, controllers, evaluation, interface, launchers, BC).
@@ -71,28 +76,35 @@ autonomous/
 **Cross-team interfaces**
 - Group 1 (scene, vehicle, zones): `autonomous/src/jwst_code/interface/group1/README.md` and `group1_scene/README.md` (scene entries JWST / Roman / Solar, wrappers with locked references, zones, Inspector profile `g3-inspector-162kg-v1`).
 - Group 2 (capture, U2 handoff, perception slot): `autonomous/src/jwst_code/interface/group2/README.md` (fixed Factory dependencies, capture, storage, U2 validation); `autonomous/interface/failure_taxonomy.md` and `raster_vs_path_traced_eval.csv` are the shared R2P artefact templates.
+- Group 2, producing and reading deliveries: `autonomous/src/jwst_code/interface/group2/GROUP2_DELIVERIES.md` (Option A and B image deliveries, the trajectory datasets, the two pose conventions side by side, and "Run it yourself from the shared clone" for Group 2's own accounts).
+- Regional (component) inspection: `autonomous/src/jwst_code/SEGMENT_NBV.md` (controls, outputs, limitations, and where the nine regional campaigns are measured).
 - Other teams' own trees: `digital_twin/README.md`, `benchmark/README.md`, `data/README.md` (raw data mirror and manifest).
 
 **R2P harness (G3-08)**
 - `autonomous/src/r2p_harness/README.md` (scope, base code and launch path, knobs, attempt layout, record schemas, acceptance checks, running, tests) and `docs/g3_08_r2p_paired_harness.md` (design).
 
+**Camera navigation demo (Christian, 2026-10-30)**
+- `autonomous/src/camera_nav/README.md` (what the inspector estimates from its navigation camera and how, layout, the demo video and how to rebuild it with `autonomous/sbatch/camera_nav/cnav.sh`). Its tests are scripts under `autonomous/src/camera_nav/tests/`, run inside the Isaac container by `autonomous/sbatch/camera_nav/jobs/tests.sbatch`, not pytest modules.
+
 **GPU and Slurm**
-- `autonomous/src/jwst_code/gpu/gpu_plan.py`, `gpu_limits.py`, `slurm_jobs.py` docstrings; on the workstation `jwst-gpu-plan --help`, `jwst-gpu-preflight`, `jwst-gpu-budget`; HOW_TO_USE §2.7.
+- `autonomous/src/jwst_code/gpu/gpu_plan.py`, `gpu_limits.py`, `slurm_jobs.py` docstrings; on the workstation `jwst-gpu-plan --help`, `jwst-gpu-preflight`, `jwst-gpu-budget`; HOW_TO_USE §2.7; the BC pipeline's lane settings and the admin pool: HOW_TO_USE "Which Slurm lane the pipeline's jobs use" and "Whole-card stages on the admin card".
 
 **Project-level**
 - `stretch_goal.md` §6 (Group 3 stretch roadmap); root `README.md` (workstation, tools, data, Slurm basics).
 - Team record and evidence on the workstation: `/data/groups/autonomous/decisions.md`; `/data/groups/autonomous/runs/<name>/README.md` (each campaign has one).
 
-## 6. Commands that are known to work (2026-10-06)
+## 6. Commands that are known to work (2026-10-19, `main` `8f0e083`)
 
 Run from `autonomous/src/jwst_code` inside the Isaac Lab environment on the workstation (`source /data/shared/env/IsaacLab/env_isaaclab/bin/activate`), through Slurm.
 
 ```bash
-# Qualify this checkout (tests, CLI, nine gate flights against the baseline, six smokes; ~35 min)
-python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate
-python -m launchers.run_qualify --campaign valves # measure one capability on the gate's 100 seeds against the reference runs
+# Qualify this checkout (tests, CLI, nine gate flights against the baseline, eight capability smokes and the capture smoke; about 25 min when the card is free)
+python -m launchers.run_qualify --level 3        # --dry-run prints every command; --full adds the 100-seed gate on both scenes (about 2 h)
+python -m launchers.run_qualify --campaign valves # one capability on the gate's 100 seeds against the reference runs; also delays, cw, roman, propellant-saver,
+                                                 # coasting, close-up, all-constraints-with-valves, segment-all and segment-<family> (eight families)
+python -m launchers.run_qualify --u2-export jwst  # the gate's seeds with the U2 handoff on, assembled as a trajectory dataset for Group 2 (simple, roman too)
 
-# Tests alone (CPU lane, about 2.5 minutes, 1,858 tests on main after the D/E merge)
+# Tests alone (CPU lane, about 3 minutes; 2,785 tests collected on main 8f0e083)
 sbatch -p cpu -c 4 --mem=8G -t 00:40:00 --wrap 'source /data/shared/env/IsaacLab/env_isaaclab/bin/activate && cd $HOME/<clone>/autonomous/src/jwst_code && python -B -m pytest -q -p no:cacheprovider'
 
 # One bounded gate-style flight (env-driven wrapper; extra arguments go to the launcher)
@@ -104,6 +116,11 @@ sbatch -p interactive --gres=shard:2 -c 8 --mem=32G -t 01:00:00 sbatch/run_batch
 # Unified CLI (also from a laptop; it uses the selected source on the workstation, default the shared clone)
 python -m launchers.run_cli --help
 
+# A Group 2 image delivery: one streamed capture flight (both options, U2 handoff), then the exporter and the validator it ships
+python -m launchers.run_cli --local --controller scripted --scene jwst --mode webrtc --group2-option both --u2-handoff --gpu-slices 2 --gpu-time-limit 60 --max-steps 2000 --seed 50 --wait
+python -m interface.group2.component_gt --episode-dir <optionA episode folder> --output <new>/A --option optionA --dataset-role train --u2-package <u2 package>
+python <new>/A/tools/delivery_validation.py <new>/A
+
 # Dashboard (loopback CPU job; see HOW_TO_USE §1)
 bash sbatch/run_dashboard.sh
 ```
@@ -114,8 +131,9 @@ Outcome of a flight: `status.json` (`state` is `completed` when the flight finis
 
 - **Gate bar (team decision 2026-09-30):** coverage ≥ 0.95 within 8,000 steps; zero keep-out, corridor, speed, angular-speed, range and collision events; 100 % abort success; standoff MAE within 5 % of standoff. Gate campaigns: seeds 50–149, one bounded episode per seed, an injected abort at step 600 on every fifth seed, `survey_mode` `directional`, `latency_steps` 1 (the `FreeFlyerConfig` default; no launcher knob on `main` yet, see G3-04).
 - **Vehicle and scene (team decision 2026-10-04):** Inspector v2 at 162.098 kg, ideal 8 N / 6 N·m actuation, 0.8 m/s, 10°/s; pinned JWST v2 composition `interface/group1/group1_scene/jwst_scene.usda`. The simple scene keeps its 12 kg vehicle.
-- **Operational constraints and relative motion (Gwen, 2026-10-06), all off by default:** `--published-thrusters` (valve model, Group 1 only), `--observation-delay-steps` / `--command-delay-steps` (comms delays), `--relative-motion cw` with a mean motion or orbit period (Clohessy-Wiltshire forces), a propellant ledger written beside every run (`propellant_ledger.csv`, empty under ideal actuation), and `launchers.run_drift_check`. With the valve model a propellant reserve (`mission.propellant_reserve_fraction`: 0.25 whenever the valve model is on, so this one is not off by default; 0 disables it) retreats to the holding orbit and ends the run as `propellant_reserve`; Scripted propellant-saving deadbands (`scripted.velocity_deadband_mps`, `scripted.attitude_deadband_deg`, `scripted.angular_rate_deadband_radps`) are off by default. With every flag at its default the flight output is byte-identical to the baseline. Index: `code_explain/WHERE_TO_LOOK_AI_read.md` §4–§5.
-- **`survey_mode` default** is `regions` in `run_config.py` (surface survey above 95 % coverage); the gate flies `directional` explicitly. Which default the team wants is an open decision; say which one you used.
+- **Operational constraints and relative motion (Gwen, 2026-10-06), all off by default:** `--published-thrusters` (valve model, Group 1 only), `--observation-delay-steps` / `--command-delay-steps` (comms delays), `--relative-motion cw` with a mean motion or orbit period (Clohessy-Wiltshire forces), a propellant ledger written beside every run (`propellant_ledger.csv`, empty under ideal actuation), and `launchers.run_drift_check` (`--drift-limit-m`, `--min-path-m`, `--out`). With the valve model a propellant reserve (`mission.propellant_reserve_fraction`: 0.25 whenever the valve model is on, so this one is not off by default; 0 disables it) retreats to the holding orbit and ends the run as `propellant_reserve`; Scripted propellant-saving deadbands (`scripted.velocity_deadband_mps`, `scripted.attitude_deadband_deg`, `scripted.angular_rate_deadband_radps`) are off by default. With every flag at its default the flight output is byte-identical to the baseline. Index: `code_explain/WHERE_TO_LOOK_AI_read.md` §4–§5.
+- **Added 2026-10-14 to 10-15, all off by default:** a scheduled close-up inspection, `--close-up-at-step STEP` with `--close-up-radius-m`, `--close-up-hold-steps` and `--close-up-direction X Y Z` (`mission.close_up_trigger_step`, −1 disables; C.4: the flight closes to the point, hovers, retreats and currently does not return to inspection); the coasting orbit, `scripted.standoff_hold_band_m` and `scripted.pointing_rate_feedforward` (0 = off; D.6 follow-up; the 0.8 m band trips the corridor rule, see the `coasting` campaign); the render cost of every capture recorded as `render_cost` in each capture's `frame.json` (H.4); the run report with the R2P gap and bootstrap intervals (`launchers/run_report.py`); the resumable R2P campaign (`launchers/run_r2p_campaign.py`) and PPO campaign (`launchers/run_ppo_campaign.py`) drivers; the U3 adapter contract (`interface/group2/u3_contract.py`). Each has its campaign or smoke in the qualification tool except the report and the two drivers, which have their own tests.
+- **`survey_mode`:** the historical two-region `regions` survey mode was retired with Haibin's Group 2 delivery work (!20, 2026-10-16, accepted by the lead); the default in `run_config.py` is `directional`, which the gate flies. Component (regional) inspection is a separate mode, `--inspection-mode segment_total_nbv` with `--segment-regions`, measured by the `segment-*` campaigns (`SEGMENT_NBV.md`).
 - **Run configuration** flows saved JSON → explicit CLI → `--set FIELD=JSON` → re-validation (`interface/run_config.py`, schema `jwst-run-config-v8`). New knobs fit most naturally in that schema rather than in ad-hoc environment variables.
 - **Determinism:** the same seed on the same code gives byte-identical `telemetry.csv` and `episodes.csv`; across commits that do not touch flight code the files stay byte-identical. Use `cmp` on them as the first regression check.
 - **Evidence naming:** one directory per run `<scene>-<seed>/`; campaign folders `g3-02_<what>_<commit>/` under `/data/groups/autonomous/runs/` with `runs/`, `lane_logs/`, summaries and a README that states commit, configuration, counts and the comparison with the previous set.
@@ -134,7 +152,9 @@ These are the team's working conventions with the reason for each. They are defa
 7. When documentation and code disagree, trust the code and the manifests, then fix the documentation in the same change.
 8. Say what you verified (file, commit, job id, path) and what you inferred.
 9. Keep this file and the detailed index accurate: when a change moves, renames or removes something they name, update the entry in the same change. `autonomous/src/jwst_code/tests/docs/test_agent_index.py` fails on a path that no longer exists, which is a helper for that, and like any test it can be adjusted when the team wants something else.
+10. Keep each file's own line endings. Many files in this repository are CRLF, some mixed; an editor or a text-mode rewrite that normalises them turns a ten-line change into a thousand-line diff that conflicts with every open branch. Before committing, compare `git diff --numstat` with `git diff --ignore-cr-at-eol --numstat`: the counts must match.
+11. Three scheduler facts that cost flights before the tool learned them (2026-10-19): an `interactive` job of any account preempts and requeues our `batch` flights (the tool's wrapper restarts a requeued flight clean); the plan gate exempts `interactive` GPU requests only up to 180 minutes; the CLI started inside a non-`cpu` allocation without GPU shards refuses to start, and a streamed flight cannot start while a learning job runs on the same account. `code_explain/WHERE_TO_LOOK_AI_read.md` §8 has the details.
 
 ## 9. Open items at the time of this revision
 
-`survey_mode` default (team decision pending); R2P harness v1.2 resolves its pin reader (pins read as module attributes through its base probe, the non-literal `GROUP2_SCHEMA_REFERENCE` included) and pins `survey_mode` (`R2P_SURVEY_MODE`, default `directional`) and the D/E flags at their neutral values; Gwen's `gwen-sarapata/run-report` to be rebased onto the baseline (her D and E work is merged); the new D/E flags are not yet in `run_config`, the Dashboard or the unified CLI; the latency knob (G3-04) to be re-implemented on `run_config`; the qualification tool's browser level and extra smokes (Roman scene, `survey_mode=regions`, BC playback, U2 export) and a nightly run.
+The BC pipeline's validate stage sizes its own Slurm limit from a two-minute measurement (19 minutes on 2026-10-19) and stops on the limit's warning signal; Haibin's. A capture worker killed at its GPU time budget leaves the live archive `incomplete` and the exporter refuses it (a graceful close on the time-limit signal, or an adopt-incomplete export option). The qualification tool's browser level, a BC playback smoke, and a nightly run of `main`. Group 2's receiving acceptance of the deliveries and of the trajectory datasets. The team pool behind the group folders was at 97 % on 2026-10-19 (Group 2's rendering output); check `df -h /data/groups` before publishing anything large.

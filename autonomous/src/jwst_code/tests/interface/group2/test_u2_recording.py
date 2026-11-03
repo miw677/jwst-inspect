@@ -11,6 +11,7 @@ import pytest
 import torch
 
 from autonomous.environment.definitions import FreeFlyerConfig
+from interface.group2.delivery_validation import HOST_PATH_ROOTS
 from interface.group2.u2_recording import U2FlightRecorder
 from interface.group2.u2_native_validation import consume_native, validate_native_package
 from interface.group2.u2_validation import (
@@ -294,6 +295,13 @@ def test_validator_rejects_hash_path_escape_and_missing_inventory(tmp_path):
     assert "Package path" in report.text()
 
 
+def test_bundled_validator_knows_every_served_bc_frame_layout():
+    from autonomous.behavior_cloning.bc_model import FRAME_LAYOUTS, frame_layout
+    from interface.group2.u2_native_validation import BC_FRAME_SIZES
+
+    assert BC_FRAME_SIZES == {schema: frame_layout(schema)[1] for schema in FRAME_LAYOUTS}
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_receiver_runs_without_site_packages_or_repository(tmp_path, legacy):
     root = _flight(tmp_path, steps=3)
@@ -377,6 +385,67 @@ def test_full_record_attachment_preserves_originals_and_only_indexes_retained_ph
         recorder.attach_artifacts(records)
 
 
+def test_package_names_no_host_paths_and_keeps_original_record_hashes(tmp_path):
+    from dataclasses import asdict
+
+    mission = dict(asdict(FreeFlyerConfig()), asset_baseline={"root": "/data/shared/assets/baseline"})
+    recorder = U2FlightRecorder(tmp_path / "u2", run_id="run-1", mission=mission, source_metadata={
+        "backend": "cpu_test", "runtime": {"kit_portable_root": "/data/shared/kit"},
+        "scene": {"source_contract": {"inspector": {"asset_usd": "/data/shared/assets/inspector.usd"}}}})
+    recorder.begin_episode(1, 20, _state(), "approach")
+    action = torch.tensor([[.2, 0, 0, 0, 0, 0]])
+    for k in range(2):
+        recorder.record_action(1, 20, k, dict(_inputs(), scene_usd="/data/shared/assets/scene.usd"), action)
+        recorder.after_step(k + 1, action, _row(k + 1, phase="hold"))
+    recorder.end_episode(True)
+    records = tmp_path / "original"
+    records.mkdir()
+    for name, value in (("manifest.json", {"arguments": {"out_dir": "/data/scratch/u/run"},
+                                           "gate_path": "/data/scratch/u/run/gate.json"}),
+                        ("status.json", {"image_root": "/data/scratch/u/img"}),
+                        ("config.json", {"kit_args": "--/app/w=1 --portable-root /home/u/.cache/isaac/group1 --/x=2"})):
+        (records / name).write_text(json.dumps(value))
+    (records / "telemetry.csv").write_text("step,x\n1,35\n")
+    captures = tmp_path / "auto_capture"
+    directory = captures / "episode_a/step_0"
+    directory.mkdir(parents=True)
+    (directory / "frame.json").write_text(json.dumps({"frame_id": 0, "episode_id": 1, "control_step": 0,
+                                                      "realtime_rgb": "/data/scratch/u/img/rgb_rt.png"}))
+    (directory / "rgb_rt.png").write_bytes(b"photo RT")
+    (directory / "rgb_pt.png").write_bytes(b"photo PT")
+    recorder.attach_artifacts(records, {"auto_capture": captures})
+    recorder.close()
+    for path in recorder.root.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            assert not [token for token in HOST_PATH_ROOTS if token in text], path
+    assert (records / "telemetry.csv").read_bytes() == (recorder.root / "flight_records/telemetry.csv").read_bytes()
+    manifest = json.loads((recorder.root / "manifest.json").read_text())
+    entries = {item["source"]: item for item in manifest["flight_records"]}
+    assert set(entries) == {"manifest.json", "status.json", "config.json", "telemetry.csv"}
+    assert json.loads((recorder.root / "flight_records/config.json").read_text())["kit_args"] == "--/app/w=1 --portable-root group1 --/x=2"
+    copy = recorder.root / "flight_records/manifest.json"
+    assert entries["manifest.json"]["portable"] is True
+    assert entries["manifest.json"]["source_sha256"] == sha256_file(records / "manifest.json")
+    assert entries["manifest.json"]["sha256"] == sha256_file(copy)
+    assert entries["manifest.json"]["bytes"] == copy.stat().st_size
+    assert entries["telemetry.csv"]["portable"] is False
+    assert entries["telemetry.csv"]["source_sha256"] == entries["telemetry.csv"]["sha256"]
+    assert json.loads(copy.read_text()) == {"arguments": {"out_dir": "run"}, "gate_path": "gate.json"}
+    index = json.loads((recorder.root / "photos_index.json").read_text())
+    assert index["roots"][0]["path"] == captures.name
+    assert index["captures"][0]["metadata_path"] == "episode_a/step_0/frame.json"
+    images = index["captures"][0]["images"]
+    assert all(image["exists"] and not Path(image["path"]).is_absolute() and (captures / image["path"]).is_file()
+               for image in images)
+    assert images[0]["recorded_reference"] == "rgb_rt.png"
+    report = validate_native_package(recorder.root)
+    assert not report.failed, report.text()
+    assert manifest["source_metadata"]["runtime"]["kit_portable_root"] == "kit"
+    episode = json.loads((recorder.root / "episode_0001/episode.json").read_text())
+    assert episode["resolved_config"]["mission"]["asset_baseline"]["root"] == "baseline"
+
+
 def test_dagger_teacher_queries_are_a_separate_restricted_stream(tmp_path):
     recorder = U2FlightRecorder(tmp_path / "u2", run_id="dagger", mission=FreeFlyerConfig(),
                                 source_metadata={"purpose": "dagger_sampling", "controller": "bc"})
@@ -385,10 +454,8 @@ def test_dagger_teacher_queries_are_a_separate_restricted_stream(tmp_path):
         recorder.record_action(1, 20, 0, _inputs(), [[.2, 0, 0, 0, 0, 0]])
     teacher = torch.tensor([[.9, 0, 0, 0, 0, 0]])
     inputs = _inputs()
-    inputs["bc_inference"] = {
-        "feature_schema": "jwst-bc-state-history-v1", "frame_size": 44, "history_steps": 1,
-        "history_order": "oldest_to_newest", "encoded_features": [[0.0] * 44],
-    }
+    inputs["bc_inference"] = {"feature_schema": "jwst-bc-state-error-v2", "frame_size": 53,
+                              "encoded_features": [[0.0] * 53]}
     recorder.record_action(1, 20, 0, inputs, [[.2, 0, 0, 0, 0, 0]], teacher_action=teacher)
     expected = teacher[0].tolist()
     teacher.zero_()
@@ -453,8 +520,8 @@ def test_bc_automatic_flight_requires_actual_encoded_inputs_while_override_modes
     assert bool(report.failed) == requires_features, report.text()
 
 
-@pytest.mark.parametrize("encoded_size,valid", [(88, True), (44, False), (87, False), (89, False)])
-def test_bc_encoded_input_must_match_declared_history_width(tmp_path, encoded_size, valid):
+@pytest.mark.parametrize("encoded_size,valid", [(53, True), (44, False), (52, False), (54, False)])
+def test_bc_encoded_input_must_match_the_feature_frame_width(tmp_path, encoded_size, valid):
     root = _flight(tmp_path)
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
@@ -462,10 +529,8 @@ def test_bc_encoded_input_must_match_declared_history_width(tmp_path, encoded_si
     manifest_path.write_text(json.dumps(manifest))
     context_path = root / "episode_0001/controller_inputs.jsonl"
     context = json.loads(context_path.read_text())
-    context["controller_context"]["bc_inference"] = {
-        "feature_schema": "jwst-bc-state-history-v1", "frame_size": 44, "history_steps": 2,
-        "history_order": "oldest_to_newest", "encoded_features": [[0.0] * encoded_size],
-    }
+    context["controller_context"]["bc_inference"] = {"feature_schema": "jwst-bc-state-error-v2", "frame_size": 53,
+                                                     "encoded_features": [[0.0] * encoded_size]}
     context_path.write_text(json.dumps(context) + "\n")
     _rehash(root)
     report = validate_native_package(root)

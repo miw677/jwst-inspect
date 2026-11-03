@@ -18,6 +18,10 @@ OPERATOR_COMMANDS = frozenset({"manual", "automatic", "brake", "turn_stop", "loo
                                "lighting", "reset_lighting", "manual_input"})
 CONTROL_COMMANDS = {"start", "pause", "resume", "stop", "close_session", "take_photo"} | FLIGHT_COMMANDS | OPERATOR_COMMANDS
 PAUSE_POLL_INTERVAL_S = 0.1
+FILL_LIGHT_PARAMETERS = {
+    f"fill_{direction}_brightness": direction
+    for direction in ("positive_x", "negative_x", "positive_y", "negative_y", "positive_z", "negative_z")
+}
 
 
 def available_flight_commands(status, *, operator=None, lifecycle_command="resume", config=None, restore_total=False):
@@ -26,6 +30,8 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
     A command list from the current episode/step is authoritative, including an empty list. Older operator
     snapshots cannot hide newer headless telemetry. Legacy maneuvers keep their phase rules; optional regional
     commands require explicit capability, automatic ownership and clear close-up/fuel guards when no list exists.
+    The controller/scene rule is structural only. A BC flight loses only the commands no BC model flies
+    (p5_validate_flight.BC_ALWAYS_UNSUPPORTED); its model's capability records never remove one.
     """
     if status.get("state") != "running" or lifecycle_command in {"pause", "stop"}:
         return []
@@ -39,7 +45,7 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
     phase = state.get("phase", "")
     allowed = list(allowed_flight_commands(phase))
     explicit = state.get("available_commands")
-    supported = config is None or (config.get("controller") == "scripted" and config.get("scene") == "group1"
+    supported = config is None or (config.get("controller") in {"scripted", "bc"} and config.get("scene") == "group1"
                                     and config.get("group1_scene_mode") in {"jwst", "solar"})
     automatic = state.get("control_mode") == "automatic" and not ownership.get("active")
     regional_safe = (supported and phase in {"inspect", "hover"} and automatic
@@ -59,7 +65,37 @@ def available_flight_commands(status, *, operator=None, lifecycle_command="resum
             allowed.append("inspection_task")
     if state.get("inspection_mode") == "segment_total_nbv" and state.get("inspection_task_status") == "completed":
         allowed = [command for command in allowed if command != "continue_inspection"]
+    if _bc_flight(config):
+        from autonomous.behavior_cloning.p5_validate_flight import BC_ALWAYS_UNSUPPORTED
+
+        allowed = [command for command in allowed if command not in BC_ALWAYS_UNSUPPORTED]
     return allowed
+
+
+def bc_maneuver_support(config):
+    """Command verification status of the flight's BC model, for display; None for other controllers.
+
+    The controller check comes first so Scripted and PPO flights never import the BC modules.
+    """
+    if not _bc_flight(config):
+        return None
+    from interface.learning_results import flight_maneuver_support
+
+    return flight_maneuver_support(config)
+
+
+def require_bc_flight_settings(config):
+    """Refuse BC launch settings no BC model flies: one rule for Dashboard, CLI and the native session.
+
+    Any saved model may launch Total or component (Segment NBV) inspection; a component launch uses the 95%
+    coverage target the region checks fly, and a timed close-up is never part of BC training.
+    """
+    if not _bc_flight(config):
+        return
+    if config["close_up"]["trigger_step"] >= 0:
+        raise ValueError("BC flights never run a timed close-up; set close_up.trigger_step to -1")
+    if config["inspection_mode"] == "segment_total_nbv":
+        _require_checked_region_target(config["segment_coverage_target"])
 
 
 class FlightControl:
@@ -117,15 +153,30 @@ class FlightControl:
         if command in FLIGHT_COMMANDS:
             status = read_json(Path(root) / "status.json", {})
             latest = status.get("latest") or {}
+            # Managed flights save config.json; a direct run_autonomous flight records its configuration in the
+            # manifest, with the checkpoint as given and, under arguments, as the worker resolved it.
+            config = read_json(Path(root) / "config.json")
+            if config is None:
+                manifest = read_json(Path(root) / "manifest.json", {}) or {}
+                config, resolved = manifest.get("config"), (manifest.get("arguments") or {}).get("checkpoint")
+                if isinstance(config, dict) and resolved:
+                    config = {**config, "checkpoint": resolved}
             can_restore_total = (command == "inspection_task" and parameters.get("mode") == "total_nbv"
                                  and latest.get("inspection_mode") == "segment_total_nbv")
             allowed = available_flight_commands(
                 status, operator=read_json(Path(root) / "operator_status.json", {}),
-                lifecycle_command=control.get("command"), config=read_json(Path(root) / "config.json"),
-                restore_total=can_restore_total,
+                lifecycle_command=control.get("command"), config=config, restore_total=can_restore_total,
             )
             if command not in allowed:
+                if _bc_flight(config):
+                    from autonomous.behavior_cloning.p5_validate_flight import BC_ALWAYS_UNSUPPORTED
+
+                    if command in BC_ALWAYS_UNSUPPORTED:
+                        raise ValueError(f"{command} is not available for this flight: "
+                                         + BC_ALWAYS_UNSUPPORTED[command])
                 raise ValueError(f"{command} is unavailable in the current flight state")
+            if _bc_flight(config) and command == "inspection_task" and parameters["mode"] == "segment_total_nbv":
+                _require_checked_region_target(parameters["coverage_target"])
             control["flight_request"] = {
                 "id": uuid.uuid4().hex, "command": command,
                 "episode_id": latest["episode_id"], "abort_id": latest.get("abort_id", 0),
@@ -358,7 +409,7 @@ def validate_operator_parameters(command, parameters, state):
     parameters = dict(parameters)
     fields = {
         "manual_speed": {"speed_mps", "turn_degps"},
-        "lighting": {"lamp_brightness", "fill_brightness"},
+        "lighting": {"lamp_brightness", "fill_brightness", *FILL_LIGHT_PARAMETERS},
         "manual_input": {"move", "turn", "duration_s"},
     }.get(command, set())
     if parameters.keys() - fields:
@@ -372,7 +423,7 @@ def validate_operator_parameters(command, parameters, state):
                            or not math.isfinite(v) or abs(v) > 1 for v in value)):
                 raise ValueError(f"{name} needs three normalized values in [-1, 1]")
             continue
-        maximum = {"speed_mps": state.get("max_speed_mps", 0),
+        maximum = 2 if name in FILL_LIGHT_PARAMETERS else {"speed_mps": state.get("max_speed_mps", 0),
                    "turn_degps": state.get("max_turn_degps", 0), "duration_s": 2,
                    "lamp_brightness": 4, "fill_brightness": 2}[name]
         if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
@@ -383,3 +434,16 @@ def validate_operator_parameters(command, parameters, state):
         parameters.setdefault("turn", [0, 0, 0])
         parameters.setdefault("duration_s", 0.4)
     return parameters
+
+
+def _bc_flight(config):
+    """Whether a flight configuration runs the BC controller."""
+    return isinstance(config, dict) and config.get("controller") == "bc"
+
+
+def _require_checked_region_target(coverage_target):
+    """A BC component task (at launch or in flight) uses only the coverage target its region checks measured."""
+    from autonomous.behavior_cloning.p5_region_checks import REGION_COVERAGE_TARGET
+
+    if coverage_target != REGION_COVERAGE_TARGET:
+        raise ValueError(f"BC component inspection uses the checked {REGION_COVERAGE_TARGET:.0%} coverage target")

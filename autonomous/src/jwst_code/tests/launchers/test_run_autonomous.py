@@ -55,15 +55,16 @@ def test_headless_capture_is_disabled_and_model_is_not_faked():
 
 
 @pytest.mark.parametrize("account", ["hzhang", "another_member"])
-def test_native_output_uses_current_account_and_preserves_explicit_override(monkeypatch, account):
+def test_native_output_uses_current_account_and_preserves_explicit_override(monkeypatch, tmp_path, account):
     """Direct native startup shares the CLI/Dashboard root instead of writing into common source."""
     from interface import cli_runtime, task_storage
 
     monkeypatch.setattr(task_storage, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(task_storage, "current_user", lambda: account)
+    monkeypatch.setattr(task_storage, "SCRATCH_ROOT", tmp_path)  # Stand-in for the workstation's /data/scratch
     for name in ("JWST_OUTPUT_ROOT", "JWST_DASHBOARD_ROOT", "JWST_CLI_ROOT"):
         monkeypatch.delenv(name, raising=False)
-    expected = f"/data/scratch/{account}/jwst_output"
+    expected = str(tmp_path / account / "jwst_output")
     assert build_parser().parse_args([]).out_dir == expected == cli_runtime.default_cli_output_root()
     monkeypatch.setenv("JWST_OUTPUT_ROOT", "/custom/personal-results")
     assert build_parser().parse_args([]).out_dir == "/custom/personal-results"
@@ -639,3 +640,92 @@ def test_default_cache_is_personal_and_whitespace_override_is_rejected(monkeypat
     with pytest.raises(ValueError, match="without whitespace"):
         launcher._prepare_isaac_runtime(build_parser().parse_args([]))
     assert not (tmp_path / "space in path").exists()
+
+
+# Segmentation collection (G2_benchmark/capture/collect_flight.py): two launcher-only flags, off by default.
+def test_collection_flags_default_off_and_stay_out_of_the_run_configuration():
+    import json
+    from interface.run_config import apply_to_args
+
+    args = build_parser().parse_args([])
+    assert args.exit_after_flight is False and args.group2_source_export == ""
+    text = json.dumps(apply_to_args(args))
+    assert "exit_after_flight" not in text and "source_export" not in text
+
+
+@pytest.mark.parametrize("exit_after_flight", [False, True])
+def test_viewport_flight_exit_routes_finite_capture_without_gate_or_learning(
+        application_lifecycle, monkeypatch, exit_after_flight):
+    """Keep ordinary Live reuse by default; the explicit exit flag runs one normal bounded batch and closes."""
+    from interface import run_config
+
+    runtime = application_lifecycle
+    config = {"stream": True, "capture": {"enabled": True}, "inspection_mode": "segment_total_nbv"}
+
+    def resolve(args):
+        args.max_steps = 200
+        return config
+
+    monkeypatch.setattr(run_config, "apply_to_args", resolve)
+    session = Mock(return_value={"gate": {"gate_green": False}})
+    monkeypatch.setattr(runner, "run_interactive_session", session)
+    monkeypatch.setattr(runner, "_configure_output_paths", Mock())
+    runtime.simulate.side_effect = None
+    runtime.simulate.return_value = {"gate": {"gate_green": False}}
+    monkeypatch.setattr(sys, "argv", ["run_autonomous", "--livestream", "2", "--episodes", "1", "--continuous",
+                                      *(["--exit-after-flight"] if exit_after_flight else [])])
+    assert launcher.main() == 0
+    assert session.call_count == int(not exit_after_flight)
+    assert runtime.simulate.call_count == int(exit_after_flight)
+    if exit_after_flight:
+        args = runtime.simulate.call_args.args[0]
+        assert args.require_green is False and args.experiment_plan is None and args.bc_dataset_dir == ""
+        assert args.episodes == 1 and args.max_steps == 200 and args.exit_after_flight is True
+        assert runtime.simulate.call_args.kwargs["run_config"] is config
+    runtime.application.close.assert_called_once_with(exit_code=0)
+
+
+def _collection_launch(tmp_path, monkeypatch, *, option="optionB", extra=()):
+    """Launch arguments of one collection flight; the resolved configuration is stubbed."""
+    from interface import run_config
+
+    def resolve(args):
+        args.max_steps, args.group2_factory_root = 600, "/snapshot/factory"
+        return {"stream": True, "scene": "group1", "group1_scene_mode": "jwst",
+                "capture": {"enabled": True, "archive": True, "option": option}}
+
+    monkeypatch.setattr(run_config, "apply_to_args", resolve)
+    storage = tmp_path / "captures/raw/seed1013_L0/captures"
+    monkeypatch.setattr(sys, "argv", ["run_autonomous", "--livestream", "2", "--episodes", "1",
+                                      "--run-id", "seed1013_L0", "--group2-storage-root", str(storage), *extra])
+
+
+def test_source_export_needs_exit_after_flight_and_a_usable_capture_before_the_app_starts(
+        application_lifecycle, monkeypatch, tmp_path):
+    runtime = application_lifecycle
+    for option, extra in (("optionB", ["--group2-source-export", str(tmp_path / "export")]),
+                          ("optionA", ["--exit-after-flight", "--group2-source-export", str(tmp_path / "export")])):
+        _collection_launch(tmp_path, monkeypatch, option=option, extra=extra)
+        with pytest.raises(SystemExit) as stopped:
+            launcher.main()
+        assert stopped.value.code == 2
+    assert not any(isinstance(event, tuple) and event[0] == "start" for event in runtime.events)
+    runtime.simulate.assert_not_called()
+    runtime.application.close.assert_not_called()
+
+    _collection_launch(tmp_path, monkeypatch, extra=["--exit-after-flight", "--group2-source-export",
+                                                     str(tmp_path / "export")])
+    assert launcher.main() == 0
+    args = runtime.simulate.call_args.args[0]
+    assert args.group2_source_export == str(tmp_path / "export") and args.exit_after_flight is True
+
+
+def test_unified_cli_hides_and_refuses_the_collection_flags():
+    """The collection flags stay launcher-only: run_cli neither lists nor forwards them."""
+    from interface import cli_runtime
+
+    help_text = cli_runtime.build_parser().format_help()
+    assert "--exit-after-flight" not in help_text and "--group2-source-export" not in help_text
+    for option in ({"exit_after_flight": True}, {"group2_source_export": "export"}):
+        with pytest.raises(ValueError, match="Native diagnostics use run_autonomous"):
+            cli_runtime.flight_config({"controller": "scripted", **option}, {})

@@ -42,8 +42,59 @@ class Widget:
     def destroy(self): self.destroyed = True
 
 
-@pytest.mark.parametrize("scenario", ["normal", "close_up", "manual", "unsupported", "empty_permissions", "history_only"])
-def test_native_region_controls_follow_worker_permissions_without_loading_geometry(scenario):
+def install_kit(monkeypatch):
+    """Register the omni.ui/omni.kit protocol doubles; returns the unsubscribe record of the frame stream."""
+    ui, omni, kit, app = (ModuleType(name) for name in ("omni.ui", "omni", "omni.kit", "omni.kit.app"))
+    for name in ("Window", "ScrollingFrame", "VStack", "HStack", "Button", "Label", "Spacer", "FloatSlider",
+                 "CollapsableFrame", "ComboBox", "IntField", "FloatField", "StringField", "CheckBox"):
+        setattr(ui, name, Widget)
+    ui.DockPolicy = SimpleNamespace(CURRENT_WINDOW_IS_ACTIVE="current")
+    unsubscribed = []
+    stream = SimpleNamespace(create_subscription_to_pop=lambda *a, **k:
+                             SimpleNamespace(unsubscribe=lambda: unsubscribed.append(True)))
+    app.get_app = lambda: SimpleNamespace(get_update_event_stream=lambda: stream)
+    omni.ui, omni.kit, kit.app = ui, kit, app
+    for module in (ui, omni, kit, app): monkeypatch.setitem(sys.modules, module.__name__, module)
+    return unsubscribed
+
+
+def capability_model(directory, *, maneuvers, region_checks=()):
+    """A saved BC model's capability records: Stage 5 families and post-publication region checks."""
+    from autonomous.evaluation.artifact_io import atomic_json
+
+    atomic_json(directory / "training_report.json", {"capabilities": {
+        "nominal": True, "hover": maneuvers, "abort_return": maneuvers, "viewpoint": bool(region_checks)}})
+    atomic_json(directory / "model_info.json", {"validations": {
+        name: {"process": {"status": "qualified"}} for name in region_checks}})
+    atomic_json(directory / "learning_context.json", {})
+    return directory / "policy.pt"
+
+
+@pytest.mark.parametrize("trained", [False, True])
+def test_bc_panel_keeps_maneuvers_of_any_model_and_shows_launch_history(monkeypatch, tmp_path, trained):
+    from interface.run_config import defaults
+
+    install_kit(monkeypatch)
+    control = FlightControl(tmp_path / "flight")
+    control.capture_status = {"phase": "inspect"}       # a BC worker publishes no operator status
+    config = {**defaults(), "controller": "bc", "region_history_enabled": True, "segment_coverage_target": .8,
+              "checkpoint": str(capability_model(tmp_path / "model", maneuvers=trained))}
+    session = SimpleNamespace(state={"state": "running"}, directory=tmp_path / "session")
+    panel = IsaacFlightControls(control, config=config, session=session)
+    try:
+        panel._on_frame(None)
+        assert panel._hover.enabled and panel._abort.enabled        # whether or not the model passed them
+        assert panel._region_history_field.model.as_bool and not panel._region_history_field.enabled
+        # BC component tasks always send the checked 95% target; its field never opens for editing.
+        assert panel.config["segment_coverage_target"] == .95 and not panel._coverage_field.enabled
+    finally:
+        panel.close()
+        control.close()
+
+
+@pytest.mark.parametrize("scenario", ["normal", "close_up", "manual", "unsupported", "empty_permissions", "history_only",
+                                      "bc_unchecked", "bc_launch_only", "bc_region_checked"])
+def test_native_region_controls_follow_worker_permissions_without_loading_geometry(scenario, tmp_path):
     from autonomous.environment.definitions import FreeFlyerConfig, MissionPhase
     from autonomous.environment.inspection_environment import InspectionEnvironment
     from interface.run_config import defaults
@@ -63,13 +114,20 @@ def test_native_region_controls_follow_worker_permissions_without_loading_geomet
     panel.session, panel.config = None, defaults()
     if scenario == "unsupported":
         panel.config["scene"] = "simple"
+    if scenario.startswith("bc_"):
+        # A BC model's capability records never close the in-flight component commands.
+        checks = {"bc_unchecked": (), "bc_launch_only": ("region_static",),
+                  "bc_region_checked": ("region_static", "region_dynamic")}[scenario]
+        panel.config.update(controller="bc", checkpoint=str(capability_model(
+            tmp_path / "model", maneuvers=True, region_checks=checks)))
     panel.control = SimpleNamespace(command=lambda: "resume")
     panel._config_widgets = panel._segment_widgets = panel._total_widgets = []
     panel._pause, panel._stop, panel._close = Widget(), Widget(), Widget()
     panel._apply_task, panel._resume_total, panel._region_history_field = Widget(), Widget(), Widget()
     panel._refresh_session_controls(state, lifecycle="running", recovery="idle")
-    assert panel._apply_task.enabled is (scenario == "normal")
-    assert panel._region_history_field.enabled is (scenario in {"normal", "history_only"})
+    opened = scenario in {"normal", "bc_unchecked", "bc_launch_only", "bc_region_checked"}
+    assert panel._apply_task.enabled is opened
+    assert panel._region_history_field.enabled is (opened or scenario == "history_only")
     assert not panel._region_history_field.model.as_bool
     assert core.regional.observer is None and core.segment_planner is None
 
@@ -78,17 +136,7 @@ def test_panel_press_release_focus_loss_and_teardown(monkeypatch, tmp_path):
     import interface.isaac.isaac_flight_controls as panel_module
     now = [100.]
     monkeypatch.setattr(panel_module, "time", SimpleNamespace(monotonic=lambda: now[0]))
-    ui, omni, kit, app = (ModuleType(name) for name in ("omni.ui", "omni", "omni.kit", "omni.kit.app"))
-    for name in ("Window", "ScrollingFrame", "VStack", "HStack", "Button", "Label", "Spacer", "FloatSlider",
-                 "CollapsableFrame", "ComboBox", "IntField", "FloatField", "StringField", "CheckBox"):
-        setattr(ui, name, Widget)
-    ui.DockPolicy = SimpleNamespace(CURRENT_WINDOW_IS_ACTIVE="current")
-    unsubscribed = []
-    stream = SimpleNamespace(create_subscription_to_pop=lambda *a, **k:
-                             SimpleNamespace(unsubscribe=lambda: unsubscribed.append(True)))
-    app.get_app = lambda: SimpleNamespace(get_update_event_stream=lambda: stream)
-    omni.ui, omni.kit, kit.app = ui, kit, app
-    for module in (ui, omni, kit, app): monkeypatch.setitem(sys.modules, module.__name__, module)
+    unsubscribed = install_kit(monkeypatch)
     control = FlightControl(tmp_path)
     control.publish_operator({"enabled": True, "state": "running", "active": True, "session": "abc",
                              "episode_id": 1, "phase": "inspect", "speed_mps": .1, "turn_degps": 2,

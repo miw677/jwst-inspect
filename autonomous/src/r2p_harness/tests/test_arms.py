@@ -44,7 +44,7 @@ TEST_STREAM_IP = "100.100.100.100"
 PASSTHROUGH_KIT_ROOT = (SCRATCH_TEST_BASE / "kit_cache_for_test").as_posix()
 ALTERED_SEED = 12345
 OTHER_DEVICE = "cuda:1"
-# the launch mode the case plans are validated in, the knob default
+# the launch mode the case plans are validated in, the run-verified streamed mode, whose argv carries the stream knobs these tests vary
 PLANNED_MODE = "livestream"
 OTHER_SIGNAL_PORT = "49101"
 FLAG = re.compile(r"^--[A-Za-z]")
@@ -213,8 +213,9 @@ def case(request) -> dict:
         _use(patch, root)
         patch.setenv("R2P_STREAM_PUBLIC_IP", TEST_STREAM_IP)
         settings = pairs.scenario_settings()
-        # build_plan derives the planned survey pin and condition flags from the settings and the block's capabilities
+        # build_plan derives the planned survey pin, condition flags and run-config dimensions from the settings and the block's capabilities
         block[pairs.CONDITIONS_KEY] = pairs.planned_conditions(block, settings)
+        block[pairs.DIMENSIONS_KEY] = pairs.planned_dimensions(block, settings)
         plan = _plan(settings, block)
         pair = plan["pairs"][0]
         argvs, specs = {}, {}
@@ -246,8 +247,9 @@ def pytest_generate_tests(metafunc):
 
 @pytest.fixture
 def use_case_base(case, monkeypatch) -> dict:
-    """We point the resolver at the case's base and give the livestream mode a fixed public address."""
+    """We point the resolver at the case's base, select the launch mode the case plan was validated in and give the livestream mode a fixed public address."""
     _use(monkeypatch, case["root"])
+    monkeypatch.setenv("R2P_LAUNCH_MODE", PLANNED_MODE)
     monkeypatch.setenv("R2P_STREAM_PUBLIC_IP", TEST_STREAM_IP)
     return case
 
@@ -878,6 +880,27 @@ def test_receipt_round_trip_and_required_keys(tmp_path):
     assert not list(arm_root.glob(".arm_receipt.json.*"))
     with pytest.raises(ValueError, match="required keys"):
         arms.write_receipt(arm_root, {"pair_id": "x"})
+
+
+@pytest.mark.parametrize("umask_bits, expected_mode", [(0o002, 0o664), (0o022, 0o644)])
+def test_receipt_and_argv_writer_honor_the_umask(tmp_path, umask_bits, expected_mode):
+    # receipts and launcher.argv.json share one writer, which creates files under the umask instead of mkstemp's owner-only 0600, so teammates can read an attempt
+    settings = pairs.scenario_settings()
+    pair_id = streams.pair_id(streams.scenario_digest(settings), settings["controller"], 0)
+    arm_root, run_id = _arrange(tmp_path, pair_id)
+    receipt = {
+        "pair_id": pair_id, "arm": "rasterized", "run_id": run_id, "wall_s": 1.0, "exit_status": 0,
+        "started_utc": "2026-10-04T00:00:00Z", "ended_utc": "2026-10-04T00:00:01Z", "accepted": False,
+        "reasons": ["status.json missing"], "paths": {"arm_root": arm_root.as_posix()}, "lifecycle": None,
+    }
+    previous = os.umask(umask_bits)
+    try:
+        path = arms.write_receipt(arm_root, receipt)
+    finally:
+        os.umask(previous)
+    assert path.stat().st_mode & 0o777 == expected_mode, oct(path.stat().st_mode & 0o777)
+    assert json.loads(path.read_text(encoding="utf-8")) == receipt
+    assert not list(arm_root.glob(".arm_receipt.json.*"))
 
 
 def test_run_arm_refuses_outside_slurm_job(use_case_base, no_subprocess, monkeypatch):

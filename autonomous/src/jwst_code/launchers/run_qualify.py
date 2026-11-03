@@ -7,6 +7,8 @@ Run on the workstation from any clone, under your own account; GPU work goes thr
   python -m launchers.run_qualify --level 3 --full                # + the 100-seed gate on both scenes
   python -m launchers.run_qualify --level 3 --dry-run             # print every command, submit nothing
   python -m launchers.run_qualify --level 3 --tree ~/jwst_inspect_mr --branch jcirone/topic
+  python -m launchers.run_qualify --u2-export jwst                # the 100-seed gate with the Group 2 handoff export on,
+                                                                 #   then the trajectory dataset for Group 2 (~1 h)
 
 Outputs: /data/scratch/<you>/jwst_output/test/<time>_qualify_<head>_<id>/ (reports/, runs/, logs/, tmp/);
 small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --no-publish. Exit code 0 GREEN,
@@ -15,8 +17,11 @@ small files are copied to /data/groups/autonomous/runs/qualify/<head>/ unless --
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import shlex
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -26,14 +31,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from qualify import recipe, report, runs  # noqa: E402
+from qualify import capture, recipe, report, runs, u2_dataset  # noqa: E402
 from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
 from interface.test_output import TestOutput  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
     BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
-    flight_job, read_measure, run_command, tests_job_argv, write_flight_wrapper, write_plan,
+    flight_job, read_measure, run_command, startup_abort, tests_job_argv, write_flight_wrapper, write_plan,
 )
 
 PYTEST_TAIL = re.compile(r"(?:(?P<failed>\d+) failed, )?(?P<passed>\d+) passed")
@@ -61,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
                              "flights are judged for information and compared with the reference runs, never byte for byte.")
     parser.add_argument("--reference", default=None,
                         help="Folder of reference runs (<scene>-<seed>/episodes.csv ...) for a campaign; default from baseline.json.")
+    parser.add_argument("--u2-export", choices=sorted(recipe.SCENES), default=None, metavar="SCENE",
+                        help="Fly the 100-seed gate on one scene with the Group 2 handoff export on and assemble the trajectory "
+                             "dataset for Group 2 under <output>/dataset; gate scenes are compared byte for byte, so the dataset "
+                             "is the gate's own flights.")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
                         help="Most unfinished flight submissions held at once (the member QOS allows 24 submitted jobs; "
                              "the driver, the smokes and the drift check need the rest).")
@@ -107,7 +116,9 @@ class Qualifier:
             "schema": report.STATUS_SCHEMA, "branch": args.branch or self.identity["branch"], "level": args.level,
             "full": args.full, "identity": self.identity, "baseline": self.baseline["baseline"],
             "started_at": report.utc_now(), "output_root": str(self.root), "levels": {}, "verdict": "INCOMPLETE",
+            "retries": {},
         }
+        self.retries: dict[str, dict] = self.status["retries"]
 
     # -- helpers --------------------------------------------------------------------------------------------
     def say(self, message: str) -> None:
@@ -199,6 +210,30 @@ class Qualifier:
                 self.say(f"{len(jobs)}/{len(flights)} flights submitted, {len(queue)} to go")
         return jobs
 
+    def refly_startup_aborts(self, flights, jobs, *, partition, time_limit, comments=None, timeout_s=4 * 3600) -> dict[str, str]:
+        """Re-fly, once, each flight whose attempt died in the Isaac startup abort (launcher exit 134 within a minute, no
+        status.json): a known runtime fault, about one flight in 700, that says nothing about the code under test. The
+        first attempt's job and measure stay in ``status["retries"]``; a flight is never re-flown twice."""
+        if self.args.dry_run:
+            return {}
+        retry = []
+        for flight in flights:
+            measure = read_measure(self.output.runs / flight.directory)
+            if flight.name in self.retries or not startup_abort(measure):
+                continue
+            self.retries[flight.name] = {"first_job": jobs.get(flight.name), "first_measure": measure,
+                                         "reason": "Isaac startup abort (launcher exit 134 before the first step)"}
+            shutil.rmtree(self.output.runs / flight.directory, ignore_errors=True)
+            retry.append(flight)
+        if not retry:
+            return {}
+        self.say("re-flying once after an Isaac startup abort: " + ", ".join(f.name for f in retry))
+        new_jobs = self.fly(retry, partition=partition, time_limit=time_limit, comments=comments, timeout_s=timeout_s)
+        jobs.update(new_jobs)
+        self.checkpoint()
+        self.wait(list(new_jobs.values()), timeout_s=timeout_s)
+        return new_jobs
+
     def read_flights(self, flights, jobs, *, smoke=False) -> dict:
         if self.args.dry_run:
             return {"state": "skipped", "runs": {f.name: {"job_id": jobs.get(f.name), "judgement": {"green": True, "reasons": [], "byte_identical": None}, "summary": {}, "measure": None} for f in flights}}
@@ -208,7 +243,7 @@ class Qualifier:
             judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
             records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
                                     "judgement": judgement, "measure": read_measure(self.output.runs / flight.directory),
-                                    "metrics": runs.campaign_metrics(reading)}
+                                    "metrics": runs.campaign_metrics(reading), "retry": self.retries.get(flight.name)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
 
@@ -234,40 +269,50 @@ class Qualifier:
             comments[flight.scene] = self.slurm.plan_comment(plan_path)
         return comments
 
-    def run_campaign(self) -> None:
-        """Fly one capability at the gate's seeds and compare its metrics with the reference runs."""
-        campaign = recipe.CAMPAIGNS[self.args.campaign]
-        flights = campaign.flights()
+    def fly_gate_set(self, flights, *, timeout_h: int, label: str) -> dict[str, str]:
+        """Fly a 100-seed set: the measurement flight(s) first on the exempt partition, whose walls write the plans, then
+        the rest on batch through the window. Leaves the judged flights in ``status["levels"]["flights"]``; returns the jobs."""
         reach = [f for f in flights if f.seed == recipe.REACHABILITY_SEED]
         rest = [f for f in flights if f.seed != recipe.REACHABILITY_SEED]
-        reference = Path(self.args.reference) if self.args.reference else (Path(campaign.reference) if campaign.reference else self.reference)
-        self.reference = reference
-        self.status["campaign"] = {"name": campaign.name, "scenes": list(campaign.scenes), "extra_args": list(campaign.extra_args),
-                                   "survey_mode": campaign.survey_mode, "note": campaign.note,
-                                   "reference": str(reference) if reference else None}
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
         self.checkpoint()
         self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        self.refly_startup_aborts(reach, jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME, timeout_s=2 * 3600)
         block = self.read_flights(reach, jobs)
         comments = self.plans_from(reach, block, jobs)
         rest = [f for f in rest if f.scene in comments]
         rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
-                             window=self.args.window, timeout_s=12 * 3600)
-        self.say(f"submitted {len(rest_jobs)} campaign flights (window {self.args.window})")
+                             window=self.args.window, timeout_s=timeout_h * 3600)
+        self.say(f"submitted {len(rest_jobs)} {label} flights (window {self.args.window})")
         self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
         self.checkpoint()
-        self.wait(list(rest_jobs.values()), timeout_s=12 * 3600)
+        self.wait(list(rest_jobs.values()), timeout_s=timeout_h * 3600)
+        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                                  timeout_s=timeout_h * 3600)
         all_jobs = {**jobs, **rest_jobs}
         self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
+        return all_jobs
+
+    def run_campaign(self) -> None:
+        """Fly one capability at the gate's seeds and compare its metrics with the reference runs."""
+        campaign = recipe.CAMPAIGNS[self.args.campaign]
+        flights = campaign.flights()
+        reference = Path(self.args.reference) if self.args.reference else (Path(campaign.reference) if campaign.reference else self.reference)
+        self.reference = reference
+        self.status["campaign"] = {"name": campaign.name, "scenes": list(campaign.scenes), "extra_args": list(campaign.extra_args),
+                                   "survey_mode": campaign.survey_mode, "note": campaign.note,
+                                   "reference": str(reference) if reference else None}
+        self.fly_gate_set(flights, timeout_h=12, label="campaign")
         if self.args.dry_run:
             return
+        flown = [f for f in flights if f.name in self.status["levels"]["flights"]["runs"]]
         campaign_rows = {name: record["metrics"] for name, record in self.status["levels"]["flights"]["runs"].items()}
         reference_rows: dict[str, dict] = {}
         if self.reference and self.reference.is_dir():
             reference_root = self.reference / "runs" if (self.reference / "runs").is_dir() else self.reference
-            for flight in reach + rest:
+            for flight in flown:
                 run_dir = reference_root / flight.directory
                 if (run_dir / "episodes.csv").is_file():
                     reference_rows[flight.name] = runs.campaign_metrics(runs.read_run(run_dir))
@@ -275,6 +320,27 @@ class Qualifier:
         self.status["campaign"]["comparison"] = report.campaign_comparison(campaign_rows, reference_rows) if reference_rows else []
         at_bar = [n for n, r in self.status["levels"]["flights"]["runs"].items() if r["judgement"]["green"]]
         self.say(f"campaign flights complete: {len(at_bar)}/{len(flights)} at the gate's bar; reference runs read: {len(reference_rows)}")
+        self.checkpoint()
+
+    def run_u2_export(self) -> None:
+        """Fly the gate's seeds on one scene with the Group 2 handoff export on, then assemble the trajectory dataset."""
+        scene = self.args.u2_export
+        flights = recipe.u2_export_flights(scene)
+        dataset = self.root / "dataset"
+        self.status["u2_export"] = {"scene": scene, "dataset": str(dataset), "flights": len(flights)}
+        jobs = self.fly_gate_set(flights, timeout_h=12, label="export")
+        if self.args.dry_run:
+            self.say(f"would assemble the Group 2 dataset at {dataset}")
+            return
+        # The publisher wants the Slurm job that produced the deliverable: this driver's own job when it runs under
+        # Slurm (the overnight chains do), else the measurement flight's.
+        run_record = f"slurm:{os.environ.get('SLURM_JOB_ID') or next(iter(jobs.values()), '0')}"
+        record = u2_dataset.assemble(self.output.runs, dataset, flights, self.status["levels"]["flights"], tree=self.tree,
+                                     identity=self.identity, baseline=self.baseline, scene=scene,
+                                     activate=self.args.activate, run_record=run_record)
+        self.status["u2_export"].update(record)
+        self.say(f"dataset {dataset}: {record['flights_included']} flights ({record['nominal']} nominal, {record['abort']} abort), "
+                 f"{record['bytes'] / 1e6:.0f} MB, {len(record['excluded'])} excluded, {len(record['problems'])} problem(s)")
         self.checkpoint()
 
     def run_flights(self) -> None:
@@ -285,6 +351,7 @@ class Qualifier:
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in jobs.items()}}
         self.checkpoint()
         self.wait(list(jobs.values()), timeout_s=2 * 3600)
+        self.refly_startup_aborts(reach, jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME, timeout_s=2 * 3600)
         block = self.read_flights(reach, jobs)
         self.status["levels"]["flights"] = {"state": "incomplete", "runs": block["runs"]}
         self.checkpoint()
@@ -303,6 +370,10 @@ class Qualifier:
         self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
         self.checkpoint()
         self.wait(list(rest_jobs.values()) + list(smoke_jobs.values()), timeout_s=(12 if self.args.full else 3) * 3600)
+        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+                                  timeout_s=(12 if self.args.full else 3) * 3600)
+        self.refly_startup_aborts(list(self.level.smokes), smoke_jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME,
+                                  timeout_s=3 * 3600)
         # (c) the drift check on the smoke that asks for it, then judge everything
         for flight in self.level.smokes:
             if flight.drift_check and not self.args.dry_run:
@@ -322,11 +393,37 @@ class Qualifier:
                 self.say(f"{section}: {block['state']}" + (f", not green: {bad}" if bad else ""))
         self.checkpoint()
 
+    # -- the capture smoke ------------------------------------------------------------------------------------
+    def run_capture_smoke(self) -> None:
+        """One streamed capture flight judged through Group 2's deliveries; images exist only on streamed flights."""
+        smoke = self.level.capture
+        root = self.output.runs / smoke.directory
+        if self.args.dry_run:
+            self.say("would run (inline, in this environment): " + " ".join(shlex.quote(a) for a in capture.cli_argv(smoke, root)))
+            self.say(f"would export Option A (with the U2 package) and Option B from the archive, run each delivery's shipped "
+                     f"validator and the U2 validator, and expect {smoke.pairs} pairs per option over {smoke.steps} steps")
+            return
+        self.status["levels"]["capture"] = {"state": "incomplete", "name": smoke.name}
+        self.checkpoint()
+        self.say(f"capture smoke: {smoke.steps} steps at cadence {smoke.cadence} on {smoke.gpu_slices} slices "
+                 f"({smoke.gpu_minutes} min budget), {smoke.pairs} pairs per option")
+        record = capture.run(smoke, root, self.tree, execute=self.execute, log_dir=self.output.logs)
+        record["judgement"] = capture.judge(record, smoke)
+        record["state"] = "green" if record["judgement"]["green"] else ("incomplete" if record["judgement"].get("incomplete") else "red")
+        (root / "capture.json").write_text(json.dumps(record, indent=1, allow_nan=False), encoding="utf-8")
+        self.status["levels"]["capture"] = record
+        self.say(f"capture smoke: {record['state']}" + ("; ".join([""] + record["judgement"]["reasons"]) if record["judgement"]["reasons"] else ""))
+        self.checkpoint()
+
     # -- all ------------------------------------------------------------------------------------------------
     def run(self) -> int:
         self.say(f"tree {self.tree} head {self.identity['head']} branch {self.status['branch']} "
                  f"modified {self.identity['modified']} " + (f"campaign {self.args.campaign}" if self.args.campaign else
+                 f"u2 export {self.args.u2_export}" if self.args.u2_export else
                  f"level {self.args.level}{' full' if self.args.full else ''}"))
+        if self.args.campaign and self.args.u2_export:
+            self.say("--campaign and --u2-export are separate runs; pass one of them")
+            return 2
         if self.identity["modified"] and not self.args.allow_dirty:
             self.say("the tree has uncommitted changes; commit them or pass --allow-dirty")
             return 2
@@ -335,6 +432,8 @@ class Qualifier:
         self.checkpoint()
         if self.args.campaign:
             self.run_campaign()
+        elif self.args.u2_export:
+            self.run_u2_export()
         else:
             if self.level.tests:
                 self.run_tests()
@@ -342,14 +441,17 @@ class Qualifier:
                 self.run_cli()
             if self.level.flights:
                 self.run_flights()
+            if self.level.capture:
+                self.run_capture_smoke()
         if self.args.dry_run:
             self.say("dry run complete; nothing was submitted")
             return 0
         report.finalize(self.status)
         report.write_status(self.output.reports, self.status)   # the verdict is on disk before any copy to the team folder
         if self.args.publish:
-            destination = report.TEAM_ROOT / (f"{self.identity['head']}_campaign-{self.args.campaign}" if self.args.campaign
-                                              else self.identity["head"])
+            suffix = (f"_campaign-{self.args.campaign}" if self.args.campaign
+                      else f"_u2-export-{self.args.u2_export}" if self.args.u2_export else "")
+            destination = report.TEAM_ROOT / f"{self.identity['head']}{suffix}"
             try:
                 report.publish(self.root, destination, execute=self.execute)
                 self.status["published"] = str(destination)

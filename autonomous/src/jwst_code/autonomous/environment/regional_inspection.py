@@ -24,8 +24,10 @@ def normalize_history_command(parameters):
 class RegionalInspection:
     """Own the optional survey and planner while the environment retains flight state and safety rules."""
 
-    def __init__(self, cfg, num_envs, geometry_factory=None):
+    def __init__(self, cfg, num_envs, geometry_factory=None, *, commands=True):
         self.cfg, self.num_envs, self.geometry_factory = cfg, num_envs, geometry_factory
+        # A history-only flight measures the eight families but never takes a component task or toggle.
+        self.commands = commands
         self.observer = self.planner = None
         self.history_enabled = False
         self.error = ""
@@ -38,6 +40,11 @@ class RegionalInspection:
     def available(self):
         """Advertise supported geometry before it is loaded, enabling a first task during Total."""
         return self.geometry_factory is not None and self.num_envs == 1
+
+    @property
+    def commands_available(self):
+        """Offer component tasks and history toggles only to a flight whose controller follows them."""
+        return self.available and self.commands
 
     def ensure_observer(self):
         """Load labelled geometry once; failure leaves original Total available for continued flight."""

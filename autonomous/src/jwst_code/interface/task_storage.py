@@ -21,17 +21,20 @@ TASK_TIMEZONE = ZoneInfo("America/New_York")
 FLIGHT_LABEL = r"(?:scripted|ppo|bc)_(?:headless|webrtc)"
 LEARNING_LABEL = r"bc_(?:optimize|collect|train|dagger|validate|pipeline)"
 RECORD_NAMES = {"flight": "comparison.json", "learning": "request.json"}
+SCRATCH_ROOT = Path('/data/scratch')  # Exists on the lab workstation only.
 
 
 def default_output_root(project_root=None, *, environ=None):
-    """Share one personal output root; honor explicit legacy overrides without moving their contents."""
+    """Share workstation scratch, else the project's output; honor legacy overrides without moving their contents."""
     environment = os.environ if environ is None else environ
     override = next((environment[name] for name in ('JWST_OUTPUT_ROOT', 'JWST_DASHBOARD_ROOT', 'JWST_CLI_ROOT')
                      if environment.get(name)), None)
     if override:
         return override
+    if sys.platform == 'linux' and os.path.isdir(SCRATCH_ROOT):
+        return str(SCRATCH_ROOT / current_user() / 'jwst_output')
     project = Path(project_root) if project_root else Path(__file__).resolve().parents[1]
-    return f'/data/scratch/{current_user()}/jwst_output' if sys.platform == 'linux' else str(project / 'output')
+    return str(project / 'output')
 
 
 def group2_run_paths(root, run_id, controller='scripted', *, option='optionA'):
@@ -245,19 +248,23 @@ class TaskStorage:
         return destination
 
     def record_model_validation(self, model_dir, comparison_path, qualified):
-        """Register backend-specific receipts; compatibility checks never replace main qualification."""
+        """Register backend-specific receipts; model checks (CPU compatibility, region checks) never replace
+        main qualification, and each records its own purpose slot that the capability status reads."""
+        from autonomous.behavior_cloning.workflow import MODEL_CHECK_PURPOSES
+
         comparison = self._checked(Path(comparison_path).absolute())
         if not comparison.is_file():
             raise ValueError('Validation comparison receipt is missing')
         result = read_json(comparison, {})
         purpose = result.get('purpose', 'training')
         backend = result.get('flight_backend', 'unknown')
-        if purpose not in {'training', 'cpu_compatibility'} or backend not in {'gpu_batch', 'process', 'unknown'}:
+        if (purpose not in {'training', *MODEL_CHECK_PURPOSES}
+                or backend not in {'gpu_batch', 'process', 'unknown'}):
             raise ValueError('Validation receipt has an unsupported purpose or flight backend')
         if not isinstance(qualified, bool):
             raise ValueError('Validation status requires a Boolean outcome')
         model = Path(model_dir).absolute()
-        if purpose == 'cpu_compatibility' and model.parent != self.model_root:
+        if purpose != 'training' and model.parent != self.model_root:
             return  # Imported models stay immutable; the owned task retains the separate comparison.
         model = self._checked(model)
         if model.parent != self.model_root:

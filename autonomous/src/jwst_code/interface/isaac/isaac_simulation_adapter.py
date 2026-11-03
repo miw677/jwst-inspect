@@ -94,7 +94,7 @@ class _IsaacFlightRun:
         self.group2_capture = self.manual_controller = self.lighting = self.flight_panel = None
         self.solar_scene = self.solar_view = self.solar_log = self.solar_writer = self.viewport = None
         self.handoff = self.captured_frame = None
-        self.case_publisher = None
+        self.case_publisher = self.region_flow = self.source_export = None
         self.episode_id = None
         self.automatic_capture = self.photo_available = self.diagnostic_saved = False
         self.dataset_status, self.dataset_error = "failed", ""
@@ -152,6 +152,12 @@ class _IsaacFlightRun:
         )
         self.group2_capture = _create_group2_capture(self.environment, self.args, self.run_config)
         self.automatic_capture = self.group2_capture is not None
+        if getattr(self.args, "group2_source_export", ""):
+            # Segmentation collection only; G2_benchmark is never imported otherwise.
+            from G2_benchmark.capture.flight_export import FlightSourceExport
+
+            self.source_export = FlightSourceExport(self.args.group2_source_export, self.group2_capture, self.args)
+            self.args.runtime_metadata["group2_source_export"] = str(self.source_export.root)
         self.photo_available = bool(
             self.viewport is not None and not self.learning.enabled and self.args.controller != "bc"
             and self.run_config and self.run_config["scene"] == "group1"
@@ -176,6 +182,18 @@ class _IsaacFlightRun:
             self.controller, self.recorder, self.run_config, mission=self.environment.mission_cfg,
         )
         self._start_handoff()
+        self._start_region_flow()
+
+    def _start_region_flow(self):
+        """Attach the region check flow named by JWST_REGION_FLOW (off by default) to one ordinary flight episode."""
+        from interface.isaac.region_flow_driver import FLOW_ENV, RegionFlowDriver
+
+        flow = os.environ.get(FLOW_ENV)
+        if not flow:
+            return
+        if self.learning.enabled or self.args.episodes != 1:
+            raise ValueError("A region flow check owns exactly one ordinary flight episode, never an assessment")
+        self.region_flow = RegionFlowDriver(flow, self.environment, self.control, self.recorder)
 
     def _configure_solar_dynamics(self):
         """Attach optional external forces and start their writer before common recording begins."""
@@ -325,6 +343,11 @@ class _IsaacFlightRun:
                 )
             finally:
                 self.control.publish_capture(force=True, busy=False)
+            if self.source_export is not None:
+                # Still frame k: no physics step has run since the frozen capture, so lamps sit at pose k.
+                self.source_export.add_frame(self.captured_frame)
+        if self.region_flow is not None:
+            self.region_flow.before_step(episode, step)
 
     def _capture_inspection_context(self):
         """Copy pre-action coverage/task facts, never the later action's post-state coverage."""
@@ -344,6 +367,8 @@ class _IsaacFlightRun:
     def on_step_end(self, step, action, row):
         """Assess completed physics, commit its demonstration and link any pre-action image to telemetry."""
         self.learning.after_step(step, row)
+        if self.region_flow is not None:
+            self.region_flow.after_step(row)
         self._record_handoff("after_step", step, action, row)
         if self.solar_scene is not None:
             self.solar_scene.update(step * self.environment.step_dt)
@@ -365,6 +390,8 @@ class _IsaacFlightRun:
     def on_episode_end(self, completed):
         """Assess the episode, qualify its demonstration and finalize its optional image archive."""
         self.learning.end_episode(completed)
+        if self.region_flow is not None:
+            self.region_flow.finish(completed)
         self._record_handoff("end_episode", completed)
         if self.group2_capture is not None:
             self.group2_capture.end_episode(completed=completed)
@@ -379,6 +406,8 @@ class _IsaacFlightRun:
         """Save partial flight/recovery state using only completed physical rows for operator counters."""
         self.dataset_status = "failed"
         self.dataset_error = str(exc)
+        if self.region_flow is not None:
+            self.region_flow.finish(False, error=str(exc))
         if self.recorder is not None and not self.recorder.closed:
             core = getattr(self.environment, "task", None)
             if getattr(core, "segment_planner", None) is not None and self.episode_id is not None:
@@ -499,8 +528,9 @@ def run_interactive_session(args, config, application, run_flight):
 # OPTIONAL OPERATOR CONTROLS AND OUTPUT LOCATIONS
 # ========================================================================================================
 def _create_manual_controls(args, environment, controller, control, viewport, *, automated):
-    """Attach manual controls to ordinary Scripted flights; automated assessments and gate jobs stay automatic."""
-    if args.controller != "scripted" or automated or getattr(args, "require_green", False):
+    """Attach manual controls to ordinary Scripted flights; assessments, gate and collection jobs stay automatic."""
+    if (args.controller != "scripted" or automated or getattr(args, "require_green", False)
+            or getattr(args, "exit_after_flight", False)):
         return None, None, None
     from autonomous.controllers.manual_controller import ManualFlightController
 

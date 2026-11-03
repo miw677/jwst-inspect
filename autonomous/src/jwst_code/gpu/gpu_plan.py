@@ -62,7 +62,7 @@ def workload_source_fingerprint(project, workload):
     config = workload.get('config', {})
     if config.get('controller') in {'scripted', 'bc'} and config.get('u2_handoff', False):
         files += ['interface/group2/' + name for name in
-                  ('u2_recording.py', 'u2_validation.py', 'u2_native_validation.py')]
+                  ('u2_recording.py', 'u2_validation.py', 'u2_native_validation.py', 'delivery_export.py')]
     # Resource samples run without interactive panels or image capture. Those presentation owners,
     # the independent analytical validator and HTTP/task history cannot alter the sampled workload.
     excluded = {'interface/isaac/isaac_flight_controls.py'}
@@ -75,14 +75,20 @@ def workload_source_fingerprint(project, workload):
         files += ['launchers/run_ppo_training.py']
     learning = [] if stage == 'ppo' else ['bc_model.py', 'flight_cases.py', 'flight_evaluation.py', 'p2_dataset.py']
     if stage and stage != 'ppo':
-        files += ['launchers/run_bc_workflow.py']
-        learning += ['workflow.py', 'runtime_dependencies.py', 'workflow_checkpoint.py']
+        # Every BC worker validates its settings in learning_requests (which also composes Live check flights);
+        # learning_results reads the recorded checks. workflow imports p5_region_checks, which imports
+        # p5_validate_flight (the capability records).
+        files += ['launchers/run_bc_workflow.py', 'interface/learning_requests.py', 'interface/learning_results.py']
+        learning += ['workflow.py', 'p5_region_checks.py', 'p5_validate_flight.py', 'runtime_dependencies.py',
+                     'workflow_checkpoint.py']
         learning += {
             'optimize': ['p1_automl_search.py', 'batch_flight.py', 'automl_settings.py'],
             'collect': ['p2_collect_demonstrations.py'],
-            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
-            'dagger': ['p4_dagger.py', 'p3_train.py'],
-            'validate': ['p5_validate_flight.py', 'p3_train.py', 'p3_automl_search.py', 'automl_settings.py'],
+            'train': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py', 'feedback_probes.py',
+                      'expert_relabel.py'],
+            'dagger': ['p4_dagger.py', 'p3_train.py', 'feedback_probes.py', 'expert_relabel.py'],
+            'validate': ['p3_train.py', 'p3_automl_search.py', 'automl_settings.py',
+                         'feedback_probes.py', 'expert_relabel.py'],
         }.get(stage, [])
         if stage in ('optimize', 'collect', 'dagger', 'validate'):
             learning += ['batch_flight.py', 'batch_hooks.py']
@@ -244,10 +250,20 @@ def select_plan(profile, workload, slices, rules):
 
 
 def prepare_plan(workload, request, folder, jobs, *, update, wait_job):
-    """Reuse matching fresh evidence or schedule a bounded interactive profile, then check the derived plan."""
+    """Reuse matching fresh evidence or schedule a bounded interactive profile, then check the derived plan.
+
+    A request may name a reserved `pool` with its `pool_slices` (the admin card through a published grant). The
+    measurement still runs on the shared card with the task's own slices, where one worker fits; the plan is then
+    sized for the pool's slices and names the pool, which the site checker verifies against the grant.
+    """
     slices = request['slices']
+    pool = request.get('pool') or None
+    plan_slices = int(request.get('pool_slices') or slices) if pool else slices
+    rules = site_plan_rules()
+    if pool:
+        rules = {**rules, 'ceiling': max(rules['ceiling'], plan_slices)}
     if request.get('manual_plan'):
-        comment, workers = official_plan_comment(request['manual_plan'], jobs=jobs, slices=slices,
+        comment, workers = official_plan_comment(request['manual_plan'], jobs=jobs, slices=plan_slices,
             units=workload['independent_units'], max_workers=workload['max_workers'])
         plan = read_json(request['manual_plan'])
         return {'path': request['manual_plan'], 'comment': comment, 'workers': workers,
@@ -255,7 +271,7 @@ def prepare_plan(workload, request, folder, jobs, *, update, wait_job):
     identity = workload_identity(jobs.project, workload, jobs.limits(), slices)
     cache = TaskStorage(jobs.root).profile_root / identity
     cache.mkdir(parents=True, exist_ok=True)
-    rules, profile = site_plan_rules(), None
+    profile = None
     legacy = SCRATCH_ROOT / current_user() / 'gpu/profiles' / identity
     paths = list(cache.glob('*/profile.json')) + list(legacy.glob('*/profile.json'))
     for path in sorted(paths, key=lambda path: path.stat().st_mtime, reverse=True):
@@ -282,10 +298,12 @@ def prepare_plan(workload, request, folder, jobs, *, update, wait_job):
             raise ValueError(f'Measurement did not produce a complete profile; see {measurement / "worker.log"}')
     update(state='preparing', active_job_id=None, measurement_directory=str(Path(profile['evidence_path']).parent),
            measurement_reused=reused, message='Reusing GPU measurements' if reused else 'GPU measurements ready')
-    plan = select_plan(profile, workload, slices, rules)
+    plan = select_plan(profile, workload, plan_slices, rules)
+    if pool:
+        plan = {'job': plan['job'], 'gres_pool': pool, **{key: value for key, value in plan.items() if key != 'job'}}
     path = folder / 'plan.json'
     atomic_json(path, plan)
-    comment, workers = official_plan_comment(path, jobs=jobs, slices=slices,
+    comment, workers = official_plan_comment(path, jobs=jobs, slices=plan_slices,
         units=workload['independent_units'], max_workers=workload['max_workers'])
     return {'path': str(path), 'comment': comment, 'workers': workers,
             'expected_seconds': plan['expected_wall_s']['value']}

@@ -86,8 +86,13 @@ class PPOFlightController:
             self.maneuver_controller.reset()
 
     def act(self, observation, navigation_goal=None, pointing_direction=None, inspection_enabled=None,
-            flight_phase=None, orbit_normal=None, hover_position_m=None):
-        """Infer bounded actions; replace explicit maneuver rows with shared Scripted control."""
+            flight_phase=None, orbit_normal=None, hover_position_m=None,
+            region_mode=None, target_attitude_valid=None, target_attitude=None):
+        """Infer bounded actions; replace explicit maneuver rows with shared Scripted control.
+
+        The viewpoint guidance keys are accepted for the shared interface and ignored: the actor does not read
+        them and the maneuver rows stay on the Total Scripted law.
+        """
         import torch
         from tensordict import TensorDict
 

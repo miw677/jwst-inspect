@@ -40,9 +40,11 @@ def test_dashboard_and_cli_preserve_roman_to_native_launcher(mode, controller):
 
 def test_bc_roman_search_and_later_workloads_use_the_selected_teacher(tmp_path):
     """Later stages read pinned Roman artifacts even when an unrelated scene remains in the form."""
-    args = vars(cli.build_parser().parse_args(["--stage", "all", "--scene", "roman"]))
+    # Roman exports no viewpoint table, so its studies select the two families it can fly.
+    args = vars(cli.build_parser().parse_args(["--stage", "all", "--scene", "roman",
+                                               "--scenarios", "nominal", "maneuvers"]))
     request = prepare_learning_request(cli.learning_body(args, {}))
-    assert request["stages"] == ["optimize", "collect", "train", "validate"]
+    assert request["stages"] == ["optimize", "collect", "train", "dagger", "validate"]
     study = optimization_settings(request["settings"])
     config = study["base_config"]
     assert config["group1_scene_mode"] == "roman"

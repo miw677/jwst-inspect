@@ -201,6 +201,16 @@ def _read_regional_artifacts(reading: RunReading, manifest: dict[str, Any]) -> N
             except (OSError, ValueError, KeyError, TypeError) as error:
                 reading.artifact_errors.append(f"surface_samples.npz: {error}")
 
+def u2_reasons(reading: RunReading) -> list[str]:
+    """Why a flight's U2 handoff package is not acceptable: it never started, or it fails the validator it ships."""
+    if not reading.u2_path:
+        return ["manifest runtime.u2_handoff.path missing (U2 export did not start)"]
+    if not (reading.u2_validation or {}).get("passed"):
+        failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
+        return ["U2 package fails its shipped validator: " + ", ".join(failed[:4])
+                + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else "")]
+    return []
+
 
 def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
     """Judge a gate flight at the recorded bar and report byte identity separately from additive-schema equality."""
@@ -233,6 +243,8 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
                 reasons.append("inspection_tasks.json missing or contains no valid tasks")
             if not reading.surface_samples:
                 reasons.append("surface_samples.json missing or invalid")
+    if "--u2-handoff" in flight.extra_args:
+        reasons += u2_reasons(reading)
     byte_identical: bool | None = None
     comparison = {"legacy_fields_identical": None, "comparison": None}
     if flight.compare_with_baseline and baseline is not None:
@@ -312,12 +324,7 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
                     "authoritative_history_complete", "valid_visit_evidence")):
                 reasons.append("regional gate has missing or invalid visit evidence")
     if expectation.get("u2_package"):
-        if not reading.u2_path:
-            reasons.append("manifest runtime.u2_handoff.path missing (U2 export did not start)")
-        elif not (reading.u2_validation or {}).get("passed"):
-            failed = (reading.u2_validation or {}).get("failed") or ["unknown"]
-            reasons.append("U2 package fails its shipped validator: " + ", ".join(failed[:4])
-                           + (f" ({reading.u2_validation['counts']})" if (reading.u2_validation or {}).get("counts") else ""))
+        reasons += u2_reasons(reading)
     return {"green": not reasons, "reasons": reasons,
             "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
 
@@ -328,7 +335,16 @@ CAMPAIGN_METRICS = (
     ("standoff_mae_m", "standoff MAE (m)", 4), ("min_range_m", "closest approach (m)", 2),
     ("p95_pointing_error_deg", "pointing p95 (deg)", 2), ("max_speed_mps", "max speed (m/s)", 3),
     ("path_length_m", "path length (m)", 1),
+    # Regional inspection (blank on total-mode flights; the report shows a metric only when a flight recorded it).
+    ("inspection_task_count", "inspection tasks requested", 2), ("completed_task_count", "inspection tasks completed", 2),
+    ("region_visit_count", "regional visits requested", 2), ("completed_region_visit_count", "regional visits completed", 2),
+    ("region_visit_coverage", "last visit coverage", 3),
+    *((f"{region}_sample_coverage", f"{region} sample coverage", 3)
+      for region in ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")),
 )
+REGIONAL_METRIC_KEYS = tuple(key for key, _, _ in CAMPAIGN_METRICS if key in (
+    "inspection_task_count", "completed_task_count", "region_visit_count", "completed_region_visit_count", "region_visit_coverage")
+    or key.endswith("_sample_coverage"))
 LEDGER_METRICS = (("propellant_used_kg", "propellant used (kg)", 4), ("delta_v_used_mps", "delta-v used (m/s)", 3),
                   ("thruster_impulse_ns", "thruster impulse (N s)", 1))
 
@@ -343,6 +359,10 @@ def campaign_metrics(reading: RunReading) -> dict[str, float]:
     out["at_bar"] = math.nan if injected else (1.0 if out["final_coverage"] >= recipe.COVERAGE_TARGET else 0.0)
     for key, _, _ in LEDGER_METRICS:
         out[key] = _as_float((reading.ledger or {}).get(key))
+    if episode.get("inspection_mode") != "segment_total_nbv":
+        # A total-mode flight records zero tasks and visits; only a regional flight has regional metrics to compare.
+        for key in REGIONAL_METRIC_KEYS:
+            out[key] = math.nan
     return out
 
 
