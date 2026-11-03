@@ -502,8 +502,8 @@ class ViewDataset(torch.utils.data.Dataset):
                             replace=False)
         donor_image = open_rgb(raster_row, self.roots, self.cache_root)[window]
         donor_target = loss_target(donor_gt, gt_rt[window], self.table["inspector_id"])
-        return _paste_parts(image, target, raster_gt, same, donor_image, donor_target, donor_gt,
-                            donor_gt == gt_rt[window], np.isin(donor_gt, chosen))
+        return _paste_parts(image, target, np.array(raster_gt), same, donor_image, donor_target, donor_gt,
+                            donor_gt == gt_rt[window], np.isin(donor_gt, chosen))      # decoded masks are read-only
 
     def raster_choice(self, view_id: str, epoch: int, index: int) -> int:
         """0 for the nominal Raster render, k for randomized variant k (uniform over the nominal and the variants)."""
