@@ -415,3 +415,76 @@ def test_part_and_camera_extras_change_images_only_and_repeat(dataset):
     assert targeted.parts == D.load_parts(parts) and "haze" in targeted.sensor and plain.parts is None
     with pytest.raises(ValueError, match="aug 'sensor'"):
         D.ViewDataset(dataset, crop=32, parts=parts)
+
+
+def test_ramp_scales_every_randomization_and_reaches_full_strength():
+    ramp = D.load_ramp({"epochs": 10, "start": 0.2})
+    assert [D.ramp_strength(e, ramp) for e in (0, 5, 10, 40)] == pytest.approx([0.2, 0.6, 1.0, 1.0])
+    assert D.ramp_strength(3, None) == 1.0
+    sensor = D.load_sensor({**D.STRONG_SENSOR, "haze": [0.0, 0.1], "jpeg_p": 0.5, "black_level": [0.0, 0.06]})
+    parts = D.load_parts({"mirror_brightness": [0.1, 5.0], "sensor_shadow_p": 0.8})
+    assert D.scaled_sensor(sensor, 1.0) is sensor and D.scaled_parts(parts, 1.0) is parts
+    half, none = D.scaled_sensor(sensor, 0.5), D.scaled_sensor(sensor, 0.0)
+    assert half["gain"] == pytest.approx([0.25 ** 0.5, 4.0 ** 0.5]) and none["gain"] == pytest.approx([1.0, 1.0])
+    assert half["shot_noise"] == pytest.approx([0.0, 0.05]) and half["jpeg_p"] == pytest.approx(0.25)
+    assert half["haze"] == pytest.approx([0.0, 0.05]) and half["black_level"] == pytest.approx([0.0, 0.03])
+    assert half["blur_sigma_px"] == sensor["blur_sigma_px"] and half["jpeg_quality"] == sensor["jpeg_quality"]
+    image = np.random.default_rng(1).integers(0, 256, (24, 24, 3), dtype=np.uint8)
+    assert np.array_equal(D._sensor(image, np.random.default_rng(2), D.scaled_sensor(D.load_sensor(), 0.0)), image)
+    scaled = D.scaled_parts(parts, 0.5)
+    assert scaled["mirror_brightness"] == pytest.approx([0.1 ** 0.5, 5.0 ** 0.5])
+    assert scaled["sensor_shadow_p"] == pytest.approx(0.4)
+    assert scaled["sensor_shadow_depth"] == parts["sensor_shadow_depth"]
+    for bad, match in (({"epochs": 0}, ">= 1"), ({"epochs": 5, "start": 1.5}, r"\[0, 1\]"), ({"length": 3}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_ramp(bad)
+
+
+def test_a_ramped_item_reaches_the_unramped_item_and_starts_milder(dataset):
+    sensor = {**SENSOR_IDENTITY, "gain": [0.25, 4.0], "shot_noise": [0.05, 0.1]}
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    full = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=sensor)
+    ramped = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=sensor, ramp={"epochs": 4, "start": 0.0})
+    for index in (0, 5, 12):
+        assert _same(ramped[(index, 4)], full[(index, 4)]) and _same(ramped[(index, 7)], full[(index, 7)])
+        assert torch.equal(ramped[(index, 0)]["images"], plain[(index, 0)]["images"])     # strength 0: unchanged
+        assert torch.equal(ramped[(index, 2)]["targets"], plain[(index, 2)]["targets"])
+    with pytest.raises(ValueError, match="aug 'sensor'"):
+        D.ViewDataset(dataset, crop=32, ramp={"epochs": 4})
+
+
+def test_paste_parts_moves_pixels_labels_ids_and_agreement_under_the_mask_only():
+    rng = np.random.default_rng(3)
+    image, donor_image = (rng.integers(0, 256, (8, 8, 3), dtype=np.uint8) for _ in range(2))
+    target, donor_target = np.zeros((8, 8), np.uint8), np.full((8, 8), 6, np.uint8)
+    ids, donor_ids = np.zeros((8, 8), np.uint8), np.full((8, 8), 6, np.uint8)
+    same, donor_same = np.ones((8, 8), bool), np.zeros((8, 8), bool)
+    mask = np.zeros((8, 8), bool)
+    mask[2:5, 3:7] = True
+    before = image.copy()
+    out = D._paste_parts(image, target, ids, same, donor_image, donor_target, donor_ids, donor_same, mask)
+    assert out is ids and np.array_equal(image[mask], donor_image[mask])
+    assert np.array_equal(image[~mask], before[~mask])
+    assert (target[mask] == 6).all() and (target[~mask] == 0).all()
+    assert (ids[mask] == 6).all() and (ids[~mask] == 0).all() and not same[mask].any() and same[~mask].all()
+
+
+def test_copy_paste_needs_raster_only_training_and_changes_only_what_it_pastes(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50, train_renderers=["raster"])
+    off = D.ViewDataset(dataset, crop=32, seed=50, train_renderers=["raster"], copy_paste={"p": 0.0})
+    pasting, again = (D.ViewDataset(dataset, crop=32, seed=50, train_renderers=["raster"],
+                                    copy_paste={"p": 1.0, "max_parts": 3}) for _ in range(2))
+    changed = 0
+    for key in KEYS:
+        base, item = plain[key], pasting[key]
+        assert _same(off[key], base) and _same(item, again[key])               # p 0 changes nothing; p 1 repeats
+        moved = item["targets"][0] != base["targets"][0]
+        labels = item["targets"][0][moved]
+        assert ((labels == 255) | ((labels >= 1) & (labels <= 8))).all()     # pasted labels are parts (or ignored)
+        changed += bool(moved.any())
+    assert changed >= 2                                  # a donor crop without a big enough part pastes nothing
+    with pytest.raises(ValueError, match="Raster-only"):
+        D.ViewDataset(dataset, crop=32, copy_paste={"p": 0.5})
+    for bad, match in (({"p": 2.0}, r"\[0, 1\]"), ({"max_parts": 0}, "1..8"), ({"count": 1}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_copy_paste(bad)

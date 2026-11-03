@@ -251,3 +251,39 @@ def test_parse_args_refuses_inconsistent_randomization(dataset, tmp_path):
             train.parse_args([*base, *extra])
     args = train.parse_args([*base, "--train-renderers", "raster", "--raster-variants", "a", "b", "--aug", "sensor"])
     assert args.train_renderers == ["raster"] and [path.name for path in args.raster_variants] == ["a", "b"]
+
+
+def test_a_targeted_run_records_its_extras_parts_ramp_and_copy_paste(dataset, tmp_path):
+    sensor, parts = tmp_path / "sensor.json", tmp_path / "parts.json"
+    sensor.write_text(json.dumps({"gain": [0.8, 1.25], "haze": [0.0, 0.05], "jpeg_p": 0.5}), encoding="utf-8")
+    parts.write_text(json.dumps({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5}), encoding="utf-8")
+    common = ["--train-renderers", "raster", "--aug", "sensor", "--sensor-config", str(sensor), "--part-config",
+              str(parts)]
+    out = tmp_path / "targeted"
+    assert train.train(_args(dataset, out, *common, "--ramp-epochs", "3", "--ramp-start", "0.5",
+                             "--copy-paste-p", "0.5", "--val-every", "1")) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["sensor"]["haze"] == [0.0, 0.05] and config["sensor"]["jpeg_p"] == 0.5
+    assert set(D.SENSOR_EXTRAS) <= set(config["sensor"])
+    assert config["parts"] == D.load_parts({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5})
+    assert config["ramp"] == {"epochs": 3, "start": 0.5} and config["copy_paste"] == {"p": 0.5, "max_parts": 2}
+    assert _state(out)["step"] > 0
+    for changed in (["--ramp-epochs", "4", "--ramp-start", "0.5", "--copy-paste-p", "0.5"],
+                    ["--ramp-epochs", "3", "--ramp-start", "0.5", "--copy-paste-p", "0.2"],
+                    ["--copy-paste-p", "0.5"]):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, out, *common, *changed))
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, "--train-renderers", "raster", "--aug", "sensor")) == 0
+    config = json.loads((plain / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["parts"] is None and config["ramp"] is None and config["copy_paste"] is None
+    assert not set(D.SENSOR_EXTRAS) & set(config["sensor"])
+
+
+def test_parse_args_refuses_the_targeted_options_out_of_place(dataset, tmp_path):
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    for extra in (["--part-config", "p.json"], ["--ramp-epochs", "3"], ["--aug", "strong", "--ramp-epochs", "3"],
+                  ["--aug", "sensor", "--copy-paste-p", "0.5"],
+                  ["--train-renderers", "raster", "pt", "--copy-paste-p", "0.5"]):
+        with pytest.raises(SystemExit):
+            train.parse_args([*base, *extra])

@@ -44,8 +44,9 @@ values, render-product records and the L0 lighting hash that `G2_benchmark/raste
   (`SENSOR_RANDOMIZATION`), `G2_benchmark/dataset/variants.py` (`read_variants`).
 - The perception R2P gap with paired intervals: `G2_benchmark/eval/r2p_gap.py`.
 - Past the renders (2026-11-02): camera effects `G2_benchmark/dataset/camera_effects.py`, used by the training
-  randomization (`SENSOR_EXTRAS`, `PART_RANDOMIZATION`, `--part-config` in `G2_benchmark/training/data.py` and
-  `train.py`) and by the scoring stress test (`G2_benchmark/eval/camera_model.py`, `eval.score --camera-model`).
+  randomization (`SENSOR_EXTRAS`, `PART_RANDOMIZATION`, `--part-config`, the ramp `--ramp-epochs` and copy-paste
+  `--copy-paste-p` in `G2_benchmark/training/data.py` and `train.py`) and by the scoring stress test
+  (`G2_benchmark/eval/camera_model.py`, `eval.score --camera-model`).
 - Usage: `G2_benchmark/README.md` ("Domain randomization and the perception R2P gap"). Tests:
   `tests/G2_benchmark/test_randomize.py`, `tests/G2_benchmark/test_r2p_gap.py`, `tests/G2_benchmark/test_camera_model.py`,
   and the randomization tests at the end of `tests/G2_benchmark/test_training_data.py` and

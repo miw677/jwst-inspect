@@ -27,7 +27,10 @@ images and random stream): a sensor configuration may add the camera effects of 
 vignetting, stray light, blooming, readout banding, hot pixels and radiation hits, JPEG), and aug "sensor" may take a
 part configuration (PART_RANDOMIZATION): each component's brightness, its contrast and a soft shadow, drawn per image
 from the crop's masks before the camera randomization. Both are meant to reach past what path-traced images show,
-because a real camera goes further than the renderer (domain_randomization PLAN.md, 2026-11-02).
+because a real camera goes further than the renderer (domain_randomization PLAN.md, 2026-11-02). A ramp
+(RAMP_DEFAULTS) grows every aug "sensor" randomization from a starting strength to full strength over the first
+epochs; copy-paste (COPY_PASTE_DEFAULTS, Raster-only training) pastes parts of another view's Raster crop, with their
+labels, into the crop before any randomization. Both are off unless given, and leave every other item unchanged.
 """
 from __future__ import annotations
 
@@ -76,6 +79,17 @@ PART_KEYS = {"brightness": [1.0, 1.0], "contrast": [1.0, 1.0], "shadow_p": 0.0, 
 PART_SHARED = {"shadow_share": [0.2, 0.7]}
 SHADOW_GRID = 6
 SHADOW_EDGE = 0.08
+# A ramp (aug "sensor"): every randomization starts at strength start and grows linearly to full strength at epoch
+# epochs. Strength s scales each range's distance from "no change": gain, gamma and part brightness and contrast in log
+# space toward 1, white balance, noise, black level, stray light, vignetting, banding and hot pixels linearly toward 0,
+# and every effect's probability by s; sizes when an effect fires (blur sigma, bloom radius, shadow depth, JPEG
+# quality) stay. It depends on the epoch only, so a resumed run continues it exactly.
+RAMP_DEFAULTS = {"epochs": 0, "start": 0.25}
+# Copy-paste (Raster-only training): with probability p, up to max_parts components of another training view's Raster
+# crop (drawn by that view's own crop rule) are pasted with their labels into the crop, before any randomization. It
+# draws from its own stream (PASTE_STREAM), so with p 0 every item is unchanged.
+COPY_PASTE_DEFAULTS = {"p": 0.0, "max_parts": 2}
+PASTE_STREAM = 2
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -182,6 +196,68 @@ def load_sensor(config=None) -> dict:
     return values
 
 
+def load_ramp(config) -> dict:
+    """RAMP_DEFAULTS with the given values, checked: epochs an integer >= 1, start a number in [0, 1]."""
+    values = {**RAMP_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(RAMP_DEFAULTS)):
+        raise ValueError(f"unknown ramp keys: {unknown}")
+    if not isinstance(values["epochs"], int) or isinstance(values["epochs"], bool) or values["epochs"] < 1:
+        raise ValueError(f"ramp epochs must be an integer >= 1, not {values['epochs']!r}")
+    values["start"] = _probability(values["start"], "ramp start")
+    return values
+
+
+def load_copy_paste(config) -> dict:
+    """COPY_PASTE_DEFAULTS with the given values, checked: p in [0, 1], max_parts an integer in 1..8."""
+    values = {**COPY_PASTE_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(COPY_PASTE_DEFAULTS)):
+        raise ValueError(f"unknown copy-paste keys: {unknown}")
+    values["p"] = _probability(values["p"], "copy-paste p")
+    parts = values["max_parts"]
+    if not isinstance(parts, int) or isinstance(parts, bool) or not 1 <= parts <= len(PART_NAMES):
+        raise ValueError(f"copy-paste max_parts must be an integer in 1..{len(PART_NAMES)}, not {parts!r}")
+    return values
+
+
+def ramp_strength(epoch: int, ramp: dict | None) -> float:
+    """Strength at epoch: start at epoch 0, 1 from epoch ramp['epochs'] on, linear between; 1 without a ramp."""
+    if ramp is None:
+        return 1.0
+    return min(1.0, ramp["start"] + (1.0 - ramp["start"]) * epoch / ramp["epochs"])
+
+
+def _toward_one(pair, s: float) -> list[float]:
+    return [math.exp(s * math.log(pair[0])), math.exp(s * math.log(pair[1]))]
+
+
+def scaled_sensor(config: dict, s: float) -> dict:
+    """A loaded sensor configuration at strength s (RAMP_DEFAULTS' rules); the same dict at s 1."""
+    if s >= 1.0:
+        return config
+    out = dict(config)
+    out["gain"], out["gamma"] = _toward_one(config["gain"], s), _toward_one(config["gamma"], s)
+    out["white_balance"], out["blur_p"] = config["white_balance"] * s, config["blur_p"] * s
+    for key in ("read_noise", "shot_noise", "vignetting", "black_level", "haze", "row_noise", "impulse_density"):
+        if key in config:
+            out[key] = [config[key][0] * s, config[key][1] * s]
+    for key in ("motion_blur_p", "haze_p", "bloom_p", "jpeg_p"):
+        if key in config:
+            out[key] = config[key] * s
+    return out
+
+
+def scaled_parts(config: dict, s: float) -> dict:
+    """A loaded part configuration at strength s (RAMP_DEFAULTS' rules); the same dict at s 1."""
+    if s >= 1.0:
+        return config
+    out = dict(config)
+    for part in PART_NAMES:
+        for key in ("brightness", "contrast"):
+            out[f"{part}_{key}"] = _toward_one(config[f"{part}_{key}"], s)
+        out[f"{part}_shadow_p"] = config[f"{part}_shadow_p"] * s
+    return out
+
+
 def load_parts(config) -> dict:
     """PART_RANDOMIZATION for every component of PART_NAMES (<part>_<key> from PART_KEYS, defaults neutral) and
     PART_SHARED, with the given mapping's values, each checked; unknown keys are refused."""
@@ -275,7 +351,8 @@ class ViewDataset(torch.utils.data.Dataset):
     def __init__(self, dataset_dir, *, split: str = "train", cache_root=None, crop: int = CROP, seed: int = 50,
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
-                 sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None):
+                 sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None,
+                 ramp: dict | None = None, copy_paste: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
@@ -284,6 +361,13 @@ class ViewDataset(torch.utils.data.Dataset):
             raise ValueError("an appearance randomization needs aug 'strong'")
         if parts is not None and aug != "sensor":
             raise ValueError("a part randomization needs aug 'sensor'")
+        if ramp is not None and aug != "sensor":
+            raise ValueError("a ramp needs aug 'sensor'")
+        if copy_paste is not None and list(train_renderers or []) != ["raster"]:
+            raise ValueError("copy-paste needs train_renderers ['raster'] (Raster-only training)")
+        self.ramp = load_ramp(ramp) if ramp is not None else None
+        self.copy_paste = load_copy_paste(copy_paste) if copy_paste is not None else None
+        self._ramped: dict[int, tuple] = {}
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
         if parts is not None and [self.table["id2name"].get(c) for c in COMPONENT_IDS] != list(PART_NAMES):
@@ -363,14 +447,17 @@ class ViewDataset(torch.utils.data.Dataset):
                 targets.append(loss_target(decode_mask(self.roots[row["image_root"]] / row["gt_path"])[window],
                                            None, inspector))
         same = (raster_gt == rt_crop) if raster_gt is not None else np.ones_like(rt_crop, dtype=bool)
+        if self.copy_paste is not None:
+            raster_gt = self._paste(crops[0], targets[0], raster_gt, same, index, epoch, crop)
         images, targets, same = np.stack(crops), np.stack(targets), same.astype(np.uint8)
+        sensor, parts = self._configs(epoch)
         if self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
-        elif self.aug == "sensor" and self.parts is not None:
+        elif self.aug == "sensor" and parts is not None:
             ids = raster_gt if raster_gt is not None else rt_crop
-            images = np.stack([_sensor(_parts(image, ids, rng, self.parts), rng, self.sensor) for image in images])
+            images = np.stack([_sensor(_parts(image, ids, rng, parts), rng, sensor) for image in images])
         elif self.aug == "sensor":
-            images = np.stack([_sensor(image, rng, self.sensor) for image in images])
+            images = np.stack([_sensor(image, rng, sensor) for image in images])
         elif self.aug == "strong":
             ids = raster_gt if raster_gt is not None else rt_crop
             images = np.stack([_sensor(_appearance(image, ids, rng, self.appearance), rng, self.sensor)
@@ -379,6 +466,44 @@ class ViewDataset(torch.utils.data.Dataset):
                 "targets": torch.from_numpy(np.ascontiguousarray(targets)),
                 "same_label": torch.from_numpy(np.ascontiguousarray(same)),
                 "renderers": [row["renderer"] for row in trained], "view_id": view_id}
+
+    def _configs(self, epoch: int) -> tuple[dict | None, dict | None]:
+        """(sensor, parts) at this epoch's ramp strength; the loaded configurations themselves without a ramp."""
+        if self.ramp is None:
+            return self.sensor, self.parts
+        if epoch not in self._ramped:
+            s = ramp_strength(epoch, self.ramp)
+            self._ramped[epoch] = (None if self.sensor is None else scaled_sensor(self.sensor, s),
+                                   None if self.parts is None else scaled_parts(self.parts, s))
+        return self._ramped[epoch]
+
+    def _paste(self, image: np.ndarray, target: np.ndarray, raster_gt: np.ndarray, same: np.ndarray, index: int,
+               epoch: int, crop: int) -> np.ndarray:
+        """Copy-paste in place: with probability p, components of another view's Raster crop (its own crop rule, on
+        PASTE_STREAM) replace the pixels, loss targets and agreement mask under them. Returns the crop's ids after."""
+        rng = np.random.default_rng([self.seed, int(epoch), int(index), PASTE_STREAM])
+        pasted, donor = rng.random() < self.copy_paste["p"], int(rng.integers(len(self.views) - 1))
+        donor += donor >= index                                   # any view but this one
+        if not pasted:
+            return raster_gt
+        donor_rows = {row["renderer"]: row for row in self.views[donor][1]}
+        rt_row, raster_row = donor_rows["rt"], donor_rows.get("raster")
+        if raster_row is None:
+            return raster_gt
+        gt_rt = decode_mask(self.roots[rt_row["image_root"]] / rt_row["gt_path"])
+        counts = [rt_row[f"gt_px_{name}"] for name in self.table["names"]]
+        y0, x0 = crop_window(gt_rt, counts, self.weights, rng, crop, gt_rt.shape)
+        window = (slice(y0, y0 + crop), slice(x0, x0 + crop))
+        donor_gt = decode_mask(self.roots[raster_row["image_root"]] / raster_row["gt_path"])[window]
+        present = [c for c in COMPONENT_IDS if int((donor_gt == c).sum()) >= MIN_CLASS_PX]
+        if not present:
+            return raster_gt
+        chosen = rng.choice(present, size=int(rng.integers(1, min(self.copy_paste["max_parts"], len(present)) + 1)),
+                            replace=False)
+        donor_image = open_rgb(raster_row, self.roots, self.cache_root)[window]
+        donor_target = loss_target(donor_gt, gt_rt[window], self.table["inspector_id"])
+        return _paste_parts(image, target, raster_gt, same, donor_image, donor_target, donor_gt,
+                            donor_gt == gt_rt[window], np.isin(donor_gt, chosen))
 
     def raster_choice(self, view_id: str, epoch: int, index: int) -> int:
         """0 for the nominal Raster render, k for randomized variant k (uniform over the nominal and the variants)."""
@@ -526,6 +651,18 @@ def _sensor_extras(value: np.ndarray, noise: np.ndarray, read: float, shot: floa
     value = E.impulses(E.row_noise(E.shot_read_noise(value, read, shot, noise), banding, rng), density, rng)
     out = E.to_uint8(value)
     return E.jpeg(out, quality) if compressed else out
+
+
+def _paste_parts(image: np.ndarray, target: np.ndarray, ids: np.ndarray, same: np.ndarray, donor_image: np.ndarray,
+                 donor_target: np.ndarray, donor_ids: np.ndarray, donor_same: np.ndarray,
+                 mask: np.ndarray) -> np.ndarray:
+    """Copy-paste in place: where mask is set, the donor's pixels, loss targets, component ids and Raster/RT agreement
+    replace this crop's. Returns ids (changed in place)."""
+    image[mask] = donor_image[mask]
+    target[mask] = donor_target[mask]
+    ids[mask] = donor_ids[mask]
+    same[mask] = donor_same[mask]
+    return ids
 
 
 def _parts(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:

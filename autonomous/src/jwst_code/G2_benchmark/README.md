@@ -288,6 +288,11 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
 - `--part-config JSON` (with `--aug sensor`) randomizes each component's brightness, contrast and a soft shadow from
   the crop's masks (`PART_RANDOMIZATION`, keys `<part>_brightness`, `<part>_contrast`, `<part>_shadow_p`,
   `<part>_shadow_depth` and `shadow_share`); every channel of a pixel gets the same factor, so hues stay.
+- `--ramp-epochs N --ramp-start S` (with `--aug sensor`) grows every randomization from strength S to full strength
+  over the first N epochs (ranges move toward "no change", probabilities scale), by the epoch alone, so a resume
+  continues it exactly.
+- `--copy-paste-p P` (with `--train-renderers raster`) pastes up to `--copy-paste-max-parts` components of another
+  training view's Raster crop, with their labels, into the crop before any randomization.
 - `config.json` records all three (the variant runs by their index digests), and a resume with other settings is
   refused.
 - Measured for `unet_ft` with `--train-renderers raster` (probe 30136): a device peak of 2.0 GB (2 slices) and
