@@ -277,9 +277,9 @@ def _probe_stratum(name, available, chosen, packed_all, labels, model, encoder, 
                                           and band["median"][0] <= quantiles["median"] <= band["median"][1]
                                           and quantiles["p10"] >= band["p10"] and quantiles["p90"] <= band["p90"])
                 if not measured["passed"]:
-                    failures.append(f"{probe} {channel}: gain median {_fmt(quantiles['median'])} "
-                                    f"(p10 {_fmt(quantiles['p10'])}, p90 {_fmt(quantiles['p90'])}, {quantiles['rows']} rows above "
-                                    f"the gain floor) outside {band['median']}")
+                    failures.append(f"{probe} {channel}: gain {_band_breach(quantiles, band)} "
+                                    f"(median {_fmt(quantiles['median'])}, p10 {_fmt(quantiles['p10'])}, "
+                                    f"p90 {_fmt(quantiles['p90'])}, {quantiles['rows']} rows above the gain floor)")
             else:
                 measured["passed"] = bool(measured["excess_response"] <= QUIET_FRACTION * scale)
                 if not measured["passed"]:
@@ -349,6 +349,18 @@ def _median(values):
     if not values:
         return None
     return float(torch.tensor(values, dtype=torch.float64).median())
+
+
+def _band_breach(quantiles, band):
+    """Name the bound or bounds of a gain band that a probe's quantiles breached (the decision itself is elsewhere)."""
+    breaches = []
+    if quantiles["median"] is None or not band["median"][0] <= quantiles["median"] <= band["median"][1]:
+        breaches.append(f"median {_fmt(quantiles['median'])} outside {band['median']}")
+    if quantiles["p10"] is not None and quantiles["p10"] < band["p10"]:
+        breaches.append(f"p10 {_fmt(quantiles['p10'])} below {band['p10']}")
+    if quantiles["p90"] is not None and quantiles["p90"] > band["p90"]:
+        breaches.append(f"p90 {_fmt(quantiles['p90'])} above {band['p90']}")
+    return ", ".join(breaches) or "quantiles outside the band"
 
 
 def _fmt(value):

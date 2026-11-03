@@ -83,6 +83,23 @@ if [[ -z "${OUT_DIR:-}" ]]; then
     export JWST_OUTPUT_ROOT="${RUN_OUTPUT_ROOT}"
     # Python resolves capture paths after JSON and terminal delivery-option overrides.
 fi
+# The stream server must not see interrupted epoll waits: the workstation's power governor freezes and thaws a GPU
+# job's step cgroups every second to apply a GPU share, and NVIDIA's StreamSDK (Poco PollSet) doubles its event vector
+# on every interrupted wait until the worker is killed at its memory limit (2026-10-29). sbatch/eintr_shim.c restarts
+# such waits on worker threads; it is built here, next to the run's metrics, and preloaded into the worker.
+# JWST_EINTR_SHIM=0 runs without it (an unattended streamed flight then dies within a minute of the first freeze).
+EINTR_SHIM_SO=""
+if [[ "${JWST_EINTR_SHIM:-1}" != "0" ]]; then
+    shim_dir="${OUT_DIR%/metrics}"
+    shim_src="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/eintr_shim.c"
+    if mkdir -p "${shim_dir}" 2>/dev/null && command -v gcc >/dev/null 2>&1 \
+       && gcc -O2 -shared -fPIC -o "${shim_dir}/eintr_shim.so" "${shim_src}" -ldl 2>/dev/null; then
+        EINTR_SHIM_SO="${shim_dir}/eintr_shim.so"
+    else
+        echo "eintr_shim.so was not built (no gcc, or ${shim_dir} not writable); the stream worker runs without it" >&2
+    fi
+fi
+export EINTR_SHIM_SO
 
 case "${SCENE_SOURCE}" in
     simple|group1) ;;
@@ -240,8 +257,9 @@ fi
         source "${ISAACLAB_ROOT}/env_isaaclab/bin/activate"
         cd "${INSPECTION_ROOT}"
         # The Python entrypoint owns runtime checks and the versioned cache for every flight mode.
-        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=false --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}"
+        kit_args="--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT} --/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=false --/app/window/width=${STREAM_WIDTH} --/app/window/height=${STREAM_HEIGHT} --/app/renderer/resolution/width=${STREAM_WIDTH} --/app/renderer/resolution/height=${STREAM_HEIGHT}${JWST_KIT_EXTRA_ARGS:+ ${JWST_KIT_EXTRA_ARGS}}"
         run_args=(
+            ${JWST_WORKER_PREFIX:-}
             python -u -B -m launchers.run_autonomous
             # Livestream opens the WebRTC service; the Kit visualizer keeps
             # the viewport render loop advancing during DirectRLEnv.step().
@@ -303,6 +321,7 @@ fi
             run_args+=(--capture-frame "${VALIDATION_FRAME}")
         fi
         run_args+=("$@")
+        if [[ -n "${EINTR_SHIM_SO:-}" ]]; then export LD_PRELOAD="${EINTR_SHIM_SO}${LD_PRELOAD:+:${LD_PRELOAD}}"; fi
         "${run_args[@]}"
         if [[ -n "${VALIDATION_FRAME}" && ! -s "${VALIDATION_FRAME}" ]]; then
             echo "Viewport validation frame was not created: ${VALIDATION_FRAME}" >&2

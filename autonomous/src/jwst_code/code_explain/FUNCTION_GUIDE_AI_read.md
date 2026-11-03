@@ -188,6 +188,7 @@ jwst_code/
 │  ├─ run_gpu.sh                            # Internal CPU/GPU resource worker environment
 │  ├─ run_dashboard.sh                      # Start/reuse/stop the workstation CPU API job
 │  ├─ run_webrtc.sh                         # Launch a standalone streamed flight in a Slurm allocation
+│  ├─ eintr_shim.c                          # Preloaded into the stream worker: restart epoll waits the GPU share governor interrupts
 │  └─ run_batch.sbatch                      # Launch a headless Slurm flight
 ├─ output/                                  # Default local results; workstation launchers select other roots
 ├─ tests/                                   # Tests organized by source folder/module, plus integration checks
@@ -1208,7 +1209,7 @@ semantic geometry, optical calibration and published background ephemeris. See R
 
 ### 3.22. `interface/group2/group2_capture.py`
 
-**Source:** [interface/group2/group2_capture.py](../interface/group2/group2_capture.py) · 460 lines · 17 functions
+**Source:** [interface/group2/group2_capture.py](../interface/group2/group2_capture.py) · 613 lines · 21 functions
 
 **Responsibility:** Capture and publish a matched RT/PT pair at the Inspector's frozen physical pose through Group 2's verified Factory.
 
@@ -1229,23 +1230,27 @@ semantic geometry, optical calibration and published background ephemeris. See R
 
 | Function / method | Kind | Line | Purpose and key contract |
 | --- | --- | ---: | --- |
-| `Group2Capture.__init__` | Method | 50 | Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure. |
-| `Group2Capture.begin_episode` | Method | 100 | Open storage for one episode while retaining stream-wide frame numbering. |
-| `Group2Capture.capture` | Method | 105 | Synchronously drive one paired capture and return its published frame record. |
-| `Group2Capture.record_transition` | Method | 114 | Link the captured frame, action and next-step telemetry; write unavailable measurements as JSON null. |
-| `Group2Capture.end_episode` | Method | 124 | Finalize the current storage episode, preserving whether it completed or stopped early. |
-| `Group2Capture.close` | Method | 129 | Release the sensor widget, camera and storage; attempt later releases even if an earlier one fails. |
-| `Group2Capture._initialize_sensor_viewport` | Method | 151 | Create/synchronize the sensor camera and bind a hidden, independent render product while frozen. |
-| `Group2Capture._initialize_factory` | Method | 168 | Configure the reviewed renderer to capture only paired RGB from the independent sensor viewport. |
-| `Group2Capture._freeze_physics` | Method | 181 | Return the shared Isaac physics/display guard and its synchronous restoration update. |
-| `Group2Capture._capture_frame_steps` | Method | 189 | Yield rendering updates, publish only after freeze validation, and record ordinary capture failures. |
-| `Group2Capture._build_frame_record` | Method | 242 | Build the pre-render record with unchanged fields/order and an isolated single-Inspector truth snapshot. |
-| `Group2Capture._prepare_sensor_frame` | Method | 257 | Check truth/snapshot agreement, synchronize the camera and prepare staging/calibration while frozen. |
-| `Group2Capture._group2_alignment` | Method | 283 | Build the available schema-v2 camera/pair fields from actual frozen render state. |
-| `load_verified_factory_class` | Function | 329 | Verify both executable files, isolate Factory imports and leave shared source/cache paths untouched. |
-| `_verified_schema_path` | Function | 363 | Verify the pinned schema bytes before recording its path/hash in capture metadata. |
-| `build_viewport_factory_class` | Function | 371 | Create a Factory subclass bound to the sensor viewport, replacing the timeline-stopping movie backend. |
-| `_write_viewport_png_steps` | Function | 425 | Request one new PNG, yield until readback/file completion and return its path after full decoding. |
+| `Group2Capture.__init__` | Method | 94 | Create a hidden sensor, reviewed Factory renderer and storage; release acquired resources on failure. |
+| `Group2Capture.begin_episode` | Method | 160 | Open storage for one episode while retaining stream-wide frame numbering. |
+| `Group2Capture.capture` | Method | 165 | Synchronously drive one paired capture and return its published frame record. |
+| `Group2Capture.record_transition` | Method | 174 | Link the captured frame, action and next-step telemetry; write unavailable measurements as JSON null. |
+| `Group2Capture.end_episode` | Method | 184 | Finalize the current storage episode, preserving whether it completed or stopped early. |
+| `Group2Capture.close` | Method | 189 | Release the sensor widget, camera and storage; attempt later releases even if an earlier one fails. |
+| `Group2Capture._initialize_sensor_viewport` | Method | 224 | Create/synchronize the sensor camera and bind a hidden, independent render product while frozen. |
+| `Group2Capture._initialize_factory` | Method | 241 | Configure the reviewed renderer to capture only paired RGB from the independent sensor viewport. |
+| `Group2Capture._freeze_physics` | Method | 254 | Return the shared Isaac physics/display guard and its synchronous restoration update. |
+| `Group2Capture._capture_frame_steps` | Method | 262 | Yield rendering updates, publish only after freeze validation, and record ordinary capture failures; marks the worker's memory before the freeze and after the guard. |
+| `Group2Capture._memory_marks` | Method | 332 | The pair's memory marks in capture order: before the freeze, each renderer phase, after the guard. |
+| `Group2Capture._build_frame_record` | Method | 340 | Build the pre-render record with unchanged fields/order and an isolated single-Inspector truth snapshot. |
+| `Group2Capture._prepare_sensor_frame` | Method | 356 | Check truth/snapshot agreement, synchronize the camera and prepare staging/calibration while frozen. |
+| `Group2Capture._group2_alignment` | Method | 382 | Build the available schema-v2 camera/pair fields from actual frozen render state. |
+| `process_memory_mb` | Function | 49 | This process's resident set and its cgroup's charged memory in MiB (`memory.current`, `anon`/`file`/`shmem`); keys omitted where unreadable. |
+| `note_memory` | Function | 79 | Store the process memory under a phase name and print it flushed (`capture memory:` lines in the worker log). |
+| `render_cost_record` | Function | 427 | Return the last pair's per-renderer wall seconds with the settings they were measured at, or None (H.4). |
+| `load_verified_factory_class` | Function | 448 | Verify both executable files, isolate Factory imports and leave shared source/cache paths untouched. |
+| `_verified_schema_path` | Function | 483 | Verify the pinned schema bytes before recording its path/hash in capture metadata. |
+| `build_viewport_factory_class` | Function | 491 | Create a Factory subclass bound to the sensor viewport, replacing the timeline-stopping movie backend; its pair generator marks the memory at each renderer phase. |
+| `_write_viewport_png_steps` | Function | 578 | Request one new PNG, yield until readback/file completion and return its path after full decoding. |
 
 <a id="group2-storage"></a>
 
@@ -3527,7 +3532,7 @@ recorder outputs. Guide: `qualify/README.md`.
 | `slurm.Slurm.submit` / `states` / `wait` | Submit (waiting a minute and retrying on the QOS submit cap), read `sacct`, poll until terminal. |
 | `slurm.FLIGHT_WRAPPER`, `write_flight_wrapper`, `flight_job` | The generated per-flight script: measures wall and VRAM, reads completion from `status.json`, clears its run directory on `SLURM_RESTART_COUNT`; `--open-mode=append`. |
 | `slurm.startup_abort`, `read_measure`, `write_plan` | The Isaac startup-abort signature (exit 134, no `status.json`, under a minute); the measure file; the plan the batch flights carry. |
-| `capture.cli_argv`, `cli_environment`, `run`, `layout`, `read_archive`, `export_commands`, `validator_commands`, `counts`, `judge` | The capture smoke: drive the CLI without the driver's `SLURM_*` variables, find the archives, read pairs and timing, export A (with the U2 package) and B, run the shipped validators, judge pairs, validators and manifest bytes per pair. |
+| `capture.cli_argv`, `cli_environment`, `run`, `layout`, `read_archive`, `export_commands`, `validator_commands`, `counts`, `judge` | The capture smoke: drive the CLI without the driver's `SLURM_*` variables and with an output root of its own (`cli_root` under the smoke's folder, so an active learning job elsewhere does not block the flight), find the archives, read pairs and timing, export A (with the U2 package) and B, run the shipped validators, judge pairs, validators and manifest bytes per pair. |
 | `u2_dataset.assemble`, `camera_record`, `shared_inputs`, `private_path_hits`, `reproduce_record` | The trajectory dataset: episode files per flight, `camera.json`, `index.csv`, data card, `REPRODUCE.json`; the private-path scan. |
 | `report.verdict`, `finalize`, `render_summary`, `publish` | GREEN / RED / INCOMPLETE / MEASURED; the Markdown summary; the small files copied to the team folder. |
 | `Qualifier.fly`, `fly_gate_set`, `refly_startup_aborts`, `run_flights`, `run_campaign`, `run_u2_export`, `run_capture_smoke` | Submit through the window; the measurement flights then the batch set; one recorded re-fly per startup abort; the three run modes and the capture smoke. |
